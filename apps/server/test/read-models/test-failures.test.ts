@@ -1,0 +1,72 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { TEST_FAILURE_NAMED, TestFailuresModel } from '@software-factory/contract'
+import type { SQL } from 'bun'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
+import { readTestFailures } from '../../src/read/test-failures.ts'
+
+let db: TestCluster
+let sql: SQL
+const NOW = new Date('2026-11-07T12:00:00Z')
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+  sql = db.sql
+  const results = (n: number, status: string) =>
+    Array.from({ length: n }, (_, i): [string, string] => [`case ${i}`, status])
+  await run('2026-11-07T09:00:00Z', '/src/app', 1, [
+    ['ok', 'pass'],
+    ['broke', 'fail'],
+  ])
+  // green with a retried test, red without JUnit, green and clean, another repo's red, a red before the window
+  await run('2026-11-07T10:00:00Z', '/src/app', 0, [['wobbly', 'flaky']])
+  await run('2026-11-07T11:00:00Z', '/src/app', 2, [])
+  await run('2026-11-07T11:10:00Z', '/src/app', 0, [['ok', 'pass']])
+  await run('2026-11-07T11:20:00Z', '/src/other', 1, [['theirs', 'fail']])
+  await run('2026-11-05T09:00:00Z', '/src/app', 1, [['old', 'fail']])
+  await run('2026-11-07T11:30:00Z', '/src/big', 1, results(TEST_FAILURE_NAMED + 3, 'fail'))
+})
+afterAll(() => db.stop())
+
+async function run(at: string, repo: string, exit: number, tests: [name: string, status: string][]) {
+  const [row] = await sql`
+    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty, branch)
+    VALUES (${new Date(at)}, 'app check', ${repo}, 1000, 0, ${exit}, 'c1', true, 'factory/1-1')
+    RETURNING id`
+  for (const [name, status] of tests)
+    await sql`
+      INSERT INTO factory.test_results (step_cost_id, at, repo, test_suite_name, test_case_name, test_case_result_status,
+        duration_ms, test_case_file)
+      VALUES (${row.id}, ${new Date(at)}, ${repo}, 'suite', ${name}, ${status}, 5, 'a.test.ts')`
+}
+
+describe('readTestFailures', () => {
+  test("one repo's red and flaky runs, newest first, with the tests that failed", async () => {
+    const model = TestFailuresModel.parse(await readTestFailures(sql, { now: NOW, repo: 'app', hours: 24 }))
+    expect(model.totalRuns).toBe(3)
+    expect(model.runs.map((r) => [r.exitCode, r.results, r.tests.map((t) => `${t.status} ${t.name}`)])).toEqual([
+      [2, 0, []],
+      [0, 1, ['flaky wobbly']],
+      [1, 2, ['fail broke']],
+    ])
+    expect(model.runs[2]).toMatchObject({
+      step: 'app check',
+      commit: 'c1',
+      dirty: true,
+      branch: 'factory/1-1',
+      host: 'mini',
+      omitted: 0,
+      tests: [{ suite: 'suite', file: 'a.test.ts', attempts: 1 }],
+    })
+  })
+
+  test('names a capped number of tests and counts the rest', async () => {
+    const model = await readTestFailures(sql, { now: NOW, repo: 'big', hours: 24 })
+    expect(model.runs[0]?.tests).toHaveLength(TEST_FAILURE_NAMED)
+    expect(model.runs[0]?.omitted).toBe(3)
+  })
+
+  test('an unknown repo has no run', async () => {
+    expect(await readTestFailures(sql, { now: NOW, repo: 'nope', hours: 24 })).toMatchObject({ totalRuns: 0, runs: [] })
+  })
+})

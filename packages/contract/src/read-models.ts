@@ -855,6 +855,62 @@ export const HoursQuery = z.object({
 export type HoursQuery = z.infer<typeof HoursQuery>
 export const DEFAULT_HOURS = 24
 
+// -- test failures -------------------------------------------------------------------------------------------------------
+
+/** The most runs one read lists, and the most tests it names per run; `totalRuns` and `omitted` count the rest. */
+export const TEST_FAILURE_RUNS = 50
+export const TEST_FAILURE_NAMED = 20
+
+export const TestFailuresQuery = z.object({
+  /** the project's name, as `factory project list` prints it */
+  repo: z.string().min(1).max(200),
+  hours: HoursQuery.shape.hours,
+})
+export type TestFailuresQuery = z.infer<typeof TestFailuresQuery>
+
+/**
+ * The `factory slot run` steps of one repo that went red (an exit code other than 0) or recorded a failed or flaky test,
+ * newest first, from `step_costs` and `test_results`. Dirty runs are included.
+ */
+export const TestFailuresModel = z
+  .strictObject({
+    at,
+    repo: z.string(),
+    hours: z.number().int(),
+    /** matching runs in the window; `runs` holds the newest of them */
+    totalRuns: z.number().int(),
+    runs: z.array(
+      z.strictObject({
+        /** when the run ended */
+        at,
+        step: z.string(),
+        exitCode: z.number().int().nullable(),
+        /** the HEAD the run was on; `dirty`: tracked files differed from it. Null: not read */
+        commit: z.string().nullable(),
+        dirty: z.boolean().nullable(),
+        /** null: detached, or not read */
+        branch: z.string().nullable(),
+        host: z.string(),
+        /** test results the run recorded; 0 on a red run: it wrote no JUnit, so no test can be named */
+        results: z.number().int(),
+        /** its failed and flaky tests, failed first. Empty on a red run with results: it failed outside a test */
+        tests: z.array(
+          z.strictObject({
+            status: z.enum(['fail', 'flaky']),
+            suite: z.string(),
+            name: z.string(),
+            file: z.string().nullable(),
+            attempts: z.number().int(),
+          }),
+        ),
+        /** failed and flaky tests of the run past the ones named */
+        omitted: z.number().int(),
+      }),
+    ),
+  })
+  .meta({ id: 'TestFailuresModel' })
+export type TestFailuresModel = z.infer<typeof TestFailuresModel>
+
 // -- friction ------------------------------------------------------------------------------------------------------------
 
 export const FrictionCount = z

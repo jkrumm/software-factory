@@ -19,6 +19,8 @@ import {
   HoursQuery,
   KpiModel,
   SeatsModel,
+  TestFailuresModel,
+  TestFailuresQuery,
   MachineModel,
   MachinesModel,
   PulseModel,
@@ -73,6 +75,7 @@ import { needsModel, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
 import { endeavoursModel, type EndeavourPlans, type EndeavourReading, readEndeavourFacts } from '../read/endeavours.ts'
 import { readSince, storedSince } from '../read/since.ts'
+import { readTestFailures } from '../read/test-failures.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { Caller } from './policy.ts'
@@ -463,6 +466,30 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.host',
           summary:
             "the host over the last 24 hours as one-minute samples (load, memory and swap use, a failed reading null), its top 8 processes by cpu and by resident memory, GitHub's core rate limit per hour with the server's own requests by caller, and the server's version and start time",
+        },
+      },
+    )
+    .get(
+      '/test-failures',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        return Response.json(
+          TestFailuresModel.parse(
+            await readTestFailures(deps.sql, {
+              now: now(),
+              repo: query.repo,
+              hours: query.hours === undefined ? DEFAULT_HOURS : Number(query.hours),
+            }),
+          ),
+        )
+      },
+      {
+        query: TestFailuresQuery,
+        response: { 200: TestFailuresModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.test-failures',
+          summary:
+            "one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file)",
         },
       },
     )

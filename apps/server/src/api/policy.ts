@@ -110,6 +110,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/pages', LEAD),
   // tenant and repo names of work repos: the read token never sees them; a lead reads the figures with those names redacted
   rule('GET', '/v1/throughput', LEAD),
+  // test, suite and branch names are a repo's own words, a work repo's too
+  rule('GET', '/v1/test-failures', LEAD),
 
   // -- read ----------------------------------------------------------------------------------------------------------
   rule('GET', '/v1/projects/digests', READ),
