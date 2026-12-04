@@ -100,7 +100,7 @@ export interface LeadProgram {
   startAnswer(screen: string): string[] | null
   /**
    * The section of a lead's brief that says what this program lacks and how the orders read on it (a program with no
-   * subagents, say); absent: the orders hold as written, as for Claude Code.
+   * slash commands, say); absent: the orders hold as written, as for Claude Code.
    */
   brief?(input: { issue: number; worktree: string }): string
   /**

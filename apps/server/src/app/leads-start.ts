@@ -227,7 +227,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     if (!role.ok) return fail(role.error, START_STEPS.roles)
     const movedUp = movedFrom && (await movedUpOf(deps, issue, movedFrom))
 
-    // A program with no reviewer agent (OpenCode) reviews its own ranges: no reviewer row is assigned and none is told.
+    // Another program's reviewer fixes its own model (OpenCode): no reviewer row is assigned and none is told.
     const otherProgram = role.value.program && role.value.program !== DEFAULT_PROGRAM ? role.value.program : null
     const reviewer = otherProgram ? null : await reviewerOf(deps, issue, role.value.rule !== null)
     const amended = amendedBrief(history)

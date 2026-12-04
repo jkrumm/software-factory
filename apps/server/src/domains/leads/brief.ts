@@ -98,7 +98,7 @@ export interface BriefInput {
   light?: string | null
   /** a filed seat that asked for the move-up: the lead is told how to say it is out of its depth, without a claim about the work */
   moveUp?: boolean
-  /** the reviewer seat section (`domains/leads/reviewer.ts`); absent when the role table has no cheap reviewer row, and on a program with no reviewer agent */
+  /** the reviewer seat section (`domains/leads/reviewer.ts`); absent when the role table has no cheap reviewer row, and on a program whose reviewer takes no seat */
   reviewer?: string | null
   /** the section a lead program adds to the orders (`LeadProgram.brief`); absent on Claude Code */
   program?: string | null
