@@ -36,7 +36,7 @@ export interface LiveHooks {
 }
 
 /**
- * The change stream bound to the cache, for `BasaltProvider live`. The channel reconnects with backoff, on `online` and
+ * The change stream bound to the cache; `start` opens it (`main.tsx`, at boot). The channel reconnects with backoff, on `online` and
  * when the tab shows again, resumes from the last cursor and starts over on a 410, and replaces a connection that stayed
  * silent for 45 s: the server's keepalive comes every 15 s, so that is a half-open socket or a machine that slept. The
  * binding invalidates the `pushed` queries a change can alter (`affected`) and moves them between their two cadences.

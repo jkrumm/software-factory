@@ -24,15 +24,16 @@ initTheme()
 restoreKeptScroll()
 startUpdates()
 
-// the change stream; `BasaltProvider` starts it
-const live = createLive(queryClient, {
+// the change stream, opened before the boot's reads so that its first greeting joins them: started by `BasaltProvider`
+// (its `live` prop) it would open after they landed and read them all again
+createLive(queryClient, {
   greeted: () => {
     markRecovered()
     checkForUpdate()
   },
   // a drop is a restart only if the server does not answer either: the probe's network error marks it, an answer clears it
   dropped: () => void fetchMachine().catch(() => undefined),
-})
+}).start()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root')
@@ -76,7 +77,6 @@ createRoot(root).render(
       {/* the link basalt-ui's `href` props render through, so a card opens its route without a document load */}
       <BasaltProvider
         link={routerDefaults().link}
-        live={live}
         locale="en-GB"
         timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
       >
