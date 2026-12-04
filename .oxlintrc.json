@@ -29,6 +29,7 @@
         "Calendar": "div",
         "Card": "div",
         "CardBand": "div",
+        "CardLink": "div",
         "CardPhase": "div",
         "Checkbox": "Checkbox",
         "CheckboxGroup": "div",
@@ -95,6 +96,7 @@
         "QuickPicks": "div",
         "Radio": "Radio",
         "RadioGroup": "div",
+        "RemotePad": "div",
         "ResizableHandle": "ResizableHandle",
         "ResizablePanel": "div",
         "ResizablePanelGroup": "div",
@@ -146,6 +148,12 @@
         "Tooltip": "div",
         "Tree": "div",
         "VirtualList": "div"
+      }
+    },
+    "basalt": {
+      "pins": {
+        "oxlint": "1.95.0",
+        "@shadcn/lint": "0.2.5"
       }
     }
   },
