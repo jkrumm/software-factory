@@ -201,10 +201,26 @@
   @apply mb-4;
 }
 
-/* The chain's canvas and the schedule's band: a step off the page in light and dark, under the bg-card cards. */
+/* A SinceRow names its project once the row is 20 rem wide, a width between basalt's named container sizes. */
+.since-row-project {
+  display: none;
+}
+@container (min-width: 20rem) {
+  .since-row-project {
+    display: inline;
+  }
+}
+
+/* The chain's canvas and the schedule's band: a step off the page in light and dark, under the card-coloured chips. */
 .chain-canvas {
   --chain-canvas: color-mix(in srgb, var(--basalt-ink) 9%, var(--basalt-canvas));
   background: var(--chain-canvas);
+}
+
+/* A dated item's chip on the band: the card surface, raised. */
+.chain-card {
+  background: var(--basalt-card);
+  box-shadow: var(--basalt-shadow-raised);
 }
 
 /* In dark the schedule's cards are a step lighter than the canvas, so they read raised. */

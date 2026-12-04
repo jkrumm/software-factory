@@ -32,7 +32,7 @@ export function ReasonLine({
   const ReasonIcon = icon ?? REASON_ICON[state]
   return (
     <p className={cn('flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground', className)}>
-      <ReasonIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <ReasonIcon className="relative top-0.5 size-3.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 wrap-anywhere" title={title ?? reason}>
         {reason}
       </span>

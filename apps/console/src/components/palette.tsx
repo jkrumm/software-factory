@@ -17,6 +17,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { IssueKind } from '@software-factory/contract'
 import { KIND_ICON } from '@/components/kit/kind-badge'
+// oxlint-disable-next-line basalt/import-boundary -- the Console's own cmdk composition, kept at its local path and listed as ejected from basalt-ui; the palette's grouped rows and followed selection are built on it
 import {
   Command,
   CommandDialog,
@@ -64,10 +65,7 @@ function Marked({ text, query }: { text: string; query: string }) {
     <>
       {highlightRuns(text, query).map((run, i) =>
         run.match ? (
-          <mark
-            key={i}
-            className="rounded-xs bg-[color-mix(in_srgb,var(--basalt-brand)_22%,transparent)] font-semibold text-inherit"
-          >
+          <mark key={i} className="rounded-xs bg-primary/20 font-semibold text-inherit">
             {run.text}
           </mark>
         ) : (
@@ -96,13 +94,18 @@ function Row({
   onSelect: () => void
 }) {
   return (
-    <CommandItem value={value} onSelect={onSelect} className="gap-3">
-      <RowIcon className="text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">
-        <Marked text={title} query={query} />
+    <CommandItem value={value} onSelect={onSelect}>
+      <span className="flex min-w-0 flex-1 items-center gap-3">
+        <RowIcon
+          className="text-muted-foreground group-data-selected/command-item:text-foreground"
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1 truncate">
+          <Marked text={title} query={query} />
+        </span>
+        <span className="max-w-28 shrink-0 truncate font-mono text-xs text-muted-foreground">{reference}</span>
+        <span className="w-20 shrink-0 text-right text-xs text-muted-foreground">{kind}</span>
       </span>
-      <span className="max-w-28 shrink-0 truncate font-mono text-xs text-muted-foreground">{reference}</span>
-      <span className="w-20 shrink-0 text-right text-xs text-muted-foreground">{kind}</span>
     </CommandItem>
   )
 }
@@ -146,9 +149,11 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const location = useRouterState({ select: (s) => s.location })
   const [recent, setRecent] = useState(readRecent)
   // Read again at every opening: the visits since the last one are in storage.
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) setRecent(readRecent())
-  }, [open])
+  }
 
   const commands = useMemo<CommandAction[]>(
     () => [
@@ -178,7 +183,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     [navigate, queryClient],
   )
 
-  const view = viewOf(location.pathname, location.search)
+  const view = useMemo(() => viewOf(location.pathname, location.search), [location.pathname, location.search])
   const viewFacts = useMemo(() => {
     const facts = { origin: window.location.origin } as ViewFacts
     if (view?.type === 'issue') {
@@ -190,11 +195,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       facts.pinned = found ? found.pinnedAt !== null : null
     }
     return facts
-  }, [view?.type, view?.type === 'project' ? view.name : view?.id, cards.data, needs, collections.data])
-  const context = useMemo(
-    () => contextActions(view, viewFacts),
-    [view?.type, view?.type === 'project' ? view.name : view?.id, viewFacts],
-  )
+  }, [view, cards.data, needs, collections.data])
+  const context = useMemo(() => contextActions(view, viewFacts), [view, viewFacts])
 
   const copy = (text: string) => () => {
     navigator.clipboard.writeText(text).catch((error: unknown) => console.warn('Copy failed', error))
@@ -266,6 +268,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     (result.commands[0] && `command-${result.commands[0].id}`) ||
     ''
   // The best match is always the one Enter takes: the selection follows the results, not cmdk's own order.
+  // oxlint-disable-next-line react/set-state-in-effect -- cmdk writes the selection itself as rows register and leave; the best match is written after the commit so that it is the one that stays
   useEffect(() => setSelected(first), [first, query])
 
   const go = (action: () => void) => () => {
@@ -329,7 +332,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       onOpenChange={reset}
       title="Command palette"
       description="Find an Issue, a project, an artifact, a collection or a command"
-      className="sm:max-w-xl"
+      className="max-w-xl"
     >
       <Command shouldFilter={false} value={selected} onValueChange={setSelected} loop>
         <CommandInput
@@ -448,10 +451,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             </CommandGroup>
           ) : null}
         </CommandList>
-        <div className="hidden items-center gap-4 px-3 py-2 text-xs text-muted-foreground md:flex">
-          <Hint keys="↑↓" label="move" />
-          <Hint keys="↵" label="open" />
-          <Hint keys="esc" label="close" />
+        <div className="@container">
+          <div className="hidden items-center gap-4 px-3 py-2 text-xs text-muted-foreground @regular:flex">
+            <Hint keys="↑↓" label="move" />
+            <Hint keys="↵" label="open" />
+            <Hint keys="esc" label="close" />
+          </div>
         </div>
       </Command>
     </CommandDialog>

@@ -13,11 +13,11 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { Fold, InfoHint, Section, SinceRow as SinceRowView, Skeleton } from '@/components/kit'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
-import { useMediaQuery } from '@/lib/media'
 import { issueNumber } from '@/lib/needs'
 import { useSince } from '@/lib/queries'
 import { isQuiet, SINCE_HAPPENED, type SinceKey, type SinceRow, sinceRows, visitWords, windowWords } from '@/lib/since'
 import { cn } from 'basalt-ui/core/cn'
+import { useSizeClass } from 'basalt-ui/page'
 
 /** The band's height depends on what happened, so its skeleton takes the height the band had on the last visit (and a typical one before the first). */
 const HEIGHT_KEY = (wide: boolean) => `console-since-height-${wide ? 'wide' : 'compact'}`
@@ -45,11 +45,11 @@ const SINCE_ICON: Record<SinceKey, Icon> = {
 const HAS_EVIDENCE: ReadonlySet<SinceKey> = new Set(['shipped', 'failed'])
 
 const POPOVER_LINK =
-  'inline-flex items-center gap-1 rounded-sm text-[length:var(--basalt-text-sm)] underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+  'inline-flex items-center gap-1 rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** One compact row per item; the popover beside it holds the full title, the facts and the links. */
 function Items({ row, items, now }: { row: SinceRow; items: SinceItem[]; now: number }) {
-  const wide = useMediaQuery('(min-width: 768px)')
+  const wide = useSizeClass() !== 'compact'
   return (
     <ul className="grid">
       {items.map((item) => (
@@ -104,9 +104,12 @@ function Figure({ row }: { row: SinceRow }) {
       >
         {row.count}
       </span>
-      <p className="text-sm whitespace-nowrap">
+      <p className="flex items-center gap-0.5 text-sm whitespace-nowrap">
         {row.label}
-        <InfoHint word={row.hint} className="-my-1 ml-0.5 align-middle" />
+        {/* the button is taller than the line: it overflows this box, so the line keeps its height */}
+        <span className="flex h-5 items-center">
+          <InfoHint word={row.hint} />
+        </span>
       </p>
       <p data-part="subtitle" className="text-xs text-muted-foreground">
         {row.subtitle}
@@ -154,6 +157,7 @@ function CompactBand({ rows, now }: { rows: SinceRow[]; now: number }) {
           <div className="grid gap-5">
             {listed.map((row) => (
               <div key={row.key} className="grid gap-2">
+                {/* oxlint-disable-next-line basalt/primitive-bypass -- a category's small label inside the fold; Section draws an h3 at title size, as large as the band's own heading */}
                 <h3 className="text-xs font-medium text-muted-foreground">{row.label}</h3>
                 <Items row={row} items={[...row.shown, ...row.folded]} now={now} />
                 {row.more > 0 ? <p className="text-xs text-muted-foreground">and {row.more} more</p> : null}
@@ -172,14 +176,14 @@ function CompactBand({ rows, now }: { rows: SinceRow[]; now: number }) {
  */
 export function SinceBand({ now }: { now: number }) {
   const { data, isPending } = useSince()
-  const wide = useMediaQuery('(min-width: 768px)')
+  const wide = useSizeClass() !== 'compact'
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (body.current) window.localStorage.setItem(HEIGHT_KEY(wide), String(Math.round(body.current.offsetHeight)))
   }, [data, wide])
   if (isPending) {
     return (
-      <Section title="Since you were here" className="mb-8">
+      <Section title="Since you were here">
         <Skeleton height={rememberedHeight(wide)} />
       </Section>
     )
@@ -198,15 +202,16 @@ export function SinceBand({ now }: { now: number }) {
   )
   if (isQuiet(rows)) {
     return (
-      <p className="mb-8 text-sm">
+      <p className="text-sm">
         Nothing changed since you were here <span className="text-muted-foreground">{visit}</span>
       </p>
     )
   }
   return (
-    <Section title="Since you were here" hint="visit" aside={span} className="mb-8">
+    <Section title="Since you were here" hint="visit" aside={span}>
       <div ref={body}>
         {wide ? (
+          // oxlint-disable-next-line basalt/tw-off-law -- a 20rem track keeps four categories across at 1800 and two on a tablet; CardGrid's 15rem and 30rem tiers give six or three
           <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-x-6 gap-y-6">
             {rows.map((row) => (
               <Category key={row.key} row={row} now={now} />

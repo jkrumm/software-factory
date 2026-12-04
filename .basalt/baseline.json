@@ -64,220 +64,43 @@
     "shadcn/no-arbitrary-values": 4,
     "shadcn/no-restyle": 2
   },
-  "apps/console/src/components/chain/schedule.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/primitive-bypass": 6,
-    "basalt/raw-scroll": 1,
-    "basalt/tw-off-law": 8,
-    "shadcn/no-arbitrary-values": 5,
-    "shadcn/no-inline-styles": 42
-  },
   "apps/console/src/components/issue/ago.tsx": {
     "basalt/format-home": 1
   },
   "apps/console/src/components/issue/aside.tsx": {
-    "basalt/format-home": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/viewport-keyed": 1
-  },
-  "apps/console/src/components/issue/checkpoints.tsx": {
-    "basalt/app-spacing": 2,
-    "basalt/primitive-bypass": 3,
-    "basalt/router-search": 1,
-    "shadcn/no-arbitrary-values": 3
-  },
-  "apps/console/src/components/issue/evidence.tsx": {
-    "basalt/app-spacing": 3,
-    "basalt/format-home": 2,
-    "basalt/primitive-bypass": 2,
-    "basalt/tw-off-law": 1,
-    "shadcn/no-arbitrary-values": 3
-  },
-  "apps/console/src/components/issue/header.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/router-search": 1,
-    "basalt/viewport-keyed": 2,
-    "shadcn/no-arbitrary-values": 1
-  },
-  "apps/console/src/components/issue/overview.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/primitive-bypass": 4,
-    "basalt/viewport-keyed": 3,
-    "shadcn/no-arbitrary-values": 3
-  },
-  "apps/console/src/components/issue/skeleton.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/tw-off-law": 1,
-    "basalt/viewport-keyed": 6,
-    "shadcn/no-restyle": 2
-  },
-  "apps/console/src/components/issue/view.tsx": {
-    "basalt/tw-off-law": 1,
-    "basalt/viewport-keyed": 1
-  },
-  "apps/console/src/components/kit/card-link.tsx": {
-    "shadcn/no-arbitrary-values": 2
-  },
-  "apps/console/src/components/kit/chart-frame.tsx": {
-    "basalt/primitive-bypass": 1,
-    "jsx-a11y/no-noninteractive-element-interactions": 1,
-    "jsx-a11y/no-noninteractive-tabindex": 1,
-    "jsx-a11y/prefer-tag-over-role": 2,
-    "shadcn/no-inline-styles": 6
-  },
-  "apps/console/src/components/kit/info-hint.tsx": {
-    "basalt/app-spacing": 2,
-    "basalt/import-boundary": 1
-  },
-  "apps/console/src/components/kit/issue-parts.tsx": {
-    "basalt/app-spacing": 1,
     "basalt/format-home": 1
   },
-  "apps/console/src/components/kit/kind-badge.tsx": {
-    "jsx-a11y/prefer-tag-over-role": 1
+  "apps/console/src/components/issue/checkpoints.tsx": {
+    "basalt/router-search": 1
   },
-  "apps/console/src/components/kit/mini-bars.tsx": {
-    "basalt/primitive-bypass": 1
+  "apps/console/src/components/issue/evidence.tsx": {
+    "basalt/format-home": 2
   },
-  "apps/console/src/components/kit/peek.tsx": {
-    "basalt/raw-scroll": 1,
-    "basalt/viewport-keyed": 2,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-arbitrary-values": 1,
-    "shadcn/no-inline-styles": 1,
-    "shadcn/no-restyle": 1
+  "apps/console/src/components/issue/header.tsx": {
+    "basalt/router-search": 1
   },
-  "apps/console/src/components/kit/property-list.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/viewport-keyed": 1
-  },
-  "apps/console/src/components/kit/seat-badge.tsx": {
-    "jsx-a11y/prefer-tag-over-role": 1
-  },
-  "apps/console/src/components/kit/section.tsx": {
-    "basalt/primitive-bypass": 1,
-    "shadcn/no-arbitrary-values": 1
-  },
-  "apps/console/src/components/kit/segment-bar.tsx": {
-    "basalt/primitive-bypass": 1,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-inline-styles": 4
-  },
-  "apps/console/src/components/kit/segments.tsx": {
-    "basalt/primitive-bypass": 1,
-    "jsx-a11y/prefer-tag-over-role": 1
+  "apps/console/src/components/kit/issue-parts.tsx": {
+    "basalt/format-home": 1
   },
   "apps/console/src/components/kit/since-row.tsx": {
-    "basalt/app-spacing": 3,
-    "basalt/format-home": 1,
-    "basalt/import-boundary": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/tw-off-law": 2,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-arbitrary-values": 2
-  },
-  "apps/console/src/components/kit/skeleton.tsx": {
-    "shadcn/no-inline-styles": 2
+    "basalt/format-home": 1
   },
   "apps/console/src/components/kit/step-rail.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/format-home": 1,
-    "basalt/primitive-bypass": 2,
-    "basalt/tw-off-law": 3,
-    "basalt/viewport-keyed": 1,
-    "shadcn/no-inline-styles": 1
-  },
-  "apps/console/src/components/kit/tone.ts": {
-    "basalt/tw-off-law": 4
+    "basalt/format-home": 1
   },
   "apps/console/src/components/needs/bodies.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/control-home": 4,
-    "basalt/format-home": 2,
-    "basalt/primitive-bypass": 2,
-    "basalt/raw-scroll": 1,
-    "basalt/tw-off-law": 2,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "react/purity": 1,
-    "shadcn/no-arbitrary-values": 4
+    "basalt/format-home": 2
   },
   "apps/console/src/components/needs/card.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/format-home": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/tw-off-law": 7,
-    "jsx-a11y/no-noninteractive-element-interactions": 1,
-    "shadcn/no-arbitrary-values": 2
-  },
-  "apps/console/src/components/needs/decision-case.tsx": {
-    "basalt/control-home": 1,
-    "basalt/primitive-bypass": 3,
-    "basalt/tw-off-law": 2,
-    "shadcn/no-arbitrary-values": 7,
-    "shadcn/no-restyle": 2
-  },
-  "apps/console/src/components/needs/desk.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/tw-off-law": 5,
-    "shadcn/no-arbitrary-values": 4
-  },
-  "apps/console/src/components/needs/exhibit.tsx": {
-    "basalt/import-boundary": 1,
-    "basalt/primitive-bypass": 3,
-    "basalt/raw-scroll": 3,
-    "basalt/tw-off-law": 3,
-    "basalt/untrusted-markdown": 1,
-    "basalt/viewport-keyed": 1,
-    "jsx-a11y/prefer-tag-over-role": 1,
-    "shadcn/no-arbitrary-values": 3
-  },
-  "apps/console/src/components/needs/owner-load.tsx": {
-    "basalt/app-spacing": 1,
-    "basalt/primitive-bypass": 1
-  },
-  "apps/console/src/components/needs/set-by-you.tsx": {
-    "basalt/primitive-bypass": 2,
-    "basalt/tw-off-law": 1,
-    "shadcn/no-arbitrary-values": 2,
-    "shadcn/no-inline-styles": 1
+    "basalt/format-home": 1
   },
   "apps/console/src/components/needs/since-band.tsx": {
-    "basalt/app-spacing": 5,
     "basalt/data-primitive": 1,
     "basalt/format-home": 1,
-    "basalt/primitive-bypass": 1,
-    "basalt/router-search": 1,
-    "basalt/tw-off-law": 1,
-    "basalt/viewport-keyed": 2,
-    "shadcn/no-arbitrary-values": 1
-  },
-  "apps/console/src/components/notices.tsx": {
-    "basalt/viewport-keyed": 2,
-    "jsx-a11y/prefer-tag-over-role": 1
-  },
-  "apps/console/src/components/page.tsx": {
-    "basalt/app-spacing": 2,
-    "basalt/viewport-keyed": 1,
-    "shadcn/no-arbitrary-values": 1,
-    "shadcn/no-restyle": 1
+    "basalt/router-search": 1
   },
   "apps/console/src/components/palette.tsx": {
-    "basalt/import-boundary": 1,
-    "basalt/router-search": 1,
-    "basalt/viewport-keyed": 2,
-    "react-hooks/exhaustive-deps": 4,
-    "react/preserve-manual-memoization": 1,
-    "react/set-state-in-effect": 2,
-    "shadcn/no-arbitrary-values": 1,
-    "shadcn/no-restyle": 1
-  },
-  "apps/console/src/components/peek/host.tsx": {
-    "basalt/app-spacing": 1,
-    "react-hooks/exhaustive-deps": 2,
-    "react/refs": 2
+    "basalt/router-search": 1
   },
   "apps/console/src/components/project/activity.tsx": {
     "basalt/format-home": 1
@@ -301,27 +124,6 @@
     "basalt/tw-off-law": 5,
     "shadcn/no-arbitrary-values": 2,
     "shadcn/no-inline-styles": 1
-  },
-  "apps/console/src/components/shortcuts-dialog.tsx": {
-    "basalt/primitive-bypass": 1,
-    "basalt/tw-off-law": 1,
-    "basalt/viewport-keyed": 1,
-    "shadcn/no-arbitrary-values": 1
-  },
-  "apps/console/src/components/skeletons.tsx": {
-    "basalt/viewport-keyed": 13,
-    "shadcn/no-arbitrary-values": 2,
-    "shadcn/no-restyle": 12
-  },
-  "apps/console/src/components/ui/command.tsx": {
-    "basalt/import-boundary": 1,
-    "basalt/tw-off-law": 6
-  },
-  "apps/console/src/components/ui/input-group.tsx": {
-    "basalt/dark-fork": 3,
-    "jsx-a11y/click-events-have-key-events": 1,
-    "jsx-a11y/no-noninteractive-element-interactions": 1,
-    "jsx-a11y/prefer-tag-over-role": 2
   },
   "apps/console/src/lib/accounts.ts": {
     "basalt/format-home": 1
@@ -407,12 +209,7 @@
     "basalt/data-primitive": 1
   },
   "apps/console/src/routes/needs-you.tsx": {
-    "basalt/app-spacing": 5,
-    "basalt/primitive-bypass": 1,
-    "basalt/router-search": 6,
-    "jsx-a11y/prefer-tag-over-role": 2,
-    "react/purity": 1,
-    "react/refs": 1
+    "basalt/router-search": 6
   },
   "apps/console/src/routes/projects.index.tsx": {
     "basalt/data-primitive": 1

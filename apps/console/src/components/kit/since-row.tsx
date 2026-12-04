@@ -1,8 +1,8 @@
-import { Popover } from '@base-ui/react/popover'
 import type { Icon } from '@phosphor-icons/react'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import { ageWords } from '@/lib/age'
 import { cn } from 'basalt-ui/core/cn'
+import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { TONE_TEXT, TONE_TINT, type Tone } from './tone'
 
 export interface SinceRowProps {
@@ -63,15 +63,19 @@ export function SinceRow({
   const [open, setOpen] = useState(false)
   // Escape closes the popover while the row keeps focus (or gets it back): that focus must not open it again
   const dismissed = useRef(false)
+  const titleId = useId()
+  const factsId = useId()
   return (
-    <Popover.Root
+    <Popover
+      // anchored beside its row on every width, never a sheet
+      present="popup"
       open={open}
       onOpenChange={(next, details) => {
         dismissed.current = !next && details.reason === 'escape-key'
         setOpen(next)
       }}
     >
-      <Popover.Trigger
+      <PopoverTrigger
         openOnHover
         delay={120}
         closeDelay={80}
@@ -83,24 +87,26 @@ export function SinceRow({
           dismissed.current = false
         }}
         className={cn(
-          '@container grid w-full min-w-0 cursor-pointer grid-cols-[1.25rem_auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent',
+          // oxlint-disable-next-line shadcn/no-restyle -- the trigger is the whole row and carries no look of its own: the row's shape, spacing, type and hover are written here
+          '@container flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors hover:bg-accent data-popup-open:bg-accent',
           className,
         )}
       >
         <span
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a named icon glyph: no HTML element stands for it, and an <img> cannot hold the SVG icon
           role="img"
           aria-label={outcome}
-          className={cn('grid size-5 place-items-center rounded-sm', TONE_TINT[tone], TONE_TEXT[tone])}
+          className={cn('grid size-5 shrink-0 place-items-center rounded-sm', TONE_TINT[tone], TONE_TEXT[tone])}
         >
           <Glyph className="size-3.5" aria-hidden="true" />
         </span>
-        <span className="w-9 font-mono text-xs text-muted-foreground tabular-nums">
+        <span className="w-9 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
           {number ? `#${number}` : '\u2013'}
         </span>
-        <span className="flex min-w-0 items-baseline gap-2">
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span className="truncate">{title}</span>
           {project ? (
-            <span className="hidden max-w-24 shrink-0 truncate text-xs text-muted-foreground @min-[20rem]:inline">
+            <span className="since-row-project max-w-24 shrink-0 truncate text-xs text-muted-foreground">
               {project}
             </span>
           ) : null}
@@ -108,45 +114,50 @@ export function SinceRow({
         <time
           dateTime={at}
           title={absolute(at)}
-          className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+          className="shrink-0 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums"
         >
           {ageWords(now - Date.parse(at))}
         </time>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side={side} align="start" sideOffset={8} collisionPadding={8} className="isolate z-overlay">
-          <Popover.Popup
-            // the row keeps focus: Tab moves on down the list, and into the popover's links when it is open
-            initialFocus={false}
-            className="w-80 max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-3 text-popover-foreground outline-none shadow-overlay"
-          >
-            <Popover.Title className="text-[length:var(--basalt-text-md)] font-semibold tracking-tight wrap-break-word">
-              {title}
-            </Popover.Title>
-            <Popover.Description render={<dl />} className="mt-3 grid gap-2.5 text-sm">
-              <Fact label="What happened">{happened}</Fact>
-              <Fact label="Outcome">
-                <span className={cn('rounded-md px-1.5', TONE_TINT[tone], TONE_TEXT[tone])}>{outcome}</span>
-              </Fact>
-              {project ? <Fact label="Project">{project}</Fact> : null}
-              <Fact label="When">
-                {ageWords(now - Date.parse(at))}
-                <span className="text-muted-foreground"> &middot; {absolute(at)}</span>
-              </Fact>
-            </Popover.Description>
-            {children ? <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">{children}</div> : null}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverTrigger>
+      <PopoverContent
+        side={side}
+        align="start"
+        sideOffset={8}
+        aria-labelledby={titleId}
+        aria-describedby={factsId}
+        // the row keeps focus: Tab moves on down the list, and into the popover's links when it is open
+        initialFocus={false}
+        className="w-80"
+      >
+        <div className="flex flex-col gap-3">
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the title of a floating panel, not a part of the page: a Section would add a named region and an anchor id to a popover */}
+          <h2 id={titleId} className="text-md leading-normal font-semibold tracking-tight wrap-break-word">
+            {title}
+          </h2>
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- four label-over-value sentences stacked in one column of a 320 px popover; two columns would cut them to a few words a line */}
+          <dl id={factsId} className="grid gap-2.5 text-sm">
+            <Fact label="What happened">{happened}</Fact>
+            <Fact label="Outcome">
+              <span className={cn('rounded-md px-1.5', TONE_TINT[tone], TONE_TEXT[tone])}>{outcome}</span>
+            </Fact>
+            {project ? <Fact label="Project">{project}</Fact> : null}
+            <Fact label="When">
+              {ageWords(now - Date.parse(at))}
+              <span className="text-muted-foreground"> &middot; {absolute(at)}</span>
+            </Fact>
+          </dl>
+          {children ? <div className="flex flex-wrap gap-x-4 gap-y-1">{children}</div> : null}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="min-w-0">
+    <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 wrap-break-word">{children}</dd>
+      <dd className="wrap-break-word">{children}</dd>
     </div>
   )
 }

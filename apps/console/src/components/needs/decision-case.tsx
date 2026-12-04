@@ -2,14 +2,16 @@ import type { DecisionView, SpecHead } from '@software-factory/contract'
 import { DECISION_CLASS_WORDS } from '@software-factory/contract'
 import { type ReactNode, useState } from 'react'
 import { Fold, InfoHint, Lozenge } from '@/components/kit'
+import { ControlHome } from 'basalt-ui/controls'
+import { CardGrid } from 'basalt-ui/page'
+import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import { DECISION_CLASS_LABEL, optionIndex, silenceWords } from '@/lib/needs'
 import { cn } from 'basalt-ui/core/cn'
 import { ExhibitFigure } from './exhibit'
-
-const LABEL = 'text-xs font-medium tracking-wide text-muted-foreground uppercase'
+import { Labelled } from './headings'
 
 export interface DecisionCaseProps {
   data: DecisionView
@@ -27,7 +29,7 @@ export interface DecisionCaseProps {
 }
 
 const Prose = ({ children }: { children: ReactNode }) => (
-  <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">{children}</p>
+  <p className="text-sm wrap-anywhere whitespace-pre-wrap">{children}</p>
 )
 
 /**
@@ -45,68 +47,70 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
     <div className="grid gap-5" data-decision-case>
       <div data-above-folds className="grid gap-5">
         <div className="grid gap-2">
-          <h3 className="font-heading text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">
-            {data.question}
-          </h3>
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the question is the case's headline, larger than a card title and never cut; Section and CardBand draw a title-size heading */}
+          <h3 className="font-heading text-xl font-semibold tracking-tight wrap-anywhere">{data.question}</h3>
           {data.class ? (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <span title={DECISION_CLASS_WORDS[data.class]} className="inline-flex items-center gap-1">
                 <Lozenge tone="accent">{DECISION_CLASS_LABEL[data.class]}</Lozenge>
                 <InfoHint word="decision" />
               </span>
-              {data.whyYours ? <span className="[overflow-wrap:anywhere]">{data.whyYours}</span> : null}
+              {data.whyYours ? <span className="wrap-anywhere">{data.whyYours}</span> : null}
             </p>
           ) : null}
         </div>
         {data.exhibit ? <ExhibitFigure exhibit={data.exhibit} /> : null}
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
-          {data.options.map((option, index) => {
-            const isRecommended = index === recommended
-            return (
-              <li
-                key={option.label}
-                data-recommended={isRecommended}
-                className={cn(
-                  'flex flex-col gap-2.5 rounded-xl p-4',
-                  isRecommended ? 'bg-primary/8 ring-1 ring-primary/40' : 'bg-muted/40',
-                )}
-              >
-                {isRecommended || !option.reversible || index === silent ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {isRecommended ? <Lozenge tone="accent">Recommended</Lozenge> : null}
-                    {!option.reversible ? <Lozenge tone="warn">Cannot be undone</Lozenge> : null}
-                    {index === silent && data.defaultAt ? (
-                      <span className="text-xs text-muted-foreground">{silenceWords(data.defaultAt, now)}</span>
-                    ) : null}
-                  </div>
-                ) : null}
-                {open ? (
-                  <Button
-                    className="h-auto justify-start py-2 text-left whitespace-normal"
-                    variant={isRecommended ? 'primary' : 'secondary'}
-                    disabled={disabled}
-                    title={`Changing it later: ${option.cost}`}
-                    onClick={() => onAnswer(option.label, note.trim())}
-                  >
-                    {option.label}
-                  </Button>
-                ) : (
-                  <p className="text-base font-semibold [overflow-wrap:anywhere]">{option.label}</p>
-                )}
-                <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                  {option.leadsTo ?? option.cost}
-                </p>
-              </li>
-            )
-          })}
-        </ul>
+        <CardGrid>
+          <ul className="contents">
+            {data.options.map((option, index) => {
+              const isRecommended = index === recommended
+              return (
+                <li
+                  key={option.label}
+                  data-recommended={isRecommended}
+                  className={cn(
+                    'flex min-w-0 flex-col gap-2.5 rounded-xl p-4',
+                    isRecommended ? 'bg-primary/8 ring-1 ring-primary/40' : 'bg-muted/40',
+                  )}
+                >
+                  {isRecommended || !option.reversible || index === silent ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isRecommended ? <Lozenge tone="accent">Recommended</Lozenge> : null}
+                      {!option.reversible ? <Lozenge tone="warn">Cannot be undone</Lozenge> : null}
+                      {index === silent && data.defaultAt ? (
+                        <span className="text-xs text-muted-foreground">{silenceWords(data.defaultAt, now)}</span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {open ? (
+                    <Button
+                      // oxlint-disable-next-line shadcn/no-restyle -- an option's label is the lead's own words and wraps onto as many lines as it needs; Button's sizes are one fixed height
+                      className="h-auto justify-start py-2 text-left whitespace-normal"
+                      variant={isRecommended ? 'primary' : 'secondary'}
+                      disabled={disabled}
+                      title={`Changing it later: ${option.cost}`}
+                      onClick={() => onAnswer(option.label, note.trim())}
+                    >
+                      {option.label}
+                    </Button>
+                  ) : (
+                    <p className="text-base font-semibold wrap-anywhere">{option.label}</p>
+                  )}
+                  <p className="text-sm wrap-anywhere text-muted-foreground">{option.leadsTo ?? option.cost}</p>
+                </li>
+              )
+            })}
+          </ul>
+        </CardGrid>
         {open ? (
-          <Input
-            aria-label="A note for the lead, sent with your choice"
-            placeholder="A note for the lead (optional)"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
+          <ControlHome home="command">
+            <Input
+              aria-label="A note for the lead, sent with your choice"
+              placeholder="A note for the lead (optional)"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </ControlHome>
         ) : null}
       </div>
       <div data-folds className="grid gap-1">
@@ -118,16 +122,14 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
             {spec?.build || spec?.decided ? (
               <div className="grid gap-3">
                 {spec.build ? (
-                  <section className="grid gap-1">
-                    <h4 className={LABEL}>Build</h4>
+                  <Labelled label="Build">
                     <Prose>{spec.build}</Prose>
-                  </section>
+                  </Labelled>
                 ) : null}
                 {spec.decided ? (
-                  <section className="grid gap-1">
-                    <h4 className={LABEL}>Decided</h4>
+                  <Labelled label="Decided">
                     <Prose>{spec.decided}</Prose>
-                  </section>
+                  </Labelled>
                 ) : null}
               </div>
             ) : (
@@ -138,7 +140,7 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
         <Fold title="What each choice costs later">
           <ul className="grid gap-1.5 text-sm">
             {data.options.map((option) => (
-              <li key={option.label} className="[overflow-wrap:anywhere]">
+              <li key={option.label} className="wrap-anywhere">
                 <span className="font-semibold">{option.label}</span>: {option.cost}
               </li>
             ))}
@@ -147,7 +149,7 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
         <Fold title="What waits behind this answer">
           <div className="grid gap-1.5 text-sm">
             {behind.map((line) => (
-              <p key={line} className="[overflow-wrap:anywhere]">
+              <p key={line} className="wrap-anywhere">
                 {line}
               </p>
             ))}
@@ -180,11 +182,7 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
           </Fold>
         ) : null}
       </div>
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Alert tone="bad">{error}</Alert> : null}
     </div>
   )
 }

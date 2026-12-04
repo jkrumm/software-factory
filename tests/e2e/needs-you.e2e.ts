@@ -46,7 +46,8 @@ test('a card header and the other pressable controls show a pointer, and the car
   await page.goto('/needs-you')
   const header = titleOf(page, 'Which logging library')
   await expect(header).toHaveCSS('cursor', 'pointer')
-  const surface = row(page, 'Which logging library')
+  // the card's tint is on its one body, edge to edge
+  const surface = row(page, 'Which logging library').locator(':scope > div')
   const before = await surface.evaluate(
     (node) => node.ownerDocument.defaultView?.getComputedStyle(node).backgroundColor,
   )

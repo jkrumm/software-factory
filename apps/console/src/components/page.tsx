@@ -45,20 +45,24 @@ export function PageHeader({
         {...(actions ? { actions } : {})}
       />
       {holdBar ? <div aria-hidden data-testid="page-bar-held" className="h-11 border-b" /> : null}
-      {/* the band's own bottom margin counts on a flex gap the page's column does not have */}
+      {/* the space under the band is its own padding: the page's column has no gap to give it */}
       <header
         className={cn(
-          compact ? 'mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5' : 'mb-6 flex flex-col gap-1',
+          compact ? 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-3' : 'flex flex-col gap-1 pb-6',
           (controls || actions || parent || holdBar) && 'pt-4',
         )}
       >
         {purpose ? (
-          <p data-testid="page-purpose" className="text-[length:var(--basalt-text-sm)] text-foreground/75">
+          <p data-testid="page-purpose" className="text-sm text-foreground/75">
             {purpose}
           </p>
         ) : null}
         {loading ? <Skeleton height={20} width={compact ? 160 : 144} /> : null}
-        {loading && compact ? <Skeleton height={20} width="60%" className="sm:hidden" /> : null}
+        {loading && compact ? (
+          <div className="w-full @regular:hidden">
+            <Skeleton height={20} width="60%" />
+          </div>
+        ) : null}
         {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
       </header>
     </>

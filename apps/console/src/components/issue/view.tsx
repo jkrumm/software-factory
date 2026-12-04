@@ -56,9 +56,10 @@ export function IssueView({
   const counts = tabCounts(data)
   const open = checkpointTally(data).open
   return (
-    <div className="flex flex-col gap-8">
+    // the page's own column widths follow this container; a peek stays one column
+    <div className="@container flex flex-col gap-8">
       <Header issue={data} now={now} narrow={peek} />
-      <div className={cn('grid items-start gap-8', !peek && 'lg:grid-cols-[minmax(0,1fr)_22rem]')}>
+      <div className={cn('grid items-start gap-8', !peek && '@wide:grid-cols-[minmax(0,1fr)_auto]')}>
         <Tabs value={tabOf(tab)} onValueChange={(value) => onTab(tabOf(value))}>
           <TabsList aria-label="Issue sections">
             {TAB_KEYS.map((key) => (
@@ -83,7 +84,7 @@ export function IssueView({
             ))}
           </TabsList>
           <TabsPanel value="overview">
-            <Overview issue={data} now={now} narrow={peek} />
+            <Overview issue={data} now={now} />
           </TabsPanel>
           <TabsPanel value="activity">
             <Activity issue={data} now={now} narrow={peek} />
@@ -95,7 +96,7 @@ export function IssueView({
             <Checkpoints issue={data} now={now} />
           </TabsPanel>
         </Tabs>
-        <aside aria-label="About this Issue" className="flex min-w-0 flex-col gap-8">
+        <aside aria-label="About this Issue" className={cn('flex min-w-0 flex-col gap-8', !peek && '@wide:w-88')}>
           <Properties issue={data} now={now} />
           <ChainAround issue={data} />
         </aside>

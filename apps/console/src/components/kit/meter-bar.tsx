@@ -5,7 +5,7 @@ import type { Tone } from './tone'
  * A share above zero is drawn as at least this much of the track (about 1 px of a 48 px bar): the shipped part has no
  * pixel floor, and a larger share floor would overstate a small share on a wide bar.
  */
-const LEAST_SHARE = 0.02
+export const LEAST_SHARE = 0.02
 
 /**
  * The bar alone, for a place that carries its own label and figure: basalt-ui's `Meter` in its parts form with one part

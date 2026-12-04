@@ -5,11 +5,12 @@ import { InfoHint, Lozenge, SeatBadge } from '@/components/kit'
 import { holdsWords, issueNumber, metaParts, projectOf } from '@/lib/needs'
 import { prefetchDetail } from '@/lib/queries'
 import { cn } from 'basalt-ui/core/cn'
+import { Card } from 'basalt-ui/ui/card'
 import type { needsFilters } from '@/lib/filters'
 import { BodyOf } from './bodies'
 
 const LINK =
-  'relative z-10 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+  'relative z-1 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** The project as a chip that opens its page; an item that names none shows the word, plain. */
 function ProjectChip({ item }: { item: Pick<NeedItem, 'repo' | 'kind' | 'source'> }) {
@@ -22,7 +23,7 @@ function ProjectChip({ item }: { item: Pick<NeedItem, 'repo' | 'kind' | 'source'
       params={{ name: item.repo }}
       className={cn(
         chip,
-        'relative z-10 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+        'relative z-1 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
       )}
     >
       {item.repo}
@@ -70,22 +71,24 @@ export function NeedCard({
   const meta = metaParts(item)
   const holds = holdsWords(item)
   return (
-    <article
-      ref={card}
+    <Card
+      flush
+      render={<article ref={card} />}
       data-open={open}
       onPointerEnter={warm}
       onFocus={warm}
-      className={cn(
-        'relative min-w-0 scroll-mt-4 rounded-xl border bg-card text-card-foreground transition-colors',
-        open ? 'bg-accent' : 'has-[h3>a:hover]:bg-accent',
-      )}
+      className="relative min-w-0 scroll-mt-4"
     >
-      <div className="grid gap-1.5 px-4 py-3">
+      {/* the open card and the pointed-at one are tinted here, edge to edge: Card clips it to its corners */}
+      <div
+        className={cn('grid gap-1.5 px-4 py-3 transition-colors', open ? 'bg-accent' : 'has-[h3>a:hover]:bg-accent')}
+      >
         <div className="flex items-start gap-2">
           <span className="flex h-6 items-center">
             <ProjectChip item={item} />
           </span>
-          <h3 className="min-w-0 flex-1 text-[15px] font-medium [overflow-wrap:anywhere]">
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string */}
+          <h3 className="min-w-0 flex-1 text-md leading-normal font-medium wrap-anywhere">
             <Link
               ref={header}
               data-keynav=""
@@ -103,7 +106,7 @@ export function NeedCard({
           </h3>
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span className="relative z-10">
+          <span className="relative z-1">
             {meta.lead}{' '}
             <time
               className="font-mono tabular-nums"
@@ -114,13 +117,16 @@ export function NeedCard({
             </time>
           </span>
           {item.stale ? (
-            <span className="relative z-10 inline-flex items-center gap-0.5">
+            <span className="relative z-1 inline-flex items-center gap-0.5">
               <Lozenge tone="warn">Stale</Lozenge>
-              <InfoHint word="stale" className="-my-1" />
+              {/* the button is taller than the line: it overflows this box, so the line keeps its height */}
+              <span className="flex h-4 items-center">
+                <InfoHint word="stale" />
+              </span>
             </span>
           ) : null}
-          {holds.holds ? <span className="relative z-10 font-medium text-foreground">{holds.holds}</span> : null}
-          {holds.wentAhead ? <span className="relative z-10">{holds.wentAhead}</span> : null}
+          {holds.holds ? <span className="relative z-1 font-medium text-foreground">{holds.holds}</span> : null}
+          {holds.wentAhead ? <span className="relative z-1">{holds.wentAhead}</span> : null}
           {item.issue ? <SeatBadge seat={item.seat} /> : null}
           {item.issue ? (
             <Link to="/issues/$id" params={{ id: issueNumber(item.issue) }} className={cn(LINK, 'min-w-0 truncate')}>
@@ -129,7 +135,7 @@ export function NeedCard({
           ) : null}
         </p>
       </div>
-    </article>
+    </Card>
   )
 }
 

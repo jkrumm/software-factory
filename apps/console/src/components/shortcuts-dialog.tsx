@@ -31,24 +31,27 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
         description="Keys work anywhere outside a text field."
         data-testid="shortcuts"
       >
-        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-          {SHORTCUT_GROUPS.map((group) => (
-            <section key={group.title} aria-label={group.title} className="flex flex-col gap-1">
-              <h3 className="pb-1 text-xs font-medium text-muted-foreground">{group.title}</h3>
-              <ul className="flex flex-col">
-                {group.items.map((item) => (
-                  <li
-                    key={item.label}
-                    data-shortcut={typeof item.keys === 'string' ? item.keys : item.keys.join(' ')}
-                    className="flex min-h-8 items-center justify-between gap-3 border-b border-border/60 text-[13px] last:border-b-0"
-                  >
-                    <span className="min-w-0">{item.label}</span>
-                    <Keys keys={item.keys} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+        <div className="@container">
+          <div className="grid gap-x-8 gap-y-5 @regular:grid-cols-2">
+            {SHORTCUT_GROUPS.map((group) => (
+              <section key={group.title} aria-label={group.title} className="flex flex-col gap-1">
+                <h3 className="pb-1 text-xs font-medium text-muted-foreground">{group.title}</h3>
+                <ul className="flex flex-col">
+                  {group.items.map((item) => (
+                    // oxlint-disable-next-line basalt/primitive-bypass -- a label and its key caps, parted by a hairline; RowList's figure is text in a titled card and holds no key caps
+                    <li
+                      key={item.label}
+                      data-shortcut={typeof item.keys === 'string' ? item.keys : item.keys.join(' ')}
+                      className="flex min-h-8 items-center justify-between gap-3 border-b border-border text-sm last:border-b-0"
+                    >
+                      <span className="min-w-0">{item.label}</span>
+                      <Keys keys={item.keys} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

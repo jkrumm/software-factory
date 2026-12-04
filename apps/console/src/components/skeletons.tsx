@@ -1,10 +1,12 @@
 import { Skeleton } from '@/components/kit/skeleton'
 import { cn } from 'basalt-ui/core/cn'
+import { CardGrid } from 'basalt-ui/page'
 
 /**
  * The screens at their final size while their data loads, built from the kit's `Skeleton`: the heights are the real
  * screens' at 1800 wide (a collapsed Needs-you card, a StatCard, a chart, the artifact's two columns), so nothing jumps
- * when the content arrives. Each is `aria-busy` and named for a screen reader.
+ * when the content arrives. Each is `aria-busy` and named for a screen reader. They render inside a page, whose container
+ * their columns follow, as the screens' own do.
  */
 
 const busy = (label: string) => ({ 'aria-busy': true as const, 'aria-label': label })
@@ -48,9 +50,11 @@ export function FlowSkeleton() {
   return (
     <div {...busy('Loading the pulse')} className="flex flex-col gap-3">
       <Skeleton height={48} width="60%" />
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 @wide:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} height={248} className={cn(i > 0 && 'hidden md:block')} />
+          <div key={i} className={cn(i > 0 && 'hidden @wide:block')}>
+            <Skeleton height={248} />
+          </div>
         ))}
       </div>
       <Skeleton height={304} />
@@ -61,9 +65,11 @@ export function FlowSkeleton() {
 /** The graph's canvas and the schedule's heading and panel under it. */
 export function ChainSkeleton() {
   return (
-    <div {...busy('Loading the chain')} className="flex min-h-[28rem] flex-1 flex-col gap-4">
-      <Skeleton height="100%" className="min-h-[30rem] flex-1" />
-      <div className="hidden gap-3 pt-4 lg:grid">
+    <div {...busy('Loading the chain')} className="flex min-h-112 flex-1 flex-col gap-4">
+      <div className="grid min-h-120 flex-1">
+        <Skeleton height="100%" />
+      </div>
+      <div className="hidden gap-3 pt-4 @wide:grid">
         <Skeleton height={20} width={96} />
         <Skeleton height={199} />
       </div>
@@ -77,9 +83,11 @@ export function ImproveSkeleton() {
     <div {...busy('Loading the key figures')} className="grid gap-10">
       <div className="grid gap-7">
         <Skeleton height={20} width={120} />
-        <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        <div className="grid gap-3 @regular:grid-cols-3 @wide:grid-cols-5">
           {Array.from({ length: 5 }, (_, tile) => (
-            <Skeleton key={tile} height={136} className={cn(tile > 0 && 'hidden sm:block')} />
+            <div key={tile} className={cn(tile > 0 && 'hidden @regular:block')}>
+              <Skeleton height={136} />
+            </div>
           ))}
         </div>
       </div>
@@ -89,13 +97,15 @@ export function ImproveSkeleton() {
       ].map(({ title, heights }, band) => (
         <div key={band} className="grid gap-7">
           <Skeleton height={20} width={title} />
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <CardGrid min="regular">
             {heights.flatMap((height, row) =>
               Array.from({ length: 4 }, (_, card) => (
-                <Skeleton key={`${row}-${card}`} height={height} className={cn(card > 1 && 'hidden sm:block')} />
+                <div key={`${row}-${card}`} className={cn(card > 1 && 'hidden @regular:block')}>
+                  <Skeleton height={height} />
+                </div>
               )),
             )}
-          </div>
+          </CardGrid>
         </div>
       ))}
     </div>
@@ -107,14 +117,18 @@ export function ProjectSkeleton() {
   return (
     <div {...busy('Loading the project')} className="grid gap-8">
       <Skeleton height={32} width={420} />
-      <div className="grid gap-3 min-[40rem]:grid-cols-3">
+      <div className="grid gap-3 @regular:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} height={68} className={cn(i > 0 && 'hidden min-[40rem]:block')} />
+          <div key={i} className={cn(i > 0 && 'hidden @regular:block')}>
+            <Skeleton height={68} />
+          </div>
         ))}
       </div>
-      <div className="grid gap-8 xl:grid-cols-3">
+      <div className="grid gap-8 @wide:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} height={420} className={cn(i > 0 && 'hidden xl:block')} />
+          <div key={i} className={cn(i > 0 && 'hidden @wide:block')}>
+            <Skeleton height={420} />
+          </div>
         ))}
       </div>
     </div>

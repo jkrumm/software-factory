@@ -1,7 +1,9 @@
-import { useState } from 'react'
 import { cn } from 'basalt-ui/core/cn'
+import { Meter } from 'basalt-ui/ui/meter'
+import { useState } from 'react'
 import { ChartTooltip } from './chart-frame'
-import { mix, TONE_MARK, type Tone } from './tone'
+import { LEAST_SHARE } from './meter-bar'
+import type { Tone } from './tone'
 
 export interface Segment {
   key: string
@@ -9,7 +11,7 @@ export interface Segment {
   value: number
   /** The state's tone from the caller's explicit map (`LOZENGE_TONES`), the same tone the state has everywhere. */
   tone: Tone
-  /** The tone at half strength: the second part of a tone in one bar (Checking beside In work) */
+  /** The tone at part strength: the second part of a tone in one bar (Checking beside In work) */
   faint?: boolean
 }
 
@@ -23,42 +25,34 @@ export interface SegmentBarProps {
   className?: string
 }
 
-/** A neutral part is a step of ink, as a graphite meter is: the hairline step vanishes on the track. */
-const markOf = (tone: Tone, faint = false): string =>
-  tone === 'neutral' ? mix('var(--basalt-ink)', faint ? 22 : 45) : faint ? mix(TONE_MARK[tone], 45) : TONE_MARK[tone]
-
 /**
- * A thin horizontal bar split into parts, each in its state's tone, with a 1 px surface gap between parts, on a faint
- * track. Hover or focus shows every part with its count; the accessible name lists them. No animation.
+ * A thin horizontal bar split into parts, each in its state's tone: basalt-ui's `Meter` in its parts form with no
+ * readout. Hover shows every part with its count; the accessible name lists them. A neutral part is graphite.
  */
 export function SegmentBar({ segments, scale, name, className }: SegmentBarProps) {
   const [shown, setShown] = useState(false)
   const total = segments.reduce((sum, s) => sum + s.value, 0)
   const full = Math.max(scale ?? total, total, 1)
   const words = segments.map((s) => `${s.value} ${s.label.toLowerCase()}`).join(', ')
-  const parts = segments.filter((s) => s.value > 0)
   return (
+    // the hover target is 24 px tall around the thin bar
     <div
-      role="img"
-      aria-label={`${name}: ${words}`}
       className={cn('relative flex h-6 w-full min-w-0 items-center', className)}
       onPointerEnter={() => setShown(true)}
       onPointerLeave={() => setShown(false)}
     >
-      <div
-        aria-hidden="true"
-        className="flex h-2 w-full gap-px overflow-hidden rounded-full"
-        style={{ background: mix('var(--basalt-ink)', 10) }}
-      >
-        {parts.map((s) => (
-          <div
-            key={s.key}
-            data-segment={s.key}
-            className="h-full first:rounded-l-full last:rounded-r-full"
-            style={{ width: `${(s.value / full) * 100}%`, minWidth: 3, background: markOf(s.tone, s.faint) }}
-          />
-        ))}
-      </div>
+      <Meter
+        sentence={`${name}: ${words}`}
+        parts={segments.map((s) => ({
+          label: s.label,
+          value: s.value > 0 ? Math.max(full * LEAST_SHARE, s.value) : 0,
+          tone: s.tone,
+          quiet: s.faint === true || s.tone === 'neutral',
+        }))}
+        max={full}
+        common="neutral"
+        caption=""
+      />
       {shown ? (
         <ChartTooltip
           row={{ value: `${total} open`, label: name, lines: segments.map((s) => `${s.label} ${s.value}`) }}

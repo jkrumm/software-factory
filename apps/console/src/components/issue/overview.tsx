@@ -21,7 +21,6 @@ import {
 } from '@/lib/issue-page'
 import { spanWords } from '@/lib/needs'
 import { aboutLine, type SignalPart, signalParts, sourceLabel } from '@/lib/plain'
-import { cn } from 'basalt-ui/core/cn'
 import { Ago } from './ago'
 import { SourceLink } from './source-link'
 
@@ -37,7 +36,7 @@ const attemptLabels = (n: number): [string, string, string] => [
   `Attempt ${n}`,
 ]
 
-function Figures({ issue, narrow }: { issue: Issue; narrow?: boolean }) {
+function Figures({ issue }: { issue: Issue }) {
   const { insights, sessions } = issue
   const series = attemptSeries(sessions)
   const many = sessions.length >= 2
@@ -59,7 +58,7 @@ function Figures({ issue, narrow }: { issue: Issue; narrow?: boolean }) {
         }
       : { chart: null }
   return (
-    <div className={cn('grid grid-cols-1 gap-3 min-[30rem]:grid-cols-2', !narrow && 'xl:grid-cols-4')}>
+    <div className="grid grid-cols-1 gap-3 @regular:grid-cols-2">
       <StatCard
         icon={TimerIcon}
         title="Active time"
@@ -127,13 +126,19 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
   return (
     <ol className="flex flex-col text-sm">
       {issue.sessions.map((session, index) => (
+        // oxlint-disable-next-line basalt/primitive-bypass -- an attempt with its chips, summary and three figures, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and one figure in a titled card
         <li key={session.id} className="flex items-start gap-6 py-3 not-first:border-t">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-medium">Attempt {index + 1}</span>
               <span className="inline-flex items-center gap-0.5">
                 <Lozenge tone={SESSION_TONES[session.state]}>{SESSION_STATE_WORDS[session.state]}</Lozenge>
-                {session.state === 'dead' ? <InfoHint word="gone" className="-my-1" /> : null}
+                {session.state === 'dead' ? (
+                  // the 24 px hint overhangs a 16 px box, so it does not heighten the line
+                  <span className="flex h-4 items-center">
+                    <InfoHint word="gone" />
+                  </span>
+                ) : null}
               </span>
               {session.wait ? (
                 <span className="text-muted-foreground">paused on {session.wait.replaceAll('_', ' ')}</span>
@@ -146,7 +151,8 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
             </div>
             {session.summary ? <p className="line-clamp-2">{session.summary}</p> : null}
           </div>
-          <dl className="hidden shrink-0 grid-cols-3 gap-x-5 text-right sm:grid">
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- three right-aligned mono figures in a column at the row's end; Facts draws left-aligned text and takes its width from its parent, not from these figures */}
+          <dl className="hidden shrink-0 grid-cols-3 gap-x-5 text-right @regular:grid">
             {[
               { label: 'Active time', value: durationWords(session.insights.workingMs) },
               { label: 'Tokens in', value: tokensOf(session.insights, session.insights.tokens.input) },
@@ -183,11 +189,12 @@ function SignalText({ parts, now }: { parts: SignalPart[]; now: number }) {
   const plain = parts.map((part) => (part.kind === 'text' ? part.text : '10 min ago')).join('')
   const long = plain.length > 280 || plain.split('\n').length > 4
   return (
-    <div className="flex max-w-[75ch] flex-col items-start gap-1">
+    <div className="flex max-w-xl flex-col items-start gap-1">
       <p className={all || !long ? 'whitespace-pre-wrap' : 'line-clamp-4 whitespace-pre-wrap'}>
         <Parts parts={parts} now={now} />
       </p>
       {long ? (
+        // oxlint-disable-next-line basalt/primitive-bypass -- a text link that unclamps the lines above it: ui/button has no link variant and Pressable takes no link styling
         <button
           type="button"
           aria-expanded={all}
@@ -211,6 +218,7 @@ function Triage({ issue, now }: { issue: Issue; now: number }) {
         const title = signalParts(line.title)
         const text = signalParts(line.text)
         return (
+          // oxlint-disable-next-line basalt/primitive-bypass -- a signal's source line, title, whole text and link, parted by the Console's hairline (DESIGN.md); EventList folds a body to one line inside a titled card
           <li key={`${line.at}|${line.title}|${line.text}`} className="flex flex-col gap-1 py-3 not-first:border-t">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-medium">
@@ -223,7 +231,7 @@ function Triage({ issue, now }: { issue: Issue; now: number }) {
               <Ago iso={triageAt(issue, index)} now={now} className="font-mono text-xs text-muted-foreground" />
             </div>
             {title.length > 0 ? (
-              <p className="max-w-[75ch] font-medium">
+              <p className="max-w-xl font-medium">
                 <Parts parts={title} now={now} />
               </p>
             ) : null}
@@ -236,17 +244,17 @@ function Triage({ issue, now }: { issue: Issue; now: number }) {
   )
 }
 
-export function Overview({ issue, now, narrow }: { issue: Issue; now: number; narrow?: boolean }) {
+export function Overview({ issue, now }: { issue: Issue; now: number }) {
   // the summary is in the header; an `about` that repeats the title or is a cut fragment says nothing
   const about = aboutLine(issue.about, issue.title, issue.filedTitle)
   return (
     <div className="flex flex-col gap-8">
       {about ? (
         <Section title="What it is">
-          <p className="max-w-[75ch] text-sm">{about}</p>
+          <p className="max-w-xl text-sm">{about}</p>
         </Section>
       ) : null}
-      <Figures issue={issue} narrow={narrow} />
+      <Figures issue={issue} />
       <Section title="Attempts" hint="attempt" aside={<span className="tabular-nums">{issue.sessions.length}</span>}>
         <Attempts issue={issue} now={now} />
       </Section>

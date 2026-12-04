@@ -1,5 +1,14 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { cn } from 'basalt-ui/core/cn'
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 
 /** One point of a chart as the tooltip and the hidden table say it. */
 export interface ChartRow {
@@ -22,27 +31,21 @@ export function ChartTooltip({
   className?: string
 }) {
   return (
-    <div
-      role="status"
+    <output
       className={cn(
-        'pointer-events-none absolute z-bar -translate-x-1/2 -translate-y-full rounded-md bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-overlay',
+        'pointer-events-none absolute top-(--tip-top) left-(--tip-left) z-bar -translate-x-1/2 -translate-y-full rounded-md bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-overlay',
         className,
       )}
-      style={{
-        left,
-        top,
-      }}
+      style={{ '--tip-left': typeof left === 'number' ? `${left}px` : left, '--tip-top': `${top}px` } as CSSProperties}
     >
-      <div className="text-sm font-semibold tabular-nums" style={{ color: 'var(--basalt-ink)' }}>
-        {row.value}
-      </div>
-      <div style={{ color: 'var(--basalt-ink-muted)' }}>{row.label}</div>
+      <span className="block text-sm font-semibold text-foreground tabular-nums">{row.value}</span>
+      <span className="block text-muted-foreground">{row.label}</span>
       {row.lines?.map((line) => (
-        <div key={line} className="tabular-nums" style={{ color: 'var(--basalt-ink)' }}>
+        <span key={line} className="block text-foreground tabular-nums">
           {line}
-        </div>
+        </span>
       ))}
-    </div>
+    </output>
   )
 }
 
@@ -115,16 +118,19 @@ export function ChartFrame({
 
   const row = active === null ? undefined : rows[active]
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, basalt/primitive-bypass -- the whole frame is the chart's hit target (the pointer and the arrow keys walk its points) at the height its chart asks for, not a bar sized by a value
     <div
       ref={ref}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a named group of a chart's drawing, tooltip and table, not a set of form fields
       role="group"
       aria-label={summary}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the frame is the keyboard's way to read the chart's points
       tabIndex={focusable ? 0 : undefined}
       className={cn(
-        'relative w-full min-w-0 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        'relative h-(--chart-h) w-full min-w-0 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         className,
       )}
-      style={{ height: Math.max(24, height) }}
+      style={{ '--chart-h': `${Math.max(24, height)}px` } as CSSProperties}
       onPointerMove={onPointerMove}
       onPointerLeave={() => setActive(null)}
       onFocus={() => setActive((current) => current ?? clamp(initialIndex))}
@@ -138,17 +144,18 @@ export function ChartFrame({
       {/* the clipping box is a div: a table ignores `overflow` and its wide rows would widen the Shell's `main` (a sideways scroll on a phone) */}
       {table ? (
         <div className="sr-only">
-          <table>
-            <caption>{summary}</caption>
-            <tbody>
+          <Table>
+            <TableCaption>{summary}</TableCaption>
+            <TableBody>
+              {/* oxlint-disable-next-line basalt/primitive-bypass -- the screen-reader reading of the chart's points, hidden from sight: nothing to sort, page or open */}
               {rows.map((r, i) => (
-                <tr key={i}>
-                  <th scope="row">{r.label}</th>
-                  <td>{r.value}</td>
-                </tr>
+                <TableRow key={i}>
+                  <TableHead scope="row">{r.label}</TableHead>
+                  <TableCell>{r.value}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       ) : null}
     </div>

@@ -46,6 +46,7 @@ export function SeatBadge({ seat, className }: { seat: LeadSeat | null | undefin
   const words = seatWords(seat)
   return (
     <span
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- two letters named as one picture of the seat: no HTML element stands for that, and there is no image file
       role="img"
       aria-label={words}
       title={words}
