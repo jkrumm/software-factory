@@ -12,7 +12,6 @@ import { EmptyState, Page, PageHeader } from '@/components/page'
 import { useControl } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { pick } from '@/lib/pick-control'
-import { z } from 'zod'
 import {
   cardsOf,
   countsOf,
@@ -34,7 +33,7 @@ import {
   STATE_KEYS,
   statsOf,
 } from '@/lib/flow'
-import { pulseFilters } from '@/lib/filters'
+import { pulseFilters, pulseSearch } from '@/lib/filters'
 import { useNow } from '@/lib/now'
 import { FlowSkeleton } from '@/components/skeletons'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -45,7 +44,7 @@ const TrendChart = lazy(() => import('@/components/flow/trend-chart'))
 
 export const Route = createFileRoute('/')({
   /** `project` and `origin` filter the list, `state` picks what it lists: `/?project=argo&state=running` is a linkable view. */
-  validateSearch: pulseFilters.extend(z.object({ state: z.string().optional() })),
+  validateSearch: pulseSearch,
   search: { middlewares: pulseFilters.middlewares },
   component: Overview,
 })
