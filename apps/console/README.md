@@ -20,7 +20,7 @@ data, so its field is a string drawn by `lib/pick-control.tsx`. The old window n
 **Palette** (`Mod+K`, `components/palette.tsx`, pure logic in `src/lib/palette.ts`): every navigation target (an Issue by
 title or by number, a number not in the loaded list included; a project by name; an artifact; a collection; each screen with
 its key), the theme and a reload. An empty query lists Recent first (the last 8 Issues, artifacts, collections and projects
-opened, `src/lib/recent.ts`, `localStorage` `console-recent`), then This page (actions on the thing in view, a peek winning
+opened, `src/lib/recent.ts`, `persisted('console-recent')`, kept as `basalt:console-recent`), then This page (actions on the thing in view, a peek winning
 over the page under it: copy its link, copy the `factory` command that shows it, open it in Work, answer it, pin a
 collection), then the recently active Issues and the commands.
 
@@ -49,7 +49,7 @@ screen of the navigation shows the question it answers under its title (`purpose
 `DESIGN.md`). The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
 `src/lib/pulse-page.ts`, the read only this screen makes (`GET /v1/endeavours`) in
 `src/queries/pulse.ts`; the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
-`/v1/machines` (`useMachines` in `src/lib/queries.ts`, shared with Capacity, whose names for a limit, tone of a machine's
+`/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with Capacity, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 It lists no Issues: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
 `?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
@@ -232,7 +232,7 @@ bun run --cwd apps/console tokens:check   # fails when the file is stale
 
 `src/styles/index.css` imports `basalt-ui/bridge.css`, which bridges the `--basalt-*` tokens to the semantic colours, radii and fonts shadcn's classes use, and adds the Console's own rows
 (`@theme inline`). The theme is the `data-theme` attribute, set in `main.tsx` before first render from the OS, or from the
-override the palette stores in `localStorage`. The manifest and `<meta name="theme-color">` read their colour from
+override the palette stores (`src/lib/theme.ts`, `persisted('console-theme')`, read before first paint by `public/theme-init.js`). The manifest and `<meta name="theme-color">` read their colour from
 `tokens.css` at build time.
 
 ## Reading

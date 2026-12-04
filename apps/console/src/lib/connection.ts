@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ageWords } from './age.ts'
-import { refreshingRead, staleReads, type PolledRead, type StaleRead } from './freshness.ts'
+import { pollInterval, refreshingRead, staleReads, type PolledRead, type StaleRead } from './freshness.ts'
 import { useLastEventAt, useLive } from './live.ts'
 import { queryClient } from '@/queries/client'
 import { getFailingSince, restartPhase, RESTART_WINDOW_MS, subscribeFailing } from './restart.ts'
@@ -33,11 +33,10 @@ const getCacheVersion = () => cacheVersion
 /** The reads on screen that poll, with the interval each is read at; a read nobody watches, or that does not poll, is not here. */
 function polledReads(): PolledRead[] {
   return cache.getAll().flatMap((query) => {
-    const intervals = query.observers.flatMap((observer) =>
-      observer.options.enabled !== false && typeof observer.options.refetchInterval === 'number'
-        ? [observer.options.refetchInterval]
-        : [],
-    )
+    const intervals = query.observers.flatMap((observer) => {
+      const interval = observer.options.enabled === false ? null : pollInterval(observer.options.refetchInterval, query)
+      return interval === null ? [] : [interval]
+    })
     const intervalMs = Math.min(...intervals)
     return Number.isFinite(intervalMs)
       ? [

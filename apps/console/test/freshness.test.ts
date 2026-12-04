@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   buildTime,
+  pollInterval,
   refreshingRead,
   STALE_GRACE_MS,
   staleReads,
@@ -9,6 +10,18 @@ import {
 } from '../src/lib/freshness.ts'
 
 const NOW = 1_800_000_000_000
+
+describe('poll interval', () => {
+  test('a number is the interval, a function cadence is asked with the query, anything else does not poll', () => {
+    const query = { state: { status: 'success' } }
+    expect(pollInterval(15_000, query)).toBe(15_000)
+    expect(pollInterval((q: typeof query) => (q === query ? 60_000 : 1), query)).toBe(60_000)
+    expect(pollInterval(() => false, query)).toBeNull()
+    expect(pollInterval(false, query)).toBeNull()
+    expect(pollInterval(undefined, query)).toBeNull()
+    expect(pollInterval(0, query)).toBeNull()
+  })
+})
 
 describe('stale reads', () => {
   test('a read is stale only past its poll interval and the grace', () => {

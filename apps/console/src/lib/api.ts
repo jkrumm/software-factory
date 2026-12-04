@@ -46,7 +46,7 @@ import { isNetworkError, markFailing, markRecovered } from './restart.ts'
 
 let newerServer: (() => void) | undefined
 
-/** What happens when an answer carries fields this bundle does not know: the app asks for the new bundle (`queries.ts`). */
+/** What happens when an answer carries fields this bundle does not know: the app asks for the new bundle (`queries/client.ts`). */
 export function onNewerServer(handler: () => void): void {
   newerServer = handler
 }

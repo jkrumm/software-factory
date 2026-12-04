@@ -20,6 +20,16 @@ export interface StaleRead {
   frame: boolean
 }
 
+/**
+ * The interval an observer polls its query at: a number as written, or what a function cadence (a `liveQuery` class) answers
+ * for the query now; null when it does not poll.
+ */
+export function pollInterval(refetchInterval: unknown, query: unknown): number | null {
+  const interval =
+    typeof refetchInterval === 'function' ? (refetchInterval as (query: unknown) => unknown)(query) : refetchInterval
+  return typeof interval === 'number' && interval > 0 ? interval : null
+}
+
 /** A first refresh is quiet; a failed read stays visible even while it retries. */
 export function refreshingRead(state: {
   fetchStatus: 'fetching' | 'paused' | 'idle'
