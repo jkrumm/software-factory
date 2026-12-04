@@ -9,7 +9,7 @@ derives the lead's state the same way.
 | the first prompt of the root session | `session-start` (source `startup`), then `user-prompt-submit` | the root is the first session that takes a prompt; a session a tool opens later reports nothing |
 | a later prompt (a note sent into the terminal, a slash command) | `user-prompt-submit` | |
 | `session.execution.started` with no prompt before it (a turn OpenCode opens itself, a synthetic message) | `user-prompt-submit` | once per turn: a turn a prompt opened is not reported again |
-| `session.execution.succeeded`, `.interrupted` | `stop` | exit 2 (the server sends the stop back): its line becomes the next input, once; the next stop carries `stop_hook_active`; a background shell still running (`session.shell.started` with `metadata.background`, until its `session.shell.ended`) is sent as `background_tasks` |
+| `session.execution.succeeded`, `.interrupted` | `stop` | exit 2 (the server sends the stop back): its line becomes the next input, once; the next stop carries `stop_hook_active`; a shell of the root session still running (`shell.created` with its `metadata.sessionID`, until `shell.exited` or `shell.deleted`) is sent as `background_tasks`: the events carry no background flag, and a turn cannot end while it waits on a shell |
 | `session.execution.failed` | `stop-failure` | always an `api_error`: a provider's quota error is no Claude Code account's wall, so the word `rate_limit` is never sent |
 | `session.compaction.ended` | `session-start` (source `compact`) | the server's one re-read line is put back in as input |
 | the process exits | `session-end` | OpenCode has no session-end event; a process killed by a signal says nothing, and the factory finds the lost terminal itself |

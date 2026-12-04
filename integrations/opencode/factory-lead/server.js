@@ -68,8 +68,12 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
   let afterSendBack = false
   /** a turn has been reported started and not yet ended: a turn a prompt opened, or one OpenCode opened itself */
   let turnOpen = false
-  /** the root session's background shells still running, by id: a stop with one in flight says so */
-  const backgroundShells = new Set()
+  /**
+   * The root session's shells that have not exited, by id. The shell tool says nothing about the background (a command is
+   * moved there by its argument or later), but a turn cannot end while it waits on a shell, so one still running at a stop
+   * is in the background.
+   */
+  const runningShells = new Set()
 
   const later = (step) => {
     queue = queue.then(step).catch(() => {})
@@ -121,20 +125,26 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
     event: (event) =>
       later(async () => {
         const { type, data } = partsOf(event)
+        // A shell's events are not the session's: the start names it in its metadata, the end names only the shell.
+        // (`session.shell.*` is the user's own `!` command alone, which emits these too.)
+        if (type === 'shell.created') {
+          if (root && data?.info?.metadata?.sessionID === root) runningShells.add(data.info.id)
+          return
+        }
+        if (type === 'shell.exited' || type === 'shell.deleted') {
+          runningShells.delete(data?.id)
+          return
+        }
         const sessionID = data?.sessionID
         if (!sessionID || sessionID !== root) return
-        if (type === 'session.shell.started') {
-          if (data.shell?.metadata?.background === true) backgroundShells.add(data.shell.id)
-        } else if (type === 'session.shell.ended') {
-          backgroundShells.delete(data.shell?.id)
-        } else if (type === 'session.execution.started') {
+        if (type === 'session.execution.started') {
           // A turn OpenCode opens itself (a background shell completed: a synthetic message) runs no prompt hook: its start is reported here.
           if (!turnOpen) await turnStarted(sessionID)
         } else if (type === 'session.execution.succeeded' || type === 'session.execution.interrupted') {
           const active = afterSendBack
           afterSendBack = false
           turnOpen = false
-          const shells = [...backgroundShells].map((id) => ({ id, status: 'running' }))
+          const shells = [...runningShells].map((id) => ({ id, status: 'running' }))
           const answer = await call('stop', {
             hook_event_name: 'Stop',
             session_id: sessionID,

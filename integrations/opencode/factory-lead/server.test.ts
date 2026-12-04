@@ -202,28 +202,49 @@ test('a turn OpenCode opens itself starts a turn when its execution starts; a tu
   expect(calls[1]?.input).toEqual({ cwd: '/work/tree', hook_event_name: 'UserPromptSubmit', session_id: 'ses_a' })
 })
 
-test('a turn ended with a background shell in flight carries it on its stop; one that ended, or was not in the background, does not', async () => {
-  const { r, calls } = reporter()
+// The shapes OpenCode 2.0.32 publishes for a shell tool call: nothing says whether it is in the background.
+const shellCreated = (id: string, sessionID: string) =>
+  event('shell.created', { info: { id, status: 'running', command: 'factory land', metadata: { sessionID } } })
+
+test('a shell still running when the turn stops is carried on the stop, so it is not sent back; once it exited, a quiet stop is', async () => {
+  const calls: Call[] = []
+  const prompts: string[] = []
+  const r = createReporter({
+    cwd: '/w',
+    reprompt: async (_sessionID: string, text: string) => void prompts.push(text),
+    // the server: a stop with work in flight is let through, a quiet one sent back
+    run: async (name: string, input: Record<string, unknown>) => {
+      calls.push({ name, input })
+      const quiet = name === 'stop' && !input.background_tasks
+      return { code: quiet ? 2 : 0, out: '', err: quiet ? 'Report.' : '' }
+    },
+  })
   await r.prompt({ sessionID: 'ses_a' })
-  await r.event(
-    event('session.shell.started', {
-      sessionID: 'ses_a',
-      shell: { id: 'sh_bg', command: 'sleep 99', status: 'running', metadata: { background: true } },
-    }),
-  )
-  await r.event(
-    event('session.shell.started', {
-      sessionID: 'ses_a',
-      shell: { id: 'sh_fg', command: 'ls', status: 'running', metadata: {} },
-    }),
-  )
+  // a shell that exited before the turn ended, one of another session, and one moved to the background
+  await r.event(shellCreated('sh_fg', 'ses_a'))
+  await r.event(event('shell.exited', { id: 'sh_fg', status: 'exited', exit: 0 }))
+  await r.event(shellCreated('sh_child', 'ses_child'))
+  await r.event(shellCreated('sh_bg', 'ses_a'))
   calls.length = 0
   await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
-  await r.event(
-    event('session.shell.ended', { sessionID: 'ses_a', shell: { id: 'sh_bg', status: 'completed', exit: 0 } }),
-  )
+  expect(calls.map((c) => c.input.background_tasks)).toEqual([[{ id: 'sh_bg', status: 'running' }]])
+  expect(prompts).toEqual([])
+
+  await r.event(event('shell.exited', { id: 'sh_bg', status: 'exited', exit: 0 }))
+  calls.length = 0
   await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
-  expect(calls.map((c) => c.input.background_tasks)).toEqual([[{ id: 'sh_bg', status: 'running' }], undefined])
+  expect(calls.map((c) => c.input.background_tasks)).toEqual([undefined])
+  expect(prompts).toEqual(['Report.'])
+})
+
+test('a shell that was removed is no longer in flight', async () => {
+  const { r, calls } = reporter()
+  await r.prompt({ sessionID: 'ses_a' })
+  await r.event(shellCreated('sh_a', 'ses_a'))
+  await r.event(event('shell.deleted', { id: 'sh_a' }))
+  calls.length = 0
+  await r.event(event('session.execution.succeeded', { sessionID: 'ses_a' }))
+  expect(calls[0]?.input.background_tasks).toBeUndefined()
 })
 
 test('outside a factory session the plugin registers nothing', async () => {
