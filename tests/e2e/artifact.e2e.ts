@@ -450,7 +450,7 @@ const scrolls = async (page: Page) =>
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test('the document and its comments stack, nothing scrolls sideways, the comment box docks at the bottom', async ({
+  test('the document and its comments stack, nothing scrolls sideways, the comment box hangs from the passage inside the screen', async ({
     page,
   }) => {
     const { shotSpec, shotReport, revised } = seeded()
@@ -472,11 +472,14 @@ test.describe('on a phone', () => {
       page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 1 }),
     ).toBeVisible()
     await page.evaluate(SELECT(SPEC_QUOTE))
+    const passage = await page.evaluate<{ top: number; bottom: number; left: number }>(RECT)
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toBeVisible()
-    const box = await composer.boundingBox()
+    const box = await page.getByRole('dialog', { name: 'Comment on the selection' }).boundingBox()
     if (!box) throw new Error('no box')
-    expect(box.y + box.height).toBeGreaterThan(600)
+    // under the passage, or over it where the screen has no room below; never across it
+    expect(box.y >= passage.bottom || box.y + box.height <= passage.top).toBe(true)
+    expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(390)
     await page.keyboard.press('Escape')
     await expect(composer).toBeHidden()

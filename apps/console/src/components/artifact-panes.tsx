@@ -102,7 +102,7 @@ export function ReadingSizeControl({ size, onChange }: { size: ReadingSize; onCh
     <div className="flex items-center gap-1.5">
       <TextAaIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
       {/* oxlint-disable-next-line basalt/control-home -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch */}
-      <Segmented<ReadingSize> size="sm" aria-label="Reading size" value={size} onValueChange={onChange}>
+      <Segmented<ReadingSize> aria-label="Reading size" value={size} onValueChange={onChange}>
         {READING_SIZES.map((step) => (
           <SegmentedItem key={step} value={step} aria-label={READING_LABEL[step]} title={READING_LABEL[step]}>
             <span aria-hidden="true" className={cn('font-semibold leading-none', STEP_LETTER[step])}>

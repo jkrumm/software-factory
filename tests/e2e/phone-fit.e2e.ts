@@ -223,7 +223,7 @@ test.describe('a wide table on the phone', () => {
     expect(await overhang(page)).toEqual([])
     const prose = await page.locator('.artifact-prose').first().boundingBox()
     expect(prose?.width).toBeLessThanOrEqual(PHONE)
-    const wrapper = table.locator('xpath=ancestor::*[@data-slot="scroll-area"][1]')
+    const wrapper = table.locator('xpath=..')
     expect(await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   })
 })

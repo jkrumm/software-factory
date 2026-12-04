@@ -221,7 +221,6 @@ function AnnotationItem({
           <Textarea
             ref={editBox}
             aria-label="Comment"
-            size="sm"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={leave}
@@ -433,7 +432,6 @@ function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; re
         value={comment}
         onChange={(event) => setComment(event.target.value === '' ? undefined : event.target.value)}
         placeholder="A comment on the whole artifact"
-        size="sm"
         rows={2}
       />
       <Button type="submit" size="sm" className="self-end" disabled={comment.trim() === ''}>

@@ -33,7 +33,6 @@ import { READING_PX, type ReadingSize } from '@/lib/reading'
 import { currentTheme, onThemeChange } from '@/lib/theme'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
-import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table } from 'basalt-ui/ui/table'
 import {
   clearHighlights,
@@ -215,9 +214,10 @@ function MarkdownImage({ src, alt, annotate }: { src?: string; alt?: string; ann
 const MARKDOWN_PARTS = {
   table: ({ node: _node, ...props }: ComponentProps<'table'> & { node?: unknown }) => (
     <div className="py-3">
-      <ScrollArea orientation="horizontal">
+      {/* oxlint-disable-next-line basalt/raw-scroll -- a table wraps its cells to the column and scrolls sideways only past its narrowest; ScrollArea's horizontal content takes its widest, upstream:4902 */}
+      <div className="overflow-x-auto">
         <Table {...props} />
-      </ScrollArea>
+      </div>
     </div>
   ),
   a: ({ node: _node, href, children }: ComponentProps<'a'> & { node?: unknown }) => (

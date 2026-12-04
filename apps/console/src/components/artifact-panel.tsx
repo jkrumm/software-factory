@@ -127,7 +127,7 @@ export function Composer({
           <Textarea
             ref={box}
             aria-label="Comment"
-            size="sm"
+            rows={3}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             placeholder="Your comment"
@@ -199,8 +199,7 @@ export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail
           </fieldset>
           <Textarea
             aria-label="Verdict note"
-            size="sm"
-            rows={2}
+            rows={3}
             value={note}
             onChange={(event) => setNote(event.target.value === '' ? undefined : event.target.value)}
             placeholder="A note for the lead (needed for Changes)"

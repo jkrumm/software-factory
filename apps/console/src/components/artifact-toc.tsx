@@ -27,7 +27,14 @@ function TocList({
   return (
     <ul className="flex flex-col gap-0.5">
       {items.map((item) => (
-        <li key={item.id} className={INDENT[Math.min(item.level - top, INDENT.length - 1)]}>
+        <li
+          key={item.id}
+          className={cn(
+            'rounded-md transition-colors hover:bg-accent',
+            INDENT[Math.min(item.level - top, INDENT.length - 1)],
+            item.id === section && 'bg-accent',
+          )}
+        >
           <Pressable
             type="button"
             title={item.text}
@@ -37,7 +44,7 @@ function TocList({
           >
             <span
               className={cn(
-                'line-clamp-2 py-1 text-left text-sm leading-5 wrap-normal break-normal text-muted-foreground transition-colors group-hover:text-foreground',
+                'line-clamp-2 px-2 py-1 text-left text-sm leading-5 wrap-normal break-normal text-muted-foreground transition-colors group-hover:text-foreground',
                 item.id === section && 'font-semibold text-foreground',
               )}
             >
