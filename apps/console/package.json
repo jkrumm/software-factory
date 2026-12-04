@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && bunx --no-install tsc -p . --noEmit",
-    "typecheck": "bunx --no-install tsc -p tsconfig.json --noEmit",
+    "typecheck": "vite build && bunx --no-install tsc -p tsconfig.json --noEmit",
     "tokens": "cd ../.. && apps/console/node_modules/.bin/basalt-ui sync",
     "tokens:check": "cd ../.. && apps/console/node_modules/.bin/basalt-ui sync --check",
     "templates": "bun scripts/templates.ts",
@@ -49,7 +49,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "basalt-config": "1.1.1",
-    "basalt-ui": "3.2.0",
+    "basalt-ui": "3.4.0",
     "pele": "1.13.0",
     "postcss-html": "2.0.1",
     "shadcn": "4.23.0",
