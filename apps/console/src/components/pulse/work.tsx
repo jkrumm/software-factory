@@ -1,7 +1,8 @@
 import { PULSE_STATES, type PulseModel, type PulseState } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import type { QueryStateLike } from 'basalt-ui/cards'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
+import { navTarget } from 'basalt-ui/router'
 import { Meter } from 'basalt-ui/ui/meter'
 import { openTotal, STATE_MEANS, STATE_WORD, stateReasons } from '@/lib/pulse-page'
 
@@ -13,26 +14,26 @@ const PART = {
   held: { tone: 'neutral', quiet: true },
 } as const satisfies Record<PulseState, { tone: 'accent' | 'warn' | 'neutral'; quiet: boolean }>
 
-/** One bar of all open work in the four states, which exclude each other. */
-export function WorkBar({ pulse, legend }: { pulse: PulseModel; legend?: boolean }) {
+/**
+ * One bar of all open work in the four states, which exclude each other. With `linked` each part and its legend entry opens Work
+ * on that state's Issues; without it the bar is a picture, for a place that is itself a button.
+ */
+export function WorkBar({ pulse, linked }: { pulse: PulseModel; linked?: boolean }) {
   return (
     <Meter
       sentence={`Open work: ${PULSE_STATES.map((state) => `${pulse.states[state].count} ${state}`).join(', ')}`}
       caption=""
-      {...(legend ? { legend: true } : {})}
       parts={PULSE_STATES.map((state) => ({
         label: STATE_WORD[state],
         value: pulse.states[state].count,
         ...PART[state],
+        ...(linked ? { href: navTarget(linkOptions({ to: '/work', search: { state } as never })) } : {}),
       }))}
     />
   )
 }
 
-/**
- * Each state with what it waits on, as a link that opens Work on its Issues. A part of a Meter takes no link (upstream:4846), so
- * the links are these lines under the bar.
- */
+/** Each state with what it waits on; the line opens Work on its Issues, as the bar's part does. */
 function StateLinks({ pulse }: { pulse: PulseModel }) {
   return (
     <ul className="grid gap-x-4 @regular:grid-cols-2">
@@ -69,7 +70,7 @@ export function WorkCard({ pulse, query }: { pulse?: PulseModel; query: QuerySta
         <Inset className="grow">
           {pulse ? (
             <div className="flex flex-col gap-3 py-3 pr-3">
-              <WorkBar pulse={pulse} legend />
+              <WorkBar pulse={pulse} linked />
               <StateLinks pulse={pulse} />
             </div>
           ) : null}

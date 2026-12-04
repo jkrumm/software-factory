@@ -180,11 +180,7 @@ function Reading() {
         resize={{ id: 'reading', initial: 360, min: 280, max: 560 }}
         list={() => (
           <ScrollArea aria-label="Artifacts and collections" className="max-h-full">
-            <div
-              data-reading-list=""
-              // the row of the open document: a shipped row is a link, which the router marks current; RowList has no active row of its own (upstream:issue_4864)
-              className="flex flex-col gap-3 p-3 [&_li:has([aria-current=page])]:rounded-ctrl [&_li:has([aria-current=page])]:bg-accent [&_li:has([aria-current=page])]:ring-4 [&_li:has([aria-current=page])]:ring-accent [&_li_a[aria-current=page]]:bg-transparent"
-            >
+            <div data-reading-list="" className="flex flex-col gap-3 p-3">
               {note ? <Status tone="warn">{note}</Status> : null}
               {failure ? (
                 <Status tone="bad" role="alert">
