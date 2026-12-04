@@ -47,7 +47,7 @@ test('an update reload while reading comes back at the same place', async ({ pag
 
   await expect(page.locator('main header h1')).toHaveText('Weather rollout')
   await expect.poll(async () => Math.abs((await scrollTopOf(page)) - middle)).toBeLessThanOrEqual(LINE_PX)
-  expect(await page.evaluate("sessionStorage.getItem('console-scroll-keep')")).toBeNull()
+  expect(await page.evaluate("sessionStorage.getItem('basalt:console-scroll-keep')")).toBeNull()
 })
 
 test('a quiet tab with a new bundle waiting is not reloaded', async ({ page }) => {

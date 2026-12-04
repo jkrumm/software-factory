@@ -26,7 +26,7 @@ const gitWith = async (extraEnv: Record<string, string>, cwd: string, ...args: s
     stderr: 'pipe',
     env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', ...extraEnv },
   })
-  const [err, code] = await Promise.all([proc.stderr.text(), proc.exited])
+  const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
   if (code !== 0) throw new Error(`git ${args.join(' ')}: ${err}`)
 }
 const git = (cwd: string, ...args: string[]) => gitWith({}, cwd, ...args)

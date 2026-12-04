@@ -66,7 +66,7 @@ test.beforeEach(async ({ page }) => {
   // every test starts from the defaults: the table's choices live in this browser's storage
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('projects-e2e')) {
-      localStorage.removeItem('factory.projects.table.v1')
+      localStorage.removeItem('basalt:factory.projects.table.v1')
       sessionStorage.setItem('projects-e2e', '1')
     }
   })
