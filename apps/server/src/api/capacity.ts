@@ -41,7 +41,7 @@ const queueReasonsMatch: [(typeof QUEUE_REASONS)[number]] extends [QueueReasonKi
     ? true
     : never
   : never = true
-void queueReasonsMatch
+queueReasonsMatch satisfies true
 
 /** A project name the factory has not read: not a failure of a port, so it has its own kind. */
 export interface UnknownProject {

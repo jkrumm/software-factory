@@ -46,7 +46,7 @@ const rowStatesMatch: [(typeof ROW_STATES)[number]] extends [RowState]
     ? true
     : never
   : never = true
-void rowStatesMatch
+rowStatesMatch satisfies true
 
 /** The use cases the routes call, bound in `main.ts`. */
 export interface PlanningApi {
