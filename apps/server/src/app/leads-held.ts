@@ -62,7 +62,9 @@ export async function holdWalledLeads(deps: LeadDeps): Promise<number> {
 
 /**
  * A turn open this long with no hook event and no transcript write is one whose end was never reported. Past the longest
- * single command a lead can run inside a turn (2 h), so a tool at work never reads as silence.
+ * foreground command timeout (2 h, after which a command goes to the background and the transcript is written), so a tool at
+ * work does not read as silence. No process-tree check, unlike the wall: an OpenCode lead always runs a `serve` child, and
+ * a wrong read costs only the steward's note.
  */
 export const SILENT_TURN_MS = 3 * 60 * 60_000
 

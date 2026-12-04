@@ -145,9 +145,9 @@ describe('a turn whose end was lost', () => {
     await recordHook(w.deps, line('session_started', 1, { source: 'startup', transcriptPath: '/data/ses_a.db' }))
     await recordHook(w.deps, line('turn_started', 2))
     written = new Date(BASE + 2_000)
-    w.deps.apiErrors = { tails: { lastWrite: async () => ok(written) } } as unknown as NonNullable<
-      typeof w.deps.apiErrors
-    >
+    w.deps.apiErrors = {
+      tails: { lastWrite: async () => ok(written), apiError: async () => ok(null) },
+    } as unknown as NonNullable<typeof w.deps.apiErrors>
   }
 
   test('a turn with no hook event and no transcript write for hours is ended once, so the lead reads idle', async () => {
@@ -168,5 +168,18 @@ describe('a turn whose end was lost', () => {
     expect(await endSilentTurns(w.deps)).toBe(0)
     written = null
     expect(await endSilentTurns(w.deps)).toBe(0)
+  })
+
+  test('the lead tick ends it', async () => {
+    await openTurn()
+    w.clock.at_(2 + silentAfter + 1)
+    await leadTick({
+      leads: w.deps,
+      ports: leadPorts(w.deps) as never,
+      replaySpool: async () => 0,
+      apiErrorMemory: apiErrorMemory(),
+    })
+    const [row] = await w.db.sql`SELECT kind FROM factory.lead_hook_events WHERE key = 'lead-1-1:turn_ended:1:silent'`
+    expect(row).toEqual({ kind: 'turn_ended' })
   })
 })
