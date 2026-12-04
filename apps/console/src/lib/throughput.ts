@@ -147,8 +147,9 @@ export const progress = (
   return (finding.before - finding.after) / (finding.before - finding.target)
 }
 
-/** What a queue reason is, as a name for a table row (the kind's own word is `queued for` plus this). */
+/** What a queue reason is, as a name for a table row (the kind's own word is `queued for` plus this); `settling` is no queue reason but is named where one is. */
 const QUEUE_WORDS: Record<string, string> = {
+  settling: 'Being filed',
   memory: 'Host memory',
   load: 'Host load',
   aim: "The host's lead count",

@@ -13,6 +13,8 @@ import {
   stateReasons,
   statesLine,
 } from '../src/lib/pulse-page.ts'
+import { limitHeadline } from '../src/lib/capacity.ts'
+import { REASON_WORDS } from '../src/lib/work.ts'
 
 const hold = (
   issue: string,
@@ -65,6 +67,13 @@ test('the four states add up, in words with their reasons', () => {
   expect(statesLine({ states })).toBe('2 running · 2 waiting · 1 ready · 3 held')
   expect(stateReasons({ states }, 'waiting')).toBe('on a timer 2')
   expect(stateReasons({ states }, 'ready')).toBe('next in line 1')
+})
+
+test('an Issue being filed reads the same in the reasons and where a limit is named', () => {
+  const ready = { ...states.ready, reasons: { settling: 1 } }
+  expect(stateReasons({ states: { ...states, ready } }, 'ready')).toBe('being filed 1')
+  expect(limitHeadline({ reasons: ['settling'], issues: 1, ready: 1, evidence: [] })).toBe(REASON_WORDS.settling)
+  expect(REASON_WORDS.settling).toBe('Being filed')
 })
 
 test('a drain is one row for all it holds, beside single holds and waits, the oldest first', () => {

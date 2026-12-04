@@ -332,7 +332,7 @@ function exceptionsOf(
       kind: 'stalled',
       issue: issue.id,
       project: facts.nameOf(facts.projectOf(issue.repo)),
-      words: `the lead has stalled (${issue.waitReason}) for ${hoursWords(nowMs - issue.since.getTime())}`,
+      words: `the lead has ${wordOf(issue)} for ${hoursWords(nowMs - issue.since.getTime())}`,
     })
   }
   for (const row of facts.production)

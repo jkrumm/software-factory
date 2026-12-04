@@ -47,10 +47,10 @@ test('with no limit the Ready work is counted by reason, and the stuck Issues ar
   expect(readyBreakdown([])).toBe('')
   expect(
     stuckOf([
-      { kind: 'stalled', issue: 'issue_12', project: 'argo', words: 'the lead has stalled (wall) for 3 h' },
+      { kind: 'stalled', issue: 'issue_12', project: 'argo', words: 'the lead has stalled for 3 h' },
       { kind: 'red', issue: null, project: 'argo', words: 'argo has 1 open incident in production' },
     ]),
-  ).toEqual([{ number: 12, words: 'the lead has stalled (wall) for 3 h' }])
+  ).toEqual([{ number: 12, words: 'the lead has stalled for 3 h' }])
   // a drain names no Issue, and still keeps the Held cell from saying all is well
   expect(stuckOf([{ kind: 'hold', issue: null, project: 'argo', words: 'argo drains 3 Issues' }])).toEqual([
     { number: null, words: 'argo drains 3 Issues' },

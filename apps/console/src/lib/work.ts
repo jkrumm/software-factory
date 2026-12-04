@@ -14,6 +14,7 @@ import {
 import type { ListState } from '@/lib/flow'
 import { listStateOf, numberOf } from '@/lib/flow'
 import { STATE_WORD } from '@/lib/pulse-page'
+import { queueWords } from '@/lib/throughput'
 
 /** The states of the Work list: the Pulse's four for an open Issue, and what closed in the last day. */
 export const WORK_STATES = [...PULSE_STATES, 'closed'] as const
@@ -25,7 +26,7 @@ export const STATE_WORDS: Record<WorkState, string> = { ...STATE_WORD, closed: '
 export const REASON_WORDS: Record<ReasonKind, string> = {
   working: 'A lead works on it',
   watching: 'In its watch',
-  settling: 'Being filed',
+  settling: queueWords('settling'),
   none: 'Next in line',
   finalizing: 'Finalizing',
   unknown_project: 'Unknown project',
