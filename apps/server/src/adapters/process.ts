@@ -1,3 +1,5 @@
+import { accessSync, constants } from 'node:fs'
+import { resolve } from 'node:path'
 import { type Judged, tracePort } from '../kernel/telemetry.ts'
 import { withoutSecrets } from './secret-env.ts'
 
@@ -158,6 +160,16 @@ const judgeOutcome = (outcome: ProcessOutcome): Judged => {
     : { result: 'exit', failed: false, attrs: { 'exit.code': outcome.exitCode } }
 }
 
+/** A path that names no executable file fails to start on every host: checked here, not left to the runtime, which throws on one host and answers exit 127 on another. */
+const checkStartable = (program: string, cwd: string | undefined): void => {
+  if (!program.includes('/')) return
+  try {
+    accessSync(resolve(cwd ?? process.cwd(), program), constants.X_OK)
+  } catch (cause) {
+    throw new CannotExecute(program, cause)
+  }
+}
+
 const spawnProcess = async (
   cmd: readonly string[],
   timeoutMs: number,
@@ -171,6 +183,7 @@ const spawnProcess = async (
     timedOut: true,
   })
   if (options.signal?.aborted) return stopped(false)
+  checkStartable(cmd[0] ?? '', options.cwd)
   let proc: Bun.Subprocess<Bun.SpawnOptions.Writable, 'pipe', 'pipe' | 'ignore'>
   try {
     proc = Bun.spawn([...cmd], {
