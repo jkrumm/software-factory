@@ -30,7 +30,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   accessible name lists every part. **`Segments`** is the segmented control (pressed buttons, never links) the Projects
   toolbar uses.
 - **`StatCard`** (`stat-card.tsx`) feeds basalt-ui's card with the Console's figures: `hint` and `about` become its ⓘ,
-  `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and it adds the `h3` the card lacks.
+  `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and its title is basalt-ui's `h3`.
   `value: null` is a figure nobody counted: a dash, no delta pill, `valueNote` as the sub line and in the ⓘ. A footer pair
   takes `value: null` with a `note`, or a `hint`; both words go to the ⓘ. A zero is only ever a counted zero.
 - **A card that is a link**: `StatCard href={navTarget(linkOptions({ to }))}`. IssueCard and IssueRow put the link on

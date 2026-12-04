@@ -64,7 +64,9 @@ describe('hook events', () => {
       const replayer = new SpoolReplayer({
         dir,
         now: () => new Date(),
-        sink: async (lines) => void (await replayLines(w.deps, lines)),
+        sink: async (lines) => {
+          await replayLines(w.deps, lines)
+        },
       })
       expect(await replayer.replay()).toMatchObject({ lines: 2, rejected: 2 })
       const [count] = await w.db.sql`SELECT count(*)::int AS n FROM factory.lead_hook_events`

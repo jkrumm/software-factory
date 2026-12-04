@@ -26,7 +26,7 @@ export function parseHost(raw: unknown): HostConfig | string {
       if (m.match !== undefined) {
         if (!isStr(m.match)) return `${at}: match must be a regex string`
         try {
-          void new RegExp(m.match, 'i')
+          RegExp(m.match, 'i')
         } catch {
           return `${at}: match is not a valid regex`
         }

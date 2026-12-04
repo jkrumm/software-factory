@@ -163,7 +163,7 @@ describe('the theme of an artifact in the frame (public/frame/frame.js)', () => 
 
   test('the template follows the Console theme before the system one', () => {
     const template = read('templates/artifact.html')
-    expect(template).toContain(":root:not([data-theme='light'])")
+    expect(template).toContain(':root:not([data-theme])')
     expect(template).toContain(":root[data-theme='dark']")
     expect(template).toContain('color-scheme')
   })
@@ -255,8 +255,8 @@ describe('templates/artifact.html', () => {
     expect(template.match(/https?:\/\/[^\s"')]+/g) ?? []).toEqual([])
   })
 
-  test('its token block is current with src/styles/tokens.css (run `bun run --cwd apps/console templates`)', () => {
-    expect(withBlock(template, tokenBlock(read('src/styles/tokens.css')))).toBe(template)
+  test('its token block is current with `basalt-ui tokens:css --pick` (run `bun run --cwd apps/console templates`)', () => {
+    expect(withBlock(template, tokenBlock())).toBe(template)
   })
 
   test('carries light and dark tokens and the semantic classes', () => {

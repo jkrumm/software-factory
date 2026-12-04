@@ -1,4 +1,4 @@
-// oxlint-disable-next-line import/no-unassigned-import -- sets zod's jitless mode before any schema parses (the CSP reports its probe)
+// Sets zod's jitless mode before any schema parses (the CSP reports its probe)
 import '@/lib/zod-csp'
 import { RouterProvider } from '@tanstack/react-router'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
@@ -12,7 +12,7 @@ import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
 import { reloadOnNavigation, startUpdates } from '@/lib/update'
 import { router } from './router'
-// oxlint-disable-next-line import/no-unassigned-import -- CSS side effect: the app stylesheet must load
+// CSS side effect: the app stylesheet must load
 import './styles/index.css'
 
 initTheme()

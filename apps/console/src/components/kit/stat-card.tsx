@@ -139,10 +139,7 @@ export function StatCard({
   const target: Pick<CardProps, 'href'> = href === undefined ? {} : { href }
   return (
     // nothing to plot: the card is as tall as its figure and footer, not as its taller neighbour in a grid row
-    // `relative` keeps the hidden heading inside the card: inside a sideways scroller it would widen the page
-    <article id={id} className={cn('relative min-w-0', picture === null && 'self-start', className)}>
-      {/* basalt-ui draws the card's title as a paragraph: this hidden heading is what a screen reader jumps by */}
-      <h3 className="sr-only">{title}</h3>
+    <article id={id} className={cn('min-w-0', picture === null && 'self-start', className)}>
       <Card
         {...(target as { href: NavTarget })}
         icon={icon}

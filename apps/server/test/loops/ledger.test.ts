@@ -7,7 +7,6 @@ import { judgeClosed, lastTime, movedDown, newestByKey, type ClosedFinding } fro
 import { planSelfwatch } from '../../src/domains/improve/selfwatch.ts'
 import { readGate } from '../../src/app/loops/gate.ts'
 import { loopReads } from '../../src/read/loops.ts'
-import { ok } from '../../src/kernel/result.ts'
 
 const at = (day: number) => new Date(Date.UTC(2026, 10, day))
 const closed = (over: Partial<ClosedFinding> = {}): ClosedFinding => ({
@@ -184,7 +183,6 @@ test('the ledger on Postgres: a figure is stored once, a closed Issue is judged 
   expect(
     (await db.sql`SELECT measured::float8 FROM factory.loop_findings WHERE issue_id = 'issue_10'`)[0]?.measured,
   ).toBe(6)
-  void ok
 })
 
 test('a retro finding stores its direction, and is read again with it', async () => {

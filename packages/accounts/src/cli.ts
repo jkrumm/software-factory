@@ -924,7 +924,9 @@ export async function main(argv: string[]): Promise<number> {
             now,
             cache: cache0,
             claim: (ids) => claimRefresh(applied0, ids, now, cache0),
-            runSync: async (ids) => void (await refresh(reg, { claimed: ids, peer: false })),
+            runSync: async (ids) => {
+              await refresh(reg, { claimed: ids, peer: false })
+            },
             detach: (ids) => spawnDetachedRefresh(ids),
           })
       } catch (e) {

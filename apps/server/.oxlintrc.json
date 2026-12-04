@@ -1,7 +1,7 @@
 // The server's lint is basalt-server's preset with the repo's own rules after it (the Makefile runs both configs: the
 // root's for everything else). Doctor and the package AGENTS.md, "Lint".
 {
-  "extends": ["./node_modules/basalt-server/oxlint.json", "../../.oxlintrc.json"],
+  "extends": ["./node_modules/basalt-server/oxlint.json", "../../.oxlintrc.repo.json"],
   "ignorePatterns": ["node_modules", "dist", "coverage"],
   "overrides": [
     // The server's logger is `console`: every line is stamped and an error one is also a record (adapters/otel/console.ts).
