@@ -2,9 +2,10 @@ import type { NeedItem } from '@software-factory/contract'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { InfoHint, Lozenge, SeatBadge } from '@/components/kit'
-import { holdsWords, issueNumber, metaParts, projectOf, summaryLine } from '@/lib/needs'
+import { holdsWords, issueNumber, metaParts, projectOf } from '@/lib/needs'
 import { prefetchDetail } from '@/lib/queries'
 import { cn } from '@/lib/utils'
+import type { needsFilters } from '@/lib/filters'
 import { BodyOf } from './bodies'
 
 const LINK =
@@ -29,30 +30,27 @@ function ProjectChip({ item }: { item: Pick<NeedItem, 'repo' | 'kind' | 'source'
   )
 }
 
-/**
- * One thing that waits on the owner, expandable in place. The project leads, then the title, a link to the item's deep
- * link (`?item=<id>`; open, the same page without it, so a click closes the card, and the router marks it
- * `aria-current="page"`). Closed, the whole card is the click
- * target (the title link is stretched over it, the other links stay above). Opening it (a click or the deep link)
- * scrolls it into view and puts focus on its title. The ids stay in the DOM keys, never on screen.
- */
+/** A compact inbox row; the selected item's body lives in the detail surface. */
 export function NeedCard({
   item,
   issueTitle,
   open,
   search,
   onVisit,
-  onSent,
+  focusSelection,
 }: {
   item: NeedItem
   /** the Issue's title where the Issue is known */
   issueTitle: string | null
   open: boolean
   /** the search of the title link: the page's filters, plus `item` while the card is closed */
-  search: { item?: string; kind?: NeedItem['kind']; project?: string }
+  search: ReturnType<typeof needsFilters.field.item.link>['search'] & {
+    kind?: NeedItem['kind']
+    project?: string
+  }
   /** the title link was followed */
   onVisit: () => void
-  onSent: (message: string) => void
+  focusSelection: boolean
 }) {
   const router = useRouter()
   /** Pointing at the card or focusing it warms what opening it reads: the artifact (with its page's code) or the Decision. */
@@ -64,12 +62,11 @@ export function NeedCard({
   const card = useRef<HTMLElement>(null)
   const header = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
-    if (!open) return
-    card.current?.scrollIntoView({ block: 'start' })
+    if (!open || !focusSelection) return
+    card.current?.scrollIntoView({ block: 'nearest' })
     header.current?.focus({ preventScroll: true })
-  }, [open])
+  }, [open, focusSelection])
 
-  const summary = summaryLine(item, issueTitle)
   const meta = metaParts(item)
   const holds = holdsWords(item)
   return (
@@ -80,7 +77,7 @@ export function NeedCard({
       onFocus={warm}
       className={cn(
         'relative min-w-0 scroll-mt-4 rounded-xl border bg-card text-card-foreground transition-colors',
-        !open && 'has-[h3>a:hover]:bg-accent',
+        open ? 'bg-accent' : 'has-[h3>a:hover]:bg-accent',
       )}
     >
       <div className="grid gap-1.5 px-4 py-3">
@@ -94,7 +91,7 @@ export function NeedCard({
               data-keynav=""
               to="/needs-you"
               search={search}
-              replace
+              aria-current={open ? 'page' : undefined}
               onClick={onVisit}
               className={cn(
                 'cursor-pointer rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
@@ -131,15 +128,26 @@ export function NeedCard({
             </Link>
           ) : null}
         </p>
-        {open || summary === null ? null : (
-          <p className="line-clamp-2 text-sm [overflow-wrap:anywhere] text-muted-foreground">{summary}</p>
-        )}
       </div>
-      {open ? (
-        <div className="grid gap-4 border-t px-4 py-4">
-          <BodyOf item={item} issueTitle={issueTitle} onSent={onSent} />
-        </div>
-      ) : null}
+    </article>
+  )
+}
+
+export function NeedDetail({
+  item,
+  issueTitle,
+  onSent,
+}: {
+  item: NeedItem
+  issueTitle: string | null
+  onSent: (message: string) => void
+}) {
+  return (
+    <article aria-label={item.title} className="grid min-w-0 gap-4" data-testid="need-detail">
+      <div>
+        <ProjectChip item={item} />
+      </div>
+      <BodyOf item={item} issueTitle={issueTitle} onSent={onSent} />
     </article>
   )
 }

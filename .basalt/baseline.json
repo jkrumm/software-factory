@@ -248,7 +248,7 @@
     "basalt/primitive-bypass": 1,
     "basalt/tw-off-law": 7,
     "jsx-a11y/no-noninteractive-element-interactions": 1,
-    "shadcn/no-arbitrary-values": 3
+    "shadcn/no-arbitrary-values": 2
   },
   "apps/console/src/components/needs/decision-case.tsx": {
     "basalt/control-home": 1,

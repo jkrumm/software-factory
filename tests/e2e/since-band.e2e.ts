@@ -315,12 +315,14 @@ test.describe('the deep link, with the band above it', () => {
     (await api<{ items: { id: string; kind: string; title: string }[] }>(apiUrl, '/v1/needs')).items
 
   async function expectOpenUnderBand(page: Page, title: string): Promise<void> {
-    const article = page.locator('article').filter({ hasText: title })
-    await expect(article.getByRole('heading').getByRole('link')).toHaveAttribute('aria-current', 'page')
+    const selected = page.getByTestId('needs-list').getByRole('link', { name: title })
+    await expect(selected).toHaveAttribute('aria-current', 'page')
+    const detail = page.getByTestId('need-detail')
+    await expect(detail).toBeVisible()
     await expect(band(page)).toBeVisible()
     const above = await band(page).boundingBox()
-    const card = await article.boundingBox()
-    expect(above && card && above.y < card.y).toBe(true)
+    const pane = await detail.boundingBox()
+    expect(above && pane && above.y < pane.y).toBe(true)
   }
 
   test('/needs-you?item= and /checkpoints/ open the item, also under a filter that would hide it', async ({
@@ -367,8 +369,8 @@ test.describe('the deep link, with the band above it', () => {
 })
 
 /**
- * Screenshots of Needs you with the band populated, written under tests/e2e/out/screenshots/console-needs-you. Kept to about 14: the primary viewport shows every screen,
- * the others the ones that differ there.
+ * Screenshots of Needs you with the band populated, written under tests/e2e/out/screenshots/console-needs-you.
+ * Keep an inbox and selected Decision at each ship size and theme; the primary viewport shows the other states.
  */
 const SHOTS = [
   {
@@ -390,10 +392,34 @@ const SHOTS = [
     shots: ['band', 'row-open', 'row-focus', 'filtered', 'decision-open'],
   },
   {
+    variant: 'desktop-light',
+    viewport: { width: 1280, height: 800 },
+    colorScheme: 'light',
+    shots: ['band', 'decision-open'],
+  },
+  {
+    variant: 'tablet-dark',
+    viewport: { width: 900, height: 1200 },
+    colorScheme: 'dark',
+    shots: ['band', 'decision-open'],
+  },
+  {
+    variant: 'tablet-light',
+    viewport: { width: 900, height: 1200 },
+    colorScheme: 'light',
+    shots: ['band', 'decision-open'],
+  },
+  {
     variant: 'phone-dark',
     viewport: { width: 390, height: 844 },
     colorScheme: 'dark',
     shots: ['band', 'band-open', 'row-open', 'filtered', 'decision-open'],
+  },
+  {
+    variant: 'phone-light',
+    viewport: { width: 390, height: 844 },
+    colorScheme: 'light',
+    shots: ['band', 'decision-open'],
   },
 ] as const
 
@@ -427,11 +453,13 @@ for (const { variant, viewport, colorScheme, shots } of SHOTS) {
       }
       // the owner has been away: the page's clock reads three hours after the seeded visit (Date only; timers and the stream stay real)
       await page.clock.setFixedTime(new Date(Date.now() + 3 * 60 * 60_000))
+      // The sheet makes the background inert, but the band and status still appear in the screenshot.
+      const visualBand = page.getByRole('region', { name: 'Since you were here', includeHidden: true })
       for (const name of shots) {
         await page.goto(targets[name])
-        await expect(band(page)).toBeVisible()
-        await expect(band(page).locator('time').first()).toHaveAttribute('datetime', visit.toISOString())
-        await expect(band(page).locator('time').first()).toContainText('3 hours ago')
+        await expect(visualBand).toBeVisible()
+        await expect(visualBand.locator('time').first()).toHaveAttribute('datetime', visit.toISOString())
+        await expect(visualBand.locator('time').first()).toContainText('3 hours ago')
         // the phone keeps the items in a Fold
         if (name === 'band-open') await band(page).getByRole('button', { name: 'Show what changed' }).click()
         if (name === 'row-focus') {
@@ -455,8 +483,8 @@ for (const { variant, viewport, colorScheme, shots } of SHOTS) {
           await expect(page.getByRole('dialog').getByRole('heading')).toBeVisible()
         }
         if (name.endsWith('-open') && name !== 'band-open' && name !== 'row-open' && name !== 'row-focus')
-          await expect(page.locator('article[data-open="true"]')).toBeVisible()
-        await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+          await expect(page.getByTestId('need-detail')).toBeVisible()
+        await expect(page.getByRole('status', { includeHidden: true }).filter({ hasText: 'Live' })).toBeVisible()
         await page.waitForLoadState('networkidle')
         await page.screenshot({ path: join(OUT, `${variant}-${name}.png`), fullPage: true, animations: 'disabled' })
       }

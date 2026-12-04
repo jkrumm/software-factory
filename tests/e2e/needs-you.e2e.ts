@@ -28,10 +28,11 @@ async function needNamed(apiUrl: string, title: string): Promise<Need> {
   return found
 }
 
-const card = (page: Page, title: string) => page.locator('article').filter({ hasText: title })
+const row = (page: Page, title: string) => page.getByTestId('needs-list').locator('article').filter({ hasText: title })
+const card = (page: Page, title: string) => page.getByRole('article', { name: title, exact: false })
 
 /** The card's title: a link to the item's deep link. */
-const titleOf = (page: Page, title: string) => card(page, title).getByRole('heading').getByRole('link')
+const titleOf = (page: Page, title: string) => row(page, title).getByRole('heading').getByRole('link')
 
 async function open(page: Page, title: string) {
   await page.goto('/needs-you')
@@ -45,7 +46,7 @@ test('a card header and the other pressable controls show a pointer, and the car
   await page.goto('/needs-you')
   const header = titleOf(page, 'Which logging library')
   await expect(header).toHaveCSS('cursor', 'pointer')
-  const surface = card(page, 'Which logging library')
+  const surface = row(page, 'Which logging library')
   const before = await surface.evaluate(
     (node) => node.ownerDocument.defaultView?.getComputedStyle(node).backgroundColor,
   )
@@ -63,7 +64,7 @@ test('the list groups what waits and the open cards show everything the owner de
   for (const heading of ['Decisions', 'Reviews', 'Errands', 'Quarantined signals']) {
     await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${heading}`) })).toBeVisible()
   }
-  await expect(card(page, 'Which logging library').getByText('Open 2 hours')).toBeVisible()
+  await expect(row(page, 'Which logging library').getByText('Open 2 hours')).toBeVisible()
   const everything = async () => {
     const text = await textWithoutBand(page)
     expect(text).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
@@ -116,7 +117,7 @@ test('an answer from the Console reaches the lead as its next turn', async ({ pa
   await open(page, 'How long should argo keep audit rows')
   await card(page, 'How long should argo keep audit rows').getByRole('button', { name: '90 days', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Sent to the lead' })).toBeVisible()
-  await expect(card(page, 'How long should argo keep audit rows')).toHaveCount(0)
+  await expect(row(page, 'How long should argo keep audit rows')).toHaveCount(0)
 
   const after = await api<{ status: string; answer: string; settledBy: string }>(apiUrl, `/v1/decisions/${need.id}`)
   expect(after).toMatchObject({ status: 'answered', answer: '90 days', settledBy: 'owner' })
@@ -177,6 +178,42 @@ test('the kind headings carry an InfoHint with the generated text', async ({ pag
   }
 })
 
+for (const [width, height] of [
+  [1800, 1200],
+  [1280, 800],
+  [900, 1200],
+  [390, 844],
+] as const) {
+  test(`the inbox opens one answer at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/needs-you?kind=decision')
+    const first = page.getByTestId('needs-list').locator('[data-keynav]').first()
+    await expect(first).toBeVisible()
+    if (width === 1800) {
+      await first.focus()
+      await page.keyboard.press('j')
+      await expect(page.getByTestId('needs-list').locator('[data-keynav]').nth(1)).toBeFocused()
+      await page.keyboard.press('k')
+      await expect(first).toBeFocused()
+    }
+    await first.click()
+    const detail = page.getByTestId('need-detail')
+    await expect(detail).toBeVisible()
+    await expect(detail).toHaveCount(1)
+    if (width === 390) {
+      const sheet = page.getByRole('dialog')
+      await expect(sheet.getByTestId('need-detail')).toBeVisible()
+      await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+    } else {
+      if (width >= 1280) await expect(first).toBeVisible()
+      await page.goBack()
+    }
+    await expect(detail).toHaveCount(0)
+    await expect(page).toHaveURL(/needs-you\?kind=decision$/)
+    await expect(first).toBeVisible()
+  })
+}
+
 test('a stale card carries an InfoHint beside its Stale lozenge', async ({ page, apiUrl }) => {
   const first = (await needs(apiUrl))[0]
   if (!first) throw new Error('nothing waits')
@@ -188,7 +225,7 @@ test('a stale card carries an InfoHint beside its Stale lozenge', async ({ page,
     await route.fulfill({ response, json: body })
   })
   await page.goto('/needs-you')
-  const stale = card(page, first.title)
+  const stale = row(page, first.title)
   await expect(stale.getByText('Stale', { exact: true })).toBeVisible()
   await expectHint(stale, 'stale')
 })
@@ -335,7 +372,7 @@ test.describe('answered elsewhere first', () => {
     })
     await card(page, 'Which cache store').getByRole('button', { name: 'memory', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Already answered elsewhere' })).toBeVisible()
-    await expect(card(page, 'Which cache store')).toHaveCount(0)
+    await expect(row(page, 'Which cache store')).toHaveCount(0)
     expect(await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision.id}`)).toMatchObject({ answer: 'redis' })
   })
 })
