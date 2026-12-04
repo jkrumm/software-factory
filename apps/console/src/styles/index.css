@@ -1,4 +1,5 @@
 @import 'basalt-ui/tailwind.css';
+@import 'basalt-ui/bridge.css';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import './tokens.css';
@@ -11,43 +12,28 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
- * The only bridge from Basalt's tokens to the classes shadcn's components use. Every value is a `var()` of a `--basalt-*`
+ * The Console's own rows on top of basalt-ui/bridge.css, the bridge from Basalt's tokens to the classes shadcn's components use.
+ * Every value is a `var()` of a `--basalt-*`
  * token: no colour literal lives outside tokens.css (test/no-raw-colour.test.ts).
  */
-/* The scales basalt-ui/tailwind.css clears (--breakpoint-*, --radius-*, --shadow-*, --text-*) that the Console's classes still use. */
+/* basalt-ui/bridge.css provides the other scale names and the shadcn color names. What stays is the Console's own deviation:
+   md and xl stay Tailwind's 768px and 1280px, and the 2xl heading line height is 1.3 (bridge: 1.333). */
 @theme {
-  --breakpoint-sm: 40rem;
   --breakpoint-md: 48rem;
-  --breakpoint-lg: 64rem;
   --breakpoint-xl: 80rem;
-  --breakpoint-2xl: 96rem;
-  --text-xl: 1.25rem;
-  --text-xl--line-height: 1.4;
-  --text-2xl: 1.5rem;
   --text-2xl--line-height: 1.3;
 }
 
 @theme inline {
-  --shadow-xs: var(--basalt-shadow-raised);
-  --shadow-sm: var(--basalt-shadow-raised);
-  --shadow: var(--basalt-shadow-raised);
-  --radius-xs: var(--basalt-radius-chip);
   --color-background: var(--basalt-canvas);
   --color-foreground: var(--basalt-ink);
   --color-card: var(--basalt-card);
-  --color-card-foreground: var(--basalt-ink);
   --color-popover: var(--basalt-raised);
-  --color-popover-foreground: var(--basalt-ink);
-  --color-primary: var(--basalt-brand-fill);
-  --color-primary-foreground: var(--basalt-on-brand);
   --color-secondary: var(--basalt-canvas);
-  --color-secondary-foreground: var(--basalt-ink);
   --color-muted: var(--basalt-canvas);
   --color-muted-foreground: var(--basalt-ink-faint);
   --color-accent: var(--basalt-hover);
-  --color-accent-foreground: var(--basalt-ink);
   --color-destructive: var(--basalt-bad);
-  --color-destructive-foreground: var(--basalt-canvas);
   --color-border: var(--basalt-hairline);
   --color-input: var(--basalt-hairline);
   --color-ring: var(--basalt-brand);
@@ -55,12 +41,7 @@
   --color-good: var(--basalt-good);
   --color-warn: var(--basalt-warn);
 
-  --radius-sm: var(--basalt-radius-chip);
-  --radius-md: var(--basalt-radius-chip);
-  --radius-lg: var(--basalt-radius-ctrl);
-  --radius-xl: var(--basalt-radius-card);
   --radius-2xl: var(--basalt-radius-inset);
-  --radius-4xl: calc(infinity * 1px);
 
   /* The Console keeps Nunito Sans for headings too; the faces ship with basalt-ui/fonts.css (inside tailwind.css). */
   --font-sans:
