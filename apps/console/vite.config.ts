@@ -70,7 +70,7 @@ export default defineConfig({
       // only the artifacts route (react-markdown, 176 KB) is its own chunk; the other routes stay in the entry
       codeSplittingOptions: {
         defaultBehavior: [],
-        splitBehavior: ({ routeId }) => (routeId === '/artifacts/$id' ? [['component']] : undefined),
+        splitBehavior: ({ routeId }) => (routeId === '/_reading/artifacts/$id' ? [['component']] : undefined),
       },
     }),
     react(),

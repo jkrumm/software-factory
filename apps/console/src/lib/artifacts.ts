@@ -79,16 +79,6 @@ export function projectsOfRows(rows: readonly ArtifactRow[], keep?: string): str
   return [...projects].sort((a, b) => a.localeCompare(b))
 }
 
-/** The page's note: what it shows, and how many pages the default view leaves out. */
-export function artifactsNote(shown: number, total: number, filtered: boolean, hidden = 0): string {
-  const noun = (n: number) => `${n} ${n === 1 ? 'artifact' : 'artifacts'}`
-  if (total + hidden === 0) return 'Every Spec, Concept and Report the leads handed over.'
-  const tail = hidden > 0 ? ` ${noun(hidden)} of finished or replaced work left out: Show all brings them back.` : ''
-  return filtered
-    ? `${shown} of ${noun(total)}, newest first.${tail}`
-    : `${noun(total)}: Reports to read, Specs and Concepts for a verdict.${tail}`
-}
-
 /** Why the default view leaves a row out: its Issue is closed (a Spec or Decision only), or a newer copy has its title. */
 export type Hidden = 'closed' | 'superseded'
 
@@ -116,6 +106,9 @@ export function hiddenRows(rows: readonly ArtifactRow[]): Map<string, Hidden> {
   return hidden
 }
 
+/** Why a row Show all brought back was left out, in words. */
+export const HIDDEN_WORDS: Record<Hidden, string> = { closed: 'Issue closed', superseded: 'Replaced by a newer copy' }
+
 /** The rows the page lists: every one with Show all, else those the default view keeps. */
 export const listedRows = (rows: readonly ArtifactRow[], all: boolean): ArtifactRow[] => {
   if (all) return [...rows]
@@ -138,49 +131,4 @@ export function entriesOf(collections: readonly Collection[], rows: readonly Art
       return row ? [row] : []
     }),
   }))
-}
-
-/** Whether a collection passes the page's kind and project filters (a kind: one of its pages has it). */
-const entryMatches = (entry: CollectionEntry, filters: ArtifactFilters): boolean =>
-  (!filters.project || entry.collection.repo === filters.project) &&
-  (!filters.kind || entry.members.some((row) => row.artifact.kind === filters.kind))
-
-export type ShelfItem =
-  | { kind: 'collection'; entry: CollectionEntry }
-  | { kind: 'artifact'; row: ArtifactRow; hidden: Hidden | null }
-
-export interface Shelf {
-  /** the pinned collections, in the order the server gave (latest pin first) */
-  pinned: CollectionEntry[]
-  /** the rest by project, sorted: an unpinned collection stands for its pages, and a loose artifact for itself */
-  groups: { project: string; items: ShelfItem[] }[]
-}
-
-const NO_PROJECT = 'No project'
-
-/**
- * The page: pinned collections first, then what is left by project. An artifact in a collection shows through its
- * collection, never on its own. `rows` are already the ones the page lists; `hidden` marks the ones Show all brought back.
- */
-export function shelfOf(
-  collections: readonly CollectionEntry[],
-  rows: readonly ArtifactRow[],
-  filters: ArtifactFilters,
-  hidden: ReadonlyMap<string, Hidden>,
-): Shelf {
-  const shown = collections.filter((entry) => entryMatches(entry, filters))
-  const grouped = new Set(collections.flatMap((entry) => entry.collection.members))
-  const groups = new Map<string, ShelfItem[]>()
-  const add = (project: string, item: ShelfItem) => groups.set(project, [...(groups.get(project) ?? []), item])
-  for (const entry of shown) {
-    if (!entry.collection.pinnedAt) add(entry.collection.repo, { kind: 'collection', entry })
-  }
-  for (const row of visibleRows(rows, filters)) {
-    if (grouped.has(row.artifact.id)) continue
-    add(row.project ?? NO_PROJECT, { kind: 'artifact', row, hidden: hidden.get(row.artifact.id) ?? null })
-  }
-  return {
-    pinned: shown.filter((entry) => entry.collection.pinnedAt),
-    groups: [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([project, items]) => ({ project, items })),
-  }
 }

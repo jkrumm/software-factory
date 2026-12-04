@@ -17,7 +17,7 @@ const ICON = {
   '/needs-you': LightningIcon,
   '/chain': GraphIcon,
   '/projects': FolderSimpleIcon,
-  '/artifacts': FileTextIcon,
+  '/reading': FileTextIcon,
   '/capacity': CpuIcon,
   '/targets': TrendUpIcon,
 } as const satisfies Record<ScreenTarget, Icon>
@@ -44,9 +44,12 @@ export const NAV = defineNav({
         { id: 'work', label: label('/chain'), icon: ICON['/chain'], link: linkOptions({ to: '/chain' }) },
         {
           id: 'reading',
-          label: label('/artifacts'),
-          icon: ICON['/artifacts'],
-          link: linkOptions({ to: '/artifacts' }),
+          label: label('/reading'),
+          icon: ICON['/reading'],
+          link: linkOptions({ to: '/reading' }),
+          // a document and a collection open inside Reading, at their own addresses
+          activeWhen: ({ pathname }: { pathname: string }) =>
+            pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
         },
         {
           id: 'projects',

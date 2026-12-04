@@ -55,6 +55,8 @@ export const readingFilters = defineControls({
   id: 'reading',
   scope: 'page',
   fields: { kind: field.enum(['', ...ARTIFACT_KINDS], ''), project: field.string(''), all: field.boolean(false) },
+  // the filters stay while the reader steps from one document to the next
+  retain: ['kind', 'project', 'all'],
 })
 
 /** The window tabs are words (`30d`) so the address stays readable; the old numbers (`?days=30`, `?hours=168`) still open. */

@@ -26,7 +26,7 @@ const routes = (): string[] => {
   return [
     '/needs-you',
     '/',
-    '/artifacts',
+    '/reading',
     '/chain',
     '/targets',
     '/targets?days=90',

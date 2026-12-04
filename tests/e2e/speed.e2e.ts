@@ -113,7 +113,8 @@ for (const variant of VARIANTS) {
       await hang(page, /\/v1\/(?!stream)/)
       for (const { name, path } of SCREENS) {
         await page.goto(typeof path === 'function' ? path() : path)
-        await expect(busy(page).first()).toBeVisible()
+        // on a phone Reading's list waits hidden behind the open artifact, with its own skeletons
+        await expect(busy(page).filter({ visible: true }).first()).toBeVisible()
         await page.screenshot({ path: join(OUT, `skeleton-${variant.name}-${name}.png`), animations: 'disabled' })
       }
     })

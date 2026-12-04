@@ -213,7 +213,7 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     await expect.poll(() => width(frame, '#wide')).toBeGreaterThan(900)
     expect(await scrollers(frame, '#huge')).toEqual(['factory-table factory-wide'])
     // a pane no wider than the text column: nothing is on the track
-    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.setViewportSize({ width: 1500, height: 900 })
     await expect.poll(() => css(frame, '#wide-wrap', 'overflowX')).toBe('auto')
     expect(await scrollers(frame, '#huge')).toEqual(['factory-table factory-wide'])
   })

@@ -130,7 +130,8 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
   const third = stored.find((a) => a.image?.occurrence === 2)
   expect(second?.image).toMatchObject({ label: 'Queue screen', x: null, y: null })
   expect(third?.image?.x).toBeGreaterThan(0.3)
-  expect(third?.image?.x).toBeLessThan(0.6)
+  // the lightbox is as wide as the pane's frame, so the same click lands a little further right on the picture
+  expect(third?.image?.x).toBeLessThan(0.8)
   expect(third?.image?.y).toBeGreaterThan(0.1)
   expect(third?.quote).toContain('Settings screen')
   await expect(card(page, 'This toggle should be a switch.').locator('img')).toBeVisible()

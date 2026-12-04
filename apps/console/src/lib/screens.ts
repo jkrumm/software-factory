@@ -28,11 +28,11 @@ export const SCREENS = [
     purpose: 'What depends on what, and what holds the next step back?',
   },
   {
-    to: '/artifacts',
+    to: '/reading',
     label: 'Reading',
     key: 'A',
     nav: true,
-    purpose: 'Which Concepts, Specs and Reports are there to read or to judge?',
+    purpose: 'What changed since you looked, and what is there to read?',
   },
   {
     to: '/projects',

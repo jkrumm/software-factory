@@ -9,9 +9,9 @@ import {
   ChainModel,
   CollectionList,
   CollectionReply,
+  EndeavoursModel,
   DecisionReply,
   DecisionView,
-  EndeavoursModel,
   ErrandList,
   DeskPushReply,
   ErrandApproveReply,
@@ -240,6 +240,9 @@ export const turnBackErrand = (id: string, note: string) =>
 /** The owner's look at an artifact revision: opening it marks it seen, and the lists stop saying it changed. */
 export const markArtifactRead = (id: string, revision?: number) =>
   postJson(`/v1/artifacts/${encodeURIComponent(id)}/read`, revision === undefined ? {} : { revision }, ArtifactReply)
+/** The owner's look at a collection: what the list said changed in it is seen. */
+export const markCollectionRead = (id: string) =>
+  postJson(`/v1/artifact-collections/${encodeURIComponent(id)}/read`, {}, CollectionReply)
 /** The owner's pin or unpin of a collection: the page it leads, with the cards. */
 export const pinCollection = (id: string, pinned: boolean) =>
   postJson(`/v1/artifact-collections/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`, {}, CollectionReply)

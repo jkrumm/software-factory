@@ -19,6 +19,7 @@ seam hand-frame apps/console/src/components/pulse/capacity.tsx
 seam hand-frame apps/console/src/components/pulse/limit.tsx
 seam hand-frame apps/console/src/components/pulse/night.tsx
 seam hand-frame apps/console/src/components/pulse/work.tsx
+seam hand-frame apps/console/src/components/reading/endeavours.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
@@ -30,11 +31,13 @@ waiver basalt/data-primitive apps/console/src/queries/pulse.ts -- every query of
 waiver basalt/import-boundary apps/console/src/components/shell.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/shortcuts-dialog.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/shortcuts.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
+waiver basalt/import-boundary apps/console/src/routes/_reading.tsx -- the Console binds its keys with the hotkeys library, as the shell does
 waiver basalt/inert-control apps/console/src/routes/kit.tsx -- a fixture of the kit page: nothing loaded, so there is nothing to retry
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar
 waiver basalt/page-root apps/console/src/routes/kit.tsx -- the kit fixtures page is dropped by console-retire
 waiver basalt/page-root apps/console/src/routes/projects.$name.setup.tsx -- a project tab inside its page's own Page; rebuilt by its own row
 waiver basalt/page-root apps/console/src/routes/projects.$name.shipped.tsx -- a project tab inside its page's own Page; rebuilt by its own row
+waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's
 waiver basalt/tw-off-law apps/console/src/components/header/flow-line.tsx -- the dot of a Status, whose word wraps: this line has to truncate
 waiver declaration-property-value-allowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
 waiver declaration-property-value-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)

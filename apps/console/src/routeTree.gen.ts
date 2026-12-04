@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ReadingRouteImport } from './routes/_reading'
 import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as CapacityRouteImport } from './routes/capacity'
 import { Route as ChainRouteImport } from './routes/chain'
@@ -19,23 +20,28 @@ import { Route as KitRouteImport } from './routes/kit'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
 import { Route as TargetsRouteImport } from './routes/targets'
 import { Route as ThroughputRouteImport } from './routes/throughput'
+import { Route as ReadingReadingRouteImport } from './routes/_reading.reading'
 import { Route as ArtifactsIndexRouteImport } from './routes/artifacts.index'
-import { Route as ArtifactsIdRouteImport } from './routes/artifacts.$id'
 import { Route as CheckpointsIdRouteImport } from './routes/checkpoints.$id'
 import { Route as IssuesIdRouteImport } from './routes/issues.$id'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
-import { Route as ArtifactsCollectionsIdRouteImport } from './routes/artifacts.collections.$id'
+import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifacts.$id'
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
 import { Route as ProjectsNameHygieneRouteImport } from './routes/projects.$name.hygiene'
 import { Route as ProjectsNamePlanRouteImport } from './routes/projects.$name.plan'
 import { Route as ProjectsNameSetupRouteImport } from './routes/projects.$name.setup'
 import { Route as ProjectsNameShippedRouteImport } from './routes/projects.$name.shipped'
 import { Route as ProjectsNameWorkRouteImport } from './routes/projects.$name.work'
+import { Route as ReadingArtifactsCollectionsIdRouteImport } from './routes/_reading.artifacts.collections.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReadingRoute = ReadingRouteImport.update({
+  id: '/_reading',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountsRoute = AccountsRouteImport.update({
@@ -83,14 +89,14 @@ const ThroughputRoute = ThroughputRouteImport.update({
   path: '/throughput',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReadingReadingRoute = ReadingReadingRouteImport.update({
+  id: '/reading',
+  path: '/reading',
+  getParentRoute: () => ReadingRoute,
+} as any)
 const ArtifactsIndexRoute = ArtifactsIndexRouteImport.update({
   id: '/artifacts/',
   path: '/artifacts/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ArtifactsIdRoute = ArtifactsIdRouteImport.update({
-  id: '/artifacts/$id',
-  path: '/artifacts/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CheckpointsIdRoute = CheckpointsIdRouteImport.update({
@@ -113,10 +119,10 @@ const ProjectsNameRoute = ProjectsNameRouteImport.update({
   path: '/projects/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ArtifactsCollectionsIdRoute = ArtifactsCollectionsIdRouteImport.update({
-  id: '/artifacts/collections/$id',
-  path: '/artifacts/collections/$id',
-  getParentRoute: () => rootRouteImport,
+const ReadingArtifactsIdRoute = ReadingArtifactsIdRouteImport.update({
+  id: '/artifacts/$id',
+  path: '/artifacts/$id',
+  getParentRoute: () => ReadingRoute,
 } as any)
 const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
   id: '/',
@@ -148,6 +154,12 @@ const ProjectsNameWorkRoute = ProjectsNameWorkRouteImport.update({
   path: '/work',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
+const ReadingArtifactsCollectionsIdRoute =
+  ReadingArtifactsCollectionsIdRouteImport.update({
+    id: '/artifacts/collections/$id',
+    path: '/artifacts/collections/$id',
+    getParentRoute: () => ReadingRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -160,19 +172,20 @@ export interface FileRoutesByFullPath {
   '/needs-you': typeof NeedsYouRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
-  '/artifacts/$id': typeof ArtifactsIdRoute
+  '/reading': typeof ReadingReadingRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/artifacts/': typeof ArtifactsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
-  '/artifacts/collections/$id': typeof ArtifactsCollectionsIdRoute
+  '/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
   '/projects/$name/shipped': typeof ProjectsNameShippedRoute
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
+  '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -185,22 +198,24 @@ export interface FileRoutesByTo {
   '/needs-you': typeof NeedsYouRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
-  '/artifacts/$id': typeof ArtifactsIdRoute
+  '/reading': typeof ReadingReadingRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/artifacts': typeof ArtifactsIndexRoute
   '/projects': typeof ProjectsIndexRoute
-  '/artifacts/collections/$id': typeof ArtifactsCollectionsIdRoute
+  '/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
   '/projects/$name/shipped': typeof ProjectsNameShippedRoute
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/projects/$name': typeof ProjectsNameIndexRoute
+  '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_reading': typeof ReadingRouteWithChildren
   '/accounts': typeof AccountsRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
@@ -210,19 +225,20 @@ export interface FileRoutesById {
   '/needs-you': typeof NeedsYouRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
-  '/artifacts/$id': typeof ArtifactsIdRoute
+  '/_reading/reading': typeof ReadingReadingRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/artifacts/': typeof ArtifactsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
-  '/artifacts/collections/$id': typeof ArtifactsCollectionsIdRoute
+  '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
   '/projects/$name/shipped': typeof ProjectsNameShippedRoute
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
+  '/_reading/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -237,19 +253,20 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/targets'
     | '/throughput'
-    | '/artifacts/$id'
+    | '/reading'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/projects/$name'
     | '/artifacts/'
     | '/projects/'
-    | '/artifacts/collections/$id'
+    | '/artifacts/$id'
     | '/projects/$name/hygiene'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
     | '/projects/$name/shipped'
     | '/projects/$name/work'
     | '/projects/$name/'
+    | '/artifacts/collections/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -262,21 +279,23 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/targets'
     | '/throughput'
-    | '/artifacts/$id'
+    | '/reading'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/artifacts'
     | '/projects'
-    | '/artifacts/collections/$id'
+    | '/artifacts/$id'
     | '/projects/$name/hygiene'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
     | '/projects/$name/shipped'
     | '/projects/$name/work'
     | '/projects/$name'
+    | '/artifacts/collections/$id'
   id:
     | '__root__'
     | '/'
+    | '/_reading'
     | '/accounts'
     | '/capacity'
     | '/chain'
@@ -286,23 +305,25 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/targets'
     | '/throughput'
-    | '/artifacts/$id'
+    | '/_reading/reading'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/projects/$name'
     | '/artifacts/'
     | '/projects/'
-    | '/artifacts/collections/$id'
+    | '/_reading/artifacts/$id'
     | '/projects/$name/hygiene'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
     | '/projects/$name/shipped'
     | '/projects/$name/work'
     | '/projects/$name/'
+    | '/_reading/artifacts/collections/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ReadingRoute: typeof ReadingRouteWithChildren
   AccountsRoute: typeof AccountsRoute
   CapacityRoute: typeof CapacityRoute
   ChainRoute: typeof ChainRoute
@@ -312,13 +333,11 @@ export interface RootRouteChildren {
   NeedsYouRoute: typeof NeedsYouRoute
   TargetsRoute: typeof TargetsRoute
   ThroughputRoute: typeof ThroughputRoute
-  ArtifactsIdRoute: typeof ArtifactsIdRoute
   CheckpointsIdRoute: typeof CheckpointsIdRoute
   IssuesIdRoute: typeof IssuesIdRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ArtifactsIndexRoute: typeof ArtifactsIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
-  ArtifactsCollectionsIdRoute: typeof ArtifactsCollectionsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -328,6 +347,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_reading': {
+      id: '/_reading'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof ReadingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accounts': {
@@ -393,18 +419,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThroughputRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_reading/reading': {
+      id: '/_reading/reading'
+      path: '/reading'
+      fullPath: '/reading'
+      preLoaderRoute: typeof ReadingReadingRouteImport
+      parentRoute: typeof ReadingRoute
+    }
     '/artifacts/': {
       id: '/artifacts/'
       path: '/artifacts'
       fullPath: '/artifacts/'
       preLoaderRoute: typeof ArtifactsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/artifacts/$id': {
-      id: '/artifacts/$id'
-      path: '/artifacts/$id'
-      fullPath: '/artifacts/$id'
-      preLoaderRoute: typeof ArtifactsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/checkpoints/$id': {
@@ -435,12 +461,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/artifacts/collections/$id': {
-      id: '/artifacts/collections/$id'
-      path: '/artifacts/collections/$id'
-      fullPath: '/artifacts/collections/$id'
-      preLoaderRoute: typeof ArtifactsCollectionsIdRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_reading/artifacts/$id': {
+      id: '/_reading/artifacts/$id'
+      path: '/artifacts/$id'
+      fullPath: '/artifacts/$id'
+      preLoaderRoute: typeof ReadingArtifactsIdRouteImport
+      parentRoute: typeof ReadingRoute
     }
     '/projects/$name/': {
       id: '/projects/$name/'
@@ -484,8 +510,30 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameWorkRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
+    '/_reading/artifacts/collections/$id': {
+      id: '/_reading/artifacts/collections/$id'
+      path: '/artifacts/collections/$id'
+      fullPath: '/artifacts/collections/$id'
+      preLoaderRoute: typeof ReadingArtifactsCollectionsIdRouteImport
+      parentRoute: typeof ReadingRoute
+    }
   }
 }
+
+interface ReadingRouteChildren {
+  ReadingReadingRoute: typeof ReadingReadingRoute
+  ReadingArtifactsIdRoute: typeof ReadingArtifactsIdRoute
+  ReadingArtifactsCollectionsIdRoute: typeof ReadingArtifactsCollectionsIdRoute
+}
+
+const ReadingRouteChildren: ReadingRouteChildren = {
+  ReadingReadingRoute: ReadingReadingRoute,
+  ReadingArtifactsIdRoute: ReadingArtifactsIdRoute,
+  ReadingArtifactsCollectionsIdRoute: ReadingArtifactsCollectionsIdRoute,
+}
+
+const ReadingRouteWithChildren =
+  ReadingRoute._addFileChildren(ReadingRouteChildren)
 
 interface ProjectsNameRouteChildren {
   ProjectsNameHygieneRoute: typeof ProjectsNameHygieneRoute
@@ -511,6 +559,7 @@ const ProjectsNameRouteWithChildren = ProjectsNameRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ReadingRoute: ReadingRouteWithChildren,
   AccountsRoute: AccountsRoute,
   CapacityRoute: CapacityRoute,
   ChainRoute: ChainRoute,
@@ -520,13 +569,11 @@ const rootRouteChildren: RootRouteChildren = {
   NeedsYouRoute: NeedsYouRoute,
   TargetsRoute: TargetsRoute,
   ThroughputRoute: ThroughputRoute,
-  ArtifactsIdRoute: ArtifactsIdRoute,
   CheckpointsIdRoute: CheckpointsIdRoute,
   IssuesIdRoute: IssuesIdRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ArtifactsIndexRoute: ArtifactsIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
-  ArtifactsCollectionsIdRoute: ArtifactsCollectionsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

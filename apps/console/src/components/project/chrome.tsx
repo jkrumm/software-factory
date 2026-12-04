@@ -120,7 +120,7 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
           <Link to="/chain" search={{ project: page.name }} className={LINK}>
             Work
           </Link>
-          <Link to="/artifacts" search={{ project: page.name }} className={LINK}>
+          <Link to="/reading" search={{ project: page.name }} className={LINK}>
             Reading
           </Link>
         </nav>

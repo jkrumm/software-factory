@@ -75,6 +75,6 @@ const PAGE_OF_A_THING = /^\/(issues|artifacts|projects|checkpoints)\/[^/]+/
 export function parentOf(pathname: string): string | null {
   if (!PAGE_OF_A_THING.test(pathname)) return null
   if (pathname.startsWith('/issues/') || pathname.startsWith('/checkpoints/')) return '/'
-  if (pathname.startsWith('/artifacts/')) return '/artifacts'
+  if (pathname.startsWith('/artifacts/')) return '/reading'
   return '/projects'
 }

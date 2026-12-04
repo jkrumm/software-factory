@@ -34,8 +34,8 @@ describe('shortcuts', () => {
 
   test('Escape leaves a page of one thing for its list, and nothing else', () => {
     expect(parentOf('/issues/12')).toBe('/')
-    expect(parentOf('/artifacts/abc')).toBe('/artifacts')
-    expect(parentOf('/artifacts/collections/x')).toBe('/artifacts')
+    expect(parentOf('/artifacts/abc')).toBe('/reading')
+    expect(parentOf('/artifacts/collections/x')).toBe('/reading')
     expect(parentOf('/projects/argo/plan')).toBe('/projects')
     expect(parentOf('/projects')).toBeNull()
     expect(parentOf('/')).toBeNull()

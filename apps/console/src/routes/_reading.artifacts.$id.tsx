@@ -9,7 +9,7 @@ const Search = z.object({
   compare: z.number().int().min(1).optional().catch(undefined),
 })
 
-export const Route = createFileRoute('/artifacts/$id')({
+export const Route = createFileRoute('/_reading/artifacts/$id')({
   validateSearch: Search,
   loaderDeps: ({ search }) => ({ revision: search.revision }),
   /**
@@ -19,7 +19,7 @@ export const Route = createFileRoute('/artifacts/$id')({
    */
   loader: ({ params, deps }) => {
     void queryClient
-      .fetchQuery({ ...artifactQuery(params.id, deps.revision), staleTime: PREFETCH_STALE_MS })
+      .query({ ...artifactQuery(params.id, deps.revision), staleTime: PREFETCH_STALE_MS })
       .then((detail) => {
         const number = detail.artifact.issueId ? issueNumber(detail.artifact.issueId) : null
         if (number !== null) prefetchDetail('issue', String(number))

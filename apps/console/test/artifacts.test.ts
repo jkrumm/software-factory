@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ArtifactList, ReadIssueCard } from '@software-factory/contract'
 import {
-  artifactsNote,
   type Collection,
   entriesOf,
   hiddenRows,
@@ -10,7 +9,6 @@ import {
   projectCounts,
   projectsOfRows,
   rowsOf,
-  shelfOf,
   visibleRows,
 } from '../src/lib/artifacts.ts'
 
@@ -75,12 +73,6 @@ describe('filters and counts', () => {
     expect(projectsOfRows(rows)).toEqual(['software-factory', 'weatherorb'])
     expect(projectsOfRows(rows, 'argo')).toEqual(['argo', 'software-factory', 'weatherorb'])
   })
-})
-
-test('artifactsNote says how many show and how many the default view leaves out', () => {
-  expect(artifactsNote(1, 3, true)).toBe('1 of 3 artifacts, newest first.')
-  expect(artifactsNote(1, 1, false)).toStartWith('1 artifact:')
-  expect(artifactsNote(2, 2, false, 3)).toContain('3 artifacts of finished or replaced work left out')
 })
 
 const titled = (
@@ -151,55 +143,22 @@ describe('what the default view hides', () => {
   })
 })
 
-describe('the shelf', () => {
-  const collection = (id: string, repo: string, members: string[], pinnedAt: string | null): Collection => ({
-    id,
-    title: `Collection ${id}`,
-    repo,
-    lead: members[0] ?? null,
-    pinnedAt,
-    createdAt: '2026-11-16T08:00:00.000Z',
-    members,
-    memberCount: members.length,
-    lastChange: null,
-    openComments: 0,
-    changedSinceSeen: { seenAt: null, changes: [] },
-  })
-  const set = [
-    titled('m1', null, 'report', '2026-11-16T09:00:00.000Z', 'Page one'),
-    titled('m2', null, 'report', '2026-11-16T10:00:00.000Z', 'Page two'),
-    titled('loose', 'issue_5', 'report', '2026-11-16T11:00:00.000Z', 'Loose'),
-    titled('spec', 'issue_5', 'spec', '2026-11-16T12:00:00.000Z', 'A spec'),
-  ].map((a) => (a.issueId === null ? { ...a, repo: 'weatherorb' } : a))
-  const rows = rowsOf(set, [card(5, 'Open', 'weatherorb')])
-
-  test('pinned collections lead; the pages of a collection show through it, the rest by project', () => {
-    const entries = entriesOf(
-      [collection('c1', 'weatherorb', ['m1', 'm2'], '2026-11-16T12:00:00.000Z'), collection('c2', 'argo', [], null)],
-      rows,
-    )
-    const shelf = shelfOf(entries, rows, {}, new Map())
-    expect(shelf.pinned.map((e) => e.collection.id)).toEqual(['c1'])
-    expect(shelf.pinned[0]?.members.map((r) => r.artifact.id)).toEqual(['m1', 'm2'])
-    expect(shelf.groups.map((g) => g.project)).toEqual(['argo', 'weatherorb'])
-    const orb = shelf.groups.find((g) => g.project === 'weatherorb')
-    expect(orb?.items.map((i) => (i.kind === 'artifact' ? i.row.artifact.id : i.entry.collection.id))).toEqual([
-      'spec',
-      'loose',
-    ])
-  })
-
-  test('an unpinned collection stands among its project; filters apply to collections too', () => {
-    const entries = entriesOf([collection('c1', 'weatherorb', ['m1', 'm2'], null)], rows)
-    const all = shelfOf(entries, rows, {}, new Map())
-    expect(all.pinned).toEqual([])
-    expect(all.groups.find((g) => g.project === 'weatherorb')?.items[0]).toMatchObject({ kind: 'collection' })
-    expect(shelfOf(entries, rows, { project: 'argo' }, new Map()).groups).toEqual([])
-    expect(shelfOf(entries, rows, { kind: 'spec' }, new Map()).groups.map((g) => g.items.length)).toEqual([1])
-  })
-
+describe('collections', () => {
   test('a page of a collection the list no longer holds is left out of its members', () => {
-    const entries = entriesOf([collection('c1', 'weatherorb', ['m1', 'retired'], null)], rows)
-    expect(entries[0]?.members.map((r) => r.artifact.id)).toEqual(['m1'])
+    const rows = rowsOf([titled('m1', null, 'report', '2026-11-16T09:00:00.000Z', 'Page one')], [])
+    const collection: Collection = {
+      id: 'c1',
+      title: 'Collection c1',
+      repo: 'weatherorb',
+      lead: 'm1',
+      pinnedAt: null,
+      createdAt: '2026-11-16T08:00:00.000Z',
+      members: ['m1', 'retired'],
+      memberCount: 2,
+      lastChange: null,
+      openComments: 0,
+      changedSinceSeen: { seenAt: null, changes: [] },
+    }
+    expect(entriesOf([collection], rows)[0]?.members.map((r) => r.artifact.id)).toEqual(['m1'])
   })
 })

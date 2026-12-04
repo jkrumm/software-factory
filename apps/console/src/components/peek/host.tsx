@@ -10,7 +10,8 @@ const PeekContent = lazy(() => import('./content'))
 /** Another popup (a popover, the palette, a menu) is open: Escape is its, not the panel's. */
 const OTHER_POPUP = '[role="dialog"][data-open], [role="menu"], [role="listbox"]'
 
-const PAGE_OF_A_THING = /^\/(issues|artifacts)\//
+// an Issue's page, an artifact's and Reading, where a document opens beside the list
+const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/|reading(\/|$))/
 
 const isField = (target: EventTarget | null): target is HTMLElement =>
   target instanceof HTMLElement &&
