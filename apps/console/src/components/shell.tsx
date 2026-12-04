@@ -165,6 +165,7 @@ export function Shell() {
       blocks={RAIL_BLOCKS}
       globalActions={HEADER_ACTIONS}
       search={{ onOpen: () => setPaletteOpen(true) }}
+      titleCount={count > 0 ? count : undefined}
     >
       <Notices />
       <Outlet />
