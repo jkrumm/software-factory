@@ -11,6 +11,7 @@ import {
   windowName,
 } from '../../apps/console/src/lib/throughput.ts'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
 const OUT = join(import.meta.dir, 'out', 'screenshots')
@@ -22,7 +23,7 @@ const controls = (page: Page) => page.locator('[data-slot="page-bar-controls"]')
 const settled = async (page: Page) => {
   await expect(page.getByRole('heading', { name: 'Capacity', level: 1 })).toBeVisible()
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
-  await page.waitForLoadState('networkidle')
+  await networkQuiet(page)
 }
 const OVERHANG = `[...document.querySelectorAll('main *')].filter((el) => !el.closest('.sr-only, [data-slot^="scroll-area"]') && el.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map((el) => el.tagName + '.' + String(el.className).slice(0, 60))`
 
@@ -64,7 +65,7 @@ for (const viewport of [
       await page.goto('/targets')
       await expect(page.getByRole('heading', { name: 'Targets', level: 1 })).toBeVisible()
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       expect(await page.evaluate(OVERHANG)).toEqual([])
       await page.screenshot({
         path: join(OUT, `targets-${viewport.width}-${scheme}.png`),

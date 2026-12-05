@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet, watchNetwork } from './network.ts'
 import { SPEC_QUOTE } from './seed-artifacts.ts'
 import { api } from './seed.ts'
 
@@ -80,7 +81,7 @@ export function screenshotSuite(variantName: VariantName) {
       for (const { name, path } of [...SCREENS, ...artifactScreens()]) {
         await page.goto(path)
         await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
-        await page.waitForLoadState('networkidle')
+        await networkQuiet(page)
         // the owner is on the edited comment: its card is open with edit and delete, its passage painted in focus
         if (name === 'artifact-report') {
           await page
@@ -100,7 +101,7 @@ export function screenshotSuite(variantName: VariantName) {
           // The graph fills the viewport and the schedule sits under it: a shorter window scrolls inside the Shell, so shoot a tall one too.
           const { width, height } = page.viewportSize() ?? variant.viewport
           await page.setViewportSize({ width, height: width < 600 ? 1800 : 1600 })
-          await page.waitForLoadState('networkidle')
+          await networkQuiet(page)
           await shot('chain-tall')
           await page.setViewportSize({ width, height })
         }
@@ -108,7 +109,7 @@ export function screenshotSuite(variantName: VariantName) {
           // The page runs taller than the viewport (Production, Setup and Hygiene sit under the cards): shoot a tall one too.
           const { width, height } = page.viewportSize() ?? variant.viewport
           await page.setViewportSize({ width, height: width < 600 ? 4200 : 2600 })
-          await page.waitForLoadState('networkidle')
+          await networkQuiet(page)
           await shot('project-argo-tall')
           await page.setViewportSize({ width, height })
         }
@@ -116,7 +117,7 @@ export function screenshotSuite(variantName: VariantName) {
           // The bands run taller than the viewport (Friction and the muted finders sit under the cards): shoot a tall one too.
           const { width, height } = page.viewportSize() ?? variant.viewport
           await page.setViewportSize({ width, height: width < 600 ? 4200 : 2200 })
-          await page.waitForLoadState('networkidle')
+          await networkQuiet(page)
           await shot(`${name}-tall`)
           await page.setViewportSize({ width, height })
         }
@@ -125,7 +126,7 @@ export function screenshotSuite(variantName: VariantName) {
           const { width, height } = page.viewportSize() ?? variant.viewport
           await page.getByRole('button', { name: /^Memory by class and tenant/ }).click()
           await page.setViewportSize({ width, height: width < 600 ? 5200 : 2000 })
-          await page.waitForLoadState('networkidle')
+          await networkQuiet(page)
           await shot(`${name}-detail`)
           await page.setViewportSize({ width, height })
         }
@@ -136,7 +137,7 @@ export function screenshotSuite(variantName: VariantName) {
       if (!decision) throw new Error('no Decision waits')
       await page.goto(`/needs-you?item=${decision.id}`)
       await expect(page.getByTestId('need-detail')).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       await shot('needs-you-open')
       if (variant.viewport.width < 840)
         await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
@@ -149,7 +150,7 @@ export function screenshotSuite(variantName: VariantName) {
       const { shotSpec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { shotSpec: string }
       await page.goto(`/artifacts/${shotSpec}`)
       await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       await page.screenshot({
         path: join(OUT, `${variant.name}-artifact-spec-closed.png`),
         fullPage: true,
@@ -211,7 +212,7 @@ export function screenshotSuite(variantName: VariantName) {
       for (const { name, path } of issueScreens()) {
         await page.goto(path)
         await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
-        await page.waitForLoadState('networkidle')
+        await networkQuiet(page)
         await page.screenshot({
           path: join(OUT, `${variant.name}-${name}.png`),
           fullPage: true,
@@ -237,7 +238,7 @@ export function screenshotSuite(variantName: VariantName) {
         await expect(
           page.getByRole('dialog').and(page.locator('[data-peek-panel]')).getByRole('heading').first(),
         ).toBeVisible()
-        await page.waitForLoadState('networkidle')
+        await networkQuiet(page)
       }
       await open(`/?peek=issues/${rich}`)
       await shotFull('peek-overview-issue')
@@ -263,7 +264,7 @@ export function screenshotSuite(variantName: VariantName) {
       const word = issues[0]?.title.split(/\s+/).find((w) => w.length > 3) ?? 'a'
       await page.goto('/')
       await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       await shot('header')
 
       await page.getByRole('button', { name: /^Live/ }).click()
@@ -274,7 +275,7 @@ export function screenshotSuite(variantName: VariantName) {
 
       // the filters: two pills in the bar from the regular container up, one button below it
       await page.goto('/needs-you')
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       const folded = page.getByRole('button', { name: /^Filters?\b/ })
       const pill = page.locator('[data-slot="page-bar-controls"] button').first()
       await ((await folded.count()) > 0 ? folded.first() : pill).click()
@@ -302,10 +303,11 @@ export function screenshotSuite(variantName: VariantName) {
   test(`sidebar ${variant.name}`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: variant.viewport, colorScheme: variant.colorScheme })
     const page = await context.newPage()
+    watchNetwork(page)
     const shot = (name: string) =>
       page.screenshot({ path: join(OUT, `${variant.name}-${name}.png`), animations: 'disabled' })
     await page.goto('/')
-    await page.waitForLoadState('networkidle')
+    await networkQuiet(page)
     await shot('sidebar-overview')
     if (variant.name.startsWith('desktop-xl')) {
       await page.getByRole('button', { name: 'Collapse sidebar' }).click()

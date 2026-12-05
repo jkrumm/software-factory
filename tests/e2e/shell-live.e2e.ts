@@ -34,15 +34,15 @@ test('after the stream drops, the count follows by polling and the chip is Live 
   apiUrl,
 }) => {
   test.setTimeout(90_000)
-  // keeps every EventSource the page opens, so the test can make the app see an error on it
+  // gives every stream the page opens a switch, so the test can cut the open one under the app
   await page.addInitScript(`
-    const Native = window.EventSource
-    window.__streams = []
-    window.EventSource = class extends Native {
-      constructor(url, init) {
-        super(url, init)
-        window.__streams.push(this)
-      }
+    const native = window.fetch
+    window.__drops = []
+    window.fetch = (input, init) => {
+      if (!String(input).includes('/v1/stream')) return native(input, init)
+      const drop = new AbortController()
+      window.__drops.push(() => drop.abort(new TypeError('network error')))
+      return native(input, { ...init, signal: AbortSignal.any([init.signal, drop.signal]) })
     }
   `)
   await page.goto('/needs-you')
@@ -52,7 +52,7 @@ test('after the stream drops, the count follows by polling and the chip is Live 
   await expect(badge(page)).toHaveText(String(before))
 
   await page.route('**/v1/stream*', (route) => route.abort())
-  await page.evaluate("window.__streams.forEach((source) => source.dispatchEvent(new Event('error')))")
+  await page.evaluate('window.__drops.forEach((drop) => drop())')
   await expect(chip(page)).toHaveText(/Polling/, { timeout: 30_000 })
   await askHands(apiUrl, 'While the stream is down')
   await expect(badge(page)).toHaveText(String(before + 1), { timeout: 30_000 })

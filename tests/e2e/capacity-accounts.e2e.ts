@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import type { AccountRow, AccountsView } from '@software-factory/contract'
 import { hostEnv } from '../scenarios/host.ts'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
 const OUT = join(import.meta.dir, 'out', 'screenshots')
@@ -215,7 +216,7 @@ for (const count of [1, 3, 8]) {
         }
         // nothing reaches past the viewport, whatever the count
         expect(await page.evaluate(OVERHANG)).toEqual([])
-        await page.waitForLoadState('networkidle')
+        await networkQuiet(page)
         await page.screenshot({
           path: join(OUT, `capacity-accounts-${count}-${scheme}.png`),
           fullPage: true,

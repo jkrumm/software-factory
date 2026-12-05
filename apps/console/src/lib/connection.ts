@@ -1,7 +1,7 @@
+import { useConnection as useStreamConnection } from 'basalt-ui/data'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ageWords } from './age.ts'
 import { pollInterval, refreshingRead, staleReads, type PolledRead, type StaleRead } from './freshness.ts'
-import { useLastEventAt, useLive } from './live.ts'
 import { queryClient } from '@/queries/client'
 import { getFailingSince, restartPhase, RESTART_WINDOW_MS, subscribeFailing } from './restart.ts'
 
@@ -102,8 +102,10 @@ function subscribeRestarting(notify: () => void): () => void {
 
 /** The state of the stream for the Live indicator and its popover, and whether the data on screen is only a snapshot. */
 export function useConnection(): Connection {
-  const live = useLive()
-  const lastEventAt = useLastEventAt()
+  // the change stream, as its binding feeds it (`createLive`)
+  const { stream, lastFrameAt } = useStreamConnection()
+  const live = stream === 'live'
+  const lastEventAt = lastFrameAt ?? null
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine)
   const restarting = useRestarting()
   const failed = useSyncExternalStore(subscribeCache, () => cache.getAll().some((q) => q.state.status === 'error'))

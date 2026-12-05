@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { scaleModel, SCALE_PROJECT } from './seed-scale-chain.ts'
 
 /**
@@ -180,7 +181,7 @@ for (const variant of VARIANTS) {
       // on a phone the chain is the part's list, not the drawn graph
       const drawn = variant.viewport.width < 600 ? page.locator('[data-slot="chain-list-node"]') : cards(page)
       await expect(drawn.first()).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       await shot('collapsed')
       // below the list's breakpoint the graph is hidden: open the group by its button in whichever is shown
       await page.locator(`${FIRST_STEP} button`).dispatchEvent('click')

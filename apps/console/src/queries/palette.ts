@@ -1,20 +1,20 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchArtifacts, fetchCollections, fetchIssueCards } from '@/lib/api'
-import { warm } from './client.ts'
+import { streamInvalidated, warm } from './client.ts'
 
 /** Every Issue card, open and closed (550 KB at 500 Issues): what the command palette searches. */
 const issueCardsQuery = liveQuery(
   queryOptions({ queryKey: ['issue-cards'], queryFn: ({ signal }) => fetchIssueCards(signal) }),
-  'standard',
+  streamInvalidated,
 )
 const artifactListQuery = liveQuery(
   queryOptions({ queryKey: ['artifact-list'], queryFn: ({ signal }) => fetchArtifacts(signal) }),
-  'standard',
+  streamInvalidated,
 )
 export const collectionListQuery = liveQuery(
   queryOptions({ queryKey: ['artifact-collections'], queryFn: ({ signal }) => fetchCollections(signal) }),
-  'standard',
+  streamInvalidated,
 )
 
 /**

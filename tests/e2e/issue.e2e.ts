@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import type { SeededChain } from './seed-chain.ts'
 import type { SeededHistory } from './seed-history.ts'
 import { expectHint } from './hints.ts'
@@ -443,7 +444,7 @@ test.describe('on a phone', () => {
       await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
       const current = page.getByRole('tabpanel', { name: new RegExp(`^${TAB_NAME[tab]}`) })
       await expect(current).toBeVisible()
-      await page.waitForLoadState('networkidle')
+      await networkQuiet(page)
       const widths = await scrolls(page)
       expect(widths.scroll, `${tab} scrolls sideways`).toBeLessThanOrEqual(widths.client)
       const edges = await page.evaluate<{ tabsBottom: number; sideTop: number }>(`(() => {

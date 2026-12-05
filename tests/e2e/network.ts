@@ -1,0 +1,32 @@
+import type { Page, Request } from '@playwright/test'
+
+/**
+ * The change stream is a `fetch` that stays open, so Playwright's `networkidle` never comes (it leaves out only an
+ * `EventSource`). This is the same wait without the stream: no other request open for half a second.
+ */
+const QUIET_MS = 500
+
+const open = new WeakMap<Page, { requests: Set<Request>; changedAt: number }>()
+
+/** Follows a page's requests; the `page` fixture does it, a page a test makes itself needs it before its first load. */
+export function watchNetwork(page: Page): void {
+  const seen = { requests: new Set<Request>(), changedAt: Date.now() }
+  open.set(page, seen)
+  page.on('request', (request) => {
+    if (request.url().includes('/v1/stream')) return
+    seen.requests.add(request)
+    seen.changedAt = Date.now()
+  })
+  const done = (request: Request) => {
+    if (seen.requests.delete(request)) seen.changedAt = Date.now()
+  }
+  page.on('requestfinished', done)
+  page.on('requestfailed', done)
+}
+
+export async function networkQuiet(page: Page): Promise<void> {
+  const seen = open.get(page)
+  if (!seen) throw new Error('networkQuiet: the page is not watched (watchNetwork)')
+  await page.waitForLoadState('load')
+  while (seen.requests.size > 0 || Date.now() - seen.changedAt < QUIET_MS) await page.waitForTimeout(50)
+}

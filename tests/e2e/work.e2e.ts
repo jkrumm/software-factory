@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { pulseReasonOf, pulseStateOf } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
 /**
@@ -271,7 +272,7 @@ for (const [width, height] of [
         await page.emulateMedia({ colorScheme: scheme })
         for (const { name, path } of VIEWS) {
           await page.goto(path)
-          await page.waitForLoadState('networkidle')
+          await networkQuiet(page)
           await expect(summary(page)).toBeVisible()
           await page.screenshot({ path: join(OUT, `work-e2e-${width}-${scheme}-${name}.png`), animations: 'disabled' })
           expect(await page.evaluate('document.documentElement.scrollWidth - window.innerWidth')).toBeLessThanOrEqual(0)

@@ -21,7 +21,7 @@ const flowTrendQuery = (window: FlowTrendSeries['window'], bucket: FlowTrendSeri
       queryKey: ['flow-trend', window, bucket],
       queryFn: ({ signal }) => fetchFlowTrend(window, bucket, signal),
     }),
-    { class: 'ticker', every: 60_000 },
+    { class: 'pushed', fallback: 60_000, safety: 60_000 },
   )
 
 export function useFlowTrend(window: FlowTrendSeries['window'], bucket: FlowTrendSeries['bucket']) {
