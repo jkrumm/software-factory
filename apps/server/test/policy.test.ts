@@ -97,6 +97,10 @@ describe('the policy table', () => {
     expect(allowed('GET', '/v1/throughput')).toEqual(['owner', 'orchestrator', 'agent'])
   })
 
+  test('failed test names are a repo’s own words: a lead reads them, the read token does not', () => {
+    expect(allowed('GET', '/v1/test-failures')).toEqual(['owner', 'orchestrator', 'agent'])
+  })
+
   test('the project digests are a read route: owner, orchestrator, agent and the read token (which gets no words of a work repo)', async () => {
     expect(allowed('GET', '/v1/projects/digests')).toEqual(['owner', 'orchestrator', 'agent', 'read'])
     expect(ruleFor('GET', '/v1/projects/digests')?.route).toBe('/v1/projects/digests')

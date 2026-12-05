@@ -3,7 +3,6 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
-import { REPO_OF_STEP } from './retro-build.ts'
 
 const TIMEOUT_MS = 5_000
 
@@ -41,7 +40,9 @@ export async function readTestFailures(
         SELECT s.id, s.at, s.name, s.exit_code, s.vcs_ref_head_revision, s.dirty, s.branch, s.host,
           count(*) OVER () AS total_runs
         FROM factory.step_costs s
-        WHERE s.at >= ${from} AND s.repo IS NOT NULL AND ${tx.unsafe(REPO_OF_STEP)} = ${repo}
+        -- the project's name, not the directory's: a second directory of a name goes by <name>~<hash>
+        JOIN factory.planning_projects p ON p.repo = s.repo AND p.name = ${repo}
+        WHERE s.at >= ${from}
           AND (s.exit_code <> 0 OR EXISTS (SELECT 1 FROM factory.test_results t
             WHERE t.step_cost_id = s.id AND t.test_case_result_status IN ('fail', 'flaky')))
         ORDER BY s.at DESC, s.id DESC LIMIT ${TEST_FAILURE_RUNS})

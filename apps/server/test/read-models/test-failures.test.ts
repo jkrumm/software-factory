@@ -12,6 +12,13 @@ const NOW = new Date('2026-11-07T12:00:00Z')
 beforeAll(async () => {
   db = await startMigratedCluster()
   sql = db.sql
+  for (const [name, repo] of [
+    ['app', '/src/app'],
+    ['app~1a2b3c4d', '/elsewhere/app'],
+    ['other', '/src/other'],
+    ['big', '/src/big'],
+  ] as const)
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES (${name}, ${repo}, 'defaults', '{}')`
   const results = (n: number, status: string) =>
     Array.from({ length: n }, (_, i): [string, string] => [`case ${i}`, status])
   await run('2026-11-07T09:00:00Z', '/src/app', 1, [
@@ -24,6 +31,7 @@ beforeAll(async () => {
   await run('2026-11-07T11:10:00Z', '/src/app', 0, [['ok', 'pass']])
   await run('2026-11-07T11:20:00Z', '/src/other', 1, [['theirs', 'fail']])
   await run('2026-11-05T09:00:00Z', '/src/app', 1, [['old', 'fail']])
+  await run('2026-11-07T11:25:00Z', '/elsewhere/app', 1, [['second', 'fail']])
   await run('2026-11-07T11:30:00Z', '/src/big', 1, results(TEST_FAILURE_NAMED + 3, 'fail'))
 })
 afterAll(() => db.stop())
@@ -64,6 +72,11 @@ describe('readTestFailures', () => {
     const model = await readTestFailures(sql, { now: NOW, repo: 'big', hours: 24 })
     expect(model.runs[0]?.tests).toHaveLength(TEST_FAILURE_NAMED)
     expect(model.runs[0]?.omitted).toBe(3)
+  })
+
+  test('a second directory of a name is read by its own project name', async () => {
+    const model = await readTestFailures(sql, { now: NOW, repo: 'app~1a2b3c4d', hours: 24 })
+    expect(model.runs.map((r) => r.tests.map((t) => t.name))).toEqual([['second']])
   })
 
   test('an unknown repo has no run', async () => {
