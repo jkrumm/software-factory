@@ -53,6 +53,7 @@ type Look =
       previous: PreviousAttempt | null
       signals: BriefSignal[]
       filedReport: BriefReport | null
+      reopened: { at: Date; reason: string | null } | null
       origin: SeatOrigin
       movedFrom: {
         attempt: number
@@ -70,13 +71,27 @@ type Look =
 /** A failure with the start's step before its detail. */
 const stepError = (step: StartStep, error: PortError): PortError => portError(error.kind, `${step}: ${error.detail}`)
 
+/** The version the attempt's admission was recorded at: what came before the attempt started is its brief's. */
+function admittedCut(history: readonly AppliedRecord[], attempt: number): number {
+  const admitted = history.filter((record) => record.kind === 'admitted')[attempt - 1]
+  return admitted?.version ?? Number.POSITIVE_INFINITY
+}
+
+/** The newest reopening recorded before the attempt started, with the reason it gave; null when the Issue was never reopened. */
+function reopenedBefore(history: readonly AppliedRecord[], attempt: number) {
+  const cut = admittedCut(history, attempt)
+  const record = history.findLast((entry) => entry.kind === 'reopened' && entry.version < cut)
+  if (!record) return null
+  const reason = (record.payload as { reason?: unknown }).reason
+  return { at: record.at, reason: typeof reason === 'string' && reason.trim() !== '' ? reason : null }
+}
+
 /**
  * The notes recorded before the attempt's admission: the new lead has no memory, so all of them, but those in `replaced`
  * (the facts notes an amended brief shows as one).
  */
 function notesBefore(history: readonly AppliedRecord[], attempt: number, replaced: ReadonlySet<number> = new Set()) {
-  const admitted = history.filter((record) => record.kind === 'admitted')[attempt - 1]
-  const cut = admitted?.version ?? Number.POSITIVE_INFINITY
+  const cut = admittedCut(history, attempt)
   const notes = history
     .filter((record) => record.kind === 'noted' && record.version < cut && !replaced.has(record.version))
     .map((record) => ({
@@ -186,11 +201,12 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       filedReport,
       origin,
       movedFrom,
+      reopened: reopenedBefore(loaded.history, attempt),
     })
   })
   if (!looked.ok) return looked
   if (looked.value.stop) return ok(undefined)
-  const { issue: current, history, row, previous, signals, filedReport, origin, movedFrom } = looked.value
+  const { issue: current, history, row, previous, signals, filedReport, origin, movedFrom, reopened } = looked.value
 
   // A refusal retrying cannot fix is the lead gone. Any other failure goes back to the outbox for as long as it lasts: the
   // host's fault is not the lead's, so the attempt keeps its number and its place and starts when the host works again.
@@ -252,6 +268,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       attempt,
       worktree: { path: worktree, branch },
       amended: amended?.shown ?? null,
+      reopened,
       notes: notes.shown,
       notesMore: notes.more,
       checks: tiers.ok ? tiers.value : null,

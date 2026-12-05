@@ -442,6 +442,18 @@ describe('the brief', () => {
     }
   })
 
+  test('a reopened Issue has its reopening in its brief: when, and the newest evidence', () => {
+    const reason = 'hygiene probe red again: 24 done rows'
+    const brief = buildBrief({ ...input, reopened: { at: new Date(T0), reason } })
+    expect(headings(brief)).toContain('## Reopened')
+    expect(brief).toContain(new Date(T0).toISOString())
+    expect(brief).toContain(reason)
+    expect(buildBrief({ ...input, reopened: { at: new Date(T0), reason: null } })).toContain(
+      'The reopen gave no reason.',
+    )
+    expect(headings(buildBrief(input))).not.toContain('## Reopened')
+  })
+
   test('a typical brief is at most 12,000 bytes', () => {
     const typical = {
       ...input,
