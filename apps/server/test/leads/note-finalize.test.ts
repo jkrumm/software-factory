@@ -7,6 +7,7 @@ import { noteLead } from '../../src/app/leads-note.ts'
 import { quiesceLeads } from '../../src/app/leads-quiesce.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { sweepKeptWorktrees } from '../../src/app/leads-sweep.ts'
+import { loadIdle } from '../../src/app/loops/steward.ts'
 import {
   type Effect,
   type EffectKind,
@@ -17,6 +18,7 @@ import {
 } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
+import { planningLoopReads } from '../../src/read/planning-loop-reads.ts'
 import { startWorld, type World } from './world.ts'
 
 let w: World
@@ -371,6 +373,32 @@ describe('note_lead', () => {
     })
     expect(w.terminals.revived).toEqual([])
     expect(w.claims.resumed).toHaveLength(0)
+  })
+
+  test('a woken lead held for its place is not read as quiet; once it holds its claim it is', async () => {
+    const { issue } = await withNote()
+    const hook = (kind: string, n: number) =>
+      w.db.sql`
+        INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+        VALUES (${`lead-1-1:${kind}:${n}`}, 'lead-1-1', ${issue}, 1, ${kind}, ${w.clock.now()}, ${w.clock.now()}, '{}'::jsonb)`
+    await hook('turn_started', 1)
+    await hook('turn_ended', 1)
+    const quiet = () =>
+      loadIdle(
+        {
+          uow: {
+            ...w.deps.uow,
+            run: (work) =>
+              w.deps.uow.run((stores) => work({ ...stores, loopReads: planningLoopReads(w.db.sql) } as never)),
+          },
+        },
+        issue,
+      )
+    expect(await quiet()).toEqual(ok(null))
+    await w.db.sql`
+      INSERT INTO factory.capacity_claims (issue_id, repo, urgent, taken_at)
+      VALUES (${issue}, 'app', false, ${w.clock.now()})`
+    expect(await quiet()).toMatchObject({ ok: true, value: { idle: { attempt: 1 } } })
   })
 
   test('a note for a lead that waits again takes no claim', async () => {
