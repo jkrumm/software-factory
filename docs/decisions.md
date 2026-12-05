@@ -680,3 +680,17 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   gates new leads and the sessions are not what moves in those minutes. Not shown: that more steps add no swap; the count after
   a day is where that shows. Revert: the one commit. Count after a day, at ten or more leads: mini wait minutes per hour under
   60 and no more swap-growth episodes than the day before.
+
+- **NL69 The lead aim waits for the slot aim, and one swap jump halves once (Issue 4957, 2026-12-05).** The leads hold the memory
+  and the slots paid for it: on 5 December 01:16Z swap rose once, 16.9 to 18.3 % of RAM, the slot aim went 10, 5, 2, 1, and the
+  lead aim was back at 16 by 01:45Z while the slot aim stood at 3 with 4 steps waiting; on 4 December 22:34Z it took 41 minutes
+  for the slot aim and the lead aim climbed past it. Read from `factory.slot_shadow` since 2 December: of 100 minutes with swap
+  growing, 54 had no rise since the minute before (the five-sample window re-reads one jump), against 25 that still rose and 21
+  that began an episode. Swap growth began at 5 to 21 running leads, 12 of 15 episodes at 13 or more, so no count of leads marks
+  the onset. Now: the slot aim keeps the count it was lowered from until it is back (`depressedFrom`); while it is below it and
+  steps wait, the lead aim adds none, and after memory trouble it does not get back to its own earlier count first, even with
+  nobody waiting (`returnTo`; the slot aim only climbs with a waiter, so a harder hold could never end). While that earlier lead count is pending, a queued Issue waiting for the lead
+  aim counts as a slot waiter, so the slot aim climbs with no step in line and a count of one lead never stays there. A halving is repeated
+  only while swap in use rose since the last minute or that minute's swapout rate is over the ceiling (`sameMemoryEvent`);
+  NL68's level-2 rule and level 4 are unchanged. Revert: the one commit (migration 1113's columns stay). Count after a day: mini
+  wait minutes per hour under 60 in hours with 13 or more leads, and no more swap-growth episodes than on 4 to 5 December.

@@ -6,6 +6,7 @@ import {
   type AimSignals,
   type AimState,
   aimStep,
+  sameMemoryEvent,
   swapGrowing,
 } from '../../src/domains/capacity/slot-aim.ts'
 import { ok } from '../../src/kernel/result.ts'
@@ -52,18 +53,18 @@ describe('the aim moves by AIMD on the host pressure', () => {
 
   test('a level 2 with swap flat and no swapouts takes one slot off (never below 1) and ends the quiet', () => {
     const step = aimStep(quiet(6), signals({ pressureLevel: 2, swapouts: false }))
-    expect(step.state).toEqual({ target: 5, quietSince: null })
+    expect(step.state).toEqual({ target: 5, quietSince: null, depressedFrom: 6 })
     expect(step.reason).toBe('pressure level 2 with swap steady: one slot fewer')
     expect(aimStep(quiet(1), signals({ pressureLevel: 2 })).state.target).toBe(1)
   })
 
   test('a level 2 with swap growing or swapouts over the ceiling still halves, as do both without it', () => {
     expect(aimStep(quiet(6), signals({ pressureLevel: 2, swapGrowing: true }))).toEqual({
-      state: { target: 3, quietSince: null },
+      state: { target: 3, quietSince: null, depressedFrom: 6 },
       reason: 'swap growing: halved',
     })
     expect(aimStep(quiet(6), signals({ pressureLevel: 2, swapouts: true })).state.target).toBe(3)
-    expect(aimStep(quiet(5), signals({ swapGrowing: true })).state).toEqual({ target: 2, quietSince: null })
+    expect(aimStep(quiet(5), signals({ swapGrowing: true })).state).toMatchObject({ target: 2, quietSince: null })
   })
 
   test('a level 2 that goes on holds the count it stepped down to; swap, swapouts and level 4 still cut it', () => {
@@ -75,7 +76,11 @@ describe('the aim moves by AIMD on the host pressure', () => {
   })
 
   test('level 4 drops to one slot', () => {
-    expect(aimStep(quiet(6), signals({ pressureLevel: 4 })).state).toEqual({ target: 1, quietSince: null })
+    expect(aimStep(quiet(6), signals({ pressureLevel: 4 })).state).toEqual({
+      target: 1,
+      quietSince: null,
+      depressedFrom: 6,
+    })
   })
 
   test('an unread pressure holds the count and is not quiet', () => {
@@ -101,6 +106,48 @@ describe('the aim moves by AIMD on the host pressure', () => {
     expect(swapGrowing(s(41, null, 40))).toBe(true)
     // only the newest five count: an old low reading says nothing
     expect(swapGrowing(s(41, 41, 41, 41, 41, 10))).toBe(false)
+  })
+})
+
+describe('one memory event halves once, and the count it fell from is kept', () => {
+  const growing = (over: Partial<AimSignals> = {}) => signals({ swapGrowing: true, ...over })
+
+  test('the same event holds the count; new trouble halves again', () => {
+    const state = { target: 5, quietSince: null }
+    expect(aimStep(state, growing({ sameEvent: true })).state.target).toBe(5)
+    expect(aimStep(state, signals({ swapouts: true, sameEvent: true })).state.target).toBe(5)
+    expect(aimStep(state, growing({ sameEvent: false })).state.target).toBe(2)
+    expect(aimStep(state, growing({ sameEvent: true, pressureLevel: 4 })).state.target).toBe(1)
+  })
+
+  test('a lead held until the count is back counts as a waiter', () => {
+    const state = { target: 5, quietSince: at(-5), depressedFrom: 10 }
+    expect(aimStep(state, signals({ waiters: 0 })).state.target).toBe(5)
+    const step = aimStep(state, signals({ waiters: 0, leadsHeld: true }))
+    expect(step.state).toMatchObject({ target: 6, depressedFrom: 10 })
+    expect(step.reason).toBe('quiet 5 minutes with a lead waiting for the slots: 5 to 6')
+  })
+
+  test('a lowering keeps the first count until the aim is back there', () => {
+    const first = aimStep({ target: 10, quietSince: null }, growing()).state
+    expect(first).toEqual({ target: 5, quietSince: null, depressedFrom: 10 })
+    expect(aimStep(first, growing()).state).toMatchObject({ target: 2, depressedFrom: 10 })
+    const almost = { target: 9, quietSince: at(-5), depressedFrom: 10 }
+    expect(aimStep(almost, signals()).state).toEqual({ target: 10, quietSince: AT })
+    expect(aimStep({ ...almost, target: 8 }, signals()).state).toMatchObject({ target: 9, depressedFrom: 10 })
+  })
+
+  test('one jump of swap, still in the window a minute later, is the same event; a further rise is not', () => {
+    const samples = (...rows: [number, number?][]) =>
+      rows.map(([swapUsedPct, swapoutMbPer300s = 0], i) => ({ at: at(-i), swapUsedPct, swapoutMbPer300s }))
+    // 5 December 01:16Z: one jump, then flat or falling
+    expect(sameMemoryEvent(samples([18.3, 4834], [16.9], [16.9]), 2048)).toBe(false)
+    expect(sameMemoryEvent(samples([18.1], [18.3, 4834], [16.9], [16.9]), 2048)).toBe(true)
+    expect(sameMemoryEvent(samples([25.9], [18.3], [16.9]), 2048)).toBe(false)
+    // swapouts over the ceiling in the last minute are new trouble with the swap in use flat
+    expect(sameMemoryEvent(samples([18.1, 9000], [18.3], [16.9]), 2048)).toBe(false)
+    // a burst that only the window still holds is the one already halved for
+    expect(sameMemoryEvent(samples([18, 0], [18, 11_000], [18]), 2048)).toBe(true)
   })
 })
 
@@ -165,6 +212,33 @@ describe('the aim pass and the grant', () => {
     expect(rows[5]?.reason).toContain('2 to 3')
     const [aim] = await world.db.sql`SELECT target FROM factory.slot_aim WHERE id = 1`
     expect(aim?.target).toBe(3)
+  })
+
+  test('one swap jump halves the stored aim once, and both marks are stored', async () => {
+    await world.db.sql`
+      INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since)
+      VALUES (1, 10, NULL, ${AT}, 15, ${at(-1)})`
+    for (let m = -4; m < 0; m++) await sample(m)
+    for (const [minute, swap] of [
+      [0, 40],
+      [1, 39],
+      [2, 38],
+    ] as const) {
+      await sample(minute, { swap })
+      value(await slotAimPass(aimDeps()))
+    }
+    const [row] = await world.db.sql`SELECT target, depressed_from, lead_return_to FROM factory.slot_aim WHERE id = 1`
+    expect(row).toMatchObject({ target: 5, depressed_from: 10, lead_return_to: 15 })
+  })
+
+  test('one lead held at one after memory trouble gets out: the slot aim climbs for it with no step in line', async () => {
+    await world.db.sql`
+      INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since, depressed_from, lead_return_to)
+      VALUES (1, 1, ${at(-5)}, ${AT}, 1, ${at(-5)}, 2, 1)`
+    for (let m = -4; m <= 0; m++) await sample(m)
+    value(await slotAimPass({ ...aimDeps(), leadWaiters: async () => 3 }))
+    const [row] = await world.db.sql`SELECT target, depressed_from FROM factory.slot_aim WHERE id = 1`
+    expect(row).toMatchObject({ target: 2, depressed_from: null })
   })
 
   test('level 2 takes a slot off the aim, and a stale host sample holds it', async () => {
