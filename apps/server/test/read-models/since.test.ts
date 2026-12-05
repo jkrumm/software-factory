@@ -5,6 +5,8 @@ import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresVisitStore } from '../../src/adapters/postgres/visit-store.ts'
 import { createApp } from '../../src/api/app.ts'
+import { apiForward, consoleHandler } from '../../src/api/console.ts'
+import { PROXIED } from '../../../../tests/tailnet-proxy.ts'
 
 /** `GET /v1/since`: every count equals the stored facts, and the visit marker moves by the 24 h / 30 min rule, for the owner only. */
 const TOKENS = {
@@ -21,6 +23,7 @@ let db: TestCluster
 let app: ReturnType<typeof createApp>
 let clock = T0
 let keys = 0
+let returns = 0
 
 const get = async (path: string, token: string) => {
   const response = await app.handle(
@@ -55,7 +58,7 @@ beforeAll(async () => {
     tokens: TOKENS,
     health: { read: () => Promise.reject(new Error('unused')) },
     log: () => {},
-    readModels: { sql: db.sql, visits, now: () => clock },
+    readModels: { sql: db.sql, visits, now: () => clock, onReturn: () => returns++ },
   })
   await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan)
     VALUES ('open-app', '/src/open-app', 'file', '{}'::jsonb, '{"version":1,"rows":[]}'::jsonb)`
@@ -200,4 +203,43 @@ test('the needs carry origin, source and link', async () => {
     sourceLink: null,
   })
   expect(hidden.items.find((i) => i.id === 'signal_h')?.sourceLink).toBe('https://example.com/a')
+})
+
+test('the Console counts only a tailnet read as a visit, even when the client sends the non-visit header', async () => {
+  await db.sql`UPDATE factory.console_visit SET seen_at = ${T0}, since_at = ${ago(24)}, returned_at = ${T0}`
+  returns = 0
+  const handle = consoleHandler({
+    dir: '/unused',
+    forward: apiForward({
+      handle: (request) => app.handle(request),
+      origin: 'http://localhost',
+      ownerToken: TOKENS.owner,
+      ownAddresses: () => ['127.0.0.1'],
+    }),
+  })
+  const consoleSince = async (headers: Record<string, string> = {}) => {
+    const response = await handle(new Request('http://127.0.0.1:7795/v1/since', { headers }))
+    expect(response.status).toBe(200)
+    return SinceModel.parse(await response.json())
+  }
+  const marker = async () => {
+    const [row] = await db.sql`SELECT seen_at, since_at, returned_at FROM factory.console_visit`
+    return [row.seen_at.toISOString(), row.since_at.toISOString(), row.returned_at.toISOString()]
+  }
+
+  clock = min(180)
+  const local = await consoleSince()
+  expect(local.since).toBe(ago(24).toISOString())
+  expect(local.categories.shipped.items[0]?.title).toBe('SECRET payroll export')
+  expect(await marker()).toEqual([T0.toISOString(), ago(24).toISOString(), T0.toISOString()])
+  expect(returns).toBe(0)
+
+  await consoleSince(PROXIED)
+  expect(await marker()).toEqual([min(180).toISOString(), T0.toISOString(), min(180).toISOString()])
+  expect(returns).toBe(1)
+
+  clock = min(360)
+  await consoleSince({ ...PROXIED, 'x-factory-no-visit': '1' })
+  expect(await marker()).toEqual([min(360).toISOString(), min(180).toISOString(), min(360).toISOString()])
+  expect(returns).toBe(2)
 })

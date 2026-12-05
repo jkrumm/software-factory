@@ -1,6 +1,9 @@
 import { isIPv4, isIPv6 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 
+/** A Console read that must not count as the owner's visit. */
+export const NO_VISIT_HEADER = 'x-factory-no-visit'
+
 /** Whether an address is in the tailnet's ranges: IPv4 100.64/10, IPv6 fd7a:115c:a1e0::/48. */
 function isTailnetAddress(address: string): boolean {
   if (isIPv4(address)) {

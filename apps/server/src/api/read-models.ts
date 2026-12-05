@@ -79,6 +79,7 @@ import { readTestFailures } from '../read/test-failures.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { Caller } from './policy.ts'
+import { NO_VISIT_HEADER } from './tailnet-peer.ts'
 
 /**
  * A project param, which may be a repo path (`projectOf`). Since 1.4.31 Elysia decodes every escape of a path param but
@@ -499,7 +500,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         if (!deps) return unavailable
         const at = now()
         const who = caller(request)
-        if (who === 'owner' && deps.visits) {
+        if (who === 'owner' && deps.visits && !request.headers.has(NO_VISIT_HEADER)) {
           const visit = await registerVisit(deps.visits, at)
           if (!visit.ok) throw new Error(`the visit marker could not be stored: ${visit.error.detail}`)
           // his return is an event: the desk pass starts now, not at the loop's next tick
@@ -516,7 +517,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.since',
           summary:
-            "what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8. The owner's read moves the visit marker (a new visit after 30 quiet minutes); every other caller reads from the stored start and writes nothing",
+            "what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8. The owner's read moves the visit marker (a new visit after 30 quiet minutes), except a local Console read; those and every other caller read from the stored start and write nothing",
         },
       },
     )
