@@ -207,14 +207,15 @@ Each screen of the navigation answers one question, shown under its title (`purp
   open work in four states (Running, Waiting, Ready, Held) with a line per state that lists its Issues; the three oldest
   waits and holds; the likely limit with its figures and what would help; the runway with filed and shipped per day;
   shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; then one
-  time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. At 1800
-  the answers sit side by side, at about 900 in two columns, at 390 each is a sentence with at most one mark and a tap
-  opens its sheet. The first visit of a morning shows the night's digest and the running endeavours above the bar. It lists
+  time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. The
+  answers are three rows of cards (work and waits; limit, runway and shipped; subscriptions and machines), each a
+  `CardGrid` that follows the page's own width and ends its cards on one line; a page under 480 px wide (the phone) shows
+  each answer as a sentence with at most one mark, and a tap opens its sheet. The first visit of a morning shows the night's digest and the running endeavours above the bar. It lists
   no Issues: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
   `?project=` or `?origin=` link redirects there.
 - **Needs you**: a "Since you were here" band on top, and under it one line of the owner's own load (the last 7 days: acts per 100 shipped Issues with the share that needed him, Errands per day, each beside its target; text, no cards, so the list stays near the top). Its head says since when, in words; each category that has something shows a
   figure, its label with an InfoHint, and one plain sentence of what happened and whether it wants anything from the owner;
-  an empty category is absent, and what he may act on (Regressed, Incidents, Dropped) reads first. Its entries are SinceRows, never cards, and the detail lives in their popover. The inbox groups rows by kind and shows project, title and age. A selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision
+  an empty category is absent, and what he may act on (Regressed, Incidents, Dropped) reads first. Its entries are SinceRows, never cards, and the detail lives in their popover. The inbox groups rows by kind and shows project, title and age. With nothing selected the list spans the page; a selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision
   shows its options as cards: the recommendation marked with its reason, cost and consequence per option, free text last.
   An Errand says what it is. A quarantined signal shows where it came from, when, and a link to its source. Two views under the load line: Yours, and Back at desk (`mode=desk`), the open Errands grouped by where the hands must be.
 - **Work** (`/work`; `/chain` redirects to its chain view): designed in the basalt-design order. **Question:** which Issue

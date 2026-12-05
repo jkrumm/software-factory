@@ -85,7 +85,7 @@ function NeedsYou() {
   }
   if (!data)
     return (
-      <Page wide>
+      <Page fluid>
         <PageHeader title="Needs you" loading={screen === 'loading'} holdBar={screen === 'loading'} note={note} />
         <div className="flex min-w-0 flex-col gap-8">
           <SinceBand now={now} />
@@ -110,7 +110,7 @@ function NeedsYou() {
 
   if (total === 0 && data.setByYou.length === 0) {
     return (
-      <Page wide>
+      <Page fluid>
         <PageHeader title="Needs you" />
         <div className="flex min-w-0 flex-col gap-8">
           <SinceBand now={now} />
@@ -153,7 +153,7 @@ function NeedsYou() {
   )
   if (desk) {
     return (
-      <Page wide>
+      <Page fluid>
         <PageHeader title="Back at desk" note="What needs your hands, by where they must be." />
         <div className="flex min-w-0 flex-col gap-4">
           {modes}
@@ -196,7 +196,7 @@ function NeedsYou() {
     }),
   ])
   return (
-    <Page wide>
+    <Page fluid>
       <PageHeader
         title="Needs you"
         note={needsNote(visible.length, data.counts, only !== undefined || project !== undefined)}
@@ -248,14 +248,8 @@ function NeedsYou() {
             selected={selected !== undefined && !sheet}
             onBack={closeItem}
             backLabel="Back to Needs you"
-            detail={() =>
-              !sheet &&
-              (selected ? (
-                <Section title={selected.title}>{detail}</Section>
-              ) : visible.length > 0 ? (
-                <p className="text-sm text-muted-foreground">Choose a row to see its details.</p>
-              ) : null)
-            }
+            // with nothing selected the detail is nothing, so the list takes the whole page
+            detail={() => (!sheet && selected ? <Section title={selected.title}>{detail}</Section> : null)}
             list={() => (
               <div className="grid min-w-0 gap-4" data-testid="needs-list">
                 {NEED_KINDS.map((kind) => {
