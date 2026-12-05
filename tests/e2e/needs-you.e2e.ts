@@ -187,8 +187,10 @@ test('with nothing selected the list spans the page, and a selection puts the an
   const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
   await expect(list).toBeVisible()
   // the "Since you were here" band is the page's full-width line
-  const full = await widthOf(page.getByRole('region', { name: 'Since you were here' }))
-  expect(await widthOf(list)).toBe(full)
+  const band = page.getByRole('region', { name: 'Since you were here' })
+  // both widths in one poll: the page gains its scrollbar as the band fills, which narrows both alike
+  await expect.poll(async () => (await widthOf(band)) - (await widthOf(list))).toBe(0)
+  const full = await widthOf(band)
   await list.locator('[data-keynav]').first().click()
   await expect(page.getByTestId('need-detail')).toBeVisible()
   expect(await widthOf(list)).toBeLessThan(full / 2)
