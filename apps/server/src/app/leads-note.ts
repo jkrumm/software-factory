@@ -52,8 +52,8 @@ type Look =
 
 /**
  * `note_lead`: the Issue's events from `from` to `version` typed into the lead's terminal, once. The effect's key is the
- * delivery's key, claimed before the typing, so a replay finds it: typed already is done, claimed and a turn since is
- * delivered, claimed and nothing since is typed again. A lead mid-turn is asked again until its turn ends (the outbox
+ * delivery's key, claimed before the typing, so a replay finds it: typed already is done, a turn begun since `sentAt` (the
+ * last call that may have reached the lead) is delivered, and a claim with no `sentAt` or no turn since is typed again. A lead mid-turn is asked again until its turn ends (the outbox
  * waits between tries), and typed into its working turn after `forceNoteAfterMs`. Before the typing the lead takes its
  * repo's claim back (`claims.resume`), which is where a lead whose wait ended gets its place. A lead whose terminal is gone is the
  * lead gone, and the next attempt's brief carries the notes.
