@@ -2772,7 +2772,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/since',
     summary:
-      "what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8. The owner's read moves the visit marker (a new visit after 30 quiet minutes); every other caller reads from the stored start and writes nothing",
+      "what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8. The owner's read moves the visit marker (a new visit after 30 quiet minutes), except a local Console read; those and every other caller read from the stored start and write nothing",
     pathParams: [],
     queryParams: [],
     body: false,

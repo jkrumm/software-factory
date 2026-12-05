@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { ErrorBody } from '@software-factory/contract'
 import { compressResponse } from './compress.ts'
-import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
+import { fromTailnetPeer, hostAddresses, NO_VISIT_HEADER } from './tailnet-peer.ts'
 
 export interface ConsoleHandlerOptions {
   /** the Console build */
@@ -78,8 +78,8 @@ const isFile = async (path: string): Promise<boolean> => (await stat(path).catch
  * The `forward` of the Console listener: a fresh request to the same path and query on the API, never with the client's
  * `cookie` or a `tailscale-*` header, and the body of a write verbatim. A read, and a write the tailnet's proxy brought in
  * (`fromTailnetPeer`), carry the owner's token in place of the client's `authorization`. Any other write is a local
- * process's: it keeps its own `authorization` and gets no owner token. The client's signal rides along, so a stream is
- * cancelled when the client leaves.
+ * process's: it keeps its own `authorization` and gets no owner token. A local read is marked as a non-visit; a client
+ * cannot supply that mark through the listener. The client's signal rides along, so a stream is cancelled when it leaves.
  */
 export function apiForward(options: {
   handle: (request: Request) => Promise<Response>
@@ -93,10 +93,12 @@ export function apiForward(options: {
     // The spread is a snapshot: deleting while iterating the live key list skips headers.
     // oxlint-disable-next-line unicorn/no-useless-spread
     for (const name of [...headers.keys()]) {
-      if (name === 'cookie' || name.startsWith('tailscale-')) headers.delete(name)
+      if (name === 'cookie' || name === NO_VISIT_HEADER || name.startsWith('tailscale-')) headers.delete(name)
     }
     const read = request.method === 'GET' || request.method === 'HEAD'
-    if (read || fromTailnetPeer(request.headers, options.ownAddresses ?? hostAddresses)) {
+    const peer = fromTailnetPeer(request.headers, options.ownAddresses ?? hostAddresses)
+    if (read && !peer) headers.set(NO_VISIT_HEADER, '1')
+    if (read || peer) {
       headers.set('authorization', `Bearer ${options.ownerToken}`)
     }
     const url = new URL(request.url)

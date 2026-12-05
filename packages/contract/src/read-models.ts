@@ -1460,9 +1460,9 @@ export const SinceFiled = z
 export type SinceFiled = z.infer<typeof SinceFiled>
 
 /**
- * What happened since the owner was last here (`GET /v1/since`). The owner's read moves the visit marker: the first call
- * looks back 24 hours, a call within 30 minutes of the last keeps `since`, a later one starts at the last call. Every
- * other caller reads relative to the stored `since` and writes nothing.
+ * What happened since the owner was last here (`GET /v1/since`). The owner's read moves the visit marker, except a local
+ * Console read: the first visit looks back 24 hours, a call within 30 minutes of the last keeps `since`, a later one
+ * starts at the last call. Local Console reads and every other caller read relative to the stored `since` and write nothing.
  */
 export const SinceModel = z
   .strictObject({

@@ -15,6 +15,9 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   `tailscale-*` headers are dropped; an answer with no `cache-control` of its own gets `no-store`. Everything else is
   `apps/console/dist`.
 - A read, and a write the tailnet's proxy brought in, carry the owner token in place of the client's `authorization`.
+  A local read is marked as a non-visit: `/v1/since` reads the owner's unredacted band without moving the visit marker
+  or starting the desk pass. The listener discards a client's mark, so a read from the tailnet still counts as a visit.
+  A lead checking the deployed screen should use the loopback listener, not the tailnet door.
   Any other write keeps the caller's own `authorization` and gets no owner token, so with none it is 401
   (`api/tailnet-peer.ts`). "Brought in" is the last address of `x-forwarded-for`: a tailnet address (100.64/10,
   fd7a:115c:a1e0::/48) that is not one of the host's own. The mini's tailnet door (dotfiles' Caddy) writes it and
@@ -476,4 +479,3 @@ side that also changed existing lines is no append: the driver leaves git's line
 exits 1, so two edits of one row stay a conflict to read. The resolution ends no merge window and owes no local
 `make check`; `factory plan check` after it refuses a duplicate row key. Git's own `merge=union` is not used: it drops
 the lines two appended rows share and leaves a row corrupt.
-

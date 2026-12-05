@@ -138,7 +138,7 @@ export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsMo
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
 /** The running endeavours and the night since the visit marker; moves no marker. */
 export const fetchEndeavours = (signal?: AbortSignal) => getJson('/v1/endeavours', EndeavoursModel, signal)
-/** What happened since the owner's last visit. The owner's read moves the visit marker: only the Needs-you screen calls it. */
+/** What happened since the owner's last visit. A tailnet read moves the marker; a local Console read does not. Only the Needs-you screen calls it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) => getJson('/v1/projects', ProjectIndexModel, signal)

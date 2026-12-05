@@ -347,6 +347,31 @@ describe('the API forward', () => {
     client.abort()
     expect(seen?.signal.aborted).toBe(true)
   })
+
+  test('marks local reads and strips a client non-visit mark from proxied reads and writes', async () => {
+    let seen: Request | undefined
+    const forward = apiForward({
+      handle: async (request) => {
+        seen = request
+        return new Response('ok')
+      },
+      origin: 'http://127.0.0.1:1',
+      ownerToken: 'owner-token',
+      ownAddresses: () => [OWN],
+    })
+    for (const method of ['GET', 'HEAD', 'POST']) {
+      for (const peer of [false, true]) {
+        await forward(
+          new Request('http://console.test/v1/since', {
+            method,
+            headers: { 'x-factory-no-visit': 'spoofed', ...(peer ? { 'x-forwarded-for': PEER } : {}) },
+            body: method === 'POST' ? '{}' : undefined,
+          }),
+        )
+        expect(seen?.headers.get('x-factory-no-visit')).toBe(method !== 'POST' && !peer ? '1' : null)
+      }
+    }
+  })
 })
 
 describe('the page CSP and image hosts', () => {
