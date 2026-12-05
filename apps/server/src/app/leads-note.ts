@@ -138,8 +138,19 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
 
   // A wait that ended left the lead without a claim: it takes its repo's place back before it is told, and a full repo
   // refuses so the outbox tries again. A lead that is waiting again by now has nothing to take.
+  // Nothing is typed on a refusal, so the delivery's claim goes back: a turn that begins meanwhile (the owner types into
+  // a held lead) is then no proof of delivery, and the note is still told once the lead has its place.
+  const takePlace = async () => {
+    const taken = await deps.claims.resume({ issue, attempt })
+    if (taken.ok || taken.error.kind !== 'refused') return taken
+    const unclaimed = await deps.uow.run(async ({ leads }) => {
+      await leads.unclaimDelivery(deliveryKey)
+      return ok(undefined)
+    })
+    return unclaimed.ok ? taken : unclaimed
+  }
   if (working) {
-    const resumed = await deps.claims.resume({ issue, attempt })
+    const resumed = await takePlace()
     // A closed Issue has nothing to tell: its finalize is the claim's end.
     if (!resumed.ok) return resumed.error.kind === 'gone' ? ok(undefined) : resumed
   }
@@ -168,7 +179,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   // gave its claim up: it takes the place before the start, and a full repo starts nothing, as for a wait that ended. A
   // lead that is live is typed to as it is: it was running already. The claim stands until the lead settles, sleeps or ends.
   if (waiting && (moves || !live)) {
-    const taken = await deps.claims.resume({ issue, attempt })
+    const taken = await takePlace()
     if (!taken.ok) return taken.error.kind === 'gone' ? ok(undefined) : taken
   }
   if (movedTo && (live || dormant)) {

@@ -349,7 +349,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
     },
 
     async unclaimDelivery(key) {
-      await tx`DELETE FROM factory.lead_deliveries WHERE key = ${key} AND kind = 'resume' AND typed_at IS NULL`
+      await tx`DELETE FROM factory.lead_deliveries WHERE key = ${key} AND kind IN ('resume', 'note') AND typed_at IS NULL`
     },
 
     async clearAuth(account, at) {

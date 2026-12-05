@@ -375,6 +375,22 @@ describe('note_lead', () => {
     expect(w.claims.resumed).toHaveLength(0)
   })
 
+  test('a turn that begins while the note is refused a place is no delivery: the note is typed once the place is taken', async () => {
+    const { effect } = await withNote()
+    w.claims.resumeError = portError('refused', 'Issue 1 waits for the lead aim')
+    expect(await noteLead(w.deps, effect)).toMatchObject({ ok: false })
+    w.clock.advance(1_000)
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+      VALUES ('lead-1-1:turn_started:9', 'lead-1-1', ${effect.issueId}, 1, 'turn_started', ${w.clock.now()}, ${w.clock.now()}, '{}'::jsonb)`
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+      VALUES ('lead-1-1:turn_ended:9', 'lead-1-1', ${effect.issueId}, 1, 'turn_ended', ${w.clock.now()}, ${w.clock.now()}, '{}'::jsonb)`
+    w.claims.resumeError = null
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(1)
+  })
+
   test('a woken lead held for its place is not read as quiet; once it holds its claim it is', async () => {
     const { issue } = await withNote()
     const hook = (kind: string, n: number) =>
