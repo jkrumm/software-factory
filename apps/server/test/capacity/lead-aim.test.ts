@@ -278,6 +278,15 @@ describe('the lead aim', () => {
     expect(after.state).toEqual({ target: 15, since: at(50) })
   })
 
+  test('a line step down inside the quiet stretch never raises the count back over the memory episode', () => {
+    const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
+    let state = leadAimStep(clear(15), signals({ memory, running: 10 })).state
+    state = leadAimStep(state, signals({ at: at(1), running: state.target })).state
+    // resumed leads and fixes pass the aim, so more can run than the episode began with
+    const tripped = leadAimStep(state, signals({ at: at(2), running: 13, tests: LONG_LINE }))
+    expect(tripped.state).toMatchObject({ target: 9, since: null, episode: { began: 10 } })
+  })
+
   test('a level 2 counts as trouble only when the slot aim lost slots on it', () => {
     const memory = { pressureLevel: 2, swapGrowing: false, swapouts: false, slotsCut: true }
     expect(memoryTrouble(memory)).toBe('pressure level 2 took test slots')
