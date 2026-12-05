@@ -168,7 +168,7 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
   (10 GiB or 10 % of the volume, so about 90 % used, under the disk alert's 93 %). Kind `disk`. Disk is no cap.
 - **Lanes and claims**: `lanes` caps a resource inside a repo (`domains/capacity/lanes.ts`); `leads` caps the repo's claims. A fix is never held.
 - **Test line and lead aim**: `lineRefusal` (kind `tests`) and `aimRefusal` (kind `aim`, last) hold new leads; see Test slots.
-  A woken lead passes the same two before its claim on resume (`wakeHold`; a fix, the drill and a lead woken into its watch pass), and until then counts as running and starting ahead of every new lead (`wokenLeads`); at most two leads start in any two minutes (`paceRefusal`, kind `aim`, NL71).
+  A woken lead passes the same two before its claim on resume (`wakeHold`; a fix, the drill and a lead woken into its watch pass), and until then counts as running and starting ahead of every new lead (`wokenLeads`); at most two leads start in any two minutes (`FACTORY_LEAD_PACE`, 0 off; `paceRefusal`, kind `aim`, NL71).
 - **Account**: `packages/accounts` decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`); no count of leads
   closes one (NL61). The picker still skips an account at its own limit (a window at 100 % or a rate limit, `isSpent`) whatever the verdict says. A reading not renewed for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
 
