@@ -2,14 +2,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { CapacityLoopModel, MachinesModel, PulseModel, ThroughputModel } from '@software-factory/contract'
 import { limitHeadline, STATE_WORDS } from '../../apps/console/src/lib/capacity.ts'
-import {
-  classRows,
-  epochLine,
-  hoursWords,
-  mibWords,
-  queueWords,
-  windowName,
-} from '../../apps/console/src/lib/throughput.ts'
+import { classRows, hoursWords, mibWords, queueWords, windowName } from '../../apps/console/src/lib/throughput.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
@@ -204,14 +197,26 @@ test('the window switch sets the URL; the fortnight is cut by the epoch and says
 }) => {
   const day = await read(apiUrl, 24)
   const fortnight = await read(apiUrl, 336)
+  if (!day.epoch) throw new Error('Expected a counting epoch')
   expect(fortnight.epoch?.cut).toBe(true)
   await page.goto('/capacity')
-  await expect(page.getByText(epochLine(day) ?? '', { exact: true })).toBeVisible()
+  const since = await page.evaluate(
+    (at) =>
+      new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(new Date(at)),
+    day.epoch.at,
+  )
+  await expect(page.getByText(`Counting since ${since}.`, { exact: true })).toBeVisible()
   await controls(page).getByRole('button', { name: '14 days', exact: true }).click()
   await expect(page).toHaveURL(/\/capacity\?hours=14d$/)
   await expect(page.getByText(`the ${windowName(336)} window starts there`, { exact: false })).toBeVisible()
   await page.goto('/capacity?hours=5')
-  await expect(page.getByText(epochLine(day) ?? '', { exact: true })).toBeVisible()
+  await expect(page.getByText(`Counting since ${since}.`, { exact: true })).toBeVisible()
 })
 
 test('the old addresses redirect with their filters', async ({ page }) => {
