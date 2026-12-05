@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { freePort } from 'basalt-server/test'
 import * as z from 'zod'
@@ -72,6 +72,7 @@ export async function startWorldOn(db: TestCluster): Promise<World> {
     await chmod(shim, 0o755)
   }
   await writeFile(log, '')
+  await mkdir(join(bin, 'home'))
   await installHost(bin)
   const world: World = {
     db,
@@ -123,7 +124,9 @@ async function rowDrift(db: TestCluster): Promise<string | null> {
 function worldEnv(world: World, extra: Record<string, string>): Record<string, string> {
   return {
     PATH: `${world.bin}:${process.env.PATH ?? ''}`,
-    HOME: process.env.HOME ?? '/tmp',
+    // A home of its own: the server reads files there by a fixed path (the metered key's spend snapshot opens the open seat),
+    // and a test must not answer by what lies on the host.
+    HOME: join(world.bin, 'home'),
     LC_ALL: 'C',
     HC_BIN: join(world.bin, 'hc'),
     // The world's own hook socket, spool and archive, never the host's; and no tick unless a scenario asks for one.
