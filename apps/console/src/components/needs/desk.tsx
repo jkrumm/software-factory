@@ -1,10 +1,9 @@
 import type { DeskPushReply, ErrandReply, NeedItem } from '@software-factory/contract'
-import { CheckIcon, CopyIcon } from '@phosphor-icons/react'
-import { useState } from 'react'
 import { Section } from '@/components/kit'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Card, CardBand } from 'basalt-ui/ui/card'
+import { CodeBlock } from 'basalt-ui/content'
 import { approveErrand, finishErrand, pushDesk } from '@/lib/api'
 import {
   agoWords,
@@ -22,24 +21,9 @@ import { useSettle } from '@/lib/settle'
 
 const ANSWERED = 'Already answered elsewhere'
 
-/** The command to copy: one block, and a button that puts it on the clipboard and says so. */
+/** The command to copy: basalt's code block, whose own button puts it on the clipboard. */
 export function Command({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    void navigator.clipboard.writeText(command).then(() => {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    })
-  }
-  return (
-    <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-2">
-      <code className="min-w-0 flex-1 font-mono text-sm wrap-anywhere whitespace-pre-wrap">{command}</code>
-      <Button type="button" size="sm" onClick={copy} aria-label="Copy the command">
-        {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-        {copied ? 'Copied' : 'Copy'}
-      </Button>
-    </div>
-  )
+  return <CodeBlock code={command} />
 }
 
 /**

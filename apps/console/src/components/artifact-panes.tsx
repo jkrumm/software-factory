@@ -59,13 +59,11 @@ export function Rail({
   count,
   icon,
   onExpand,
-  className,
 }: {
   label: string
   count?: number
   icon: ReactNode
   onExpand: () => void
-  className?: string
 }) {
   return (
     <div className="grid min-h-0 flex-1">
@@ -76,12 +74,7 @@ export function Rail({
         onClick={onExpand}
         className="group w-full"
       >
-        <span
-          className={cn(
-            'flex h-full flex-col items-center gap-3 py-4 text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground',
-            className,
-          )}
-        >
+        <span className="flex h-full flex-col items-center gap-3 py-4 text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">
           {icon}
           <span className="pane-rail-label flex items-center gap-2 font-heading text-sm font-semibold tracking-tight">
             {label}

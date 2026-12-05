@@ -479,8 +479,9 @@ test('Back at desk groups the Errands by where the hands must be, copies a comma
 
   const macCard = page.locator('article').filter({ hasText: 'Reseal the secrets cache' })
   await expect(macCard.locator('code')).toHaveText('make secrets-seed')
-  await macCard.getByRole('button', { name: 'Copy the command' }).click()
-  await expect(macCard.getByRole('button', { name: 'Copy the command' })).toHaveText('Copied')
+  const copy = macCard.getByRole('button', { name: 'Copy', exact: true })
+  await copy.click()
+  await expect(copy).toHaveAttribute('data-copied', '')
   expect(await page.evaluate('navigator.clipboard.readText()')).toBe('make secrets-seed')
 
   // not needed closes the request as the owner's word, done as his hands

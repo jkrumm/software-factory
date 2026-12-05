@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Markdown } from 'basalt-ui/content'
+import { Prose } from 'basalt-ui/page'
 import { remarkDetails } from '@/lib/markdown-details'
 import {
   headingPath,
@@ -474,7 +475,6 @@ function MarkdownContent({
     <div
       ref={root}
       role="presentation"
-      className="artifact-prose"
       style={{ '--reading-size': `${READING_PX[reading]}px` } as React.CSSProperties}
       onClick={(event) => {
         const add = primary ? (event.target as Element).closest('[data-md-comment]') : null
@@ -498,14 +498,17 @@ function MarkdownContent({
         })
       }}
     >
-      <Markdown
-        contentTrust="untrusted"
-        images={{ hosts: imageHosts }}
-        remarkPlugins={REMARK_PLUGINS}
-        components={primary ? MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS_PLAIN}
-      >
-        {content}
-      </Markdown>
+      {/* basalt's reading typography; `artifact-prose` adds the reader's size and the line length */}
+      <Prose measure={false} className="artifact-prose">
+        <Markdown
+          contentTrust="untrusted"
+          images={{ hosts: imageHosts }}
+          remarkPlugins={REMARK_PLUGINS}
+          components={primary ? MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS_PLAIN}
+        >
+          {content}
+        </Markdown>
+      </Prose>
       {placed.map(({ slot, count, id }) =>
         createPortal(<ImageBadge count={count} onClick={() => onOpen('', id)} />, slot, id),
       )}

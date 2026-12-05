@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
+import { Alert } from 'basalt-ui/ui/alert'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { pick } from '@/lib/pick-control'
 import { useState } from 'react'
@@ -97,14 +98,14 @@ function NeedsYou() {
   const total = data.items.length
   const unknown = openId !== undefined && dataUpdatedAt >= openedAt && !data.items.some((i) => i.id === openId)
   const notice = unknown ? (
-    <output className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+    <Alert tone="neutral">
       That one is already answered.{' '}
       <Link to="/needs-you" {...needsFilters.field.item.link('')} className="underline underline-offset-4">
         Back to the list
       </Link>
-    </output>
+    </Alert>
   ) : sent ? (
-    <output className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">{sent}</output>
+    <Alert tone="neutral">{sent}</Alert>
   ) : null
 
   if (total === 0 && data.setByYou.length === 0) {

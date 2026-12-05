@@ -3,6 +3,7 @@ import type { ChainNode } from '@software-factory/contract'
 import { dateWords, scheduleOf, type ScheduleItem, untilWords, utcWords } from '@/lib/chain'
 import { useNow } from '@/lib/now'
 import { cn } from 'basalt-ui/core/cn'
+import { Card } from 'basalt-ui/ui/card'
 import { Section } from 'basalt-ui/page'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from 'basalt-ui/ui/table'
@@ -37,24 +38,19 @@ function Chip({
 }) {
   const { node } = item
   return (
-    <div
-      data-testid={testId}
-      className={cn(
-        'chain-card flex flex-col gap-0.5 rounded-lg px-2.5 py-1.5 text-xs text-card-foreground',
-        className,
-      )}
-      style={style}
-    >
-      <span className="truncate text-sm/4 font-medium" title={node.title}>
-        {node.title}
-      </span>
-      <time dateTime={iso(item)} title={utcWords(iso(item))} className="font-mono tabular-nums">
-        {dateWords(iso(item), now)}
-      </time>
-      <span className={cn('truncate', TEXT2)}>
-        {node.repo ?? 'No project'} · {untilWords(item.at - now)}
-      </span>
-    </div>
+    <Card flush data-testid={testId} className={className} style={style}>
+      <div className="flex flex-col gap-0.5 px-2.5 py-1.5 text-xs">
+        <span className="truncate text-sm/4 font-medium" title={node.title}>
+          {node.title}
+        </span>
+        <time dateTime={iso(item)} title={utcWords(iso(item))} className="font-mono tabular-nums">
+          {dateWords(iso(item), now)}
+        </time>
+        <span className={cn('truncate', TEXT2)}>
+          {node.repo ?? 'No project'} · {untilWords(item.at - now)}
+        </span>
+      </div>
+    </Card>
   )
 }
 
@@ -62,8 +58,8 @@ function Chip({
 function BreakMark() {
   return (
     <svg viewBox="0 0 14 16" className="absolute bottom-(--axis) left-0 size-4 translate-y-1/2" aria-hidden="true">
-      {/* oxlint-disable-next-line basalt/tw-off-law -- the gap in the axis is painted in the band's own colour, so the line reads as broken */}
-      <rect x="0" y="5" width="14" height="6" className="fill-(--chain-canvas)" />
+      {/* the gap in the axis is painted in the page's own colour, so the line reads as broken */}
+      <rect x="0" y="5" width="14" height="6" className="fill-background" />
       <line x1="2" y1="12" x2="6" y2="4" stroke="var(--basalt-ink)" strokeWidth="1.5" />
       <line x1="8" y1="12" x2="12" y2="4" stroke="var(--basalt-ink)" strokeWidth="1.5" />
     </svg>
@@ -114,7 +110,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
             <Chip key={item.node.id} item={item} now={now} testId="schedule-row" />
           ))}
         </div>
-        <div className="chain-canvas hidden rounded-xl @regular:block">
+        <div className="hidden @regular:block">
           <ScrollArea orientation="horizontal" aria-label="Time axis">
             <div
               className="flex min-w-3xl"

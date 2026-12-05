@@ -226,9 +226,13 @@ test('a click on a highlight opens its comment in edit mode and brings it into v
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   })()`)
   const { x, y } = point as { x: number; y: number }
-  await expect.poll(() => page.evaluate(`document.querySelector('.artifact-prose').style.cursor`)).toBe('')
+  await expect
+    .poll(() => page.evaluate(`document.querySelector('.artifact-prose').parentElement.style.cursor`))
+    .toBe('')
   await page.mouse.move(x, y)
-  await expect.poll(() => page.evaluate(`document.querySelector('.artifact-prose').style.cursor`)).toBe('pointer')
+  await expect
+    .poll(() => page.evaluate(`document.querySelector('.artifact-prose').parentElement.style.cursor`))
+    .toBe('pointer')
   await page.mouse.click(x, y)
 
   const form = comments(page).getByRole('form', { name: 'Edit comment' })
