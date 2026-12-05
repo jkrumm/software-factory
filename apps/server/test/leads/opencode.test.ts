@@ -253,6 +253,16 @@ describe('through herdr-core', () => {
     expect(inputTextOf(terminal.screen)).toBe('a wake')
   })
 
+  test('a refusal after the send is uncertain, never busy: the text is already out', async () => {
+    const address = await openLead('lead-8-5')
+    await withState(statePathOf(join(dir, 'calls.jsonl')), (state) => {
+      const terminal = state.terminals[address]
+      if (terminal) terminal.openCodeBox = { keysRefused: true }
+    })
+    const typed = await terminals().type({ terminal: address, text: 'a wake', force: false })
+    expect(!typed.ok && typed.error.detail.startsWith('uncertain')).toBe(true)
+  })
+
   test('Claude Code is delivered as before: the send is the delivery, no key is pressed after it', async () => {
     const started = await terminals().start(input('lead-8-3'))
     const address = started.ok ? started.value.address : ''

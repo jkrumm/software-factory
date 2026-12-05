@@ -96,6 +96,7 @@ async function handle(request: Request): Promise<unknown> {
       case 'terminal.keys': {
         if (terminal?.state !== 'live') throw new Refusal('not_found', `no live terminal ${address}`)
         ;(terminal.keys ??= []).push((p.keys ?? []) as string[])
+        if (terminal.openCodeBox?.keysRefused) throw new Refusal('blocked', `${address} is blocked`)
         if (terminal.openCodeBox) {
           if (!terminal.openCodeBox.keysIgnored) {
             terminal.screen = openCodeScreen('')

@@ -203,7 +203,8 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
   one of them starts on the lead row, with a note (`leads-start.ts` `seatFor`). A terminal carries `factory.program`; one without it is `claude-code`, and a resume keeps
   the program the session ran on. Stop is the core's `terminal.kill` for every program.
 - **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.
-- **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.
+- **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. Only a turn begun after a call that may have
+  reached the lead (`sent_at`) proves an unconfirmed one: a 'busy' answer keeps the claim (the force wait counts from it) and sends nothing. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.
 - **Quiescing** (`domains/leads/quiesce.ts`): a lead quiet in a wait is ended and marked dormant; worktree, branch and session id stay. Never quiesced:
   a stall, a turn in progress or with background work, a process under it (other than its program's own `helpers`, OpenCode's server), a slot in its worktree. A program with no `limit_stop` event is never held at the wall. The wake resumes the session (`HcTerminals.revive`, Claude Code's `--resume`).
   A live terminal that runs no agent after a restart is a lost lead (`lead_losses`).

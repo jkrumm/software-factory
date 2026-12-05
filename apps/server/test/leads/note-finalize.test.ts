@@ -107,6 +107,56 @@ describe('note_lead', () => {
     expect(w.terminals.typed.map((t) => t.idle)).toEqual([false, false, true])
   })
 
+  test("a note answered busy is not delivered by another's turn, and its force time still counts from the first try", async () => {
+    const { issue, effect } = await withNote()
+    w.terminals.typeAnswers = [ok('busy'), ok('busy'), ok('typed')]
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+
+    // The owner typed into the terminal: a turn the note had no part in.
+    w.clock.advance(1_000)
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+      VALUES ('lead-1-1:turn_started:1', 'lead-1-1', ${issue}, 1, 'turn_started', ${w.clock.now()}, ${w.clock.now()})`
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    const [row] = await w.db.sql`SELECT typed_at FROM factory.lead_deliveries WHERE key = ${effect.key}`
+    expect(row?.typed_at).toBeNull()
+
+    w.clock.advance(5 * 60_000)
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed.map((t) => t.force)).toEqual([false, false, true])
+  })
+
+  const turnBegins = async (issue: IssueId) => {
+    w.clock.advance(1_000)
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+      VALUES ('lead-1-1:turn_started:9', 'lead-1-1', ${issue}, 1, 'turn_started', ${w.clock.now()}, ${w.clock.now()})`
+  }
+
+  test("a refusal that typed nothing is not delivered by another's turn", async () => {
+    const { issue, effect } = await withNote()
+    w.terminals.typeAnswers = [{ ok: false, error: portError('gone', 't1 has finished; nothing was typed') }]
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    await turnBegins(issue)
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(2)
+  })
+
+  test("a busy answer after an uncertain typing keeps that typing's proof", async () => {
+    const { issue, effect } = await withNote()
+    w.terminals.typeAnswers = [{ ok: false, error: portError('timeout', 'uncertain: hc timed out') }, ok('busy')]
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    const between = new Date(w.clock.now().getTime() + 1_000)
+    w.clock.advance(10_000)
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    // The turn the uncertain typing started, its hook recorded only now: it began before the busy try.
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+      VALUES ('lead-1-1:turn_started:1', 'lead-1-1', ${issue}, 1, 'turn_started', ${between}, ${w.clock.now()})`
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(2)
+  })
+
   test('typing that may have happened (the core did not say) is confirmed by the turn that began after it, never typed twice', async () => {
     const { issue, effect } = await withNote()
     w.terminals.typeAnswers = [{ ok: false, error: portError('timeout', 'uncertain: hc timed out') }]
