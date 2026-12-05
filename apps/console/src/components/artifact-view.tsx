@@ -16,6 +16,7 @@ import { Section } from 'basalt-ui/page'
 import { NativeSelect } from 'basalt-ui/ui/select'
 import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
+import { Card } from 'basalt-ui/ui/card'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import {
   type PanelSize,
@@ -538,10 +539,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
 /** The comments beside the document or under it, on the card surface that sets them apart from the page. */
 function CommentsPane({ children }: { children: React.ReactNode }) {
   return (
-    // oxlint-disable-next-line basalt/tw-off-law -- a pane the height of the page, not a bounded card: Card's radius and ring do not fit it, and no part draws a pane (upstream:issue_5030)
-    <aside aria-label="Comments" className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+    <Card pane flush className="min-w-0" render={<aside aria-label="Comments" />}>
       {children}
-    </aside>
+    </Card>
   )
 }
 
