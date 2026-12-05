@@ -580,7 +580,7 @@ export interface LeadStore {
   delivery(key: string): Promise<Delivery | null>
   /** false when the key is claimed already */
   claimDelivery(delivery: Omit<Delivery, 'sentAt' | 'typedAt' | 'forced'>): Promise<boolean>
-  /** set before a call that may reach the lead, cleared (null) when it answered that nothing did; the claim stays */
+  /** set before a call that may reach the lead, set back to what it was when it answered that nothing did */
   markSent(key: string, at: Date | null): Promise<void>
   markTyped(key: string, at: Date, forced: boolean): Promise<void>
   /** the typing times of an attempt's deliveries: what tells a turn the factory started from one the owner did */

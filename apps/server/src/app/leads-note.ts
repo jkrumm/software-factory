@@ -37,7 +37,7 @@ type Look =
   | { done: true }
   | {
       done: false
-      delivery: Pick<Delivery, 'claimedAt' | 'text'>
+      delivery: Pick<Delivery, 'claimedAt' | 'sentAt' | 'text'>
       working: boolean
       /** the Issue waits on a Decision: a note planned before it and delivered now (any other wait has nothing to take) */
       waiting: boolean
@@ -106,7 +106,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
     const dormant = dormantOf(row, loaded.issue, view.claudeSession)
     return ok({
       done: false,
-      delivery: { claimedAt, text },
+      delivery: { claimedAt, sentAt: null, text },
       working,
       waiting,
       asleepIn,
@@ -238,10 +238,12 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   const sent = await markSent(deps, deliveryKey, deps.clock.now())
   if (!sent.ok) return sent
   const typed = await deps.terminals.type({ terminal: live.address, text: delivery.text, force, idle })
+  // Only an 'uncertain' error may have typed. Anything else typed nothing: an earlier try's time stands again, and the
+  // claim stays, so the force wait counts from the first try. A failed write still answers what the terminal said.
+  const nothingTyped = typed.ok ? typed.value === 'busy' : !typed.error.detail.startsWith('uncertain')
+  if (nothingTyped) await markSent(deps, deliveryKey, delivery.sentAt)
   if (!typed.ok) return typed
   if (typed.value === 'busy') {
-    // Nothing was typed. The claim stays: the force wait counts from the first try. A failed write still answers 'busy'.
-    await markSent(deps, deliveryKey, null)
     return err(portError('refused', 'the lead is mid-turn; it hears the note when its turn ends'))
   }
   const at = deps.clock.now()
