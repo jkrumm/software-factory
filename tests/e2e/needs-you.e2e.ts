@@ -183,17 +183,16 @@ test('the kind headings carry an InfoHint with the generated text', async ({ pag
 
 test('with nothing selected the list spans the page, and a selection puts the answer beside it', async ({ page }) => {
   await page.goto('/needs-you?kind=decision')
-  const list = page.getByTestId('needs-list')
+  // the pane, not its content: the pane's scroller keeps room for a scrollbar where the platform draws one (Linux)
+  const pane = page.locator('[data-slot="split-page-list"]')
   const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
-  await expect(list).toBeVisible()
-  // the "Since you were here" band is the page's full-width line
+  await expect(page.getByTestId('needs-list')).toBeVisible()
   const band = page.getByRole('region', { name: 'Since you were here' })
-  // both widths in one poll: the page gains its scrollbar as the band fills, which narrows both alike
-  await expect.poll(async () => (await widthOf(band)) - (await widthOf(list))).toBe(0)
+  await expect.poll(async () => (await widthOf(band)) - (await widthOf(pane))).toBe(0)
   const full = await widthOf(band)
-  await list.locator('[data-keynav]').first().click()
+  await page.getByTestId('needs-list').locator('[data-keynav]').first().click()
   await expect(page.getByTestId('need-detail')).toBeVisible()
-  expect(await widthOf(list)).toBeLessThan(full / 2)
+  expect(await widthOf(pane)).toBeLessThan(full / 2)
 })
 
 for (const [width, height] of [
