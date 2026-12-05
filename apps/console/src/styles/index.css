@@ -6,7 +6,7 @@
 @import './basalt.tokens.css';
 @import '../../.basalt/sources.css';
 
-/* stylelint-disable at-rule-disallowed-list, property-disallowed-list, selector-disallowed-list, declaration-property-value-disallowed-list, declaration-property-value-allowed-list -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet and the chain canvas; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802) */
+/* stylelint-disable at-rule-disallowed-list, property-disallowed-list, selector-disallowed-list, declaration-property-value-disallowed-list, declaration-property-value-allowed-list -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802) */
 
 /* The theme is the `data-theme` attribute main.tsx sets before first render. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
@@ -157,9 +157,6 @@
 .artifact-prose a {
   @apply text-primary underline underline-offset-4;
 }
-.artifact-prose blockquote {
-  @apply rounded-lg bg-muted px-4 py-3;
-}
 .artifact-prose blockquote > :first-child {
   @apply mt-0;
 }
@@ -167,13 +164,15 @@
   @apply mb-0;
 }
 .artifact-prose code {
-  @apply rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em];
+  @apply font-mono;
+  font-size: 0.9em;
 }
+/* basalt's Prose sizes a code block by the page; here it follows the reader's size */
 .artifact-prose pre {
-  @apply overflow-x-auto rounded-lg bg-muted p-3;
+  font-size: 0.9em;
 }
 .artifact-prose pre code {
-  @apply bg-transparent p-0;
+  font-size: inherit;
 }
 .artifact-prose table {
   @apply w-full border-collapse;
@@ -182,31 +181,11 @@
 }
 .artifact-prose th,
 .artifact-prose td {
-  @apply border-b px-3 py-1.5 text-left align-top;
-}
-.artifact-prose th {
-  @apply bg-muted font-semibold;
+  @apply px-3 py-1.5 text-left align-top;
 }
 .artifact-prose hr {
   @apply my-6;
 }
-/* A details block (`<details><summary>…</summary>…</details>`): closed it is one line, open its content sits inside the card. */
-.artifact-prose details {
-  @apply my-3 rounded-lg border bg-card text-card-foreground;
-}
-.artifact-prose summary {
-  @apply cursor-pointer rounded-lg px-4 py-2 font-semibold tracking-tight outline-none marker:text-muted-foreground hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50;
-}
-.artifact-prose details[open] > summary {
-  @apply rounded-b-none border-b;
-}
-.artifact-prose details > :not(summary) {
-  @apply mx-4;
-}
-.artifact-prose details > :last-child {
-  @apply mb-4;
-}
-
 /* A SinceRow names its project once the row is 20 rem wide, a width between basalt's named container sizes. */
 .since-row-project {
   display: none;
@@ -215,26 +194,6 @@
   .since-row-project {
     display: inline;
   }
-}
-
-/* The chain's canvas and the schedule's band: a step off the page in light and dark, under the card-coloured chips. */
-.chain-canvas {
-  --chain-canvas: color-mix(in srgb, var(--basalt-ink) 9%, var(--basalt-canvas));
-  background: var(--chain-canvas);
-}
-
-/* A dated item's chip on the band: the card surface, raised. */
-.chain-card {
-  background: var(--basalt-card);
-  box-shadow: var(--basalt-shadow-raised);
-}
-
-/* In dark the schedule's cards are a step lighter than the canvas, so they read raised. */
-:root[data-theme='dark'] .chain-canvas {
-  --chain-canvas: color-mix(in srgb, var(--basalt-ink) 5%, var(--basalt-canvas));
-}
-:root[data-theme='dark'] .chain-card {
-  background: var(--basalt-raised);
 }
 
 /* a Decision's diagram, drawn by Pele: its variables follow the tokens, so the theme re-colours it (the artifact template's .pele rule) */

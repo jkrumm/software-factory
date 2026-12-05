@@ -85,7 +85,7 @@ export default function ChainGraph({
     if (item.node.repo) void navigate({ to: '/projects/$name', params: { name: item.node.repo } })
   }
   return (
-    <div className="chain-canvas min-w-0 rounded-lg p-3">
+    <div className="min-w-0">
       <ChainView
         label="Dependency chain"
         nodes={items}

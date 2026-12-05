@@ -443,7 +443,6 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
               >
                 {folded.contents ? (
                   <Rail
-                    className="bg-muted/40"
                     label="Contents"
                     icon={<ListBulletsIcon aria-hidden="true" className="size-4" />}
                     onExpand={() => contentsPane.current?.expand()}
@@ -539,7 +538,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
 /** The comments beside the document or under it, on the card surface that sets them apart from the page. */
 function CommentsPane({ children }: { children: React.ReactNode }) {
   return (
-    // oxlint-disable-next-line basalt/tw-off-law -- a pane the height of the page, not a bounded card: Card's radius and ring do not fit it
+    // oxlint-disable-next-line basalt/tw-off-law -- a pane the height of the page, not a bounded card: Card's radius and ring do not fit it, and no part draws a pane (upstream:issue_5030)
     <aside aria-label="Comments" className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
       {children}
     </aside>

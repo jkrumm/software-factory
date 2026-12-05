@@ -22,6 +22,7 @@ import { InfoHint, type InfoWord } from '@/components/kit/info-hint'
 import { Segments } from '@/components/kit/segments'
 import { Input } from 'basalt-ui/ui/input'
 import { Button } from 'basalt-ui/ui/button'
+import { Card } from 'basalt-ui/ui/card'
 import { CheckboxGroup } from 'basalt-ui/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -378,149 +379,151 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
         {ordered.length === 0 ? <p className="text-sm text-muted-foreground">No project matches.</p> : null}
       </div>
 
-      <div className="hidden rounded-xl bg-card @wide:block">
-        {/* Size the scroll content to the viewport; a max-content table can push its cells under the pinned name. */}
-        <ScrollArea
-          orientation="both"
-          aria-label="Projects scroll area"
-          className="max-h-[calc(100dvh-12.5rem)] *:w-full"
-          onPointerLeave={() => {
-            clearTimer()
-            setPreview(null)
-          }}
-        >
-          <table aria-label="Projects" className="w-full min-w-[86rem] table-fixed border-separate border-spacing-0">
-            <colgroup>
-              {visible.map((column) => (
-                <col key={column.id} style={{ width: HEADS[column.id as ColumnId].width }} />
-              ))}
-            </colgroup>
-            <thead>
-              {table.getHeaderGroups().map((group) => (
-                <tr key={group.id}>
-                  {group.headers.map((header) => {
-                    const id = header.column.id as ColumnId
-                    const head = HEADS[id]
-                    const sorted = header.column.getIsSorted()
-                    return (
-                      <th
-                        key={header.id}
-                        scope="col"
-                        aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
-                        className={cn(
-                          'sticky top-0 z-sticky h-8 border-b bg-card px-2 text-xs last:pr-4 font-medium whitespace-nowrap text-muted-foreground',
-                          id === 'name' && 'left-0 z-bar pl-4',
-                          head.align === 'right' ? 'text-right' : 'text-left',
-                        )}
-                      >
-                        <span
+      <div className="hidden @wide:block">
+        <Card flush>
+          {/* Size the scroll content to the viewport; a max-content table can push its cells under the pinned name. */}
+          <ScrollArea
+            orientation="both"
+            aria-label="Projects scroll area"
+            className="max-h-[calc(100dvh-12.5rem)] *:w-full"
+            onPointerLeave={() => {
+              clearTimer()
+              setPreview(null)
+            }}
+          >
+            <table aria-label="Projects" className="w-full min-w-[86rem] table-fixed border-separate border-spacing-0">
+              <colgroup>
+                {visible.map((column) => (
+                  <col key={column.id} style={{ width: HEADS[column.id as ColumnId].width }} />
+                ))}
+              </colgroup>
+              <thead>
+                {table.getHeaderGroups().map((group) => (
+                  <tr key={group.id}>
+                    {group.headers.map((header) => {
+                      const id = header.column.id as ColumnId
+                      const head = HEADS[id]
+                      const sorted = header.column.getIsSorted()
+                      return (
+                        <th
+                          key={header.id}
+                          scope="col"
+                          aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
                           className={cn(
-                            'inline-flex items-center gap-0.5',
-                            head.align === 'right' && 'flex-row-reverse',
+                            'sticky top-0 z-sticky h-8 border-b bg-card px-2 text-xs last:pr-4 font-medium whitespace-nowrap text-muted-foreground',
+                            id === 'name' && 'left-0 z-bar pl-4',
+                            head.align === 'right' ? 'text-right' : 'text-left',
                           )}
                         >
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            title={head.title}
-                            onClick={header.column.getToggleSortingHandler()}
-                          >
-                            {String(header.column.columnDef.header)}
-                            {sorted === 'asc' ? (
-                              <CaretUpIcon aria-hidden="true" />
-                            ) : sorted === 'desc' ? (
-                              <CaretDownIcon aria-hidden="true" />
-                            ) : null}
-                          </Button>
-                          {head.hint ? <InfoHint word={head.hint} className="size-5" /> : null}
-                        </span>
-                      </th>
-                    )
-                  })}
-                </tr>
-              ))}
-            </thead>
-            {groups.map((group) => (
-              <tbody key={group.group || 'all'} aria-label={group.group || undefined}>
-                {prefs.grouped ? (
-                  <tr>
-                    <th
-                      scope="colgroup"
-                      colSpan={visible.length}
-                      className="sticky left-0 h-6 bg-card px-4 pt-1 text-left align-bottom text-micro font-semibold tracking-wider text-muted-foreground uppercase"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        {group.group}
-                        <span className="font-normal tabular-nums">{group.rows.length}</span>
-                      </span>
-                    </th>
-                  </tr>
-                ) : null}
-                {group.rows.map(({ row }) => {
-                  const project = row.original
-                  return (
-                    <tr
-                      key={row.id}
-                      ref={(el) => {
-                        if (el) rowRefs.current.set(row.id, el)
-                        else rowRefs.current.delete(row.id)
-                      }}
-                      tabIndex={row.id === current ? 0 : -1}
-                      data-project={row.id}
-                      data-keynav=""
-                      aria-label={project.name}
-                      className={cn(
-                        'group/row cursor-pointer text-sm outline-none',
-                        ROW_HEIGHT[prefs.density],
-                        'hover:bg-accent focus-visible:bg-accent data-[preview=true]:bg-accent',
-                      )}
-                      data-preview={preview?.id === row.id}
-                      onPointerEnter={(event) => {
-                        prefetchProject(project.name)
-                        previewLater(row.id, event.currentTarget.cells[0] ?? event.currentTarget)
-                      }}
-                      onFocus={(event) => {
-                        setFocused(row.id)
-                        clearTimer()
-                        setPreview({ id: row.id, anchor: event.currentTarget.cells[0] ?? event.currentTarget })
-                      }}
-                      onBlur={() => setPreview((p) => (p?.id === row.id ? null : p))}
-                      onKeyDown={(event) => onKeyDown(event, row.id)}
-                      onClick={(event) => {
-                        if ((event.target as HTMLElement).closest('a, button')) return
-                        open(project.name)
-                      }}
-                    >
-                      {row.getVisibleCells().map((c) => {
-                        const id = c.column.id as ColumnId
-                        return (
-                          <td
-                            key={c.id}
+                          <span
                             className={cn(
-                              'border-b px-2 last:pr-4',
-                              id === 'name' &&
-                                'sticky left-0 z-1 bg-card pl-4 group-hover/row:bg-accent group-focus-visible/row:bg-accent group-data-[preview=true]/row:bg-accent',
-                              HEADS[id].align === 'right' && 'text-right',
+                              'inline-flex items-center gap-0.5',
+                              head.align === 'right' && 'flex-row-reverse',
                             )}
                           >
-                            {cell(id, project)}
-                          </td>
-                        )
-                      })}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              title={head.title}
+                              onClick={header.column.getToggleSortingHandler()}
+                            >
+                              {String(header.column.columnDef.header)}
+                              {sorted === 'asc' ? (
+                                <CaretUpIcon aria-hidden="true" />
+                              ) : sorted === 'desc' ? (
+                                <CaretDownIcon aria-hidden="true" />
+                              ) : null}
+                            </Button>
+                            {head.hint ? <InfoHint word={head.hint} className="size-5" /> : null}
+                          </span>
+                        </th>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </thead>
+              {groups.map((group) => (
+                <tbody key={group.group || 'all'} aria-label={group.group || undefined}>
+                  {prefs.grouped ? (
+                    <tr>
+                      <th
+                        scope="colgroup"
+                        colSpan={visible.length}
+                        className="sticky left-0 h-6 bg-card px-4 pt-1 text-left align-bottom text-micro font-semibold tracking-wider text-muted-foreground uppercase"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {group.group}
+                          <span className="font-normal tabular-nums">{group.rows.length}</span>
+                        </span>
+                      </th>
                     </tr>
-                  )
-                })}
-              </tbody>
-            ))}
-          </table>
-          {ordered.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground">
-              No project matches{search ? ` “${search}”` : ''}
-              {quick === 'all' ? '' : ` in ${QUICK_WORDS[quick]}`}.
-            </p>
-          ) : null}
-        </ScrollArea>
+                  ) : null}
+                  {group.rows.map(({ row }) => {
+                    const project = row.original
+                    return (
+                      <tr
+                        key={row.id}
+                        ref={(el) => {
+                          if (el) rowRefs.current.set(row.id, el)
+                          else rowRefs.current.delete(row.id)
+                        }}
+                        tabIndex={row.id === current ? 0 : -1}
+                        data-project={row.id}
+                        data-keynav=""
+                        aria-label={project.name}
+                        className={cn(
+                          'group/row cursor-pointer text-sm outline-none',
+                          ROW_HEIGHT[prefs.density],
+                          'hover:bg-accent focus-visible:bg-accent data-[preview=true]:bg-accent',
+                        )}
+                        data-preview={preview?.id === row.id}
+                        onPointerEnter={(event) => {
+                          prefetchProject(project.name)
+                          previewLater(row.id, event.currentTarget.cells[0] ?? event.currentTarget)
+                        }}
+                        onFocus={(event) => {
+                          setFocused(row.id)
+                          clearTimer()
+                          setPreview({ id: row.id, anchor: event.currentTarget.cells[0] ?? event.currentTarget })
+                        }}
+                        onBlur={() => setPreview((p) => (p?.id === row.id ? null : p))}
+                        onKeyDown={(event) => onKeyDown(event, row.id)}
+                        onClick={(event) => {
+                          if ((event.target as HTMLElement).closest('a, button')) return
+                          open(project.name)
+                        }}
+                      >
+                        {row.getVisibleCells().map((c) => {
+                          const id = c.column.id as ColumnId
+                          return (
+                            <td
+                              key={c.id}
+                              className={cn(
+                                'border-b px-2 last:pr-4',
+                                id === 'name' &&
+                                  'sticky left-0 z-1 bg-card pl-4 group-hover/row:bg-accent group-focus-visible/row:bg-accent group-data-[preview=true]/row:bg-accent',
+                                HEADS[id].align === 'right' && 'text-right',
+                              )}
+                            >
+                              {cell(id, project)}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              ))}
+            </table>
+            {ordered.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-muted-foreground">
+                No project matches{search ? ` “${search}”` : ''}
+                {quick === 'all' ? '' : ` in ${QUICK_WORDS[quick]}`}.
+              </p>
+            ) : null}
+          </ScrollArea>
+        </Card>
       </div>
 
       <DigestPreview project={previewed} anchor={preview?.anchor ?? null} now={now} />

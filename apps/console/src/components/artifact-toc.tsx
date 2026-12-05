@@ -70,7 +70,7 @@ export function TocColumn({
 }) {
   return (
     // a grid of one row stretches the Section to the pane's height, so the list below its title scrolls on its own
-    <nav aria-label="Contents" className="grid min-h-0 min-w-0 flex-1 grid-rows-1 bg-muted/40 px-4 pt-4">
+    <nav aria-label="Contents" className="grid min-h-0 min-w-0 flex-1 grid-rows-1 px-4 pt-4">
       <Section title="Contents" controls={paneControls(action)}>
         <div className="min-h-0 flex-1">
           <ScrollArea aria-label="Artifact headings" className="max-h-full">
