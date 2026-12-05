@@ -271,6 +271,7 @@ test('every shown category carries a subtitle and an InfoHint with the generated
   // what he may act on comes first: Regressed, then Incidents, then Dropped
   const order = await band(page)
     .locator('[data-category]')
+    .filter({ visible: true })
     .evaluateAll((els) => els.map((el) => el.getAttribute('data-category')))
   expect(order.slice(0, 3)).toEqual(['failed', 'incidents', 'dropped'])
 })
