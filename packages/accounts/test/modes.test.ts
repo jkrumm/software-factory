@@ -402,8 +402,8 @@ describe('expiry: until reset ends at an observed reset, a manual one included',
     const dir = tmp()
     const at = (ms: number, x: Sample): Sample => ({ ...x, s_ts: ms, w_ts: ms })
     saveSample('me2', sample(10, 97, R), dir, true, NOW - 60_000)
-    // the manual reset, fed by a statusline without a reset time
-    saveSample('me2', at(NOW + 60_000, { ...sample(0, 0, R), w_reset: null }), dir, true, NOW + 60_000)
+    // the manual reset, read by the endpoint without a reset time
+    saveSample('me2', at(NOW + 60_000, { ...sample(0, 0, R), w_reset: null, src: 'oauth' }), dir, true, NOW + 60_000)
     // the old window's numbers come back with a newer stamp
     saveSample('me2', at(NOW + 120_000, sample(null, 99, R)), dir, true, NOW + 120_000)
     expect(loadCache(dir).samples.me2).toMatchObject({ w: 0 })

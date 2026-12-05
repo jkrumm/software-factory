@@ -225,6 +225,10 @@ describe('two readings of one weekly window that disagree (issue 4958)', () => {
     const x = after([endpoint(93, 2 * H), statusline(2, 60_000), endpoint(3, 0)]).samples.iu
     expect(x.w).toBe(3)
     expect(x).not.toHaveProperty('w_held')
+    // a lower figure that is still well above the held one voids it as well
+    expect(after([endpoint(93, 2 * H), statusline(29, 60_000), endpoint(40, 0)]).samples.iu).not.toHaveProperty(
+      'w_held',
+    )
   })
   test('the flag is shown for an hour', () => {
     expect(weekly(after([endpoint(93, 5 * H), statusline(29, 2 * H)]))).not.toHaveProperty('disagrees')
@@ -236,6 +240,10 @@ describe('two readings of one weekly window that disagree (issue 4958)', () => {
     const cache = loadCache(dir)
     expect(cache.samples.iu).toMatchObject({ s: 5, w: 93, src: 'statusline', w_src: 'oauth' })
     expect(weekly(cache)).toMatchObject({ source: 'oauth' })
+  })
+  test('a lower reading that names no reset time is held out too', () => {
+    const bare = { ...statusline(29, 0), w_reset: null }
+    expect(after([endpoint(93, 60_000), bare]).samples.iu).toMatchObject({ w: 93, w_reset: RESET, w_held: { w: 29 } })
   })
   test('a session idle since before the reset cannot bring the closed window back', () => {
     const closed = { ...statusline(29, 0), w_reset: NOW / 1000 - 3600 }

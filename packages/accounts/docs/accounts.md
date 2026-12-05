@@ -179,8 +179,9 @@ Usage only rises inside a weekly window (one reset time, 120 s of slack), and a 
 for a while still feeds the statusline its old figure under a fresh timestamp (me2, 2026-12-05: the endpoint read 93 %,
 idle sessions of the same week fed 29, 35 and 71 %). So `mergeSample` and `settleWeekly`, applied on every merge and load:
 
-- Only the endpoint (`oauth`, `usage`) may lower the figure. A statusline or peer reading below it is held out, however old the
-  stored figure is and however far below it falls. A reset that kept its reset time therefore shows once the endpoint reads it
+- Only the endpoint (`oauth`: this package's own GET) may lower the figure. A statusline, peer or `.claude.json` reading below
+  it is held out, however old the stored figure is and however far below it falls; one that names no reset time counts for the
+  window still running. A reset that kept its reset time therefore shows once the endpoint reads it
   (a held figure ages, so the account is due for a refresh after 10 min); until then the account reads fuller than it is, never emptier.
 - A feed's reading of a window that is already over, under a stored later one, is held out too.
 - The endpoint's `weekly_all` limit replaces a stored window it was fetched after, and a feed's lower figure of the same window.

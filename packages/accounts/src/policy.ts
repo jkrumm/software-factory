@@ -25,8 +25,8 @@ export const FINAL_S = 3 * 3600
 export const FRESH_MS = 10 * 60_000
 /** 5 h reset times this close are one window (the statusline rounds to the second, the endpoint does not). */
 export const SAME_WINDOW_S = 120
-/** Feeds that are a server read at their own timestamp: only they may lower a weekly figure inside its window. */
-const ENDPOINT_SOURCES = new Set(['oauth', 'usage'])
+/** The one feed that is this package's own server read at its timestamp: only it may lower a weekly figure inside its window. */
+const ENDPOINT_SOURCE = 'oauth'
 /** Points two readings of one weekly window may differ before the read model says they disagree. */
 export const DISAGREE_POINTS = 5
 /** A held-out reading older than this is no longer shown. */
@@ -292,7 +292,7 @@ const sameWindow = (a: number | null, b: number | null): boolean =>
 /** The feed the weekly window in force came from (the limit set is the endpoint's). */
 export const weeklySource = (x: Sample): string => (x.w_src === 'limits' ? 'oauth' : (x.w_src ?? x.src))
 
-const endpointWeekly = (x: Sample): boolean => ENDPOINT_SOURCES.has(weeklySource(x))
+const endpointWeekly = (x: Sample): boolean => weeklySource(x) === ENDPOINT_SOURCE
 
 const heldReading = (x: Sample): HeldReading | undefined =>
   x.w === null || x.w_reset === null || x.w_ts === null
@@ -329,7 +329,9 @@ export function settleWeekly(x: Sample): Sample {
   const newer = !hasW(x) || (x.w_ts ?? 0) < (l.w_ts ?? 0)
   const below = hasW(x) && !endpointWeekly(x) && sameWindow(x.w_reset, l.w_reset) && x.w! < l.w!
   if (!newer && !below) return x
-  return withHeld({ ...x, ...l, src: 'oauth', w_src: 'limits' }, newer ? x.w_held : heldReading(x))
+  // a figure the endpoint lowered voids what was held against the higher one
+  const held = below ? heldReading(x) : hasW(x) && l.w! < x.w! ? undefined : x.w_held
+  return withHeld({ ...x, ...l, src: 'oauth', w_src: 'limits' }, held)
 }
 
 /**
@@ -342,7 +344,7 @@ export function settleWeekly(x: Sample): Sample {
  * old figure under a fresh timestamp (me2 read 100 %, then 35 % from such a session, and a pick chose it on the 35).
  * The weekly window follows the same rule for the statusline and the peer, however old the stored figure is and however far
  * below it the reading falls (me2 read 93 % from the endpoint and 29, 35 and 71 % from idle sessions of the same week); a
- * reading of a window that is already over is such a session's too. The endpoint (`oauth`, `usage`) alone may lower the figure: a
+ * reading of a window that is already over is such a session's too. The endpoint (`oauth`) alone may lower the figure: a
  * reset that kept its reset time shows once the endpoint reads it. A reading held out more than `DISAGREE_POINTS` below
  * is kept as `w_held`, so the read model says the sources disagree.
  */
@@ -352,14 +354,13 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
   const takeS = hasS(inc) && !lagging && !(hasS(prev) && (prev.s_ts ?? 0) > (inc.s_ts ?? 0))
   const olderW = hasW(prev) && (prev.w_ts ?? 0) > (inc.w_ts ?? 0)
   const feedW = hasW(inc) && hasW(prev) && !endpointWeekly(inc)
-  const lowerW = feedW && sameWindow(inc.w_reset, prev.w_reset) && inc.w! < prev.w!
+  // a feed that names no reset time speaks of the window still running, if one is stored
+  const running = feedW && prev.w_reset !== null && prev.w_reset * 1000 > (inc.w_ts ?? 0)
+  const incReset = inc.w_reset ?? (running ? prev.w_reset : null)
+  const lowerW = feedW && sameWindow(incReset, prev.w_reset) && inc.w! < prev.w!
   // a window that had ended when it was fed, under a stored later one: a session idle since before the reset
   const closedW =
-    feedW &&
-    inc.w_reset !== null &&
-    prev.w_reset !== null &&
-    inc.w_reset < prev.w_reset &&
-    inc.w_reset * 1000 <= (inc.w_ts ?? 0)
+    feedW && incReset !== null && prev.w_reset !== null && incReset < prev.w_reset && incReset * 1000 <= (inc.w_ts ?? 0)
   const takeW = hasW(inc) && !lowerW && !closedW && !olderW
   const dropS = inc.src === 'oauth' && !hasS(inc) && hasW(inc) && (inc.w_ts ?? 0) >= (prev.s_ts ?? 0)
   const src = takeS || takeW ? inc.src : prev.src
@@ -377,7 +378,9 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
   }
   // a late reading with an older timestamp is only behind; one that claims to be newer and lower contradicts the figure
   const contradicts = lowerW && !olderW && prev.w! - inc.w! > DISAGREE_POINTS
-  return settleWeekly(withHeld(merged, contradicts ? heldReading(inc) : prev.w_held))
+  const fell = takeW && hasW(prev) && inc.w! < prev.w!
+  const held = contradicts ? heldReading({ ...inc, w_reset: incReset }) : fell ? undefined : prev.w_held
+  return settleWeekly(withHeld(merged, held))
 }
 
 /** A weekly window moved forward by more than this (s) between two samples: it reset. */
