@@ -6,6 +6,7 @@ import {
   fenced,
   fitNotes,
   MAX_BRIEF_NOTES,
+  MAX_REOPEN_REASON_CHARS,
   MAX_SIGNAL_TEXT_CHARS,
   STANDING_ORDERS,
 } from '../../src/domains/leads/brief.ts'
@@ -452,6 +453,12 @@ describe('the brief', () => {
       'The reopen gave no reason.',
     )
     expect(headings(buildBrief(input))).not.toContain('## Reopened')
+    const long = buildBrief({
+      ...input,
+      reopened: { at: new Date(T0), reason: 'x'.repeat(MAX_REOPEN_REASON_CHARS * 3) },
+    })
+    expect(long).toContain('x'.repeat(MAX_REOPEN_REASON_CHARS))
+    expect(long).not.toContain('x'.repeat(MAX_REOPEN_REASON_CHARS + 1))
   })
 
   test('a typical brief is at most 12,000 bytes', () => {

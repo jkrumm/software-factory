@@ -124,6 +124,8 @@ export interface BriefInput {
 export const MAX_BRIEF_SIGNALS = 5
 /** 12 000: a dependency finding's text is its evidence, upgrade plan and procedure (~9 KB at most); the lead must read all of it. */
 export const MAX_SIGNAL_TEXT_CHARS = 12_000
+/** The most of a reopening's reason the brief quotes: the reopen text has no length cap of its own. */
+export const MAX_REOPEN_REASON_CHARS = 2_000
 const MAX_SIGNAL_FACTS_CHARS = 6_000
 
 /** One signal as the lead reads it: its title, its text, its facts as compact JSON, each clipped. */
@@ -224,7 +226,7 @@ ${fenced(filed)}${input.amended?.filed ? `\n\nIts facts as they stand:\n\n${fenc
 
 This Issue was reopened at ${at.toISOString()}, after it had closed. Its newest evidence, the reopen's reason, as data:
 
-${reason ? fenced(reason) : 'The reopen gave no reason.'}
+${reason ? fenced(reason.slice(0, MAX_REOPEN_REASON_CHARS)) : 'The reopen gave no reason.'}
 
 Its earlier evidence is in the timeline of \`factory issue show ${issue.id}\`.`)
   }

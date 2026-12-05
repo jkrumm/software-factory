@@ -276,6 +276,35 @@ describe('start_lead', () => {
     expect(second?.prompt).toContain('it has uncommitted changes')
     expect(second?.prompt).toContain('its terminal was lost')
   })
+
+  test('a reopening before the admission is in the brief; one after it is not', async () => {
+    const before = await w.admitted()
+    await w.event(before, 'closed:1', {
+      kind: 'closed',
+      payload: { attempt: 1, outcome: 'done', reason: 'shipped' },
+      actor: 'lead',
+    })
+    await w.event(before, 'reopened:1', {
+      kind: 'reopened',
+      payload: { reason: 'hygiene probe red again: 24 done rows' },
+      actor: 'factory',
+    })
+    await w.event(before, 'settled:2', { kind: 'settled', payload: {}, actor: 'factory' })
+    await w.event(before, 'admitted:2', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await startLead(w.deps, effect(before, 2))
+    expect(w.terminals.started.at(-1)?.prompt).toContain('## Reopened')
+    expect(w.terminals.started.at(-1)?.prompt).toContain('hygiene probe red again: 24 done rows')
+
+    const after = await w.admitted()
+    await w.event(after, 'closed:1', {
+      kind: 'closed',
+      payload: { attempt: 1, outcome: 'done', reason: 'shipped' },
+      actor: 'lead',
+    })
+    await w.event(after, 'reopened:1', { kind: 'reopened', payload: { reason: 'later' }, actor: 'factory' })
+    await startLead(w.deps, effect(after, 1))
+    expect(w.terminals.started.at(-1)?.prompt).not.toContain('## Reopened')
+  })
 })
 
 const attemptSeat = async (issue: IssueId, attempt: number) => {
