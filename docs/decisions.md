@@ -689,8 +689,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   that began an episode. Swap growth began at 5 to 21 running leads, 12 of 15 episodes at 13 or more, so no count of leads marks
   the onset. Now: the slot aim keeps the count it was lowered from until it is back (`depressedFrom`); while it is below it and
   steps wait, the lead aim adds none, and after memory trouble it does not get back to its own earlier count first, even with
-  nobody waiting (`returnTo`; the slot aim only climbs with a waiter, so a harder hold could never end). A queued Issue the lead aim holds back for that reason counts as a
-  slot waiter, so the slot aim climbs with no step in line and a count of one lead never stays there. A halving is repeated
+  nobody waiting (`returnTo`; the slot aim only climbs with a waiter, so a harder hold could never end). While that earlier lead count is pending, a queued Issue waiting for the lead
+  aim counts as a slot waiter, so the slot aim climbs with no step in line and a count of one lead never stays there. A halving is repeated
   only while swap in use rose since the last minute or that minute's swapout rate is over the ceiling (`sameMemoryEvent`);
   NL68's level-2 rule and level 4 are unchanged. Revert: the one commit (migration 1113's columns stay). Count after a day: mini
   wait minutes per hour under 60 in hours with 13 or more leads, and no more swap-growth episodes than on 4 to 5 December.
