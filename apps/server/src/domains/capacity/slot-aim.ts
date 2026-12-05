@@ -41,6 +41,11 @@ export interface AimSignals {
    * (`sameMemoryEvent`); absent: new trouble
    */
   sameEvent?: boolean
+  /**
+   * the lead aim waits for this count to be back after memory trouble and a queued Issue waits for the lead aim
+   * (`LeadAim.returnTo`): it counts as a waiter, or the count would never climb with no step in line; absent: not so
+   */
+  leadsHeld?: boolean
 }
 
 export interface AimStep {
@@ -97,7 +102,7 @@ export function aimStep(state: AimState, signals: AimSignals): AimStep {
  * minute still swaps out over the ceiling, `sameMemoryEvent`), and a level 2 with neither takes one slot off, once per episode. A level 2 alone
  * is mostly a blip of a minute or three on a host the owner's apps and the tenants fill, and halving on each one held two
  * slots under twelve leads (NL68). One more slot is added after five quiet
- * minutes at level 1 with a waiter in line and the load tripwire clear (a peak over the ceiling adds nothing to the
+ * minutes at level 1 with a waiter in line (or a lead held until the count is back, `leadsHeld`) and the load tripwire clear (a peak over the ceiling adds nothing to the
  * count's caution; minutes on end over it do). There is no static ceiling: the tripwire is the bound. An unread pressure
  * level holds the count and counts as not quiet.
  */
@@ -133,7 +138,8 @@ function aimMove(state: AimState, signals: AimSignals): AimStep {
   const quietSince = state.quietSince ?? at
   const quietMs = at.getTime() - quietSince.getTime()
   if (quietMs < AIM_QUIET_MS) return { state: { target, quietSince }, reason: 'quiet, waiting out 5 minutes' }
-  if (signals.waiters === 0) return { state: { target, quietSince }, reason: 'quiet, nobody waits' }
+  if (signals.waiters === 0 && !signals.leadsHeld)
+    return { state: { target, quietSince }, reason: 'quiet, nobody waits' }
   if (signals.load === null) return { state: { target, quietSince }, reason: 'quiet, load unread' }
   if (signals.loadTrip?.tripped)
     return {
@@ -142,7 +148,7 @@ function aimMove(state: AimState, signals: AimSignals): AimStep {
     }
   return {
     state: { target: target + 1, quietSince: at },
-    reason: `quiet 5 minutes with a waiter: ${target} to ${target + 1}`,
+    reason: `quiet 5 minutes with ${signals.waiters > 0 ? 'a waiter' : 'a lead waiting for the slots'}: ${target} to ${target + 1}`,
   }
 }
 

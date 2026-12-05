@@ -120,6 +120,14 @@ describe('one memory event halves once, and the count it fell from is kept', () 
     expect(aimStep(state, growing({ sameEvent: true, pressureLevel: 4 })).state.target).toBe(1)
   })
 
+  test('a lead held until the count is back counts as a waiter', () => {
+    const state = { target: 5, quietSince: at(-5), depressedFrom: 10 }
+    expect(aimStep(state, signals({ waiters: 0 })).state.target).toBe(5)
+    const step = aimStep(state, signals({ waiters: 0, leadsHeld: true }))
+    expect(step.state).toMatchObject({ target: 6, depressedFrom: 10 })
+    expect(step.reason).toBe('quiet 5 minutes with a lead waiting for the slots: 5 to 6')
+  })
+
   test('a lowering keeps the first count until the aim is back there', () => {
     const first = aimStep({ target: 10, quietSince: null }, growing()).state
     expect(first).toEqual({ target: 5, quietSince: null, depressedFrom: 10 })
@@ -221,6 +229,16 @@ describe('the aim pass and the grant', () => {
     }
     const [row] = await world.db.sql`SELECT target, depressed_from, lead_return_to FROM factory.slot_aim WHERE id = 1`
     expect(row).toMatchObject({ target: 5, depressed_from: 10, lead_return_to: 15 })
+  })
+
+  test('one lead held at one after memory trouble gets out: the slot aim climbs for it with no step in line', async () => {
+    await world.db.sql`
+      INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since, depressed_from, lead_return_to)
+      VALUES (1, 1, ${at(-5)}, ${AT}, 1, ${at(-5)}, 2, 1)`
+    for (let m = -4; m <= 0; m++) await sample(m)
+    value(await slotAimPass({ ...aimDeps(), leadWaiters: async () => 3 }))
+    const [row] = await world.db.sql`SELECT target, depressed_from FROM factory.slot_aim WHERE id = 1`
+    expect(row).toMatchObject({ target: 2, depressed_from: null })
   })
 
   test('level 2 takes a slot off the aim, and a stale host sample holds it', async () => {
