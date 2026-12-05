@@ -1,5 +1,5 @@
 import { lineRefusal, type TestLine } from './admission.ts'
-import { describeTrip, type LoadTrip } from './host.ts'
+import { describeTrip, type LoadTrip, sustainedSwapoutMb } from './host.ts'
 
 /** How long the host stays at pressure level 1 with swap steady before the aim adds a slot. */
 export const AIM_QUIET_MS = 5 * 60_000
@@ -13,6 +13,8 @@ export interface AimState {
   target: number
   /** since when the host has been quiet (level 1, swap steady); null while it is not */
   quietSince: Date | null
+  /** the count the aim stood at before it was lowered, kept until it is back there; absent while it is not below */
+  depressedFrom?: number
 }
 
 export interface AimSignals {
@@ -34,6 +36,11 @@ export interface AimSignals {
   waiters: number
   /** the swapouts of the last 300 s are over their ceiling (`sustainedSwapoutMb`); absent: not over */
   swapouts?: boolean
+  /**
+   * the swap growth or swapouts read now are the ones the minute before already read, with nothing new since
+   * (`sameMemoryEvent`); absent: new trouble
+   */
+  sameEvent?: boolean
 }
 
 export interface AimStep {
@@ -53,19 +60,57 @@ export function swapGrowing(samplesNewestFirst: readonly { swapUsedPct: number |
 }
 
 /**
- * One minute of the aim, AIMD on the host's pressure: level 4 drops to one slot, growing swap or swapouts over the
- * ceiling halve the count every minute, and a level 2 with neither takes one slot off, once per episode. A level 2 alone
+ * Whether the memory trouble of the newest sample (newest first) is the one the minute before already read: that
+ * minute read growing swap or swapouts over the ceiling too, and since then swap in use has not risen and the last
+ * minute's own swapout rate is under the ceiling. Both signals look back five samples, so one jump of swap reads as
+ * trouble for four more minutes while the steps the first halving cut still hold their memory (NL69).
+ */
+export function sameMemoryEvent(
+  samplesNewestFirst: readonly { at: Date; swapUsedPct: number | null; swapoutMbPer300s: number | null }[],
+  swapoutCeilingMb?: number,
+): boolean {
+  const [newest, previous] = samplesNewestFirst
+  if (!newest || !previous) return false
+  const older = samplesNewestFirst.slice(1)
+  const readBefore =
+    swapGrowing(older) || (swapoutCeilingMb !== undefined && sustainedSwapoutMb(older, previous.at) > swapoutCeilingMb)
+  const rose = newest.swapUsedPct !== null && previous.swapUsedPct !== null && newest.swapUsedPct > previous.swapUsedPct
+  const swapping = swapoutCeilingMb !== undefined && (newest.swapoutMbPer300s ?? 0) > swapoutCeilingMb
+  return readBefore && !rose && !swapping
+}
+
+/**
+ * One minute of the aim: `aimMove`, and the count it stood at before it was first lowered, kept until it is back
+ * there (the lead aim waits for that, `leadAimStep`).
+ */
+export function aimStep(state: AimState, signals: AimSignals): AimStep {
+  const step = aimMove(state, signals)
+  const { target } = step.state
+  const from = state.depressedFrom ?? (target < state.target ? state.target : undefined)
+  if (from === undefined || target >= from) return step
+  return { ...step, state: { ...step.state, depressedFrom: from } }
+}
+
+/**
+ * The count's own move, AIMD on the host's pressure: level 4 drops to one slot, growing swap or swapouts over the
+ * ceiling halve the count once for each event (again only while swap still rises or the last
+ * minute still swaps out over the ceiling, `sameMemoryEvent`), and a level 2 with neither takes one slot off, once per episode. A level 2 alone
  * is mostly a blip of a minute or three on a host the owner's apps and the tenants fill, and halving on each one held two
  * slots under twelve leads (NL68). One more slot is added after five quiet
  * minutes at level 1 with a waiter in line and the load tripwire clear (a peak over the ceiling adds nothing to the
  * count's caution; minutes on end over it do). There is no static ceiling: the tripwire is the bound. An unread pressure
  * level holds the count and counts as not quiet.
  */
-export function aimStep(state: AimState, signals: AimSignals): AimStep {
+function aimMove(state: AimState, signals: AimSignals): AimStep {
   const target = Math.max(1, state.target)
   const { at, pressureLevel } = signals
   if (pressureLevel === 4) return { state: { target: 1, quietSince: null }, reason: 'pressure level 4: down to 1 slot' }
   const pressured = pressureLevel !== null && pressureLevel >= 2
+  if ((signals.swapGrowing || signals.swapouts) && signals.sameEvent)
+    return {
+      state: { target, quietSince: null },
+      reason: 'no new swap since the last minute: held until the halving takes effect',
+    }
   if (signals.swapGrowing)
     return { state: { target: Math.max(1, Math.floor(target / 2)), quietSince: null }, reason: 'swap growing: halved' }
   if (signals.swapouts)
@@ -108,6 +153,8 @@ export const LEAD_AIM_STEP_MS = 2 * 60_000
 export interface LeadAim {
   target: number
   since: Date | null
+  /** the count before memory trouble lowered it, kept while the slot aim has not returned; absent otherwise */
+  returnTo?: number
 }
 
 export interface LeadAimSignals {
@@ -127,6 +174,8 @@ export interface LeadAimSignals {
    * on 29 Nov while the kernel had 39 to 49 % free). Absent: not read, which holds nothing back.
    */
   memory?: { pressureLevel: number | null; swapGrowing: boolean; swapouts: boolean }
+  /** the slot aim of the same minute, and the callers waiting for a test slot; absent: not read, which holds nothing back */
+  slots?: { aim: AimState; waiters: number }
 }
 
 /** The words for memory trouble in the lead aim's reason; null when the samples show none. */
@@ -140,8 +189,40 @@ export function memoryTrouble(memory: LeadAimSignals['memory']): string | null {
   return signs.length > 0 ? signs.join(' and ') : null
 }
 
+/** The slot aim's count before it was lowered, while it is still below it; null once it is back. */
+const slotsBelow = (slots: LeadAimSignals['slots']): number | null => {
+  const from = slots?.aim.depressedFrom
+  return slots && from !== undefined && slots.aim.target < from ? from : null
+}
+
 /**
- * One minute of the lead aim, over what binds a host that runs leads: its test line, its load and its memory. Memory counts
+ * Why the lead aim may not add a lead while the slot aim is below its earlier count: the tests give way last. With steps
+ * waiting it adds none; after memory trouble it does not get back to the count before even with nobody waiting.
+ */
+function slotHold(slots: LeadAimSignals['slots'], target: number, returnTo: number | undefined): string | null {
+  const from = slotsBelow(slots)
+  if (!slots || from === null) return null
+  const where = `the slot aim is ${slots.aim.target} of ${from}`
+  if (slots.waiters > 0) return `${where} with ${slots.waiters} steps waiting`
+  if (returnTo !== undefined && target + 1 >= returnTo)
+    return `${where}, and the count goes back to ${returnTo} only after it`
+  return null
+}
+
+/**
+ * One minute of the lead aim: `leadAimMove`, held back by the slot aim (`slotHold`), and the count it stood at before
+ * memory trouble, kept until the slot aim is back.
+ */
+export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { state: LeadAim; reason: string } {
+  const step = leadAimMove(state, signals)
+  const trouble = memoryTrouble(signals.memory) !== null
+  const returnTo =
+    slotsBelow(signals.slots) === null ? undefined : (state?.returnTo ?? (trouble ? state?.target : undefined))
+  return returnTo === undefined ? step : { ...step, state: { ...step.state, returnTo } }
+}
+
+/**
+ * The count's own move, over what binds a host that runs leads: its test line, its load and its memory. Memory counts
  * only as a sustained sign (`memoryTrouble`: level 4, swap growing, swapouts over the ceiling); a lone level 2 does not, and
  * the admission has its own memory guard on top. When the line turns long, the tripwire trips or memory shows trouble,
  * the count is one less than the leads running, never under one, once per episode; the episode ends when the line and the
@@ -150,7 +231,7 @@ export function memoryTrouble(memory: LeadAimSignals['memory']): string | null {
  * minute seeds the count at the leads running: the aim never starts above what the host was already taking. Leads already
  * running are never touched; the count only gates new ones.
  */
-export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { state: LeadAim; reason: string } {
+function leadAimMove(state: LeadAim | null, signals: LeadAimSignals): { state: LeadAim; reason: string } {
   const target = Math.max(1, state?.target ?? signals.running)
   const { at, tests, loadTrip: trip, running } = signals
   // a stored null is an open episode: the count already stepped down, and nothing since read both signals clear
@@ -178,6 +259,8 @@ export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { s
   // No ceiling: the count only grows while as many leads run as it allows, so it stays within one of the leads that run.
   if (running < target) return { state: { target, since }, reason: `clear, ${running} of ${target} leads run` }
   if (signals.waiting === 0) return { state: { target, since }, reason: 'clear, no queued lead waits for the aim' }
+  const held = slotHold(signals.slots, target, state?.returnTo)
+  if (held) return { state: { target, since }, reason: `clear, but ${held}: held` }
   return {
     state: { target: target + 1, since: at },
     reason: `clear 2 minutes, ${running} leads run: ${target} to ${target + 1}`,

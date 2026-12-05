@@ -1,6 +1,13 @@
 import { SAMPLE_MAX_AGE_MS } from '../domains/capacity/costs.ts'
 import { LOAD_TRIP_HISTORY_SAMPLES, loadTrip, sustainedSwapoutMb } from '../domains/capacity/host.ts'
-import { AIM_QUIET_MS, type AimState, aimStep, leadAimStep, swapGrowing } from '../domains/capacity/slot-aim.ts'
+import {
+  AIM_QUIET_MS,
+  type AimState,
+  aimStep,
+  leadAimStep,
+  sameMemoryEvent,
+  swapGrowing,
+} from '../domains/capacity/slot-aim.ts'
 import { slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
@@ -52,6 +59,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       loadCeiling: deps.loadCeiling,
       waiters,
       swapouts,
+      sameEvent: fresh && sameMemoryEvent(samples, deps.swapoutCeilingMb),
     })
     await capacity.saveSlotAim(step.state, now)
     // The lead aim reads what binds a host that runs leads: the test line the admission judges, the load tripwire and a sustained sign of memory trouble.
@@ -65,6 +73,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       running,
       waiting: leadWaiting ?? 0,
       memory: { pressureLevel: fresh ? newest.pressureLevel : null, swapGrowing: growing, swapouts },
+      slots: { aim: step.state, waiters },
     })
     await capacity.saveLeadAim(lead.state)
     await capacity.recordSlotShadow({

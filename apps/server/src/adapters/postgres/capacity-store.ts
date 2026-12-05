@@ -98,8 +98,16 @@ const HostFactRow = z.object({
   pressure_level: z.number().int().nullable(),
   kernel_free_pct: z.number().int().nullable(),
 })
-const AimRow = z.object({ target: z.number().int(), quiet_since: z.date().nullable() })
-const LeadAimRow = z.object({ lead_target: z.number().int().nullable(), lead_since: z.date().nullable() })
+const AimRow = z.object({
+  target: z.number().int(),
+  quiet_since: z.date().nullable(),
+  depressed_from: z.number().int().nullable(),
+})
+const LeadAimRow = z.object({
+  lead_target: z.number().int().nullable(),
+  lead_since: z.date().nullable(),
+  lead_return_to: z.number().int().nullable(),
+})
 const SizeRow = z.object({ repo: z.string(), mib: z.number().int(), n: z.coerce.number().int() })
 
 const assignmentOf = (raw: unknown): Assignment => {
@@ -611,29 +619,36 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async slotAim() {
-      const [raw] = await tx`SELECT target, quiet_since FROM factory.slot_aim WHERE id = 1`
+      const [raw] = await tx`SELECT target, quiet_since, depressed_from FROM factory.slot_aim WHERE id = 1`
       if (!raw) return null
       const row = AimRow.parse(raw)
-      return { target: row.target, quietSince: row.quiet_since } satisfies AimState
+      const from = row.depressed_from === null ? {} : { depressedFrom: row.depressed_from }
+      return { target: row.target, quietSince: row.quiet_since, ...from } satisfies AimState
     },
 
     async saveSlotAim(state, at) {
       await tx`
-        INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at) VALUES (1, ${state.target}, ${state.quietSince}, ${at})
+        INSERT INTO factory.slot_aim (id, target, quiet_since, depressed_from, changed_at)
+        VALUES (1, ${state.target}, ${state.quietSince}, ${state.depressedFrom ?? null}, ${at})
         ON CONFLICT (id) DO UPDATE SET target = EXCLUDED.target, quiet_since = EXCLUDED.quiet_since,
+          depressed_from = EXCLUDED.depressed_from,
           changed_at = CASE WHEN factory.slot_aim.target = EXCLUDED.target THEN factory.slot_aim.changed_at ELSE EXCLUDED.changed_at END`
     },
 
     async leadAim() {
-      const [raw] = await tx`SELECT lead_target, lead_since FROM factory.slot_aim WHERE id = 1`
+      const [raw] = await tx`SELECT lead_target, lead_since, lead_return_to FROM factory.slot_aim WHERE id = 1`
       if (!raw) return null
       const row = LeadAimRow.parse(raw)
-      return row.lead_target === null ? null : ({ target: row.lead_target, since: row.lead_since } satisfies LeadAim)
+      if (row.lead_target === null) return null
+      const back = row.lead_return_to === null ? {} : { returnTo: row.lead_return_to }
+      return { target: row.lead_target, since: row.lead_since, ...back } satisfies LeadAim
     },
 
     async saveLeadAim(state) {
       // the slot aim's row holds it; the slot pass has stored the row by the time this runs, and a missing row stores nothing
-      await tx`UPDATE factory.slot_aim SET lead_target = ${state.target}, lead_since = ${state.since} WHERE id = 1`
+      await tx`
+        UPDATE factory.slot_aim SET lead_target = ${state.target}, lead_since = ${state.since},
+          lead_return_to = ${state.returnTo ?? null} WHERE id = 1`
     },
 
     async recordSlotShadow(r) {

@@ -238,6 +238,37 @@ describe('the lead aim', () => {
     expect(leadAimStep(clear(18), signals({ memory: level2 })).state.target).toBe(19)
   })
 
+  test('no lead is added while the slot aim is below its earlier count and steps wait', () => {
+    const slots = (target: number, waiters: number) => ({
+      aim: { target, quietSince: null, depressedFrom: 11 },
+      waiters,
+    })
+    const held = leadAimStep(clear(18), signals({ slots: slots(3, 4) }))
+    expect(held.state.target).toBe(18)
+    expect(held.reason).toBe('clear, but the slot aim is 3 of 11 with 4 steps waiting: held')
+    expect(leadAimStep(clear(18), signals({ slots: slots(3, 0) })).state.target).toBe(19)
+    expect(leadAimStep(clear(18), signals({ slots: slots(11, 4) })).state.target).toBe(19)
+  })
+
+  test('after memory trouble the count returns only after the slot aim', () => {
+    const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
+    const slots = (target: number) => ({ aim: { target, quietSince: null, depressedFrom: 11 }, waiters: 0 })
+    let state = leadAimStep(clear(18), signals({ memory, slots: slots(5) })).state
+    expect(state).toEqual({ target: 17, since: null, returnTo: 18 })
+    // nobody waits: it stays one short of the count before, however long the host is clear
+    for (let m = 1; m <= 20; m++)
+      state = leadAimStep(state, signals({ at: at(m), running: state.target, slots: slots(6) })).state
+    expect(state).toMatchObject({ target: 17, returnTo: 18 })
+    const back = leadAimStep(state, signals({ at: at(21), running: 17, slots: slots(11) }))
+    expect(back.state).toEqual({ target: 18, since: at(21) })
+  })
+
+  test('a count lowered further comes back up to one short of the count before while nobody waits for a slot', () => {
+    const slots = { aim: { target: 5, quietSince: null, depressedFrom: 11 }, waiters: 0 }
+    const state = { ...clear(12), returnTo: 18 }
+    expect(leadAimStep(state, signals({ running: 12, slots })).state).toMatchObject({ target: 13, returnTo: 18 })
+  })
+
   test('a line that turns long sets the count to one less than runs, once', () => {
     const first = leadAimStep(clear(30), signals({ tests: LONG_LINE }))
     expect(first.state).toEqual({ target: 17, since: null })
@@ -291,6 +322,6 @@ describe('the lead aim', () => {
       waiters: 1,
       swapouts: true,
     })
-    expect(step.state).toEqual({ target: 3, quietSince: null })
+    expect(step.state).toEqual({ target: 3, quietSince: null, depressedFrom: 6 })
   })
 })
