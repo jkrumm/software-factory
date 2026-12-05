@@ -222,16 +222,16 @@ export function SinceBand({ now }: { now: number }) {
   return (
     <Section title="Since you were here" hint="visit" aside={span}>
       <div ref={body}>
-        {wide ? (
-          // oxlint-disable-next-line basalt/tw-off-law -- a 20rem track keeps four categories across at 1800 and two on a tablet; CardGrid's 15rem and 30rem tiers give six or three
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-x-6 gap-y-6">
-            {rows.map((row) => (
-              <Category key={row.key} row={row} now={now} />
-            ))}
-          </div>
-        ) : (
+        {/* the page's own width picks the form: the phone's fold under 480 px, else the grid of categories */}
+        <div className="@regular:hidden">
           <CompactBand rows={rows} now={now} />
-        )}
+        </div>
+        {/* oxlint-disable-next-line basalt/tw-off-law -- a 20rem track keeps four categories across at 1800 and two on a tablet; CardGrid's 15rem and 30rem tiers give six or three */}
+        <div className="hidden grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-x-6 gap-y-6 @regular:grid">
+          {rows.map((row) => (
+            <Category key={row.key} row={row} now={now} />
+          ))}
+        </div>
       </div>
     </Section>
   )
