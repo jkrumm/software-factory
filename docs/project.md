@@ -254,7 +254,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
   learns the fast tier's peak apart from the whole gate's.
 - **Test results.** `factory slot run` sets `FACTORY_JUNIT_DIR` (a fresh directory) for the command and posts the `*.xml` JUnit
   files left there beside the step's cost: that is how the flake rate and the failed-run minutes per project are measured
-  (`factory read throughput`, `tests`). A repo's check targets write JUnit only when the variable is set, one file per
+  (`factory read throughput`, `tests`). `factory read test-failures --repo <project>` names the failed and flaky tests of its red runs for 14 days. A repo's check targets write JUnit only when the variable is set, one file per
   runner, so CI and a bare local run write none:
 
   | Runner | What writes the file | Retries in it |
