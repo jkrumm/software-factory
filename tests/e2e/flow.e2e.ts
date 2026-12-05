@@ -262,6 +262,8 @@ for (const width of [840, 900, 1180, 1440, 1800]) {
       await page.goto('/')
       await expect(page.getByTestId('pulse-answers')).toBeVisible()
       await networkQuiet(page)
+      // three rows of cards: without them the check below would have nothing to fail on
+      await expect(page.getByTestId('pulse-answers').locator('[data-slot="card-grid"]')).toHaveCount(3)
       expect(await rowFaults(page)).toEqual([])
     })
   })
