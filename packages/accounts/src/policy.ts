@@ -354,13 +354,19 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
   const takeS = hasS(inc) && !lagging && !(hasS(prev) && (prev.s_ts ?? 0) > (inc.s_ts ?? 0))
   const olderW = hasW(prev) && (prev.w_ts ?? 0) > (inc.w_ts ?? 0)
   const feedW = hasW(inc) && hasW(prev) && !endpointWeekly(inc)
-  // a feed that names no reset time speaks of the window still running, if one is stored
-  const running = feedW && prev.w_reset !== null && prev.w_reset * 1000 > (inc.w_ts ?? 0)
-  const incReset = inc.w_reset ?? (running ? prev.w_reset : null)
-  const lowerW = feedW && sameWindow(incReset, prev.w_reset) && inc.w! < prev.w!
+  // with a reset time missing on either side the two count as one window, unless the stored one is over
+  const oneWindow =
+    inc.w_reset === null || prev.w_reset === null
+      ? !(prev.w_reset !== null && prev.w_reset * 1000 <= (inc.w_ts ?? 0))
+      : sameWindow(inc.w_reset, prev.w_reset)
+  const lowerW = feedW && oneWindow && inc.w! < prev.w!
   // a window that had ended when it was fed, under a stored later one: a session idle since before the reset
   const closedW =
-    feedW && incReset !== null && prev.w_reset !== null && incReset < prev.w_reset && incReset * 1000 <= (inc.w_ts ?? 0)
+    feedW &&
+    inc.w_reset !== null &&
+    prev.w_reset !== null &&
+    inc.w_reset < prev.w_reset &&
+    inc.w_reset * 1000 <= (inc.w_ts ?? 0)
   const takeW = hasW(inc) && !lowerW && !closedW && !olderW
   const dropS = inc.src === 'oauth' && !hasS(inc) && hasW(inc) && (inc.w_ts ?? 0) >= (prev.s_ts ?? 0)
   const src = takeS || takeW ? inc.src : prev.src
@@ -379,7 +385,11 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
   // a late reading with an older timestamp is only behind; one that claims to be newer and lower contradicts the figure
   const contradicts = lowerW && !olderW && prev.w! - inc.w! > DISAGREE_POINTS
   const fell = takeW && hasW(prev) && inc.w! < prev.w!
-  const held = contradicts ? heldReading({ ...inc, w_reset: incReset }) : fell ? undefined : prev.w_held
+  const held = contradicts
+    ? heldReading({ ...inc, w_reset: inc.w_reset ?? prev.w_reset })
+    : fell
+      ? undefined
+      : prev.w_held
   return settleWeekly(withHeld(merged, held))
 }
 

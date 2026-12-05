@@ -180,8 +180,8 @@ for a while still feeds the statusline its old figure under a fresh timestamp (m
 idle sessions of the same week fed 29, 35 and 71 %). So `mergeSample` and `settleWeekly`, applied on every merge and load:
 
 - Only the endpoint (`oauth`: this package's own GET) may lower the figure. A statusline, peer or `.claude.json` reading below
-  it is held out, however old the stored figure is and however far below it falls; one that names no reset time counts for the
-  window still running. A reset that kept its reset time therefore shows once the endpoint reads it
+  it is held out, however old the stored figure is and however far below it falls; with a reset time
+  missing on either side the two count as one window, unless the stored one is over. A reset that kept its reset time therefore shows once the endpoint reads it
   (a held figure ages, so the account is due for a refresh after 10 min); until then the account reads fuller than it is, never emptier.
 - A feed's reading of a window that is already over, under a stored later one, is held out too.
 - The endpoint's `weekly_all` limit replaces a stored window it was fetched after, and a feed's lower figure of the same window.

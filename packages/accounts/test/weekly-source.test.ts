@@ -241,9 +241,15 @@ describe('two readings of one weekly window that disagree (issue 4958)', () => {
     expect(cache.samples.iu).toMatchObject({ s: 5, w: 93, src: 'statusline', w_src: 'oauth' })
     expect(weekly(cache)).toMatchObject({ source: 'oauth' })
   })
-  test('a lower reading that names no reset time is held out too', () => {
-    const bare = { ...statusline(29, 0), w_reset: null }
-    expect(after([endpoint(93, 60_000), bare]).samples.iu).toMatchObject({ w: 93, w_reset: RESET, w_held: { w: 29 } })
+  test('a lower reading that names no reset time is held out too, also after a higher one without it', () => {
+    const bare = (w: number) => ({ ...statusline(w, 0), w_reset: null })
+    expect(after([endpoint(93, 60_000), bare(29)]).samples.iu).toMatchObject({
+      w: 93,
+      w_reset: RESET,
+      w_held: { w: 29 },
+    })
+    expect(after([endpoint(93, 60_000), bare(95), bare(29)]).samples.iu.w).toBe(95)
+    expect(after([endpoint(93, 60_000), bare(95), statusline(29, 0)]).samples.iu.w).toBe(95)
   })
   test('a session idle since before the reset cannot bring the closed window back', () => {
     const closed = { ...statusline(29, 0), w_reset: NOW / 1000 - 3600 }
