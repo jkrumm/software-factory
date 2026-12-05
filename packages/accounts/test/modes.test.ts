@@ -388,10 +388,13 @@ describe('expiry: until reset ends at an observed reset, a manual one included',
     expect(view(dir, NOW + 120_000)).toMatchObject({ source: 'registry', expired: true, mode: { kind: 'normal' } })
     rmSync(dir, { recursive: true })
   })
-  test('a fall of 50 points with the same reset time ends it too', () => {
+  test('a fall of 50 points with the same reset time ends it too, once the endpoint reads it; a session cannot', () => {
     const dir = tmp()
     saveSample('me2', sample(10, 97, R), dir, true, NOW - 60_000)
-    saveSample('me2', { ...sample(1, 2, R), s_ts: NOW + 60_000, w_ts: NOW + 60_000 }, dir, true, NOW + 60_000)
+    const fallen = { ...sample(1, 2, R), s_ts: NOW + 60_000, w_ts: NOW + 60_000 }
+    saveSample('me2', { ...fallen, src: 'statusline' }, dir, true, NOW + 60_000)
+    expect(view(dir, NOW + 120_000).expired).toBe(false)
+    saveSample('me2', { ...fallen, src: 'oauth' }, dir, true, NOW + 60_000)
     expect(view(dir, NOW + 120_000).expired).toBe(true)
     rmSync(dir, { recursive: true })
   })
@@ -399,8 +402,8 @@ describe('expiry: until reset ends at an observed reset, a manual one included',
     const dir = tmp()
     const at = (ms: number, x: Sample): Sample => ({ ...x, s_ts: ms, w_ts: ms })
     saveSample('me2', sample(10, 97, R), dir, true, NOW - 60_000)
-    // the manual reset, fed by a statusline without a reset time
-    saveSample('me2', at(NOW + 60_000, { ...sample(0, 0, R), w_reset: null }), dir, true, NOW + 60_000)
+    // the manual reset, read by the endpoint without a reset time
+    saveSample('me2', at(NOW + 60_000, { ...sample(0, 0, R), w_reset: null, src: 'oauth' }), dir, true, NOW + 60_000)
     // the old window's numbers come back with a newer stamp
     saveSample('me2', at(NOW + 120_000, sample(null, 99, R)), dir, true, NOW + 120_000)
     expect(loadCache(dir).samples.me2).toMatchObject({ w: 0 })
@@ -413,7 +416,7 @@ describe('expiry: until reset ends at an observed reset, a manual one included',
     const dir = tmp()
     const at = (ms: number, x: Sample): Sample => ({ ...x, s_ts: ms, w_ts: ms })
     saveSample('me2', at(NOW - 60_000, sample(10, 76, R)), dir, true, NOW - 60_000)
-    saveSample('me2', at(NOW + 60_000, sample(10, 20, R)), dir, true, NOW + 60_000)
+    saveSample('me2', at(NOW + 60_000, sample(10, 20, R, { src: 'oauth' })), dir, true, NOW + 60_000)
     expect(loadCache(dir).resets?.me2).toMatchObject({ w_before: 76, w_reset_before: R, w_reset_after: R })
     saveSample('me2', at(NOW + 120_000, sample(10, 76, R)), dir, true, NOW + 120_000)
     expect(loadCache(dir).samples.me2).toMatchObject({ w: 76, w_reset: R })
@@ -444,7 +447,13 @@ describe('expiry: until reset ends at an observed reset, a manual one included',
     writeFileSync(path, JSON.stringify(state(drain())))
     saveSample('me2', sample(10, 97, R), dir, true, NOW - 60_000)
     expect(endOverrides(loadCache(dir), NOW + 60_000, { machine: 'mini', path })).toEqual([])
-    saveSample('me2', { ...sample(1, 2, R), s_ts: NOW + 60_000, w_ts: NOW + 60_000 }, dir, true, NOW + 60_000)
+    saveSample(
+      'me2',
+      { ...sample(1, 2, R), s_ts: NOW + 60_000, w_ts: NOW + 60_000, src: 'oauth' },
+      dir,
+      true,
+      NOW + 60_000,
+    )
     expect(endOverrides(loadCache(dir), NOW + 120_000, { machine: 'mini', path })).toEqual(['me2'])
     expect(endOverrides(loadCache(dir), NOW + 180_000, { machine: 'mini', path })).toEqual([])
     expect(loadOverrides(path).accounts.me2).toEqual({ cleared: true, set_at: NOW, set_on: 'mini' }) // the ended record's own stamp

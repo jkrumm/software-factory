@@ -21,6 +21,7 @@ import {
   reserveHold,
   newestAge,
   sessionRolled,
+  weeklyDisagreement,
   weeklySource,
   POLICY_NAMES,
   isPolicyName,
@@ -289,8 +290,10 @@ function usage(reg0: Registry, json: boolean): void {
       five_hour_age_s: x && x.s !== null && x.s_ts !== null ? Math.round((now - x.s_ts) / 1000) : null,
       seven_day_age_s: x && x.w !== null && x.w_ts !== null ? Math.round((now - x.w_ts) / 1000) : null,
       source: x?.src ?? null,
-      /** the feed the `seven_day` figure in force came from; the newest reading across the statusline, the peer and the endpoint's weekly_all limit wins */
+      /** the feed the `seven_day` figure in force came from (docs/accounts.md §Sources of a sample) */
       seven_day_source: x && x.w !== null ? weeklySource(x) : null,
+      /** a lower reading of the same weekly window held out in the last hour (`{percent, source, age_s}`); null when the sources agree */
+      seven_day_disagreement: weeklyDisagreement(x, now),
       /** how this machine's last usage-endpoint call ended (`health` reads it); null when none was recorded */
       endpoint: cache.endpoint?.[id]
         ? {
@@ -312,7 +315,7 @@ function usage(reg0: Registry, json: boolean): void {
   const reset = (e: number | null) => (e ? new Date(e * 1000).toISOString().slice(5, 16).replace('T', ' ') : '-')
   for (const r of rows) {
     console.log(
-      `${r.id} ${r.plan}${r.enabled ? '' : ' (disabled)'}  ${r.session_limit ? `5h ${r.five_hour ?? '-'}%${r.five_hour_resets_at !== null && r.five_hour_resets_at * 1000 <= now ? ' (window over)' : ''} ↺${reset(r.five_hour_resets_at)}  ` : ''}7d ${r.seven_day ?? '-'}% ↺${reset(r.seven_day_resets_at)}  age ${r.age_s ?? '-'}s  auth ${r.auth_ok ? 'ok' : 'FAILED'}${r.exhausted_until ? '  EXHAUSTED' : ''}`,
+      `${r.id} ${r.plan}${r.enabled ? '' : ' (disabled)'}  ${r.session_limit ? `5h ${r.five_hour ?? '-'}%${r.five_hour_resets_at !== null && r.five_hour_resets_at * 1000 <= now ? ' (window over)' : ''} ↺${reset(r.five_hour_resets_at)}  ` : ''}7d ${r.seven_day ?? '-'}%${r.seven_day_disagreement ? ` (${r.seven_day_disagreement.source} also reads ${r.seven_day_disagreement.percent}%)` : ''} ↺${reset(r.seven_day_resets_at)}  age ${r.age_s ?? '-'}s  auth ${r.auth_ok ? 'ok' : 'FAILED'}${r.exhausted_until ? '  EXHAUSTED' : ''}`,
     )
   }
 }

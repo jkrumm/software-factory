@@ -126,7 +126,7 @@ claude-account remove <id>
 
 ## Quota sources
 
-**Quota sources: read-only use of the account's own token for one GET, plus a peer import.** Four feeds; **one weekly figure per account: the newest usable reading across the statusline, the peer sample and the endpoint's `weekly_all` limit wins** (`settleWeekly`, applied on every merge and every load, a tie keeps the window; no usable reading from any source is still `no-sample`), all
+**Quota sources: read-only use of the account's own token for one GET, plus a peer import.** Four feeds; **one weekly figure per account** (§One weekly figure; no usable reading from any source is still `no-sample`), all
 written into `~/.cache/claude-accounts/` as one small file per account and kind (`<id>.sample.json`, `<id>.exhausted.json`, `<id>.auth.json`, `<id>.refresh.claim`; no lock, each writer replaces only its own file atomically, windows carry their own timestamps):
 
 1. **Statusline (live, free):** every render gets native `rate_limits` for the
@@ -165,13 +165,30 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    `runRefresh` (keepalive `--all` and the detached pick-time refresh) first fetches the peer's `claude-account usage
    --json` once (ssh, 20 s cap; §The host block) and turns each row of a locally registered, enabled account into a sample (`src: peer`).
    Each window's timestamp is rebuilt from the row's age (now minus `*_age_s`; null age, null timestamp), so an old
-   number is never laundered into a fresh one, and `mergeSample` keeps the newer window, except that a lower weekly figure of the stored window (same reset time) is held out for an hour unless it fell by `RESET_DROP`: idle sessions feed the statusline an old figure under a fresh timestamp (iu read 100 %, then 59 and 73 %). A full endpoint answer (`src: oauth`) with a weekly window but no `five_hour` drops the stored session half instead of keeping it frozen; the other feeds only omit. A future `exhausted_until`
+   number is never laundered into a fresh one, and `mergeSample` keeps the newer window (a lower weekly figure of the same window never: §One weekly figure). A full endpoint answer (`src: oauth`) with a weekly window but no `five_hour` drops the stored session half instead of keeping it frozen; the other feeds only omit. A future `exhausted_until`
    is imported as a mark. **Auth state is never imported** (logins are per machine): an account served from the peer still
    gets its own `claude auth status` verdict. An account whose merged sample is now younger than 10 min skips the
    endpoint GET for that run and counts as `fresh` only when this machine's verdict says logged in (no verdict:
    `unresolved`, the keepalive's exit 1). An unreachable or garbled peer is one log line and the run continues
    unchanged. It runs only in the keepalive and the *detached* pick-time refresh; the synchronous refresh a
    non-interactive pick may wait for skips it, so no pick ever waits on ssh.
+
+### One weekly figure
+
+Usage only rises inside a weekly window (one reset time, 120 s of slack), and a Claude session that has not made a request
+for a while still feeds the statusline its old figure under a fresh timestamp (me2, 2026-12-05: the endpoint read 93 %,
+idle sessions of the same week fed 29, 35 and 71 %). So `mergeSample` and `settleWeekly`, applied on every merge and load:
+
+- Only the endpoint (`oauth`: this package's own GET) may lower the figure. A statusline, peer or `.claude.json` reading below
+  it is held out, however old the stored figure is and however far below it falls; with a reset time
+  missing on either side the two count as one window, unless the stored one is over. A reset that kept its reset time therefore shows once the endpoint reads it
+  (a held figure ages, so the account is due for a refresh after 10 min); until then the account reads fuller than it is, never emptier.
+- A feed's reading of a window that is already over, under a stored later one, is held out too.
+- The endpoint's `weekly_all` limit replaces a stored window it was fetched after, and a feed's lower figure of the same window.
+  A higher reading from any feed wins as before.
+- A held-out reading that claims to be newer and sits more than 5 points below the figure is a disagreement (`w_held` in the
+  sample). For an hour after it, `usage --json` rows name it in `seven_day_disagreement` (`{percent, source, age_s}`, else null),
+  the `weekly_all` limit of `status --json` in `disagrees`, and the plain lines say `weekly 93 % (statusline also reads 29 %)`.
 
 ## The picker
 
@@ -376,8 +393,8 @@ the earliest of: the scheduled weekly reset it was set in (`baseline_w_reset`, t
 it lies in the past), a sample whose weekly reset lies more than a day past it, or an **observed reset** after it was set. A reset
 is observed when a written sample's weekly reset moved forward by more than 24 h or its weekly percent fell by 50 points or more
 (`observedReset`); `<id>.reset.json` keeps the latest (`{at, w_before, w_reset_before, w_reset_after}`). So a manual reset ends a
-drain as a scheduled one does. A weekly window the recorded reset already closed, read late (its reset time is the closed window's or
-earlier, its percent 50 points or more above the cache's), never replaces the cache (`staleAfterReset`) — but only where the recorded reset moved the weekly time on; a fall that kept the reset time (a stale session's low reading) closed no window, and the higher reading after it is taken (the cost: a manual reset the endpoint has not yet moved cannot keep out a late old-window reading, which then shows the next fresh sample as a second reset): one reset is one ledger row, and
+drain as a scheduled one does; one that kept the reset time does so once the endpoint reads it (§One weekly figure). A weekly window the recorded reset already closed, read late (its reset time is the closed window's or
+earlier, its percent 50 points or more above the cache's), never replaces the cache (`staleAfterReset`) — but only where the recorded reset moved the weekly time on; a fall that kept the reset time closed no window, and the higher reading after it is taken (the cost: a manual reset the endpoint has not yet moved cannot keep out a late old-window reading, which then shows the next fresh sample as a second reset): one reset is one ledger row, and
 the next fresh sample is no second reset. An expired override is skipped where it is read, and the next `refresh`, `record` or `mode`
 writes it down once: a tombstone (stamped as the record it ends, so an override set later still wins) and an `end` line in `modes.jsonl`. `mode <id> drain`
 without `--until` is until reset; the other modes have no expiry by default.
@@ -416,9 +433,9 @@ meaning and check (one account cannot be both).
 
 `usage --json` rows gain `mode` (`{kind, for, hold, until, until_at, why, source, set_at, set_on}`, the mode in force; `hold` is `account` or `allowance` for a reserve, else null), `mode_override`
 (the raw record, a tombstone included, or null), `limits` and `weekly_scoped_shares` (as the endpoint gave them, each with
-`age_s`, or null; the `weekly_all` entry also `in_force`: true when it is the `seven_day` figure, false when a newer reading superseded it),
-`seven_day_source` (the feed the `seven_day` figure came from) and `endpoint` (`{outcome, status, age_s}` of this machine's last usage-endpoint call, or null).
-`health`'s quota row names that outcome: "token rejected" only for `auth`, and a re-login is its fix only for `auth` and `no-token`. Every other field and the plain text are unchanged.
+`age_s`, or null; the `weekly_all` entry also `in_force`: true when it is the `seven_day` figure, false when a newer or higher reading superseded it),
+`seven_day_source` (the feed the `seven_day` figure came from), `seven_day_disagreement` (§One weekly figure) and `endpoint` (`{outcome, status, age_s}` of this machine's last usage-endpoint call, or null).
+`health`'s quota row names that outcome: "token rejected" only for `auth`, and a re-login is its fix only for `auth` and `no-token`. Every other field is unchanged, and the plain text but for a disagreement.
 
 `claude-account status [--json] [--resets]` is the read model (§status). `usage --json` stays as it is.
 
