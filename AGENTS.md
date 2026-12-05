@@ -79,7 +79,7 @@ Changes land through a pull request (`project.yaml` `ship:`), conventional commi
 
 Update this file with the code it describes; a detail in the code or in `docs/` is deleted here.
 
-<!-- basalt:begin 3.7.0 -->
+<!-- basalt:begin 3.8.0 -->
 
 ## basalt-ui (managed — do not hand-edit)
 
@@ -93,6 +93,6 @@ Refreshed by `basalt-ui sync`, profile `app`. Edit `DESIGN.md`, not this block.
 
 **Run the local bin** (`./node_modules/.bin/basalt-ui`; in a workspace the app package's), never `bunx`, `init` included. **The edit hook.** `.basalt/hook.mjs` lints each edit in Claude Code as it is written and refuses an edit of a managed file. `bun run check` is the gate.
 
-**A defect in basalt-ui:** send it with a minimal reproduction (file, command, output) to the tracker in `bugs.url` of `node_modules/basalt-ui/package.json`. Never patch it locally: no edit under `node_modules`, no local copy of a part, no waiver.
+**A defect in basalt-ui:** send it with a minimal reproduction (file, command, output) to the tracker in `bugs.url` of `node_modules/basalt-ui/package.json`. Never patch it locally: no edit under `node_modules`, no local copy of a part, and a waiver only where the `basalt-*ui` rule allows one.
 
 <!-- basalt:end -->
