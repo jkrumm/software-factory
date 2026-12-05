@@ -273,8 +273,8 @@ export class HcTerminals implements Terminals {
       if (status !== 'idle' && status !== 'done' && !forced && !unreported && !errored && !atEmptyPrompt) {
         return ok('busy')
       }
+      const guard = status === 'idle' ? { if: 'idle' } : forced ? { if: 'working' } : {}
       try {
-        const guard = status === 'idle' ? { if: 'idle' } : forced ? { if: 'working' } : {}
         await this.rpc(
           'terminal.send',
           {
@@ -286,17 +286,6 @@ export class HcTerminals implements Terminals {
           Empty,
           budget,
         )
-        // A program that reads its box back (OpenCode) has the text submitted, or the delivery is not made: a paste left in the
-        // box is no note heard (the lead sat 1 h 36 min over its wake, issue 4365).
-        // The text is out: whatever fails from here on is 'uncertain', never 'busy' or a refusal that typed nothing.
-        const submitted = await this.submitted(program, input.terminal, budget).catch((error: unknown) => {
-          if (error instanceof HcError || error instanceof BudgetSpent) return false
-          throw error
-        })
-        if (!submitted) {
-          return err(portError('timeout', `uncertain: the text typed into ${input.terminal} is still in its input box`))
-        }
-        return ok('typed')
       } catch (error) {
         if (!(error instanceof HcError)) throw error
         // The core looked and refused because the program is not at its prompt any more: busy. A call that told us nothing may have typed.
@@ -308,6 +297,15 @@ export class HcTerminals implements Terminals {
           ),
         )
       }
+      // The text is out: from here every failure, whatever it is, is 'uncertain', never 'busy' or an error that typed nothing.
+      // A program that reads its box back (OpenCode) has the text submitted, or the delivery is not made: a paste left in the
+      // box is no note heard (the lead sat 1 h 36 min over its wake, issue 4365).
+      if (!(await this.submitted(program, input.terminal, budget).catch(() => false))) {
+        return err(
+          portError('timeout', `uncertain: the text typed into ${input.terminal} was not seen to be submitted`),
+        )
+      }
+      return ok('typed')
     } catch (error) {
       return err(asPortError(error))
     }
