@@ -1120,6 +1120,36 @@ describe('factory land', () => {
     return { main: await realpath(main), wt }
   }
 
+  test('a competing worktree fetch after merge still reports the landed commits', async () => {
+    const { main, wt } = await mainAndWorktree(null)
+    const realGit = Bun.which('git')
+    if (!realGit) throw new Error('git not found')
+    const wrapper = join(dir, 'bin', 'git')
+    await writeFile(
+      wrapper,
+      `#!/bin/sh
+if [ "$*" = "fetch --quiet origin master" ] && [ -f "$LAND_STATE/merged" ]; then
+  echo fetch >> "$LAND_STATE/report-fetches"
+  [ "$LC_ALL" = C ] || { echo "report fetch needs the C locale" >&2; exit 1; }
+  if [ ! -f "$LAND_STATE/raced" ]; then
+    touch "$LAND_STATE/raced"
+    "$LAND_REAL_GIT" -C "$LAND_OTHER_WORKTREE" fetch --quiet origin master || exit 1
+    echo "error: cannot lock ref 'refs/remotes/origin/master': is at aaaa but expected bbbb" >&2
+    exit 1
+  fi
+fi
+exec "$LAND_REAL_GIT" "$@"
+`,
+    )
+    await chmod(wrapper, 0o755)
+    const result = await land([], { LAND_REAL_GIT: realGit, LAND_OTHER_WORKTREE: main, LC_ALL: 'en_US.UTF-8' }, wt).done
+    expect(result.code).toBe(0)
+    expect(result.out).toMatch(/^ {2}[0-9a-f]+ feat: the feature\n$/)
+    expect(result.err).not.toContain('landed commits cannot be read')
+    expect(await readFile(join(state, 'report-fetches'), 'utf8')).toBe('fetch\nfetch\n')
+    expect(await git(main, 'rev-parse', 'HEAD')).toBe(await masterOf())
+  })
+
   test('the main checkout is fast-forwarded to the landed head, so the deploy line ships it', async () => {
     const { main, wt } = await mainAndWorktree(null)
     const result = await land([], {}, wt).done

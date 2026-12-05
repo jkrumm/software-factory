@@ -900,7 +900,16 @@ class Lander {
   }
 
   private async fetch(step: string): Promise<string> {
-    const fetched = await this.sh.run(['git', 'fetch', '--quiet', 'origin', this.repo.base])
+    const command = ['git', 'fetch', '--quiet', 'origin', this.repo.base]
+    const options = step === 'report' ? { env: { LC_ALL: 'C' } } : {}
+    let fetched = await this.sh.run(command, options)
+    if (
+      step === 'report' &&
+      fetched.code !== 0 &&
+      fetched.err.includes(`cannot lock ref 'refs/remotes/origin/${this.repo.base}'`) &&
+      /is at [0-9a-f]+ but expected [0-9a-f]+/.test(fetched.err)
+    )
+      fetched = await this.sh.run(command, options)
     const sha = await this.sh.read(['git', 'rev-parse', this.origin])
     if (fetched.code !== 0 || !sha)
       throw new Refused(
