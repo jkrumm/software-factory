@@ -65,7 +65,7 @@ export function WorkChain({
             <span>
               {expanded.size} {expanded.size === 1 ? 'group is' : 'groups are'} open
             </span>
-            <Button size="sm" onClick={() => setExpanded(new Set())}>
+            <Button variant="ghost" size="sm" onClick={() => setExpanded(new Set())}>
               Fold all
             </Button>
           </>

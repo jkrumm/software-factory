@@ -273,7 +273,7 @@ function ImageBadge({ count, onClick }: { count: number; onClick: () => void }) 
     <span className="absolute top-5 left-2">
       <Button
         type="button"
-        variant="primary"
+        variant="secondary"
         shape="round"
         size="sm"
         aria-label={`${count} comment${count === 1 ? '' : 's'} on this image`}

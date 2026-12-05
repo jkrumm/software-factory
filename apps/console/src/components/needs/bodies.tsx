@@ -250,7 +250,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
         <Link
           to="/artifacts/$id"
           params={{ id: data.artifact.id }}
-          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'w-fit')}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'justify-self-start')}
         >
           Open the full page
           <ArrowSquareOutIcon aria-hidden="true" data-icon="inline-end" />
@@ -321,7 +321,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
             onChange={(event) => setComment(event.target.value)}
           />
           <div className="flex items-center gap-3">
-            <Button type="submit" variant="secondary" disabled={annotate.disabled || !quote.trim() || !comment.trim()}>
+            <Button type="submit" variant="primary" disabled={annotate.disabled || !quote.trim() || !comment.trim()}>
               Add comment
             </Button>
             {commented ? <output className="text-sm text-muted-foreground">Comment saved</output> : null}
@@ -420,7 +420,7 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
           </Button>
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
             disabled={settle.disabled || turnBack.disabled || note.trim() === ''}
             onClick={() => turnBack.send()}
           >
@@ -531,7 +531,7 @@ function QuarantinedSignalBody({ item, issueTitle, onSent }: BodyProps) {
           />
         </ControlHome>
         <div>
-          <Button type="submit" disabled={dismissal.disabled || !reason.trim()}>
+          <Button type="submit" variant="ghost" disabled={dismissal.disabled || !reason.trim()}>
             Dismiss
           </Button>
         </div>

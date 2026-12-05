@@ -87,6 +87,32 @@ Capacity's.
   trend, Targets, Capacity). Every key goes through `@tanstack/react-hotkeys` and shows in its display format; none
   fires inside a text field.
 
+## Buttons
+
+One look per kind of action (the owner's ask of 2026-12-05: the same kind of button looked different from screen to
+screen). The variant says what the action does, the size where it stands.
+
+| Variant | What the button does |
+|-|-|
+| primary | Commits a form or an answer: Save, Add comment, Send answer, Done, Promote, Retry. One per form or set of answers: among several the recommended one (Looks good, Approve, the recommended option), the rest secondary. Also the one action a header or page waits for (Give your verdict, Push what waits) |
+| ghost | Leaves, undoes or declines: Cancel, Keep, Discard, Dismiss, Not needed, Turn back, Back to normal, Fold all. Also a control set inside a title, a column head, a pane, a card or a list that writes no answer: a sort, Show more, Switch, a fold, Close, a pin, a comment's edit and delete icons, the given verdict |
+| secondary | Any other: Copy, Update now, Columns, steering an account, an option that is not the recommended one, the comment button and count on a picture |
+| danger | Destroys what the reader wrote, once confirmed (Delete a comment) |
+
+A view switch (`aria-pressed`: Form and Raw file) is secondary when pressed and ghost when not. An answer picked before it is
+sent (the verdict popover's words) is primary when picked and secondary when not: the picked one is the answer, as the
+recommended option is.
+
+| Size | Where |
+|-|-|
+| md (the default) | A page form (a side sheet's too) and a Needs-you answer (a card's body, the desk's) |
+| sm | A card head, a table row, a comment thread, a popover, a header, toolbar or notice line, beside a block of code, a list's Show more |
+
+Height and width are `size`'s and `shape`'s: no `className` sets them, except the `w-full` of `VerdictButton`, whose words
+stack in one column. Words too long for one line are text with a button under them (a Decision's option and its
+"Choose this"). A link that looks like a button takes `buttonVariants`. A form built with basalt's `FormFooter` names
+its buttons as `FormAction` data, the commit as `primary`.
+
 ## Components
 
 The Console's own, in `apps/console/src/components/kit/`, each with a clean props API on Basalt tokens so it can move to

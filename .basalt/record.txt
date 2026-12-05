@@ -111,4 +111,3 @@ waiver selector-disallowed-list apps/console/src/styles/index.css -- the Console
 waiver shadcn/no-inline-styles apps/console/src/components/kit/peek.tsx -- the overlay shadow plus a leftward and an upward one (no token holds them: the panel's edge on a light canvas), and the width its class reads
 waiver shadcn/no-restyle apps/console/src/components/kit/since-row.tsx -- the trigger is the whole row and carries no look of its own: the row's shape, spacing, type and hover are written here
 waiver shadcn/no-restyle apps/console/src/components/kit/skeleton.tsx -- a caller may ask for a share of its box ("100%"), which the px height prop cannot say
-waiver shadcn/no-restyle apps/console/src/components/needs/decision-case.tsx -- an option's label is the lead's own words and wraps onto as many lines as it needs; Button's sizes are one fixed height

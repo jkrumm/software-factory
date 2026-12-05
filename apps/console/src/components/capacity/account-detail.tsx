@@ -145,7 +145,6 @@ function Actions({ account }: { account: AccountRow }) {
   const button = (intent: Intent, key: string) => (
     <Button
       type="button"
-      size="sm"
       variant="secondary"
       disabled={steer.busy}
       aria-label={`${INTENT_LABELS[intent]} ${account.id}`}
@@ -187,7 +186,6 @@ function Actions({ account }: { account: AccountRow }) {
         <div>
           <Button
             type="button"
-            size="sm"
             variant="ghost"
             disabled={steer.busy}
             aria-label={`Back to normal ${account.id}`}
