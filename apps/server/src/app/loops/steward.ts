@@ -663,17 +663,18 @@ const isIdleNote = (record: AppliedRecord): boolean =>
 
 /**
  * A working Issue whose lead session went quiet: its turn ended, no tool runs, nothing was reported since the turn began
- * (`working` and mid-turn sessions are never read here). Null for every other Issue.
+ * (`working` and mid-turn sessions are never read here). Null for every other Issue, and for a woken lead that still waits
+ * for its place (`awaitsPlace`): the factory holds it, so it is not quiet.
  */
 export async function loadIdle(
   deps: Pick<StewardDeps, 'uow'> & { resume?: ResumeRules },
   id: IssueId,
 ): Out<Idle | null> {
-  return deps.uow.run<Idle | null, never>(async ({ work, leads }) => {
+  return deps.uow.run<Idle | null, never>(async ({ work, leads, loopReads }) => {
     const history = await work.history(id)
     if (!history) return ok(null)
     const issue = replay(id, history)
-    if (issue.state !== 'working') return ok(null)
+    if (issue.state !== 'working' || (await loopReads.awaitsPlace(id))) return ok(null)
     const attempt = await leads.attempt(id, issue.attempt)
     // A lead that never started or is gone is the leads loop's: it requeues, the steward only nudges a live terminal.
     if (!attempt?.terminal || attempt.goneAt) return ok(null)

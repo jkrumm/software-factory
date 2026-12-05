@@ -62,7 +62,8 @@ export interface CapacityApi {
   setAccountMode(account: string, body: AccountModeBody): Promise<Result<AccountMode, PortError>>
   clearAccountMode(account: string): Promise<Result<AccountMode, PortError>>
   admit(): Promise<Result<PassResult, PortError>>
-  queue(): Promise<Result<{ queue: QueueEntry[]; notes: string[] }, PortError>>
+  /** the queue in order, and how many woken leads wait for a place ahead of it */
+  queue(): Promise<Result<{ queue: QueueEntry[]; notes: string[]; woken: number }, PortError>>
   /** `project` (a name or a path inside a source root) narrows the answer to that project; a path outside the roots is `refused` */
   queueStates(project?: string): Promise<Result<QueueStates, PortError>>
   /** `project` is a name or a path inside a source root; a path outside the roots is `refused` */

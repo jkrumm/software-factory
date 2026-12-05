@@ -275,7 +275,7 @@ export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { s
  * once, also in an episode the line or the load had opened. One lead is added after two clear minutes when the count binds (as many leads run as the aim allows) with a lead
  * the aim itself holds back in the queue. A minute with a signal unread holds the count and is not clear. The first
  * minute seeds the count at the leads running: the aim never starts above what the host was already taking. Leads already
- * running are never touched; the count only gates new ones.
+ * running are never touched; the count gates new ones and woken ones (`checkAdmission`, `wakeHold`).
  */
 function leadAimMove(
   state: LeadAim | null,

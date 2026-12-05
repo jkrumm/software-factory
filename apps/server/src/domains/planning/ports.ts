@@ -255,6 +255,11 @@ export interface CallStore {
 export interface PlanningLoopReads {
   /** open `note_lead` effects whose runs were refused for a claim (`waits for a claim in`), oldest first */
   claimRefusals(limit: number): Promise<ClaimRefusal[]>
+  /**
+   * a note to its lead is undelivered and the Issue holds no claim: a lead the factory holds for a place. Deliberately wider
+   * than admission's `wokenLeads`, which leaves out one its repo keeps out: that one is no quiet lead either.
+   */
+  awaitsPlace(issue: IssueId): Promise<boolean>
   /** Issues waiting for a stall (`wall`, `unreported`, `blocked`, `lead_gone`, `regressed`), oldest first */
   stalled(limit: number): Promise<IssueId[]>
   /** Issues in `working`, oldest first: the steward reads each lead's session for one gone quiet */

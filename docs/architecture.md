@@ -168,6 +168,7 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
   (10 GiB or 10 % of the volume, so about 90 % used, under the disk alert's 93 %). Kind `disk`. Disk is no cap.
 - **Lanes and claims**: `lanes` caps a resource inside a repo (`domains/capacity/lanes.ts`); `leads` caps the repo's claims. A fix is never held.
 - **Test line and lead aim**: `lineRefusal` (kind `tests`) and `aimRefusal` (kind `aim`, last) hold new leads; see Test slots.
+  A woken lead passes the same two before its claim on resume (`wakeHold`; a fix, the drill and a lead woken into its watch pass), and until then counts as running and starting ahead of every new lead (`wokenLeads`); at most two leads start in any two minutes (`FACTORY_LEAD_PACE`, 0 off; `paceRefusal`, kind `aim`, NL71).
 - **Account**: `packages/accounts` decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`); no count of leads
   closes one (NL61). The picker still skips an account at its own limit (a window at 100 % or a rate limit, `isSpent`) whatever the verdict says. A reading not renewed for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
 
@@ -176,7 +177,7 @@ account the factory closed below its own limit is a lead working, not a wall; `h
 A working lead whose open turn has had no hook event and no transcript write for three hours lost its turn's end
 (`endSilentTurns`): it is recorded, the session reads idle and the steward wakes it.
 While its account is closed and another is open, the steward moves the lead (`moveWalled`): the same session resumes under the other
-account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which never refuses its resume; owed places go oldest first.
+account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which never refuses its resume (the lead aim and its pace may, NL71); owed places go oldest first.
 A resting lead (dormant, a shell, or its turn ended) whose account is `spentOf` is moved the same way before a note
 reaches it or its session is restarted (`moveSpent`). Claude Code asks first when `--resume` names a session another account began ("This
 session belongs to another account", then "Copy this session to ...?"); the start's proof (`prove`) answers both from the screen

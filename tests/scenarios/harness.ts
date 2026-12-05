@@ -174,6 +174,8 @@ export async function startServer(
       FACTORY_READ_TOKEN: TOKENS.read,
       // No Console build in this dir: the listener (a fixed port on the host) stays off unless a scenario asks for it.
       FACTORY_CONSOLE_DIR: join(ROOT, 'tests', 'scenarios', '.no-console'),
+      // A scenario's and a seeded Console's leads start at once; the pace has its own tests (apps/server).
+      FACTORY_LEAD_PACE: '0',
       ...(options.clockOffsetMs
         ? { FACTORY_TEST_MODE: '1', FACTORY_TEST_CLOCK_OFFSET_MS: String(options.clockOffsetMs) }
         : {}),

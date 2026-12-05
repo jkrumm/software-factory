@@ -70,7 +70,7 @@ export async function runOutbox(deps: OutboxDeps): Promise<Result<{ ran: number;
           at,
           ok: false as const,
           error: result.error,
-          retryAt: new Date(at.getTime() + retryDelayMs(effect.failures + 1)),
+          retryAt: new Date(at.getTime() + (result.error.retryAfterMs ?? retryDelayMs(effect.failures + 1))),
         }
     const recorded = await deps.uow.run(async ({ work }) => ok(await work.recordRun(effect.key, run)))
     if (!recorded.ok) return recorded

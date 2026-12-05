@@ -91,6 +91,7 @@ export function composePlanning(input: {
   const limits = {
     ...hostRule(settings),
     memoryCeilings: settings.memoryCeilings,
+    leadPace: settings.leadPace,
   }
   const desk = packageAccountDesk()
   const host = hostReader({ sysctlBin: settings.sysctlBin, minSampleMs: settings.memorySampleMs })
@@ -251,7 +252,7 @@ export function composePlanning(input: {
         ),
       recordMergeWindow: (window) => recordMergeWindow(writes, window),
     },
-    leads: capacityForLeads(writes, (account, until) => desk.exhaust(account, until)),
+    leads: capacityForLeads({ ...writes, limits }, (account, until) => desk.exhaust(account, until)),
     capacityFacts: () => capacityFacts(capacity),
     claimQueued: () => claimQueued(capacity),
     claimStalled: (issues) => claimStalled(capacity, issues),

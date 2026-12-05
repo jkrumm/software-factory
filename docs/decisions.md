@@ -707,3 +707,18 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   Decided: the length is 30 minutes; trouble inside the stretch keeps the first count. NL69's hold and waiter rule are unchanged.
   Revert: the one commit (migration 1114's columns stay). Count after a day: no hour with the aim more than two above the leads
   running during memory trouble, and mini wait minutes per hour under 60 in hours with 13 or more leads.
+
+- **NL71 A woken lead passes the lead aim, and lead starts are paced (Issue 5032, 2026-12-05).** The filing's decision: a woken lead
+  is a lead the host has to carry, so it goes through the same admission, and starts are paced because a lead's memory peaks at its
+  start. On 5 December the claim on resume looked at the repo's places only: at 10:01Z two woken leads took claims with 10 running
+  under an aim of 9 (12 ran), and at 04:35Z 16 ran under 13. At 09:55Z eight new leads started inside 61 s. Now the claim on resume
+  is refused while the lead aim or its pace holds it (asked again after a minute), a woken lead with its note undelivered counts as
+  running and starting ahead of every new lead, and counts as a waiter for the lead aim's own climb. A fix and the drill pass, as
+  they do when new, and a lead woken into its watch passes too, since the watch waits behind its note. The quiet-lead check leaves
+  a lead that waits for its place alone. Decided: two starts in any two minutes (the first heavy step began 2 minutes after the start for a quarter of
+  515 attempts and 5 for half; the host samples showed a batch's trouble 3 to 4 minutes after it). Decided: the aim and the pace
+  bind a wake, not the instant load and memory readings or the account (the aim steps down on those, and the lead is pinned to its
+  account). Decided: a note still held when its Issue waits again starts no dormant lead in that wait. The pace is the setting
+  `FACTORY_LEAD_PACE` (0: off), which the scenario and seeded worlds set to 0. Revert: the one commit.
+  Count after a day: no minute with the leads running above the lead aim plus one, and mini wait minutes per hour under 60 in hours
+  with 10 or more leads.

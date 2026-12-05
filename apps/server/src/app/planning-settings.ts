@@ -2,6 +2,7 @@ import { availableParallelism, homedir } from 'node:os'
 import { join } from 'node:path'
 import { DEPLOY_LOCK_HOME_DIR, STEP_PLATFORMS } from '@software-factory/contract'
 import * as z from 'zod'
+import { LEAD_PACE_STARTS } from '../domains/capacity/admission.ts'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 import { DEFAULT_SLOWDOWN, LEGACY_HOST, RESERVED_HOST_NAMES, type StepHostConfig } from '../kernel/step-hosts.ts'
 import {
@@ -18,6 +19,8 @@ const whole = (min: number, max: number) => z.coerce.number().int().min(min).max
 const Env = z.object({
   /** the load ceiling in multiples of the host's cores */
   FACTORY_LOAD_PER_CORE: whole(1, 1000).optional(),
+  /** lead starts, new and woken, in any two minutes; 0 turns the pace off (a seeded world starts its leads at once) */
+  FACTORY_LEAD_PACE: whole(0, 64).optional(),
   /** the base count of test slots the host runs at once */
   FACTORY_SLOTS: whole(1, 64).optional(),
   /** accepted for compatibility and no longer read: the load tripwire decides whether a step beyond the base slots runs */
@@ -73,6 +76,7 @@ export interface PlanningSettings {
   /** the host's cores: the load ceiling is a multiple of them, and the slot aim adds no slot above twice them in load */
   cores: number
   memoryCeilings: MemoryCeilings
+  leadPace: number
   slots: number
   slotExtraLoad: number
   slotPassMs: number
@@ -193,6 +197,7 @@ export function planningSettings(
       swapoutMbPer300s: DEFAULT_SWAPOUT_CEILING_MB,
       swapUsedPct: DEFAULT_SWAP_CEILING_PCT,
     },
+    leadPace: e.FACTORY_LEAD_PACE ?? LEAD_PACE_STARTS,
     slots: e.FACTORY_SLOTS ?? 2,
     slotExtraLoad: e.FACTORY_SLOT_EXTRA_LOAD ?? 12,
     slotPassMs: 10 * 60_000,

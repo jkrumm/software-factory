@@ -566,7 +566,7 @@ export interface LeadStore {
   authMarks(): Promise<AuthMarkRow[]>
   /** marks the account (or marks it again after the owner cleared it) */
   markAuth(input: { account: string; at: Date; errandKey: string; label: string }): Promise<void>
-  /** takes back a `continue` claim that typed nothing (an untyped claim only), so the next pass tries again */
+  /** takes back a `continue` or note claim that typed nothing (an untyped claim only), so the next pass tries again */
   unclaimDelivery(key: string): Promise<void>
   clearAuth(account: string, at: Date): Promise<void>
   /**

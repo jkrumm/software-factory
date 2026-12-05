@@ -222,6 +222,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return rows.map((raw) => idOf(z.object({ issue_id: z.string() }).parse(raw).issue_id))
     },
 
+    async wakingIssues() {
+      const rows: unknown[] = await tx`
+        SELECT DISTINCT issue_id FROM factory.issue_effects
+        WHERE kind = 'note_lead' AND done_at IS NULL AND cancelled_at IS NULL`
+      return rows.map((raw) => idOf(z.object({ issue_id: z.string() }).parse(raw).issue_id))
+    },
+
     async assign(assignment) {
       await tx`
         INSERT INTO factory.capacity_assignments (issue_id, attempt, account, repo, assigned_at)

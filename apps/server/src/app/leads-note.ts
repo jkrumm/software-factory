@@ -1,3 +1,4 @@
+import { holdsClaim, WAKE_RETRY_MS } from '../domains/capacity/claims.ts'
 import { movedNote, noteText } from '../domains/leads/note.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
@@ -40,6 +41,8 @@ type Look =
       working: boolean
       /** the Issue waits on a Decision: a note planned before it and delivered now (any other wait has nothing to take) */
       waiting: boolean
+      /** the wait it waits in, when that wait gave its claim up and is no Decision: a dormant lead is not started in it */
+      asleepIn: string | null
       dormant: Dormant | null
       /** what starting the session again needs, dormant or not: a lead moved to another account is started again while it runs */
       resume: Dormant
@@ -65,6 +68,8 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
     if (!loaded || loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt) return ok({ done: true })
     const working = loaded.issue.state === 'working' || loaded.issue.state === 'watching'
     const waiting = loaded.issue.state === 'waiting' && loaded.issue.wait?.reason === 'decision'
+    const { state, wait } = loaded.issue
+    const asleepIn = state === 'waiting' && wait && !waiting && !holdsClaim(state, wait.reason) ? wait.reason : null
     const row = await leads.attempt(issue, attempt)
     // A lead that never started, or is gone, hears nothing: the next attempt's brief carries the notes.
     if (!row?.terminal || row.goneAt) return ok({ done: true })
@@ -85,6 +90,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
         delivery: existing,
         working,
         waiting,
+        asleepIn,
         dormant: dormantOf(row, loaded.issue, view.claudeSession),
         resume: resumeOf(row, loaded.issue, view.claudeSession),
         idleSince,
@@ -102,6 +108,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
       delivery: { claimedAt, text },
       working,
       waiting,
+      asleepIn,
       dormant,
       resume: resumeOf(row, loaded.issue, view.claudeSession),
       idleSince,
@@ -109,7 +116,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   })
   if (!looked.ok) return looked
   if (looked.value.done) return ok(undefined)
-  const { delivery, working, waiting, dormant, resume, idleSince } = looked.value
+  const { delivery, working, waiting, asleepIn, dormant, resume, idleSince } = looked.value
 
   const found = await deps.terminals.find(name)
   if (!found.ok) return found
@@ -122,10 +129,30 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
     return leadGone(deps, issue, attempt, 'its terminal was gone when a note arrived')
   }
 
+  // A note held back since before this wait (a woken lead the lead aim kept out, then paused again) starts nothing: the
+  // lead would run with no place. It keeps its words and is delivered when the wait ends.
+  if (asleepIn && dormant && !live) {
+    const held = portError('refused', `the lead sleeps in a ${asleepIn} wait; it hears the note when the wait ends`)
+    return err({ ...held, retryAfterMs: WAKE_RETRY_MS })
+  }
+
   // A wait that ended left the lead without a claim: it takes its repo's place back before it is told, and a full repo
   // refuses so the outbox tries again. A lead that is waiting again by now has nothing to take.
+  // Nothing is typed on a refusal, so the delivery's claim goes back: a turn that begins meanwhile (the owner types into
+  // a held lead) is then no proof of delivery, and the note is still told once the lead has its place. The wait before a
+  // note is forced into a mid-turn lead counts from the new claim.
+  const takePlace = async () => {
+    const taken = await deps.claims.resume({ issue, attempt })
+    if (taken.ok || taken.error.kind !== 'refused') return taken
+    // An unclaim that fails still answers the refusal: its own error reads as a closed Issue and would drop the note.
+    await deps.uow.run(async ({ leads }) => {
+      await leads.unclaimDelivery(deliveryKey)
+      return ok(undefined)
+    })
+    return taken
+  }
   if (working) {
-    const resumed = await deps.claims.resume({ issue, attempt })
+    const resumed = await takePlace()
     // A closed Issue has nothing to tell: its finalize is the claim's end.
     if (!resumed.ok) return resumed.error.kind === 'gone' ? ok(undefined) : resumed
   }
@@ -154,7 +181,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   // gave its claim up: it takes the place before the start, and a full repo starts nothing, as for a wait that ended. A
   // lead that is live is typed to as it is: it was running already. The claim stands until the lead settles, sleeps or ends.
   if (waiting && (moves || !live)) {
-    const taken = await deps.claims.resume({ issue, attempt })
+    const taken = await takePlace()
     if (!taken.ok) return taken.error.kind === 'gone' ? ok(undefined) : taken
   }
   if (movedTo && (live || dormant)) {
