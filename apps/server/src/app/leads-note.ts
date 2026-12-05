@@ -139,15 +139,17 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   // A wait that ended left the lead without a claim: it takes its repo's place back before it is told, and a full repo
   // refuses so the outbox tries again. A lead that is waiting again by now has nothing to take.
   // Nothing is typed on a refusal, so the delivery's claim goes back: a turn that begins meanwhile (the owner types into
-  // a held lead) is then no proof of delivery, and the note is still told once the lead has its place.
+  // a held lead) is then no proof of delivery, and the note is still told once the lead has its place. The wait before a
+  // note is forced into a mid-turn lead counts from the new claim.
   const takePlace = async () => {
     const taken = await deps.claims.resume({ issue, attempt })
     if (taken.ok || taken.error.kind !== 'refused') return taken
-    const unclaimed = await deps.uow.run(async ({ leads }) => {
+    // An unclaim that fails still answers the refusal: its own error reads as a closed Issue and would drop the note.
+    await deps.uow.run(async ({ leads }) => {
       await leads.unclaimDelivery(deliveryKey)
       return ok(undefined)
     })
-    return unclaimed.ok ? taken : unclaimed
+    return taken
   }
   if (working) {
     const resumed = await takePlace()
