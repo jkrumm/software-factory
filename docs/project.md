@@ -116,12 +116,14 @@ factory never edits another repo's file. The server also serves the schema it pa
   run there is shorter than on the mini even with a mini slot free; while queued Issues wait for the mini's load,
   memory or lead aim, also when that host is at most 1.7 times slower. A step that says nothing about `remote` and has
   none of the needs `mac`, `apple`, `secrets`, `services` may try a host too, on trial (see "Steps off the mini" in
-  `operations.md`); `remote: false` keeps it on the mini for good. Set `true` only for a
+  `operations.md`; one the file does not name stays home where another step needs `browser`); `remote: false` keeps it on the mini for good. Set `true` only for a
   step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck and Node (the mini's versions), the bun of `packageManager` and the PostgreSQL 16 server
   binaries (`initdb` and `pg_ctl` on `PATH`, `PG_BIN_DIR` set, so a step starts a private cluster in its container as it
   does on the mini; no cluster runs and no `needs` word is declared for it), the install with the network and the step
   without it. Green on `ubuntu-latest` is not that proof, because GitHub's image has Chrome,
-  more tools and a network. A step that needs more names its own `dockerfile` (built on the host, no build context). `needs` keeps
+  more tools and a network. A step that needs more names its own `dockerfile` (built on the host, no build context). Its
+  container runs as the host's user, never root: what the image installs and a step writes to again (a tool cache such as
+  `PLAYWRIGHT_BROWSERS_PATH`, whose installer takes a lock there) must be writable by any user. `needs` keeps
   a step home for `mac`, `apple`, `secrets` and `services`, and opens the network for `network`. `carry` is the build
   output the step reads that `.gitignore` leaves out. The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
   it can size itself. A red on the step host is run again on the mini before anyone sees it; a green there keeps the

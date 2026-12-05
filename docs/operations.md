@@ -213,7 +213,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   step host. make by its path on the mini (`$(MAKE)`) travels as `make`, and only for a step declared `remote: true`: a
   Makefile wraps targets that write files that way, and nothing comes back from a host. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has
   `placement_fault`, never `disagreed`.
-- **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project (named in `project.yaml` or not: a step it does not name has no declared need) whose needs hold none of `mac`, `apple`,
+- **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project (named in `project.yaml` or not: a step it does not name has no declared need, except `browser` where another of its steps has one: the factory's image has no browser, so it stays on the mini) whose needs hold none of `mac`, `apple`,
   `secrets`, `services` and whose `project.yaml` entry does not say `remote: false` may try a step host without declaring `remote: true`. It is
   *proven* with two green runs off the mini since its last disagreement (a declared step is proven by its word). Until then it is *on trial*:
   it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
