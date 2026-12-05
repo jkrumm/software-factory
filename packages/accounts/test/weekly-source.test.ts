@@ -150,9 +150,9 @@ describe('the newest usable reading wins, whichever feed it came from', () => {
     return s
   }
 
-  test('a statusline sample newer than the endpoint one is in force', () => {
-    expect(weeklyAfter([endpointAt(3 * H), statusline(60, 13_000)])).toMatchObject({ w: 60, src: 'statusline' })
-    expect(weeklyAfter([statusline(60, 13_000), endpointAt(3 * H)])).toMatchObject({ w: 60, src: 'statusline' })
+  test('a higher statusline sample newer than the endpoint one is in force', () => {
+    expect(weeklyAfter([endpointAt(3 * H), statusline(99, 13_000)])).toMatchObject({ w: 99, src: 'statusline' })
+    expect(weeklyAfter([statusline(99, 13_000), endpointAt(3 * H)])).toMatchObject({ w: 99, src: 'statusline' })
   })
   test('an endpoint limit newer than the statusline sample is in force', () => {
     const x = weeklyAfter([statusline(95, 5 * H), endpointAt(60_000)])
@@ -167,13 +167,79 @@ describe('the newest usable reading wins, whichever feed it came from', () => {
     expect(loadCache(dir).samples.iu).toMatchObject({ w: 97, w_ts: NOW - 154_000, w_src: 'limits' })
   })
   test('a newer statusline window drops the limit mark', () => {
-    const x = weeklyAfter([endpointAt(3 * H), statusline(60, 1_000)])
+    const x = weeklyAfter([endpointAt(3 * H), statusline(99, 1_000)])
     expect(x).not.toHaveProperty('w_src')
   })
   test('with no usable sample from any source the account is still closed as no-sample', () => {
     const empty: Sample = { s: null, s_reset: null, s_ts: null, w: null, w_reset: null, w_ts: null, src: 'oauth' }
     const cache: Cache = { ...emptyCache(), samples: { iu: empty } }
     expect(closure(reg(), cache, 'iu', NOW)).toMatchObject({ closed: 'no-sample' })
+  })
+})
+
+describe('two readings of one weekly window that disagree (issue 4958)', () => {
+  // me2 on 2026-12-05: the endpoint read 93 %, an idle session of the same week fed 29 % a quarter of an hour later
+  const endpoint = (w: number, ageMs: number): Sample => ({
+    s: null,
+    s_reset: null,
+    s_ts: null,
+    w,
+    w_reset: RESET,
+    w_ts: NOW - ageMs,
+    src: 'oauth',
+    limits: [{ kind: 'weekly_all', percent: w, resets_at: new Date(RESET * 1000).toISOString() }],
+    limits_ts: NOW - ageMs,
+  })
+  const after = (steps: Sample[]) => {
+    const dir = tmp()
+    for (const s of steps) saveSample('iu', s, dir, false, NOW)
+    return loadCache(dir)
+  }
+
+  test('the endpoint figure stays in force, and status names the other one', () => {
+    const cache = after([endpoint(93, 1_313_000), statusline(29, 347_000)])
+    expect(cache.samples.iu).toMatchObject({ w: 93, w_ts: NOW - 1_313_000 })
+    expect(weekly(cache)).toMatchObject({
+      percent: 93,
+      source: 'oauth',
+      disagrees: { percent: 29, source: 'statusline', age_s: 347 },
+    })
+    expect(statusLine(iuOf(cache), NOW)).toContain('weekly 93 % (statusline also reads 29 %)')
+  })
+  test('a file an older version left with the lower figure in force reads as the endpoint one, flagged', () => {
+    const dir = tmp()
+    mkdirSync(dir, { recursive: true })
+    const stored = { ...endpoint(93, 1_313_000), w: 29, w_ts: NOW - 347_000, src: 'statusline' }
+    writeFileSync(join(dir, 'iu.sample.json'), JSON.stringify(stored))
+    expect(loadCache(dir).samples.iu).toMatchObject({ w: 93, w_held: { w: 29, src: 'statusline' } })
+  })
+  test('a lower reading is held out however old the figure is and however far it falls; a near one is not flagged', () => {
+    expect(after([endpoint(93, 5 * H), statusline(35, 0)]).samples.iu).toMatchObject({ w: 93, w_held: { w: 35 } })
+    const near = after([endpoint(93, 5 * H), statusline(90, 0)]).samples.iu
+    expect(near.w).toBe(93)
+    expect(near).not.toHaveProperty('w_held')
+    // a near reading after a far one does not clear the flag
+    expect(after([endpoint(93, 5 * H), statusline(29, 60_000), statusline(90, 0)]).samples.iu.w_held?.w).toBe(29)
+  })
+  test('the endpoint may lower the figure, which settles the disagreement', () => {
+    const x = after([endpoint(93, 2 * H), statusline(2, 60_000), endpoint(3, 0)]).samples.iu
+    expect(x.w).toBe(3)
+    expect(x).not.toHaveProperty('w_held')
+  })
+  test('the flag is shown for an hour', () => {
+    expect(weekly(after([endpoint(93, 5 * H), statusline(29, 2 * H)]))).not.toHaveProperty('disagrees')
+  })
+  test('a 5 h reading from a session does not take over the source of the weekly figure', () => {
+    const five = { ...statusline(29, 0), s: 5, s_reset: NOW / 1000 + 3600, s_ts: NOW }
+    const dir = tmp()
+    for (const s of [endpoint(93, 60_000), five]) saveSample('iu', s, dir, true, NOW)
+    const cache = loadCache(dir)
+    expect(cache.samples.iu).toMatchObject({ s: 5, w: 93, src: 'statusline', w_src: 'oauth' })
+    expect(weekly(cache)).toMatchObject({ source: 'oauth' })
+  })
+  test('a session idle since before the reset cannot bring the closed window back', () => {
+    const closed = { ...statusline(29, 0), w_reset: NOW / 1000 - 3600 }
+    expect(after([endpoint(2, 60_000), closed]).samples.iu).toMatchObject({ w: 2, w_reset: RESET })
   })
 })
 
@@ -306,9 +372,9 @@ describe('usage --json says which weekly figure is in force', () => {
   test('an older limit is marked as not in force when the statusline is newer', () => {
     const row = usage((dir, now) => {
       saveSample('iu', sampleFromOAuthUsage(ULTRA_BODY, now - 3 * H)!, dir, false, now)
-      saveSample('iu', { ...statusline(60, 0), w_ts: now - 13_000 }, dir, false, now)
+      saveSample('iu', { ...statusline(99, 0), w_ts: now - 13_000 }, dir, false, now)
     })
-    expect(row).toMatchObject({ seven_day: 60, seven_day_source: 'statusline' })
+    expect(row).toMatchObject({ seven_day: 99, seven_day_source: 'statusline', seven_day_disagreement: null })
     expect(row.limits.find((l) => l.kind === 'weekly_all')).toMatchObject({
       percent: 97,
       in_force: false,

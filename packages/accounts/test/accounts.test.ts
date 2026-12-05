@@ -33,7 +33,6 @@ import {
   loadCache,
   markExhausted,
   mergeSample,
-  RESET_DROP,
   sessionPct,
   sessionRolled,
   newestAge,
@@ -1042,13 +1041,14 @@ describe('helpers', () => {
     expect(mergeSample(prev, { ...lag, s: 100 })).toMatchObject({ s: 100, s_ts: NOW })
     expect(mergeSample(prev, { ...lag, s_reset: prev.s_reset! + 5 * 3600 })).toMatchObject({ s: 35, s_ts: NOW })
   })
-  test('mergeSample: a lower weekly reading of the same window is a lagging session, never taken; a reset or a later window is', () => {
+  test('mergeSample: a lower weekly reading of the same window is a lagging session, never taken; the endpoint or a later window is', () => {
     const prev = { ...sample(10, 100), w_ts: NOW - 10 * 60_000 }
-    const lag = { ...prev, w: 59, w_ts: NOW, w_reset: prev.w_reset! + 1 }
+    const lag = { ...prev, w: 59, w_ts: NOW, w_reset: prev.w_reset! + 1, src: 'statusline' }
     expect(mergeSample(prev, lag)).toMatchObject({ w: 100, w_ts: NOW - 10 * 60_000 })
-    // a higher reading, a fall of RESET_DROP or more (a reset the endpoint has not moved yet) and a later window are taken
+    expect(mergeSample(prev, { ...lag, w: 1 })).toMatchObject({ w: 100 })
+    // a higher reading, an endpoint's lower one (a reset that kept its time) and a later window are taken
     expect(mergeSample(prev, { ...lag, w: 100 })).toMatchObject({ w: 100, w_ts: NOW })
-    expect(mergeSample(prev, { ...lag, w: 100 - RESET_DROP })).toMatchObject({ w: 100 - RESET_DROP, w_ts: NOW })
+    expect(mergeSample(prev, { ...lag, src: 'oauth' })).toMatchObject({ w: 59, w_ts: NOW })
     expect(mergeSample(prev, { ...lag, w_reset: prev.w_reset! + 7 * 86400 })).toMatchObject({ w: 59, w_ts: NOW })
   })
   test('a 5h window whose reset has passed reads 0 for the picker and for usage, not the number it ended on', () => {
@@ -1112,7 +1112,11 @@ describe('per-account files', () => {
   test('saveSample merges field-wise per window on disk', () => {
     const dir = tmp()
     saveSample('iu', sample(10, 20), dir)
-    saveSample('iu', { s: null, w: 30, s_reset: null, w_reset: 1, s_ts: null, w_ts: NOW, src: 'x' }, dir)
+    saveSample(
+      'iu',
+      { s: null, w: 30, s_reset: null, w_reset: NOW / 1000 + 200 * H, s_ts: null, w_ts: NOW, src: 'x' },
+      dir,
+    )
     expect(loadCache(dir).samples.iu).toMatchObject({ s: 10, w: 30, s_ts: NOW - 60_000, w_ts: NOW })
     rmSync(dir, { recursive: true })
   })
@@ -1122,7 +1126,7 @@ describe('per-account files', () => {
     recordSample('iu', { s: 20, s_reset: 5 }, NOW, dir)
     const x = loadCache(dir).samples.iu
     expect(x).toMatchObject({ s: 20, s_ts: NOW, w: 40, w_ts: NOW - 60_000, w_reset: NOW / 1000 + 9, src: 'statusline' })
-    recordSample('iu', { s: 1, w: 2, s_reset: 5000, w_reset: 4 }, NOW + 1000, dir) // a later window: a lower figure is only taken from one
+    recordSample('iu', { s: 1, w: 2, s_reset: 5000, w_reset: NOW / 1000 + 7 * 86400 }, NOW + 1000, dir) // a later window: a lower figure is only taken from one
     expect(loadCache(dir).samples.iu).toMatchObject({ s: 1, w: 2, w_ts: NOW + 1000 })
     rmSync(dir, { recursive: true })
   })
@@ -2396,6 +2400,7 @@ describe('CLI (isolated HOME)', () => {
         'mode_override',
         'limits',
         'weekly_scoped_shares',
+        'seven_day_disagreement',
       ].sort(),
     )
     expect(j.default_account).toBe('iu')

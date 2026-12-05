@@ -184,7 +184,7 @@ describe('the reset ledger', () => {
         [101.2, 3, R1 + WEEK, 'peer'],
         [120, 30, R1 + WEEK],
         [150, 90, R1 + WEEK], // 90 % ...
-        [160, 2, R1 + WEEK], // ... and a manual reset: the percent falls, the time stays
+        [160, 2, R1 + WEEK, 'oauth'], // ... and a manual reset the endpoint reads: the percent falls, the time stays
         [161, 4, R1 + 2 * WEEK], // the time follows a sample later
         [162, 4, R1 + 2 * WEEK, 'peer'],
       ])

@@ -19,6 +19,7 @@ import {
   sessionRolled,
   reserveBudget,
   weeklyCeiling,
+  weeklyDisagreement,
   weeklySource,
   withoutSessionWindows,
   isDrain,
@@ -152,6 +153,7 @@ const limitsOf = (x: Sample | undefined, hasSession: boolean, nowMs: number): Re
       age_s: age(x.s_ts),
       source: x.src,
     })
+  const disagrees = weeklyDisagreement(x, nowMs)
   if (x.w !== null)
     out.push({
       kind: 'weekly_all',
@@ -159,6 +161,7 @@ const limitsOf = (x: Sample | undefined, hasSession: boolean, nowMs: number): Re
       resets_at: isoS(x.w_reset),
       age_s: age(x.w_ts),
       source: weeklySource(x),
+      ...(disagrees ? { disagrees } : {}),
     })
   // the scoped limits come from the endpoint only: the sample keeps them as it was given, with the age of that fetch
   ;(x.limits ?? []).forEach((l, i) => {
@@ -332,7 +335,9 @@ export function statusLine(a: AccountStatus, nowMs: number): string {
   const f = a.forecast
   const parts = [`${a.id} ${modeText}`]
   if (!a.enabled) parts.push('disabled')
-  parts.push(w ? `weekly ${pct(w.percent as number)} %` : 'no weekly sample')
+  const other = w?.disagrees as { percent: number; source: string } | undefined
+  const note = other ? ` (${other.source} also reads ${pct(other.percent)} %)` : ''
+  parts.push(w ? `weekly ${pct(w.percent as number)} %${note}` : 'no weekly sample')
   if (f)
     parts.push(
       f.full_at !== null

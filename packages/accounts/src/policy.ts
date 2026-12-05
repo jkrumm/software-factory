@@ -25,8 +25,12 @@ export const FINAL_S = 3 * 3600
 export const FRESH_MS = 10 * 60_000
 /** 5 h reset times this close are one window (the statusline rounds to the second, the endpoint does not). */
 export const SAME_WINDOW_S = 120
-/** A lower weekly figure of the stored window is a lagging session's when the stored one is younger than this (s). */
-export const LAGGING_WEEKLY_S = 3600
+/** Feeds that are a server read at their own timestamp: only they may lower a weekly figure inside its window. */
+const ENDPOINT_SOURCES = new Set(['oauth', 'usage'])
+/** Points two readings of one weekly window may differ before the read model says they disagree. */
+export const DISAGREE_POINTS = 5
+/** A held-out reading older than this is no longer shown. */
+export const HELD_SHOWN_MS = 3600_000
 export const STALE_OK_MS = 6 * 3600_000
 /** a dead login is re-probed (in the background) at most this often */
 export const AUTH_RETRY_MS = 30 * 60_000
@@ -146,8 +150,21 @@ export interface Sample {
   limits?: Record<string, unknown>[]
   scoped_shares?: Record<string, unknown>[]
   limits_ts?: number
-  /** `limits` when the weekly window was read from the endpoint's weekly_all limit (a body without `seven_day`, or a limit set newer than the stored window); absent = the feed in `src`. */
+  /**
+   * The feed of the weekly window when it is not `src`: `limits` when it was read from the endpoint's weekly_all limit (a
+   * body without `seven_day`, or a limit set that replaced the stored window), else the feed that gave it before a later
+   * one moved the 5h half alone. Absent = the feed in `src`.
+   */
   w_src?: string
+  /** The last reading of the weekly window in force that was held out, more than `DISAGREE_POINTS` below it. */
+  w_held?: HeldReading
+}
+/** A weekly reading that lost to the figure in force: what it said, of which window (epoch s), from which feed, when (epoch ms). */
+export interface HeldReading {
+  w: number
+  w_reset: number
+  ts: number
+  src: string
 }
 /** In-memory view assembled from the per-account files under cacheDir(). */
 export interface Cache {
@@ -231,8 +248,14 @@ export function isSample(v: unknown): v is Sample {
     (x.limits === undefined || isObjectList(x.limits)) &&
     (x.scoped_shares === undefined || isObjectList(x.scoped_shares)) &&
     (x.limits_ts === undefined || isNum(x.limits_ts)) &&
-    (x.w_src === undefined || typeof x.w_src === 'string')
+    (x.w_src === undefined || typeof x.w_src === 'string') &&
+    (x.w_held === undefined || isHeldReading(x.w_held))
   )
+}
+
+const isHeldReading = (v: unknown): v is HeldReading => {
+  const h = v as HeldReading | null
+  return !!h && isNum(h.w) && isNum(h.w_reset) && isNum(h.ts) && typeof h.src === 'string'
 }
 
 const isObjectList = (v: unknown): v is Record<string, unknown>[] =>
@@ -262,19 +285,52 @@ export function weeklyFromLimits(
   return { w: l.percent, w_reset: reset, w_ts: x.limits_ts }
 }
 
+/** Two reset times of one window. */
+const sameWindow = (a: number | null, b: number | null): boolean =>
+  a !== null && b !== null && Math.abs(a - b) <= SAME_WINDOW_S
+
+/** The feed the weekly window in force came from (the limit set is the endpoint's). */
+export const weeklySource = (x: Sample): string => (x.w_src === 'limits' ? 'oauth' : (x.w_src ?? x.src))
+
+const endpointWeekly = (x: Sample): boolean => ENDPOINT_SOURCES.has(weeklySource(x))
+
+const heldReading = (x: Sample): HeldReading | undefined =>
+  x.w === null || x.w_reset === null || x.w_ts === null
+    ? undefined
+    : { w: x.w, w_reset: x.w_reset, ts: x.w_ts, src: weeklySource(x) }
+
+/** `x` carrying `held` while it still disagrees: the same window, more than `DISAGREE_POINTS` below the figure in force. */
+function withHeld(x: Sample, held: HeldReading | undefined): Sample {
+  const { w_held: _, ...rest } = x
+  return held && x.w !== null && sameWindow(held.w_reset, x.w_reset) && x.w - held.w > DISAGREE_POINTS
+    ? { ...rest, w_held: held }
+    : rest
+}
+
+/** The held-out reading the read model names, while it is recent; null when the sources agree. */
+export function weeklyDisagreement(
+  x: Sample | undefined,
+  nowMs: number,
+): { percent: number; source: string; age_s: number } | null {
+  const h = x?.w_held
+  if (!h || nowMs - h.ts >= HELD_SHOWN_MS) return null
+  return { percent: h.w, source: h.src, age_s: Math.round((nowMs - h.ts) / 1000) }
+}
+
 /**
- * The weekly window an account is judged by is the newest usable reading across the statusline feed, the peer sample and
- * the endpoint's weekly_all limit: a limit set fetched after the stored window replaces it (a tie keeps the window).
+ * The weekly window an account is judged by: the endpoint's weekly_all limit replaces a stored window it was fetched
+ * after (a tie keeps the window), and one of the same window that a feed set lower, whatever its timestamp (usage only
+ * rises inside a window, so only the endpoint itself may say lower).
  * Pure, and applied wherever a sample is merged or loaded, so every reader sees the one figure in force.
  */
 export function settleWeekly(x: Sample): Sample {
   const l = weeklyFromLimits(x)
-  if (!l || (hasW(x) && (x.w_ts ?? 0) >= (l.w_ts ?? 0))) return x
-  return { ...x, ...l, src: 'oauth', w_src: 'limits' }
+  if (!l) return x
+  const newer = !hasW(x) || (x.w_ts ?? 0) < (l.w_ts ?? 0)
+  const below = hasW(x) && !endpointWeekly(x) && sameWindow(x.w_reset, l.w_reset) && x.w! < l.w!
+  if (!newer && !below) return x
+  return withHeld({ ...x, ...l, src: 'oauth', w_src: 'limits' }, newer ? x.w_held : heldReading(x))
 }
-
-/** The feed the weekly window in force came from (the limit set is the endpoint's). */
-export const weeklySource = (x: Sample): string => (x.w_src === 'limits' ? 'oauth' : x.src)
 
 /**
  * Field-wise merge, per window: an incoming window that is absent (null) keeps what we know; a present one wins
@@ -284,43 +340,44 @@ export const weeklySource = (x: Sample): string => (x.w_src === 'limits' ? 'oaut
  * A 5 h reading of the window already stored that is LOWER than the stored one is never taken, whatever its timestamp: usage
  * only rises inside a window, and a Claude session that has not refreshed its numbers still feeds the statusline with an
  * old figure under a fresh timestamp (me2 read 100 %, then 35 % from such a session, and a pick chose it on the 35).
- * The weekly window follows the same rule while the higher figure is younger than `LAGGING_WEEKLY_S`: a lower reading of the
- * window already stored (the same reset time) is never taken, unless it fell by `RESET_DROP` or more, which is a reset the
- * endpoint has not moved yet (iu read 100 %, then 59, 73 and 67 % from idle sessions every few minutes, and leads were
- * admitted on the 59). Against an older figure the newest reading wins (`settleWeekly`).
+ * The weekly window follows the same rule for the statusline and the peer, however old the stored figure is and however far
+ * below it the reading falls (me2 read 93 % from the endpoint and 29, 35 and 71 % from idle sessions of the same week); a
+ * reading of a window that is already over is such a session's too. The endpoint (`oauth`, `usage`) alone may lower the figure: a
+ * reset that kept its reset time shows once the endpoint reads it. A reading held out more than `DISAGREE_POINTS` below
+ * is kept as `w_held`, so the read model says the sources disagree.
  */
 export function mergeSample(prev: Sample | null, inc: Sample): Sample {
   if (!prev) return settleWeekly(inc)
-  const lagging =
-    hasS(inc) &&
-    hasS(prev) &&
-    inc.s_reset !== null &&
-    prev.s_reset !== null &&
-    Math.abs(inc.s_reset - prev.s_reset) <= SAME_WINDOW_S &&
-    inc.s! < prev.s!
+  const lagging = hasS(inc) && hasS(prev) && sameWindow(inc.s_reset, prev.s_reset) && inc.s! < prev.s!
   const takeS = hasS(inc) && !lagging && !(hasS(prev) && (prev.s_ts ?? 0) > (inc.s_ts ?? 0))
-  const laggingW =
-    hasW(inc) &&
-    hasW(prev) &&
+  const olderW = hasW(prev) && (prev.w_ts ?? 0) > (inc.w_ts ?? 0)
+  const feedW = hasW(inc) && hasW(prev) && !endpointWeekly(inc)
+  const lowerW = feedW && sameWindow(inc.w_reset, prev.w_reset) && inc.w! < prev.w!
+  // a window that had ended when it was fed, under a stored later one: a session idle since before the reset
+  const closedW =
+    feedW &&
     inc.w_reset !== null &&
     prev.w_reset !== null &&
-    Math.abs(inc.w_reset - prev.w_reset) <= SAME_WINDOW_S &&
-    inc.w! < prev.w! &&
-    prev.w! - inc.w! < RESET_DROP &&
-    (inc.w_ts ?? 0) - (prev.w_ts ?? 0) < LAGGING_WEEKLY_S * 1000
-  const takeW = hasW(inc) && !laggingW && !(hasW(prev) && (prev.w_ts ?? 0) > (inc.w_ts ?? 0))
+    inc.w_reset < prev.w_reset &&
+    inc.w_reset * 1000 <= (inc.w_ts ?? 0)
+  const takeW = hasW(inc) && !lowerW && !closedW && !olderW
   const dropS = inc.src === 'oauth' && !hasS(inc) && hasW(inc) && (inc.w_ts ?? 0) >= (prev.s_ts ?? 0)
-  return settleWeekly({
+  const src = takeS || takeW ? inc.src : prev.src
+  const wSrc = takeW ? inc.w_src : (prev.w_src ?? (hasW(prev) && prev.src !== src ? prev.src : undefined))
+  const merged: Sample = {
     s: takeS ? inc.s : dropS ? null : prev.s,
     s_reset: takeS ? inc.s_reset : dropS ? null : prev.s_reset,
     s_ts: takeS ? inc.s_ts : dropS ? null : prev.s_ts,
     w: takeW ? inc.w : prev.w,
     w_reset: takeW ? inc.w_reset : prev.w_reset,
     w_ts: takeW ? inc.w_ts : prev.w_ts,
-    src: takeS || takeW ? inc.src : prev.src,
+    src,
     ...newerLimits(prev, inc),
-    ...(takeW ? (inc.w_src ? { w_src: inc.w_src } : {}) : prev.w_src ? { w_src: prev.w_src } : {}),
-  })
+    ...(wSrc ? { w_src: wSrc } : {}),
+  }
+  // a late reading with an older timestamp is only behind; one that claims to be newer and lower contradicts the figure
+  const contradicts = lowerW && !olderW && prev.w! - inc.w! > DISAGREE_POINTS
+  return settleWeekly(withHeld(merged, contradicts ? heldReading(inc) : prev.w_held))
 }
 
 /** A weekly window moved forward by more than this (s) between two samples: it reset. */
