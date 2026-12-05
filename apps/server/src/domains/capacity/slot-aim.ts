@@ -155,12 +155,24 @@ function aimMove(state: AimState, signals: AimSignals): AimStep {
 /** How long both signals stay clear before the lead aim adds a lead, and again after each one (a lead's burst shows within two samples). */
 export const LEAD_AIM_STEP_MS = 2 * 60_000
 
+/**
+ * How long memory shows no trouble before a memory episode is over and the lead aim may climb to the count it began at
+ * again. Read from `factory.slot_shadow`, 2 to 5 December 2026: trouble came back 8, 11, 13, 16 and 29 minutes after it
+ * ended, then 33 and over an hour (NL70).
+ */
+export const LEAD_MEMORY_QUIET_MS = 30 * 60_000
+
 /** The count of leads the host takes, and since when both signals have been clear (null while an episode is open). */
 export interface LeadAim {
   target: number
   since: Date | null
   /** the count before memory trouble lowered it, kept while the slot aim has not returned; absent otherwise */
   returnTo?: number
+  /**
+   * the memory episode: the leads running when it began, and the last minute that read trouble. Kept until memory has
+   * been quiet for `LEAD_MEMORY_QUIET_MS`; the aim stays under that count meanwhile. Absent: none.
+   */
+  episode?: { began: number; last: Date }
 }
 
 export interface LeadAimSignals {
@@ -175,11 +187,12 @@ export interface LeadAimSignals {
   /** queued Issues that only the aim holds back (every other rule would let them in) */
   waiting: number
   /**
-   * What the minute's host samples say of memory (the slot aim's own inputs). Only a sustained sign counts as trouble:
-   * level 4, swap still growing, or the swapouts of 300 s over their ceiling. A lone level 2 does not (NL56: it was a blip
-   * on 29 Nov while the kernel had 39 to 49 % free). Absent: not read, which holds nothing back.
+   * What the minute's host samples say of memory (the slot aim's own inputs). Level 4, swap still growing, the swapouts
+   * of 300 s over their ceiling and a level 2 on which the slot aim lowered its count (`slotsCut`) count as trouble. A
+   * level 2 that lowers nothing does not (NL56: it was a blip on 29 Nov while the kernel had 39 to 49 % free). Absent:
+   * not read, which holds nothing back.
    */
-  memory?: { pressureLevel: number | null; swapGrowing: boolean; swapouts: boolean }
+  memory?: { pressureLevel: number | null; swapGrowing: boolean; swapouts: boolean; slotsCut?: boolean }
   /** the slot aim of the same minute, and the callers waiting for a test slot; absent: not read, which holds nothing back */
   slots?: { aim: AimState; waiters: number }
 }
@@ -191,6 +204,7 @@ export function memoryTrouble(memory: LeadAimSignals['memory']): string | null {
     ...(memory.pressureLevel === 4 ? ['memory pressure level 4'] : []),
     ...(memory.swapGrowing ? ['swap growing'] : []),
     ...(memory.swapouts ? ['swapouts over the ceiling'] : []),
+    ...(memory.pressureLevel === 2 && memory.slotsCut ? ['pressure level 2 took test slots'] : []),
   ]
   return signs.length > 0 ? signs.join(' and ') : null
 }
@@ -215,29 +229,59 @@ function slotHold(slots: LeadAimSignals['slots'], target: number, returnTo: numb
   return null
 }
 
-/**
- * One minute of the lead aim: `leadAimMove`, held back by the slot aim (`slotHold`), and the count it stood at before
- * memory trouble, kept until the slot aim is back.
- */
-export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { state: LeadAim; reason: string } {
-  const step = leadAimMove(state, signals)
-  const trouble = memoryTrouble(signals.memory) !== null
-  const returnTo =
-    slotsBelow(signals.slots) === null ? undefined : (state?.returnTo ?? (trouble ? state?.target : undefined))
-  return returnTo === undefined ? step : { ...step, state: { ...step.state, returnTo } }
+/** The stored memory episode while its quiet stretch has not passed. */
+function pendingEpisode(state: LeadAim | null, at: Date): LeadAim['episode'] {
+  const episode = state?.episode
+  return episode && at.getTime() - episode.last.getTime() < LEAD_MEMORY_QUIET_MS ? episode : undefined
+}
+
+/** The memory episode as of this minute: opened or renewed by trouble, over after the quiet stretch. */
+function episodeAt(state: LeadAim | null, signals: LeadAimSignals): LeadAim['episode'] {
+  const pending = pendingEpisode(state, signals.at)
+  if (memoryTrouble(signals.memory) === null) return pending
+  return { began: pending?.began ?? signals.running, last: signals.at }
+}
+
+/** Why the lead aim may not add a lead while a memory episode is pending: it stays under the count the episode began at. */
+function episodeHold(episode: LeadAim['episode'], target: number): string | null {
+  if (!episode || target + 1 < episode.began) return null
+  const minutes = LEAD_MEMORY_QUIET_MS / 60_000
+  return `memory trouble began at ${episode.began} leads, and the count stays under it until ${minutes} quiet minutes`
 }
 
 /**
- * The count's own move, over what binds a host that runs leads: its test line, its load and its memory. Memory counts
- * only as a sustained sign (`memoryTrouble`: level 4, swap growing, swapouts over the ceiling); a lone level 2 does not, and
- * the admission has its own memory guard on top. When the line turns long, the tripwire trips or memory shows trouble,
- * the count is one less than the leads running, never under one, once per episode; the episode ends when the line and the
- * load are read and clear and memory shows no trouble. One lead is added after two clear minutes when the count binds (as many leads run as the aim allows) with a lead
+ * One minute of the lead aim: `leadAimMove`, held back by a pending memory episode (`episodeHold`) and by the slot aim
+ * (`slotHold`), and the count it stood at before memory trouble, kept until the slot aim is back.
+ */
+export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { state: LeadAim; reason: string } {
+  const episode = episodeAt(state, signals)
+  const step = leadAimMove(state, signals, episode)
+  const trouble = memoryTrouble(signals.memory) !== null
+  const returnTo =
+    slotsBelow(signals.slots) === null ? undefined : (state?.returnTo ?? (trouble ? state?.target : undefined))
+  return {
+    ...step,
+    state: { ...step.state, ...(returnTo === undefined ? {} : { returnTo }), ...(episode ? { episode } : {}) },
+  }
+}
+
+/**
+ * The count's own move, over what binds a host that runs leads: its test line, its load and its memory
+ * (`memoryTrouble`; the admission has its own memory guard on top). When the line turns long, the tripwire trips or
+ * memory shows trouble, the count is one less than the leads running, never under one, once per episode; the episode ends
+ * when the line and the load are read and clear and memory shows no trouble. Memory trouble steps down from the leads
+ * running, never from the count's own value and never up: one less than runs when it opens a memory episode or a step-down
+ * episode, and on every further minute of it no more than runs, so a count above the leads that hold the memory binds at
+ * once, also in an episode the line or the load had opened. One lead is added after two clear minutes when the count binds (as many leads run as the aim allows) with a lead
  * the aim itself holds back in the queue. A minute with a signal unread holds the count and is not clear. The first
  * minute seeds the count at the leads running: the aim never starts above what the host was already taking. Leads already
  * running are never touched; the count only gates new ones.
  */
-function leadAimMove(state: LeadAim | null, signals: LeadAimSignals): { state: LeadAim; reason: string } {
+function leadAimMove(
+  state: LeadAim | null,
+  signals: LeadAimSignals,
+  episode: LeadAim['episode'],
+): { state: LeadAim; reason: string } {
   const target = Math.max(1, state?.target ?? signals.running)
   const { at, tests, loadTrip: trip, running } = signals
   // a stored null is an open episode: the count already stepped down, and nothing since read both signals clear
@@ -249,8 +293,14 @@ function leadAimMove(state: LeadAim | null, signals: LeadAimSignals): { state: L
     ...(memory ? [memory] : []),
   ].join(' and ')
   if (trouble) {
-    if (open) return { state: { target, since: null }, reason: `${trouble}: already stepped down, held` }
-    const down = Math.max(1, running - 1)
+    // a step-down episode opens, or a memory episode does (also in one the line or the load had opened)
+    const first = !open || (memory !== null && pendingEpisode(state, at) === undefined)
+    const fromRunning = Math.max(1, first ? running - 1 : running)
+    // while a memory episode is pending no step-down raises the count, so it stays under the count the episode began at
+    const from = memory || first ? fromRunning : target
+    const down = memory || episode ? Math.min(target, from) : from
+    if (open && down === target)
+      return { state: { target, since: null }, reason: `${trouble}: already stepped down, held` }
     return { state: { target: down, since: null }, reason: `${trouble}: ${running} leads run, down to ${down}` }
   }
   if (!tests || !trip) {
@@ -265,7 +315,7 @@ function leadAimMove(state: LeadAim | null, signals: LeadAimSignals): { state: L
   // No ceiling: the count only grows while as many leads run as it allows, so it stays within one of the leads that run.
   if (running < target) return { state: { target, since }, reason: `clear, ${running} of ${target} leads run` }
   if (signals.waiting === 0) return { state: { target, since }, reason: 'clear, no queued lead waits for the aim' }
-  const held = slotHold(signals.slots, target, state?.returnTo)
+  const held = episodeHold(episode, target) ?? slotHold(signals.slots, target, state?.returnTo)
   if (held) return { state: { target, since }, reason: `clear, but ${held}: held` }
   return {
     state: { target: target + 1, since: at },

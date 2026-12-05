@@ -694,3 +694,16 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   only while swap in use rose since the last minute or that minute's swapout rate is over the ceiling (`sameMemoryEvent`);
   NL68's level-2 rule and level 4 are unchanged. Revert: the one commit (migration 1113's columns stay). Count after a day: mini
   wait minutes per hour under 60 in hours with 13 or more leads, and no more swap-growth episodes than on 4 to 5 December.
+
+
+- **NL70 On memory trouble the lead aim steps down from the leads running (Issue 4971, 2026-12-05).** The filing's decision: the lead
+  aim follows the leads that hold the memory, not its own last value. On 5 December the aim climbed 14 to 23, an episode the line or
+  load had opened then held it at 22 while swap grew at 03:09Z with 10 leads running, so nothing held back new leads. Now memory
+  trouble (swap growing, swapouts over the ceiling, level 4, and a level 2 on which the slot aim lost slots, which amends NL56 and
+  NL67) takes the count to one less than runs when it opens, also inside an episode already open, to no more than runs on each
+  further minute, and never up. A memory episode keeps the count it began at (`lead_episode_began`); the aim stays under it until
+  30 minutes pass without trouble (`LEAD_MEMORY_QUIET_MS`), and trouble inside the stretch restarts it. 30 minutes, read from
+  `factory.slot_shadow` 2 to 5 December: trouble came back 8, 11, 13, 16 and 29 minutes after it ended, then 33 and over an hour.
+  Decided: the length is 30 minutes; trouble inside the stretch keeps the first count. NL69's hold and waiter rule are unchanged.
+  Revert: the one commit (migration 1114's columns stay). Count after a day: no hour with the aim more than two above the leads
+  running during memory trouble, and mini wait minutes per hour under 60 in hours with 13 or more leads.

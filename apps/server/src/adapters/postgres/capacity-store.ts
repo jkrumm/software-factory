@@ -107,6 +107,8 @@ const LeadAimRow = z.object({
   lead_target: z.number().int().nullable(),
   lead_since: z.date().nullable(),
   lead_return_to: z.number().int().nullable(),
+  lead_episode_began: z.number().int().nullable(),
+  lead_episode_last: z.date().nullable(),
 })
 const SizeRow = z.object({ repo: z.string(), mib: z.number().int(), n: z.coerce.number().int() })
 
@@ -636,19 +638,24 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async leadAim() {
-      const [raw] = await tx`SELECT lead_target, lead_since, lead_return_to FROM factory.slot_aim WHERE id = 1`
+      const [raw] = await tx`
+        SELECT lead_target, lead_since, lead_return_to, lead_episode_began, lead_episode_last
+        FROM factory.slot_aim WHERE id = 1`
       if (!raw) return null
       const row = LeadAimRow.parse(raw)
       if (row.lead_target === null) return null
       const back = row.lead_return_to === null ? {} : { returnTo: row.lead_return_to }
-      return { target: row.lead_target, since: row.lead_since, ...back } satisfies LeadAim
+      const { lead_episode_began: began, lead_episode_last: last } = row
+      const episode = began === null || last === null ? {} : { episode: { began, last } }
+      return { target: row.lead_target, since: row.lead_since, ...back, ...episode } satisfies LeadAim
     },
 
     async saveLeadAim(state) {
       // the slot aim's row holds it; the slot pass has stored the row by the time this runs, and a missing row stores nothing
       await tx`
         UPDATE factory.slot_aim SET lead_target = ${state.target}, lead_since = ${state.since},
-          lead_return_to = ${state.returnTo ?? null} WHERE id = 1`
+          lead_return_to = ${state.returnTo ?? null}, lead_episode_began = ${state.episode?.began ?? null},
+          lead_episode_last = ${state.episode?.last ?? null} WHERE id = 1`
     },
 
     async recordSlotShadow(r) {

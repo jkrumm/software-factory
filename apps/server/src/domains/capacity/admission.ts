@@ -222,7 +222,7 @@ export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null
     return `the lead aim: neither the test line nor the load is read, so no lead beyond the ${aim.running} running`
   if (aim.running < aim.target) return null
   return (
-    `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short), ` +
+    `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short, and after memory trouble none up to the count it began at until 30 quiet minutes), ` +
     `${aim.running} run`
   )
 }
