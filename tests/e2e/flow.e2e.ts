@@ -254,6 +254,8 @@ test.describe('on the phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
   test('the answers are sentences on one screen, and a tap opens the detail in a sheet', async ({ page }) => {
+    // the Overnight card shows in the morning and pushes the answers down: pin an afternoon clock to measure the answers
+    await page.clock.setFixedTime(new Date('2026-12-05T14:00:00'))
     await page.goto('/')
     const phone = page.getByTestId('pulse-phone')
     await expect(phone).toBeVisible()
