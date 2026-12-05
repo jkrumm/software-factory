@@ -410,7 +410,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                           scope="col"
                           aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
                           className={cn(
-                            'sticky top-0 z-sticky h-8 border-b bg-card px-2 text-xs last:pr-4 font-medium whitespace-nowrap text-muted-foreground',
+                            'sticky top-0 z-sticky h-8 border-b bg-card-face px-2 text-xs last:pr-4 font-medium whitespace-nowrap text-muted-foreground',
                             id === 'name' && 'left-0 z-bar pl-4',
                             head.align === 'right' ? 'text-right' : 'text-left',
                           )}
@@ -450,7 +450,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                       <th
                         scope="colgroup"
                         colSpan={visible.length}
-                        className="sticky left-0 h-6 bg-card px-4 pt-1 text-left align-bottom text-micro font-semibold tracking-wider text-muted-foreground uppercase"
+                        className="sticky left-0 h-6 bg-card-face px-4 pt-1 text-left align-bottom text-micro font-semibold tracking-wider text-muted-foreground uppercase"
                       >
                         <span className="inline-flex items-center gap-2">
                           {group.group}
@@ -502,7 +502,7 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
                               className={cn(
                                 'border-b px-2 last:pr-4',
                                 id === 'name' &&
-                                  'sticky left-0 z-1 bg-card pl-4 group-hover/row:bg-accent group-focus-visible/row:bg-accent group-data-[preview=true]/row:bg-accent',
+                                  'sticky left-0 z-1 bg-card-face pl-4 group-hover/row:bg-accent group-focus-visible/row:bg-accent group-data-[preview=true]/row:bg-accent',
                                 HEADS[id].align === 'right' && 'text-right',
                               )}
                             >

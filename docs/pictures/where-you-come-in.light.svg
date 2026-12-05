@@ -10,11 +10,11 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 .card { fill: #f6f6fa; stroke: rgba(38, 38, 41, 0.09) }
 .zone { fill: #efeff3; stroke: #77777a; stroke-dasharray: 5 4 }
 .edge { fill: #4374a6 }
-.bar { fill: #326698 }
+.bar { fill: #306495 }
 .flow { fill: none; stroke: #77777a; stroke-width: 1.5 }
 .head { fill: #77777a }
-.loop { fill: none; stroke: #326698; stroke-width: 1.5; stroke-dasharray: 6 4 }
-.loop-head { fill: #326698 }
+.loop { fill: none; stroke: #306495; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #306495 }
 </style>
   <title id="t">Where you come in</title>
   <desc id="d">A line from Plan through Build, Review, Merge, Deploy and Verify to Report, with an arrow from Report back to Plan. The five middle steps sit in a box with no person in it. Only a Decision, an Owner gate and an Errand reach you in between.</desc>
