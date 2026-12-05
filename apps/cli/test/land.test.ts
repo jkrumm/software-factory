@@ -858,6 +858,7 @@ describe('factory land', () => {
     holder.kill()
     const result = await run.done
     expect(result.code).toBe(0)
+    expect(result.err).toContain('merge lock for app: got the window at ')
     expect(await masterOf()).not.toBe(before)
   })
 

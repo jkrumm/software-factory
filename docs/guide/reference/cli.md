@@ -148,7 +148,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
-| `factory merge-lock --project <name> -- <cmd>` | run &lt;cmd> holding the host-local merge lock of &lt;name>, the one rebase-push-CI-merge window of a repo (waits up to 90 min for a live holder; exit 75: no lock in time or unreadable, closed) |
+| `factory merge-lock --project <name> -- <cmd>` | run &lt;cmd> holding the host-local merge lock of &lt;name>, the one rebase-push-CI-merge window of a repo (waits up to 90 min for a live holder; exit 75: no lock in time or unreadable, closed). Others merge until the window is got (stderr says when), so &lt;cmd> reads the branch's head itself, never from before the call |
 
 ## plan
 
