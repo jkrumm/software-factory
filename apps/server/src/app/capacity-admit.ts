@@ -37,6 +37,7 @@ import {
   holdsClaim,
   keepsClaim,
   leadStarts,
+  WAKE_RETRY_MS,
 } from '../domains/capacity/claims.ts'
 import { planWaits, type SeenWait } from '../domains/capacity/waits.ts'
 import type { Edge } from '../domains/planning/chain.ts'
@@ -836,13 +837,11 @@ export async function releaseClaim(deps: PlanningDeps, issue: IssueId): Promise<
   })
 }
 
-/** How soon the outbox asks again for a woken lead the lead aim or its pace holds: the place it waits for must not idle. */
-const WAKE_RETRY_MS = 60_000
-
 /**
  * What keeps a woken lead from the host, or null: the lead aim and its pace, judged as for a new lead (`aimRefusal`,
  * `paceRefusal`), with the woken leads ahead of it in claim order counted as running and starting. A fix and the drill's
- * lead pass, as they do when new. No stored count yet: no aim. The host's instant readings and the account are not asked:
+ * lead pass, as they do when new. So does a lead woken into its watch: the new watch waits behind this note, and what
+ * checks a ship is not held for the host. No stored count yet: no aim. The host's instant readings and the account are not asked:
  * the aim already steps down on load and memory, and the lead is pinned to its account.
  */
 async function wakeHold(
@@ -851,7 +850,7 @@ async function wakeHold(
   row: Snapshot['issues'][number],
   project: StoredProject,
 ): Promise<string | null> {
-  if (isUrgent(row) || project.name === DRILL_PROJECT) return null
+  if (isUrgent(row) || project.name === DRILL_PROJECT || row.state === 'watching') return null
   const aim = await stores.capacity.leadAim()
   if (!aim) return null
   // A lead still waiting (a note into a Decision wait) has no wait end: it is behind every woken lead.

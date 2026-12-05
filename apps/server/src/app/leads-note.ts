@@ -1,4 +1,4 @@
-import { holdsClaim } from '../domains/capacity/claims.ts'
+import { holdsClaim, WAKE_RETRY_MS } from '../domains/capacity/claims.ts'
 import { movedNote, noteText } from '../domains/leads/note.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
@@ -132,7 +132,8 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   // A note held back since before this wait (a woken lead the lead aim kept out, then paused again) starts nothing: the
   // lead would run with no place. It keeps its words and is delivered when the wait ends.
   if (asleepIn && dormant && !live) {
-    return err(portError('refused', `the lead sleeps in a ${asleepIn} wait; it hears the note when the wait ends`))
+    const held = portError('refused', `the lead sleeps in a ${asleepIn} wait; it hears the note when the wait ends`)
+    return err({ ...held, retryAfterMs: WAKE_RETRY_MS })
   }
 
   // A wait that ended left the lead without a claim: it takes its repo's place back before it is told, and a full repo

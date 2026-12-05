@@ -3,6 +3,7 @@ import { admissionPass, queueView, resumeClaim } from '../../src/app/capacity-ad
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { LEAD_PACE_STARTS, LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { planningLoopReads } from '../../src/read/planning-loop-reads.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
 let world: World
@@ -83,6 +84,9 @@ describe('a woken lead and the lead aim', () => {
     expect(full.admitted).toEqual([])
     expect(full.queue.find((e) => e.issue === fresh)?.reason?.kind).toBe('aim')
     expect(value(await queueView(world.deps)).woken).toBe(3)
+    // held for its place, so the quiet-lead check leaves it alone
+    expect(await planningLoopReads(world.db.sql).awaitsPlace(paused[0] as IssueId)).toBe(true)
+    expect(await planningLoopReads(world.db.sql).awaitsPlace(issues[3] as IssueId)).toBe(false)
 
     // one ends: its place is the first woken lead's, not the new one's and not the later woken ones'
     const done = issues[3] as IssueId

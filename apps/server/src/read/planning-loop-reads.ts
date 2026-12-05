@@ -147,6 +147,15 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
     edgeNeed: (window) => readEdgeNeed(tx, window),
     stoppedHeads: (now) => readStoppedHeads(tx, now),
 
+    async awaitsPlace(issue) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.issue_effects e
+        WHERE e.issue_id = ${issue} AND e.kind = 'note_lead' AND e.done_at IS NULL AND e.cancelled_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM factory.capacity_claims c WHERE c.issue_id = e.issue_id)
+        LIMIT 1`
+      return rows.length > 0
+    },
+
     async claimRefusals(limit) {
       // An open note's unbroken run of claim refusals up to its newest run: a run of another kind (the lead was mid-turn)
       // ends the run, and a success would have closed the effect.

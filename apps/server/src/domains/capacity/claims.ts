@@ -19,6 +19,9 @@ export interface Claimant {
 
 const sinceMs = (c: Claimant): number => c.since?.getTime() ?? Number.POSITIVE_INFINITY
 
+/** How soon the outbox asks again for a note held for a lead's place: the place it waits for must not idle. */
+export const WAKE_RETRY_MS = 60_000
+
 /** Urgent first, then the earliest wait end, then the older Issue (the lower number): a total order, the same on every try. */
 export const claimOrder = (a: Claimant, b: Claimant): number => {
   const byUrgent = Number(b.urgent) - Number(a.urgent)

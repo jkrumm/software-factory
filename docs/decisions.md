@@ -714,7 +714,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   under an aim of 9 (12 ran), and at 04:35Z 16 ran under 13. At 09:55Z eight new leads started inside 61 s. Now the claim on resume
   is refused while the lead aim or its pace holds it (asked again after a minute), a woken lead with its note undelivered counts as
   running and starting ahead of every new lead, and counts as a waiter for the lead aim's own climb. A fix and the drill pass, as
-  they do when new. Decided: two starts in any two minutes (the first heavy step began 2 minutes after the start for a quarter of
+  they do when new, and a lead woken into its watch passes too, since the watch waits behind its note. The quiet-lead check leaves
+  a lead that waits for its place alone. Decided: two starts in any two minutes (the first heavy step began 2 minutes after the start for a quarter of
   515 attempts and 5 for half; the host samples showed a batch's trouble 3 to 4 minutes after it). Decided: the aim and the pace
   bind a wake, not the instant load and memory readings or the account (the aim steps down on those, and the lead is pinned to its
   account). Decided: a note still held when its Issue waits again starts no dormant lead in that wait. Revert: the one commit.
