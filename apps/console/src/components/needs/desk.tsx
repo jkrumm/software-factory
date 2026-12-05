@@ -134,7 +134,7 @@ function DeskItem({ item, onSent }: { item: NeedItem; onSent: (message: string) 
           >
             Done
           </Button>
-          <Button type="button" disabled={busy} onClick={() => needless.send()}>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => needless.send()}>
             Not needed
           </Button>
         </div>

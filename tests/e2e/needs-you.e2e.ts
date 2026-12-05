@@ -116,7 +116,9 @@ test('an answer from the Console reaches the lead as its next turn', async ({ pa
   expect(before.status).toBe('open')
 
   await open(page, 'How long should argo keep audit rows')
-  await card(page, 'How long should argo keep audit rows').getByRole('button', { name: '90 days', exact: true }).click()
+  await card(page, 'How long should argo keep audit rows')
+    .getByRole('button', { name: 'Choose this: 90 days', exact: true })
+    .click()
   await expect(page.getByRole('status').filter({ hasText: 'Sent to the lead' })).toBeVisible()
   await expect(row(page, 'How long should argo keep audit rows')).toHaveCount(0)
 
@@ -371,7 +373,7 @@ test.describe('answered elsewhere first', () => {
       await api(apiUrl, `/v1/decisions/${decision.id}/answer`, { answer: 'redis' })
       await route.continue()
     })
-    await card(page, 'Which cache store').getByRole('button', { name: 'memory', exact: true }).click()
+    await card(page, 'Which cache store').getByRole('button', { name: 'Choose this: memory', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Already answered elsewhere' })).toBeVisible()
     await expect(row(page, 'Which cache store')).toHaveCount(0)
     expect(await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision.id}`)).toMatchObject({ answer: 'redis' })

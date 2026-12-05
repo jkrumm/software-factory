@@ -50,7 +50,7 @@ export function RowSteer({ account }: { account: AccountRow }) {
         key={kind}
         type="button"
         size="sm"
-        variant="secondary"
+        variant={active ? 'ghost' : 'secondary'}
         disabled={steer.busy}
         aria-label={`${label} ${account.id}`}
         onClick={(event) => {
@@ -72,7 +72,7 @@ export function RowSteer({ account }: { account: AccountRow }) {
           <Button
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
             disabled={steer.busy}
             aria-label={`Back to normal ${account.id}`}
             onClick={(event) => {

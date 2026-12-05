@@ -82,21 +82,19 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
                       ) : null}
                     </div>
                   ) : null}
+                  <p className="text-base font-semibold wrap-anywhere">{option.label}</p>
+                  <p className="grow text-sm wrap-anywhere text-muted-foreground">{option.leadsTo ?? option.cost}</p>
                   {open ? (
                     <Button
-                      // oxlint-disable-next-line shadcn/no-restyle -- an option's label is the lead's own words and wraps onto as many lines as it needs; Button's sizes are one fixed height
-                      className="h-auto justify-start py-2 text-left whitespace-normal"
                       variant={isRecommended ? 'primary' : 'secondary'}
                       disabled={disabled}
+                      aria-label={`Choose this: ${option.label}`}
                       title={`Changing it later: ${option.cost}`}
                       onClick={() => onAnswer(option.label, note.trim())}
                     >
-                      {option.label}
+                      Choose this
                     </Button>
-                  ) : (
-                    <p className="text-base font-semibold wrap-anywhere">{option.label}</p>
-                  )}
-                  <p className="text-sm wrap-anywhere text-muted-foreground">{option.leadsTo ?? option.cost}</p>
+                  ) : null}
                 </li>
               )
             })}
@@ -170,12 +168,7 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
                 value={own}
                 onChange={(event) => setOwn(event.target.value)}
               />
-              <Button
-                className="justify-self-start"
-                type="submit"
-                variant="secondary"
-                disabled={disabled || !own.trim()}
-              >
+              <Button className="justify-self-start" type="submit" variant="primary" disabled={disabled || !own.trim()}>
                 Send answer
               </Button>
             </form>

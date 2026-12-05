@@ -435,7 +435,7 @@ function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; re
         placeholder="A comment on the whole artifact"
         rows={2}
       />
-      <Button type="submit" size="sm" className="self-end" disabled={comment.trim() === ''}>
+      <Button type="submit" variant="primary" size="sm" className="self-end" disabled={comment.trim() === ''}>
         Add general comment
       </Button>
     </form>

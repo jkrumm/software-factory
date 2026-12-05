@@ -1,6 +1,6 @@
 import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react'
 import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRef } from 'react'
-import { Button } from 'basalt-ui/ui/button'
+import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { cn } from 'basalt-ui/core/cn'
@@ -29,8 +29,7 @@ const PANEL_SHADOW =
   'var(--basalt-shadow-overlay), -12px 0 32px -12px color-mix(in oklab, var(--color-foreground) 24%, transparent), 0 -12px 24px -12px color-mix(in oklab, var(--color-foreground) 18%, transparent)'
 
 /** The classes of every link and button that leave the peek for the full page: the host's click handler skips `data-peek="off"`. */
-const HEADER_BUTTON =
-  'inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+const HEADER_BUTTON = buttonVariants({ variant: 'ghost', size: 'sm' })
 
 /**
  * A right-side panel over the page it was opened from: the page underneath stays mounted, so its scroll, filters and
