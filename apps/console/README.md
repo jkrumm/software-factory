@@ -216,7 +216,7 @@ burst) invalidate, once, the lists and the pages they can alter; the aggregates 
 classes; on the Pulse: the time chart) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
 the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded
-beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route), react-markdown
+beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route), the Markdown renderer
 (`/artifacts`) and the command palette (cmdk, loaded when it is first opened) are their own chunks, all precached by the
 service worker. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
 Keys must not carry a timestamp that moves with each answer, or the row is rebuilt on every refetch.
@@ -288,7 +288,8 @@ the same rules for the author):
   shows the natural size and a drag pans. It opens only with no text selected and the pointer where it went down, so the
   comment flow is untouched, and the dialog lives outside `<body>`, which the annotator indexes. No network, no dependency.
 
-Markdown is rendered with react-markdown: raw HTML is dropped and `javascript:`/`data:` links are refused. An image loads
+Markdown is rendered with `basalt-ui/content`'s untrusted arm: raw HTML is dropped and a link keeps only `https:`,
+`mailto:`, `tel:` and same-origin addresses. An image loads
 only over `https` from a host the owner lists in `FACTORY_CONSOLE_IMAGE_HOSTS` (comma-separated `host` or `*.domain`, in
 `~/.config/factory/env`, none by default, a restart applies it): the page's CSP is `img-src 'self' data:` plus those
 hosts. Any other image, or one that fails (an expired presigned link), shows a dashed "picture not shown" block with the alt text and the reason; `factory artifact submit` and `revise` refuse such a picture up front (an HTML artifact's `<img>` must be a `data:` URL). A lead links shots from a listed

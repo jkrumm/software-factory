@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { Markdown } from 'basalt-ui/content'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { remarkDetails } from '../src/lib/markdown-details.ts'
 
 const html = (source: string) =>
   renderToStaticMarkup(
-    <Markdown remarkPlugins={[remarkGfm, remarkDetails]} skipHtml>
+    <Markdown contentTrust="untrusted" remarkPlugins={[remarkDetails]} components={{ h2: 'h2' }}>
       {source}
     </Markdown>,
   )

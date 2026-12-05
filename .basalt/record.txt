@@ -34,8 +34,6 @@ waiver basalt/control-home apps/console/src/components/artifact-panes.tsx -- a d
 waiver basalt/control-home apps/console/src/components/artifact-view.tsx -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it
 waiver basalt/control-home apps/console/src/components/kit/segments.tsx -- an adapter: the value and its place are the caller's (the Projects toolbar's own state), neither a form field nor a URL filter
 waiver basalt/control-home apps/console/src/components/project/table.tsx -- The checkbox group edits the table's saved column display, not the row filters.
-waiver basalt/import-boundary apps/console/src/components/artifact-content.tsx -- the artifact reader renders its own parts into Markdown (comment badges on pictures, routed links, details blocks) and paints highlights into the rendered text, upstream:4901
-waiver basalt/import-boundary apps/console/src/components/artifact-view.tsx -- the panes keep their sizes per browser and fold from their own header: the layout and panel hooks of the library under basalt-ui/ui/resizable, upstream:4900
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens
 waiver basalt/import-boundary apps/console/src/components/palette.tsx -- the Console's own cmdk composition, kept at its local path and listed as ejected from basalt-ui; the palette's grouped rows and followed selection are built on it
 waiver basalt/import-boundary apps/console/src/components/shell.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette

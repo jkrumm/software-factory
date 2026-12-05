@@ -2,8 +2,6 @@ import type { ArtifactDetail } from '@software-factory/contract'
 import { ArrowLeftIcon, ChatCircleTextIcon, ListBulletsIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-// oxlint-disable-next-line basalt/import-boundary -- the panes keep their sizes per browser and fold from their own header: the layout and panel hooks of the library under basalt-ui/ui/resizable, upstream:4900
-import { type PanelSize, useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { Annotations, type Focus } from '@/components/artifact-comments'
 import { CollapseButton, PANE, PANES_KEY, Rail, ReadingSizeControl } from '@/components/artifact-panes'
 import { Composer, VerdictControl } from '@/components/artifact-panel'
@@ -19,7 +17,14 @@ import { NativeSelect } from 'basalt-ui/ui/select'
 import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from 'basalt-ui/ui/resizable'
+import {
+  type PanelSize,
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  useDefaultLayout,
+  usePanelRef,
+} from 'basalt-ui/ui/resizable'
 import { FORMAT_WORDS, GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { createDrafts } from '@/lib/drafts'
 import { lozengeStateOf } from '@/lib/issue-page'
@@ -261,6 +266,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       key={detail.revision}
       format={artifact.format}
       content={detail.content}
+      imageHosts={detail.imageHosts}
       primary
       quotes={quotes}
       images={images}
@@ -287,6 +293,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
               key={other.data.revision}
               format={other.data.artifact.format}
               content={other.data.content}
+              imageHosts={other.data.imageHosts}
               primary={false}
               quotes={[]}
               images={[]}

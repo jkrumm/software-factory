@@ -915,6 +915,10 @@ describe('artifacts', () => {
     const { artifact } = value(
       await submitArtifact(hosts, { issueId, attempt: 1, raw: { kind: 'spec', title: 'S', content: good } }),
     )
+    // the read carries the list: the page's Markdown renderer loads pictures from these hosts alone
+    expect(value(await showArtifact(hosts, { artifactId: artifact.id, revision: null })).imageHosts).toEqual([
+      'images.example.com',
+    ])
     value(await giveVerdict(deps, { artifactId: artifact.id, verdict: 'changes', note: null, revision: null }))
     expect(
       errorOf(await reviseArtifact(hosts, { artifactId: artifact.id, attempt: 1, content: bad, note: null })),

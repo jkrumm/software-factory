@@ -119,7 +119,8 @@
   /* auto margins stop a flex-column parent from stretching the item, so it would size to its widest table; width keeps it in the column */
   margin-inline: auto;
 }
-.artifact-prose > :first-child {
+/* the first block of the document, inside the one wrapper `Markdown` renders */
+.artifact-prose > :first-child > :first-child {
   @apply mt-0;
 }
 .artifact-prose h1,

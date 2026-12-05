@@ -446,6 +446,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
             artifact: summaryOf(detail.artifact, detail.revisions, detail.links),
             revision: detail.revision,
             content: detail.content,
+            imageHosts: detail.imageHosts,
             annotations: detail.annotations
               .filter((a) => a.anchor === 'anchored')
               .map((a) => annotationView(a.annotation)),

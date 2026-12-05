@@ -54,7 +54,8 @@ export default defineConfig({
             { name: 'vendor', test: /node_modules[\\/](@tanstack|@base-ui|@floating-ui)[\\/]/ },
             // the shipped parts every screen draws with: the entry and they together passed the limit
             // its scripts alone: its stylesheet stays where the app imports it, so the order of rules does not move
-            { name: 'basalt', test: /node_modules[\\/]basalt-ui[\\/].*\.[cm]?js$/ },
+            // `content` (the Markdown renderer) stays out: only the artifacts route loads it, in its own chunk
+            { name: 'basalt', test: /node_modules[\\/]basalt-ui[\\/](?!dist[\\/]content[\\/]).*\.[cm]?js$/ },
             // zod's schemas read its jitless setting when built: its own chunk evaluates before the app's, so zod-csp's config runs first
             { name: 'zod', test: /node_modules[\\/]zod[\\/]|src[\\/]lib[\\/]zod-csp/ },
           ],
@@ -67,7 +68,7 @@ export default defineConfig({
     tanstackRouter({
       target: 'react',
       autoCodeSplitting: true,
-      // the artifacts route (react-markdown, 176 KB) and Work (basalt's table, board and chain) are chunks of their own; the other routes stay in the entry
+      // the artifacts route (the Markdown renderer) and Work (basalt's table, board and chain) are chunks of their own; the other routes stay in the entry
       codeSplittingOptions: {
         defaultBehavior: [],
         splitBehavior: ({ routeId }) =>
