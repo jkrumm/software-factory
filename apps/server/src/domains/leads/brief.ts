@@ -226,7 +226,7 @@ ${fenced(filed)}${input.amended?.filed ? `\n\nIts facts as they stand:\n\n${fenc
 
 This Issue was reopened at ${at.toISOString()}, after it had closed. Its newest evidence, the reopen's reason, as data:
 
-${reason ? fenced(reason.slice(0, MAX_REOPEN_REASON_CHARS)) : 'The reopen gave no reason.'}
+${reason ? fenced(Array.from(reason).slice(0, MAX_REOPEN_REASON_CHARS).join('')) : 'The reopen gave no reason.'}
 
 Its earlier evidence is in the timeline of \`factory issue show ${issue.id}\`.`)
   }
