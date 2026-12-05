@@ -838,6 +838,59 @@ describe('the GitHub red checks source', () => {
     })
   })
 
+  describe('a commit status the head does not carry', () => {
+    const SHA0 = 'c'.repeat(40)
+    const WORKFLOWS = `${API}/repos/o/r/actions/workflows?per_page=100`
+    const COMMITS = `${API}/repos/o/r/commits?sha=main&per_page=10`
+    type Stated = { context: string; state: string; target_url?: string | null }
+    /** the head SHA2 carries no status; each commit behind it carries the ones given for its sha */
+    function behind(statuses: Record<string, Stated[]>) {
+      const { world, answer } = checksWorld()
+      world.sha = SHA2
+      return (url: string): Response | undefined => {
+        if (url === WORKFLOWS) return Response.json({ workflows: [] })
+        if (url === COMMITS) return Response.json([SHA2, SHA1, SHA0].map((sha) => ({ sha })))
+        const sha = /\/commits\/([0-9a-f]{40})\/status/.exec(url)?.[1]
+        if (sha) return Response.json({ sha, statuses: statuses[sha] ?? [] })
+        return answer(url)
+      }
+    }
+    const subjects = [open('o/r:nightly-matrix')]
+    const sent = (gh: ReturnType<typeof setup>) =>
+      gh.received
+        .filter((r) => r.signal.source === 'checks')
+        .map((r) => [r.alert?.subject, r.alert?.event, r.alert?.status])
+
+    test('a green status on a commit behind the head heals its open subject', async () => {
+      const answer = behind({
+        [SHA1]: [{ context: 'nightly-matrix', state: 'success', target_url: 'https://ci.example.com/9' }],
+      })
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(sent(gh)).toEqual([['o/r:nightly-matrix', `up@${SHA1}:nightly-matrix`, 'up']])
+    })
+
+    test('the newest commit that carries the status speaks: a red one keeps it down, an older green does not heal it', async () => {
+      const answer = behind({
+        [SHA1]: [{ context: 'nightly-matrix', state: 'failure' }],
+        [SHA0]: [{ context: 'nightly-matrix', state: 'success' }],
+      })
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(sent(gh)).toEqual([])
+    })
+
+    test('a pending newest status does not heal it, whatever an older green says', async () => {
+      const answer = behind({
+        [SHA1]: [{ context: 'nightly-matrix', state: 'pending' }],
+        [SHA0]: [{ context: 'nightly-matrix', state: 'success' }],
+      })
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(sent(gh)).toEqual([])
+    })
+  })
+
   test("two workflows' jobs of one name: a red one is not healed by a later green of that name", async () => {
     const { world, answer, run } = checksWorld()
     world.runs = [run('test', 'failure'), run('test', 'success')]
@@ -1009,6 +1062,7 @@ describe('the GitHub red checks source', () => {
           if (id) return Response.json({ jobs: world.jobs[Number(id)] ?? [] })
           // no run on the branch beyond the head's: the open `lint` is not healed by history
           if (url === `${API}/repos/o/r/actions/workflows?per_page=100`) return Response.json({ workflows: [] })
+          if (url === `${API}/repos/o/r/commits?sha=main&per_page=10`) return Response.json([])
           return new Response('none', { status: 404 })
         },
       })

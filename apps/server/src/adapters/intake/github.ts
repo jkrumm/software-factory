@@ -8,7 +8,7 @@ import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
 import { githubGet, GithubHttpError, githubHeaders } from '../github/checks.ts'
-import { commitChecks } from '../github/commit-checks.ts'
+import { type CheckRunItem, commitChecks } from '../github/commit-checks.ts'
 import { type JobEvidence, jobRef, readJobEvidence, runRef } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
 import { helperEnv, runHelper, type RunProcess } from './process.ts'
@@ -476,6 +476,54 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         url: green.html_url ?? null,
         ...(green.workflow_name ? { workflowName: green.workflow_name } : {}),
       })
+    }
+    await healStatusFromBranch(repo, branch, absent, jobs, checks)
+  }
+
+  /**
+   * A commit status the head does not carry: the newest of the branch's recent commits that carries its context speaks,
+   * green heals it, and red or pending keeps it down. A name a run on the branch has a job for is that job's to say.
+   */
+  async function healStatusFromBranch(
+    repo: string,
+    branch: string,
+    absent: Set<string>,
+    jobs: CheckRunItem[],
+    checks: Map<string, Check>,
+  ): Promise<void> {
+    const named = new Set(jobs.map((job) => checkName(job.name)))
+    const unsaid = new Set([...absent].filter((name) => !named.has(name)))
+    if (unsaid.size === 0) return
+    let commits: string[]
+    try {
+      commits = await commitReads.recentCommitsOf(repo, branch)
+    } catch (error) {
+      log(`github intake: ${repo} branch-commits ${statusOf(error)}`)
+      return
+    }
+    for (const sha of commits) {
+      if (unsaid.size === 0) return
+      const statuses = await commitReads.statusesOf(repo, sha).then(
+        (read) => read.statuses,
+        (error: unknown) => {
+          log(`github intake: ${repo} branch-statuses ${statusOf(error)}`)
+          return null
+        },
+      )
+      if (!statuses) return
+      for (const status of statuses) {
+        const name = checkName(status.context)
+        if (!unsaid.delete(name)) continue
+        if (statusVerdict(status.state) !== 'green') continue
+        checks.set(name, {
+          name: status.context,
+          sha,
+          state: 'up',
+          kind: 'status',
+          result: status.state,
+          url: status.target_url ?? null,
+        })
+      }
     }
   }
 

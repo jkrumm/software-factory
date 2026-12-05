@@ -3,6 +3,8 @@ import { CheckRuns, CommitStatus, forbidden } from './checks.ts'
 
 /** The most one request reads; a commit with more checks than this logs a line and the rest is unseen. */
 const CHECKS_PAGE_SIZE = 100
+/** the commits behind the head read for a commit status the head does not carry */
+const RECENT_COMMITS = 10
 const FULL_SHA = /^[0-9a-f]{40}$/
 const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
 
@@ -136,6 +138,15 @@ export function commitChecks(deps: CommitChecksDeps) {
       }
       branchJobs.set(repo, kept)
       return found
+    },
+
+    /** The shas of the branch's most recent commits, newest first: the head, then the commits behind it. A failed read throws. */
+    async recentCommitsOf(repo: string, branch: string): Promise<string[]> {
+      const listed = await read(
+        `${api}/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=${RECENT_COMMITS}`,
+        z.array(GithubCommit),
+      )
+      return listed.map((commit) => commit.sha)
     },
 
     /** The commit's check runs, or its Actions jobs where the token may not read them. `at` names the step being read. */
