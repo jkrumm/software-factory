@@ -512,9 +512,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         },
       )
       if (!runs) return
-      for (const run of runs) {
-        if (run.status === 'completed' && conclusionVerdict(run.conclusion)) unsaid.delete(checkName(run.name))
-      }
+      // a check run of the name ends the walk for it, whatever its state: it keeps the subject down and never heals it
+      for (const run of runs) unsaid.delete(checkName(run.name))
       const statuses = await commitReads.statusesOf(repo, sha).then(
         (read) => read.statuses,
         (error: unknown) => {

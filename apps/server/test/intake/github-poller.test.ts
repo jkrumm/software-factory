@@ -896,6 +896,18 @@ describe('the GitHub red checks source', () => {
       expect(sent(gh)).toEqual([])
     })
 
+    test('a check run still running on a newer commit keeps it down too', async () => {
+      const answer = behind(
+        { [SHA0]: [{ context: 'nightly-matrix', state: 'success' }] },
+        {
+          [SHA1]: [{ name: 'nightly-matrix', head_sha: SHA1, status: 'in_progress', conclusion: null, html_url: null }],
+        },
+      )
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(sent(gh)).toEqual([])
+    })
+
     test('a pending newest status does not heal it, whatever an older green says', async () => {
       const answer = behind({
         [SHA1]: [{ context: 'nightly-matrix', state: 'pending' }],
