@@ -254,7 +254,8 @@ const rowFaults = (page: Page) =>
     return faults
   })()`)
 
-for (const width of [840, 900, 1180, 1440, 1800]) {
+// 600 and 768 sit between the phone's sentences and the rail, where three cards must not break two and one
+for (const width of [600, 768, 840, 900, 1180, 1440, 1800]) {
   test.describe(`the Pulse's rows at ${width}`, () => {
     test.use({ viewport: { width, height: 1200 } })
 
