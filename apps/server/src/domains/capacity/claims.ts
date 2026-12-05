@@ -20,7 +20,7 @@ export interface Claimant {
 const sinceMs = (c: Claimant): number => c.since?.getTime() ?? Number.POSITIVE_INFINITY
 
 /** Urgent first, then the earliest wait end, then the older Issue (the lower number): a total order, the same on every try. */
-const claimOrder = (a: Claimant, b: Claimant): number => {
+export const claimOrder = (a: Claimant, b: Claimant): number => {
   const byUrgent = Number(b.urgent) - Number(a.urgent)
   if (byUrgent !== 0) return byUrgent
   const aSince = sinceMs(a)
@@ -88,6 +88,26 @@ const CLAIM_FREEING_WAITS: ReadonlySet<string> = new Set([
   'external',
   'paused',
 ])
+
+/**
+ * When each Issue's lead last started, as far as a claim taken (a new lead, a woken one) or an assignment (a new attempt, a
+ * move to another account) says: what the pace of lead starts counts. `except` leaves out the Issue that asks.
+ */
+export function leadStarts(
+  claims: readonly Pick<Claim, 'issue' | 'takenAt'>[],
+  assignments: readonly { issue: IssueId; assignedAt: Date }[],
+  except?: IssueId,
+): Date[] {
+  const last = new Map<IssueId, Date>()
+  const seen = (issue: IssueId, at: Date) => {
+    const before = last.get(issue)
+    if (!before || at > before) last.set(issue, at)
+  }
+  for (const claim of claims) seen(claim.issue, claim.takenAt)
+  for (const a of assignments) seen(a.issue, a.assignedAt)
+  if (except) last.delete(except)
+  return [...last.values()]
+}
 
 /** Whether an Issue in this state is a lead working in its repo, so it holds a claim. */
 export function holdsClaim(state: string, waitReason: string | null): boolean {

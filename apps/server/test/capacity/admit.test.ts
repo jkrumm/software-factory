@@ -17,6 +17,7 @@ import { queueMovedAt } from '../../src/read/queue.ts'
 import { setQueueState } from '../../src/app/capacity-queue.ts'
 import { setPrio } from '../../src/app/planning-chain.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
+import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
 import { issueId, issueNumber } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
@@ -63,6 +64,8 @@ const exhaust = (account: string, until: Date) => {
 const pass = async () => value(await admissionPass(world.deps))
 /** The picker is polled once a minute and an account takes one new lead per sample: a later pass sees a later sample. */
 const nextSample = () => world.clock.advance(61_000)
+/** Past the pace of lead starts (`LEAD_PACE_WINDOW_MS`), and so past a sample too. */
+const nextStart = () => world.clock.advance(LEAD_PACE_WINDOW_MS + 1_000)
 const state = async (n: number) => {
   const [row] = await world.db.sql`SELECT state FROM factory.issues WHERE id = ${`issue_${n}`}`
   return row?.state as string
@@ -231,7 +234,7 @@ describe('admission', () => {
     expect((await pass()).admitted).toEqual([])
     await world.send(one, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1' })
     await world.send(one, 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'done' }, 'lead')
-    nextSample()
+    nextStart()
     const after = await pass()
     expect(after.admitted.map((a) => a.issue)).toEqual([three])
     expect(await state(3)).toBe('working')
@@ -245,9 +248,15 @@ describe('admission', () => {
     value(await syncProjects(world.deps, { fetch: false }))
     const issues = []
     for (let n = 0; n < 6; n++) issues.push(await world.queued({ repo: 'open' }))
-    const result = await pass()
-    expect(result.admitted.map((a) => a.issue)).toEqual(issues)
-    expect(result.queue.filter((e) => e.reason?.kind === 'claim')).toEqual([])
+    const admitted = []
+    let result = await pass()
+    for (let round = 0; round < 3; round++) {
+      admitted.push(...result.admitted.map((a) => a.issue))
+      if (round === 2) break
+      nextStart()
+      result = await pass()
+    }
+    expect(admitted).toEqual(issues)
   })
 
   test("a red doctor keeps the project's Issues queued with its lines, leaves other projects alone, and the next green reading admits them", async () => {
@@ -312,7 +321,7 @@ describe('admission', () => {
 
     await world.send(apple1, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1' })
     await world.send(apple1, 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'done' }, 'lead')
-    nextSample()
+    nextStart()
     expect((await pass()).admitted.map((a) => a.issue)).toEqual([apple2])
     expect(await state(2)).toBe('working')
   })
@@ -534,7 +543,7 @@ describe('admission', () => {
     expect(reasons(await pass())[feature]).toBe('line')
     await world.send(fix, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
     await world.send(fix, 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'fixed' }, 'lead')
-    nextSample()
+    nextStart()
     expect((await pass()).admitted.map((a) => a.issue)).toEqual([feature])
   })
 
@@ -789,7 +798,7 @@ describe('claims and the claim on resume', () => {
       SELECT ${two}, n, 'x', 'solo', ${world.clock.now()} FROM generate_series(2, 250) AS n`
     await answered(one)
     const three = await world.queued({ repo: 'lab' })
-    nextSample()
+    nextStart()
     // the account already carries a lead and owes one: its window is open, so it takes another
     expect((await pass()).admitted.map((a) => a.issue)).toEqual([three])
     expect(value(await resumeClaim(world.deps, one))).toEqual({ result: 'taken' })

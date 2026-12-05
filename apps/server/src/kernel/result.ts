@@ -2,6 +2,8 @@
 export interface PortError {
   kind: 'timeout' | 'gone' | 'refused' | 'unreadable'
   detail: string
+  /** when the caller that retries should ask again; absent: its own backoff */
+  retryAfterMs?: number
 }
 
 export type Result<T, E = PortError> = { ok: true; value: T } | { ok: false; error: E }

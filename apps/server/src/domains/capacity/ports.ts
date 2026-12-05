@@ -40,6 +40,8 @@ export interface CapacityStore {
   takeClaim(claim: Claim): Promise<void>
   /** gives these Issues' claims back; says which Issues held one */
   releaseClaims(issues: readonly IssueId[]): Promise<IssueId[]>
+  /** the Issues with a note still to be delivered to their lead: a working one without a claim is a woken lead waiting for its place */
+  wakingIssues(): Promise<IssueId[]>
   assign(assignment: Assignment): Promise<void>
   /**
    * Moves an attempt to another account: its assignment (stamped `at`, so the account counts as loaded until its next

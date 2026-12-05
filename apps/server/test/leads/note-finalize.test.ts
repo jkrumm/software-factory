@@ -360,6 +360,19 @@ describe('note_lead', () => {
     expect(w.claims.released).toEqual([{ issue, attempt: 1 }])
   })
 
+  test('a note held back since before a wait that gave the claim up starts no dormant lead in it', async () => {
+    const { issue, effect } = await withNote()
+    await w.event(issue, 'pause', { kind: 'paused', payload: { reason: 'wait' }, actor: 'owner' })
+    await w.db.sql`UPDATE factory.lead_attempts SET dormant_at = ${w.clock.now()} WHERE issue_id = ${issue}`
+    w.terminals.lose('lead-1-1')
+    expect(await noteLead(w.deps, effect)).toMatchObject({
+      ok: false,
+      error: { kind: 'refused', detail: expect.stringContaining('sleeps in a paused wait') },
+    })
+    expect(w.terminals.revived).toEqual([])
+    expect(w.claims.resumed).toHaveLength(0)
+  })
+
   test('a note for a lead that waits again takes no claim', async () => {
     const { issue, effect } = await withNote()
     await w.event(issue, 'defer', {

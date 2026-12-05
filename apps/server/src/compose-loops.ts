@@ -423,7 +423,8 @@ export function composeLoops(ctx: LoopContext) {
           swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
           leadWaiters: async () => {
             const view = await planning.capacity.queue()
-            return view.ok ? view.value.queue.filter((e) => e.reason?.kind === 'aim').length : null
+            // the woken leads waiting for a place wait for the aim as the queued ones do
+            return view.ok ? view.value.queue.filter((e) => e.reason?.kind === 'aim').length + view.value.woken : null
           },
         }),
     ),

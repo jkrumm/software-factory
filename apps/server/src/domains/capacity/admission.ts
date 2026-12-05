@@ -104,10 +104,24 @@ export interface AdmissionInputs {
 
 export type Admission = { admit: true; account: AccountReading } | { admit: false; refusal: Refusal }
 
+/**
+ * The pace of lead starts: at most this many, new leads and woken ones alike, in any `LEAD_PACE_WINDOW_MS` (one a minute on
+ * average). A lead's first minutes (install, first build, first check of 1.3 to 1.7 GiB) are its memory peak, and the
+ * first heavy step of 515 attempts (`factory.step_costs`, 2 to 5 December 2026) began 2 minutes after the start for a
+ * quarter of them and 5 for half, while the host's minute samples showed the trouble of a batch of eight 3 to 4 minutes
+ * after it (`factory.slot_shadow`, 5 December 09:55Z to 09:59Z).
+ */
+export const LEAD_PACE_STARTS = 2
+export const LEAD_PACE_WINDOW_MS = 2 * 60_000
+
 /** The lead aim as the admission sees it: its count, and the leads running (this pass's admissions included). */
 export interface LeadAimGate {
   target: number
   running: number
+  /** woken leads waiting for their place ahead of the candidate: they count as running and as starting; absent: none */
+  woken?: number
+  /** when each lead that started or was woken lately did, one per Issue; absent: the pace is not judged */
+  started?: readonly Date[]
 }
 
 const no = (kind: RefusalKind, message: string, opensAt: Date | null = null): Admission => ({
@@ -178,8 +192,11 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   // both by its own rule above); with neither signal read they wait like any other.
   const passes = input.candidate.urgent || input.runsNoTests === true
   const aim = passes && signalRead ? null : (input.leadAim ?? null)
-  const aimed = aim ? aimRefusal(aim, signalRead) : null
-  return aimed ? no('aim', aimed) : { admit: true, account: pick.picked }
+  if (!aim) return { admit: true, account: pick.picked }
+  const aimed = aimRefusal(aim, signalRead)
+  if (aimed) return no('aim', aimed)
+  const paced = paceRefusal(aim, input.now)
+  return paced ? no('aim', paced.message, paced.opensAt) : { admit: true, account: pick.picked }
 }
 
 /**
@@ -214,15 +231,39 @@ export function lineRefusal(line: TestLine): string | null {
 }
 
 /**
- * The lead aim's refusal: no new lead while as many run as the host takes, and none while neither of its signals (the test
- * line, the load tripwire) is read (a missing reading admits nothing beyond what runs). Null: the aim has room.
+ * The lead aim's refusal: no lead more while as many run as the host takes (the woken leads ahead counted as running), and
+ * none while neither of its signals (the test line, the load tripwire) is read (a missing reading admits nothing beyond what
+ * runs). New leads and woken ones are refused by it alike. Null: the aim has room.
  */
 export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null {
   if (!signalRead)
     return `the lead aim: neither the test line nor the load is read, so no lead beyond the ${aim.running} running`
-  if (aim.running < aim.target) return null
+  const woken = aim.woken ?? 0
+  if (aim.running + woken < aim.target) return null
+  const ahead = woken > 0 ? `${woken} woken lead(s) wait for a place ahead, ` : ''
   return (
     `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short, and after memory trouble none up to the count it began at until 30 quiet minutes), ` +
-    `${aim.running} run`
+    `${ahead}${aim.running} run`
   )
+}
+
+/**
+ * The pace's refusal: no lead more while `LEAD_PACE_STARTS` started within the window (the woken leads ahead counted as
+ * starting). Reported under the kind `aim`: the pace is the aim's. `opensAt` is when the starts that hold it have aged out;
+ * null when the woken leads ahead hold it by themselves.
+ */
+export function paceRefusal(aim: LeadAimGate, now: Date): { message: string; opensAt: Date | null } | null {
+  if (!aim.started) return null
+  const recent = aim.started
+    .map((at) => at.getTime())
+    .filter((at) => now.getTime() - at < LEAD_PACE_WINDOW_MS)
+    .sort((a, b) => b - a)
+  const woken = aim.woken ?? 0
+  if (recent.length + woken < LEAD_PACE_STARTS) return null
+  const oldest = recent[LEAD_PACE_STARTS - woken - 1]
+  const ahead = woken > 0 ? ` and ${woken} woken lead(s) wait ahead` : ''
+  return {
+    message: `the lead aim's pace: ${LEAD_PACE_STARTS} leads start in ${LEAD_PACE_WINDOW_MS / 60_000} minutes, ${recent.length} did${ahead}`,
+    opensAt: oldest === undefined ? null : new Date(oldest + LEAD_PACE_WINDOW_MS),
+  }
 }

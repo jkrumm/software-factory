@@ -7,7 +7,14 @@ import {
   spentOpensAt,
 } from '../domains/capacity/accounts.ts'
 import type { BootSample } from '../domains/capacity/boot.ts'
-import { checkAdmission, DRILL_PROJECT, type RefusalKind, type TestLine } from '../domains/capacity/admission.ts'
+import {
+  aimRefusal,
+  checkAdmission,
+  DRILL_PROJECT,
+  paceRefusal,
+  type RefusalKind,
+  type TestLine,
+} from '../domains/capacity/admission.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
 import { DISK_RAMP_MS, type DiskFit, diskHeadroomMib, learnedWorktreeMib } from '../domains/capacity/disk.ts'
 import {
@@ -22,7 +29,15 @@ import { STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { type LaneInput, laneRoom } from '../domains/capacity/lanes.ts'
 import type { AccountDesk, AccountSource, Assignment, HostReader } from '../domains/capacity/ports.ts'
 import { effectiveScope, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
-import { type Claim, type Claimant, claimRoom, holdsClaim, keepsClaim } from '../domains/capacity/claims.ts'
+import {
+  type Claim,
+  type Claimant,
+  claimOrder,
+  claimRoom,
+  holdsClaim,
+  keepsClaim,
+  leadStarts,
+} from '../domains/capacity/claims.ts'
 import { planWaits, type SeenWait } from '../domains/capacity/waits.ts'
 import type { Edge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
@@ -131,6 +146,8 @@ interface Snapshot {
   assignments: Assignment[]
   /** the account each owed lead resumes on: its newest assignment, however old */
   owedAccounts: Map<IssueId, string>
+  /** the Issues with a note still to be delivered to their lead (`wokenLeads`) */
+  waking: ReadonlySet<IssueId>
   /** the Issues filed to fix a project's red doctor: it does not refuse them (a fix that cannot start fixes nothing) */
   doctorFixes: ReadonlySet<IssueId>
 }
@@ -284,6 +301,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     states: await stores.capacity.queueStates(),
     assignments: await stores.capacity.recentAssignments(),
     owedAccounts: latestAccounts(await stores.capacity.latestAssignments(owedIds)),
+    waking: new Set(await stores.capacity.wakingIssues()),
     doctorFixes: new Set(await stores.reads.doctorFixIssues()),
   }
 }
@@ -387,6 +405,21 @@ function loadedAccounts(snap: Snapshot): Set<string> {
 }
 
 /**
+ * The woken leads that wait for their place: a wait ended (working or watching, no claim), the note that says so is still to be
+ * delivered, and nothing in their repo keeps them out (`resumeBlock`). They are a lead the host is about to carry, so the
+ * lead aim and its pace count them ahead of every new lead; one its repo keeps out holds nobody back elsewhere.
+ */
+function wokenLeads(snap: Snapshot): Snapshot['issues'] {
+  const taken = new Set(snap.claims.map((claim) => claim.issue))
+  return snap.issues.filter((row) => {
+    if ((row.state !== 'working' && row.state !== 'watching') || row.finalizing) return false
+    if (taken.has(row.id) || !snap.waking.has(row.id)) return false
+    const project = snap.projects.find((p) => p.name === row.project)
+    return project !== undefined && resumeBlock(snap, row, project) === null
+  })
+}
+
+/**
  * Every queued Issue in queue order with the reason it stays queued, or nothing when it may be admitted. Each Issue is
  * decided as if the ones before it were admitted (they take a claim and an account), so the reasons of the later ones
  * are the ones they would meet in turn. Pure: the snapshot and the host readings are passed in.
@@ -418,6 +451,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
   const laneByIssue = new Map(snap.issues.map((i) => [i.id, i.lane]))
   const projectByName = new Map(snap.projects.map((p) => [p.name, p]))
   const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id) && i.project !== null)
+  const woken = wokenLeads(snap).length
   // The boot grace's gap: the newest admission of any lead, and each one this look admits in turn.
   let lastAdmittedAt: Date | null = snap.assignments.reduce<Date | null>(
     (newest, a) => (newest === null || a.assignedAt > newest ? a.assignedAt : newest),
@@ -469,7 +503,9 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       memory: host.memory,
       memoryCeilings: limits.memoryCeilings,
       diskFit,
-      leadAim: host.leadAim ? { ...host.leadAim, running: claims.length } : null,
+      leadAim: host.leadAim
+        ? { ...host.leadAim, running: claims.length, woken, started: leadStarts(claims, snap.assignments) }
+        : null,
       accounts: snap.readings,
       allowed: project.project.accounts ?? null,
       loaded,
@@ -685,15 +721,15 @@ export async function admissionPass(
 /** The queue as it stands, in order, with the reason each Issue stays queued. Reads only. */
 export async function queueView(
   deps: CapacityDeps,
-): Promise<Result<{ queue: QueueEntry[]; notes: string[] }, PortError>> {
+): Promise<Result<{ queue: QueueEntry[]; notes: string[]; woken: number }, PortError>> {
   const notes = await pollIfDue(deps)
   const host = await readHost(deps)
   host.notes.unshift(...notes)
   const viewed = await deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
-    return ok(evaluateQueue(snap, host, deps.limits))
+    return ok({ queue: evaluateQueue(snap, host, deps.limits), woken: wokenLeads(snap).length })
   })
-  return viewed.ok ? ok({ queue: viewed.value, notes: host.notes }) : viewed
+  return viewed.ok ? ok({ ...viewed.value, notes: host.notes }) : viewed
 }
 
 /**
@@ -800,6 +836,37 @@ export async function releaseClaim(deps: PlanningDeps, issue: IssueId): Promise<
   })
 }
 
+/** How soon the outbox asks again for a woken lead the lead aim or its pace holds: the place it waits for must not idle. */
+const WAKE_RETRY_MS = 60_000
+
+/**
+ * What keeps a woken lead from the host, or null: the lead aim and its pace, judged as for a new lead (`aimRefusal`,
+ * `paceRefusal`), with the woken leads ahead of it in claim order counted as running and starting. A fix and the drill's
+ * lead pass, as they do when new. No stored count yet: no aim. The host's instant readings and the account are not asked:
+ * the aim already steps down on load and memory, and the lead is pinned to its account.
+ */
+async function wakeHold(
+  stores: PlanningStores,
+  snap: Snapshot,
+  row: Snapshot['issues'][number],
+  project: StoredProject,
+): Promise<string | null> {
+  if (isUrgent(row) || project.name === DRILL_PROJECT) return null
+  const aim = await stores.capacity.leadAim()
+  if (!aim) return null
+  // A lead still waiting (a note into a Decision wait) has no wait end: it is behind every woken lead.
+  const self = claimantOf(row.id, row, row.state === 'waiting' ? null : row.since)
+  const ahead = wokenLeads(snap).filter((o) => o.id !== row.id && claimOrder(claimantOf(o.id, o, o.since), self) < 0)
+  const gate = {
+    target: aim.target,
+    running: snap.claims.length,
+    woken: ahead.length,
+    started: leadStarts(snap.claims, snap.assignments, row.id),
+  }
+  const held = aimRefusal(gate, true) ?? paceRefusal(gate, snap.now)?.message
+  return held ? `Issue ${issueNumber(row.id)} waits for ${held}` : null
+}
+
 export interface ResumeClaim {
   /** `held`: the Issue had its claim; `taken`: it took one now */
   result: 'held' | 'taken'
@@ -808,10 +875,10 @@ export interface ResumeClaim {
 /**
  * **The claim on resume.** The machine has no claim wait, so the wait is here, at the one place that matters: a lead
  * whose wait ended (an answer, a verdict, a timer, a wake) takes its repo's claim back before anyone tells it so. The
- * `note_lead` effect that ends the wait calls this first and answers `refused` while the repo is full, which the
- * outbox retries with its backoff, so no lead works in a repo without a place (or beside another lead of a capped lane).
- * Only the repo's claims are looked at: a resume is never kept out by the load, the memory or an account's window. The
- * lead is the same session on the account of its latest assignment and moves only when it is walled (`moveWalled`).
+ * `note_lead` effect that ends the wait calls this first and answers `refused` while the repo is full, or while the host
+ * has no place for one more lead (`wakeHold`), which the outbox retries, so no lead works in a repo without a place (or
+ * beside another lead of a capped lane) and no wake passes the lead aim. A resume is never kept out by an account's window:
+ * the lead is the same session on the account of its latest assignment and moves only when it is walled (`moveWalled`).
  * Meanwhile admission counts the Issue as owed in the repo's claims, so no new lead takes the place it waits for. Owed leads take a place in the order of their waits, oldest first.
  */
 export async function resumeClaim(deps: PlanningDeps, issue: IssueId): Promise<Result<ResumeClaim, PortError>> {
@@ -827,6 +894,8 @@ export async function resumeClaim(deps: PlanningDeps, issue: IssueId): Promise<R
     if (!project) return ok<ResumeClaim>({ result: 'held' })
     const block = resumeBlock(snap, row, project)
     if (block) return err(portError('refused', block))
+    const held = await wakeHold(stores, snap, row, project)
+    if (held) return err({ ...portError('refused', held), retryAfterMs: WAKE_RETRY_MS })
     const assignment = await stores.capacity.latestAssignment(issue)
     await stores.capacity.takeClaim({
       issue,
