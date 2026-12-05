@@ -91,7 +91,8 @@ async function marker(): Promise<{ seen: Date; since: Date }> {
 }
 
 const band = (page: Page) => page.getByRole('region', { name: 'Since you were here' })
-const category = (page: Page, key: Key) => band(page).locator(`[data-category="${key}"]`)
+// the band holds both of its forms and CSS shows one: the phone's fold under 480 px of page, else the grid
+const category = (page: Page, key: Key) => band(page).locator(`[data-category="${key}"]`).filter({ visible: true })
 
 /** Opens the "N more" fold of a category, when the newest three do not hold everything it listed. */
 async function reveal(box: Locator): Promise<void> {
