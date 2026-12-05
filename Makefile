@@ -4,7 +4,7 @@
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
 	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
-	@echo "make check-quick  the checks of a second or less each (generated files, docs, screen words): no test slot"
+	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, boundaries, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (MERGE_GUARD_ARGS=--wait waits for the head's CI; --allow-red only for the change that fixes a red master)"
 	@echo "make docs-check  the README's shape (its six pictures, no fenced block, under 1,500 words, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
@@ -53,8 +53,9 @@ check-fast-steps: check-static
 	@$(MAKE) --no-print-directory test-unit-changed
 	@echo "==> check-fast passed (CI runs the scenarios and the Console suite)"
 
-# The checks that take a second or less each: generated files, docs and screen words. The lead's check-fast runs them before it
-# asks for a test slot, so one of them red costs no slot wait and no slot minutes (Issue 3958); check-static runs them first, for CI.
+# The checks of a few seconds at most that need only the tree: generated files, docs, screen words, and the pins, dead code,
+# boundaries, retired words and public hygiene. The lead's check-fast runs them before it asks for a test slot, so one of them
+# red costs no slot wait and no slot minutes (Issues 3958, 4964); check-static runs them first, for CI.
 check-quick:
 	@echo "==> console tokens and the managed basalt-ui files are current (basalt-ui sync --check)"
 	@bun run --cwd apps/console tokens:check
@@ -88,14 +89,22 @@ check-quick:
 	@bun scripts/kpi-table.ts --check
 	@echo "==> the Herdr glance mod and the Hermes skill hold the reason table (scripts/reason-clients.ts --check)"
 	@bun scripts/reason-clients.ts --check
+	@echo "==> tool pins equal the basalt-config base (pins.ts)"
+	@bun node_modules/basalt-config/src/pins.ts
+	@echo "==> dead code the change introduces (fallow audit, against the merge base; .fallowrc.json)"
+	@bunx --no-install fallow audit --only dead-code $(if $(UNIT_BASE),--base $(UNIT_BASE)) --quiet
+	@echo "==> boundaries (scripts/boundaries.ts)"
+	@bun scripts/boundaries.ts
+	@echo "==> retired words (scripts/retired-words.ts)"
+	@bun scripts/retired-words.ts
+	@echo "==> public hygiene (scripts/public-scan.ts)"
+	@bun scripts/public-scan.ts
 
 # Everything that is not a test run: CI's `static` job runs these through check-fast.
 check-static:
 	@echo "==> install (bun install --frozen-lockfile)"
 	@bun install --frozen-lockfile
 	@$(MAKE) --no-print-directory check-quick
-	@echo "==> tool pins equal the basalt-config base (pins.ts)"
-	@bun node_modules/basalt-config/src/pins.ts
 	@echo "==> format (oxfmt --check)"
 	@bunx --no-install oxfmt --check .
 	@echo "==> lint (oxlint --type-aware, zero warnings)"
@@ -113,14 +122,6 @@ check-static:
 	@bun run --cwd apps/console typecheck
 	@echo "==> typecheck e2e (tests/e2e)"
 	@bunx --no-install tsc -p tests/e2e/tsconfig.json --noEmit
-	@echo "==> dead code the change introduces (fallow audit, against the merge base; .fallowrc.json)"
-	@bunx --no-install fallow audit --only dead-code $(if $(UNIT_BASE),--base $(UNIT_BASE)) --quiet
-	@echo "==> boundaries (scripts/boundaries.ts)"
-	@bun scripts/boundaries.ts
-	@echo "==> retired words (scripts/retired-words.ts)"
-	@bun scripts/retired-words.ts
-	@echo "==> public hygiene (scripts/public-scan.ts)"
-	@bun scripts/public-scan.ts
 	@echo "==> next free migration number (scripts/merge-guard.ts): $$(bun scripts/merge-guard.ts --next-migration)"
 
 # The self-contained claude-account for a machine without the factory (packages/accounts/docs/accounts.md): one file, runs with bun alone. ACCOUNTS_OUT overrides the path.
@@ -185,13 +186,15 @@ test-scenarios:
 	  $(SLOT) bun test $(call JUNIT,scenarios) $(if $(SHARD),$$files,./tests)
 
 # The Console is built first (the global setup serves apps/console/dist); `bun test` never collects tests/e2e (*.e2e.ts). Playwright runs under Bun.
-# E2E_SHARD=2/3 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json); unset, all of them.
+# E2E_SHARD=2/3 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json). A lead names the
+# files of what it touched, E2E_FILES="work phone-fit": CI runs them all. Neither set, all of them. The names are anchored at
+# tests/e2e/, as Playwright matches a filter against the absolute path and a bare "work" matches every file under .claude/worktrees.
 e2e:
 	@echo "==> console build (apps/console/dist)"
 	@bun run --cwd apps/console build
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
-	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $$files
+	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
 
 # The demo (scripts/demo.ts) is the scenario suite's world, not the host: a private Postgres, the fake hc and agw, a scratch repo. It reads no setting of the host.
 demo:
