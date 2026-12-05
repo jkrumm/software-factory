@@ -58,6 +58,8 @@ import { satisfyEdges } from './planning-pass.ts'
 export interface CapacityLimits {
   loadCeiling: number
   memoryCeilings: MemoryCeilings
+  /** lead starts in any pace window (`FACTORY_LEAD_PACE`); 0: unpaced; absent: `LEAD_PACE_STARTS` */
+  leadPace?: number
 }
 
 export interface CapacityDeps extends PlanningDeps {
@@ -505,7 +507,13 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       memoryCeilings: limits.memoryCeilings,
       diskFit,
       leadAim: host.leadAim
-        ? { ...host.leadAim, running: claims.length, woken, started: leadStarts(claims, snap.assignments) }
+        ? {
+            ...host.leadAim,
+            running: claims.length,
+            woken,
+            started: leadStarts(claims, snap.assignments),
+            pace: limits.leadPace,
+          }
         : null,
       accounts: snap.readings,
       allowed: project.project.accounts ?? null,
@@ -849,6 +857,7 @@ async function wakeHold(
   snap: Snapshot,
   row: Snapshot['issues'][number],
   project: StoredProject,
+  pace: number | undefined,
 ): Promise<string | null> {
   if (isUrgent(row) || project.name === DRILL_PROJECT || row.state === 'watching') return null
   const aim = await stores.capacity.leadAim()
@@ -861,10 +870,13 @@ async function wakeHold(
     running: snap.claims.length,
     woken: ahead.length,
     started: leadStarts(snap.claims, snap.assignments, row.id),
+    pace,
   }
   const held = aimRefusal(gate, true) ?? paceRefusal(gate, snap.now)?.message
   return held ? `Issue ${issueNumber(row.id)} waits for ${held}` : null
 }
+
+export type ResumeDeps = PlanningDeps & { limits?: Pick<CapacityLimits, 'leadPace'> }
 
 export interface ResumeClaim {
   /** `held`: the Issue had its claim; `taken`: it took one now */
@@ -880,7 +892,7 @@ export interface ResumeClaim {
  * the lead is the same session on the account of its latest assignment and moves only when it is walled (`moveWalled`).
  * Meanwhile admission counts the Issue as owed in the repo's claims, so no new lead takes the place it waits for. Owed leads take a place in the order of their waits, oldest first.
  */
-export async function resumeClaim(deps: PlanningDeps, issue: IssueId): Promise<Result<ResumeClaim, PortError>> {
+export async function resumeClaim(deps: ResumeDeps, issue: IssueId): Promise<Result<ResumeClaim, PortError>> {
   return deps.uow.run(async (stores) => {
     await stores.capacity.lock()
     const snap = await snapshotOf(stores, deps.clock.now())
@@ -893,7 +905,7 @@ export async function resumeClaim(deps: PlanningDeps, issue: IssueId): Promise<R
     if (!project) return ok<ResumeClaim>({ result: 'held' })
     const block = resumeBlock(snap, row, project)
     if (block) return err(portError('refused', block))
-    const held = await wakeHold(stores, snap, row, project)
+    const held = await wakeHold(stores, snap, row, project, deps.limits?.leadPace)
     if (held) return err({ ...portError('refused', held), retryAfterMs: WAKE_RETRY_MS })
     const assignment = await stores.capacity.latestAssignment(issue)
     await stores.capacity.takeClaim({

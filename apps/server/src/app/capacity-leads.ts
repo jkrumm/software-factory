@@ -5,12 +5,12 @@ import {
   moveSpent,
   moveWalled,
   releaseClaim,
+  type ResumeDeps,
   resumeClaim,
   spentOf,
   windowHit,
   windowOf,
 } from './capacity-admit.ts'
-import type { PlanningDeps } from './planning-deps.ts'
 
 /**
  * Capacity's side of the leads' ports: the account an attempt was admitted on (`Seats`), the repo claim taken back when
@@ -20,7 +20,7 @@ import type { PlanningDeps } from './planning-deps.ts'
  * terminal's launcher picks. Admission by the pass always stores one.
  */
 export function capacityForLeads(
-  deps: PlanningDeps,
+  deps: ResumeDeps,
   /** marks an account limit-hit until a time: the package's `exhausted` */
   exhaust: (account: string, until: Date) => Result<void, PortError>,
 ): { seats: Seats; claims: Claims; windows: Windows } {

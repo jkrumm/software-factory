@@ -122,6 +122,8 @@ export interface LeadAimGate {
   woken?: number
   /** when each lead that started or was woken lately did, one per Issue; absent: the pace is not judged */
   started?: readonly Date[]
+  /** the starts the window takes; 0: unpaced; absent: `LEAD_PACE_STARTS` */
+  pace?: number | undefined
 }
 
 const no = (kind: RefusalKind, message: string, opensAt: Date | null = null): Admission => ({
@@ -248,22 +250,23 @@ export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null
 }
 
 /**
- * The pace's refusal: no lead more while `LEAD_PACE_STARTS` started within the window (the woken leads ahead counted as
+ * The pace's refusal: no lead more while the pace's count (`LEAD_PACE_STARTS` unless set) started within the window (the woken leads ahead counted as
  * starting). Reported under the kind `aim`: the pace is the aim's. `opensAt` is when the starts that hold it have aged out;
  * null when the woken leads ahead hold it by themselves.
  */
 export function paceRefusal(aim: LeadAimGate, now: Date): { message: string; opensAt: Date | null } | null {
-  if (!aim.started) return null
+  const pace = aim.pace ?? LEAD_PACE_STARTS
+  if (!aim.started || pace === 0) return null
   const recent = aim.started
     .map((at) => at.getTime())
     .filter((at) => now.getTime() - at < LEAD_PACE_WINDOW_MS)
     .sort((a, b) => b - a)
   const woken = aim.woken ?? 0
-  if (recent.length + woken < LEAD_PACE_STARTS) return null
-  const oldest = recent[LEAD_PACE_STARTS - woken - 1]
+  if (recent.length + woken < pace) return null
+  const oldest = recent[pace - woken - 1]
   const ahead = woken > 0 ? ` and ${woken} woken lead(s) wait ahead` : ''
   return {
-    message: `the lead aim's pace: ${LEAD_PACE_STARTS} leads start in ${LEAD_PACE_WINDOW_MS / 60_000} minutes, ${recent.length} did${ahead}`,
+    message: `the lead aim's pace: ${pace} leads start in ${LEAD_PACE_WINDOW_MS / 60_000} minutes, ${recent.length} did${ahead}`,
     opensAt: oldest === undefined ? null : new Date(oldest + LEAD_PACE_WINDOW_MS),
   }
 }

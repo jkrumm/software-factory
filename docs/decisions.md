@@ -718,6 +718,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   a lead that waits for its place alone. Decided: two starts in any two minutes (the first heavy step began 2 minutes after the start for a quarter of
   515 attempts and 5 for half; the host samples showed a batch's trouble 3 to 4 minutes after it). Decided: the aim and the pace
   bind a wake, not the instant load and memory readings or the account (the aim steps down on those, and the lead is pinned to its
-  account). Decided: a note still held when its Issue waits again starts no dormant lead in that wait. Revert: the one commit.
+  account). Decided: a note still held when its Issue waits again starts no dormant lead in that wait. The pace is the setting
+  `FACTORY_LEAD_PACE` (0: off), which the scenario and seeded worlds set to 0. Revert: the one commit.
   Count after a day: no minute with the leads running above the lead aim plus one, and mini wait minutes per hour under 60 in hours
   with 10 or more leads.
