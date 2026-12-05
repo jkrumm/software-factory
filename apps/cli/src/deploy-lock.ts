@@ -40,7 +40,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * so leads rebase, wait for CI and merge one at a time instead of rebasing against each other's merges forever. It waits
  * up to `FACTORY_MERGE_LOCK_WAIT_MS` (90 min) from the last time the line ahead moved, and is a queue: each waiter leaves a
  * entry in `<project>.merge.queue` naming when it asked, and only the oldest live entry takes the lock, so nobody
- * overtakes. A lock names its holder by pid and start time, so a pid the system gave to another process is a dead holder.
+ * overtakes; one that waited says when it got the window. What the caller read before the wait may be stale by then, so
+ * the command reads the head itself. A lock names its holder by pid and start time, so a pid the system gave to another process is a dead holder.
  * A finished merge-lock call is also reported to the server (`POST /merge-windows`:
  * when it asked, when it got the window, when it gave it back), after the command and the release, best effort: a server
  * that cannot be reached changes neither the lock nor the exit code.
@@ -236,6 +237,13 @@ async function holdAndRun(
         if (outcome === 'taken') {
           held = true
           timing.acquiredAt = new Date()
+          // `place N in line` alone reads as holding the window; a head read before this line may no longer be master's.
+          if (place !== 0) {
+            const waited = Math.round((timing.acquiredAt.getTime() - (timing.requestedAt?.getTime() ?? 0)) / 1000)
+            io.err(
+              `factory: ${kind} lock for ${input.project}: got the window at ${timing.acquiredAt.toISOString()} after ${waited}s in line\n`,
+            )
+          }
           break
         }
         if (outcome === 'retry') {

@@ -64,7 +64,7 @@ const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'merge-lock --project <name> -- <cmd>',
-    'run <cmd> holding the host-local merge lock of <name>, the one rebase-push-CI-merge window of a repo (waits up to 90 min for a live holder; exit 75: no lock in time or unreadable, closed)',
+    "run <cmd> holding the host-local merge lock of <name>, the one rebase-push-CI-merge window of a repo (waits up to 90 min for a live holder; exit 75: no lock in time or unreadable, closed). Others merge until the window is got (stderr says when), so <cmd> reads the branch's head itself, never from before the call",
   ],
   [
     'land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--project <name>]',

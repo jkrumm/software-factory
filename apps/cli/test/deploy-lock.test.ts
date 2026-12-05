@@ -412,6 +412,27 @@ describe('factory merge-lock', () => {
     expect(result.err).toContain(`place 1 in line, the window is held by pid ${holder.pid}`)
   })
 
+  test('a waiter runs its command after the holder, says when it got the window, and reads what changed meanwhile', async () => {
+    const head = join(dir, 'head')
+    const seen = join(dir, 'seen')
+    await writeFile(head, 'old')
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const waiter = startMerge('app', ['cp', head, seen])
+    await waitForEntries(1)
+    await Bun.sleep(200)
+    expect(await Bun.file(seen).exists()).toBe(false)
+    // a merge by the holder
+    await writeFile(head, 'new')
+    holder.kill()
+    const result = await finish(waiter)
+    expect(result.code).toBe(0)
+    expect(await readFile(seen, 'utf8')).toBe('new')
+    expect(result.err).toMatch(/merge lock for app: got the window at \d{4}-\d\d-\d\dT[\d:.]+Z after \d+s in line/)
+  })
+
   test("a dead waiter's entry is skipped and removed", async () => {
     const dead = await deadPid()
     await writeEntry(1, dead, String(dead))
