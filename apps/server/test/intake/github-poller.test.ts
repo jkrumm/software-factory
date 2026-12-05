@@ -843,8 +843,8 @@ describe('the GitHub red checks source', () => {
     const WORKFLOWS = `${API}/repos/o/r/actions/workflows?per_page=100`
     const COMMITS = `${API}/repos/o/r/commits?sha=main&per_page=10`
     type Stated = { context: string; state: string; target_url?: string | null }
-    /** the head SHA2 carries no status; each commit behind it carries the ones given for its sha */
-    function behind(statuses: Record<string, Stated[]>) {
+    /** the head SHA2 carries nothing; each commit behind it carries the statuses and check runs given for its sha */
+    function behind(statuses: Record<string, Stated[]>, runs: Record<string, unknown[]> = {}) {
       const { world, answer } = checksWorld()
       world.sha = SHA2
       return (url: string): Response | undefined => {
@@ -852,6 +852,8 @@ describe('the GitHub red checks source', () => {
         if (url === COMMITS) return Response.json([SHA2, SHA1, SHA0].map((sha) => ({ sha })))
         const sha = /\/commits\/([0-9a-f]{40})\/status/.exec(url)?.[1]
         if (sha) return Response.json({ sha, statuses: statuses[sha] ?? [] })
+        const checked = /\/commits\/([0-9a-f]{40})\/check-runs/.exec(url)?.[1]
+        if (checked) return Response.json({ check_runs: runs[checked] ?? [] })
         return answer(url)
       }
     }
@@ -875,6 +877,20 @@ describe('the GitHub red checks source', () => {
         [SHA1]: [{ context: 'nightly-matrix', state: 'failure' }],
         [SHA0]: [{ context: 'nightly-matrix', state: 'success' }],
       })
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(sent(gh)).toEqual([])
+    })
+
+    test('a red check run on a newer commit keeps it down, whatever an older green status says', async () => {
+      const answer = behind(
+        { [SHA0]: [{ context: 'nightly-matrix', state: 'success' }] },
+        {
+          [SHA1]: [
+            { name: 'nightly-matrix', head_sha: SHA1, status: 'completed', conclusion: 'failure', html_url: null },
+          ],
+        },
+      )
       const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
       await gh.poller.pass()
       expect(sent(gh)).toEqual([])

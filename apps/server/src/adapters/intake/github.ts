@@ -482,7 +482,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
 
   /**
    * A commit status the head does not carry: the newest of the branch's recent commits that carries its context speaks,
-   * green heals it, and red or pending keeps it down. A name a run on the branch has a job for is that job's to say.
+   * green heals it, and red or pending keeps it down. A check run carrying it keeps it down and never heals it: check runs
+   * heal from the Actions jobs alone. A name a run on the branch has a job for is that job's to say.
    */
   async function healStatusFromBranch(
     repo: string,
@@ -503,6 +504,17 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     }
     for (const sha of commits) {
       if (unsaid.size === 0) return
+      const runs = await commitReads.runsOf(repo, sha).then(
+        (read) => read.runs,
+        (error: unknown) => {
+          log(`github intake: ${repo} branch-checks ${statusOf(error)}`)
+          return null
+        },
+      )
+      if (!runs) return
+      for (const run of runs) {
+        if (run.status === 'completed' && conclusionVerdict(run.conclusion)) unsaid.delete(checkName(run.name))
+      }
       const statuses = await commitReads.statusesOf(repo, sha).then(
         (read) => read.statuses,
         (error: unknown) => {
