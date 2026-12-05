@@ -27,8 +27,9 @@ export interface FakeTerminal {
   /**
    * An OpenCode input box: a send leaves its text drawn in the box (the paste whose Enter was lost), a `terminal.keys` press
    * submits it (the box is empty and a turn starts). `keysIgnored`: the presses do nothing, the box stays full.
+   * `keysRefused`: the core refuses them as blocked.
    */
-  openCodeBox?: { keysIgnored?: boolean }
+  openCodeBox?: { keysIgnored?: boolean; keysRefused?: boolean }
 }
 
 /** OpenCode's screen as the lead's terminal shows it: the conversation, the input box with `text` in it, the sidebar beside it. */

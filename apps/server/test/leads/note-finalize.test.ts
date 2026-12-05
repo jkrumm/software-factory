@@ -146,8 +146,13 @@ describe('note_lead', () => {
     const { issue, effect } = await withNote()
     w.terminals.typeAnswers = [{ ok: false, error: portError('timeout', 'uncertain: hc timed out') }, ok('busy')]
     expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    const between = new Date(w.clock.now().getTime() + 1_000)
+    w.clock.advance(10_000)
     expect((await noteLead(w.deps, effect)).ok).toBe(false)
-    await turnBegins(issue)
+    // The turn the uncertain typing started, its hook recorded only now: it began before the busy try.
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+      VALUES ('lead-1-1:turn_started:1', 'lead-1-1', ${issue}, 1, 'turn_started', ${between}, ${w.clock.now()})`
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.terminals.typed).toHaveLength(2)
   })
