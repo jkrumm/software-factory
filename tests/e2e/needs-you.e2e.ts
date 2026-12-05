@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
 import { sessionOf } from '../scenarios/flow.ts'
 import { expect, test } from './fixtures.ts'
@@ -179,6 +179,19 @@ test('the kind headings carry an InfoHint with the generated text', async ({ pag
   for (const kind of Object.keys(kinds) as (keyof typeof kinds)[]) {
     await expectHint(page.locator(`main section[aria-labelledby="needs-${kind}"]`), words[kind])
   }
+})
+
+test('with nothing selected the list spans the page, and a selection puts the answer beside it', async ({ page }) => {
+  await page.goto('/needs-you?kind=decision')
+  const list = page.getByTestId('needs-list')
+  const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
+  await expect(list).toBeVisible()
+  // the "Since you were here" band is the page's full-width line
+  const full = await widthOf(page.getByRole('region', { name: 'Since you were here' }))
+  expect(await widthOf(list)).toBe(full)
+  await list.locator('[data-keynav]').first().click()
+  await expect(page.getByTestId('need-detail')).toBeVisible()
+  expect(await widthOf(list)).toBeLessThan(full / 2)
 })
 
 for (const [width, height] of [

@@ -3,8 +3,8 @@
 The owner opens the home screen to see whether the factory runs well and what to do if it does not: find stuck work,
 explain the limit, judge whether to plan, pick what to change.
 
-- Surface: `/`, the Console's home. Desk at 1800 by 1200 (every answer without scrolling), two columns from about 900,
-  one screen of sentences at 390.
+- Surface: `/`, the Console's home. Desk at 1800 by 1200 (every answer without scrolling), rows of equal cards that
+  take their columns from the page's width, one screen of sentences at 390.
 - Row: one open Issue in the work bar and the oldest waits; one reading per hour or day in the time chart.
 - Measures: Issues by Pulse state (they add up to the open Issues), hours of runway, shipped per day (additive), peak and
   average of a count per bucket (not additive), CPU and memory shares.

@@ -231,24 +231,41 @@ for (const viewport of [
   })
 }
 
-test.describe('at 900', () => {
-  test.use({ viewport: { width: 900, height: 1200 } })
+/** The gaps of the Pulse's card rows: cards of one row that end on different lines, and rows that stop short. */
+const rowFaults = (page: Page) =>
+  page.evaluate<string[]>(`(() => {
+    const faults = []
+    for (const grid of document.querySelectorAll('[data-testid="pulse-answers"] [data-slot="card-grid"]')) {
+      const right = grid.getBoundingClientRect().right
+      const rows = new Map()
+      for (const cell of grid.children) {
+        const card = cell.matches('[data-slot$="card"]') ? cell : cell.querySelector('[data-slot$="card"]')
+        const box = card.getBoundingClientRect()
+        const top = Math.round(box.top)
+        rows.set(top, [...(rows.get(top) ?? []), box])
+      }
+      for (const [top, boxes] of rows) {
+        const ends = new Set(boxes.map((box) => Math.round(box.bottom)))
+        if (ends.size > 1) faults.push('row at ' + top + ' ends on ' + [...ends].join(', '))
+        const end = Math.max(...boxes.map((box) => box.right))
+        if (right - end > 1) faults.push('row at ' + top + ' stops ' + Math.round(right - end) + ' px short')
+      }
+    }
+    return faults
+  })()`)
 
-  test('the answers sit in two columns', async ({ page }) => {
-    await page.goto('/')
-    const box = async (id: string) => (await page.getByTestId(`pulse-${id}`).boundingBox()) ?? { x: -1, y: -1 }
-    await expect(page.getByTestId('pulse-answers')).toBeVisible()
-    const [oldest, limit, runway, shipped] = await Promise.all([
-      box('oldest'),
-      box('limit'),
-      box('runway'),
-      box('shipped'),
-    ])
-    expect(Math.round(oldest.y)).toBe(Math.round(limit.y))
-    expect(Math.round(runway.y)).toBe(Math.round(shipped.y))
-    expect(limit.x).toBeGreaterThan(oldest.x)
+for (const width of [840, 900, 1180, 1440, 1800]) {
+  test.describe(`the Pulse's rows at ${width}`, () => {
+    test.use({ viewport: { width, height: 1200 } })
+
+    test('every row of cards ends on one line and fills the width', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.getByTestId('pulse-answers')).toBeVisible()
+      await networkQuiet(page)
+      expect(await rowFaults(page)).toEqual([])
+    })
   })
-})
+}
 
 test.describe('on the phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
@@ -259,7 +276,7 @@ test.describe('on the phone', () => {
     await page.goto('/')
     const phone = page.getByTestId('pulse-phone')
     await expect(phone).toBeVisible()
-    await expect(page.getByTestId('pulse-answers')).toHaveCount(0)
+    await expect(page.getByTestId('pulse-answers')).toBeHidden()
     for (const id of ['work', 'limit', 'runway', 'shipped', 'capacity']) {
       const tile = await page.getByTestId(`answer-${id}`).boundingBox()
       expect(tile && tile.y + tile.height, id).toBeLessThanOrEqual(844)
