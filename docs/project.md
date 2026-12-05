@@ -116,12 +116,14 @@ factory never edits another repo's file. The server also serves the schema it pa
   run there is shorter than on the mini even with a mini slot free; while queued Issues wait for the mini's load,
   memory or lead aim, also when that host is at most 1.7 times slower. A step that says nothing about `remote` and has
   none of the needs `mac`, `apple`, `secrets`, `services` may try a host too, on trial (see "Steps off the mini" in
-  `operations.md`); `remote: false` keeps it on the mini for good. Set `true` only for a
+  `operations.md`; one the file does not name stays home where another step needs `browser`); `remote: false` keeps it on the mini for good. Set `true` only for a
   step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck and Node (the mini's versions), the bun of `packageManager` and the PostgreSQL 16 server
   binaries (`initdb` and `pg_ctl` on `PATH`, `PG_BIN_DIR` set, so a step starts a private cluster in its container as it
   does on the mini; no cluster runs and no `needs` word is declared for it), the install with the network and the step
   without it. Green on `ubuntu-latest` is not that proof, because GitHub's image has Chrome,
-  more tools and a network. A step that needs more names its own `dockerfile` (built on the host, no build context). `needs` keeps
+  more tools and a network. A step that needs more names its own `dockerfile` (built on the host, no build context). Its
+  container runs as the host's user, never root: what the image installs and a step writes to again (a tool cache such as
+  `PLAYWRIGHT_BROWSERS_PATH`, whose installer takes a lock there) must be writable by any user. `needs` keeps
   a step home for `mac`, `apple`, `secrets` and `services`, and opens the network for `network`. `carry` is the build
   output the step reads that `.gitignore` leaves out. The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
   it can size itself. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
@@ -325,7 +327,7 @@ list's entry, `<name>` a map's key.
 | `env` | map of string | `{}` | variables exported into every lead's session in this repo (`ORB_FORMAT: json`), at start and when a dormant lead is resumed; values are strings of one line, at most 500 characters, and this file is public: never a secret. A name the factory or the host owns (`FACTORY_*`, `CLAUDE*`, `ANTHROPIC_*`, `USAGE_*`, `PATH`, `HOME`, ...) is refused |
 | `slots` | object | `{}` | the repo's test-slot limits |
 | `slots.run` | duration | — | how long one `factory slot run` of this repo may hold a test slot before it is stopped (at least 1m, at most 6h; unset: 30m) |
-| `steps` | map of object | `{}` | the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote` |
+| `steps` | map of object | `{}` | the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where another step needs `browser`, it stays on the mini |
 | `steps.<name>.make` | string | — | the Makefile target that runs the step (`test`); `factory project check` warns when it is missing |
 | `steps.<name>.needs` | list of `linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network` | `[]` | `linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini |
 | `steps.<name>.remote` | boolean | — | `true`: the factory may run the step off the mini, on a Linux step host of its own settings, when that finishes it sooner, or, while queued Issues wait for the mini's load or memory, when that host is at most 1.7 times slower. The repo's word that the step passes on Ubuntu 24.04 in the step image. Unset: the same for a step with none of the needs `mac`, `apple`, `secrets`, `services`, but on trial until it has two green runs off the mini (only to an idle host while the mini makes it wait); `false`: never. The owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days; an unset step with three such disagreements in a week stays on the mini for 30 days |

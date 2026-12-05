@@ -59,6 +59,7 @@ import {
   MINI,
   type StepHostConfig,
   stayReason,
+  unnamedStep,
   stepRootOf,
 } from '../kernel/step-hosts.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
@@ -614,7 +615,10 @@ export async function touchSlot(
         const { key } = await sizeOf(row.name, row.cwd)
         const other = ownerIn(projects, row.cwd ?? undefined)
         const kind = stepKindOf(key)
-        const step = other && key === `${other.name} ${kind}` ? (other.project.steps[kind] ?? UNNAMED_STEP) : undefined
+        const step =
+          other && key === `${other.name} ${kind}`
+            ? (other.project.steps[kind] ?? unnamedStep(other.project.steps))
+            : undefined
         if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
@@ -820,9 +824,6 @@ const grantView = (row: SlotRow, runMs: number): SlotView => ({
   host: row.slot !== null && isStepHost(row.host) ? row.host : MINI,
 })
 
-/** What a project's step entry says when it has none: no need, nothing carried, nothing declared remote. */
-const UNNAMED_STEP: ProjectFile['steps'][string] = { needs: [], carry: [] }
-
 /** How a step runs on one host: the grant's fields that the host and the declared step settle. */
 type RemoteStepSpec = Pick<
   RemoteGrant,
@@ -857,8 +858,9 @@ function declaredRemoteStep(input: {
   const kind = stepKindOf(key)
   // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
-  // a step the project does not name has no declared need: it is learned like one that says nothing about `remote`
-  const step = key === `${owner.name} ${kind}` ? (owner.project.steps[kind] ?? UNNAMED_STEP) : undefined
+  // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
+  const step =
+    key === `${owner.name} ${kind}` ? (owner.project.steps[kind] ?? unnamedStep(owner.project.steps)) : undefined
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays

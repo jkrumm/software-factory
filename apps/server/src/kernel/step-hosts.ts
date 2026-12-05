@@ -1,5 +1,5 @@
 import type { StepPlatform } from '@software-factory/contract'
-import { MINI_ONLY_NEEDS } from '@software-factory/contract/project'
+import { MINI_ONLY_NEEDS, type ProjectFile } from '@software-factory/contract/project'
 
 /**
  * A step host: a machine beside the mini that runs declared steps (docs/architecture.md "Steps off the mini"). The list is
@@ -85,11 +85,23 @@ export interface StepRule {
   needs: readonly string[]
   remote?: boolean | undefined
   dockerfile?: string | undefined
+  /** set by `unnamedStep`: the file does not name the step, and its `browser` need is taken from the other steps */
+  unnamed?: boolean | undefined
+}
+
+/**
+ * What stands for a step the project does not name: no need, nothing carried, nothing declared remote. Where another step
+ * of the project needs a browser it is taken to need one too: it names no image of its own, and the factory's has none.
+ */
+export function unnamedStep(steps: Record<string, StepRule>): ProjectFile['steps'][string] & { unnamed: true } {
+  const browser = Object.values(steps).some((step) => step.needs.includes('browser'))
+  return { needs: browser ? ['browser'] : [], carry: [], unnamed: true }
 }
 
 /**
  * Why a step stays on the mini whatever a host offers: an Apple step, a need only the mini has, the project's
- * `remote: false` (a pin to the host overrides that one word), a browser with no image that has one. Null: it may try a
+ * `remote: false` (a pin to the host overrides that one word), a browser with no image that has one (assumed of a step the
+ * file does not name beside browser steps). Null: it may try a
  * step host. Placement and the capacity-loop read ask this one rule.
  */
 export function stayReason(input: { key: string; kind: string; step: StepRule; pinnedHere: boolean }): string | null {
@@ -98,6 +110,8 @@ export function stayReason(input: { key: string; kind: string; step: StepRule; p
   const held = step.needs.filter((need) => (MINI_ONLY_NEEDS as readonly string[]).includes(need))
   if (held.length > 0) return `the step "${kind}" needs ${held.join(', ')}, which only the mini has`
   if (step.remote === false && !input.pinnedHere) return `the step "${kind}" is declared remote: false`
+  if (step.unnamed && step.needs.includes('browser'))
+    return `the step "${kind}" is not named in project.yaml steps, whose other steps need a browser`
   if (step.needs.includes('browser') && step.dockerfile === undefined)
     return `the step "${kind}" needs a browser and names no dockerfile that has one`
   return null

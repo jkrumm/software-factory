@@ -2,7 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
 import { BENCH_LOOKBACK_MS, type LedgerEvent, standingOf } from '../kernel/remote-bench.ts'
-import { LEGACY_HOST, MINI, type RemoteOffer, stayReason } from '../kernel/step-hosts.ts'
+import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, unnamedStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
@@ -115,7 +115,17 @@ async function standingsOf(
   ]) {
     const project = owner ?? name.split(' ')[0] ?? ''
     if (!steps.has(name) && input.projects.includes(project))
-      steps.set(name, { project, kind: name.slice(name.lastIndexOf(' ') + 1), step: { needs: [] } })
+      steps.set(name, {
+        project,
+        kind: name.slice(name.lastIndexOf(' ') + 1),
+        step: unnamedStep(
+          Object.fromEntries(
+            declared
+              .filter((row: z.infer<typeof DeclaredStep>) => row.project === project)
+              .map((row: z.infer<typeof DeclaredStep>) => [row.kind, row.step]),
+          ),
+        ),
+      })
   }
   return [...steps]
     .map(([name, row]) => {

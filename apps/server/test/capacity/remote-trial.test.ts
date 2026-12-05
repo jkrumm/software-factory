@@ -140,6 +140,15 @@ describe('placement of a step the project left undeclared', () => {
     expect(value(await step('p ios-apple', { id: 'd' })).why).toContain('apple step runs on the mini only')
   })
 
+  test('a step the project does not name stays home where another of its steps needs a browser', async () => {
+    const steps = { ...PROJECT.steps, e2e: { needs: ['browser'], remote: true, dockerfile: 'tools/Dockerfile' } }
+    await world.db.sql`
+      UPDATE factory.planning_projects SET project = ${JSON.stringify({ ...PROJECT, steps })}::text::jsonb`
+    await fillMini()
+    expect(value(await step('p layout'))).toMatchObject({ granted: false, remote: null })
+    expect(value(await step('p layout')).why).toContain('is not named in project.yaml steps')
+  })
+
   test('never takes a free mini slot on trial', async () => {
     expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'mini', remote: null })
   })

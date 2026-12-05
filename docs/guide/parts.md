@@ -86,7 +86,7 @@ Code: [`plan-steward.ts`](https://github.com/jkrumm/software-factory/blob/master
 
 ## Step host
 
-A second machine can take a test step when the mini's line is long: one declared for it (`remote: true` on a step in `project.yaml`), or any step with no need only the mini has, which tries it on trial until it has two green runs there (`remote: false` keeps a step home). The step runs there in a container and reads as on the mini. A step that fails off the mini runs again on the mini, and only that result counts.
+A second machine can take a test step when the mini's line is long: one declared for it (`remote: true` on a step in `project.yaml`), or any step with no need only the mini has, which tries it on trial until it has two green runs there (`remote: false` keeps a step home, and a step the file does not name stays home where another step needs a browser). The step runs there in a container and reads as on the mini. A step that fails off the mini runs again on the mini, and only that result counts.
 
 Code: [`remote.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/remote.ts); the details are in [`docs/operations.md`](https://github.com/jkrumm/software-factory/blob/master/docs/operations.md).
 
