@@ -78,8 +78,9 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
     const view = deriveSession(await leads.hookFacts(name))
     const idleSince = view.state === 'idle' ? view.idleSince : null
     if (existing) {
-      // Claimed, never confirmed: a turn that began since proves the lead took it.
-      if (view.lastTurnAt && view.lastTurnAt > existing.claimedAt) {
+      // Sent, never confirmed: a turn that began since proves the lead took it. A claim that sent nothing proves nothing:
+      // that turn is another's (the owner typed).
+      if (existing.sentAt && view.lastTurnAt && view.lastTurnAt > existing.sentAt) {
         await leads.markTyped(deliveryKey, view.lastTurnAt, false)
         // A resumed session's first turn is that proof too: the lead runs again.
         await leads.markRevived(issue, attempt)
@@ -234,9 +235,13 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   // screen decides: an empty input box takes the note whatever the status reads.
   const idle = idleSince !== null && now - idleSince.getTime() >= deps.forceNoteAfterMs
   await deps.typePace?.()
+  const sent = await markSent(deps, deliveryKey, deps.clock.now())
+  if (!sent.ok) return sent
   const typed = await deps.terminals.type({ terminal: live.address, text: delivery.text, force, idle })
   if (!typed.ok) return typed
   if (typed.value === 'busy') {
+    // Nothing was typed. The claim stays: the force wait counts from the first try. A failed write still answers 'busy'.
+    await markSent(deps, deliveryKey, null)
     return err(portError('refused', 'the lead is mid-turn; it hears the note when its turn ends'))
   }
   const at = deps.clock.now()
@@ -281,6 +286,12 @@ const resumeOf = (row: AttemptRow, issue: Issue, session: string | null): Dorman
 const dormantOf = (row: AttemptRow, issue: Issue, session: string | null): Dormant | null =>
   row.dormantAt ? resumeOf(row, issue, session) : null
 
+const markSent = (deps: LeadDeps, key: string, at: Date | null) =>
+  deps.uow.run(async ({ leads }) => {
+    await leads.markSent(key, at)
+    return ok(undefined)
+  })
+
 const clearDormant = (deps: LeadDeps, issue: IssueId, attempt: number) =>
   deps.uow.run(async ({ leads }) => {
     await leads.markRevived(issue, attempt)
@@ -323,6 +334,10 @@ export async function reviveAndTell(
     path: dormant.worktree,
   })
   const prompt = tree.ok && tree.value.restored ? `${WORKTREE_RESTORED}\n\n${text}` : text
+  if (tree.ok && deliveryKey) {
+    const sent = await markSent(deps, deliveryKey, deps.clock.now())
+    if (!sent.ok) return sent
+  }
   const started = !tree.ok
     ? tree
     : await deps.terminals.revive({

@@ -448,6 +448,8 @@ export interface Delivery {
   kind: 'brief' | 'note' | 'resume'
   text: string
   claimedAt: Date
+  /** a note: when the last call that may have reached the lead began; null when none did */
+  sentAt: Date | null
   typedAt: Date | null
   forced: boolean
 }
@@ -577,7 +579,9 @@ export interface LeadStore {
 
   delivery(key: string): Promise<Delivery | null>
   /** false when the key is claimed already */
-  claimDelivery(delivery: Omit<Delivery, 'typedAt' | 'forced'>): Promise<boolean>
+  claimDelivery(delivery: Omit<Delivery, 'sentAt' | 'typedAt' | 'forced'>): Promise<boolean>
+  /** set before a call that may reach the lead, cleared (null) when it answered that nothing did; the claim stays */
+  markSent(key: string, at: Date | null): Promise<void>
   markTyped(key: string, at: Date, forced: boolean): Promise<void>
   /** the typing times of an attempt's deliveries: what tells a turn the factory started from one the owner did */
   typedAt(issue: IssueId, attempt: number): Promise<Date[]>

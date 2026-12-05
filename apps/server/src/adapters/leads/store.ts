@@ -81,6 +81,7 @@ const DeliveryRow = z.object({
   kind: z.enum(['brief', 'note', 'resume']),
   text: z.string(),
   claimed_at: z.date(),
+  sent_at: z.date().nullable(),
   typed_at: z.date().nullable(),
   forced: z.boolean(),
 })
@@ -102,6 +103,7 @@ const deliveryOf = (raw: unknown): Delivery => {
     kind: parsed.kind,
     text: parsed.text,
     claimedAt: parsed.claimed_at,
+    sentAt: parsed.sent_at,
     typedAt: parsed.typed_at,
     forced: parsed.forced,
   } satisfies Delivery
@@ -380,6 +382,10 @@ export function postgresLeadStore(tx: SQL): LeadStore {
         ON CONFLICT (key) DO NOTHING
         RETURNING key`
       return rows.length === 1
+    },
+
+    async markSent(key, at) {
+      await tx`UPDATE factory.lead_deliveries SET sent_at = ${at} WHERE key = ${key}`
     },
 
     async markTyped(key, at, forced) {
