@@ -74,7 +74,12 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       loadCeiling: deps.loadCeiling,
       running,
       waiting: leadWaiting ?? 0,
-      memory: { pressureLevel: fresh ? newest.pressureLevel : null, swapGrowing: growing, swapouts },
+      memory: {
+        pressureLevel: fresh ? newest.pressureLevel : null,
+        swapGrowing: growing,
+        swapouts,
+        slotsCut: step.state.target < before.target,
+      },
       slots: { aim: step.state, waiters },
     })
     await capacity.saveLeadAim(lead.state)

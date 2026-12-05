@@ -11,6 +11,7 @@ import { startWorld, value } from '../planning/support.ts'
 import {
   aimStep,
   LEAD_AIM_STEP_MS,
+  LEAD_MEMORY_QUIET_MS,
   type LeadAim,
   type LeadAimSignals,
   leadAimStep,
@@ -153,7 +154,7 @@ describe('the lead aim', () => {
     expect(leadAimStep(clear(18), signals({ waiting: 0 })).state.target).toBe(18)
   })
 
-  test('three minutes at memory pressure level 2 alone, with swap flat, a short line and a clear tripwire leave the count', async () => {
+  test('a level 2 on which the slot aim loses a slot steps the stored lead count down and keeps the episode', async () => {
     const world = await startWorld()
     try {
       await world.reset()
@@ -162,7 +163,7 @@ describe('the lead aim', () => {
       await world.db.sql`
         INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since)
         VALUES (1, 4, NULL, ${AT}, 18, ${at(-1)})`
-      // a lone level 2 is no input of the lead aim (NL56): swap stays flat and the swapouts under the ceiling
+      // swap stays flat and the swapouts under the ceiling
       const sample = (minute: number) => world.db.sql`
         INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
         VALUES (${at(minute)}, 4, 1000, 900, 300, 0, 2)`
@@ -177,8 +178,10 @@ describe('the lead aim', () => {
             ? 'slot aim 4 to 3: pressure level 2 with swap steady: one slot fewer'
             : 'pressure level 2 again within 5 minutes',
         )
-        const [row] = await world.db.sql`SELECT lead_target FROM factory.slot_aim WHERE id = 1`
-        expect(row?.lead_target).toBe(18)
+        const [row] = await world.db.sql`
+          SELECT lead_target, lead_episode_began, lead_episode_last FROM factory.slot_aim WHERE id = 1`
+        // no lead runs in the scratch world: the first minute steps to one, the later ones cut nothing more
+        expect(row).toMatchObject({ lead_target: 1, lead_episode_began: 0, lead_episode_last: at(0) })
       }
     } finally {
       await world.stop()
@@ -221,9 +224,10 @@ describe('the lead aim', () => {
   test('swap growing steps the count to one less than runs, once per episode, with the test line short', () => {
     const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
     const first = leadAimStep(clear(30), signals({ memory }))
-    expect(first.state).toEqual({ target: 17, since: null })
+    expect(first.state).toEqual({ target: 17, since: null, episode: { began: 18, last: AT } })
     expect(first.reason).toContain('swap growing')
-    expect(after(30, [{ memory }, { memory, running: 12 }]).target).toBe(17)
+    // on a further minute of it the count follows the leads that still run, with no one-less on top
+    expect(after(30, [{ memory }, { memory, running: 12 }]).target).toBe(12)
     // the episode ends when memory is quiet again with both other signals clear: the next trouble steps down again
     expect(after(30, [{ memory }, {}, { memory, running: 10 }]).target).toBe(9)
   })
@@ -236,6 +240,48 @@ describe('the lead aim', () => {
       expect(leadAimStep(clear(30), signals({ memory })).state.target).toBe(17)
     const level2 = { pressureLevel: 2, swapGrowing: false, swapouts: false }
     expect(leadAimStep(clear(18), signals({ memory: level2 })).state.target).toBe(19)
+  })
+
+  test('memory trouble brings a count above the leads running down to them, in an open episode too', () => {
+    const memory = { pressureLevel: 2, swapGrowing: true, swapouts: false }
+    const high = { target: 22, since: null }
+    expect(leadAimStep(high, signals({ memory, running: 10 })).state.target).toBe(9)
+    expect(leadAimStep(clear(22), signals({ memory, running: 10 })).state.target).toBe(9)
+    // inside the episode it follows the leads down, without taking one more each minute
+    const first = leadAimStep(clear(22), signals({ memory, running: 15 })).state
+    expect(first.target).toBe(14)
+    expect(leadAimStep(first, signals({ at: at(1), memory, running: 14 })).state.target).toBe(14)
+    expect(leadAimStep(first, signals({ at: at(1), memory, running: 9 })).state.target).toBe(9)
+    // a step down never raises the count
+    expect(leadAimStep(clear(5), signals({ memory, running: 10 })).state.target).toBe(5)
+  })
+
+  test('after an episode that began at 15 the count stays under 15 until memory has been quiet for the stretch', () => {
+    const memory = { pressureLevel: 1, swapGrowing: false, swapouts: true }
+    let state = leadAimStep(clear(15), signals({ memory, running: 15 })).state
+    const quietUntil = (from: number, to: number) => {
+      for (let m = from; m < to; m++) {
+        state = leadAimStep(state, signals({ at: at(m), running: state.target })).state
+        expect(state.target).toBeLessThan(15)
+      }
+    }
+    quietUntil(1, 20)
+    // trouble that comes back starts the stretch over, and the episode keeps the count it began at
+    state = leadAimStep(state, signals({ at: at(20), memory, running: 12 })).state
+    expect(state).toMatchObject({ target: 11, episode: { began: 15, last: at(20) } })
+    expect(LEAD_MEMORY_QUIET_MS).toBe(30 * 60_000)
+    quietUntil(21, 50)
+    expect(state.target).toBe(14)
+    const held = leadAimStep(state, signals({ at: at(49), running: 14 }))
+    expect(held.reason).toContain('memory trouble began at 15 leads')
+    const after = leadAimStep(state, signals({ at: at(50), running: 14 }))
+    expect(after.state).toEqual({ target: 15, since: at(50) })
+  })
+
+  test('a level 2 counts as trouble only when the slot aim lost slots on it', () => {
+    const memory = { pressureLevel: 2, swapGrowing: false, swapouts: false, slotsCut: true }
+    expect(memoryTrouble(memory)).toBe('pressure level 2 took test slots')
+    expect(leadAimStep(clear(22), signals({ memory, running: 10 })).state.target).toBe(9)
   })
 
   test('no lead is added while the slot aim is below its earlier count and steps wait', () => {
@@ -254,13 +300,15 @@ describe('the lead aim', () => {
     const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
     const slots = (target: number) => ({ aim: { target, quietSince: null, depressedFrom: 11 }, waiters: 0 })
     let state = leadAimStep(clear(18), signals({ memory, slots: slots(5) })).state
-    expect(state).toEqual({ target: 17, since: null, returnTo: 18 })
+    expect(state).toEqual({ target: 17, since: null, returnTo: 18, episode: { began: 18, last: AT } })
     // nobody waits: it stays one short of the count before, however long the host is clear
     for (let m = 1; m <= 20; m++)
       state = leadAimStep(state, signals({ at: at(m), running: state.target, slots: slots(6) })).state
     expect(state).toMatchObject({ target: 17, returnTo: 18 })
-    const back = leadAimStep(state, signals({ at: at(21), running: 17, slots: slots(11) }))
-    expect(back.state).toEqual({ target: 18, since: at(21) })
+    // the memory episode holds it under 18 for its quiet stretch, then it goes back
+    expect(leadAimStep(state, signals({ at: at(21), running: 17, slots: slots(11) })).state.target).toBe(17)
+    const back = leadAimStep(state, signals({ at: at(31), running: 17, slots: slots(11) }))
+    expect(back.state).toEqual({ target: 18, since: at(31) })
   })
 
   test('a count lowered further comes back up to one short of the count before while nobody waits for a slot', () => {
