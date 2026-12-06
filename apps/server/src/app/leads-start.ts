@@ -31,6 +31,7 @@ import { currentSheet, sheetParts, sheetText } from '../kernel/sheet.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { START_STEPS, startCommandOf, type StartStep } from '../kernel/start-steps.ts'
 import { recordIn } from './issues.ts'
+import { moveUpIfDue } from './move-up.ts'
 import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
 
 type StartEffect = EffectOf<'start_lead'> & { issueId: IssueId }
@@ -648,7 +649,13 @@ async function recordStarted(
       actor: 'factory',
     },
   })
-  return result.ok ? ok(undefined) : result
+  if (!result.ok) return result
+  // A lead that stalled before this start was recorded had no seat to read, so its stall could not move it up: it can now.
+  if (result.value.result === 'applied' && result.value.issue.state === 'waiting') {
+    const moved = await moveUpIfDue({ work }, deps, { issueId: issue })
+    if (!moved.ok) return moved
+  }
+  return ok(undefined)
 }
 
 /** Records the attempt's lead gone: the machine restarts it up to its limit, then stalls. */

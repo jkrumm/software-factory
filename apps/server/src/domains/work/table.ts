@@ -157,6 +157,18 @@ const leadStarted = (ctx: Ctx<'lead_started'>): Cell =>
     ? { to: 'working', effects: [] }
     : ignore(`a lead of attempt ${ctx.event.payload.attempt}; the Issue is on attempt ${ctx.issue.attempt}`)
 
+/**
+ * The factory records the start after the terminal is up, and a quick lead may stall before it: the start still belongs to the
+ * attempt, and without it the Issue has no seat to read (`movable`), so a light lead's stalls would never move it up. The
+ * wait stays as the stall made it.
+ */
+const lateLeadStart = (ctx: Ctx<'lead_started'>): Cell =>
+  ctx.event.payload.attempt === ctx.issue.attempt && ctx.issue.wait?.reason !== 'lead_gone'
+    ? { to: 'waiting', effects: [] }
+    : ignore(
+        `waiting: a lead of attempt ${ctx.event.payload.attempt} started; the Issue is on attempt ${ctx.issue.attempt}`,
+      )
+
 const leadGone = (ctx: Ctx<'lead_gone'>): Cell => {
   const { issue } = ctx
   if (ctx.event.payload.attempt !== issue.attempt) {
@@ -729,7 +741,7 @@ export const TABLE: Table = {
     filed: said('it is filed already'),
     settled: said('it is settled already'),
     admitted: said('it is admitted already'),
-    lead_started: said('waiting: a lead starts only from queued'),
+    lead_started: lateLeadStart,
     lead_gone: said('waiting: the wait ends first, and its note finds the lead gone'),
     seated: seatTaken,
     noted: noteWaiting,
