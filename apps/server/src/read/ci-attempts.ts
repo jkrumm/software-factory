@@ -7,3 +7,6 @@
 export const newestAttempt = (alias: string): string =>
   `NOT EXISTS (SELECT 1 FROM factory.ci_runs later
     WHERE later.repo = ${alias}.repo AND later.run_id = ${alias}.run_id AND later.run_attempt > ${alias}.run_attempt)`
+
+/** The SQL condition of the runs a CI figure counts: finished green, red or timed out, and not the stand-in of a head's green run. */
+export const COUNTED_RUN = `conclusion IN ('success', 'failure', 'timed_out') AND NOT coalesce(stood_in, false)`

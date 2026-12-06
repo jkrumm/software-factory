@@ -149,7 +149,7 @@ export function createApp(deps: ApiDeps) {
     .use(issueRoutes(deps.issues))
     .use(collectionRoutes(deps.issues))
     .use(intakeRoutes(deps.intake ?? unwiredIntake))
-    .use(planningRoutes(deps.planning))
+    .use(planningRoutes(deps.planning, deps.readModels))
     .use(capacityRoutes(deps.capacity))
     .use(loopRoutes(deps.loops))
     .use(readRoutes(deps.read, deps.draining))

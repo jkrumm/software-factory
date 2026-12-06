@@ -7,6 +7,7 @@ import {
   chainOverlapsPlain,
   issueListPlain,
   issueShowPlain,
+  planContextPlain,
   projectPlanPlain,
   projectShowPlain,
   followUpsPlain,
@@ -200,6 +201,10 @@ const signalKindHint =
 export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> = {
   'project.show': { help: planLimitsHelp, plain: projectShowPlain },
   'plan.show': { plain: projectPlanPlain },
+  'plan.context': {
+    help: "One packet for a planning sitting, from what the factory knows (library pins, consumers, users and telemetry are the sitting's own reads): the project's setup, its merge price (CI runs per merge over 14 days), open Issues by state with the oldest wait, filable and waiting plan rows with the root of each wait, and the holds with their setter and what ends them (a drain nobody set reads `no setter`). Lists are capped at 10 with the cut counted. --repo takes a project name.",
+    plain: planContextPlain,
+  },
   'project.sync': {
     help: "--fetch true asks every repo's remote for new commits first (the way to read a plan you just pushed); omitted or false, the default branch is read as last fetched. A fetching sync can take over 20 s. A project.yaml or docs/plan.yaml that does not parse is listed under `broken` on every sync until it is fixed, and named on stderr.",
     notice: syncNotice,

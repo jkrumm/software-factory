@@ -3,6 +3,8 @@ import {
   AfterBody,
   ErrorBody,
   FetchQuery,
+  PlanContext,
+  PlanContextQuery,
   PlanningPassAnswer,
   PrioAnswer,
   PrioBody,
@@ -39,6 +41,8 @@ import { callerOf, collabActorOf, ownerActorOf } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
+import type { ReadModelDeps } from './read-models.ts'
+import { readPlanContext } from '../read/plan-context.ts'
 
 /** The contract's row states and the domain's are one list. */
 const rowStatesMatch: [(typeof ROW_STATES)[number]] extends [RowState]
@@ -239,7 +243,11 @@ const syncAnswer = (result: SyncResult): ProjectSyncAnswer => ProjectSyncAnswer.
  * Projects, the plans, the chain and the owner's priorities. The routes exist whether or not the use cases are bound,
  * so the OpenAPI document (and the generated CLI) is the same everywhere; unbound they answer 503.
  */
-export const planningRoutes = (api?: PlanningApi) => {
+export const planningRoutes = (
+  api?: PlanningApi,
+  /** what `plan context` reads beyond the plans: the database, the queue reasons, the host and the test slots */
+  reads?: Pick<ReadModelDeps, 'sql' | 'queueReasons' | 'machine' | 'slots' | 'now'>,
+) => {
   const unbound = failure('planning is not wired in this process', 'unavailable')
   return new Elysia()
     .get('/v1/schema/project', ({ status }) => status(200, projectJsonSchema()), {
@@ -307,6 +315,58 @@ export const planningRoutes = (api?: PlanningApi) => {
           operationId: 'plan.show',
           summary:
             "one project's plan rows with their state (open: its Issue is not closed; done: it closed; filable: due, not filed; waiting: see reason), each with its title, kind, after rows and what it owns; for a lead judging whether an open row owns a gap",
+        },
+      },
+    )
+    .get(
+      '/v1/planning/context',
+      async ({ query, request, status }) => {
+        if (!api || !reads) return status(503, unbound)
+        const projects = await api.projects()
+        if (!projects.ok) return status(503, failureOf(projects.error).body)
+        // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
+        const redact = callerOf(request) === 'read'
+        const scope: Scope = {
+          open: new Set(projects.value.filter((p) => !isWorkProject(p)).map((p) => p.project.name)),
+          work: new Set(projects.value.filter(isWorkProject).map((p) => p.project.name)),
+        }
+        const [queue, host, slots] = await Promise.all([
+          reads.queueReasons?.().catch(() => null),
+          reads.machine?.().catch(() => null),
+          reads.slots?.().catch(() => null),
+        ])
+        const context = await readPlanContext(reads.sql, {
+          now: (reads.now ?? (() => new Date()))(),
+          name: query.repo,
+          redact,
+          queue,
+          host,
+          slots,
+          plan: (project) => {
+            const state = projects.value.find((p) => p.project.name === project.name)
+            return state
+              ? planModel(state, redact ? scope : null)
+              : ProjectPlanModel.parse({
+                  project: project.name,
+                  sha: null,
+                  error: null,
+                  warnings: [],
+                  pruned: 0,
+                  rows: [],
+                })
+          },
+        })
+        return context
+          ? status(200, PlanContext.parse(context))
+          : status(404, failure(`no project ${query.repo}`, 'not_found'))
+      },
+      {
+        query: PlanContextQuery,
+        response: { 200: PlanContext, ...errorResponses(404, 422, 503) },
+        detail: {
+          operationId: 'plan.context',
+          summary:
+            "what a planning sitting reads before its first question, in one packet: the project's setup (deploy, ship via, checks, lanes, slots, budgets), its merge price (the fast-check budget, the slot length, CI runs per merge over 14 days, the merge window), its open Issues by state with the oldest wait, its filable and waiting plan rows with the root of each wait, and the holds (a drain, a filed date, a Spec) with who set each, what ends it and what waits behind it. Lists are capped at 10 with the cut counted, the packet at 24,000 bytes; the read token gets 404 for a work project",
         },
       },
     )

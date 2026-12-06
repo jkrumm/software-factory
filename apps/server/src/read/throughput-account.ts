@@ -1,7 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { LeadSplit, ThroughputModel } from '@software-factory/contract'
-import { newestAttempt } from './ci-attempts.ts'
+import { COUNTED_RUN, newestAttempt } from './ci-attempts.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 import { NO_HEADS_OR_CHECKS, readHeadsAndChecks, type Window, windowsOf } from './throughput-heads.ts'
 
@@ -215,8 +215,6 @@ type Runners = ThroughputModel['runners']
 /** GitHub's documented limit of jobs at once on hosted runners, Free plan: the line `runners.minutesAtCap` counts against. */
 const FREE_CAP_JOBS = 20
 const MINUTE_MS = 60_000
-/** The runs a CI figure counts: finished green, red or timed out, and not the stand-in of a head's green run. */
-const COUNTED_RUN = `conclusion IN ('success', 'failure', 'timed_out') AND NOT coalesce(stood_in, false)`
 
 /**
  * The hosted jobs running at once, from when each job started and completed, clipped to the window.
