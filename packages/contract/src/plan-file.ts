@@ -25,7 +25,7 @@ export const PlanKey = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]*$/, 'a key like `docs-sweep`: lowercase letters, digits, dashes')
 
-const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,160}$/
+export const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,160}$/
 
 /** A row of this file (`docs-sweep`) or of another project's plan (`dotfiles:docs-sweep`). */
 export const RowRef = z

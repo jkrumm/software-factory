@@ -1,0 +1,216 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { stringify } from 'yaml'
+import { type PlanRow, parsePlan, parseYamlText } from '../src/plan-file.ts'
+import {
+  folderOk,
+  fromLegacyRow,
+  PlanRowFile,
+  parsePlanFolder,
+  parsePlanMd,
+  ROW_FIELD_ORDER,
+  toLegacyRow,
+} from '../src/plan-folder.ts'
+import { PLAN_LIMITS } from '../src/planning.ts'
+
+const ROOT = join(import.meta.dir, '..', '..', '..')
+
+const legacyPlan = (): PlanRow[] => {
+  const read = parseYamlText(readFileSync(join(ROOT, 'docs', 'plan.yaml'), 'utf8'))
+  if (!read.ok) throw new Error(read.message)
+  const parsed = parsePlan(read.value, null)
+  if (!parsed.ok) throw new Error(parsed.message)
+  return parsed.plan.rows
+}
+
+const FIELDS = [
+  'title',
+  'kind',
+  'seat',
+  'lane',
+  'repo',
+  'prio',
+  'after',
+  'after_needs',
+  'not_before',
+  'after_days',
+  'checkpoint',
+  'facts',
+] as const
+
+const row = (extra: Record<string, unknown> = {}) => stringify({ title: 'A row', facts: { why: 'x' }, ...extra })
+
+describe('the legacy plan through the row file', () => {
+  const rows = legacyPlan()
+  const own = rows.filter((r) => r.issue === undefined)
+
+  test("this repo's docs/plan.yaml converts and back with 0 mismatches", () => {
+    expect(own.length).toBeGreaterThan(100)
+    const mismatches: string[] = []
+    for (const legacy of own) {
+      const from = fromLegacyRow({ row: legacy })
+      if (!from.ok) {
+        mismatches.push(from.message)
+        continue
+      }
+      const back = toLegacyRow(from.value)
+      if (!back.ok) {
+        mismatches.push(back.message)
+        continue
+      }
+      expect(back.value.key).toBe(legacy.key)
+      for (const field of FIELDS)
+        if (JSON.stringify(back.value[field]) !== JSON.stringify(legacy[field]))
+          mismatches.push(`${legacy.key}.${field}`)
+    }
+    expect(mismatches).toEqual([])
+  })
+
+  test('adopted rows have no row file', () => {
+    const stub = rows.find((r) => r.issue !== undefined)
+    expect(stub).toBeDefined()
+    if (stub) expect(fromLegacyRow({ row: stub }).ok).toBe(false)
+  })
+
+  test('every converted row is a valid row file and the folder of them parses without an error', () => {
+    const files: Record<string, string> = {}
+    for (const legacy of own) {
+      const from = fromLegacyRow({ row: legacy })
+      if (from.ok) files[`${from.value.key}.yaml`] = stringify(from.value.file)
+    }
+    const folder = parsePlanFolder({ files })
+    expect(folder.problems.filter((p) => p.level === 'error')).toEqual([])
+    expect(folder.rows.length).toBe(own.length)
+  })
+
+  test('a written row file keeps the field order', () => {
+    const sample = own.find((r) => r.after && r.after_days && r.not_before === undefined)
+    const from = sample && fromLegacyRow({ row: sample })
+    if (!from?.ok) throw new Error('no sample')
+    const names = Object.keys(from.value.file)
+    expect(names).toEqual(ROW_FIELD_ORDER.filter((name) => names.includes(name)))
+    expect(names.at(-1)).toBe('facts')
+  })
+})
+
+describe('the legacy form of a row file', () => {
+  const file = (extra: Record<string, unknown>) => PlanRowFile.parse({ title: 'A', facts: { why: 'x' }, ...extra })
+
+  test('needs with days is after, shipped and after_days', () => {
+    const out = toLegacyRow({
+      key: 'a',
+      file: file({
+        needs: [
+          { row: 'b', days: 7 },
+          { row: 'c', days: 7 },
+        ],
+      }),
+    })
+    expect(out.ok && out.value).toMatchObject({ after: ['b', 'c'], after_needs: 'shipped', after_days: 7 })
+  })
+
+  test('a date gate is not_before; the latest wins', () => {
+    const out = toLegacyRow({ key: 'a', file: file({ gates: [{ date: '2026-12-01' }, { date: '2026-12-09' }] }) })
+    expect(out.ok && out.value.not_before).toBe('2026-12-09')
+  })
+
+  test.each([
+    ['an Issue need', { needs: ['#5156'] }],
+    ['an owner gate', { gates: [{ owner: 'which one?' }] }],
+    ['after beside needs', { after: ['b'], needs: ['c'] }],
+    ['needs of different days', { needs: ['b', { row: 'c', days: 3 }] }],
+  ])('%s has no legacy form', (_name, extra) => {
+    expect(toLegacyRow({ key: 'a', file: file(extra) }).ok).toBe(false)
+  })
+})
+
+describe('parsePlanFolder', () => {
+  const problem = (files: Record<string, string>, legacyKeys?: string[]) =>
+    parsePlanFolder({ files, legacyKeys }).problems
+
+  test('a plain folder parses; done rows carry issue and outcome', () => {
+    const folder = parsePlanFolder({
+      files: {
+        'plan.md':
+          '---\nproduct: software-factory\ntitle: Plans\nappetite: {usd: 10, days: 5}\ndecided:\n  - {date: 2026-12-06, words: YAML stays}\n---\nBody\n',
+        'a.yaml': row({ needs: ['b', '#12', 'other:x'] }),
+        'done/b.yaml': row({ issue: 7, outcome: 'done', closed: '2026-12-01' }),
+      },
+    })
+    expect(folder.problems).toEqual([])
+    expect(folder.rows.map((r) => [r.key, r.done])).toEqual([
+      ['a', false],
+      ['b', true],
+    ])
+    expect(folder.plan?.front.appetite).toEqual({ usd: 10, days: 5 })
+    expect(folder.plan?.body).toBe('Body\n')
+  })
+
+  test('a key in both layouts is refused, naming both files', () => {
+    const found = problem({ 'a.yaml': row() }, ['a'])
+    expect(found).toEqual([
+      expect.objectContaining({ file: 'a.yaml', level: 'error', message: expect.stringContaining('docs/plan.yaml') }),
+    ])
+  })
+
+  test('a key in open and done is refused, naming both files', () => {
+    const found = problem({ 'a.yaml': row(), 'done/a.yaml': row({ issue: 1, outcome: 'done' }) })
+    expect(found).toHaveLength(1)
+    expect(found[0]?.level).toBe('error')
+    expect(found[0]?.message).toContain('a.yaml')
+    expect(found[0]?.file).toBe('done/a.yaml')
+  })
+
+  test('a file name that is not a key is refused', () => {
+    const found = problem({ 'Not_A_Key.yaml': row(), 'b.yml': row() })
+    expect(found.map((p) => [p.file, p.level]).sort()).toEqual([
+      ['Not_A_Key.yaml', 'error'],
+      ['b.yml', 'error'],
+    ])
+  })
+
+  test('an unknown field is refused', () => {
+    const found = problem({ 'a.yaml': row({ stable_days: 7 }) })
+    expect(found).toEqual([expect.objectContaining({ file: 'a.yaml', level: 'error' })])
+    expect(problem({ 'a.yaml': row({ issue: 3 }) })[0]?.level).toBe('error')
+    expect(problem({ 'a.yaml': row({ checkpoint: 'spec' }) })[0]?.level).toBe('error')
+  })
+
+  test('a cycle across needs and after is refused', () => {
+    const found = problem({ 'a.yaml': row({ after: ['b'] }), 'b.yaml': row({ needs: [{ row: 'a', days: 2 }] }) })
+    expect(found).toEqual([
+      expect.objectContaining({ file: 'a.yaml', level: 'error', message: expect.stringContaining('a -> b -> a') }),
+    ])
+  })
+
+  test('a file over 64 KiB is refused', () => {
+    const big = row({ facts: { why: 'x'.repeat(PLAN_LIMITS.maxRowFileBytes) } })
+    expect(problem({ 'a.yaml': big })).toEqual([
+      expect.objectContaining({ file: 'a.yaml', level: 'error', message: expect.stringContaining('65536') }),
+    ])
+  })
+
+  test('an unknown reference is a warning, not an error', () => {
+    const folder = parsePlanFolder({ files: { 'a.yaml': row({ after: ['ghost'] }) } })
+    expect(folder.problems).toEqual([expect.objectContaining({ file: 'a.yaml', level: 'warning' })])
+    expect(folderOk(folder)).toBe(true)
+  })
+
+  test('a known legacy key is no unknown reference', () => {
+    expect(problem({ 'a.yaml': row({ after: ['old'] }) }, ['old'])).toEqual([])
+  })
+
+  test('more than the after limit is refused', () => {
+    const many = Array.from({ length: PLAN_LIMITS.maxAfter + 1 }, (_, i) => `r${i}`)
+    const found = problem({ 'a.yaml': row({ after: many }) })
+    expect(found.some((p) => p.level === 'error' && p.file === 'a.yaml')).toBe(true)
+  })
+
+  test('a bad plan.md is refused with its file', () => {
+    expect(parsePlanMd('no frontmatter').ok).toBe(false)
+    expect(problem({ 'x/plan.md': '---\nproduct: p\n---\n' })).toEqual([
+      expect.objectContaining({ file: 'x/plan.md', level: 'error' }),
+    ])
+  })
+})
