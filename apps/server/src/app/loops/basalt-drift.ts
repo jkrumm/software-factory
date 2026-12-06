@@ -89,7 +89,10 @@ export const bumpDepsOf = ({ uow, clock, sources, filing }: BasaltDriftWiring): 
   },
   amend: async ({ issue, facts, reason, call }) => {
     const amended = await amendIssue(filing, { issueId: issue as IssueId, facts, reason, call, actor: 'factory' })
-    return amended.ok ? ok(undefined) : err(portError('refused', JSON.stringify(amended.error).slice(0, 300)))
+    if (!amended.ok) return err(portError('refused', JSON.stringify(amended.error).slice(0, 300)))
+    // the machine refuses an amend of an Issue closed meanwhile and still answers ok: the target is not asked then
+    const { result, detail } = amended.value.event
+    return result === 'refused' ? err(portError('refused', detail ?? 'the Issue refused the amend')) : ok(undefined)
   },
   record: ({ issue, project, keys }) =>
     uow.run(async ({ loops }) => {

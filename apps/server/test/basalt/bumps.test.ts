@@ -214,6 +214,31 @@ describe('5 December', () => {
     expect((await run(l, '3.14.0')).filed).toEqual(['argo'])
   })
 
+  test('a new Issue asks only for what no Issue carried before', async () => {
+    const l = lab()
+    const two = (server: string) =>
+      basaltBumpPass(l.deps, {
+        projects: [...projects, { name: 'basalt-server', repo: 'basalt-server' }],
+        parts: {
+          npm: { 'basalt-ui': '3.13.0', 'basalt-server': server },
+          pins: { argo: { 'basalt-ui': '3.12.0', 'basalt-server': '1.5.0' } },
+        },
+        open: [],
+      })
+    await two('1.6.0')
+    close(l, 'argo')
+    l.clock.advance(24 * 3_600_000)
+    expect(await two('1.7.0')).toMatchObject({ filed: ['argo'] })
+    expect(l.filed[1]?.title).toBe('Bump basalt-server')
+  })
+
+  test("the loop's own filing whose ledger row was lost is taken back, not held", async () => {
+    const l = lab()
+    const lost = { id: 'issue_90', project: 'argo', state: 'queued', title: 'Bump basalt-ui', since: AT }
+    expect(await run(l, '3.13.0', [{ ...lost, filedBy: 'factory' }])).toMatchObject({ amended: ['argo'], held: [] })
+    expect(l.issues.map((i) => i.issue)).toContain('issue_90')
+  })
+
   test('a bump filed by hand holds the consumer; a shipped one of the finder is not amended', async () => {
     const l = lab()
     const hand = { id: 'issue_90', project: 'argo', state: 'queued', title: 'Bump basalt-ui to 3.13.0', since: AT }
@@ -319,5 +344,14 @@ describe('the filing path on Postgres', () => {
 
     value(await cancelIssue(filing, { issueId: id, reason: 'no', actor: 'owner' }))
     expect(await pass('3.14.0')).toMatchObject({ filed: [], amended: [] })
+    // closed between the ledger read and the amend: the refusal is an error, so no target is recorded on it
+    const late = await deps.amend({
+      issue: id,
+      title: 'Bump basalt-ui',
+      facts: { why: 'late', what: '', change: '', acceptance: '', decided: '', not: '' },
+      call: 'late',
+      reason: 'late',
+    })
+    expect(late.ok).toBe(false)
   })
 })

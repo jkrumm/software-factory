@@ -8,16 +8,25 @@ export interface OpenBasaltIssue {
   state: string
   title: string
   since: Date
+  /** the actor of its filing */
+  filedBy?: string
 }
 
-const Row = z.object({ id: z.string(), repo: z.string(), state: z.string(), title: z.string(), since: z.date() })
+const Row = z.object({
+  id: z.string(),
+  repo: z.string(),
+  state: z.string(),
+  title: z.string(),
+  since: z.date(),
+  actor: z.string(),
+})
 
 /** The open Issues of the named projects (a read across the work domain's tables, so it lives here and writes nothing). */
 export function basaltIssuesReader(tx: SQL) {
   return async (projects: readonly string[]): Promise<OpenBasaltIssue[]> => {
     if (projects.length === 0) return []
     const rows: unknown[] = await tx`
-      SELECT i.id, i.repo, i.state, COALESCE(e.payload->>'title', '') AS title,
+      SELECT i.id, i.repo, i.state, COALESCE(e.payload->>'title', '') AS title, e.actor,
              (SELECT max(x.at) FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied') AS since
       FROM factory.issues i
       JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
@@ -25,7 +34,8 @@ export function basaltIssuesReader(tx: SQL) {
       ORDER BY i.id`
     return rows.map((raw) => {
       const row = Row.parse(raw)
-      return { id: row.id, project: row.repo, state: row.state, title: row.title, since: row.since }
+      const { id, repo: project, state, title, since, actor: filedBy } = row
+      return { id, project, state, title, since, filedBy }
     })
   }
 }
