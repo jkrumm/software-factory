@@ -18,10 +18,10 @@ export interface VisitStore {
 }
 
 /**
- * The owner reads the band at `now`: the first visit looks back 24 hours; a read more than 30 minutes after the last
- * one starts a new visit, whose band begins where the last one was seen; any other read only moves `seenAt`. A read two
- * hours or more after the last one also marks that he is back (`returnedAt`), which makes the desk pass due. Answers
- * where the band begins, and whether this read was his return: the caller starts the desk pass at once.
+ * The owner marks a visit at `now` (`POST /v1/since/visit`; no read calls this): the first visit looks back 24 hours; a mark
+ * more than 30 minutes after the last one starts a new visit, whose band begins where the last one was seen; any other
+ * mark only moves `seenAt`. A mark two hours or more after the last one also marks that he is back (`returnedAt`), which
+ * makes the desk pass due. Answers where the band begins, and whether this mark was his return: the caller starts the desk pass at once.
  */
 export async function registerVisit(
   uow: UnitOfWork<{ visits: VisitStore }>,

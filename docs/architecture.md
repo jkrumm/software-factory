@@ -437,7 +437,7 @@ The rules each loop applies (what it decides and files), dated work, edges, the 
   (Hermes) and `read`; a caller whose token is unset does not exist. The orchestrator has every owner row except four that are the owner's own judgment or
   hands (an artifact's annotations with edit and delete, an Errand's approve). `ownerTouch` (`read/kpis.ts`) counts the owner alone.
 - **Reads** (`/v1/*`, `read/`): the Console's data and the change stream (`read/stream.ts`, resumes from an opaque cursor). `GET /v1/since` (`read/since.ts`) is the
-  "since you were here" band; only the owner's read moves the `console_visit` marker (`app/visit.ts`).
+  "since you were here" band; no read moves the `console_visit` marker: only the owner's `POST /v1/since/visit` does (`app/visit.ts`), and `GET /v1/since?from=` reads a fixed window.
   `GET /v1/endeavours` (`read/endeavours.ts`) is the morning view: each pinned collection and each project plan with a row not done, with figures from data (shipped since the marker, open, waiting and why, the next release of a waiting row, the last page change) and a living summary, and the night, whose counts are `read/since.ts`'s. The words are one `agw digest` call (`WORKFLOWS.endeavourWords`) made in the background by `app/endeavour-words.ts` after a read, only for a paragraph whose figures' hash changed and that is an hour old or missing, stored in `factory.endeavour_words`; a failed call stores nothing, the figures stand alone, and the call is not repeated for ten minutes. The read token gets no words of a work repo.
 - **Health.** `GET /health` answers from memory: a background probe (`read/health-probe.ts`) holds the database facts, so a request never waits for
   Postgres. `ok` is false only for a stopped factory: no leads tick for 20 min (`TICK_DEAD_MS`), no first tick 5 min after a start on a host that is not
@@ -451,7 +451,7 @@ The rules each loop applies (what it decides and files), dated work, edges, the 
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's sixteen write verbs and never a session start. A write that did
+the Console reads what the owner reads, plus the owner's seventeen write verbs and never a session start. A write that did
 not come through that proxy from another device gets no owner token, so the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only
 its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly ten answers
@@ -504,7 +504,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
 
 `apps/console` is the owner's window (NL1): Vite, React, shadcn on Base UI, Tailwind 4 with Basalt's tokens, TanStack
 Router, Query and Table, a PWA. The server's second loopback listener serves the build, published by
-the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the sixteen
+the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the seventeen
 verbs (Perimeter) and can never spawn a session. The screens are those of `apps/console/src/lib/screens.ts` plus the
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
 lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.

@@ -2,12 +2,12 @@ import { stat } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { ErrorBody } from '@software-factory/contract'
 import { compressResponse } from './compress.ts'
-import { fromTailnetPeer, hostAddresses, NO_VISIT_HEADER } from './tailnet-peer.ts'
+import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
 
 export interface ConsoleHandlerOptions {
   /** the Console build */
   dir: string
-  /** answers `/health`, `/v1/*` and the sixteen verbs (`WRITES`) from the API; the caller decides what credentials it carries */
+  /** answers `/health`, `/v1/*` and the seventeen verbs (`WRITES`) from the API; the caller decides what credentials it carries */
   forward: (request: Request) => Promise<Response>
   /** hosts the page may load images from over https (`FACTORY_CONSOLE_IMAGE_HOSTS`, already validated); none by default */
   imageHosts?: readonly string[]
@@ -78,8 +78,8 @@ const isFile = async (path: string): Promise<boolean> => (await stat(path).catch
  * The `forward` of the Console listener: a fresh request to the same path and query on the API, never with the client's
  * `cookie` or a `tailscale-*` header, and the body of a write verbatim. A read, and a write the tailnet's proxy brought in
  * (`fromTailnetPeer`), carry the owner's token in place of the client's `authorization`. Any other write is a local
- * process's: it keeps its own `authorization` and gets no owner token. A local read is marked as a non-visit; a client
- * cannot supply that mark through the listener. The client's signal rides along, so a stream is cancelled when it leaves.
+ * process's: it keeps its own `authorization` and gets no owner token. No read moves the visit marker, so a read carries
+ * no mark of who made it. The client's signal rides along, so a stream is cancelled when it leaves.
  */
 export function apiForward(options: {
   handle: (request: Request) => Promise<Response>
@@ -93,11 +93,10 @@ export function apiForward(options: {
     // The spread is a snapshot: deleting while iterating the live key list skips headers.
     // oxlint-disable-next-line unicorn/no-useless-spread
     for (const name of [...headers.keys()]) {
-      if (name === 'cookie' || name === NO_VISIT_HEADER || name.startsWith('tailscale-')) headers.delete(name)
+      if (name === 'cookie' || name.startsWith('tailscale-')) headers.delete(name)
     }
     const read = request.method === 'GET' || request.method === 'HEAD'
     const peer = fromTailnetPeer(request.headers, options.ownAddresses ?? hostAddresses)
-    if (read && !peer) headers.set(NO_VISIT_HEADER, '1')
     if (read || peer) {
       headers.set('authorization', `Bearer ${options.ownerToken}`)
     }
@@ -115,13 +114,14 @@ export function apiForward(options: {
 
 const forwarded = (path: string): boolean => path === '/health' || path === '/v1' || path.startsWith('/v1/')
 
-/** The owner's sixteen verbs, his ten answers, his read marks on an artifact and a collection, the pin and unpin of a collection and the set and clear of an account's mode: the only writes the listener forwards. None starts a session or cancels or reopens an Issue; promote files one only from a quarantined signal, dismiss files nothing; a read mark and a pin each move one timestamp; a mode ends at its time or when cleared, and `claude-account mode` shows and clears it. */
+/** The owner's seventeen verbs, his ten answers, his read marks on an artifact and a collection, his visit mark, the pin and unpin of a collection and the set and clear of an account's mode: the only writes the listener forwards. None starts a session or cancels or reopens an Issue; promote files one only from a quarantined signal, dismiss files nothing; a read mark, the visit mark and a pin each move one timestamp; a mode ends at its time or when cleared, and `claude-account mode` shows and clears it. */
 const WRITES: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^\/v1\/decisions\/[^/]+\/answer$/ },
   { method: 'POST', path: /^\/v1\/artifacts\/[^/]+\/verdict$/ },
   { method: 'POST', path: /^\/v1\/artifacts\/[^/]+\/annotations$/ },
   { method: 'POST', path: /^\/v1\/artifacts\/[^/]+\/read$/ },
   { method: 'POST', path: /^\/v1\/artifact-collections\/[^/]+\/read$/ },
+  { method: 'POST', path: /^\/v1\/since\/visit$/ },
   { method: 'PATCH', path: /^\/v1\/artifacts\/[^/]+\/annotations\/[^/]+$/ },
   { method: 'DELETE', path: /^\/v1\/artifacts\/[^/]+\/annotations\/[^/]+$/ },
   { method: 'POST', path: /^\/v1\/errands\/[^/]+\/done$/ },
@@ -196,7 +196,7 @@ function fileOf(dir: string, rawPath: string): string | null {
 
 /**
  * The Console listener's handler. No per-request identity: the perimeter is the tailnet ACL. Gates in a fixed order, for
- * every path: a read method (or one of the sixteen verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB), then either the API's slice
+ * every path: a read method (or one of the seventeen verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB), then either the API's slice
  * (`/health`, `/v1/*`, the verbs) or a static file. Nothing else that writes or starts a session passes. A text answer to a GET is
  * compressed (br or gzip, whatever the client accepts), a static file once; the event stream is never touched.
  */
@@ -246,7 +246,7 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     })
   }
 
-  /** One of the sixteen verbs: a same-origin JSON body of at most 64 KiB (a DELETE has none), forwarded verbatim. */
+  /** One of the seventeen verbs: a same-origin JSON body of at most 64 KiB (a DELETE has none), forwarded verbatim. */
   const write = async (request: Request): Promise<Response> => {
     const json = (request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')
     if (request.method !== 'DELETE' && !json) {
@@ -264,7 +264,7 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     const rawPath = new URL(request.url).pathname
     if (isWrite(request, rawPath)) return write(request)
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return errorResponse(405, 'the Console listener reads, and takes sixteen verbs', 'method_not_allowed', {
+      return errorResponse(405, 'the Console listener reads, and takes seventeen verbs', 'method_not_allowed', {
         allow: 'GET, HEAD',
       })
     }

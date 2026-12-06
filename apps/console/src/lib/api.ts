@@ -39,6 +39,7 @@ import {
   SignalAck,
   SignalDismissed,
   SinceModel,
+  SinceVisit,
   ThroughputModel,
 } from '@software-factory/contract'
 import type { ImageTarget, VERDICT_WORDS } from './artifact.ts'
@@ -138,7 +139,7 @@ export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsMo
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
 /** The running endeavours and the night since the visit marker; moves no marker. */
 export const fetchEndeavours = (signal?: AbortSignal) => getJson('/v1/endeavours', EndeavoursModel, signal)
-/** What happened since the owner's last visit. A tailnet read moves the marker; a local Console read does not. Only the Needs-you screen calls it. */
+/** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) => getJson('/v1/projects', ProjectIndexModel, signal)
@@ -237,6 +238,8 @@ export const approveErrand = (id: string) =>
 export const pushDesk = () => postJson('/v1/desk/push', {}, DeskPushReply)
 export const turnBackErrand = (id: string, note: string) =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/turn-back`, { note }, ErrandReply)
+/** The owner's visit mark: he touched the Console just now. Moves the server's visit marker; answers the band of the visit and whether it was his return. */
+export const markVisit = () => postJson('/v1/since/visit', {}, SinceVisit)
 /** The owner's look at an artifact revision: opening it marks it seen, and the lists stop saying it changed. */
 export const markArtifactRead = (id: string, revision?: number) =>
   postJson(`/v1/artifacts/${encodeURIComponent(id)}/read`, revision === undefined ? {} : { revision }, ArtifactReply)

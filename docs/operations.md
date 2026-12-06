@@ -10,21 +10,23 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
 dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the sixteen write verbs below.
+- It answers 405 to anything but `GET` and `HEAD`, bar the seventeen write verbs below.
 - It forwards only `/health` and `/v1/*` to the API. The owner token stays in the closure; the client's `cookie` and
   `tailscale-*` headers are dropped; an answer with no `cache-control` of its own gets `no-store`. Everything else is
   `apps/console/dist`.
 - A read, and a write the tailnet's proxy brought in, carry the owner token in place of the client's `authorization`.
-  A local read is marked as a non-visit: `/v1/since` reads the owner's unredacted band without moving the visit marker
-  or starting the desk pass. The listener discards a client's mark, so a read from the tailnet still counts as a visit.
-  A lead checking the deployed screen should use the loopback listener, not the tailnet door.
+  No read moves the visit marker, from the tailnet or from a local process: `GET /v1/since` reads from the stored start,
+  or from a fixed `?from=<ISO instant>` (at most 31 days back). The marker moves only by the owner's visit mark,
+  `POST /v1/since/visit` (one of the write verbs, one timestamp like the two read marks), which the Needs-you band posts
+  once when the tab is visible and he touched it (pointer, key, wheel or touch move) in the last 120 seconds, at most once per 30
+  minutes per tab, never on focus alone. A two-hour return starts the desk pass.
   Any other write keeps the caller's own `authorization` and gets no owner token, so with none it is 401
   (`api/tailnet-peer.ts`). "Brought in" is the last address of `x-forwarded-for`: a tailnet address (100.64/10,
   fd7a:115c:a1e0::/48) that is not one of the host's own. The mini's tailnet door (dotfiles' Caddy) writes it and
   replaces what a client sent. A direct call has none, the local `factory.test` door says loopback and the tailnet door
   called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. A local process
   can forge the header; this keeps the record of who acted true and is no wall.
-- The writes are the owner's ten answer verbs, the pin and unpin of a collection and the set and clear of an account's mode, nothing else (405):
+- The writes are the owner's ten answer verbs, his visit mark, the pin and unpin of a collection and the set and clear of an account's mode, nothing else (405):
   - `decisions/:id/answer`
   - `artifacts/:id/verdict`
   - `artifacts/:id/annotations` (`POST`), with `PATCH` and `DELETE` on `artifacts/:id/annotations/:annotationId`
@@ -33,6 +35,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   - `errands/:id/turn-back` (the owner or the orchestrator ends an Errand wait: not done, the lead hears the note)
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
   - `artifacts/:id/read` and `artifact-collections/:id/read` (his read marks: one timestamp and the revision he saw; the lists then say what changed since)
+  - `POST /v1/since/visit` (his visit mark: one timestamp, what "Since you were here" counts from)
   - `artifact-collections/:id/pin` and `/unpin` (one timestamp)
   - `POST` and `DELETE accounts/:id/mode` (Capacity's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
 - Each write but the `DELETE` needs `content-type: application/json` (415), no cross-site `sec-fetch-site` and no foreign
@@ -44,11 +47,11 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   the page keeps `script-src 'self'`.
 - The page's CSP is `img-src 'self' data:` plus the https hosts of `FACTORY_CONSOLE_IMAGE_HOSTS` (empty by default; the
   frame stays `data:` only), so a Markdown artifact can show screenshots from the owner's own bucket and nothing else; a submit or revision whose picture would not load (other host, http, expired presigned link, a non-`data:` HTML `<img>`) is refused with the reason.
-- A new write goes through the Issue, not this list.
+- A verb that starts work or changes an Issue goes through the Issue, not this list.
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those sixteen writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make those seventeen writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. The `origin` check compares with the
 request's own `Host`, so a page rebound to loopback in a browser on the mini passes it.
 
@@ -407,7 +410,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its sixteen `WRITES` verbs
+  `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its seventeen `WRITES` verbs
   (`api/console.ts`). Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`.
