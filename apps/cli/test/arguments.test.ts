@@ -321,7 +321,9 @@ describe('aliases', () => {
   test('the help lists them, follow, door token new and the environment', async () => {
     const out = (await cli(['--help'])).out
     expect(out).not.toContain('aliases')
-    expect((await cli(['--help', '--all'])).out).toContain('aliases (each answers as its target')
+    const all = (await cli(['--help', '--all'])).out
+    expect(all).toContain('aliases (each answers as its target')
+    expect(all).toContain('project show <name>')
     for (const text of [
       'show <id>',
       'token new <source>',

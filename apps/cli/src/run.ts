@@ -60,7 +60,12 @@ const showAliases = (operations: readonly Operation[]): Alias[] =>
       (op) =>
         op.command[1] === 'show' && !operations.some((o) => o.command[0] === op.command[0] && o.command[1] === 'get'),
     )
-    .map((op) => ({ from: `${op.command[0]} get`, to: `${op.command[0]} show`, since: '2026-12-06', args: '<id>' }))
+    .map((op) => ({
+      from: `${op.command[0]} get`,
+      to: `${op.command[0]} show`,
+      since: '2026-12-06',
+      args: op.pathParams.map((name) => `<${name}>`).join(' '),
+    }))
 
 const aliasesOf = (operations: readonly Operation[]): Alias[] => [...ALIASES, ...showAliases(operations)]
 
