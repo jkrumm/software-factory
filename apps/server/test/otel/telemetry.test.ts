@@ -367,6 +367,12 @@ describe('the call site of a console line', () => {
     expect(callSite('    at f (/srv/apps/factory/scripts/x.ts:7:1)', '/elsewhere/')).toBe('x.ts:7')
   })
 
+  test('a bare frame whose path has a parenthesis keeps its whole path', () => {
+    expect(callSite('    at /Users/x/my (copy)/repo/apps/server/src/a.ts:10:1', '/Users/x/my (copy)/repo/')).toBe(
+      'apps/server/src/a.ts:10',
+    )
+  })
+
   test('a site is one safe word of at most 64 characters, cut from the left', () => {
     const site = callSite(`    at f (/r/apps/${'a'.repeat(90)}/file.ts:9:1)`, '/r/') ?? ''
     expect(site.length).toBe(64)

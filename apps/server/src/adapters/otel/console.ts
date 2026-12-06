@@ -31,7 +31,8 @@ export function lineStamper(now: () => Date = () => new Date()): (text: string) 
 const CONSOLE_METHODS = ['log', 'info', 'debug', 'warn', 'error'] as const
 
 /** A stack frame: `at name (path:line:col)`, or `at path:line:col`; the path is the group, the line the next. */
-const FRAME = /^at (?:.*? \()?((?:file:\/\/)?.+?):(\d+):\d+\)?$/
+const FRAME_IN_CALL = /^at .*? \((?:file:\/\/)?(.+):(\d+):\d+\)$/
+const FRAME_BARE = /^at (?:file:\/\/)?(.+):(\d+):\d+$/
 /** The files a site is never: this tap and the telemetry that records it. */
 const OWN_FRAME = /\/(?:adapters\/otel\/console|kernel\/telemetry)\.ts$/
 const INTERNAL_FRAME = /^(?:node|bun):|^internal\//
@@ -47,7 +48,7 @@ const SITE_MAX = 64
 export function callSite(stack: string | undefined = new Error().stack, root = REPO_ROOT): string | undefined {
   try {
     for (const line of (stack ?? '').split('\n')) {
-      const frame = FRAME.exec(line.trim())
+      const frame = FRAME_IN_CALL.exec(line.trim()) ?? FRAME_BARE.exec(line.trim())
       if (!frame) continue
       const path = (frame[1] ?? '').replace(/^file:\/\//, '')
       if (OWN_FRAME.test(path) || INTERNAL_FRAME.test(path)) continue
