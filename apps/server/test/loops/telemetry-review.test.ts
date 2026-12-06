@@ -10,7 +10,7 @@ import type { FinderIssue } from '../../src/domains/improve/finders.ts'
 import { findingKey, isoWeekOf, signalText } from '../../src/domains/improve/telemetry-review.ts'
 import type { CallRow } from '../../src/domains/planning/calls.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
-import type { WorkflowAnswer, WorkflowRequest } from '../../src/kernel/workflows.ts'
+import { WORKFLOWS, type WorkflowAnswer, type WorkflowRequest } from '../../src/kernel/workflows.ts'
 import { fakeAgw } from '../support/agw.ts'
 
 /**
@@ -59,7 +59,9 @@ const proven = [closed('done', 1), closed('done', 2), closed('done', 3)]
 /** a finder whose Issues were mostly dropped: muted until two weeks after the last close */
 const noisy = [1, 2, 3, 4].map((n) => ({ ...closed('dropped', n), closedAt: new Date(MONDAY.getTime() - n * DAY) }))
 
-function world(options: { findings?: Finding[]; classes?: FinderIssue[]; projects?: string[] } = {}) {
+function world(
+  options: { findings?: Finding[]; classes?: FinderIssue[]; projects?: string[]; openTitle?: string } = {},
+) {
   let now = MONDAY
   const calls: CallRow[] = []
   const asked: { request: WorkflowRequest<'telemetryReview'>; key: string }[] = []
@@ -97,7 +99,9 @@ function world(options: { findings?: Finding[]; classes?: FinderIssue[]; project
     },
     loopReads: {
       classIssues: async () => ({ telemetry: options.classes ?? proven }),
-      openIssues: async () => [{ id: 'issue_31', title: 'Checkout fails', state: 'working', kind: 'bug' }],
+      openIssues: async () => [
+        { id: 'issue_31', title: options.openTitle ?? 'Checkout fails', state: 'working', kind: 'bug' },
+      ],
     },
   }
   let issueNo = 100
@@ -209,6 +213,13 @@ test('a first pass of the week asks each product once and files one signal per a
   expect(w.calls.map((c) => [c.loop, c.scope, c.subject, c.outcome])).toEqual([
     ['telemetry-review', 'argo', '2026-W50', 'answered'],
   ])
+})
+
+test('an open Issue title longer than the contract allows is cut to 500 characters before the call', async () => {
+  const w = world({ projects: ['argo'], openTitle: 'checkout fails '.repeat(40) })
+  await run(w)
+  expect(w.asked[0]?.request.open[0]?.title).toHaveLength(500)
+  expect(WORKFLOWS.telemetryReview.request.safeParse(w.asked[0]?.request).success).toBe(true)
 })
 
 test('a second pass of the same week calls agw zero times and files nothing; the next week asks again', async () => {

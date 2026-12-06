@@ -20,6 +20,7 @@ import type { IssueId } from '../../kernel/ids.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { scrub } from '../../kernel/scrub.ts'
 import { WORKFLOWS, type WorkflowAnswer, type WorkflowRequest } from '../../kernel/workflows.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -117,7 +118,10 @@ async function reviewProduct(
       })
       if (plan.kind !== 'claimed') return ok({ plan, open: [] })
       const open = await stores.loopReads.openIssues(project.project, NO_ISSUE, TELEMETRY_OPEN_LIMIT, now)
-      return ok({ plan, open: open.map((issue) => ({ id: issue.id, title: issue.title })) })
+      return ok({
+        plan,
+        open: open.map((issue) => ({ id: issue.id, title: scrub(issue.title).slice(0, 500) || issue.id })),
+      })
     },
   )
   if (!claimed.ok) return claimed
