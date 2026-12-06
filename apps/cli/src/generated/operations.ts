@@ -2663,6 +2663,7 @@ export const OPERATIONS: readonly Operation[] = [
     bodyFields: [],
     args: [],
     agent: true,
+    callers: ['owner', 'orchestrator', 'agent', 'read', 'member'],
     responses: { 200: OpenForYouModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
