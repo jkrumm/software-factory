@@ -1,6 +1,10 @@
+import type { IdleFacts } from './health.ts'
+
 export interface Probed {
   queueMovedAt: string | null
   doorLines: readonly string[]
+  /** the dead-man's facts (`read/health-idle.ts`); null: not readable now (no queue reasons); left out: not read yet */
+  idle?: IdleFacts | null
 }
 
 export interface ProbeSnapshot extends Probed {

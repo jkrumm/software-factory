@@ -155,12 +155,20 @@ export function passHungFindings(hung: HungPass | null): Finding[] {
 
 /**
  * `tick`: the leads' tick is a failure (`judgeTick`: its reasons start `no tick has succeeded` or `the last successful tick`);
+ * `idle`: the dead-man (`judgeIdle`: its reason starts `no lead has started`): ready work waits and nothing starts or ships;
  * `database`: anything else `healthOf` reports.
  */
-const heartbeatClass = (reason: string | null): 'tick' | 'database' =>
-  reason !== null && (reason.startsWith('no tick has succeeded') || reason.startsWith('the last successful tick'))
-    ? 'tick'
-    : 'database'
+const heartbeatClass = (reason: string | null): 'tick' | 'idle' | 'database' => {
+  if (reason === null) return 'database'
+  if (reason.startsWith('no tick has succeeded') || reason.startsWith('the last successful tick')) return 'tick'
+  return reason.startsWith('no lead has started') ? 'idle' : 'database'
+}
+
+const HEARTBEAT_TITLES = {
+  tick: 'the leads tick has stopped',
+  idle: 'ready work waits and nothing starts or ships',
+  database: 'the database does not answer',
+} as const
 
 /** A database miss is read again this many times, `DATABASE_RECHECK_GAP_MS` apart, before it counts. */
 export const DATABASE_RECHECKS = 2
@@ -190,7 +198,7 @@ export function heartbeatFindings(heartbeat: HeartbeatFact, now: Date): Finding[
     {
       kind: 'heartbeat_stale',
       subject: kind,
-      title: `Self-watch: the heartbeat is stale: ${kind === 'tick' ? 'the leads tick has stopped' : 'the database does not answer'}`,
+      title: `Self-watch: the heartbeat is stale: ${HEARTBEAT_TITLES[kind]}`,
       // the class alone: the last tick's time moves with every restart and recovery, so it is never part of the evidence
       facts: [`heartbeat class: ${kind}`],
       context: [

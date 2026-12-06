@@ -89,7 +89,8 @@ import { freshFor } from './kernel/fresh-for.ts'
 import { ok } from './kernel/result.ts'
 import { type IssueId, systemIds } from './kernel/ids.ts'
 import { deployingSince } from './read/deploy-window.ts'
-import { healthLoops, healthOf, judgeTick } from './read/health.ts'
+import { healthLoops, healthOf, judgeIdle, judgeTick } from './read/health.ts'
+import { readIdleFacts } from './read/health-idle.ts'
 import { startHealthProbe } from './read/health-probe.ts'
 import { hostRule, planningSettings } from './app/planning-settings.ts'
 import { queueMovedAt } from './read/queue.ts'
@@ -122,6 +123,8 @@ const DATABASE_STOP_MS = 5_000
 
 /** A door source refused within this long is a health line; an older refusal has passed. */
 const DOOR_LINES_RECENT_MS = 24 * 3_600_000
+/** The dead-man's read of the queue reasons may take this long in the probe before its facts are left unknown. */
+const IDLE_READ_TIMEOUT_MS = 15_000
 
 /** The queue view the read routes share is reused this long (`queueReasons`): the admission pass moves it every tick. */
 const QUEUE_REASONS_FRESH_MS = 5_000
@@ -556,9 +559,15 @@ async function serve(booted: Booted): Promise<void> {
       const door = await intake
         .doorLines(DOOR_LINES_RECENT_MS)
         .catch((error: unknown) => [`the door's lines could not be read: ${String(error)}`])
+      // the dead-man's facts: a failed or slow read of them is unknown, never a failure of the probe
+      const idle = await Promise.race([
+        queueReasons().then((queue) => readIdleFacts(sql, { now: new Date(), queue })),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), IDLE_READ_TIMEOUT_MS)),
+      ]).catch(() => null)
       return {
         queueMovedAt: (await queueMovedAt(sql))?.toISOString() ?? null,
         doorLines: door,
+        idle,
       }
     },
   })
@@ -576,6 +585,8 @@ async function serve(booted: Booted): Promise<void> {
       cores: availableParallelism(),
       ...(loopSettings.heartbeatStaleMs === null ? {} : { limitMs: loopSettings.heartbeatStaleMs }),
     })
+    const now = new Date()
+    const deploying = deployingSince(dataDir)
     return healthOf({
       lines: probed.doorLines.map((text) => ({ source: 'door', text, since: null })),
       loops: healthLoops(runner.view()),
@@ -584,6 +595,7 @@ async function serve(booted: Booted): Promise<void> {
       tickAt: tickAt?.toISOString() ?? null,
       queueMovedAt: probed.queueMovedAt,
       tickFailure: tick.failure,
+      idleFailure: judgeIdle({ tickMs: leadsTick, now, idle: probed.idle ?? null, deployingSince: deploying }),
       notice: tick.notice,
       routes: routes.snapshot(),
     })

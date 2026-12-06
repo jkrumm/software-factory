@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { DEPLOY_MAX_MS, FIRST_TICK_GRACE_MS, judgeTick, TICK_DEAD_MS, type TickInput } from '../../src/read/health.ts'
+import {
+  DEPLOY_MAX_MS,
+  FIRST_TICK_GRACE_MS,
+  healthOf,
+  IDLE_DEAD_MS,
+  judgeIdle,
+  judgeTick,
+  TICK_DEAD_MS,
+  type TickInput,
+} from '../../src/read/health.ts'
+import { readyCount } from '../../src/read/health-idle.ts'
 
 const NOW = new Date('2026-11-12T12:00:00Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms)
@@ -97,5 +107,70 @@ describe('a slow tick under host load is not a stop', () => {
     expect(judge({ startedAt: ago(60 * MIN), tickAt: ago(4_000), limitMs: 3_000 }).failure).toContain(
       'the last successful tick was 4 s ago',
     )
+  })
+})
+
+describe('the dead-man: ready work waits and nothing starts or ships', () => {
+  const idle = (ready: number, lastMoveAt: Date | null) => ({ ready, lastMoveAt: lastMoveAt?.toISOString() ?? null })
+  const verdict = (input: Partial<Parameters<typeof judgeIdle>[0]>) => judgeIdle({ tickMs: 10_000, now: NOW, ...input })
+
+  test('3 ready and no start, ship or wake for 3 h is a failure naming both numbers', () => {
+    expect(verdict({ idle: idle(3, null) })).toBe(
+      'no lead has started and nothing has shipped for 3 h while 3 Issues are ready',
+    )
+    expect(verdict({ idle: idle(1, ago(IDLE_DEAD_MS + 1_000)) })).toBe(
+      'no lead has started and nothing has shipped for 3 h while 1 Issue is ready',
+    )
+  })
+
+  test('nothing ready is no failure, however long it has been quiet', () => {
+    expect(verdict({ idle: idle(0, null) })).toBeNull()
+  })
+
+  test('a start, a ship or a wake 2 h ago is no failure', () => {
+    expect(verdict({ idle: idle(3, ago(120 * MIN)) })).toBeNull()
+  })
+
+  test('a running deploy is no failure; one past its cap is', () => {
+    expect(verdict({ idle: idle(3, null), deployingSince: ago(2 * MIN) })).toBeNull()
+    expect(verdict({ idle: idle(3, null), deployingSince: ago(DEPLOY_MAX_MS + 1_000) })).not.toBeNull()
+  })
+
+  test('unknown facts and a tick that is off are never judged', () => {
+    expect(verdict({ idle: null })).toBeNull()
+    expect(verdict({})).toBeNull()
+    expect(verdict({ tickMs: 0, idle: idle(3, null) })).toBeNull()
+  })
+
+  test("ready is the Pulse's: held and self-ending reasons do not count", () => {
+    const reason = (kind: string) => ({ kind, message: kind, opensAt: null })
+    const queue = new Map<string, never>([
+      ['a', reason('window') as never],
+      ['b', reason('doctor') as never],
+      ['c', reason('boot') as never],
+      ['d', reason('drain') as never],
+      ['e', reason('date') as never],
+      ['f', reason('chain') as never],
+      ['g', reason('aim') as never],
+    ])
+    expect(readyCount(['a', 'b', 'c', 'd', 'e', 'f'], queue)).toBe(0)
+    // a limit that waits on capacity and an Issue with no reason are ready
+    expect(readyCount(['g', 'h'], queue)).toBe(2)
+  })
+
+  test('the failure makes /health unhealthy; a starved host with a start in the last 3 h stays ok', () => {
+    const base = { version: 'v', databaseFailure: null, tickAt: null, queueMovedAt: null }
+    const bad = healthOf({ ...base, idleFailure: verdict({ idle: idle(2, null) }) })
+    expect(bad.status).toBe('unhealthy')
+    expect(bad.heartbeat.ok).toBe(false)
+    expect(bad.reason).toContain('2 Issues are ready')
+    const starved = healthOf({
+      ...base,
+      notice: 'starved: the last successful tick was 600 s ago; the process is alive but starved (load 40.0)',
+      idleFailure: verdict({ idle: idle(5, ago(60 * MIN)) }),
+    })
+    expect(starved.status).toBe('ok')
+    expect(starved.reason).toStartWith('starved:')
+    expect(bad.reason).not.toContain('starved')
   })
 })
