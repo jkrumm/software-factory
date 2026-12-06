@@ -1841,6 +1841,22 @@ describe('runRefresh: peer sample import', () => {
     expect(none.cache.samples.me).toBeUndefined()
     expect(none.urls.length).toBe(1) // not imported -> the normal GET path
   })
+  test('a feed-held weekly figure above the endpoint: a fresh peer sample does not skip the endpoint GET', async () => {
+    const seed: Sample = {
+      s: 40,
+      s_reset: NOW / 1000 + 3 * H,
+      s_ts: NOW - 120_000,
+      w: 2,
+      w_reset: NOW / 1000 + 100 * H,
+      w_ts: NOW - 90 * 60_000,
+      src: 'oauth',
+      limits: [{ kind: 'weekly_all', percent: 2, resets_at: NOW / 1000 + 100 * H }],
+      limits_ts: NOW - 90 * 60_000,
+    }
+    const h = await run(() => ({ accounts: [peerRow('me', { seven_day: 34 })] }), { seed: ['me', seed] })
+    expect(h.urls.length).toBe(1) // the peer's fresh 34 % does not skip the endpoint
+    expect(h.cache.samples.me).toMatchObject({ src: 'oauth' }) // ...whose read is stored
+  })
   test('mergeSample keeps the newer window: a fresher local sample survives the import', async () => {
     const local: Sample = {
       s: 12,
@@ -2640,6 +2656,55 @@ describe('plan tiers: Max has a 5 h window, Ultra only a weekly one', () => {
     const maxReg = ultraReg()
     maxReg.accounts.iu.plan = 'max'
     expect(dueIds(maxReg, cacheOf(old, sample(1, 1)), NOW)).toEqual(['iu'])
+  })
+})
+
+describe('a feed holds the weekly figure above the endpoint: the endpoint is asked', () => {
+  const WEEK = NOW / 1000 + 100 * H
+  const endpointRead = (ageMs: number, percent: number): Sample => ({
+    s: 5,
+    s_reset: NOW / 1000 + 3 * H,
+    s_ts: NOW - ageMs,
+    w: percent,
+    w_reset: WEEK,
+    w_ts: NOW - ageMs,
+    src: 'oauth',
+    limits: [{ kind: 'weekly_all', percent, resets_at: WEEK }],
+    limits_ts: NOW - ageMs,
+  })
+  // a statusline record of this moment, merged onto the endpoint's last read the way the store merges them
+  const merged = (endpointAgeMs: number, w: number, wReset = WEEK): Sample =>
+    mergeSample(endpointRead(endpointAgeMs, 2), {
+      s: 5,
+      s_reset: NOW / 1000 + 3 * H,
+      s_ts: NOW,
+      w,
+      w_reset: wReset,
+      w_ts: NOW,
+      src: 'statusline',
+    })
+  test('a statusline 34 % over an endpoint 2 % read 90 min ago: the endpoint is due, the feed fresh', () => {
+    expect(merged(90 * 60_000, 34).src).toBe('statusline')
+    expect(dueIds(reg(false), cacheOf(merged(90 * 60_000, 34)), NOW)).toEqual(['iu'])
+  })
+  test('the same with the endpoint read 2 min ago: not due', () => {
+    expect(dueIds(reg(false), cacheOf(merged(2 * 60_000, 34)), NOW)).toEqual([])
+  })
+  test('a feed figure within DISAGREE_POINTS (5) of the endpoint is not due; more than 5 is', () => {
+    expect(dueIds(reg(false), cacheOf(merged(90 * 60_000, 6)), NOW)).toEqual([])
+    expect(dueIds(reg(false), cacheOf(merged(90 * 60_000, 8)), NOW)).toEqual(['iu'])
+  })
+  test('a feed figure of another weekly window is not compared with the endpoint read', () => {
+    expect(dueIds(reg(false), cacheOf(merged(90 * 60_000, 34, WEEK + 7 * 24 * H)), NOW)).toEqual([])
+  })
+  test("the endpoint's own figure is never due on this rule", () => {
+    expect(dueIds(reg(false), cacheOf(endpointRead(0, 34)), NOW)).toEqual([])
+  })
+  test('a held-out feed reading newer than the endpoint read is the same signal; one the endpoint has read past is not', () => {
+    const held = { ...merged(90 * 60_000, 7), w_held: { w: 1, w_reset: WEEK, ts: NOW - 60_000, src: 'statusline' } }
+    expect(dueIds(reg(false), cacheOf(held), NOW)).toEqual(['iu'])
+    const passed = { ...held, w_held: { w: 1, w_reset: WEEK, ts: NOW - 120 * 60_000, src: 'statusline' } }
+    expect(dueIds(reg(false), cacheOf(passed), NOW)).toEqual([])
   })
 })
 

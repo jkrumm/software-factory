@@ -154,7 +154,7 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    GET once; a second failure is plain "no sample". `claude auth status` no longer renews anything (seen 2026-11-24 on 2.1.331:
    `me` idle 8 h, every GET 401, the sample aged out and the keepalive went red hourly), so it stays the run's login verdict
    only (never run twice) and the auth mark logic is unchanged: only a verdict, a sample or a statusline record moves it, and no token reaches a log or a file. A refresh runs
-   only when an account's newest sample is older than 10 minutes, at most once every 5 minutes per account (the claim,
+   only when an account's newest sample is older than 10 minutes, or a feed holds the weekly figure above the endpoint's last read, or a held-out reading newer than it (§One weekly figure), at most once every 5 minutes per account (the claim,
    unchanged), because the endpoint rate-limits per token (a 429 can block for up to an hour: claude-swap, ClaudeBar). `claude -p "/usage"` was the source until Claude
    Code 2.1.310; it now prints an analysis and no longer updates `cachedUsageUtilization`, so it is gone.
    `readClaudeJson` still merges whatever `cachedUsageUtilization` the binary writes during real sessions (newest
@@ -168,7 +168,7 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    number is never laundered into a fresh one, and `mergeSample` keeps the newer window (a lower weekly figure of the same window never: §One weekly figure). A full endpoint answer (`src: oauth`) with a weekly window but no `five_hour` drops the stored session half instead of keeping it frozen; the other feeds only omit. A future `exhausted_until`
    is imported as a mark. **Auth state is never imported** (logins are per machine): an account served from the peer still
    gets its own `claude auth status` verdict. An account whose merged sample is now younger than 10 min skips the
-   endpoint GET for that run and counts as `fresh` only when this machine's verdict says logged in (no verdict:
+   endpoint GET for that run (not one a feed holds above the endpoint or with a newer held-out reading: §One weekly figure) and counts as `fresh` only when this machine's verdict says logged in (no verdict:
    `unresolved`, the keepalive's exit 1). An unreachable or garbled peer is one log line and the run continues
    unchanged. It runs only in the keepalive and the *detached* pick-time refresh; the synchronous refresh a
    non-interactive pick may wait for skips it, so no pick ever waits on ssh.
@@ -182,7 +182,9 @@ idle sessions of the same week fed 29, 35 and 71 %). So `mergeSample` and `settl
 - Only the endpoint (`oauth`: this package's own GET) may lower the figure. A statusline, peer or `.claude.json` reading below
   it is held out, however old the stored figure is and however far below it falls; with a reset time
   missing on either side the two count as one window, unless the stored one is over. A reset that kept its reset time therefore shows once the endpoint reads it
-  (a held figure ages, so the account is due for a refresh after 10 min); until then the account reads fuller than it is, never emptier.
+  (a held figure ages, so the account is due for a refresh once its endpoint read is older than 5 min, §One weekly figure below); until then the account reads fuller than it is, never emptier.
+- An account whose weekly figure in force is a feed's, more than 5 points above the `weekly_all` of the endpoint's last read in the same window
+  (or with a held-out reading newer than that read), is due for the endpoint once that read is older than 5 min (`weeklyNeedsEndpoint`); while the endpoint refuses that read (a dead login's 401), each 5-min tick repeats the GET and the token renewal, so a wrong high feed figure is replaced within one refresh tick plus 5 min, not at the next 10-min sample age. A read with no `weekly_all` limit does not arm it: `settleWeekly` lowers only from that limit, so nothing else is compared.
 - A feed's reading of a window that is already over, under a stored later one, is held out too.
 - The endpoint's `weekly_all` limit replaces a stored window it was fetched after, and a feed's lower figure of the same window.
   A higher reading from any feed wins as before.
@@ -209,7 +211,7 @@ its home. The steps below are v1.9's as v1.11 runs them; v1.9 = v1.8 plus the 72
 
 ```
 eligible(x) = enabled ∧ auth_ok ∧ not exhausted ∧ session% < 90 ∧ weekly% < weeklyMax(x) ∧ sample age < 6 h
-              (sample > 10 min old: `pick` uses it and refreshes in the background on EVERY lane, interactive
+              (sample > 10 min old, or armed by §One weekly figure: `pick` uses it and refreshes in the background on EVERY lane, interactive
                included, detached and budgeted; a refresh takes a couple of seconds. Only a non-interactive lane
                refreshes an account with no usable sample synchronously; the interactive pick never waits.
                The pick log carries `stale: true`)

@@ -16,6 +16,7 @@ import {
   required,
   sampleAge,
   scopedDue,
+  weeklyNeedsEndpoint,
   usable,
   dueIds,
   endpointOutcome,
@@ -195,7 +196,8 @@ export async function runRefresh(d: RefreshDeps): Promise<Record<string, Refresh
     if (
       imported.has(id) &&
       sampleAge(afterImport.samples[id], d.now()) < FRESH_MS &&
-      !scopedDue(d.reg, afterImport, id, d.now()) // a reserve still needs its scoped limit, which only the endpoint gives
+      !scopedDue(d.reg, afterImport, id, d.now()) && // a reserve still needs its scoped limit, which only the endpoint gives
+      !weeklyNeedsEndpoint(afterImport.samples[id], d.now()) // a feed-held weekly figure is settled by the endpoint's read
     ) {
       // A fresh peer sample replaces the endpoint GET, but says nothing about THIS machine's login: the verdict still runs.
       const v = status()
