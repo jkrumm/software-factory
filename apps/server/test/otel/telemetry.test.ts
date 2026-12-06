@@ -298,7 +298,7 @@ describe('the local log gains a time', () => {
     // the console line is one record with its length; the structured line is one record, not two
     expect(recording.logs.map((l) => l.body)).toEqual(['console.error', 'test.reported'])
     expect(recording.logs[0]?.attributes).toMatchObject({ chars: `boom: the title was ${TITLE}`.length })
-    expect(recording.logs[0]?.attributes?.site).toMatch(/telemetry\.test\.ts:\d+$/)
+    expect(recording.logs[0]?.attributes?.site).toMatch(/^apps\/server\/test\/otel\/telemetry\.test\.ts:\d+$/)
     expect(console.log).toBe(before.log)
     expect(console.error).toBe(before.error)
   })
