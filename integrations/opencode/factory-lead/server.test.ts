@@ -247,6 +247,35 @@ test('a shell that was removed is no longer in flight', async () => {
   expect(calls[0]?.input.background_tasks).toBeUndefined()
 })
 
+test("a running shell, a subagent's too, keeps the directory active until it exits", async () => {
+  let touched = 0
+  const r = createReporter({
+    cwd: '/w',
+    run: async () => ({ code: 0, out: '', err: '' }),
+    touch: async () => void touched++,
+  })
+  await r.prompt({ sessionID: 'ses_a' })
+  await r.keepAlive()
+  expect(touched).toBe(0)
+  await r.event(shellCreated('sh_child', 'ses_child'))
+  await r.keepAlive()
+  expect(touched).toBe(1)
+  await r.event(event('shell.exited', { id: 'sh_child', status: 'exited', exit: 0 }))
+  await r.keepAlive()
+  expect(touched).toBe(1)
+})
+
+test('a touch that fails is nothing to the session', async () => {
+  const r = createReporter({
+    cwd: '/w',
+    run: async () => ({ code: 0, out: '', err: '' }),
+    touch: async () => Promise.reject(new Error('no session')),
+  })
+  await r.prompt({ sessionID: 'ses_a' })
+  await r.event(shellCreated('sh_a', 'ses_a'))
+  expect(await r.keepAlive()).toBeUndefined()
+})
+
 test('outside a factory session the plugin registers nothing', async () => {
   const saved = process.env.FACTORY_SESSION
   delete process.env.FACTORY_SESSION

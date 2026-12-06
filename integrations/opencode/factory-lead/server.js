@@ -7,6 +7,13 @@ import { spawn, spawnSync } from 'node:child_process'
 /** How long one `factory hook` call may take before it is given up (the hook itself waits 300 ms for the server). */
 const HOOK_TIMEOUT_MS = 10_000
 
+/**
+ * How often a running shell marks its directory as active. OpenCode 2.0.32 drops a directory's services after 60 minutes
+ * without a durable session event that names the directory, and kills their shells with them, so no exit ever reaches the
+ * lead (Issue 5275). A running command emits no such event, and the 60 minutes cannot be configured.
+ */
+const KEEP_ALIVE_MS = 10 * 60_000
+
 /** What `factory hook <event>` answered: its exit code (2: a stop sent back), stdout and stderr; code -1: it did not run. */
 function runHook(name, input, env = process.env) {
   return new Promise((resolve) => {
@@ -58,9 +65,10 @@ const partsOf = (event) => ({
  *
  * - `run(name, input)`: `factory hook <name>` with the JSON on stdin, resolving `{ code, out, err }`.
  * - `reprompt(sessionID, text)`: puts text into the session as a new turn; may be absent.
+ * - `touch()`: publishes a durable session event that names the directory, without starting a turn; may be absent.
  * - `transcript`: the session's database (`OPENCODE_DB`, set by `oc-lead`), reported as the transcript path.
  */
-export function createReporter({ cwd, run, reprompt, transcript }) {
+export function createReporter({ cwd, run, reprompt, touch, transcript }) {
   let root = null
   let started = false
   let queue = Promise.resolve()
@@ -74,6 +82,8 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
    * is in the background.
    */
   const runningShells = new Set()
+  /** every shell that has not exited, a subagent's included: all of them die with the directory's services */
+  const openShells = new Set()
 
   const later = (step) => {
     queue = queue.then(step).catch(() => {})
@@ -128,11 +138,13 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
         // A shell's events are not the session's: the start names it in its metadata, the end names only the shell.
         // (`session.shell.*` is the user's own `!` command alone, which emits these too.)
         if (type === 'shell.created') {
+          if (data?.info?.id) openShells.add(data.info.id)
           if (root && data?.info?.metadata?.sessionID === root) runningShells.add(data.info.id)
           return
         }
         if (type === 'shell.exited' || type === 'shell.deleted') {
           runningShells.delete(data?.id)
+          openShells.delete(data?.id)
           return
         }
         const sessionID = data?.sessionID
@@ -180,6 +192,14 @@ export function createReporter({ cwd, run, reprompt, transcript }) {
         }
       }),
 
+    /** while a shell runs, keeps OpenCode from dropping the services it lives in; not queued, so a slow hook never delays it */
+    keepAlive: async () => {
+      if (!root || !touch || openShells.size === 0) return
+      await Promise.resolve()
+        .then(() => touch())
+        .catch(() => {})
+    },
+
     /** the process ends: OpenCode has no session-end event, so the reporter says it, once */
     ended: () => (root && started ? { session_id: root, cwd, hook_event_name: 'SessionEnd', reason: 'other' } : null),
   }
@@ -197,7 +217,18 @@ export default {
         typeof ctx.session?.prompt === 'function'
           ? (sessionID, text) => ctx.session.prompt({ sessionID, text })
           : undefined,
+      // Only `create` will do: what a plugin updates on a session is published without its directory, which OpenCode's
+      // idle check skips. An empty session, removed at once, names it and starts nothing.
+      touch:
+        typeof ctx.session?.create === 'function' && typeof ctx.session?.remove === 'function'
+          ? async () => {
+              const made = await ctx.session.create({ title: 'factory keep-alive' })
+              await ctx.session.remove({ sessionID: made?.id ?? made?.data?.id })
+            }
+          : undefined,
     })
+    const keepAlive = setInterval(() => void reporter.keepAlive(), KEEP_ALIVE_MS)
+    keepAlive.unref?.()
     await ctx.session.hook('prompt', reporter.prompt)
     process.once('exit', () => {
       const input = reporter.ended()
@@ -220,5 +251,7 @@ export default {
       }
     }
     consume()
+    // a plugin that is unloaded takes its timer with it
+    return () => clearInterval(keepAlive)
   },
 }
