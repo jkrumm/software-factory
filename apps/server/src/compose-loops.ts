@@ -268,6 +268,7 @@ export function composeLoops(ctx: LoopContext) {
       ciLive,
       mergeLine,
       holdsDraft: (lead) => leads.holdsDraft(lead),
+      backgroundEnded: (lead) => leads.backgroundEnded(lead),
       rules: {
         ...DEFAULT_STEWARD_RULES,
         minStallMs: loopSettings.minStallMs,
@@ -327,6 +328,7 @@ export function composeLoops(ctx: LoopContext) {
       ciLive,
       mergeLine,
       holdsDraft: (lead) => leads.holdsDraft(lead),
+      backgroundEnded: (lead) => leads.backgroundEnded(lead),
       processCap: DEFAULT_PROCESS_CAP,
       memoryCeilings: planningEnv.memoryCeilings,
       serverPid: process.pid,

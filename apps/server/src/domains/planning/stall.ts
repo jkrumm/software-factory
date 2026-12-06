@@ -140,11 +140,19 @@ export const IDLE_NOTE = 'steward: your session has been idle'
 export const IDLE_STALL = "the lead's session has been idle"
 
 /** What a nudge says to a lead that went quiet on a working Issue: how long, its last event, and what to do. */
-export function idleNote(minutes: number, lastEvent: string, extra = '', background = false): string {
+export function idleNote(
+  minutes: number,
+  lastEvent: string,
+  extra = '',
+  background = false,
+  backgroundLost = false,
+): string {
   const head = `${IDLE_NOTE} for ${minutes} minute(s) with nothing reported. The last event on the Issue: ${lastEvent}.`
-  const tail = background
-    ? 'Your last turn ended with background work still running and it has not woken you since: check whether that subagent, check or shell is frozen (stop it and go on), then continue, or report with `factory issue ship|close|block|ask|defer`.'
-    : 'Check your background tasks (a subagent or a shell may be frozen: stop it and go on), then continue, or report with `factory issue ship|close|block|ask|defer`.'
+  const tail = backgroundLost
+    ? 'Your last turn ended with a background shell listed, but no process runs below your session: it ended without waking you (a land or a check that left no exit line). Read its log, run it again if it did not finish, and go on, or report with `factory issue ship|close|block|ask|defer`.'
+    : background
+      ? 'Your last turn ended with background work still running and it has not woken you since: check whether that subagent, check or shell is frozen (stop it and go on), then continue, or report with `factory issue ship|close|block|ask|defer`.'
+      : 'Check your background tasks (a subagent or a shell may be frozen: stop it and go on), then continue, or report with `factory issue ship|close|block|ask|defer`.'
   return [head, extra, tail].filter(Boolean).join(' ')
 }
 
@@ -271,6 +279,8 @@ export interface IdleFacts {
   lastEvent: string
   /** its last turn ended with background work in flight: it waits for that, and is nudged only after `idleBackgroundMs` */
   background: boolean
+  /** the background work its last turn listed is gone: no process runs below its session (`LeadProgram.backgroundIsProcess`) */
+  backgroundLost?: boolean
   /** a call from its worktree waits in the merge line or holds the window: the line may take hours, so it is not idle at all */
   inMergeLine: boolean
 }
@@ -315,6 +325,7 @@ export function decideIdle(facts: IdleFacts, now: Date, rules: StewardRules): St
         facts.lastEvent,
         '',
         facts.background,
+        facts.backgroundLost,
       ),
     }
   }

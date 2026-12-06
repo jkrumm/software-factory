@@ -81,6 +81,8 @@ export interface StewardDeps extends WriteDeps {
   mergeLine: MergeLine
   /** whether a lead's input box holds text it was sent and never submitted (called outside any transaction) */
   holdsDraft?: LiveWorkDeps['holdsDraft']
+  /** whether the background work a lead's last turn listed is gone without waking it (called outside any transaction) */
+  backgroundEnded?: LiveWorkDeps['backgroundEnded']
   /** the API-error path's resume rules (the settings'): a session whose resumes are spent is a quiet lead again */
   resume?: ResumeRules
   /** a note refused for a claim this long while a claim is free for it is a stall */
@@ -819,7 +821,13 @@ async function noteIdle(deps: StewardDeps, facts: StallFacts, text: string, note
 async function answerIdle(deps: StewardDeps, idle: Idle, checked: Checked, minutes: number): Out<Acted> {
   if (checked.kind !== 'wake') return ok('nothing')
   const { facts } = idle
-  const text = idleNote(minutes, idle.idle.lastEvent, checked.note ?? checked.reason, idle.idle.background)
+  const text = idleNote(
+    minutes,
+    idle.idle.lastEvent,
+    checked.note ?? checked.reason,
+    idle.idle.background,
+    idle.idle.backgroundLost,
+  )
   const noted = await noteIdle(
     deps,
     facts,
@@ -856,6 +864,12 @@ export interface LiveWorkDeps {
    * left in the prompt). Such a lead is idle however its last turn ended: nothing it waits on is running, it has not heard.
    */
   holdsDraft?: (lead: string) => Promise<Result<boolean, PortError>>
+  /**
+   * Whether the background work the lead's last turn listed ended without waking it: a program that lists shells only and
+   * a session with no process below its own (an OpenCode shell that was lost reports no exit). Such a lead waits on
+   * nothing, so the background threshold does not hold it.
+   */
+  backgroundEnded?: (lead: string) => Promise<Result<boolean, PortError>>
 }
 
 /**
@@ -882,7 +896,13 @@ export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<voi
       return
     }
   }
-  if (idle.idle.background) return
+  let lost = false
+  if (idle.idle.background) {
+    const gone = await deps.backgroundEnded?.(leadKey(idle.facts.issue, idle.facts.attempt))
+    if (!gone?.ok || !gone.value) return
+    idle.idle.background = false
+    lost = true
+  }
   if (work.worktree) {
     const rows = await deps.slots()
     if (rows.ok && slotLiveIn(rows.value, work.worktree, deps.clock.now())) {
@@ -891,7 +911,12 @@ export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<voi
     }
   }
   const ci = await deps.ciLive.running(work.repo, work.branch)
-  if (ci.ok && ci.value) idle.idle.background = true
+  if (ci.ok && ci.value) {
+    idle.idle.background = true
+    return
+  }
+  // Said only when nothing else the lead waits on is live: a CI run or a slot of its branch makes the note untrue.
+  idle.idle.backgroundLost = lost
 }
 
 /** One working Issue: the lead gets a nudge naming the Issue's last event, `maxWakes` times; after that the workflow is asked. */

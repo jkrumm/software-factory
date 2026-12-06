@@ -36,6 +36,12 @@ describe('the opencode profile', () => {
     ])
   })
 
+  test('its background tasks are shells, which are processes below its own; Claude Code lists subagents that are not', () => {
+    expect(profile.backgroundIsProcess).toBe(true)
+    expect(profile.helpers).toEqual(['opencode.exe'])
+    expect(claudeCode({ accountsFile: '/none', home: '/home' }).backgroundIsProcess).toBeUndefined()
+  })
+
   test('the session id is OpenCode-valid whatever the key holds', () => {
     expect(sessionIdOf('lead-12-3')).toBe('ses_lead-12-3')
     expect(sessionIdOf('weird key/with:chars')).toBe('ses_weird-key-with-chars')

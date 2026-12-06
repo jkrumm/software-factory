@@ -111,6 +111,7 @@ export interface SelfwatchDeps {
   ciLive: LiveWorkDeps['ciLive']
   mergeLine: LiveWorkDeps['mergeLine']
   holdsDraft?: LiveWorkDeps['holdsDraft']
+  backgroundEnded?: LiveWorkDeps['backgroundEnded']
   /** the host's process count above which a storm is filed (`DEFAULT_PROCESS_CAP`) */
   processCap: number
   /** every project's budgets against its last day of runs; unset (a host with no step costs) judges none */
