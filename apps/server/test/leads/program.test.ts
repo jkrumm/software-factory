@@ -168,4 +168,42 @@ describe('a lead program', () => {
     expect(revived.ok ? 'started' : revived.error.kind).toBe('refused')
     expect(only('lead-10-1').address).toBe('t901')
   })
+
+  const member = (charter: string) => ({
+    prompt: '',
+    member: { charter, disallowedTools: ['Edit'], token: 'member-token', usageLane: 'team-x', role: 'member-x' },
+  })
+
+  test('a member never runs on a program that drops its charter and refused tools, nor without its charter', async () => {
+    const charter = join(dir, 'charter-x.md')
+    const onStub = await terminals().start(input('team-stub', { ...member(charter), program: 'stub' }))
+    expect(onStub.ok ? 'started' : onStub.error.kind).toBe('refused')
+    const noCharter = await terminals().start(input('team-none', member(join(dir, 'no-such-charter.md'))))
+    expect(noCharter.ok ? 'started' : noCharter.error.detail).toContain('no charter at')
+    expect(
+      Object.values(readState(statePath).terminals).filter((t) => t.labels['factory.key']?.startsWith('team-')),
+    ).toEqual([])
+  })
+
+  test('a member whose session ended is started fresh, never taken for a finished lead', async () => {
+    const charter = join(dir, 'charter-y.md')
+    writeFileSync(charter, '# Y\n')
+    const first = await terminals().start(input('team-y', member(charter)))
+    expect(first.ok).toBe(true)
+    const address = only('team-y').address
+    await withState(statePath, (state) => {
+      const terminal = state.terminals[address]
+      if (terminal) Object.assign(terminal, { state: 'finished', status: null, exit_code: 137, turn: 2 })
+    })
+    const again = await terminals().start(input('team-y', member(charter)))
+    expect(again.ok && again.value.live).toBe(true)
+    const terminal = only('team-y')
+    expect(terminal.address).not.toBe(address)
+    expect(terminal.env).toMatchObject({
+      FACTORY_TOKEN: 'member-token',
+      USAGE_LANE: 'team-x',
+      FACTORY_ROLE: 'member-x',
+    })
+    expect(terminal.argv.slice(-4)).toEqual(['--append-system-prompt-file', charter, '--disallowedTools', 'Edit'])
+  })
 })

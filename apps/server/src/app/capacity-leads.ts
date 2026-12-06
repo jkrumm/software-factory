@@ -4,6 +4,7 @@ import {
   accountOf,
   moveSpent,
   moveWalled,
+  pickFreshAccount,
   releaseClaim,
   type ResumeDeps,
   resumeClaim,
@@ -23,8 +24,15 @@ export function capacityForLeads(
   deps: ResumeDeps,
   /** marks an account limit-hit until a time: the package's `exhausted` */
   exhaust: (account: string, until: Date) => Result<void, PortError>,
-): { seats: Seats; claims: Claims; windows: Windows } {
+): {
+  seats: Seats
+  claims: Claims
+  windows: Windows
+  /** the account a team member's fresh session starts on (`pickFreshAccount`); null when none is open */
+  freshAccount: () => Promise<Result<string | null, PortError>>
+} {
   return {
+    freshAccount: () => pickFreshAccount(deps),
     seats: {
       seat: async ({ issue, attempt }) => {
         const account = await accountOf(deps, issue, attempt)

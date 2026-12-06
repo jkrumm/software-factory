@@ -125,6 +125,42 @@ export function nextShift(
   return state.pending
 }
 
+/** A shift that started and has no closing line yet. */
+export interface RunningShift {
+  shift: string
+  at: Date
+  /** the keys of the wakes it took */
+  wakes: string[]
+}
+
+/** The member's shift that started and has no closing line; the newest when there are several. Null: none runs. */
+export function runningShift(events: readonly TeamEvent[], member: string): RunningShift | null {
+  const logged = new Set<string>()
+  for (const event of events)
+    if (event.member === member && event.kind === 'shift_logged') logged.add(event.payload.shift)
+  let running: RunningShift | null = null
+  for (const event of events) {
+    if (event.member !== member || event.kind !== 'shift_started' || logged.has(event.payload.shift)) continue
+    if (!running || event.at.getTime() >= running.at.getTime()) {
+      running = { shift: event.payload.shift, at: event.at, wakes: event.payload.wakes ?? [] }
+    }
+  }
+  return running
+}
+
+/**
+ * The number of the member's next shift: one past every shift it began, so "Shift N" counts its shifts; a number a shift
+ * named by hand already holds is skipped, so the next shift always gets a key of its own.
+ */
+export function nextShiftNumber(events: readonly TeamEvent[], member: string): number {
+  const used = new Set<string>()
+  for (const event of events)
+    if (event.member === member && event.kind === 'shift_started') used.add(event.payload.shift)
+  let next = used.size + 1
+  while (used.has(String(next))) next += 1
+  return next
+}
+
 /** The event that starts shift `shift` with the wakes it takes; null when `nextShift` says none is due. */
 export function beginShift(
   events: readonly TeamEvent[],

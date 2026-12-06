@@ -74,6 +74,7 @@ import type { SignalFiler } from './app/capacity-slots.ts'
 import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
 import { teamUses } from './app/team.ts'
+import { teamWakes } from './app/team-wakes.ts'
 import { prGatePort } from './app/planning-gates.ts'
 import { prReview } from './adapters/reviews/pr.ts'
 import { loadTeamConfig } from './adapters/team/config.ts'
@@ -279,6 +280,7 @@ async function serve(booted: Booted): Promise<void> {
   const routes = routeTimer()
   const leadSettings = loadLeadSettings(env, { agentToken: settings.tokens.agent, port: settings.port })
   const { wakesPerDay } = await loadTeamConfig()
+  const team = teamUses({ uow, clock, ids: systemIds, wakesPerDay })
   const loopSettings = loadLoopSettings(env)
   // The one way to ask agw for a judgment: every workflow in `WORKFLOWS` goes through it.
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
@@ -398,6 +400,11 @@ async function serve(booted: Booted): Promise<void> {
     startWatch: startWatchPort({ uow, clock, projects, checkout, repos }),
     github: { ...intakeEnv.github, fetch: githubSpend.fetchFor('branches') },
     loginErrands: loginErrands(checkpoints),
+    team: {
+      uses: team,
+      wakes: teamWakes({ uow, clock, wakesPerDay }),
+      ownerToken: settings.tokens.owner,
+    },
     host: {
       // One read answers a minute of passes (never longer than the threshold itself): `ps -E` and a host-wide `lsof` are too much for every tick of a lead that stays a candidate.
       processes: freshFor(Math.min(60_000, leadSettings.quiesceAfterMs), readProcesses),
@@ -654,7 +661,7 @@ async function serve(booted: Booted): Promise<void> {
     routes,
     refusals: postgresRefusalSink(sql, (message) => reportLine('error', message, 'refusals.not_counted')),
     planning: planning.planning,
-    team: teamUses({ uow, clock, ids: systemIds, wakesPerDay }),
+    team,
     issues: composeIssues({
       writes,
       filing: {

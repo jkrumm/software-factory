@@ -1063,6 +1063,25 @@ export async function moveSpent(
   })
 }
 
+/**
+ * The account a team member's fresh session starts on: the one a new lead would get, with no project's list (a member holds
+ * no repo claim). Read only. Null: no account is open.
+ */
+export async function pickFreshAccount(deps: PlanningDeps): Promise<Result<string | null, PortError>> {
+  return deps.uow.run(async (stores) => {
+    const snap = await snapshotOf(stores, deps.clock.now())
+    const taken = new Set(snap.claims.map((c) => c.issue))
+    const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id))
+    const pick = pickAccount({
+      readings: snap.readings,
+      loaded: loadedAccounts(snap),
+      leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts),
+      now: snap.now,
+    })
+    return ok(pick.picked?.account ?? null)
+  })
+}
+
 /** The attempt and its claim go to the account a new lead would get, never the one it is on; null: none takes it. */
 async function reassignElsewhere(
   stores: PlanningStores,

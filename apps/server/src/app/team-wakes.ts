@@ -3,8 +3,11 @@ import {
   beginShift,
   decideWake,
   nextShift,
+  nextShiftNumber,
   OWNER_TYPING_MS,
+  runningShift,
   type EnqueueInput,
+  type RunningShift,
   type Wake,
   type WakeDecision,
 } from '../domains/team/wakes.ts'
@@ -37,6 +40,10 @@ export interface TeamWakes {
   next(member: string): Promise<Result<Wake[] | null, PortError>>
   /** Starts the member's shift `shift` with the wakes `next` lists and writes `shift_started`; null when none is due. */
   begin(input: { member: string; shift: string }): Promise<Result<Wake[] | null, PortError>>
+  /** `begin` under the member's next shift number (`nextShiftNumber`), counted in the same transaction; null when none is due. */
+  open(member: string): Promise<Result<{ shift: string; wakes: Wake[] } | null, PortError>>
+  /** The member's shift that has no closing line yet, or null. */
+  running(member: string): Promise<Result<RunningShift | null, PortError>>
 }
 
 /** The wake queue over the team record. A port is never called inside a transaction: the two signals are read first. */
@@ -68,5 +75,16 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
         if (!begun || !(await team.append(begun.event))) return ok(null)
         return ok(begun.wakes)
       }),
+
+    open: (member) =>
+      deps.uow.run(async ({ team }) => {
+        const events = await team.events()
+        const shift = String(nextShiftNumber(events, member))
+        const begun = beginShift(events, { member, shift, now: deps.clock.now(), cap })
+        if (!begun || !(await team.append(begun.event))) return ok(null)
+        return ok({ shift, wakes: begun.wakes })
+      }),
+
+    running: (member) => deps.uow.run(async ({ team }) => ok(runningShift(await team.events(), member))),
   }
 }

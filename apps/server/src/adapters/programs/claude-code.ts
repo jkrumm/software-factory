@@ -30,10 +30,18 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
   const bin = options.bin ?? 'claude'
 
   /**
-   * The program and its arguments; the prompt is last. `--strict-mcp-config` with no `--mcp-config` keeps every repo's
-   * `.mcp.json` and agent-file MCP server out of the lead: it works in whatever repo its Issue names.
+   * The program and its arguments; the prompt is last, and an empty one is left out. `--strict-mcp-config` with no
+   * `--mcp-config` keeps every repo's `.mcp.json` and agent-file MCP server out of the lead: it works in whatever repo its
+   * Issue names. A team member's charter is appended to the system prompt, so it survives every clear, and the tools it is
+   * refused are refused by Claude Code itself, not by its words.
    */
-  const argv = (input: { tier: string; effort: string; prompt: string; session?: string }): string[] => [
+  const argv = (input: {
+    tier: string
+    effort: string
+    prompt: string
+    session?: string
+    member?: { charter: string; disallowedTools: readonly string[] }
+  }): string[] => [
     bin,
     '--dangerously-skip-permissions',
     '--model',
@@ -41,13 +49,18 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     '--effort',
     input.effort,
     '--strict-mcp-config',
+    ...(input.member
+      ? ['--append-system-prompt-file', input.member.charter, '--disallowedTools', ...input.member.disallowedTools]
+      : []),
     ...(input.session ? ['--resume', input.session] : []),
-    input.prompt,
+    // `--disallowedTools` takes every word after it: the prompt is set off as an argument, never read as a tool's name
+    ...(input.prompt ? (input.member ? ['--', input.prompt] : [input.prompt]) : []),
   ]
 
   return {
     id: DEFAULT_PROGRAM,
     start: (input) => argv(input),
+    members: true,
     resume: ({ tier, effort, prompt, session, earlier }) => {
       // What the session ran on: a finished terminal's own arguments, so a changed role table never switches a resumed lead.
       const ranOn = earlier

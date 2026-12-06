@@ -4,6 +4,7 @@ import * as z from 'zod'
 import {
   DEFAULT_PROGRAM,
   type LeadProgram,
+  type MemberSession,
   type StartTerminal,
   type TerminalInfo,
   type Terminals,
@@ -60,6 +61,7 @@ const Terminal = z
 type Terminal = z.infer<typeof Terminal>
 const TerminalList = z.object({ terminals: z.array(Terminal) }).loose()
 const Empty = z.object({}).loose()
+const Put = z.object({ path: z.string() }).loose()
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12)
 
@@ -233,6 +235,7 @@ export class HcTerminals implements Terminals {
     text: string
     force: boolean
     idle?: boolean
+    holdMs?: number
   }): Promise<Result<'typed' | 'busy'>> {
     const budget = this.budget()
     try {
@@ -285,6 +288,7 @@ export class HcTerminals implements Terminals {
           },
           Empty,
           budget,
+          input.holdMs,
         )
       } catch (error) {
         if (!(error instanceof HcError)) throw error
@@ -346,6 +350,17 @@ export class HcTerminals implements Terminals {
           ),
         )
       }
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
+  async put(input: { terminal: string; name: string; text: string }): Promise<Result<string>> {
+    const budget = this.budget()
+    try {
+      const data = Buffer.from(input.text, 'utf8').toString('base64')
+      const { path } = await this.rpc('terminal.put', { terminal: input.terminal, name: input.name, data }, Put, budget)
+      return ok(path)
     } catch (error) {
       return err(asPortError(error))
     }
@@ -420,9 +435,11 @@ export class HcTerminals implements Terminals {
     if (live) return { terminal: live, proven: false }
     // A terminal that did its work and ended ran the prompt: a second run would do the same work twice.
     // A dormant lead's finished terminal did its work too, and is exactly what a resume replaces.
+    // A member's session has no prompt to repeat: a finished one is replaced by a fresh session.
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
-    if (worked && !resume) return { terminal: worked, proven: true }
+    if (worked && !resume && !input.member) return { terminal: worked, proven: true }
     const program = this.programFor(input, resume ? found : [])
+    if (input.member) await this.checkMember(program, input.member)
     const env = await this.environment(program, input)
 
     const root = real(input.space)
@@ -457,6 +474,16 @@ export class HcTerminals implements Terminals {
       budget,
     )
     return { terminal: created, proven: false }
+  }
+
+  /**
+   * A member runs only where its refusals hold: on a program that puts the charter and the refused tools in its arguments,
+   * with the charter on disk. Either missing is no start, for good: a member without them would act outside its policy.
+   */
+  private async checkMember(program: LeadProgram, member: MemberSession): Promise<void> {
+    if (!program.members)
+      throw new Permanent(`${program.id} cannot run a team member: it takes no charter or refused tools`)
+    if (!(await Bun.file(member.charter).exists())) throw new Permanent(`no charter at ${member.charter}`)
   }
 
   /**
@@ -616,15 +643,17 @@ export class HcTerminals implements Terminals {
   private async environment(program: LeadProgram, input: StartTerminal): Promise<Record<string, string>> {
     const own = await program.environment(input.account)
     if (!own.ok) throw new Permanent(own.error.detail)
+    // A member calls the API as itself and is counted in its own usage lane; a lead as a lead.
+    const token = input.member?.token ?? this.options.agentToken
     return {
       // The project's own switches first: every variable below is the factory's and wins over a name of the same spelling.
       ...input.env,
       ...own.value,
-      USAGE_LANE: this.options.usageLane ?? 'wave',
+      USAGE_LANE: input.member?.usageLane ?? this.options.usageLane ?? 'wave',
       // FACTORY_SESSION switches the hooks on: they report this session's events under the key.
       FACTORY_SESSION: input.key,
-      FACTORY_ROLE: 'lead',
-      ...(this.options.agentToken ? { FACTORY_TOKEN: this.options.agentToken } : {}),
+      FACTORY_ROLE: input.member?.role ?? 'lead',
+      ...(token ? { FACTORY_TOKEN: token } : {}),
       ...(this.options.apiUrl ? { FACTORY_URL: this.options.apiUrl } : {}),
     }
   }
@@ -633,9 +662,18 @@ export class HcTerminals implements Terminals {
     return (method, params, schema) => this.rpc(method, params, schema, budget)
   }
 
-  /** One call, inside the budget and the process timeout. `HcError` passes through for the caller to read. */
-  private rpc<S extends z.ZodType>(method: string, params: object, schema: S, budget: Budget): Promise<z.output<S>> {
-    const limit = budget.limit(this.options.processTimeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
+  /**
+   * One call, inside the budget and the process timeout. `HcError` passes through for the caller to read. `holdMs` is time
+   * the core may wait before it answers (a send held for the owner's draft), on top of the process timeout.
+   */
+  private rpc<S extends z.ZodType>(
+    method: string,
+    params: object,
+    schema: S,
+    budget: Budget,
+    holdMs = 0,
+  ): Promise<z.output<S>> {
+    const limit = budget.limit((this.options.processTimeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS) + holdMs)
     return this.hc.call(method, params, schema, limit)
   }
 }

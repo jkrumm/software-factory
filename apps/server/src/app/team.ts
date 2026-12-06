@@ -4,6 +4,7 @@ import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import { type EndState, type Pause, pausedBy, type PauseState, pauseState } from '../domains/team/record.ts'
+import { runningShift } from '../domains/team/wakes.ts'
 import { queueWake } from './team-wakes.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -45,10 +46,13 @@ export function teamUses(deps: TeamDeps) {
     uow.run<T, TeamError>(({ team }) => work(team))
 
   return {
-    /** A shift's closing line. The same shift logged twice is one line (the first stays). */
+    /**
+     * A shift's closing line. The same shift logged twice is one line (the first stays). A line that names no shift closes
+     * the member's running one (the shift the server sent it), else it stands alone.
+     */
     log: (input: { member: string; shift: string | undefined; endState: EndState; line: string; issues: string[] }) =>
       run(async (team) => {
-        const shift = input.shift ?? ids.next('shift')
+        const shift = input.shift ?? runningShift(await team.events(), input.member)?.shift ?? ids.next('shift')
         const stored = await team.append({
           key: key('shift', input.member, shift, 'logged'),
           member: input.member,
