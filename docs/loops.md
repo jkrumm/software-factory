@@ -83,7 +83,7 @@ shown on the newest answers that did not stand. One SQL expression per judge say
 
 | Judge | Did not stand |
 |-|-|
-| The steward (wake, requeue) | the Issue did not move within 30 minutes, or stalled again on the cause of the stall it answered (`unreported` for an idle lead) within a day |
+| The steward (wake, requeue) | the Issue neither moved nor had its lead start a turn within 30 minutes, or stalled again with the same first line of the stall text it answered (`unreported` for an idle lead) within a day |
 | Triage | an amend whose words came back as an Issue of their own within 14 days, or an ask it found covered that came back as work within 14 days; an edge whose Issues touched no common file (`read/edge-need.ts`) |
 | The screen | a dismissed fingerprint came back within 14 days as an Issue of its own or was promoted (a repeat that only noted an open Issue is the alert firing again) |
 | The Errand screen and check | the same need (match key or one-line ask, same repo) was raised again within 14 days |
