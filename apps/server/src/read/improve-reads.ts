@@ -88,6 +88,20 @@ const HostCpuSplitRow = z.object({
   sys: z.coerce.number().nullable(),
 })
 
+const EndedWatchRow = z.object({
+  issue_id: z.string(),
+  repo: z.string(),
+  shipped_at: z.date(),
+  ended_at: z.date(),
+  payload: z.unknown(),
+})
+
+const ShipCommits = z.object({
+  commits: z.array(z.string()).default([]),
+  mergedSha: z.string().nullish(),
+  repo: z.string().optional(),
+})
+
 const QueueReasonRow = z.object({ kind: z.string(), count: z.coerce.number().int(), since: z.date() })
 
 const WaitRowSchema = z.object({
@@ -306,6 +320,35 @@ export function improveReads(tx: SQL): ImproveReads {
         SELECT kind, count(*) AS count, min(from_at) AS since FROM factory.queue_intervals WHERE to_at IS NULL
         GROUP BY kind ORDER BY count(*) DESC, kind`
       return rows.map((raw) => QueueReasonRow.parse(raw))
+    },
+
+    async endedWatches(span, limit) {
+      // A watch that ended with a verdict, the newest accepted ship of its attempt and that ship's commits evidence (as `lastShip` reads it).
+      const rows: unknown[] = await tx`
+        SELECT w.issue_id, i.repo, s.at AS shipped_at, w.answered_at AS ended_at, e.payload
+        FROM factory.quality_watches w
+        JOIN factory.issues i ON i.id = w.issue_id
+        JOIN LATERAL (
+          SELECT q.event_key, q.at FROM factory.quality_ships q
+          WHERE q.issue_id = w.issue_id AND q.attempt = w.attempt AND q.result = 'accepted'
+          ORDER BY q.at DESC, q.id DESC LIMIT 1
+        ) s ON true
+        LEFT JOIN factory.quality_evidence e ON e.source_key = s.event_key AND e.kind = 'commits'
+        WHERE w.answer IN ('passed', 'regressed') AND w.answered_at >= ${span.from} AND w.answered_at <= ${span.to}
+        ORDER BY w.answered_at DESC LIMIT ${limit}`
+      return rows.map((raw) => {
+        const row = EndedWatchRow.parse(raw)
+        const shipped = ShipCommits.safeParse(row.payload)
+        const commit = shipped.success ? (shipped.data.mergedSha ?? shipped.data.commits.at(-1) ?? null) : null
+        return {
+          issue: row.issue_id,
+          // a ship that named another repo landed there
+          repo: (shipped.success && shipped.data.repo) || row.repo,
+          commit,
+          shippedAt: row.shipped_at,
+          endedAt: row.ended_at,
+        }
+      })
     },
 
     async classCpu(since) {

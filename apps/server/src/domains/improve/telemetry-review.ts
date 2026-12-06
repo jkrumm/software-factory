@@ -22,6 +22,70 @@ export const TELEMETRY_OPEN_LIMIT = 40
 
 const DAY_MS = 86_400_000
 
+/** A probe asks this long after an Issue's watch ended. */
+const PROBE_AFTER_MS = DAY_MS
+/** The most findings one probe files (the request's `max`). */
+export const PROBE_MAX_FINDINGS = 3
+/** A watch that ended longer ago than this is left to the weekly review: the daily beat sees each ended watch once in its day. */
+const PROBE_LATEST_MS = 2 * DAY_MS
+
+/** A watch of an Issue that ended with a verdict (passed or regressed), with the ship it followed. */
+export interface EndedWatch {
+  issue: string
+  /** the project the change landed in */
+  repo: string
+  /** the commit the ship landed; null when its evidence names none */
+  commit: string | null
+  shippedAt: Date
+  endedAt: Date
+}
+
+/** The watches a probe may follow at `now`: those that ended from 48 hours ago up to 24 hours ago. */
+export const probeEndedBetween = (now: Date): { from: Date; to: Date } => ({
+  from: new Date(now.getTime() - PROBE_LATEST_MS),
+  to: new Date(now.getTime() - PROBE_AFTER_MS),
+})
+
+/** The UTC day of an instant, `2026-12-08`: one probe per product and day. */
+export const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
+
+/** The subject a probe's call is claimed under (the weekly call's is the ISO week). */
+export const probeSubject = (now: Date): string => `probe:${dayOf(now)}`
+
+/** Whether a call is a probe's: its subject names a day, never a week. */
+const isProbeSubject = (subject: string): boolean => subject.startsWith('probe:')
+
+/** The ship a probe follows: the newest watch of the product that ended in the probe's span and names a commit; null when none. */
+export function probeShipOf(watches: readonly EndedWatch[], product: string, now: Date): EndedWatch | null {
+  const { from, to } = probeEndedBetween(now)
+  let newest: EndedWatch | null = null
+  for (const watch of watches) {
+    if (watch.repo !== product || watch.commit === null || watch.commit.length < 7) continue
+    if (watch.endedAt < from || watch.endedAt > to) continue
+    if (newest === null || watch.endedAt > newest.endedAt) newest = watch
+  }
+  return newest
+}
+
+/** Whether a weekly review of the product was claimed in the last 24 hours and did not fail (a probe would read what it read). */
+export const weeklyRanRecently = (
+  calls: readonly { subject: string; claimedAt: Date; outcome: string | null }[],
+  now: Date,
+): boolean =>
+  calls.some(
+    (call) =>
+      !isProbeSubject(call.subject) &&
+      call.outcome !== 'failed' &&
+      call.outcome !== 'rejected' &&
+      call.claimedAt.getTime() > now.getTime() - PROBE_AFTER_MS,
+  )
+
+/** The window a probe reads: from the ship to now. */
+export const probeWindowOf = (ship: EndedWatch, now: Date): { from: string; to: string } => ({
+  from: ship.shippedAt.toISOString(),
+  to: now.toISOString(),
+})
+
 /** The ISO 8601 week of a UTC instant, as `2026-W49`. */
 export function isoWeekOf(at: Date): string {
   const day = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
