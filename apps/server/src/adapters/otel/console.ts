@@ -31,7 +31,7 @@ export function lineStamper(now: () => Date = () => new Date()): (text: string) 
 const CONSOLE_METHODS = ['log', 'info', 'debug', 'warn', 'error'] as const
 
 /** A stack frame: `at name (path:line:col)`, or `at path:line:col`; the path is the group, the line the next. */
-const FRAME = /\(?((?:file:\/\/)?[^\s()]+?):(\d+):\d+\)?$/
+const FRAME = /^at (?:.*? \()?((?:file:\/\/)?.+?):(\d+):\d+\)?$/
 /** The files a site is never: this tap and the telemetry that records it. */
 const OWN_FRAME = /\/(?:adapters\/otel\/console|kernel\/telemetry)\.ts$/
 const INTERNAL_FRAME = /^(?:node|bun):|^internal\//

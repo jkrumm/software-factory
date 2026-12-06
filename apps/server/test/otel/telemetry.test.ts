@@ -354,6 +354,9 @@ describe('the call site of a console line', () => {
     ].join('\n')
     expect(callSite(stack, '/r/')).toBe('apps/server/src/adapters/uptime/poller.ts:88')
     expect(callSite('    at run (/Users/someone/elsewhere/tool.ts:4:1)', '/r/')).toBe('tool.ts:4')
+    expect(
+      callSite('    at f (/Users/x/My Projects/repo/apps/server/src/a.ts:10:1)', '/Users/x/My Projects/repo/'),
+    ).toBe('apps/server/src/a.ts:10')
   })
 
   test('no directory above the repo leaks into a site, even one named like a repo segment', () => {
