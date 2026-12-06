@@ -26,7 +26,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **Never call a port inside a transaction.** A pass claims and commits, calls the port (a process timeout on every call; a
   `Result` from every port that can fail into its caller), then records the outcome in a new transaction. `git` and
   `make verify` never run in a lead's pass.
-- **CLI contract = agw's:** `--format json|plain`, data on stdout, messages on stderr, exit codes of `apps/cli/src/exit.ts`,
+- **CLI contract = agw's:** `--format json|plain` (plain over 8,192 bytes is cut with a narrowing line, `--all` lifts it; JSON never), data on stdout, messages on stderr, exit codes of `apps/cli/src/exit.ts`,
   never prompts. An error line is `{error:{kind,code,message,hint,fix,details}}`: `fix` is a command line to run as it is (or empty), built by the CLI; `noticeLine` is the stderr line `{notice:{kind,message,fix}}` for an answer given despite a flaw. `apps/cli/src/generated/operations.ts` is generated. `rd --role` depends on
   `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier, never a model id (`docs/operations.md` "Rules behind AGENTS.md").
 - **Tooling:** Bun, TypeScript strict, zod at boundaries, exact pins (no `^`/`~`; a 3-day release-age cooldown). Lint, format and tsconfig extend `basalt-config`

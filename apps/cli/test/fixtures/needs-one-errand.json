@@ -1,0 +1,88 @@
+{
+  "at": "2026-12-06T12:00:00.000Z",
+  "load": {
+    "days": 7,
+    "ownerActs": {
+      "per100": 1.9269102990033222,
+      "acts": 29,
+      "shipped": 1505,
+      "neededHim": 0.015282392026578074
+    },
+    "errandsReached": {
+      "perDay": 4.571428571428571,
+      "errands": 32
+    }
+  },
+  "items": [
+    {
+      "kind": "errand",
+      "id": "errand_00000000-0000-7000-8000-000000000001",
+      "issue": "issue_1001",
+      "repo": "example-app",
+      "title": "Re-run the install: the first attempt failed and left the host without its grants",
+      "summary": "The first install failed twice and removed the grants file, so the restart and share lines are gone.",
+      "since": "2026-12-06T04:00:00.000Z",
+      "ageMs": 26839136,
+      "stale": false,
+      "defaultAt": null,
+      "judge": "a step only the owner can take: it names a secret on his laptop",
+      "link": {
+        "type": "errand",
+        "id": "errand_01a24b1b-c6b6-7624-a4ee-795ea310daf6"
+      },
+      "artifact": null,
+      "origin": "factory",
+      "source": null,
+      "command": "run-install --host laptop",
+      "host": "macbook",
+      "unrouted": null,
+      "sourceLink": null,
+      "tried": null,
+      "screenWait": null,
+      "need": "secret",
+      "joined": 0,
+      "joinedIssues": [],
+      "wait": null,
+      "holds": {
+        "issues": [],
+        "rows": 0,
+        "wentAhead": {
+          "issues": [],
+          "rows": 0
+        }
+      },
+      "seat": {
+        "tier": "sonnet",
+        "effort": "high",
+        "role": "lead",
+        "planned": false,
+        "rule": null,
+        "sizeKnown": true
+      },
+      "redacted": false
+    }
+  ],
+  "counts": {
+    "decision": 0,
+    "review": 0,
+    "errand": 1,
+    "held_signal": 0,
+    "long_wait": 0,
+    "yours": 1,
+    "intake": 0
+  },
+  "setByYou": [
+    {
+      "kind": "switch",
+      "id": "switch:example-app",
+      "repo": "example-app",
+      "issue": null,
+      "state": "drain",
+      "title": "example-app is set to drain",
+      "summary": "Since 2026-11-22, setter not recorded: no reason given. No new lead starts here until you set it to run.",
+      "since": "2026-11-22T09:01:48.235Z",
+      "until": null,
+      "redacted": false
+    }
+  ]
+}
