@@ -524,7 +524,7 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
 - `failed_run_minutes`: slot-minutes of failed `factory slot run` steps. `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before.
   A step counts only once its repo recorded that step name on 3 days of the baseline; a repo that records `check-fast` (a whole fast check in one slot,
   what `budgets.fast` measures) takes its median over only the days that recorded one. The ledger's after counts what its before counted.
-- `step_peak_mib`: a step tier whose p90 peak is over the project's `budgets.peak` (2 GiB when unset); runs on a maintenance branch (neither `master`/`main` nor a `factory/` branch) are left out.
+- `step_peak_mib`: a step tier whose p90 peak is over the project's `budgets.peak` (2 GiB when unset); runs on a maintenance branch (neither `master`/`main` nor a `factory/` branch) are left out; a tier other than `fast` or `full` counts only once its runs come from two sessions (a lead's `factory/<issue>-<attempt>` branch is its Issue's one session).
 - `process_growth_mib`: a process whose footprint grew 1 GiB or more between its first and last notable minute (`isKernelTask`, `isFileEventsDaemon`, `isTransientScanner` and
   `SHARED_MEMORY_PROGRAMS` are left out, so `fseventsd` is no finding; so are the owner's own apps, class `owner`).
 - `queued_minutes`: the minutes queued Issues waited, for the binding reasons `memory` and `account` (`WAIT_SUBJECTS`). A `claim` or `lane` wait is a cap the
