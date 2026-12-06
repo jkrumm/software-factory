@@ -23,6 +23,8 @@ export interface StallFacts {
   regressions: number
   /** how often the steward woke this attempt already */
   stewardWakes: number
+  /** how often the steward requeued a lost lead, over all attempts: the `woken` events of the steward that ended in `queued` */
+  requeues: number
   /** a quiet lead's turn count when it went quiet, so a lead that resumed and went quiet again is a new episode; 0 for a stall */
   episode: number
   /** the backoffs this attempt had (timed waits that answered a stall): the next one waits longer */
@@ -55,6 +57,8 @@ export interface StewardRules {
   reviseAfterMs: number
   /** a lead_gone stall with no note this old is requeued by rule: the asks had their say before it */
   leadGoneMs: number
+  /** a lost lead is started again at most this many times in all (the machine's restarts and the steward's requeues): then the steward stops requeuing */
+  restartCap: number
 }
 
 export const DEFAULT_STEWARD_RULES: StewardRules = {
@@ -65,6 +69,7 @@ export const DEFAULT_STEWARD_RULES: StewardRules = {
   verdictGraceMs: 30 * 60_000,
   reviseAfterMs: 60 * 60_000,
   leadGoneMs: 60 * 60_000,
+  restartCap: 3,
 }
 
 /** What the rules say. `ask`: they do not, so the `factory-steward` workflow is asked. */
@@ -76,6 +81,15 @@ export type StallAction =
   /** a `wall` stall whose window is closed: another open account may take the lead (`seats.move`); no room is a wait */
   | { kind: 'move' }
   | { kind: 'ask' }
+  /** a lost lead past the restart cap: no requeue and no ask; the steward notes the Issue and files one signal for the cause */
+  | { kind: 'stop'; detail: string }
+
+const LOSS_PREFIX = /^the lead was gone \d+ times: /
+
+/** The first line of why a lead was lost, without the machine's count: the same cause reads the same on every Issue. */
+function lossCause(detail: string): string {
+  return (detail.replace(LOSS_PREFIX, '').split('\n')[0] ?? '').trim().slice(0, 200)
+}
 
 /** The wake detail the steward's own wakes begin with: how a later pass counts them from the events alone. */
 export const STEWARD_DETAIL = 'steward: '
@@ -97,6 +111,10 @@ export function decideStall(facts: StallFacts, now: Date, rules: StewardRules): 
     return facts.cause === 'lead_gone'
       ? { kind: 'requeue', detail: `${STEWARD_DETAIL}a note arrived: a new attempt reads it` }
       : { kind: 'wake', detail: `${STEWARD_DETAIL}delivers ${facts.notes.length} note(s) that arrived while it waited` }
+  }
+  // A lost lead past the cap is neither requeued by rule nor asked: the same loss would come back every hour.
+  if (facts.cause === 'lead_gone' && facts.restarts + facts.requeues >= rules.restartCap) {
+    return { kind: 'stop', detail: lossCause(facts.detail) }
   }
   // A lost lead that no note requeued: after an hour the rule starts its new attempt, whatever the asks said before.
   if (facts.cause === 'lead_gone' && age >= rules.leadGoneMs) {

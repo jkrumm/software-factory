@@ -219,3 +219,78 @@ test('the work of an Issue that an earlier drop left undone is not filed again: 
   expect(counted.dropped).toBe(1)
   expect((await w.kinds(id)).at(-1)).toBe('closed')
 })
+
+/** A lead lost three times: the machine's two restarts, then a wait for the steward. */
+async function lostLead(w: ReturnType<typeof world>, name: string, detail: string) {
+  const filed = await fileIssue(
+    { ...w.writes, uow: w.uow },
+    {
+      key: key('filed', name),
+      event: { kind: 'filed', payload: { repo: 'app', title: name, kind: 'bug', origin: 'you' }, actor: 'factory' },
+    },
+  )
+  if (!filed.ok) throw new Error(JSON.stringify(filed.error))
+  const id = filed.value.issue.id
+  const record = async (step: string, event: AnyIssueEvent) => {
+    const done = await recordIssueEvent({ ...w.writes, uow: w.uow }, { issueId: id, key: key('test', id, step), event })
+    if (!done.ok || done.value.result !== 'applied') throw new Error(`${step}: ${JSON.stringify(done)}`)
+  }
+  await record('settled', { kind: 'settled', payload: {}, actor: 'factory' })
+  for (const attempt of [1, 2, 3]) {
+    await record(`admitted-${attempt}`, { kind: 'admitted', payload: {}, actor: 'factory' })
+    await record(`started-${attempt}`, { kind: 'lead_started', payload: { attempt, terminal: 't' }, actor: 'factory' })
+    await record(`gone-${attempt}`, { kind: 'lead_gone', payload: { attempt, detail }, actor: 'factory' })
+  }
+  return {
+    id,
+    lose: async (attempt: number) => {
+      await record(`admitted-${attempt}`, { kind: 'admitted', payload: {}, actor: 'factory' })
+      await record(`started-${attempt}`, {
+        kind: 'lead_started',
+        payload: { attempt, terminal: 't' },
+        actor: 'factory',
+      })
+      await record(`gone-${attempt}`, { kind: 'lead_gone', payload: { attempt, detail }, actor: 'factory' })
+    },
+  }
+}
+
+test('a lost lead is requeued once by the steward, then stopped: one note, one signal per cause, no requeue after the note', async () => {
+  const w = world()
+  const findings: string[] = []
+  const file: StewardDeps['file'] = async (_body, finding) => {
+    findings.push(finding.subject)
+    return ok({ outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null })
+  }
+  const deps: StewardDeps = {
+    ...depsOf(w, 'backoff', async () => {}, file),
+    rules: { ...DEFAULT_STEWARD_RULES, minStallMs: 0, leadGoneMs: 0 },
+  }
+  const cause = 'git fetch failed'
+  const first = await lostLead(w, 'lost to one cause', cause)
+  const counted = pass()
+  await steward(deps, first.id, counted)
+  expect(counted).toMatchObject({ requeued: 1, problems: [] })
+  expect((await w.kinds(first.id)).at(-1)).toBe('woken')
+
+  // the next attempt is lost too: restarts 2 and one requeue are three in all
+  await first.lose(4)
+  const stopped = pass()
+  await steward(deps, first.id, stopped)
+  expect(stopped).toMatchObject({ requeued: 0, asked: 0, noted: 1, problems: [] })
+  expect((await w.kinds(first.id)).at(-1)).toBe('noted')
+
+  // the steward's own note is no news: the next passes neither requeue nor write again
+  const kindsBefore = await w.kinds(first.id)
+  for (let i = 0; i < 2; i++) await steward(deps, first.id, pass())
+  expect(await w.kinds(first.id)).toEqual(kindsBefore)
+
+  // five more Issues lost to the same cause: the same finding every time (intake files one signal for it)
+  for (let n = 0; n < 5; n++) {
+    const more = await lostLead(w, `lost to one cause ${n}`, cause)
+    await steward(deps, more.id, pass())
+    await more.lose(4)
+    await steward(deps, more.id, pass())
+  }
+  expect(new Set(findings)).toEqual(new Set([`app:${cause}`]))
+})

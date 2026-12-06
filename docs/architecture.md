@@ -215,7 +215,7 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
   closed Issue is looked at hourly (`app/leads-sweep.ts`). On close every `factory/<issue>-*` branch goes once it is on origin's default (`adapters/git/branches.ts`).
 
 **Backoffs** (`kernel/backoff.ts`). The steward's backoff is a timed wait: one hour, doubling per backoff of the attempt, at most twelve (five
-rungs). Past the last rung, with the same cause and nothing from a person since, it is a drop. An awaited event with no Issue and no pull request is
+rungs). Past the last rung, with the same cause and nothing from a person since, it is a drop. A lost lead is started again three times in all (the machine's two restarts plus the steward's requeues, counted from the events): then the steward stops requeuing, notes the Issue and files one signal for the cause, and the Issue stays a `lead_gone` stall until a note wakes it. An awaited event with no Issue and no pull request is
 `issue defer --until`, never a block.
 
 ### Replan
