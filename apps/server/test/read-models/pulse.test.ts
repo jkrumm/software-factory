@@ -438,6 +438,32 @@ describe('over the database', () => {
     expect(JSON.stringify(redacted)).not.toContain('secretwork')
   })
 
+  test('an edge broken by a dropped blocker still names the blocker on the dependent', async () => {
+    const { sql } = db
+    for (const [id, state, outcome] of [
+      ['issue_1', 'queued', null],
+      ['issue_2', 'closed', 'dropped'],
+      ['issue_3', 'queued', null],
+    ] as const) {
+      await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'alpha', ${state}, ${outcome}, 1)`
+      await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome)
+        VALUES (${`ev_${id}`}, ${id}, ${`k_${id}`}, 'filed', ${JSON.stringify({ repo: 'alpha', title: id, kind: 'feature', origin: 'you' })}::text::jsonb, 'factory', ${ago(2)}, 'applied', 1, NULL, ${state}, NULL)`
+    }
+    // issue_1 is broken by the dropped issue_2; issue_3 waits on the open issue_1 and ended with no hold
+    await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at, held_at) VALUES ('issue_1', 'issue_2', ${ago(1)}, ${ago(1)})`
+    await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at) VALUES ('issue_3', 'issue_1', ${ago(1)})`
+    const reason = { kind: 'chain' as const, message: 'waits on a blocker', opensAt: null }
+    const queue = new Map([
+      ['issue_1', reason],
+      ['issue_3', reason],
+    ])
+    const model = PulseModel.parse(await readPulse(sql, { now: NOW, queue }))
+    expect(model.holds.filter((hold) => hold.kind === 'chain').map((hold) => hold.after)).toEqual([
+      'issue_2',
+      'issue_1',
+    ])
+  })
+
   test('open Issues, a drain, a chain edge, a filed day and a ship are read', async () => {
     const { sql } = db
     const event = (id: string, version: number, kind: string, at: Date, to: string, payload: object = {}) =>

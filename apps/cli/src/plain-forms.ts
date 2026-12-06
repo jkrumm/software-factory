@@ -157,7 +157,7 @@ const cut = (text: string, max = 100): string => {
 
 /** What the Issue waits on: a repo claim, the open `after` edges, the owner, the wait's name; else its reason word. */
 function waitsOf(issue: ReadIssueDetail): string | null {
-  const open = issue.edges.after.filter((edge) => edge.open && !edge.satisfied).map((edge) => edge.issue)
+  const open = issue.edges.after.filter((edge) => (edge.open || edge.held) && !edge.satisfied).map((edge) => edge.issue)
   const clauses = [
     issue.heldBy === null ? null : `held by issue_${issue.heldBy}`,
     open.length === 0 ? null : `after ${open.join(', ')}`,

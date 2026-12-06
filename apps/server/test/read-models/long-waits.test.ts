@@ -136,19 +136,36 @@ describe('a timed wait with Issues behind it', () => {
     await waitingAfter(4, [head, middle])
 
     expect(await loadEdges(sql, middle)).toEqual({
-      after: [{ issue: head, via: 'edge', open: true, satisfied: false }],
-      before: [{ issue: 'issue_4', via: 'wait', open: true, satisfied: false }],
+      after: [{ issue: head, via: 'edge', open: true, satisfied: false, held: false }],
+      before: [{ issue: 'issue_4', via: 'wait', open: true, satisfied: false, held: false }],
     })
     expect(await loadEdges(sql, 'issue_4')).toEqual({
       after: [
-        { issue: head, via: 'wait', open: true, satisfied: false },
-        { issue: middle, via: 'wait', open: true, satisfied: false },
+        { issue: head, via: 'wait', open: true, satisfied: false, held: false },
+        { issue: middle, via: 'wait', open: true, satisfied: false, held: false },
       ],
       before: [],
     })
     expect((await loadEdges(sql, head)).before).toEqual([
-      { issue: middle, via: 'edge', open: true, satisfied: false },
-      { issue: 'issue_4', via: 'wait', open: true, satisfied: false },
+      { issue: middle, via: 'edge', open: true, satisfied: false, held: false },
+      { issue: 'issue_4', via: 'wait', open: true, satisfied: false, held: false },
+    ])
+  })
+
+  test('an edge broken by a dropped blocker still holds: the chain shows it, and the head still counts its dependent', async () => {
+    const head = await deferred(1, at(-4 * HOUR), at(-HOUR))
+    const middle = await after(2, head)
+    await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_9', 'app', 'closed', 'dropped', 1)`
+    await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at, held_at) VALUES (${middle}, 'issue_9', ${at(-HOUR)}, ${at(-HOUR)})`
+
+    const [wait] = await readLongWaits(sql, HOUR)
+    expect(wait?.heldIssues).toEqual([{ issue: middle, after: [head, 'issue_9'] }])
+    expect((await loadEdges(sql, middle)).after).toEqual([
+      { issue: head, via: 'edge', open: true, satisfied: false, held: false },
+      { issue: 'issue_9', via: 'edge', open: false, satisfied: false, held: true },
+    ])
+    expect((await loadEdges(sql, 'issue_9')).before).toEqual([
+      { issue: middle, via: 'edge', open: true, satisfied: false, held: true },
     ])
   })
 
