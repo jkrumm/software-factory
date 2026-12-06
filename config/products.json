@@ -1,0 +1,3 @@
+{
+  "products": [{ "name": "basalt", "repos": ["basalt-ui", "basalt-server", "basalt-config"] }]
+}
