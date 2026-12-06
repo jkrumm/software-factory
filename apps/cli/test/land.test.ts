@@ -25,6 +25,38 @@ describe('factory land', () => {
     expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
   })
 
+  test('--log appends progress, guard output and landed commits, then rc=0', async () => {
+    await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo guard-output\n')
+    await git(work, 'add', 'Makefile')
+    await git(work, 'commit', '--quiet', '-m', 'chore: guard')
+    await writeFile(join(work, 'land.log'), 'earlier\n')
+    const result = await land(['--log', 'land.log']).done
+    const log = await Bun.file(join(work, 'land.log')).text()
+    expect(result.code).toBe(0)
+    expect(log.startsWith('earlier\n')).toBe(true)
+    expect(result.err).toContain('guard-output')
+    expect(log).toContain('guard-output')
+    expect(log).toContain(result.out)
+    expect(log).toEndWith('rc=0\n')
+  })
+
+  test('--log records a refusal and rc=1 while still printing it', async () => {
+    await writeFile(join(state, 'covered'), '{"covered":false,"commits":[],"uncovered":["aaaaaaaa"]}')
+    const result = await land(['--log', join(state, 'land.log')]).done
+    const log = await Bun.file(join(state, 'land.log')).text()
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: next:')
+    expect(log).toContain(result.err)
+    expect(log).toEndWith('rc=1\n')
+  })
+
+  test('--log refuses an unopenable file before landing', async () => {
+    const result = await land(['--log', join(state, 'missing', 'land.log')]).done
+    expect(result.code).toBe(2)
+    expect(result.err).toContain('land: cannot open log')
+    expect(await calls()).toBe('')
+  })
+
   /** origin's `v1`, a branch that runs production: the commit the factory branch was cut from. */
   async function releaseBranch(): Promise<string> {
     const cut = await git(work, 'rev-parse', `${BRANCH}~1`)

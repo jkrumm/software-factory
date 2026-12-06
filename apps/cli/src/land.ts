@@ -1,12 +1,15 @@
 import {
   appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -41,13 +44,13 @@ import {
 import { type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
 import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
-import { usage } from './exit.ts'
+import { FactoryError, usage } from './exit.ts'
 import { resolution } from './land-resolution.ts'
 import type { Io } from './operation.ts'
 import { exitCodeOf } from './slot.ts'
 
 const USAGE =
-  'usage: land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--project <name>]'
+  'usage: land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--project <name>] [--log <file>]'
 type Method = MergeMethod
 /** How often the CI wait first looks again (`FACTORY_LAND_POLL_MS`); the gap then grows to `POLL_CAP` times it. */
 const DEFAULT_POLL_MS = 15_000
@@ -71,7 +74,10 @@ interface Options {
   allowRed: boolean
   noCi: boolean
   project?: string
+  log?: string
 }
+
+type LandIo = Io & { logOutput?: boolean }
 
 /** A step that will not go on: which step, why, and the command to run next. */
 class Refused extends Error {
@@ -182,19 +188,20 @@ class Shell {
   held: Held | undefined
   constructor(
     readonly cwd: string,
-    readonly io: Io,
+    readonly io: LandIo,
   ) {}
 
   async run(cmd: string[], options: { env?: Record<string, string>; inherit?: boolean } = {}): Promise<Ran> {
     let child: ReturnType<typeof Bun.spawn>
+    const tee = options.inherit && this.io.logOutput
     try {
       child = Bun.spawn(cmd, {
         cwd: this.cwd,
         env: { ...this.io.env, ...options.env },
         stdin: 'ignore',
         // a command whose output is shown (make) writes it to stderr: stdout carries the landed commits alone
-        stdout: options.inherit ? 2 : 'pipe',
-        stderr: options.inherit ? 'inherit' : 'pipe',
+        stdout: options.inherit && !tee ? 2 : 'pipe',
+        stderr: options.inherit && !tee ? 'inherit' : 'pipe',
         detached: true,
       })
     } catch (error) {
@@ -205,11 +212,13 @@ class Shell {
       }
     }
     this.held?.track(child)
-    const [out, err] = await Promise.all([
-      child.stdout instanceof ReadableStream ? new Response(child.stdout).text() : '',
-      child.stderr instanceof ReadableStream ? new Response(child.stderr).text() : '',
-      child.exited,
-    ])
+    const read = async (stream: typeof child.stdout): Promise<string> => {
+      if (!(stream instanceof ReadableStream)) return ''
+      if (!tee) return new Response(stream).text()
+      for await (const text of stream.pipeThrough(new TextDecoderStream())) this.io.err(text)
+      return ''
+    }
+    const [out, err] = await Promise.all([read(child.stdout), read(child.stderr), child.exited])
     this.held?.track(undefined)
     return { code: exitCodeOf(child), out, err }
   }
@@ -250,7 +259,10 @@ function parseOptions(words: readonly string[]): Options {
         throw usage(`land: --method is one of ${MERGE_METHODS.join(', ')}`, USAGE)
       options.method = method as Method
     } else if (flag === '--project') options.project = value()
-    else throw usage(`land: unknown argument ${word}`, USAGE)
+    else if (flag === '--log') {
+      options.log = value()
+      if (!options.log) throw usage('land: --log needs a file', USAGE)
+    } else throw usage(`land: unknown argument ${word}`, USAGE)
   }
   return options
 }
@@ -2033,6 +2045,67 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  */
 export async function landVerb(words: readonly string[], io: Io): Promise<number> {
   const options = parseOptions(words)
+  if (!options.log) return land(options, io)
+  let fd: number
+  try {
+    fd = openSync(options.log, 'a')
+  } catch (error) {
+    throw usage(
+      `land: cannot open log ${options.log}: ${error instanceof Error ? error.message : String(error)}`,
+      USAGE,
+    )
+  }
+  let last = '\n'
+  let failed = false
+  const logFailure = (error: unknown) => {
+    if (failed) return
+    failed = true
+    io.err(`land: cannot write log ${options.log}: ${error instanceof Error ? error.message : String(error)}\n`)
+  }
+  const append = (text: string) => {
+    if (failed) return
+    try {
+      const bytes = Buffer.from(text)
+      let offset = 0
+      while (offset < bytes.length) {
+        const written = writeSync(fd, bytes, offset, bytes.length - offset)
+        if (written === 0) throw new Error('write returned zero bytes')
+        offset += written
+      }
+      if (text) last = text.slice(-1)
+    } catch (error) {
+      logFailure(error)
+    }
+  }
+  const tee = (write: (text: string) => void) => (text: string) => {
+    write(text)
+    append(text)
+  }
+  const logged: LandIo = { ...io, logOutput: true, out: tee((text) => io.out(text)), err: tee((text) => io.err(text)) }
+  try {
+    let code: number
+    try {
+      code = await land(options, logged)
+    } catch (error) {
+      const failure =
+        error instanceof FactoryError
+          ? error
+          : new FactoryError('general', error instanceof Error ? error.message : String(error))
+      logged.err(`${failure.toErrorLine()}\n`)
+      code = failure.exitCode
+    }
+    append(`${last === '\n' ? '' : '\n'}rc=${code}\n`)
+    return code
+  } finally {
+    try {
+      closeSync(fd)
+    } catch (error) {
+      logFailure(error)
+    }
+  }
+}
+
+async function land(options: Options, io: Io): Promise<number> {
   return refusing(io, async () => {
     const top = await new Shell(process.cwd(), io).read(['git', 'rev-parse', '--show-toplevel'])
     if (!top) throw new Refused('setup', 'not inside a git work tree', 'cd <your worktree>, then factory land again')
