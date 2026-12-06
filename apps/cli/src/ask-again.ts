@@ -85,7 +85,7 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'team.log': NO_NAME,
   'team.note': NO_NAME,
   'team.pause': NO_NAME,
-  'team.refer': 'each call makes a new referral and wakes its receiver',
+  'team.refer': 'each call makes a new referral and, unless the receiver is paused, wakes it',
   'team.resume': NO_NAME,
 }
 

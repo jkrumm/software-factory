@@ -64,8 +64,8 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
     begin: ({ member, shift }) =>
       deps.uow.run(async ({ team }) => {
         const begun = beginShift(await team.events(), { member, shift, now: deps.clock.now(), cap })
-        if (!begun) return ok(null)
-        await team.append(begun.event)
+        // a shift id used before stores nothing, so it takes nothing
+        if (!begun || !(await team.append(begun.event))) return ok(null)
         return ok(begun.wakes)
       }),
   }

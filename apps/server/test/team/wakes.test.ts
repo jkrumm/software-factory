@@ -163,6 +163,18 @@ describe('folding', () => {
   })
 })
 
+describe('begin', () => {
+  test('a shift id used before takes nothing, and the wake stays pending', async () => {
+    const w = world()
+    await w.must(w.wakes.enqueue({ member: MEMBER, wake: 'a', reason: 'first' }))
+    await w.must(w.wakes.begin({ member: MEMBER, shift: 's1' }))
+    await w.log('s1')
+    await w.must(w.wakes.enqueue({ member: MEMBER, wake: 'b', reason: 'second' }))
+    expect(await w.must(w.wakes.begin({ member: MEMBER, shift: 's1' }))).toBeNull()
+    expect((await w.must(w.wakes.next(MEMBER)))?.map((wake) => wake.key)).toEqual(['b'])
+  })
+})
+
 describe('the daily cap', () => {
   /** begins and closes `n` shifts on one day, each woken by its own wake */
   async function runShifts(w: ReturnType<typeof world>, n: number) {
