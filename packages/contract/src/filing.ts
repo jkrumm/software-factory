@@ -1,4 +1,5 @@
 import { NEW_ISSUE_TEXT_MAX } from './issues.ts'
+import { lightAdvice } from './light-checklist.ts'
 import { bareWords, namedPaths } from './paths.ts'
 import { BARE_TIERS, EFFORTS } from './roles.ts'
 
@@ -27,7 +28,7 @@ export const FACTS_EXAMPLE: Readonly<Record<(typeof FACTS_KEYS)[number]['key'], 
   why: 'The export button times out on large accounts, so support exports them by hand.',
   what: 'src/export/stream.ts and its test; nothing in the UI.',
   change: 'Write the export in pages of 500 rows in src/export/stream.ts instead of one query.',
-  acceptance: 'Exporting a 100k-row fixture in test/export.test.ts finishes in under 5 s and make check passes.',
+  acceptance: 'Exporting a 100k-row fixture in test/export.test.ts finishes in under 5 s and `make check` passes.',
   decided: "Pages of 500 rows, no background job: the filer's.",
   not: 'The import path: row import-paging does it.',
 }
@@ -88,6 +89,8 @@ export function filingAdvice(facts: Readonly<Record<string, unknown>>): string[]
     Object.entries(facts).flatMap(([name, value]) => (name === 'why' || name === 'not' ? [] : [value])),
   ).length
   if (files > SPLIT_ABOVE_FILES) advice.push(`the facts name ${files} files: split it into Issues that can ship alone`)
+  const light = lightAdvice(facts)
+  if (light !== null) advice.push(light)
   return advice
 }
 

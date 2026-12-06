@@ -5,31 +5,43 @@ import { createApp } from '../src/api/app.ts'
 import { type IntakeApi, unwiredIntake } from '../src/api/intake.ts'
 import { ok } from '../src/kernel/result.ts'
 
-const good = { what: 'src/export/stream.ts', acceptance: 'make check passes' }
+const good = { what: 'src/export/stream.ts', acceptance: '`make check` passes', not: 'The import path.' }
+
+/** The advice without the light-seat line, which has its own test. */
+const core = (advice: readonly string[] | undefined) =>
+  advice?.filter((line) => !line.startsWith('one edit from the light seat'))
 
 describe('filingAdvice', () => {
   test('says nothing about the example, or a directory as the scope', () => {
     expect(filingAdvice(FACTS_EXAMPLE)).toEqual([])
-    expect(filingAdvice({ ...good, what: 'The Console under apps/console.' })).toEqual([])
-    expect(filingAdvice({ ...good, what: ['Makefile'] })).toEqual([])
+    expect(core(filingAdvice({ ...good, what: 'The Console under apps/console.' }))).toEqual([])
+    expect(core(filingAdvice({ ...good, what: ['Makefile'] }))).toEqual([])
   })
 
   test('names a missing acceptance and a what with no path', () => {
-    expect(filingAdvice({ what: good.what })).toEqual([expect.stringContaining('acceptance is missing')])
+    expect(core(filingAdvice({ what: good.what }))).toEqual([expect.stringContaining('acceptance is missing')])
     for (const what of ['the export button and/or the n/a case', 'see https://example.com/a/b.ts', '', undefined])
-      expect(filingAdvice({ ...good, what })).toEqual([expect.stringContaining('what names no path')])
-    expect(filingAdvice({})).toHaveLength(2)
+      expect(core(filingAdvice({ ...good, what }))).toEqual([expect.stringContaining('what names no path')])
+    expect(core(filingAdvice({}))).toHaveLength(2)
     for (const acceptance of [null, '  ', [], {}])
-      expect(filingAdvice({ ...good, acceptance })).toEqual([expect.stringContaining('acceptance is missing')])
+      expect(core(filingAdvice({ ...good, acceptance }))).toEqual([expect.stringContaining('acceptance is missing')])
   })
 
   test('advises a split above ten files, counting a file once and nothing under not', () => {
     const files = (n: number) => Array.from({ length: n }, (_, i) => `src/f${i}.ts:12`).join(', ')
     expect(
-      filingAdvice({ ...good, what: files(10), change: 'src/f1.ts#L3-L9 and f2.ts.', not: 'src/other.ts' }),
+      core(filingAdvice({ ...good, what: files(10), change: 'src/f1.ts#L3-L9 and f2.ts.', not: 'src/other.ts' })),
     ).toEqual([])
-    expect(filingAdvice({ ...good, what: files(11).replaceAll(':12', ':12-30') })).toHaveLength(1)
-    expect(filingAdvice({ ...good, what: files(11) })).toEqual([expect.stringContaining('11 files: split it')])
+    expect(core(filingAdvice({ ...good, what: files(11).replaceAll(':12', ':12-30') }))).toHaveLength(1)
+    expect(core(filingAdvice({ ...good, what: files(11) }))).toEqual([expect.stringContaining('11 files: split it')])
+  })
+
+  test('adds one line when one or two light-checklist items miss, and none otherwise', () => {
+    expect(filingAdvice({ ...good, change: 'Write it in src/export/stream.ts.' })).toEqual([])
+    expect(filingAdvice({ ...good, not: '' })).toEqual([
+      'one edit from the light seat: say in not what is out of scope',
+    ])
+    expect(filingAdvice({ ...good, not: '', acceptance: 'passes', why: 'needs a migration' })).toEqual([])
   })
 })
 
@@ -56,8 +68,10 @@ describe('POST /signals', () => {
   }
 
   test("advises on an agent's text, and not on feedback, a probe or a drop", async () => {
-    expect((await file({ text: 'what: src/a.ts' })).advice).toEqual([expect.stringContaining('acceptance is missing')])
-    expect((await file({ text: 'what: src/a.ts\nacceptance: passes' })).advice).toBeUndefined()
+    expect(core((await file({ text: 'what: src/a.ts' })).advice)).toEqual([
+      expect.stringContaining('acceptance is missing'),
+    ])
+    expect(core((await file({ text: 'what: src/a.ts\nacceptance: passes' })).advice)).toEqual([])
     expect((await file({ from: 'feedback:app' })).advice).toBeUndefined()
     expect((await file({ probe: true })).advice).toBeUndefined()
     expect((await file({}, 'dropped')).advice).toBeUndefined()
