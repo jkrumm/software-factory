@@ -495,6 +495,10 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   `factory.edge_events` in the transaction that changes `factory.planning_edges`. The queue still reads the table, and
   all existing edges are `after` edges. The history reader refuses a mismatch, such as a write by a release that predates the ledger
   after rollback. `ready_since` is an admission measurement, not an edge event.
+- **Plan tables** (`migrations/1118_plan_tables.sql`, expand only): `factory.plans`, `plan_events` (append-only; a plan's rank and status are its fold, never
+  columns), `plan_rows` (one row per file, a broken file holds only its own `parse_error`; GIN on `paths`) and `planning_gates` (`default_answer` and `due`
+  from the start), plus a nullable `plan` on `planning_filed_rows` and on `issues`, where it is the fold of the `filed` event's `plan`. Only the store port
+  and its test touch them; `planning_projects.plan` stays until the contract migration.
 - **Lead wall time** (`read/throughput-account.ts`): seven places, each taking only the time the earlier ones did not: owner, step, slot, merge lock,
   CI, turn, idle.
 - **Build minutes**: CI runs through `githubCiTimes`; a repo whose CI cannot be read keeps its check figures under `build.unreadable`. The six capacity

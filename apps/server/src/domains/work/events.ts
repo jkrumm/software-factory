@@ -57,6 +57,8 @@ export const PAYLOADS = {
     filer: Filer.optional(),
     /** dated work: no lead is admitted before this instant (`issue new --not-before`) */
     notBefore: z.iso.datetime({ offset: true }).optional(),
+    /** the plan it was filed from, as `<project>/<plan>` (`factory.plans.id`); old events and Issues filed outside a plan carry none */
+    plan: text.optional(),
     /** the loop whose finding intake filed it from (`LoopFinding.loop`): the queue order puts it behind (old events carry none) */
     loop: text.optional(),
   }),
