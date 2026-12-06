@@ -61,7 +61,7 @@ Retired by the December design; code still uses these, so the retired-word check
 
 | Word | Say instead | Status |
 |-|-|-|
-| ring | team | code still uses it |
+| ring | team | code uses only the CSS word; no code uses the team sense |
 | Plan steward | the Queue Manager, a member | code still uses it |
 | Endeavour | none named in lens D5 | code still uses it |
 | Replan | none named in lens D5 | code still uses it |

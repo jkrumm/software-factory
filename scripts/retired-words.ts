@@ -33,22 +33,22 @@ export const RETIRED: Retired[] = [
   {
     term: 'unblocker',
     pattern: 'unblockers?',
-    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+    use: 'a member (docs/language.md Member row)',
   },
   {
     term: 'tuner',
     pattern: 'tuners?',
-    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+    use: 'a member (docs/language.md Member row)',
   },
   {
     term: 'upstreamer',
     pattern: 'upstreamers?',
-    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+    use: 'a member (docs/language.md Member row)',
   },
   {
     term: 'scout',
     pattern: 'scouts?',
-    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+    use: 'a member (docs/language.md Member row)',
   },
   { term: 'wave', pattern: 'waves?', use: 'plan (rows of docs/plan.yaml)' },
   { term: 'initiative', pattern: 'initiatives?', use: 'plan' },
