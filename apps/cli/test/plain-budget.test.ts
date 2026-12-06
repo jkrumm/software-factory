@@ -92,6 +92,16 @@ describe('capPlain', () => {
     ])
   })
 
+  test('a later line that alone passes the limit fills what is left with its head', () => {
+    const out = capPlain(['at', 'y'.repeat(50)].join('\n'), { limit: 10 })
+    expect(out.split('\n').slice(0, -1)).toEqual(['at', 'y'.repeat(7)])
+  })
+
+  test('lines that fill the limit exactly leave no room for a long line', () => {
+    const out = capPlain(['abcdefghij', 'y'.repeat(50)].join('\n'), { limit: 10 })
+    expect(out.split('\n').slice(0, -1)).toEqual(['abcdefghij'])
+  })
+
   test('the cut counts bytes, not characters', () => {
     const out = capPlain(['é'.repeat(3), 'é'.repeat(3)].join('\n'), { limit: 8 })
     expect(out.split('\n')[0]).toBe('ééé')
@@ -133,6 +143,9 @@ describe('a 110 KB chain over the CLI', () => {
     const lines = out.trimEnd().split('\n')
     expect(code).toBe(0)
     expect(bytes(lines.slice(0, -1).join('\n'))).toBeLessThanOrEqual(PLAIN_LIMIT)
+    // the list is one line of the generic form: its head is printed, not dropped
+    expect(bytes(lines.slice(0, -1).join('\n'))).toBeGreaterThan(PLAIN_LIMIT - 4)
+    expect(out).toContain('issue_3000')
     expect(lines.at(-1)).toMatch(/^\d+ KB in all: narrow with --issue, --plan or --repo, or --all$/)
   })
 
