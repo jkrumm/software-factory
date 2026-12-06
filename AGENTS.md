@@ -58,8 +58,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 ## Validate and ship
 
 `make check-fast` is the lead's check: everything of `make check` that is not a test run, then the unit tests of the files
-the branch changed. Outside CI it first applies `oxfmt --write` (commit what it reformats) and runs `make check-quick`, both
-before it asks for a slot. A bare `bun test <files>` gets the load-scaled timeout from `bunfig.toml`'s preload
+the branch changed. Outside CI it first applies `oxfmt --write` (commit what it reformats), and it runs `make check-quick`, both
+before it asks for a slot (the slot does not repeat the quick checks). A bare `bun test <files>` gets the load-scaled timeout from `bunfig.toml`'s preload
 (`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files `--parallel=4`. CI runs the full gate sharded.
 `make check` takes minutes in a test slot (`factory slot run`; "queued for a test slot" is a wait, not a hang) and runs
 locally only for a change to the test layout, the Makefile or CI itself. Otherwise a lead's Playwright run is

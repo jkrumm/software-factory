@@ -124,12 +124,12 @@ outage never starts every waiting step at once.
 check` that is not a test run, then the unit tests of the files the branch changed (`bun test --changed` against the merge
 base with `origin/master`; `CHECK_FAST_ALL=1` runs all of them; the run stops at the first failing test, `UNIT_BAIL=` lists every failure, and a Playwright run in a slot stops at its first failure, `--max-failures=0` runs all: failed-run slot minutes, Issue 2375).
 A lead runs the Playwright files of what it touched, `make e2e E2E_FILES="work phone-fit"`, and leaves the whole suite to CI
-(a bare `playwright test work` matches `.claude/worktrees` and so every file; the target anchors the names: Issue 4964). The unit files run in four worker processes (`--parallel=4`, `UNIT_PARALLEL=` for serial): the whole suite took 419 s serial and 124 s parallel on the mini, a slot's minutes being wall time (Issue 3190). Outside CI it first applies `oxfmt --write` to the tree,
+(a bare `playwright test work` matches `.claude/worktrees` and so every file; the target anchors the names: Issue 4964). The unit files run in four worker processes (`--parallel=4`, `UNIT_PARALLEL=` for serial): the whole suite took 419 s serial and 124 s parallel on the mini, a slot's minutes being wall time (Issue 3190). A file is the unit of that parallelism: one that runs a minute or more alone is the run's long pole, so it is split by topic (`apps/cli/test/land*.test.ts` share `land-support.ts`; the one 239 s `land.test.ts` held 40 % of check-fast's slot minutes, Issue 5115). Outside CI it first applies `oxfmt --write` to the tree,
 outside the slot, so a format-only red never costs a slot wait: commit what it reformats. The home part starts with `bun install --frozen-lockfile` (printed only when it fails), and after the format it runs `make check-quick`
 there too (token, template, InfoHint, copy and shard-weight freshness, `make docs-check`, the screen and README words, the
 guide links, the generated blocks of docs/language.md, project schema, hygiene doc, generated CLI, KPI table, tool pins, dead code,
 boundaries, retired words and public scan: a few seconds), so a red one asks for
-no slot; `check-static` runs the same target first, for CI and `make check` (Issue 3958). A new check of a few seconds at most
+no slot; `check-static` runs the same target first for `make check`, `check-fast` runs it in CI too, and the slot's `check-fast-steps` does not repeat it (Issues 3958, 5115). A new check of a few seconds at most
 that needs only the tree goes into `check-quick`.
 
 **Test timeout.** `bunfig.toml` preloads `tests/support/test-timeout.ts` into every `bun test` run from the repo root, the

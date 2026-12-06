@@ -1,0 +1,190 @@
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  BRANCH,
+  calls,
+  dir,
+  git,
+  land,
+  locks,
+  masterOf,
+  onMaster,
+  sleepers,
+  state,
+  useLandWorld,
+  work,
+} from './land-support.ts'
+
+/** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
+setDefaultTimeout(60_000)
+useLandWorld()
+
+describe('factory land', () => {
+  test('a repo whose project file is host-local lands by pull request, as the file in FACTORY_PROJECTS_DIR says', async () => {
+    await onMaster(null)
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(result.code).toBe(0)
+  })
+
+  test('a worktree outside .claude/worktrees (the wtp layout) is named by its main checkout, so its host-local file is read', async () => {
+    await onMaster(null)
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
+    await writeFile(join(state, 'no-pr'), '')
+    const elsewhere = join(dir, 'wtp', 'work-factory-7-1')
+    await git(work, 'checkout', '--quiet', '--detach')
+    await git(work, 'worktree', 'add', '--quiet', elsewhere, BRANCH)
+    const result = await land([], {}, elsewhere).done
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(result.code).toBe(0)
+  })
+
+  test('a relative FACTORY_PROJECTS_DIR is refused by name, as the server refuses it', async () => {
+    await onMaster(null)
+    const result = await land([], { FACTORY_PROJECTS_DIR: 'projects' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('FACTORY_PROJECTS_DIR must be an absolute path, got: projects')
+  })
+
+  test('a gh failure is not "no pull request": it names gh stderr and GH_CONFIG_DIR first', async () => {
+    await writeFile(join(state, 'gh-fail'), '')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain(
+      'land: pr: refused: gh could not read the pull request for factory/7-1: GraphQL: Could not resolve to a Repository',
+    )
+    expect(result.err).toContain('check the gh account first')
+    expect(result.err).toContain('GH_CONFIG_DIR')
+    expect(result.err).not.toContain('no pull request for')
+  })
+
+  test('a gh failure while CI is polled is named once, the poll goes on and the land merges', async () => {
+    await writeFile(join(state, 'blip'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('gh could not read the pull request for #7: dial tcp: i/o timeout')
+    expect(result.err).toContain('polling again')
+    expect(await calls()).toContain('gh pr merge 7')
+  })
+
+  test('a gh failure past the no-check bound is not read as "no CI check": the poll goes on', async () => {
+    await writeFile(join(state, 'blip'), '')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '0' }).done
+    expect(result.err).not.toContain('no CI check')
+    expect(result.code).toBe(0)
+  })
+
+  test('a blip that comes back after a good read is named again, cause and "polling again" included', async () => {
+    await writeFile(join(state, 'blip-twice'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err.split('dial tcp: i/o timeout; polling again').length - 1).toBe(2)
+    expect(await calls()).toContain('gh pr merge 7')
+  })
+
+  test('a failed checks read with no JSON is named and polled again, not read as no CI check', async () => {
+    await writeFile(join(state, 'checks-blip'), '')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '0' }).done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('gh could not read the checks on')
+    expect(result.err).toContain('dial tcp: i/o timeout; polling again')
+    expect(result.err).toContain('the checks on')
+    expect(result.err).toContain('not read yet')
+    expect(result.err).not.toContain('no check yet')
+    expect(result.err).not.toContain('no CI check')
+    expect(await calls()).toContain('gh pr merge 7')
+  })
+
+  test('gh saying no checks reported is no CI check, not a blip: refused once the bound passes', async () => {
+    await writeFile(join(state, 'checks-none'), '')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: refused: no CI check on')
+    expect(result.err).not.toContain('could not read the checks')
+  })
+
+  test('gh printing no checks reported on stdout is no CI check too', async () => {
+    await writeFile(join(state, 'checks-none-out'), '')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: refused: no CI check on')
+    expect(result.err).not.toContain('could not read the checks')
+  })
+
+  test('a repo that ships by push refuses an unreviewed range before the window is asked for', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[],"uncovered":["abc1234def"],"state":"uncovered"}',
+    )
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: review: refused')
+    expect(result.err).not.toContain('lock: holding')
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a repo that ships by push lands by pushing to the default branch, with no CI wait and no merge', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+    expect(result.err).toContain('land: push:')
+    expect(await calls()).not.toContain('gh pr')
+  })
+
+  test("a ship: push the branch commits grants nothing: the default branch's pr holds, so the branch lands by pull request", async () => {
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await git(work, 'commit', '--quiet', '-am', 'chore: the branch asks to push')
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(result.err).not.toContain('to origin master')
+  })
+
+  test('a commit an open important finding blocks names the redesign thread for a thread at its cap', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[{"sha":"c","required":"standard","coveredBy":null,"reason":"open-important"}],"uncovered":["c"]}',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(
+      /land: next: \/review [0-9a-f]{40}\.\.HEAD --thread \S+, then factory land again; if the thread answers needs-human/,
+    )
+    expect(result.err).toMatch(/--thread \S+-redesign/)
+  })
+
+  test('a range after a landed one is reviewed on a thread of its own', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    expect((await land().done).code).toBe(0)
+    await writeFile(join(work, 'fix.txt'), 'fix\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'fix: forward')
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[{"sha":"c","required":"standard","coveredBy":null}],"uncovered":["c"]}',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2,/)
+  })
+
+  test('a merged pull request counts once, however often the land is run again', async () => {
+    const heads = async () => (await readFile(join(work, '.git', 'factory-landed', '7'), 'utf8')).trim().split('\n')
+    expect((await land().done).code).toBe(0)
+    expect(await heads()).toEqual([await git(work, 'rev-parse', 'HEAD')])
+    expect((await land().done).code).toBe(0)
+    expect(await heads()).toHaveLength(1)
+  })
+})
