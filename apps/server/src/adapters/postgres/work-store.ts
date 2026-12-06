@@ -190,7 +190,7 @@ export function postgresWorkStore(tx: SQL): WorkStore {
         ON CONFLICT (key) DO NOTHING
         RETURNING id`
       // an Issue event is what a loop pass did: the pass is recorded (kernel/telemetry.ts)
-      if (rows.length === 1) markActive()
+      if (rows.length === 1) markActive(event.issueId)
       return rows.length === 1
     },
 
