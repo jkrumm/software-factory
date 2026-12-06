@@ -7,7 +7,8 @@ import type { PortError, Result } from './result.ts'
  * failed and for the port calls inside them, logs for errors and warnings. The record shapes carry no free text: a log is a
  * fixed event name and attributes, a span a fixed name and attributes, and `cleanAttrs` lets through only the attribute
  * names listed here, with values that are one word (an id, a name, a kind, a number). A title, a note, a fact, a signal's
- * text, a path or an error message has no way in. The words stay in the local log lines.
+ * text, a path or an error message has no way in. The words stay in the local log lines. The one location that gets in is `site`,
+ * a console line's place in the server's own source (`callSite`, repo-relative, never a directory above the repo).
  */
 export type AttrValue = string | number | boolean
 export type Attrs = Record<string, AttrValue | null | undefined>
@@ -71,6 +72,7 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'http.route',
   'http.status',
   'source',
+  'site',
 ])
 
 /** A string value is one word of safe characters: no space, so no sentence, title or message can pass. */
