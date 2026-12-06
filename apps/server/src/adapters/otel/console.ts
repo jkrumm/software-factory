@@ -29,6 +29,37 @@ export function lineStamper(now: () => Date = () => new Date()): (text: string) 
 
 const CONSOLE_METHODS = ['log', 'info', 'debug', 'warn', 'error'] as const
 
+/** A stack frame: `at name (path:line:col)`, or `at path:line:col`; the path is the group, the line the next. */
+const FRAME = /\(?((?:file:\/\/)?[^\s()]+?):(\d+):\d+\)?$/
+/** The files a site is never: this tap and the telemetry that records it. */
+const OWN_FRAME = /\/(?:adapters\/otel\/console|kernel\/telemetry)\.ts$/
+const INTERNAL_FRAME = /^(?:node|bun):|^internal\//
+const REPO_PART = /\/(?:apps|packages|node_modules)\//
+const SITE_MAX = 64
+
+/**
+ * The first stack frame outside this tap, the telemetry and the runtime, as `path:line`: the path from the repo's own
+ * `apps/`, `packages/` or `node_modules/` on (a directory above the repo never leaves), the file's name otherwise. One word
+ * of the safe characters, at most 64, cut from the left when longer. No readable frame gives no site; it never throws.
+ */
+export function callSite(stack: string | undefined = new Error().stack): string | undefined {
+  try {
+    for (const line of (stack ?? '').split('\n')) {
+      const frame = FRAME.exec(line.trim())
+      if (!frame) continue
+      const path = (frame[1] ?? '').replace(/^file:\/\//, '')
+      if (OWN_FRAME.test(path) || INTERNAL_FRAME.test(path)) continue
+      const at = path.search(REPO_PART)
+      const relative = at === -1 ? (path.split('/').pop() ?? path) : path.slice(at + 1)
+      const site = `${relative}:${frame[2]}`.replace(/[^A-Za-z0-9_.:/-]/g, '_')
+      return site.length > SITE_MAX ? site.slice(site.length - SITE_MAX) : site
+    }
+  } catch {
+    // a stack that cannot be read names no site
+  }
+  return undefined
+}
+
 type Write = (chunk: string | Uint8Array, ...rest: unknown[]) => boolean
 
 interface Streams {
@@ -40,7 +71,7 @@ interface Streams {
  * Stamps what the process writes to stdout and stderr (`console.*` and direct writes alike: Bun's console does not go through
  * `process.stdout.write`, so the console methods are routed there). A `console.warn` or `console.error` that nothing
  * structured has reported also becomes one log record with the loop it happened in and the length of the line, no text:
- * every error line the server writes has a counterpart in ClickStack. Returns what puts everything back.
+ * every error line the server writes has a counterpart in ClickStack, with `site`: where in the server's source it was written. Returns what puts everything back.
  */
 export function installStampedConsole(
   options: { now?: () => Date; streams?: Streams; target?: Console } = {},
@@ -64,7 +95,7 @@ export function installStampedConsole(
     (...args: unknown[]) => {
       const line = format(...args)
       streams[stream].write(`${line}\n`)
-      if (level && !isQuiet()) logEvent(level, `console.${level}`, { chars: line.length })
+      if (level && !isQuiet()) logEvent(level, `console.${level}`, { chars: line.length, site: callSite() })
     }
   target.log = through('stdout', null)
   target.info = through('stdout', null)

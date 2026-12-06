@@ -5,7 +5,7 @@ import { SpanStatusCode } from 'basalt-server/telemetry'
 import { type RecordedSpan, recordingTelemetry } from 'basalt-server/test'
 import { Elysia } from 'elysia'
 import { agwPort } from '../../src/adapters/agw/port.ts'
-import { installStampedConsole, lineStamper } from '../../src/adapters/otel/console.ts'
+import { callSite, installStampedConsole, lineStamper } from '../../src/adapters/otel/console.ts'
 import { otelSink } from '../../src/adapters/otel/sink.ts'
 import { helperEnv, runHelper } from '../../src/adapters/intake/process.ts'
 import { runProcess } from '../../src/adapters/process.ts'
@@ -21,6 +21,7 @@ import {
   installTelemetry,
   logEvent,
   markActive,
+  quietly,
   reportLine,
   tracePass,
 } from '../../src/kernel/telemetry.ts'
@@ -296,9 +297,80 @@ describe('the local log gains a time', () => {
     ])
     // the console line is one record with its length; the structured line is one record, not two
     expect(recording.logs.map((l) => l.body)).toEqual(['console.error', 'test.reported'])
-    expect(recording.logs[0]?.attributes).toEqual({ chars: `boom: the title was ${TITLE}`.length })
+    expect(recording.logs[0]?.attributes).toMatchObject({ chars: `boom: the title was ${TITLE}`.length })
+    expect(recording.logs[0]?.attributes?.site).toMatch(/telemetry\.test\.ts:\d+$/)
     expect(console.log).toBe(before.log)
     expect(console.error).toBe(before.error)
+  })
+})
+
+describe('the call site of a console line', () => {
+  const silent = () => ({ stdout: { write: () => true }, stderr: { write: () => true } })
+
+  test('a console.error and a console.warn from a helper file name that file and line', async () => {
+    const helper = join(dir, 'helper.ts')
+    await writeFile(
+      helper,
+      [
+        'export function fail() {',
+        "  console.error('boom')",
+        '}',
+        'export function warn() {',
+        "  console.warn('careful')",
+        '}',
+      ].join('\n'),
+    )
+    const { fail, warn } = await import(helper)
+    const undo = installStampedConsole({ streams: silent(), target: console })
+    fail()
+    warn()
+    undo()
+    expect(recording.logs).toHaveLength(2)
+    expect(recording.logs[0]).toMatchObject({
+      body: 'console.error',
+      severityText: 'ERROR',
+      attributes: { site: expect.stringMatching(/helper\.ts:2$/) },
+    })
+    expect(recording.logs[1]).toMatchObject({
+      body: 'console.warn',
+      severityText: 'WARN',
+      attributes: { site: expect.stringMatching(/helper\.ts:5$/) },
+    })
+  })
+
+  test('a call under quietly records nothing, site or not', () => {
+    const undo = installStampedConsole({ streams: silent(), target: console })
+    quietly(() => console.error('already structured'))
+    undo()
+    expect(recording.logs).toHaveLength(0)
+  })
+
+  test('the first frame outside the tap, the telemetry and the runtime is the site', () => {
+    const stack = [
+      '    at through (/r/apps/server/src/adapters/otel/console.ts:55:12)',
+      '    at reportLine (/r/apps/server/src/kernel/telemetry.ts:168:3)',
+      '    at tick (node:internal/process/task_queues:95:5)',
+      '    at poll (/r/apps/server/src/adapters/uptime/poller.ts:88:9)',
+    ].join('\n')
+    expect(callSite(stack)).toBe('apps/server/src/adapters/uptime/poller.ts:88')
+    expect(callSite('    at run (/Users/someone/elsewhere/tool.ts:4:1)')).toBe('tool.ts:4')
+  })
+
+  test('a site is one safe word of at most 64 characters, cut from the left', () => {
+    const site = callSite(`    at f (/r/apps/${'a'.repeat(90)}/file.ts:9:1)`) ?? ''
+    expect(site.length).toBe(64)
+    expect(site.endsWith('file.ts:9')).toBe(true)
+    expect(/^[A-Za-z0-9_.:/-]+$/.test(site)).toBe(true)
+  })
+
+  test('an unreadable stack gives no site and no error', () => {
+    expect(callSite('no frames at all')).toBeUndefined()
+    expect(callSite('')).toBeUndefined()
+    expect(callSite('    at tick (node:internal/process/task_queues:95:5)')).toBeUndefined()
+    const undo = installStampedConsole({ streams: silent(), target: console })
+    expect(() => console.warn('still recorded')).not.toThrow()
+    undo()
+    expect(recording.logs.map((log) => log.body)).toEqual(['console.warn'])
   })
 })
 
