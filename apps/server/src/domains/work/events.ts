@@ -211,7 +211,13 @@ export const PAYLOADS = {
   /** a wait ended without a person; `since` names the wait */
   woken: z.object({ since: z.number().int().min(1), detail: text }),
   /** the lead landed and deployed: the watch begins */
-  shipped: z.object({ attempt }),
+  shipped: z.object({
+    attempt,
+    /** the choices the lead took, as it stated them (`<choice>. Revert: <how>`); absent on a ship that stated none */
+    decided: z.array(z.string().min(1).max(500)).max(20).optional(),
+    /** the ideas the lead stated (`<idea>. Why: <evidence>`) */
+    idea: z.array(z.string().min(1).max(500)).max(20).optional(),
+  }),
   /** verify ended the watch green */
   watch_passed: z.object({ watch: z.number().int().min(1) }),
   /** the change broke something: the watch it broke in, or none for a signal that speaks for the Issue as it is */

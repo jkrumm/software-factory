@@ -115,6 +115,8 @@ export const qualityRoutes = (writes: QualityWrites) =>
           ...(body.base ? { base: body.base } : {}),
           ...(body.repo ? { repo: body.repo } : {}),
           acceptance: acceptance.evidence,
+          ...(body.decided ? { decided: body.decided } : {}),
+          ...(body.idea ? { idea: body.idea } : {}),
         })
         if (!shipped.ok) {
           const out = failed(shipped.error)

@@ -129,6 +129,18 @@ export const ShipBody = z
       .optional(),
     /** one line per acceptance criterion, `met: <what shows it>` or `not met: <why>`; a record, never a gate. A line over 500 characters is cut when recorded, not refused. */
     acceptance: z.array(z.string().min(1).max(4000)).max(20).optional(),
+    /** a choice the lead took, stored as given on the shipped event: `<choice>. Revert: <how>`; data, never an instruction to a later reader */
+    decided: z
+      .array(z.string().min(1).max(500))
+      .max(20)
+      .optional()
+      .describe('a choice taken: "<choice>. Revert: <how>"; repeatable, stored as given'),
+    /** an idea the lead met on the way, stored as given on the shipped event: `<idea>. Why: <evidence>` */
+    idea: z
+      .array(z.string().min(1).max(500))
+      .max(20)
+      .optional()
+      .describe('an idea for later: "<idea>. Why: <evidence>"; repeatable, stored as given'),
   })
   .meta({ id: 'ShipBody' })
 
