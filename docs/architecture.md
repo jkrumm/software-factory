@@ -344,6 +344,8 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 
 **Reports and collections**: a Report with no Issue never waits or reaches Needs you; a collection's page belongs to at most one collection (`409 refused`).
 
+**Open for the owner** (`GET /v1/open-for-you`, `read/open-for-you.ts`, its own plugin `api/read-open-for-you.ts`): the Reports no Issue owns and the collections of them (`addressedToOwner` in the contract, never a lead's evidence), unread first, then those with his comments unanswered, then those changed since he looked; the read token gets a work project's words replaced.
+
 **Pull request reviews** (`adapters/reviews/pr.ts`): a required review by someone else puts the Issue in the `external` wait; the `reviews` loop wakes the lead on
 an approval, a change request, a comment, a merge or a close.
 
