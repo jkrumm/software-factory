@@ -1,4 +1,5 @@
 import { format } from 'node:util'
+import { fileURLToPath } from 'node:url'
 import { isQuiet, logEvent, quietly, telemetryOn } from '../../kernel/telemetry.ts'
 
 export { quietly }
@@ -34,23 +35,23 @@ const FRAME = /\(?((?:file:\/\/)?[^\s()]+?):(\d+):\d+\)?$/
 /** The files a site is never: this tap and the telemetry that records it. */
 const OWN_FRAME = /\/(?:adapters\/otel\/console|kernel\/telemetry)\.ts$/
 const INTERNAL_FRAME = /^(?:node|bun):|^internal\//
-/** The last repo segment of a path, so an ancestor directory with the same name never leaks into a site. */
-const REPO_PART = /^.*\/((?:apps|packages|node_modules)\/.*)$/
+/** The repo's root directory, with its trailing slash: this file sits at apps/server/src/adapters/otel/console.ts under it. */
+const REPO_ROOT = fileURLToPath(import.meta.url).slice(0, -'apps/server/src/adapters/otel/console.ts'.length)
 const SITE_MAX = 64
 
 /**
- * The first stack frame outside this tap, the telemetry and the runtime, as `path:line`: the path from the repo's own
- * `apps/`, `packages/` or `node_modules/` on (a directory above the repo never leaves), the file's name otherwise. One word
- * of the safe characters, at most 64, cut from the left when longer. No readable frame gives no site; it never throws.
+ * The first stack frame outside this tap, the telemetry and the runtime, as `path:line`: the path from the repo root on
+ * (`apps/…`, `node_modules/…`), the file's name for a frame outside the repo, so no directory above the repo ever leaves. One
+ * word of the safe characters, at most 64, cut from the left when longer. No readable frame gives no site; it never throws.
  */
-export function callSite(stack: string | undefined = new Error().stack): string | undefined {
+export function callSite(stack: string | undefined = new Error().stack, root = REPO_ROOT): string | undefined {
   try {
     for (const line of (stack ?? '').split('\n')) {
       const frame = FRAME.exec(line.trim())
       if (!frame) continue
       const path = (frame[1] ?? '').replace(/^file:\/\//, '')
       if (OWN_FRAME.test(path) || INTERNAL_FRAME.test(path)) continue
-      const relative = REPO_PART.exec(path)?.[1] ?? path.split('/').pop() ?? path
+      const relative = path.startsWith(root) ? path.slice(root.length) : (path.split('/').pop() ?? path)
       const site = `${relative}:${frame[2]}`.replace(/[^A-Za-z0-9_.:/-]/g, '_')
       return site.length > SITE_MAX ? site.slice(site.length - SITE_MAX) : site
     }

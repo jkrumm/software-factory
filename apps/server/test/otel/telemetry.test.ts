@@ -352,13 +352,20 @@ describe('the call site of a console line', () => {
       '    at tick (node:internal/process/task_queues:95:5)',
       '    at poll (/r/apps/server/src/adapters/uptime/poller.ts:88:9)',
     ].join('\n')
-    expect(callSite(stack)).toBe('apps/server/src/adapters/uptime/poller.ts:88')
-    expect(callSite('    at run (/Users/someone/elsewhere/tool.ts:4:1)')).toBe('tool.ts:4')
-    expect(callSite('    at f (/srv/packages/factory/apps/server/src/x.ts:5:1)')).toBe('apps/server/src/x.ts:5')
+    expect(callSite(stack, '/r/')).toBe('apps/server/src/adapters/uptime/poller.ts:88')
+    expect(callSite('    at run (/Users/someone/elsewhere/tool.ts:4:1)', '/r/')).toBe('tool.ts:4')
+  })
+
+  test('no directory above the repo leaks into a site, even one named like a repo segment', () => {
+    expect(callSite('    at f (/srv/packages/factory/apps/server/src/x.ts:5:1)', '/srv/packages/factory/')).toBe(
+      'apps/server/src/x.ts:5',
+    )
+    expect(callSite('    at f (/srv/apps/factory/scripts/x.ts:7:1)', '/srv/apps/factory/')).toBe('scripts/x.ts:7')
+    expect(callSite('    at f (/srv/apps/factory/scripts/x.ts:7:1)', '/elsewhere/')).toBe('x.ts:7')
   })
 
   test('a site is one safe word of at most 64 characters, cut from the left', () => {
-    const site = callSite(`    at f (/r/apps/${'a'.repeat(90)}/file.ts:9:1)`) ?? ''
+    const site = callSite(`    at f (/r/apps/${'a'.repeat(90)}/file.ts:9:1)`, '/r/') ?? ''
     expect(site.length).toBe(64)
     expect(site.endsWith('file.ts:9')).toBe(true)
     expect(/^[A-Za-z0-9_.:/-]+$/.test(site)).toBe(true)
