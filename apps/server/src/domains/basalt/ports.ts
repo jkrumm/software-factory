@@ -1,4 +1,5 @@
 import type { Result } from '../../kernel/result.ts'
+import type { ReleaseNotes } from './bumps.ts'
 import type { Waivers, Library, LibraryState, DriftRecord } from './drift.ts'
 
 /** The drift table (`factory.basalt_drift`), one row per run that found a changed hash, inside one transaction. */
@@ -15,6 +16,14 @@ export interface ConsumerRead {
   /** newest commit under the basalt paths, null with none */
   basaltHead: string | null
   waivers: Waivers
+}
+
+/** What a bump Issue quotes and the profiles it selects rows by. */
+export interface BumpSources {
+  /** a library's notes at the release tag of `version`, from the repo that publishes it */
+  release(repo: string, library: Library, version: string): Promise<Result<ReleaseNotes>>
+  /** the basalt-ui profiles the consumer's own records (`.basalt/`) declare; empty with none */
+  profiles(repo: string): Promise<Result<string[]>>
 }
 
 /** The reads of the drift job, each answering a `Result`: a source that cannot be read keeps its last stored value. */

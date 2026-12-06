@@ -1,0 +1,147 @@
+import {
+  BUMP_FINDER,
+  bumpKey,
+  bumpSheet,
+  type BumpSheet,
+  libraryProject,
+  planBumps,
+  type ReleaseNotes,
+} from '../../domains/basalt/bumps.ts'
+import { dayOf, type DriftParts, type Library } from '../../domains/basalt/drift.ts'
+import type { BumpSources } from '../../domains/basalt/ports.ts'
+import type { FinderIssue } from '../../domains/improve/finders.ts'
+import type { Clock } from '../../kernel/clock.ts'
+import type { PortError, Result } from '../../kernel/result.ts'
+import type { OpenBasaltIssue } from '../../read/basalt-issues.ts'
+
+export interface BumpDeps {
+  clock: Clock
+  sources: BumpSources
+  /** every Issue the finder filed, with the targets it carries as its keys; `outcome` null while it is open */
+  filed(): Promise<Result<FinderIssue[], PortError>>
+  /** `filed` false: the key was filed before; `open` is then whether that Issue still takes work */
+  file(
+    input: BumpSheet & { repo: string; key: string },
+  ): Promise<Result<{ issue: string; filed: boolean; open: boolean }, PortError>>
+  amend(input: BumpSheet & { issue: string; call: string; reason: string }): Promise<Result<void, PortError>>
+  /** one ledger row per target; a repeat is a no-op */
+  record(input: { issue: string; project: string; keys: string[] }): Promise<Result<void, PortError>>
+}
+
+export interface BumpPass {
+  filed: string[]
+  amended: string[]
+  /** behind, but a bump filed by hand is open: no second one */
+  held: string[]
+  /** consumers a major behind (the Maintainer's weekly Decision batch reads `planBumps` of the stored parts) */
+  majors: number
+  problems: string[]
+}
+
+const NO_BUMPS: BumpPass = { filed: [], amended: [], held: [], majors: 0, problems: [] }
+
+/** A bump somebody filed by hand, by its title. */
+const HAND_FILED = /^bump basalt/i
+
+const why = (what: string, error: PortError): string => `${what}: ${error.kind}: ${error.detail}`.slice(0, 300)
+
+/**
+ * One bump Issue per consumer at most a day, to the newest release within its major. An open one of the finder is amended to
+ * a newer target and never doubled; a target an Issue of the finder carried once is not asked again, however it closed. One
+ * consumer's failure is a problem of the pass, and the next day asks again.
+ */
+export async function basaltBumpPass(
+  deps: BumpDeps,
+  input: {
+    projects: readonly { name: string; repo: string }[]
+    parts: Pick<DriftParts, 'npm' | 'pins'>
+    open: readonly OpenBasaltIssue[]
+  },
+): Promise<BumpPass> {
+  const { bumps, majors } = planBumps(input.parts)
+  const pass: BumpPass = { ...NO_BUMPS, filed: [], amended: [], held: [], problems: [], majors: majors.length }
+  if (bumps.length === 0) return pass
+  const ledger = await deps.filed()
+  if (!ledger.ok) return { ...pass, problems: [why('bump ledger', ledger.error)] }
+  const day = dayOf(deps.clock.now())
+  const repoOf = new Map(input.projects.map((p) => [p.name, p.repo]))
+  const releases = new Map<string, Result<ReleaseNotes, PortError>>()
+  const ours = new Set(ledger.value.map((i) => i.issue))
+
+  for (const behind of bumps) {
+    const { project } = behind
+    const repo = repoOf.get(project)
+    if (!repo) continue
+    const mine = ledger.value.filter((i) => i.repo === project)
+    const asked = new Set(mine.flatMap((i) => i.keys))
+    const keys = behind.steps.map((s) => bumpKey(s.library, s.to))
+    if (keys.every((k) => asked.has(k))) continue
+    const open = mine.find((i) => i.outcome === null)
+    const state = open && input.open.find((i) => i.id === open.issue)?.state
+    // shipped and watched: its lead is done with the pins, the newer release is the next day's Issue
+    if (state === 'watching') continue
+    if (!open && input.open.some((i) => i.project === project && !ours.has(i.id) && HAND_FILED.test(i.title))) {
+      pass.held.push(project)
+      continue
+    }
+
+    const notes = new Map<Library, ReleaseNotes>()
+    for (const step of behind.steps) {
+      const library = repoOf.get(libraryProject(step.library))
+      if (!library) {
+        pass.problems.push(`${project}: ${step.library} has no project to read its notes from`)
+        break
+      }
+      const id = `${step.library}@${step.to}`
+      const read = releases.get(id) ?? (await deps.sources.release(library, step.library, step.to))
+      releases.set(id, read)
+      if (!read.ok) {
+        pass.problems.push(why(`${project}: notes of ${id}`, read.error))
+        break
+      }
+      notes.set(step.library, read.value)
+    }
+    if (notes.size < behind.steps.length) continue
+    const profiles = await deps.sources.profiles(repo)
+    if (!profiles.ok) {
+      pass.problems.push(why(`${project}: profiles`, profiles.error))
+      continue
+    }
+    let sheet: BumpSheet
+    try {
+      sheet = bumpSheet(behind, notes, profiles.value)
+    } catch (error) {
+      pass.problems.push(`${project}: migration rows not readable: ${String(error)}`.slice(0, 300))
+      continue
+    }
+
+    let issue: string
+    if (open) {
+      const amended = await deps.amend({
+        ...sheet,
+        issue: open.issue,
+        call: `${BUMP_FINDER} ${keys.join(' ')}`,
+        reason: 'a newer release is on npm',
+      })
+      if (!amended.ok) {
+        pass.problems.push(why(`${project}: amend of ${open.issue}`, amended.error))
+        continue
+      }
+      issue = open.issue
+      pass.amended.push(project)
+    } else {
+      const filed = await deps.file({ ...sheet, repo, key: `${BUMP_FINDER}:${project}:${day}` })
+      if (!filed.ok) {
+        pass.problems.push(why(`${project}: filing`, filed.error))
+        continue
+      }
+      // today's Issue is closed already: one a day, the newer target waits for tomorrow
+      if (!filed.value.filed && !filed.value.open) continue
+      issue = filed.value.issue
+      if (filed.value.filed) pass.filed.push(project)
+    }
+    const recorded = await deps.record({ issue, project, keys })
+    if (!recorded.ok) pass.problems.push(why(`${project}: ledger of ${issue}`, recorded.error))
+  }
+  return pass
+}

@@ -1,7 +1,8 @@
 import * as z from 'zod'
+import { releaseTag, type ReleaseNotes } from '../../domains/basalt/bumps.ts'
 import type { Waivers, Library, LibraryState } from '../../domains/basalt/drift.ts'
 import { LIBRARIES } from '../../domains/basalt/drift.ts'
-import type { ConsumerRead, DriftSources } from '../../domains/basalt/ports.ts'
+import type { BumpSources, ConsumerRead, DriftSources } from '../../domains/basalt/ports.ts'
 import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
@@ -24,6 +25,7 @@ const BasaltFile = z.object({
   roots: z.record(z.string(), z.unknown()).default({}),
   ejected: z.record(z.string(), z.object({ reason: z.string().nullish() }).passthrough()).default({}),
 })
+const Profiles = z.object({ profile: z.string().optional(), roots: z.record(z.string(), z.string()).default({}) })
 const Latest = z.object({ version: z.string().min(1) })
 
 /** `^1.5.0`, `~1.5.0`, `>=1.5.0` -> `1.5.0`; a protocol (`workspace:*`) or a tag stays as written. */
@@ -106,7 +108,11 @@ const showJson = async (tools: Tools, dir: string, ref: string, path: string): P
  * ref: no checkout is touched) and npm's registry. A repo is read only because the loop named it, and the loop names no work
  * repo. Every git process has a timeout.
  */
-export function createBasaltSources(options: { repos: RepoLocator; git?: string; fetch?: typeof fetch }): DriftSources {
+export function createBasaltSources(options: {
+  repos: RepoLocator
+  git?: string
+  fetch?: typeof fetch
+}): DriftSources & BumpSources {
   const tools = defaultTools(options.git)
   const get = options.fetch ?? fetch
   return {
@@ -133,7 +139,10 @@ export function createBasaltSources(options: { repos: RepoLocator; git?: string;
       return inRepo<ConsumerRead>(options.repos, repo, async (dir) => {
         const ref = await branchOf(tools, dir)
         const files = await filesOf(tools, dir, ref)
-        const packages = files.filter((f) => /(^|\/)package\.json$/.test(f)).slice(0, MAX_PACKAGES)
+        // a fixture's or a spike's package.json pins nothing the repo runs
+        const packages = files
+          .filter((f) => /(^|\/)package\.json$/.test(f) && !/(^|\/)(fixtures|spikes)\//.test(f))
+          .slice(0, MAX_PACKAGES)
         const pins = pinsOf(await Promise.all(packages.map((path) => showJson(tools, dir, ref, path))))
         if (Object.keys(pins).length === 0) return { pins, basaltHead: null, waivers: { total: 0, withUpstream: 0 } }
         const basaltFile = BasaltFile.safeParse(await showJson(tools, dir, ref, BASALT_RECORD))
@@ -144,6 +153,39 @@ export function createBasaltSources(options: { repos: RepoLocator; git?: string;
         const grep =
           roots.length === 0 ? '' : await grepOut(tools, dir, ['grep', '-nE', WAIVER_DIRECTIVE, ref, '--', ...roots])
         return { pins, basaltHead: head || null, waivers: waiversOf(grep.split('\n'), ejected) }
+      })
+    },
+
+    release(repo, library, version) {
+      return inRepo<ReleaseNotes>(options.repos, repo, async (dir) => {
+        await branchOf(tools, dir)
+        const tag = `refs/tags/${releaseTag(library, version)}`
+        const show = (path: string) => gitOut(tools, dir, ['show', `${tag}:${path}`])
+        if (library !== 'basalt-ui') return { areas: [], notes: await show('MIGRATING.md') }
+        const root = 'packages/basalt-ui'
+        const names = (await filesOf(tools, dir, tag)).filter(
+          (f) => f.startsWith(`${root}/migrations/areas/`) && f.endsWith('.json'),
+        )
+        const areas = await Promise.all(names.map(async (name) => ({ name, text: await show(name) })))
+        return { areas, notes: await show(`${root}/CHANGELOG.md`) }
+      })
+    },
+
+    profiles(repo) {
+      return inRepo<string[]>(options.repos, repo, async (dir) => {
+        const ref = await branchOf(tools, dir)
+        const records = (await filesOf(tools, dir, ref)).filter(
+          (f) => (f === BASALT_RECORD || f.endsWith(`/${BASALT_RECORD}`)) && !/(^|\/)(fixtures|spikes)\//.test(f),
+        )
+        const found = new Set<string>()
+        for (const path of records) {
+          const record = Profiles.safeParse(await showJson(tools, dir, ref, path))
+          if (!record.success) continue
+          for (const profile of [record.data.profile, ...Object.values(record.data.roots)]) {
+            if (profile) found.add(profile)
+          }
+        }
+        return [...found].toSorted()
       })
     },
 

@@ -39,8 +39,8 @@ export interface NewIssueInput {
   alone?: boolean | undefined
   /** dated work, in a plan row's `not_before` format: stored as its instant, and no lead is admitted before it */
   notBefore?: string | undefined
-  /** who files it: the owner, the orchestrator for him, or a member as itself (a filing is not a touch either way) */
-  actor: CollabActor
+  /** who files it: the owner, the orchestrator for him, a member as itself (a filing is not a touch either way), or a loop of the factory */
+  actor: CollabActor | 'factory'
   /** the calling session, as the request said it; absent when it said none */
   filer?: Filer | undefined
 }
@@ -68,10 +68,12 @@ export const ALERT_NOTICE =
  * owner's own token only; the orchestrator's alert is a bug, so nothing waits behind it.
  */
 export function filedAs(input: Pick<NewIssueInput, 'source' | 'actor'>): {
-  kind: 'incident' | 'bug' | 'feature'
-  origin: 'application' | 'you'
+  kind: 'incident' | 'bug' | 'feature' | 'chore'
+  origin: 'application' | 'you' | 'factory'
   notice?: string
 } {
+  // a loop's own filing is upkeep, never an incident
+  if (input.actor === 'factory') return { kind: 'chore', origin: 'factory' }
   if (input.source !== 'alert') return { kind: 'feature', origin: 'you' }
   if (input.actor === 'owner') return { kind: 'incident', origin: 'application' }
   return { kind: 'bug', origin: 'you', notice: ALERT_NOTICE }

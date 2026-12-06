@@ -28,7 +28,7 @@ function verdictCounts(issues: readonly FinderIssue[]) {
 }
 
 /**
- * Every finder the friction, hygiene, self-watch, throughput and telemetry-review loops file for in code and have filed for, with its verdict
+ * Every finder the friction, hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file for in code and have filed for, with its verdict
  * (muted first), the figure it is judged by and what became of that figure. `cost` prices the lead sessions of Issues in
  * list dollars (null: the usage schema cannot be read); once it answers null the rest are not asked, and no finder fails the read.
  */

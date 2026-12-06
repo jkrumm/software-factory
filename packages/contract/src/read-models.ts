@@ -1073,7 +1073,7 @@ export type RetroTaste = z.infer<typeof RetroTaste>
 
 export const Finder = z
   .strictObject({
-    loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry']),
+    loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry', 'basalt']),
     /** the kind of finding (stored as `loop_findings.class`) */
     finder: z.string(),
     status: z.enum(['open', 'probation', 'muted']),

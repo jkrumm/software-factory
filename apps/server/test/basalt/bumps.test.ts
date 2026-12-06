@@ -1,0 +1,323 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { composeUow } from '../../src/compose-store.ts'
+import { basaltBumpPass, type BumpDeps } from '../../src/app/loops/basalt-bumps.ts'
+import { bumpDepsOf } from '../../src/app/loops/basalt-drift.ts'
+import { cancelIssue } from '../../src/app/issue-owner.ts'
+import type { NewIssueDeps } from '../../src/app/issue-new.ts'
+import {
+  breakingEntries,
+  type BumpSheet,
+  migratingSections,
+  migrationLines,
+  planBumps,
+  type ReleaseNotes,
+} from '../../src/domains/basalt/bumps.ts'
+import type { BumpSources } from '../../src/domains/basalt/ports.ts'
+import type { FinderIssue } from '../../src/domains/improve/finders.ts'
+import { fixedClock } from '../../src/kernel/clock.ts'
+import type { IssueId } from '../../src/kernel/ids.ts'
+import { ok } from '../../src/kernel/result.ts'
+import { currentSheet } from '../../src/kernel/sheet.ts'
+import type { OpenBasaltIssue } from '../../src/read/basalt-issues.ts'
+import { startWorld, value, type World } from '../planning/support.ts'
+
+const AT = new Date('2026-12-05T08:00:00')
+
+const row = (id: string, since: string, profiles?: string[]) => ({
+  id,
+  since,
+  kind: 'replace',
+  from: `basalt-ui#${id}`,
+  to: 'New',
+  ...(profiles ? { profiles } : {}),
+})
+
+const AREAS: ReleaseNotes['areas'] = [
+  {
+    name: 'cards.json',
+    text: JSON.stringify({
+      schema: 1,
+      rows: [
+        row('old-one', '3.8.0'),
+        row('nine', '3.9.0', ['app']),
+        row('twelve', '3.12.0', ['app']),
+        row('thirteen', '3.13.0', ['app']),
+        row('site-only', '3.13.0', ['site']),
+        row('future', '3.14.0', ['app']),
+      ],
+      tokens: { valueShifts: [{ since: '3.13.0', token: '--basalt-shadow-card', from: 'a', to: 'b' }] },
+    }),
+  },
+  {
+    name: 'legacy-1x.json',
+    text: JSON.stringify({ schema: 1, from: '>=1.40 <2', rows: [row('legacy', '3.13.0')] }),
+  },
+]
+
+const CHANGELOG = `# Changelog
+
+## [3.14.0](x) (2026-12-06)
+
+### Breaking
+
+* Not yet released on the 5th.
+
+## [3.13.0](x) (2026-12-05)
+
+### Breaking
+
+* Cards draw no ring.
+
+### Added
+
+* Something else.
+
+## [3.9.0](x) (2026-12-05)
+
+### Fixed
+
+* A fix.
+`
+
+const sources: BumpSources = {
+  release: async (_repo, library) =>
+    ok(library === 'basalt-ui' ? { areas: AREAS, notes: CHANGELOG } : { areas: [], notes: '# Migrating\n' }),
+  profiles: async () => ok(['app']),
+}
+
+const WITHIN = ['argo', 'iris']
+const CURRENT = ['rb', 'home', 'rollhook']
+const PORTS = ['weatherorb', 'shutterflow', 'linewatch', 'finances', 'paper', 'modelpick']
+
+const pins = (project: string, version: string) => [project, { 'basalt-ui': version }] as const
+
+/** 5 December: npm at 3.13.0, two consumers behind within 3.x, three current, six on 2.29.0. */
+const parts = (newest = '3.13.0') => ({
+  npm: { 'basalt-ui': newest },
+  pins: Object.fromEntries([
+    pins('argo', '3.12.0'),
+    pins('iris', '3.8.0'),
+    ...CURRENT.map((p) => pins(p, '3.13.0')),
+    ...PORTS.map((p) => pins(p, '2.29.0')),
+  ]),
+})
+
+const projects = ['basalt-ui', ...WITHIN, ...CURRENT, ...PORTS].map((name) => ({ name, repo: name }))
+
+interface Lab {
+  deps: BumpDeps
+  issues: FinderIssue[]
+  filed: (BumpSheet & { repo: string; key: string })[]
+  amended: (BumpSheet & { issue: string })[]
+  clock: ReturnType<typeof fixedClock>
+}
+
+function lab(): Lab {
+  const issues: FinderIssue[] = []
+  const filed: Lab['filed'] = []
+  const amended: Lab['amended'] = []
+  const clock = fixedClock(AT)
+  const keys = new Map<string, string>()
+  const deps: BumpDeps = {
+    clock,
+    sources,
+    filed: async () => ok(issues.map((i) => ({ ...i }))),
+    file: async (input) => {
+      const before = keys.get(input.key)
+      if (before) {
+        const open = issues.find((i) => i.issue === before)?.outcome === null
+        return ok({ issue: before, filed: false, open })
+      }
+      const issue = `issue_${filed.length + 1}`
+      keys.set(input.key, issue)
+      filed.push(input)
+      return ok({ issue, filed: true, open: true })
+    },
+    amend: async (input) => {
+      amended.push(input)
+      return ok(undefined)
+    },
+    record: async ({ issue, project, keys: added }) => {
+      const found = issues.find((i) => i.issue === issue)
+      if (found) found.keys = [...new Set([...found.keys, ...added])]
+      else {
+        issues.push({
+          issue,
+          repo: project,
+          keys: added,
+          filedAt: clock.now(),
+          closedAt: null,
+          outcome: null,
+          verdict: null,
+        })
+      }
+      return ok(undefined)
+    },
+  }
+  return { deps, issues, filed, amended, clock }
+}
+
+const run = (l: Lab, newest?: string, open: OpenBasaltIssue[] = []) =>
+  basaltBumpPass(l.deps, { projects, parts: parts(newest), open })
+
+const close = (l: Lab, project: string) => {
+  for (const i of l.issues.filter((i) => i.repo === project)) {
+    i.outcome = 'cancelled'
+    i.closedAt = l.clock.now()
+  }
+}
+
+describe('5 December', () => {
+  test('one bump each within the major with the rows from its pin, none when current, a line per major port', async () => {
+    const l = lab()
+    const pass = await run(l)
+    expect(pass).toMatchObject({ filed: ['argo', 'iris'], amended: [], majors: 6, problems: [] })
+    expect(l.filed.map((f) => [f.repo, f.title])).toEqual([
+      ['argo', 'Bump basalt-ui'],
+      ['iris', 'Bump basalt-ui'],
+    ])
+    const [argo, iris] = l.filed.map((f) => f.facts)
+    expect(Object.keys(argo ?? {})).toEqual(['why', 'what', 'change', 'acceptance', 'decided', 'not'])
+    expect(argo?.change).toContain('basalt-ui#thirteen')
+    expect(argo?.change).toContain('token --basalt-shadow-card value a -> b')
+    expect(argo?.change).toContain('3.13.0: * Cards draw no ring.')
+    expect(argo?.change).toContain('migrate --from 3.12.0 --profile app --json')
+    for (const absent of ['#twelve', '#nine', '#site-only', '#future', '#legacy', 'Not yet released']) {
+      expect(argo?.change).not.toContain(absent)
+    }
+    for (const present of ['#nine', '#twelve', '#thirteen']) expect(iris?.change).toContain(present)
+    expect(iris?.change).not.toContain('#old-one')
+    expect(argo?.acceptance).toContain('upstream:<id>')
+    expect(planBumps(parts()).majors.map((m) => m.line)).toHaveLength(6)
+    expect(planBumps(parts()).majors[0]?.line).toBe('finances pins basalt-ui 2.29.0, npm has 3.13.0: a major port')
+  })
+
+  test('a second run files and amends nothing; a newer release amends the open ones and doubles none', async () => {
+    const l = lab()
+    await run(l)
+    expect(await run(l)).toMatchObject({ filed: [], amended: [] })
+    const next = await run(l, '3.14.0')
+    // the three that were current are behind now; the two open ones take the new target
+    expect(next.amended).toEqual(['argo', 'iris'])
+    expect(next.filed).toEqual(['home', 'rb', 'rollhook'])
+    expect(l.amended[0]?.facts.change).toContain('basalt-ui 3.12.0 -> 3.14.0')
+    expect(await run(l, '3.14.0')).toMatchObject({ filed: [], amended: [] })
+  })
+
+  test('a target asked once is not asked again after its Issue closed, and one a day: a newer one waits', async () => {
+    const l = lab()
+    await run(l)
+    close(l, 'argo')
+    expect(await run(l)).toMatchObject({ filed: [], amended: [] })
+    expect((await run(l, '3.14.0')).filed).not.toContain('argo')
+    l.clock.advance(24 * 3_600_000)
+    expect((await run(l, '3.14.0')).filed).toEqual(['argo'])
+  })
+
+  test('a bump filed by hand holds the consumer; a shipped one of the finder is not amended', async () => {
+    const l = lab()
+    const hand = { id: 'issue_90', project: 'argo', state: 'queued', title: 'Bump basalt-ui to 3.13.0', since: AT }
+    expect(await run(l, '3.13.0', [hand])).toMatchObject({ filed: ['iris'], held: ['argo'] })
+    const shipped = { ...hand, id: 'issue_1', project: 'iris', state: 'watching', title: 'Bump basalt-ui' }
+    expect((await run(l, '3.14.0', [shipped])).amended).toEqual([])
+  })
+})
+
+describe('what a bump quotes', () => {
+  const MIGRATING = `# Migrating
+
+## Doctor: the release after basalt-server 1.6.0
+
+Run the doctor.
+
+## basalt-config 1.1.1 and basalt-server 1.5.2: lint and doctor
+
+Move the lint.
+
+## No step: basalt-server 1.3.0, 1.5.1 and 1.6.0
+
+Nothing.
+
+## Adopting 1.0
+
+Start here.
+`
+
+  test('the MIGRATING.md sections between pin and target, per library', () => {
+    const heads = (library: 'basalt-server' | 'basalt-config', from: string, to: string) =>
+      migratingSections(MIGRATING, { library, from, to }).map((s) => s.split('\n')[0])
+    expect(heads('basalt-server', '1.5.1', '1.7.0')).toEqual([
+      '### Doctor: the release after basalt-server 1.6.0',
+      '### basalt-config 1.1.1 and basalt-server 1.5.2: lint and doctor',
+      '### No step: basalt-server 1.3.0, 1.5.1 and 1.6.0',
+    ])
+    expect(heads('basalt-server', '1.5.2', '1.6.0')).toEqual(['### No step: basalt-server 1.3.0, 1.5.1 and 1.6.0'])
+    expect(heads('basalt-config', '1.1.0', '1.1.1')).toHaveLength(1)
+    expect(heads('basalt-config', '1.1.1', '1.1.2')).toEqual([])
+  })
+
+  test('rows by profile and range; Breaking entries only', () => {
+    expect(migrationLines(AREAS, { from: '3.12.0', to: '3.13.0' }, ['site'])).toEqual([
+      '- 3.13.0 site-only [replace] basalt-ui#site-only -> New',
+      '- 3.13.0 token --basalt-shadow-card value a -> b',
+    ])
+    expect(breakingEntries(CHANGELOG, { from: '3.8.0', to: '3.13.0' })).toEqual(['3.13.0: * Cards draw no ring.'])
+  })
+
+  test("a library's own workspace pins and a pin that is no version are no bump", () => {
+    const plan = planBumps({
+      npm: { 'basalt-server': '1.7.0', 'basalt-config': '1.1.1' },
+      pins: { 'basalt-server': { 'basalt-config': '1.1.0' }, app: { 'basalt-server': 'workspace:*' } },
+    })
+    expect(plan).toEqual({ bumps: [], majors: [] })
+  })
+})
+
+describe('the filing path on Postgres', () => {
+  let world: World
+  beforeAll(async () => {
+    world = await startWorld()
+  })
+  afterAll(() => world.stop())
+
+  test('files a Haiku chore of the factory under the finder, amends it to a newer release, and files no second one', async () => {
+    const uow = composeUow(world.db.sql)
+    const filing = {
+      ...world.deps,
+      uow,
+      locate: async (repo: string) => ok(`/src/${repo}`),
+      roles: { role: async () => ok({ tier: 'sonnet', effort: 'high' }) },
+    } as unknown as NewIssueDeps
+    const deps = bumpDepsOf({
+      uow,
+      clock: world.clock,
+      sources: sources as never,
+      filing,
+    })
+    const pass = (newest: string) =>
+      basaltBumpPass(deps, {
+        projects,
+        parts: { npm: { 'basalt-ui': newest }, pins: { argo: { 'basalt-ui': '3.12.0' } } },
+        open: [],
+      })
+    expect(await pass('3.13.0')).toMatchObject({ filed: ['argo'], problems: [] })
+    expect(await pass('3.14.0')).toMatchObject({ filed: [], amended: ['argo'], problems: [] })
+    expect(await pass('3.14.0')).toMatchObject({ filed: [], amended: [] })
+
+    const issues = value(await deps.filed())
+    expect(issues.map((i) => [i.repo, i.outcome, i.keys.toSorted()])).toEqual([
+      ['argo', null, ['basalt-bump:basalt-ui@3.13.0', 'basalt-bump:basalt-ui@3.14.0']],
+    ])
+    const id = issues[0]?.issue as IssueId
+    const history = value(await uow.run(async ({ work }) => ok(await work.history(id)))) ?? []
+    expect(history[0]).toMatchObject({
+      kind: 'filed',
+      actor: 'factory',
+      payload: { kind: 'chore', origin: 'factory', seat: { tier: 'haiku', effort: 'high' } },
+    })
+    expect(currentSheet(history).sheet.facts.find((f) => f.name === 'change')?.value).toContain('3.12.0 -> 3.14.0')
+
+    value(await cancelIssue(filing, { issueId: id, reason: 'no', actor: 'owner' }))
+    expect(await pass('3.14.0')).toMatchObject({ filed: [], amended: [] })
+  })
+})
