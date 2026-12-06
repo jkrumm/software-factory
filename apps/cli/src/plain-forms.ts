@@ -2,6 +2,7 @@ import { CI_AFTER_PUSH, PLAN_SHIPPED_OUTCOMES, REASON_COUNT_WORDS } from '@softw
 import type {
   ArtifactList,
   ChainModel,
+  FollowUpsModel,
   PlanRowView,
   ProjectPlanModel,
   ProjectSyncAnswer,
@@ -30,6 +31,27 @@ export function issueListPlain(data: unknown): string {
         card.stands ? card.stands.reason : (card.outcome ?? '-'),
         card.repoName,
         card.title,
+      ].join('\t'),
+    )
+    .join('\n')
+}
+
+/**
+ * `read follow-ups --format plain`: one line per follow-up, `<time>\t<act>\t<follow-up Issue>\t<kind>\t<hours since the ship>h\t<followed Issue>\t<plan row or ->\t<title>`,
+ * newest first; the summary stays in the JSON.
+ */
+export function followUpsPlain(data: unknown): string {
+  return (data as FollowUpsModel).entries
+    .map((entry) =>
+      [
+        entry.followUp.at.slice(0, 16).replace('T', ' '),
+        entry.followUp.act,
+        entry.followUp.issue,
+        entry.followUp.kind ?? '-',
+        `${entry.hoursSinceShip}h`,
+        entry.followed.issue,
+        entry.planRow ?? '-',
+        entry.followUp.title,
       ].join('\t'),
     )
     .join('\n')

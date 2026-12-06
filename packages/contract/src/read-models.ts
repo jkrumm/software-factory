@@ -1255,6 +1255,71 @@ export const FixFollowModel = z
   .meta({ id: 'FixFollowModel' })
 export type FixFollowModel = z.infer<typeof FixFollowModel>
 
+// -- follow-ups -----------------------------------------------------------------------------------------------------------
+
+/** How long after a ship the owner's act still counts as coming back to it (lens D8's window). */
+export const FOLLOW_UP_WINDOW_DAYS = 14
+
+/** The note the factory writes in the owner's name when he did an Errand or called it not needed (a Postgres regex): not his own words, so no follow-up. */
+export const FOLLOW_UP_ERRAND_NOTE = '^The owner (did|says) the Errand '
+
+/** `?repo=<project>&days=30`: the project's name, and the days to read (1 to 90). */
+export const FollowUpsQuery = z.object({
+  /** the project's name, as `factory project list` prints it */
+  repo: z.string().min(1).max(200),
+  days: DaysQuery.shape.days,
+})
+export type FollowUpsQuery = z.infer<typeof FollowUpsQuery>
+
+/** What the owner did: filed the Issue by hand (origin `you`), or added a note or an amendment to one. */
+export const FOLLOW_UP_ACTS = ['filed', 'noted', 'amended'] as const
+
+export const FollowUp = z
+  .strictObject({
+    /** the Issue the owner filed or touched */
+    issue: z.string(),
+    kind: z.string().nullable(),
+    act: z.enum(FOLLOW_UP_ACTS),
+    at,
+    title: z.string(),
+  })
+  .meta({ id: 'FollowUp' })
+
+export const FollowUpEntry = z
+  .strictObject({
+    followUp: FollowUp,
+    /** the Issue of the same repo that shipped last before the act, within 14 days */
+    followed: z.strictObject({ issue: z.string(), title: z.string(), shippedAt: at }),
+    hoursSinceShip: z.number().min(0),
+    /** the plan row key of the followed Issue; null when no plan row filed it */
+    planRow: z.string().nullable(),
+  })
+  .meta({ id: 'FollowUpEntry' })
+
+/**
+ * What the owner added after a ship, per shipped Issue: his hand filings (origin `you`) and his notes and amendments in
+ * one repo that came within 14 days after the shipped event of another Issue of the repo, each attributed to the latest
+ * such ship. `ships` are the Issues of the repo shipped in the window.
+ */
+export const FollowUpsModel = z
+  .strictObject({
+    at,
+    repo: z.string(),
+    days: z.number().int(),
+    summary: z.strictObject({
+      ships: z.number().int().min(0),
+      followUps: z.number().int().min(0),
+      /** `followUps` per 100 `ships`; null while no Issue shipped in the window */
+      per100Ships: z.number().min(0).nullable(),
+      /** of `followUps`, those whose followed Issue is a plan row */
+      onPlanRows: z.number().int().min(0),
+    }),
+    /** newest first */
+    entries: z.array(FollowUpEntry),
+  })
+  .meta({ id: 'FollowUpsModel' })
+export type FollowUpsModel = z.infer<typeof FollowUpsModel>
+
 // -- machine -------------------------------------------------------------------------------------------------------------
 
 /** The host's reading and the ceilings admission holds it to; a reading that failed is null. */
