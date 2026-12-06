@@ -44,8 +44,10 @@ const kindOf = (edge: Pick<Edge, 'kind'>): EdgeKind => edge.kind ?? 'after'
 export const holds = (edge: Pick<Edge, 'kind'>): boolean => kindOf(edge) === 'after' || kindOf(edge) === 'needs'
 
 /** What a close says of itself, as the queue and the told lead read it: `closed dropped: <reason>`. */
-export const closedText = (closure: Pick<Closure, 'outcome' | 'reason'>): string =>
-  `closed ${closure.outcome}${closure.reason ? `: ${closure.reason.replace(/\s+/g, ' ').trim().slice(0, REASON_MAX)}` : ''}`
+export const closedText = (closure: Pick<Closure, 'outcome' | 'reason'>, reasonMax = REASON_MAX): string => {
+  const reason = closure.reason?.replace(/\s+/g, ' ').trim().slice(0, Math.min(reasonMax, REASON_MAX))
+  return `closed ${closure.outcome}${reason ? `: ${reason}` : ''}`
+}
 
 export type EdgeKind = 'after' | 'needs' | 'follows' | 'supersedes'
 export type EdgeOp = 'added' | 'removed' | 'relaxed' | 'broken' | 'healed'

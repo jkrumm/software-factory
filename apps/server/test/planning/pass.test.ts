@@ -691,6 +691,27 @@ describe('the chain', () => {
       expect(woken?.detail).toBe(`Issue ${issueNumber(blocker)} closed cancelled: superseded by a rewrite`)
     })
 
+    test('a wake over many dropped Issues keeps every outcome whole and shortens only the reasons', async () => {
+      const lead = await world.queued({ repo: 'x' })
+      const blockers: IssueId[] = []
+      for (let n = 0; n < 15; n++) blockers.push(await world.queued({ repo: 'x' }))
+      await world.send(lead, 'admitted', 'admitted', {})
+      await world.send(lead, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+      await world.send(lead, 'deferred', 'deferred', { attempt: 1, after: blockers }, 'lead')
+      for (const blocker of blockers) {
+        await world.send(blocker, 'cancelled', 'cancelled', { reason: 'r'.repeat(400) }, 'owner')
+      }
+      expect(value(await planningPass(world.deps)).woken).toEqual([lead])
+      const [woken] = await world.db
+        .sql`SELECT payload->>'detail' AS detail FROM factory.issue_events WHERE issue_id = ${lead} AND kind = 'woken'`
+      const parts = String(woken?.detail).split('; ')
+      expect(parts).toHaveLength(15)
+      for (const [i, part] of parts.entries()) {
+        expect(part).toStartWith(`Issue ${issueNumber(blockers[i] as IssueId)} closed cancelled: r`)
+      }
+      expect(String(woken?.detail).length).toBeLessThan(1700)
+    })
+
     test('a blocker that reopens leaves a released edge released and notes it once on the dependent', async () => {
       const blocker = await world.file({ repo: 'x' })
       const dependent = await world.file({ repo: 'x' })

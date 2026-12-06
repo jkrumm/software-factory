@@ -294,6 +294,9 @@ async function noteReopenedBlockers(stores: PlanningStores, deps: PlanningDeps):
   return ok(noted)
 }
 
+/** The room the reasons of a wake text share between the Issues the lead waited for. */
+const WAKE_REASONS_MAX = 1200
+
 /**
  * Wakes the Issues whose dependency wait is over: every Issue they deferred to has closed, in any outcome, and the lead
  * is told each outcome with its reason (a deferred lead waits on closes, not on shipping). `woken`
@@ -309,14 +312,12 @@ async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promi
   for (const wait of waits) {
     if (!wait.after.every((id) => states.get(id) === 'closed')) continue
     // The lead is told how each Issue it waited for closed, so a dropped one is not read as a shipped one.
-    const each = Math.floor(1000 / wait.after.length) - 2
+    // Every outcome stays whole; only the reasons share what is left of the budget, so a long wait never reads a dropped Issue as shipped.
+    const reasonRoom = Math.floor(WAKE_REASONS_MAX / wait.after.length)
     const told = wait.after
       .map((id) => {
         const closure = closures.get(id)
-        return (closure ? `Issue ${issueNumber(id)} ${closedText(closure)}` : `Issue ${issueNumber(id)} closed`).slice(
-          0,
-          each,
-        )
+        return `Issue ${issueNumber(id)} ${closure ? closedText(closure, reasonRoom) : 'closed'}`
       })
       .join('; ')
     const recorded = await recordIn(stores.work, deps, {
@@ -324,7 +325,7 @@ async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promi
       key: key('woken', wait.issue, 'dependency', wait.since),
       event: {
         kind: 'woken',
-        payload: { since: wait.since, detail: told.slice(0, 1000) },
+        payload: { since: wait.since, detail: told },
         actor: 'factory',
       },
     })
