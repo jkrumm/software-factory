@@ -35,5 +35,6 @@ What failure looks like here:
   advisory-locked, qualify every name, expand then contract, and never edit an applied one; advisory keys live only in `locks.ts`.
 - **The public repo leaks.** Secrets, hostnames, IPs, tailnet names, account e-mails in tracked files; the words of a work
   repo shown to the read token (`read/surface.ts`). The factory never calls a model.
+- **A change goes beyond its row.** Does the diff change anything the Issue's what and acceptance do not ask for? Name it: it is a finding unless a `Decided:` line in the description covers it.
 
 Skip: formatting, naming taste, lint-level remarks, test style. Evidence is always `file:line`.
