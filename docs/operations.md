@@ -95,7 +95,7 @@ fails on any raw colour.
   - `errand check`: it runs a shell command. `loop run`: it runs the loop again.
   - `issue answer`: the server ignores its `call`, so a repeat could answer another open Decision with the same words.
   - `issue replan`: a removed edge asked again answers `unknown_edge`, so an applied removal would read as failed.
-  - `team refer`: each call makes a new referral and wakes its receiver.
+  - `team refer`: each call makes a new referral and, unless the receiver is paused, wakes it.
   - The rest name no `call` or `key`, so the server cannot know a repeat: `accounts mode`,
     `artifact annotate`, `artifact annotation-reply`,
     `artifact collection-edit`, `artifact collection-pin`, `artifact link`,
