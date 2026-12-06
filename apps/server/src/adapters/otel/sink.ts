@@ -32,6 +32,10 @@ export function otelSink(): TelemetrySink {
           span.setStatus({ code: failed ? SpanStatusCode.ERROR : SpanStatusCode.OK })
           span.end(endMs)
         },
+        traceparent() {
+          const { traceId, spanId, traceFlags } = span.spanContext()
+          return `00-${traceId}-${spanId}-${traceFlags.toString(16).padStart(2, '0')}`
+        },
       }
       spans.set(opened, span)
       return opened
