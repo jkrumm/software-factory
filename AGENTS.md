@@ -31,6 +31,9 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier, never a model id (`docs/operations.md` "Rules behind AGENTS.md").
 - **Tooling:** Bun, TypeScript strict, zod at boundaries, exact pins (no `^`/`~`; a 3-day release-age cooldown). Lint, format and tsconfig extend `basalt-config`
   at its exact tool versions (`make check` runs the pin compare). oxlint and oxfmt, no Biome. No Effect (NL11).
+- **A verb** is `factory <noun> <verb> [id] [flags]`; an id is positional and takes `N` or `issue_N`; a verb used over 100 times a week is never renamed.
+  A new verb needs an entry in `packages/contract/src/verb-docs-*.ts` (task, line, example; a hand-written verb also `callers` or `callersLike`, a generated one takes its callers from its policy row), or `apps/cli/test/verb-docs.test.ts` fails, and a row in `policy.ts`, or the route is 403 for everyone;
+  `apps/cli/src/generated/operations.ts` and `packages/contract/src/generated/verb-callers.ts` come from `bun apps/cli/scripts/generate.ts`.
 - **Who may call what:** `apps/server/src/api/policy.ts`; a route with no row is 403 for everyone, so its row comes first
   (`apps/server/test/policy.test.ts`). Only `GET /health` is public.
 - **Trust boundary.** The owner's and orchestrator's tokens can start Claude Code with `--dangerously-skip-permissions`, so a
