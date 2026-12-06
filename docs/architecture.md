@@ -348,6 +348,12 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 - Recheck (`recheckOpen`, `withdrawalReason`): an Errand or Decision in front of the owner past `FACTORY_CHECKPOINT_RECHECK_MS` (6 h) is looked at again.
   One its Issue moved past is withdrawn, an Errand still waited for goes to the screen with the newer events, a Decision stays with him.
 
+**The team record** (`domains/team/record.ts`, `adapters/postgres/team-store.ts`)
+
+- One append-only table, `factory.team_events`: what members, planning sessions and the owner did and said to each other. Its `key` is unique, so an event sent twice is one row.
+- Every figure is a pure fold of the events (`foldTeam`): a member's last line, the referrals nobody answered (only the receiver closes one; past its by-date it stays open, flagged), the pause state, shifts and end states per UTC day, wakes today. Nothing derived is stored. Shifts are not Issue attempts, so they stay out of flow, cycle and the KPIs.
+- `resumed all` lifts the stop of the whole team and every member's own pause; `resumed <member>` lifts only that member's. The store is one port (`domains/team/ports.ts`) with a Postgres adapter; tests use `test/support/team-memory-store.ts`.
+
 **Specs and Concepts** (`domains/checkpoints/spec-path.ts`, `app/checkpoints-specs.ts`)
 
 - `gate` is the one checkpoint: it owes a Spec only the owner's verdict ends, and `shipIssue` refuses the ship until one exists. `checkpoint: spec` still parses and is read as none (NL64).

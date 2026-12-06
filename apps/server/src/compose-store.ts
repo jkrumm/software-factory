@@ -8,6 +8,7 @@ import { postgresErrandStore } from './adapters/postgres/errand-store.ts'
 import { postgresLoopStore } from './adapters/postgres/loop-store.ts'
 import { postgresPlanningStore } from './adapters/postgres/planning-store.ts'
 import { postgresReviewStore } from './adapters/postgres/review-store.ts'
+import { postgresTeamStore } from './adapters/postgres/team-store.ts'
 import { postgresUnitOfWork } from './adapters/postgres/unit-of-work.ts'
 import { postgresVisitStore } from './adapters/postgres/visit-store.ts'
 import { postgresWorkStore } from './adapters/postgres/work-store.ts'
@@ -36,6 +37,7 @@ export const composeUow = (sql: SQL) =>
     reviews: postgresReviewStore(tx),
     desk: postgresDeskStore(tx),
     endeavourWords: postgresEndeavourWordsStore(tx),
+    team: postgresTeamStore(tx),
   }))
 
 export type ServerUow = ReturnType<typeof composeUow>
