@@ -217,6 +217,73 @@ describe('what a pass records', () => {
   })
 })
 
+describe('a pass records one issue.act span per Issue it acted on', () => {
+  const acts = () => recording.spans.filter((s) => s.name === 'issue.act')
+  const pass = () => recording.spans.find((s) => s.name === 'loop.leads')
+
+  test('two Issues are two children of the pass span, each with its issue and loop', async () => {
+    await tracePass('leads', async () => {
+      markActive('issue_1')
+      markActive('issue_2')
+      markActive('issue_2')
+      return ok('did it')
+    })
+    expect(acts().map((s) => s.attributes)).toEqual([
+      { loop: 'leads', issue: 'issue_1', count: 1 },
+      { loop: 'leads', issue: 'issue_2', count: 2 },
+    ])
+    for (const act of acts()) {
+      expect(act.parentSpanId).toBe(pass()?.spanId ?? 'missing')
+      expect(act.traceId).toBe(pass()?.traceId ?? 'missing')
+    }
+  })
+
+  test('a pass that acts on none records none', async () => {
+    await tracePass('leads', async () => {
+      markActive()
+      return ok('did it')
+    })
+    expect(pass()).toBeDefined()
+    expect(acts()).toHaveLength(0)
+  })
+
+  test('150 Issues are 100 children and the pass count 150', async () => {
+    await tracePass('leads', async () => {
+      for (let n = 1; n <= 150; n++) markActive(`issue_${n}`)
+      return ok('did it')
+    })
+    expect(acts()).toHaveLength(100)
+    expect(pass()?.attributes.count).toBe(150)
+  })
+
+  test('a failed pass still records its children', async () => {
+    await tracePass('leads', async () => {
+      markActive('issue_7')
+      return err(portError('timeout', TITLE))
+    })
+    expect(isFailed(pass())).toBe(true)
+    expect(acts().map((s) => s.attributes.issue)).toEqual(['issue_7'])
+  })
+
+  test('an agw call on an Issue key counts for that Issue', async () => {
+    const bin = await fakeAgw('echo "{}"')
+    const port = agwPort({ bin })
+    await tracePass('leads', async () => {
+      await port.run('steward', { question: TITLE } as never, key('steward', 'issue_42', 1))
+      return ok('did it')
+    })
+    expect(acts().map((s) => s.attributes.issue)).toEqual(['issue_42'])
+  })
+
+  test('a title or note has no way in: a non-word value is dropped', async () => {
+    await tracePass('leads', async () => {
+      markActive(TITLE)
+      return ok('did it')
+    })
+    expect(acts().map((s) => s.attributes)).toEqual([{ loop: 'leads', count: 1 }])
+  })
+})
+
 describe('a loop says what counts as work', () => {
   const counted = (n: number) =>
     passLoop(

@@ -110,6 +110,10 @@ interface Scope {
   buffer: Call[]
   /** the pass did something: it called agw or changed an Issue */
   active: boolean
+  /** the Issues it acted on, by id, with the events or calls on each; one `issue.act` span per Issue when the pass is recorded */
+  issues: Map<string, number>
+  /** the Issue events written in the pass: they have no call in `buffer`, so they add to the pass's `count` */
+  events: number
   /** a call inside it failed */
   failed: boolean
 }
@@ -127,10 +131,24 @@ export function currentTraceparent(): string | null {
   }
 }
 
-/** The pass that changed state or asked a model says so: a pass that only looked at the world is dropped, not recorded. */
-export function markActive(): void {
+/** The most Issues one pass records an `issue.act` span for; the pass span's `count` keeps the true total. */
+const MAX_ISSUE_SPANS = 100
+
+const actOn = (scope: Scope, issue: string | null | undefined): void => {
+  if (issue) scope.issues.set(issue, (scope.issues.get(issue) ?? 0) + 1)
+}
+
+/**
+ * The pass that changed state or asked a model says so: a pass that only looked at the world is dropped, not recorded. An Issue
+ * event passes the Issue it acted on, so the recorded pass carries one `issue.act` span for it.
+ */
+export function markActive(issue?: string): void {
   const scope = scopes.getStore()
-  if (scope) scope.active = true
+  if (!scope) return
+  scope.active = true
+  if (!issue) return
+  scope.events++
+  actOn(scope, issue)
 }
 
 /** An error as attributes: its class name and its code, never its message. */
@@ -217,7 +235,7 @@ export async function tracePass<E = PortError>(
   if (!sink) return run()
   const startMs = Date.now()
   const span = open({ name: `loop.${loop}`, startMs, parent: null })
-  const scope: Scope = { span, loop, buffer: [], active: false, failed: false }
+  const scope: Scope = { span, loop, buffer: [], active: false, issues: new Map(), events: 0, failed: false }
   let outcome: Attrs = { result: 'ok' }
   let failed = false
   try {
@@ -246,9 +264,16 @@ export async function tracePass<E = PortError>(
       close(span, {
         endMs,
         failed,
-        attrs: cleanAttrs({ loop, ...outcome, count: scope.buffer.length, 'duration.ms': endMs - startMs }),
+        attrs: cleanAttrs({
+          loop,
+          ...outcome,
+          count: scope.buffer.length + scope.events,
+          'duration.ms': endMs - startMs,
+        }),
       })
       for (const call of scope.buffer) emit(call, span)
+      for (const [issue, count] of [...scope.issues].slice(0, MAX_ISSUE_SPANS))
+        emit({ name: 'issue.act', startMs, endMs, failed: false, attrs: cleanAttrs({ loop, issue, count }) }, span)
     }
   }
 }
@@ -316,7 +341,10 @@ export async function tracePort<T>(
     if (scope) {
       scope.buffer.push(span)
       if (failed) scope.failed = true
-      if (work) scope.active = true
+      if (work) {
+        scope.active = true
+        actOn(scope, typeof call.attrs?.issue === 'string' ? call.attrs.issue : null)
+      }
     } else if (failed || work) emit(span, null)
   }
 }
