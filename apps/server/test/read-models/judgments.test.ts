@@ -198,17 +198,10 @@ beforeAll(async () => {
   await errand('errand_4', 'Renew the certificate', days(25), { closed: days(20) })
   await errand('errand_4b', 'Renew the certificate', days(10))
 
-  // the plan steward: an edge it took out that stayed out stood; one stored again did not; another edge of the same Issue changes nothing; a young call is unknown
-  const freed = (issue: string, after: string) => ({ freed: [issue], freedEdges: [{ issue, after }] })
-  const steward = (n: number, at: Date, applied: object) =>
-    sql`INSERT INTO factory.loop_calls (key, loop, repo, subject, round, claimed_at, lease_until, outcome, answer, finished_at, applied)
-      VALUES (${`plan:${n}`}, 'plan-steward', 'app', ${`head_waits:issue_31:w${n}`}, 1, ${at}, ${at}, 'answered', '{"ops":[]}'::jsonb, ${at}, ${JSON.stringify(applied)}::text::jsonb)`
-  await steward(1, days(20), freed('issue_36', 'issue_32'))
-  await steward(2, days(20), freed('issue_33', 'issue_36'))
-  await steward(3, days(20), freed('issue_34', 'issue_36'))
-  await steward(4, days(2), freed('issue_32', 'issue_36'))
-  await steward(5, days(20), { freed: [], freedEdges: [] })
-  await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at) VALUES ('issue_33', 'issue_36', ${days(18)}), ('issue_34', 'issue_32', ${days(18)})`
+  // a call of the retired plan steward, stored before its loop was removed: the ledger neither reads it nor fails on it
+  await sql`INSERT INTO factory.loop_calls (key, loop, repo, subject, round, claimed_at, lease_until, outcome, answer, finished_at, applied)
+    VALUES ('plan:1', 'plan-steward', 'app', 'head_waits:issue_31:w1', 1, ${days(20)}, ${days(20)}, 'answered', '{"ops":[]}'::jsonb, ${days(20)},
+      '{"freed":["issue_36"],"freedEdges":[{"issue":"issue_36","after":"issue_32"}]}'::jsonb)`
 })
 afterAll(() => db.stop())
 
@@ -219,15 +212,8 @@ const ledger = async (judge: string) => {
   return found
 }
 
-test("the ledger lists six judges: the Judge's stored answers to Decisions are history it does not check", async () => {
-  expect((await model()).judges.map((j) => j.judge)).toEqual([
-    'steward',
-    'triage',
-    'plan-steward',
-    'screen',
-    'errand',
-    'errandNeeded',
-  ])
+test("the ledger lists five judges: the Judge's stored answers to Decisions and the retired plan steward's calls are history it does not check", async () => {
+  expect((await model()).judges.map((j) => j.judge)).toEqual(['steward', 'triage', 'screen', 'errand', 'errandNeeded'])
 })
 
 test('the steward: moved, or its lead started a turn, within 30 minutes stood; stalled again on the same stall or did not move did not', async () => {
@@ -263,12 +249,6 @@ test('triage: an amend whose words came back as their own Issue, and an edge tou
   // plus two covered asks (five repeats of one are one answer): one stood, one came back as work
   expect(triage).toMatchObject({ answers: 6, decided: 6, stood: 3, didNotStand: 3, unknown: 0 })
   expect(triage.newest.map((a) => a.outcome).toSorted()).toEqual(['overruled', 'raised_again', 'raised_again'])
-})
-
-test('the plan steward: an edge stored again did not stand; another edge of the same Issue, a young call and a call that freed nothing say nothing', async () => {
-  const steward = await ledger('plan-steward')
-  expect(steward).toMatchObject({ answers: 5, stood: 2, didNotStand: 1, unknown: 2 })
-  expect(steward.newest[0]).toMatchObject({ outcome: 'raised_again' })
 })
 
 test('the screen: a dismissed signal that came back as work did not stand', async () => {

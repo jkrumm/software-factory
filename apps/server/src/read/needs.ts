@@ -472,9 +472,8 @@ const FiledRowKey = z.object({ row: z.string() })
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 /**
- * What each item's Issue holds now (the chain's open edges), and what went ahead without the answer: what the plan steward freed
- * behind that Issue during this wait (its call's `applied`), or what the newest stalled Replan filed for it found behind it
- * (older Replans), and no longer waits on it. An Issue that went ahead is open
+ * What each item's Issue holds now (the chain's open edges), and what went ahead without the answer: what the newest stalled
+ * Replan filed for it found behind it, and no longer waits on it. An Issue that went ahead is open
  * or shipped (a cancelled one went nowhere); a row is still a row of a plan or was filed. Keyed by `issue@since`.
  */
 async function readHoldings(
@@ -490,15 +489,7 @@ async function readHoldings(
       SELECT head_issue, created_at, held FROM factory.replans
       WHERE head_issue IN ${sql(ids)} AND held IS NOT NULL ORDER BY created_at DESC`) as unknown[]
   ).map((raw) => SnapshotRow.parse(raw))
-  // a plan steward call about a head: the Issues it freed and the rows whose edit it handed to a plan-edit Issue
-  const steward = (
-    (await sql`
-      SELECT split_part(c.subject, ':', 2) AS head_issue, c.finished_at AS created_at,
-        jsonb_build_object('issues', COALESCE(c.applied->'freed', '[]'::jsonb), 'rows', COALESCE(c.applied->'rows', '[]'::jsonb)) AS held
-      FROM factory.loop_calls c
-      WHERE c.loop = 'plan-steward' AND c.applied IS NOT NULL AND split_part(c.subject, ':', 2) IN ${sql(ids)}`) as unknown[]
-  ).map((raw) => SnapshotRow.parse(raw))
-  const snapshots = [...steward, ...replans].sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+  const snapshots = replans
   const named = [...new Set(snapshots.flatMap((s) => s.held.issues))]
   const outcomes =
     named.length === 0

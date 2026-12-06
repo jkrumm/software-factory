@@ -3,12 +3,11 @@ import type { FiledText } from './plan.ts'
 import type { Result } from '../../kernel/result.ts'
 import type { Closure, Edge, EdgeEvent, EdgeKind, EdgeSource } from './chain.ts'
 import type { OpenIssue } from './queue.ts'
-import type { OwnerWaitKind, ReplanTrigger } from './replan.ts'
+import type { ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
 import type { IssueKind, TriageCandidate } from '@software-factory/contract'
 import type { HeldEdge } from './edge-need.ts'
-import type { EdgeNeed } from '../../kernel/edge-need.ts'
 import type { GateKind, PlanEvent, PlanRecord, PlanRowRecord, PlanningGate } from './plan-tables.ts'
 
 /** A repo the factory may read as a project. */
@@ -172,33 +171,6 @@ export interface TimerWait {
   until: string
 }
 
-/** A timed wait with open Issues held behind it (a chain head), as the long-wait read lists it. */
-export interface LongWaitRow {
-  issue: string
-  repo: string
-  title: string
-  since: Date
-  until: string
-  held: number
-  /** the Issues counted in `held`, each with the open Issues it waits on directly */
-  heldIssues: { issue: string; after: string[] }[]
-}
-
-/**
- * A chain head that waits on the owner (a Decision, a Spec under his review, an Errand) with work behind it, as the
- * owner-wait read lists it: its oldest owner wait, and the open Issues and plan rows behind it with what each waits on.
- */
-export interface OwnerWaitRow {
-  issue: string
-  repo: string
-  title: string
-  since: Date
-  owner: { kind: OwnerWaitKind; id: string; title: string }
-  heldIssues: { issue: string; after: string[] }[]
-  /** `project:key` of a plan row not yet filed */
-  heldRows: { row: string; after: string[] }[]
-}
-
 /**
  * What planning reads of the Issues, which another domain owns: read-only, implemented under `read/` on the same
  * transaction.
@@ -226,10 +198,6 @@ export interface IssueReads {
   dependencyWaits(): Promise<DependencyWait[]>
   /** the Issues waiting for a time */
   timerWaits(): Promise<TimerWait[]>
-  /** the timed waits of at least `thresholdMs` that other open Issues wait behind */
-  longWaits(thresholdMs: number): Promise<LongWaitRow[]>
-  /** the Issues that have waited on the owner for at least `thresholdMs` with open Issues or plan rows behind them */
-  ownerWaits(thresholdMs: number, now: Date): Promise<OwnerWaitRow[]>
 }
 
 /** An Issue that is still `settling`, with what triage needs to know of it. */
@@ -282,8 +250,6 @@ export interface CallStore {
     key: string,
     result: { outcome: CallOutcome; answer: unknown; detail: string | null; at: Date },
   ): Promise<void>
-  /** what the plan steward did with an answer, once: kept so a replayed pass applies nothing twice */
-  recordApplied(key: string, result: unknown): Promise<void>
 }
 
 /** Read-only SQL on other domains' tables for the steward and triage loops (`docs/architecture.md`: cross-domain SQL lives in `read/`). */
@@ -304,8 +270,6 @@ export interface PlanningLoopReads {
   /** the Issues of the repo that are not closed, other than `excluding` */
   /** the open Issues of the repo an edge may name: not one still waiting at `now` for its filed date */
   openIssues(repo: string, excluding: IssueId, limit: number, now: Date): Promise<TriageCandidate[]>
-  /** whether the edges the factory added were needed, per source, over the edges added in the window */
-  edgeNeed(window: { from: Date; to: Date }): Promise<EdgeNeed[]>
   /** working or watching Issues with an open edge to one of `queued` (still queued, same repo): the claim deadlock */
   claimHolders(queued: readonly IssueId[], limit: number): Promise<ClaimHolder[]>
 }

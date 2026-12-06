@@ -5,7 +5,7 @@ import type { CallStore } from '../../domains/planning/ports.ts'
 
 const Row = z.object({
   key: z.string(),
-  loop: z.enum(['steward', 'triage', 'plan-steward', 'telemetry-review']),
+  loop: z.enum(['steward', 'triage', 'telemetry-review']),
   scope: z.string(),
   subject: z.string(),
   round: z.number().int(),
@@ -15,7 +15,6 @@ const Row = z.object({
   answer: z.unknown(),
   detail: z.string().nullable(),
   finished_at: z.date().nullable(),
-  applied: z.unknown(),
 })
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
@@ -34,7 +33,6 @@ const callOf = (raw: unknown): CallRow => {
     answer: json(row.answer),
     detail: row.detail,
     finishedAt: row.finished_at,
-    applied: json(row.applied) ?? null,
   }
 }
 
@@ -45,8 +43,8 @@ const callOf = (raw: unknown): CallRow => {
 export const callAnswer = (sql: SQL) =>
   sql`(CASE WHEN jsonb_typeof(c.answer) = 'string' THEN (c.answer #>> '{}')::jsonb ELSE c.answer END)`
 
-/** The loops whose scope is not an Issue: the plan steward's and the telemetry review's project, kept in `repo`. */
-const onRepo = (loop: CallLoop): boolean => loop === 'plan-steward' || loop === 'telemetry-review'
+/** The loops whose scope is not an Issue: the telemetry review's project, kept in `repo`. */
+const onRepo = (loop: CallLoop): boolean => loop === 'telemetry-review'
 
 /** The loops' agw calls (`migrations/0700_loops.sql`), on the transaction's connection. */
 export function postgresCallStore(tx: SQL): CallStore {
@@ -88,12 +86,6 @@ export function postgresCallStore(tx: SQL): CallStore {
         SET outcome = ${result.outcome}, answer = ${result.answer === undefined ? null : JSON.stringify(result.answer)}::text::jsonb,
             detail = ${result.detail}, finished_at = ${result.at}
         WHERE key = ${key} AND outcome IS NULL`
-    },
-
-    async recordApplied(key, result) {
-      await tx`
-        UPDATE factory.loop_calls SET applied = ${JSON.stringify(result)}::text::jsonb
-        WHERE key = ${key} AND loop = 'plan-steward' AND applied IS NULL`
     },
   }
 }

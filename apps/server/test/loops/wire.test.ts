@@ -41,7 +41,6 @@ const EXAMPLES = {
   steward: { request: fixture.steward.input, answer: fixture.steward.output },
   settle: { request: fixture.triage.settleInput, answer: fixture.triage.settleOutput },
   amend: { request: fixture.triage.amendInput, answer: fixture.triage.amendOutput },
-  plan: { request: fixture.plan.input, answer: fixture.plan.output },
   hygiene: { request: fixture.hygiene.input, answer: fixture.hygiene.output },
   telemetryReview: { request: fixture.telemetryReview.input, answer: fixture.telemetryReview.output },
   screen: { request: fixture.screen.input, answer: fixture.screen.output },
@@ -111,7 +110,6 @@ test('the table sends agw the names it always has, and every key starts with its
     steward: 'factory-steward',
     settle: 'factory-triage',
     amend: 'factory-triage',
-    plan: 'factory-plan',
     hygiene: 'factory-hygiene',
     telemetryReview: 'telemetry-review',
     screen: 'factory-screen',
@@ -119,9 +117,6 @@ test('the table sends agw the names it always has, and every key starts with its
   })
   expect(WORKFLOWS.errandScreen.key('errand_7', 1)).toBe('factory-errand:errand_7:1' as Key)
   expect(WORKFLOWS.settle.key('issue_3', 2)).toBe('triage:settle:issue_3:2' as Key)
-  expect(WORKFLOWS.plan.key('app', 'head_waits', 'issue_5', 'w1', 2)).toBe(
-    'plan-steward:app:head_waits:issue_5:w1:2' as Key,
-  )
 })
 
 test('the steward and triage gaps are their own entries', () => {

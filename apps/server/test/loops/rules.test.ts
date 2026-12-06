@@ -189,7 +189,6 @@ const row = (round: number, over: Partial<CallRow> = {}): CallRow => ({
   answer: null,
   detail: 'gone',
   finishedAt: new Date(NOW.getTime() - 59 * 60_000),
-  applied: null,
   ...over,
 })
 
