@@ -141,7 +141,9 @@ export function oldestRows(
           : 'Held by a chain'
         : hold.kind === 'date'
           ? 'Filed with a date'
-          : 'Held by a Spec'
+          : hold.kind === 'gate'
+            ? 'Waits for a gate'
+            : 'Held by a Spec'
     rows.push({
       key: hold.issue,
       number: numberOf(hold.issue),

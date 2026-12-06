@@ -85,6 +85,16 @@ describe('staleWaitsOf', () => {
     )
   })
 
+  test('a hold by a gate is a review wait whose root names the gate, never a Spec', () => {
+    const gated = {
+      ...held('gate', 80),
+      queue: { kind: 'gate', message: 'waits for its pr gate #91 (next check 2026-12-06 12:15 UTC)', opensAt: null },
+    }
+    expect(staleWaitsOf(facts([gated])).entries).toMatchObject([
+      { issue: gated.id, kind: 'review', root: 'waits for its pr gate #91 (next check 2026-12-06 12:15 UTC)' },
+    ])
+  })
+
   test('a drain is grouped by project, kind and setter, with the switch as its root', () => {
     const issues = Array.from({ length: 25 }, () => held('drain', 150, 'weatherorb'))
     const model = staleWaitsOf(

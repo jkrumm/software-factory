@@ -75,6 +75,7 @@ The table is generated from the factory's contract (`packages/contract/src/reaso
 | the repo | `claim`, `lane` | the machine |
 | the accounts | `window`, no queue reason, `cap` | the machine or the clock |
 | not before a date | `date` | the clock |
+| on a gate | `gate` | the machine |
 | on you | `spec` | you |
 
 **In work**

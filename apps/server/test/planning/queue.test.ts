@@ -279,4 +279,43 @@ describe('the queue order', () => {
     })
     expect(rows.map((r) => r.reason?.kind)).toEqual(['unknown_project', 'finalizing'])
   })
+
+  test('an open gate keeps its Issue out with the gate, its reference and the next check; a passed one holds nothing', () => {
+    const T = new Date('2026-12-10T12:00:00Z')
+    const rows = orderQueue({
+      open: [
+        issue(1, { gates: [{ kind: 'pr', ref: '#91', checkedAt: T, passedAt: null }] }),
+        issue(2, { gates: [{ kind: 'date', ref: '2026-12-11', checkedAt: null, passedAt: null }] }),
+        issue(3, { gates: [{ kind: 'pr', ref: '#92', checkedAt: T, passedAt: T }] }),
+        issue(4),
+      ],
+      edges: [],
+      prio: new Map(),
+      now: T,
+    })
+    expect(rows.map((r) => [issueNumber(r.issue.id), r.reason?.kind ?? null])).toEqual([
+      [3, null],
+      [4, null],
+      [1, 'gate'],
+      [2, 'gate'],
+    ])
+    expect(rows.find((r) => r.issue.id === id(1))?.reason).toEqual({
+      kind: 'gate',
+      message: 'waits for its pr gate #91 (next check 2026-12-10 12:15 UTC)',
+      gate: 'pr',
+      ref: '#91',
+      opensAt: new Date('2026-12-10T12:15:00Z'),
+    })
+    expect(rows.find((r) => r.issue.id === id(2))?.reason).toMatchObject({
+      message: 'waits for its date gate 2026-12-11 (next check 2026-12-11 00:00 UTC)',
+      opensAt: new Date('2026-12-11T00:00:00Z'),
+    })
+  })
+
+  test('an incident held by an open gate stops no line', () => {
+    const gate = { kind: 'pr' as const, ref: '#91', checkedAt: null, passedAt: null }
+    const open = [issue(1), issue(2, { kind: 'incident', gates: [gate] })]
+    expect(stoppedProjects(open, []).size).toBe(0)
+    expect(stoppedProjects([issue(1), issue(2, { kind: 'incident' })], []).size).toBe(1)
+  })
 })

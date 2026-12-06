@@ -1,6 +1,7 @@
 import type { IssueSize, OpenIssueState } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { type Edge, holds, openBlockers } from './chain.ts'
+import { type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
 
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
@@ -27,6 +28,8 @@ export interface OpenIssue {
   finalizing: boolean
   /** dated work (`issue new --not-before`): no candidate before this instant; absent or null: undated */
   notBefore?: Date | null | undefined
+  /** its gates, passed or not (`planning_gates`): an open one keeps it out, and the latest pass counts as the day it began to wait for capacity; absent: none */
+  gates?: readonly OpenGate[] | undefined
   /** triage's size; absent or null when it judged none (read as medium) */
   size?: IssueSize | null | undefined
   /** since when it has been in this state: a queued Issue's age in the queue; absent or null counts no ageing */
@@ -42,6 +45,8 @@ export type ChainReason =
   | { kind: 'finalizing'; message: string }
   /** `opensAt`: the clock ends this one, nobody acts */
   | { kind: 'date'; message: string; opensAt: Date }
+  /** a gate outside the chain is open (`gate` and `ref` name the first); `opensAt` is the next time the pass reads it */
+  | { kind: 'gate'; message: string; gate: GateKind; ref: string; opensAt: Date }
   | { kind: 'unknown_project'; message: string }
 
 export interface Ordered {
@@ -59,6 +64,9 @@ export interface Ordered {
 
 const isFix = (issue: OpenIssue): boolean => issue.kind === FIX_KIND
 
+/** The gates of an Issue the pass has not yet found passed. */
+const openGates = (issue: OpenIssue): OpenGate[] => (issue.gates ?? []).filter(isOpen)
+
 /** The date that still keeps the Issue out, or null. With no clock to read, a date keeps it out. */
 const heldUntil = (issue: OpenIssue, now: Date | undefined): Date | null =>
   issue.notBefore && (!now || issue.notBefore.getTime() > now.getTime()) ? issue.notBefore : null
@@ -74,7 +82,7 @@ export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge
     if (!isFix(issue) || issue.project === null) continue
     if (issue.state !== 'queued' && issue.state !== 'working') continue
     if (issue.finalizing || openBlockers(edges, issue.id).length > 0) continue
-    if (issue.state === 'queued' && heldUntil(issue, now)) continue
+    if (issue.state === 'queued' && (heldUntil(issue, now) || openGates(issue).length > 0)) continue
     if (!stopped.has(issue.project)) stopped.set(issue.project, issue.id)
   }
   return stopped
@@ -90,8 +98,9 @@ const AGEING_STEP_MS = 6 * 3_600_000
 /** How long a queued Issue has waited for capacity; 0 with no clock or no `since` to count from. */
 function waitedMs(issue: OpenIssue, now: Date | undefined): number {
   if (!now || !issue.since) return 0
-  // a dated Issue waits for capacity only from its date on
-  const waiting = Math.max(issue.since.getTime(), issue.notBefore?.getTime() ?? 0)
+  // a dated Issue waits for capacity only from its date on, a gated one from the gate that passed last
+  const passedAt = Math.max(0, ...(issue.gates ?? []).map((gate) => gate.passedAt?.getTime() ?? 0))
+  const waiting = Math.max(issue.since.getTime(), issue.notBefore?.getTime() ?? 0, passedAt)
   return Math.max(0, now.getTime() - waiting)
 }
 
@@ -225,6 +234,21 @@ function reasonOf(
   if (until) {
     const time = until.toISOString().slice(0, 16).replace('T', ' ')
     return { kind: 'date', message: `not before ${time} UTC`, opensAt: until }
+  }
+  const gates = openGates(issue)
+  if (gates.length > 0) {
+    const words = gates.map((gate) => {
+      const next = nextCheck(gate, now ?? new Date(0))
+      return `${gate.kind} gate ${gate.ref} (next check ${next.toISOString().slice(0, 16).replace('T', ' ')} UTC)`
+    })
+    const first = gates[0] as OpenGate
+    return {
+      kind: 'gate',
+      message: `waits for its ${words.join(', ')}`,
+      gate: first.kind,
+      ref: first.ref,
+      opensAt: nextCheck(first, now ?? new Date(0)),
+    }
   }
   if (issue.project === null) {
     return { kind: 'unknown_project', message: 'its repo is no project the factory has read yet' }

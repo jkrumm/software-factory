@@ -41,7 +41,7 @@ async function waitsBy(sql: SQL, w: Window, reasons: readonly string[]): Promise
 
 /**
  * The five sources of waste over the window in hours, largest first, so the retro's Report can lead with the three that
- * cost most and say how many hours each was. Queue: time Issues sat queued, by reason, a filed date left out. Slot wait:
+ * cost most and say how many hours each was. Queue: time Issues sat queued, by reason, a filed date or a gate left out. Slot wait:
  * time check steps waited for a test slot, by reason. Stalls: time Issues spent in a stall wait. Refused ships: time from a
  * refused ship to the lead's next ship call. Owner waits: time Issues waited on a person. Hours are summed over Issues, so
  * they are Issue-hours, and parallel waits add up. Read-only SQL, no model.

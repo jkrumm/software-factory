@@ -69,8 +69,17 @@ const kindOfWait = (reason: string | null): StaleWaitKind => {
   }
 }
 
+/** A gate hold waits on something outside the factory (a pull request, a date): the nearest word is a reviewer's; its root names the gate. */
 const kindOfHold = (kind: string): StaleWaitKind =>
-  kind === 'drain' ? 'drain' : kind === 'date' ? 'timer' : kind === 'chain' ? 'dependency' : 'gate'
+  kind === 'drain'
+    ? 'drain'
+    : kind === 'date'
+      ? 'timer'
+      : kind === 'chain'
+        ? 'dependency'
+        : kind === 'gate'
+          ? 'review'
+          : 'gate'
 
 const dayOf = (iso: string): string => {
   const date = new Date(iso)
@@ -83,7 +92,7 @@ const setterOf = (actor: string | null): string => (actor === null || actor === 
 /**
  * The Issues whose wait or hold has run `STALE_WAIT_HOURS` or more with no act touching them in that time, grouped by
  * project, kind and setter. Pure over its facts, so a fixture answers it. A wait is a `waiting` Issue; a hold is a queued
- * one the Pulse counts as held (a drain, a date, a chain or a Spec), read with the Pulse's own `holdOf`.
+ * one the Pulse counts as held (a drain, a date, a gate, a chain or a Spec), read with the Pulse's own `holdOf`.
  */
 export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   const limit = STALE_WAIT_HOURS * HOUR_MS
@@ -124,7 +133,9 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
             ? hold.until
             : hold.kind === 'chain'
               ? hold.after
-              : 'spec'
+              : hold.kind === 'gate'
+                ? (issue.queue?.message ?? 'gate')
+                : 'spec'
     }
     if (nowMs - since.getTime() < limit) continue
     const act = facts.lastActs.get(issue.id) ?? null

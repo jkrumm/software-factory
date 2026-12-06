@@ -1,4 +1,5 @@
 import type { CapacityStore } from '../domains/capacity/ports.ts'
+import type { GatePorts } from '../domains/planning/gates.ts'
 import type { PlanningStore, ProjectSource, RepoRef } from '../domains/planning/ports.ts'
 import { projectName, projectOf, repoTextOf, synced, type StoredProject } from '../domains/planning/sync.ts'
 import { key } from '../kernel/keys.ts'
@@ -12,6 +13,8 @@ export interface SyncDeps extends PlanningDeps {
   source: ProjectSource
   /** the role table, for a plan row whose seat names a role */
   roles: SeatRoles
+  /** the ports of the gates the planning pass reads, beside the clock's own `date`; a kind with none is never checked */
+  gates?: GatePorts
 }
 
 export interface BrokenFile {
