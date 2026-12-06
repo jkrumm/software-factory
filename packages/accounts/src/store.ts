@@ -141,7 +141,7 @@ export function saveSample(
 export interface FeedSource {
   /** `CLAUDE_CONFIG_DIR` as the feed's process had it; null = unset (the default `~/.claude`) */
   config_dir: string | null
-  /** how the account id was resolved: from the config dir, or as the default account of an unset one */
+  /** whether `CLAUDE_CONFIG_DIR` was set (`config-dir`) or unset, the default `~/.claude` (`default`); the account id is the feed's `--account`, so a mismatch with `config_dir` shows in the line */
   how: 'config-dir' | 'default'
   session: string | null
   claude_pid: string | null

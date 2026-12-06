@@ -191,9 +191,9 @@ idle sessions of the same week fed 29, 35 and 71 %). So `mergeSample` and `settl
   Cause (2026-12-05): Anthropic reset `me`'s week early with its reset time unchanged; sessions that had not made a request since
   before it kept feeding the figures of before it (34 % of 4 Dec 10:25Z, 94 % of 5 Dec 14:43Z, replayed seven times until 6 Dec 08:30Z)
   while the endpoint read 0 to 4 %. A raising feed is accepted by the rule above, so this one refuses what the window cannot hold.
-  A plan without a 5 h window has only the time bound. The sender is named by `feeds.jsonl` (below).
+  A plan without a 5 h window has only the time bound. The sender is named by `feeds.jsonl` (§Files above).
 - The endpoint's `weekly_all` limit replaces a stored window it was fetched after, and a feed's lower figure of the same window.
-  A higher reading from any feed wins as before.
+  A higher reading from any feed wins, unless the rule above refuses it as impossible.
 - A held-out reading that claims to be newer and sits more than 5 points below the figure is a disagreement (`w_held` in the
   sample). For an hour after it, `usage --json` rows name it in `seven_day_disagreement` (`{percent, source, age_s}`, else null),
   the `weekly_all` limit of `status --json` in `disagrees`, and the plain lines say `weekly 93 % (statusline also reads 29 %)`.

@@ -2452,6 +2452,51 @@ describe('CLI (isolated HOME)', () => {
     expect(JSON.parse(readFileSync(join(dir, 'iu.statusline.json'), 'utf8')).ts).toBeGreaterThan(0)
     expect(c.exhausted.iu).toBe(1800000999)
   })
+  test('record logs the feed with its sender, and marks a weekly figure it refused', () => {
+    const now = Date.now()
+    const wReset = Math.floor(now / 1000) + 3 * 86400
+    const sReset = Math.floor(now / 1000) + 3 * 3600
+    saveSample(
+      'iu',
+      {
+        s: 4,
+        s_reset: sReset,
+        s_ts: now - 60_000,
+        w: 2,
+        w_reset: wReset,
+        w_ts: now - 60_000,
+        src: 'oauth',
+        limits: [{ kind: 'weekly_all', percent: 2, resets_at: wReset }],
+        limits_ts: now - 60_000,
+      },
+      dir,
+    )
+    const args = [
+      'record',
+      '--account',
+      'iu',
+      '--s',
+      '5',
+      '--s-reset',
+      String(sReset),
+      '--w',
+      '94',
+      '--w-reset',
+      String(wReset),
+    ]
+    expect(cli([...args, '--session', 'sess-1', '--model', 'Opus', '--cwd', '/x/y']).rc).toBe(0)
+    expect(loadCache(dir).samples.iu).toMatchObject({ s: 5, w: 2 })
+    const lines = readFileSync(join(dir, 'feeds.jsonl'), 'utf8').trim().split('\n')
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({
+      id: 'iu',
+      session: 'sess-1',
+      model: 'Opus',
+      cwd: '/x/y',
+      s: 5,
+      w: 94,
+      w_refused: true,
+    })
+  })
   test('refresh --ids retries an auth-failed account inside the cooldown; a plain refresh does not', () => {
     seed(20 * 60_000)
     setAuthFailed('iu', true, Date.now(), dir)
