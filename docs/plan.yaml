@@ -3003,9 +3003,6 @@ rows:
   - key: pl-skill-core
     prio: 20
     kind: docs
-    after:
-      - pl-rd-work-tab
-    after_needs: shipped
     seat:
       role: lead
       moveUp: true
