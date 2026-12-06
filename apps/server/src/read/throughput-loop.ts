@@ -26,6 +26,7 @@ import {
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
+import { issueOfBranch } from '@software-factory/contract'
 
 const DAY_MS = 86_400_000
 const num = z.coerce.number()
@@ -70,7 +71,7 @@ const GATE_LINE_SQL = `(branch IS NULL OR branch IN ('master', 'main') OR branch
  * branch recorded is a session of its own: nothing shows it is one Issue's.
  */
 const sessionOf = (row: z.infer<typeof StepRow>): string =>
-  row.branch === null ? `unrecorded ${row.at.getTime()}` : (row.branch.match(/^factory\/(\d+)-/)?.[1] ?? row.branch)
+  row.branch === null ? `unrecorded ${row.at.getTime()}` : (issueOfBranch(row.branch) ?? row.branch)
 
 /** The check tiers every repo has (`check-fast`, `check`): their peaks count whatever branch ran them. */
 const CHECK_TIERS: readonly string[] = ['fast', 'full']
