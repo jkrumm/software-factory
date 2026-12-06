@@ -353,6 +353,7 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 - One append-only table, `factory.team_events`: what members, planning sessions and the owner did and said to each other. Its `key` is unique, so an event sent twice is one row.
 - Every figure is a pure fold of the events (`foldTeam`): a member's last line, the referrals nobody answered (only the receiver closes one; past its by-date it stays open, flagged), the pause state, shifts and end states per UTC day, wakes today. Nothing derived is stored. Shifts are not Issue attempts, so they stay out of flow, cycle and the KPIs.
 - `resumed all` lifts the stop of the whole team and every member's own pause; `resumed <member>` lifts only that member's. The store is one port (`domains/team/ports.ts`) with a Postgres adapter; tests use `test/support/team-memory-store.ts`.
+- The verbs (`api/team.ts`, `app/team.ts`) are `factory team log|refer|take|decline|note|pause|resume`: collab rows, a member writes and answers only as itself, `resume` and `pause --all` are the owner's and the orchestrator's. A referral also queues one `wake_queued` (reason `referral`) for its receiver. While a member or the whole team is paused, `auth.ts` answers that member's token 403 `paused` on every route, naming the setter and reason; a record that cannot be read refuses (500), never admits. A planning session on the orchestrator token is written as `planner`.
 
 **Specs and Concepts** (`domains/checkpoints/spec-path.ts`, `app/checkpoints-specs.ts`)
 

@@ -60,6 +60,9 @@ export function resolvePrincipal(tokens: Tokens | undefined, header: string | nu
   return found
 }
 
+/** Why a member's token is refused: the stop in force (`team pause`), looked up on every member request. */
+export type PauseLookup = (member: MemberName) => Promise<{ reason: string; by: string; at: Date; all: boolean } | null>
+
 /** The caller of a request, by its bearer token (`resolvePrincipal`). */
 export const resolveCaller = (tokens: Tokens | undefined, header: string | null): Caller | null =>
   resolvePrincipal(tokens, header)?.caller ?? null
@@ -103,14 +106,24 @@ export function collabActorOf(request: Request): CollabActor {
  * registered before it (the OpenAPI document, when it is served) stay public. A transform hook, never `derive`: Elysia 2
  * runs `derive` after validation, so a caller without a token would read what the schema refuses.
  */
-export const auth = (tokens: Tokens | undefined) =>
-  new Elysia({ name: 'auth' }).onTransform({ as: 'global' }, ({ request, route }) => {
+export const auth = (tokens: Tokens | undefined, paused?: PauseLookup) =>
+  new Elysia({ name: 'auth' }).onTransform({ as: 'global' }, async ({ request, route }) => {
     const rule = ruleFor(request.method, route)
     if (!rule) throw refusal(403, `no caller may use ${request.method} ${route}`, 'forbidden')
     if (rule.callers === 'public') return
     const principal = resolvePrincipal(tokens, request.headers.get('authorization'))
     if (!principal) throw refusal(401, 'a bearer token is required: set FACTORY_TOKEN', 'unauthorized')
     const { caller, member } = principal
+    // the stop: a paused member's token is refused on every route, whatever its row says; the owner's and the orchestrator's never are
+    const stop = member && paused ? await paused(member) : null
+    if (member && stop) {
+      const scope = stop.all ? 'the whole team is paused' : `the member ${member} is paused`
+      throw refusal(
+        403,
+        `${scope} by ${stop.by} since ${stop.at.toISOString()}: ${stop.reason}. The owner or the orchestrator lifts it with factory team resume`,
+        'paused',
+      )
+    }
     if (!permits(rule, caller, member)) {
       const listed = rule.callers.includes(caller)
       const who = listed

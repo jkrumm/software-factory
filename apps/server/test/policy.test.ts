@@ -63,6 +63,12 @@ const COLLAB_ROUTES = [
   ['POST', '/planning/after'],
   ['POST', '/planning/unafter'],
   ['POST', '/v1/errands/:id/turn-back'],
+  ['POST', '/v1/team/log'],
+  ['POST', '/v1/team/refer'],
+  ['POST', '/v1/team/take'],
+  ['POST', '/v1/team/decline'],
+  ['POST', '/v1/team/note'],
+  ['POST', '/v1/team/pause'],
 ] as const
 
 const RELEASE_ROUTES = [
@@ -214,6 +220,7 @@ describe('the policy table', () => {
       ['PUT', '/queue/prio'],
       ['POST', '/v1/loops/:name/run'],
       ['POST', '/v1/artifacts/:id/verdict'],
+      ['POST', '/v1/team/resume'],
       ...RELEASE_ROUTES,
     ] as const) {
       expect(allowed(method, route)).toEqual(['owner', 'orchestrator'])

@@ -263,6 +263,18 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory slot run [--quick] [--name <label>] -- <cmd>` | run &lt;cmd> in one of the host's test slots (exit 75: no slot in time; a server that is down is waited for, then a host-local slot); --quick: a run of a few test files skips that line in a one-place lane and is stopped after 2 min (exit 124). The failed tests of a repo's red runs: factory read test-failures --repo &lt;name>. A typecheck, lint, build or pack test is a step too: run one at a time, as --name '&lt;project> static' so its size is learned, and leave a make target that takes its own slot unwrapped |
 
+## team
+
+| Command | What it does |
+|-|-|
+| `factory team decline` | the receiver declines a referral, with the reason |
+| `factory team log` | a member's closing line of a shift: its end state (acted, nothing, handed, needs-owner, failed), one line of at most 280 characters, the Issues touched |
+| `factory team note` | free words in the team record, from anyone; a note wakes no one |
+| `factory team pause` | stop a member (member) or the whole team (all) with a reason; the member's token is refused 403 naming it until resume |
+| `factory team refer` | ask a member for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; wakes the receiver and no one else |
+| `factory team resume` | lift a member's stop (member), or every stop (all: the whole team's and each member's) |
+| `factory team take` | the receiver takes a referral (its key from refer) |
+
 ## version
 
 | Command | What it does |

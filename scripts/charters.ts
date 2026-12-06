@@ -33,7 +33,7 @@ export const HEADINGS = [
 ] as const
 
 /** Commands of the team's own verbs that no operation serves yet (the rows of the team track build them). */
-export const NOT_BUILT: ReadonlySet<string> = new Set(['team refer', 'team take', 'team decline', 'team note'])
+export const NOT_BUILT: ReadonlySet<string> = new Set<string>()
 
 /**
  * A refusal the server enforces inside a route the member may call: the qualified verb, and the words of policy.ts that say it.

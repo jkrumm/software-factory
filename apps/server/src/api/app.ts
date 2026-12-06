@@ -20,6 +20,7 @@ import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
+import { type TeamApi, teamRoutes } from './team.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
 import { requestTelemetry } from './telemetry.ts'
@@ -56,6 +57,8 @@ export interface ApiDeps {
   readModels?: ReadModelDeps
   /** the roadmap, one row per product; unbound, the route answers 503 */
   roadmap?: RoadmapDeps
+  /** the team record's verbs and the stop on member tokens; unbound, the routes answer 503 and no member is paused */
+  team?: TeamApi
   /** aborted when the server stops: the change streams end at once */
   draining?: AbortSignal
   /** where an unexpected error is reported; the answer itself never carries its detail */
@@ -99,7 +102,15 @@ export function createApp(deps: ApiDeps) {
     .use(deps.routes?.plugin ?? new Elysia())
     .use(deps.refusals ? refusalCounter({ tokens: deps.tokens, sink: deps.refusals, operations }) : new Elysia())
     .use(requestTelemetry())
-    .use(auth(deps.tokens))
+    .use(
+      auth(deps.tokens, async (member) => {
+        const lookup = await deps.team?.pausedFor(member)
+        if (!lookup) return null
+        // the stop is a safety control: a record that cannot be read refuses the member (500), never lets it through
+        if (!lookup.ok) throw new Error(`the team record cannot be read: ${lookup.error.detail}`)
+        return lookup.value
+      }),
+    )
     .onError(({ code, error, set, request }) => {
       if (error instanceof Refusal) {
         set.status = error.status
@@ -155,6 +166,7 @@ export function createApp(deps: ApiDeps) {
     .use(readRoutes(deps.read, deps.draining))
     .use(readModelRoutes(deps.readModels))
     .use(roadmapRoutes(deps.roadmap))
+    .use(teamRoutes(deps.team))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId
     if (typeof id === 'string') operations.set(`${route.method} ${route.path}`, id)

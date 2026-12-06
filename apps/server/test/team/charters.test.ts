@@ -110,7 +110,7 @@ describe('the other rules', () => {
     expect(problemsOf('queue-manager', `${CHARTER}\nThe plan steward loop frees a head.\n`)).toEqual([])
   })
 
-  test('the team verbs not built yet are the four the charter uses', () => {
-    expect([...NOT_BUILT].sort()).toEqual(['team decline', 'team note', 'team refer', 'team take'])
+  test('every team verb the charter uses is built', () => {
+    expect([...NOT_BUILT]).toEqual([])
   })
 })

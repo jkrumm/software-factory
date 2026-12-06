@@ -37,6 +37,9 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'errand.raise',
   'errand.request',
   'issue.ask',
+  // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
+  'team.decline',
+  'team.take',
 ])
 
 const NO_NAME = 'the body names no call or key, so a repeat is not known as one'
@@ -79,6 +82,11 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'signal.dismiss': NO_NAME,
   'signal.file': NO_NAME,
   'signal.promote': NO_NAME,
+  'team.log': NO_NAME,
+  'team.note': NO_NAME,
+  'team.pause': NO_NAME,
+  'team.refer': 'each call makes a new referral and wakes its receiver',
+  'team.resume': NO_NAME,
 }
 
 type Fields = Record<string, unknown>
