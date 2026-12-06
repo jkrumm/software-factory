@@ -81,6 +81,16 @@ async function branchOf(tools: Tools, dir: string): Promise<string> {
 const filesOf = async (tools: Tools, dir: string, ref: string): Promise<string[]> =>
   (await gitOut(tools, dir, ['ls-tree', '-r', '--name-only', ref], FETCH_TIMEOUT_MS)).split('\n').filter(Boolean)
 
+/** `git grep`'s lines; exit 1 is "no match" (no waiver), any other failure is the read's (the last stored value stands). */
+async function grepOut(tools: Tools, dir: string, args: string[]): Promise<string> {
+  try {
+    return await gitOut(tools, dir, args, FETCH_TIMEOUT_MS)
+  } catch (error) {
+    if (error instanceof ProcessFailed && error.message.endsWith('(exit 1)')) return ''
+    throw error
+  }
+}
+
 const showJson = async (tools: Tools, dir: string, ref: string, path: string): Promise<unknown> => {
   const text = await gitTry(tools, dir, ['show', `${ref}:${path}`])
   if (text === undefined) return undefined
@@ -132,9 +142,7 @@ export function createBasaltSources(options: { repos: RepoLocator; git?: string;
         const paths = ['.basalt', ...roots, ':(glob)**/DESIGN.md', '.oxlintrc.basalt.json', '.stylelintrc.basalt.json']
         const head = (await gitOut(tools, dir, ['log', '-1', '--format=%H', ref, '--', ...paths])).trim()
         const grep =
-          roots.length === 0
-            ? ''
-            : ((await gitTry(tools, dir, ['grep', '-nE', WAIVER_DIRECTIVE, ref, '--', ...roots])) ?? '')
+          roots.length === 0 ? '' : await grepOut(tools, dir, ['grep', '-nE', WAIVER_DIRECTIVE, ref, '--', ...roots])
         return { pins, basaltHead: head || null, waivers: waiversOf(grep.split('\n'), ejected) }
       })
     },

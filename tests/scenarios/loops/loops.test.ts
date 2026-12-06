@@ -65,6 +65,7 @@ test('every timer of packages 3 to 6 runs through the loop runner: twenty-one na
     'selfwatch',
     'ci-ledger',
     'throughput',
+    'basalt-drift',
     'screen',
     'fix-causes',
     'host',
@@ -73,7 +74,6 @@ test('every timer of packages 3 to 6 runs through the loop runner: twenty-one na
     'reviews',
     'desk',
     'reaper',
-    'basalt-drift',
   ])
   expect(all.every((loop) => loop.intervalMs === 0 && loop.runs === 0)).toBe(true)
   const ran = await runLoop(lab, 'planning')
