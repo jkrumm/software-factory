@@ -9,6 +9,7 @@ import type {
   ProjectSyncAnswer,
   ProjectView,
   ReadIssueCards,
+  ReadIssueDetail,
   SeatsModel,
   SeatTierShare,
   ShipAnswer,
@@ -113,6 +114,67 @@ export function seatsPlain(data: unknown): string {
     ...mix.lightBySize.map((row) => [row.size, row.issues, row.movedUp, percent(row.movedUpShare)].join('\t')),
   ]
   return [...lines, '', plain(rest)].join('\n')
+}
+
+/** The text folded to one line and cut at `max` characters. */
+const cut = (text: string, max = 100): string => {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat
+}
+
+/** What the Issue waits on: a repo claim, the open `after` edges, the owner, the wait's name; else its reason word. */
+function waitsOf(issue: ReadIssueDetail): string | null {
+  const open = issue.edges.after.filter((edge) => edge.open && !edge.satisfied).map((edge) => edge.issue)
+  const clauses = [
+    issue.heldBy === null ? null : `held by issue_${issue.heldBy}`,
+    open.length === 0 ? null : `after ${open.join(', ')}`,
+    issue.waitingOnOwner ? 'the owner' : null,
+    issue.reason,
+  ].filter((clause): clause is string => clause !== null)
+  if (clauses.length === 0 && issue.stands && issue.stands.reason !== 'running') clauses.push(issue.stands.reason)
+  return clauses.length === 0 ? null : clauses.join('; ')
+}
+
+/** The last accepted ship in one line; null when none was accepted. */
+function shipOf(issue: ReadIssueDetail): string | null {
+  const ship = issue.shipping.findLast((line) => line.result === 'accepted')
+  if (!ship) return null
+  const acceptance = ship.acceptance
+    ? `${ship.acceptance.filter((line) => line.status === 'met').length} of ${ship.acceptance.length} met`
+    : 'no acceptance stated'
+  const review = ship.review.note ?? (ship.review.present ? 'present' : 'none')
+  const watch = ship.watch ? (ship.watch.answer ?? 'running') : 'none'
+  return `attempt ${ship.attempt}; ${acceptance}; ${ship.commits.length} commits; review ${review}; watch ${watch}`
+}
+
+/**
+ * `issue show --format plain`: the Issue as a lead reads it first, under 1.5 KB. Line 1 is the ref, the state, the reason
+ * word, the repo and the lead's seat; `waits:` what ends the wait; one `ask:` or `errand:` line per open one; the newest
+ * five timeline events, newest first; `ship:` the accepted ship; `more:` names what stays in the JSON.
+ */
+export function issueShowPlain(data: unknown): string {
+  const issue = data as ReadIssueDetail
+  const seat = issue.leadSeat ? `${issue.leadSeat.tier} ${issue.leadSeat.effort} (${issue.leadSeat.role})` : '-'
+  const lines = [
+    [
+      issue.ref,
+      issue.stands ? REASON_COUNT_WORDS[issue.stands.count] : issue.state,
+      issue.stands ? issue.stands.reason : (issue.outcome ?? '-'),
+      issue.repoName,
+      seat,
+    ].join('\t'),
+  ]
+  const waits = waitsOf(issue)
+  if (waits) lines.push(`waits:\t${waits}`)
+  for (const ask of issue.asks) if (ask.status === 'open') lines.push(`ask:\t${ask.id}\t${cut(ask.question)}`)
+  for (const errand of issue.errands)
+    if (errand.state === 'open') lines.push(`errand:\t${errand.id}\t${cut(errand.summary)}`)
+  for (const event of issue.timeline.slice(-5).reverse())
+    lines.push([event.at.slice(0, 16).replace('T', ' '), event.kind, cut(event.text)].join('\t'))
+  const ship = shipOf(issue)
+  if (ship) lines.push(`ship:\t${ship}`)
+  lines.push('more:\tsessions, triage, notes and artifacts: --format json')
+  return lines.join('\n')
 }
 
 /**
