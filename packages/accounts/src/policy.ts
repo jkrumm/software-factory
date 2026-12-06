@@ -294,6 +294,22 @@ export const weeklySource = (x: Sample): string => (x.w_src === 'limits' ? 'oaut
 
 const endpointWeekly = (x: Sample): boolean => weeklySource(x) === ENDPOINT_SOURCE
 
+/**
+ * The endpoint is due for a sample whose weekly figure in force is a feed's (statusline or peer) and sits more than
+ * DISAGREE_POINTS above the weekly_all of the endpoint's last read in the same window, or has a held-out feed reading
+ * newer than that read; the read must be older than REFRESH_MIN_MS. Only the endpoint can lower a weekly figure, so a feed
+ * that keeps the sample fresh must not keep the endpoint from being asked.
+ */
+export function weeklyNeedsEndpoint(x: Sample | undefined, nowMs: number): boolean {
+  if (!x || endpointWeekly(x)) return false
+  const l = weeklyFromLimits(x)
+  if (!l || l.w_ts === null || nowMs - l.w_ts <= REFRESH_MIN_MS) return false
+  if (!sameWindow(x.w_reset, l.w_reset)) return false
+  const feedAbove = hasW(x) && x.w! - l.w! > DISAGREE_POINTS
+  const held = x.w_held !== undefined && x.w_held.ts > l.w_ts && sameWindow(x.w_held.w_reset, l.w_reset)
+  return feedAbove || held
+}
+
 const heldReading = (x: Sample): HeldReading | undefined =>
   x.w === null || x.w_reset === null || x.w_ts === null
     ? undefined
@@ -1218,7 +1234,7 @@ export function pickLine(reg: Registry, cache: Cache, lane: string, p: PickResul
   return { ts: new Date(nowMs).toISOString(), lane, picked: p.picked, reason: p.reason, stale: p.stale, ...accounts }
 }
 
-/** Enabled accounts whose sample is missing or has a window older than 10 min (the budget is checked at claim time). */
+/** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint (the budget is checked at claim time). */
 export function dueIds(reg: Registry, cache0: Cache, nowMs: number, ignoreAuthMark = false): string[] {
   const cache = withoutSessionWindows(reg, cache0)
   // An auth-failed account is re-probed only after AUTH_RETRY_MS (a dead login must not be hammered every pick);
@@ -1230,6 +1246,8 @@ export function dueIds(reg: Registry, cache0: Cache, nowMs: number, ignoreAuthMa
     (id) =>
       required(reg.accounts, id).enabled &&
       !authBlocked(id) &&
-      (sampleAge(cache.samples[id], nowMs) > FRESH_MS || scopedDue(reg, cache, id, nowMs)),
+      (sampleAge(cache.samples[id], nowMs) > FRESH_MS ||
+        scopedDue(reg, cache, id, nowMs) ||
+        weeklyNeedsEndpoint(cache.samples[id], nowMs)),
   )
 }
