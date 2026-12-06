@@ -324,7 +324,7 @@ test("the case file's precedents carry what became of each earlier answer", asyn
   const outcomes = async (judge: 'steward' | 'triage' | 'screen' | 'errand' | 'errandNeeded') =>
     ((await readCaseFile(sql, { judge, repo: 'app' }, 10_000, NOW)).case.precedents ?? []).map((p) => p.outcome)
   expect((await outcomes('triage')).toSorted()).toEqual(['overruled', 'stood'])
-  // the newest six (`CUT.precedents`): the three blocked calls of ago(6.5) and ago(7) hours fall outside it
+  // the newest six (`CUT.precedents`): the calls of ago(6.5) and ago(7) hours fall outside it; issue_26's call of ago(6) is inside, stood by its turn start
   expect((await outcomes('steward')).toSorted()).toEqual([
     'overruled',
     'raised_again',
