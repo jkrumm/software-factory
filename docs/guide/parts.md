@@ -78,11 +78,6 @@ A workflow is one model call with one narrow question, made through `agw` outsid
 
 Code: [`workflows.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/workflows.ts).
 
-## Plan steward
-
-The plan steward is drawn apart because it answers with typed changes to the plan instead of a verdict. It reads what waits behind a head that stopped, and an Issue no lead has started that waits after an open Issue. It may remove an edge the factory inferred, raise a priority, or amend, seat or close a duplicate of an Issue nobody works on. An edit to the plan file itself it files as an Issue.
-
-
 ## Step host
 
 A second machine can take a test step when the mini's line is long: one declared for it (`remote: true` on a step in `project.yaml`), or any step with no need only the mini has, which tries it on trial until it has two green runs there (`remote: false` keeps a step home, and a step the file does not name stays home where another step needs a browser). The step runs there in a container and reads as on the mini. A step that fails off the mini runs again on the mini, and only that result counts.

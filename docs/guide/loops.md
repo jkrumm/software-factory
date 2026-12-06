@@ -38,7 +38,6 @@ The loops that ask a workflow, and only for what no lead can answer.
 - `screen` decides quarantined signals.
 - `hygiene` checks each project's health. Probes read a throwaway checkout; a project declares its own probes in `project.yaml`; a finding has a stable key, so next week's repeat amends the open Issue. A workflow judges the documents against the code. The catalogue is [`docs/hygiene.md`](https://github.com/jkrumm/software-factory/blob/master/docs/hygiene.md).
 - `triage` sorts signals, see [Signals](parts.md#signals).
-- `plan-steward` frees what waits, see [Plan steward](parts.md#plan-steward).
 - `steward` ends stalls, see [Waiting](states.md#waiting).
 - `checkpoints`, `errands` and `desk` recheck what waits on a person, turn away the Errands a token could do and push the rest when you are back at your desk.
 

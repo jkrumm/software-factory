@@ -12,8 +12,6 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   `dropped` only when an Issue keeps that work; else it stays open on the ladder's top rung with intake's reason. A quiet lead is not idle while a merge-line call from its worktree waits (`adapters/selfwatch/merge-line.ts`). The main checkout of a
   project with a live lead is read from local refs (`domains/leads/checkout.ts`).
 - `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` gives a new Issue its kind and size, or names the Issue a signal belongs to. It adds no edge.
-- `plan-steward` (`app/loops/plan-steward.ts`, `domains/planning/plan-steward.ts`): a head that stopped or waits two hours, a row held behind one that closed without shipping, an Issue that has waited ten minutes without a lead and waits after an open Issue (an Issue held only by host capacity is not read). `factory-plan`
-  answers typed ops with a proof; `edge_remove`, `prio` and, on a waiting Issue, `amend`, `seat` and `join` are applied, the rest stored; at most 3 asks a pass. See [The plan steward](architecture.md#the-plan-steward).
 - `friction` (`app/loops/friction.ts`, `domains/improve/friction.ts`): the week's counts (`read/friction.ts`) against rules: a rate per Issue closed with a
   minimum sample of 10, or a bare count for the serious patterns (a lead that stopped reporting, a lost lead, an undelivered note); a regression is 0.05 per
   Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). The pass files no signal for a pattern, a KPI off target or a judge over its line: they are the retro's reading list. It files only the Errand repeats
@@ -59,7 +57,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 edge makes another Issue wait behind it. A lead's `issue defer --until` is cut to 24 hours (`deferIssue`); with `--dated` (and a `--reason` naming the event) it is cut to 30 days, for a filed Issue that waits on a dated event.
 
 **Inferred edges** (`planning_edges.inferred_by`). Triage adds none (`settleRule` answers `size` where it once answered `ask`): a settle answer's kind and size are taken, its edges are
-never read. The `inferred_by` column records who added a standing edge, and it is the only kind of edge the plan steward takes out of an Issue that merely waits.
+never read. The `inferred_by` column records who added a standing edge.
 
 **Edge readiness** (`planning_edges.ready_since`, `recordReadiness`): each admission look decides an Issue's edges as if they were gone. The first look that
 finds it admissible sets `ready_since` on its unsatisfied edges. An edge held that way until `satisfied_at` was not needed; one that held it while something

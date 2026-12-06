@@ -223,35 +223,10 @@ rungs). Past the last rung, with the same cause and nothing from a person since,
 
 A Replan is an Issue (`Replan: <project>`) whose lead rereads the plan against the open and recently closed Issues and proposes a Spec:
 new, changed or dropped rows, `after` edges to add or remove, Issues to cancel or re-file. Every non-obvious choice is a Decision raised
-before the Spec is submitted. The owner files one with `factory plan replan <project> [--ask "..."]`; the factory files none. What waits behind a
-stopped head is the plan steward's (below), which needs no lead. A gate holds what needs its answer; a Replan frees the rest: a dependent is freed
+before the Spec is submitted. The owner files one with `factory plan replan <project> [--ask "..."]`; the factory files none. A row held by `after_needs: shipped`
+stays `waiting` with its `held:` reason until a person or a planning session settles it; `factory plan show` names it. A gate holds what needs its answer; a Replan frees the rest: a dependent is freed
 only when its work stands under every answer the owner can give and a revert undoes it. A proposal is settled by rule and applied at once through the
 ship path, unless a row it names under `plan` is an owner gate: that one goes to the owner. One Replan is open per project.
-
-### The plan steward
-
-The `plan-steward` loop (`app/loops/plan-steward.ts`, rules in `domains/planning/plan-steward.ts`) frees what waits behind a head that stopped, and adds what it can prove to an Issue that still waits. It is kicked by
-a change and reads these events, each with Issues or plan rows behind it: an Issue its lead reported blocked, or one that stalled a second time in
-one attempt (`issue_blocked`, `issue_stalled`); a head that has waited two hours on an Errand, a Decision, a review or a timer (`head_waits`); a row held
-behind an `after` row that closed without shipping, which also covers an Issue closed dropped or cancelled with rows waiting after it (`row_held`). An
-Issue that waits after a closed one is woken by the planning pass, so no event is needed for it. A fourth event has no one behind it: an Issue no lead has started (`settling` or
-`queued`) that was filed ten minutes ago and waits after an open Issue (an `after` edge not yet satisfied, stated or inferred), whatever filed it, an incident and dated work aside (`issue_waiting`, once per Issue and version, the version being the newest fact, note or
-amend of anyone but the plan steward). No Issue waits for it: settling, admission and a lead's start never ask whether it has read, and an Issue a lead started is not read. For each event `factory-plan` is asked once under
-the key (project, event, subject, version); its answer is kept with the call (`loop_calls`, loop `plan-steward`, scope the project) and applied once.
-
-`edge_remove` and `prio` are applied on every event. `amend`, `seat` and `join` are applied on `issue_waiting` alone, to the subject alone and only while no lead has started it;
-`edge_add` and `split` stay stored with the call, unapplied (a split is compared against Issues with none before it is applied). On `issue_waiting` an edge is taken out only if the factory inferred it
-(`inferred_by`); a stated edge (`--after`, a plan row) is freed on a replan event alone. An edge between Issues goes through `removeAfter`, with a note on the freed Issue (actor `plan-steward`) that quotes the proof. A `prio` goes through `setPrio`
-only on an Issue no lead has started, only raising it and never above the subject's own priority (the request's `prio`; none sent removes every prio op), with the
-same note. A row with `checkpoint: gate` is never changed. An op whose target is an unfiled row is an edit of `docs/plan.yaml`, which the server cannot make:
-the loop files one Issue per project, `Plan steward: <project>` (a chore, settled by the factory, no Spec owed, no verdict awaited), whose facts hold
-the exact edit and its proof; further edits reach it as notes. Its filed event carries `loop: plan-steward`, which admission reads as urgent, like an
-incident: it takes no place of the repo, since it changes one file.
-
-On `issue_waiting` the subject's own writes, all by the actor `plan-steward`: `amend` writes its own `steward` key through `amendStewardKey`, never a filer's key, and an empty value undoes it;
-`seat` goes through `seatIssue` (`resolveSeat`, its notice and move-up rules unchanged) with the op's `why`, and never changes a seat its filer stated or the owner or the orchestrator set;
-`join` closes a duplicate of another open Issue as `dropped` with a reason that names the other, and puts the duplicate's words on the other as a note. An Issue with others waiting behind it is no
-duplicate to drop. The loop's answers are a ledger judge (`plan-steward`): an edge it took out that was stored again within 14 days did not stand.
 
 On a verdict of Looks good the lead edits `docs/plan.yaml` through the ship path and applies edge changes and cancellations with
 `factory issue replan <id> --attempt <n> --body '<json>'`. The server gates that verb (`app/planning-replan.ts`, `applyReplan`): the Issue must be a
@@ -436,7 +411,7 @@ A team member is a charter, a figure and a refusal list. The charter is `team/<m
 - **A rule held only by the charter is lost at the first compaction.** `scripts/charters.ts` (a step of `make check-quick`, covered by `apps/server/test/team/charters.test.ts`) holds it to the code. It fails on a missing, extra or misplaced heading; on a verb of Verbs that is no command of the CLI or that the member's row in `apps/server/src/api/policy.ts` refuses; on a verb of Refuses that the row allows; and on the word steward naming a member.
 - **A bullet names its verb first, in backticks:** `issue cancel`, two words. A refusal the server enforces inside a route the member may call is written with a qualifier (`issue note --wake`) and listed in `NARROWED` with the words of `policy.ts` that carry it. The team's own verbs wait in `NOT_BUILT` until the CLI has them; the entry fails once it has.
 - **The charter holds what stays true across shifts.** What changed since the last one is the packet; the verb card is `factory --help`. A charter links to them and never copies them.
-- **Steward is the loop's word** (the steward and the plan steward). A member is named for what it owns: Queue Manager, Basalt Maintainer.
+- **Steward is the loop's word.** A member is named for what it owns: Queue Manager, Basalt Maintainer.
 
 ## API, client, CLI
 
