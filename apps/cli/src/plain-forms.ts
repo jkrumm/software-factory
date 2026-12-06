@@ -333,7 +333,7 @@ const rootsWords = (roots: readonly PlanContextRoot[]): string =>
  * `issue	<id>	<state>	<word>	<since>	<roots>	<title>`, `row	<key>	<state>	<reason>	<roots>	<title>` and
  * `hold	<kind>	<subject>	<setter or "no setter">	<since>	<what ends it>	<Issues under it>	<issues behind>	<rows behind>`. The
  * record follows: `seats`, `fix-follow` and `follow-ups` lines state their figures; `handover	<id>	<seat>	<reason>	<title>`,
- * `red	<step>	<red>	<flaky>`, `follow-up	<id>	<act>	<hours after ship>	<followed>	<title>`, `decided	<id>	<line>` and
+ * `red	<step>	red=<n>	flaky=<n>`, `follow-up	<id>	<act>	<hours after ship>	<followed>	<title>`, `decided	<id>	<line>` and
  * `idea	<id>	<line>`. A line `cut` says how many entries each list left out.
  */
 export function planContextPlain(data: unknown): string {

@@ -27,6 +27,8 @@ import { per, windowOf } from './stats.ts'
 import { readRedSteps } from './test-failures.ts'
 
 const TIMEOUT_MS = 5_000
+/** The packet answers in under two seconds: slower usage records leave the cost null (the default is 20 s). */
+const COST_TIMEOUT_MS = 1_500
 
 /** The record as read, uncut: the packet cuts its lists and clips its words (`planContextOf`). */
 export interface PlanContextRecord {
@@ -69,7 +71,7 @@ export function seatsOf(facts: readonly Fact[], dollars: ReadonlyMap<string, num
 
 async function readSeatRecord(
   sql: SQL,
-  input: { now: Date; project: Project; projects: readonly Project[]; usageTimeoutMs?: number },
+  input: { now: Date; project: Project; projects: readonly Project[] },
 ): Promise<PlanContextSeats> {
   const facts = await factsOf(sql, windowOf(input.now, PLAN_CONTEXT_DAYS), input.now)
   const rows: { id: string; repo: string }[] =
@@ -85,7 +87,7 @@ async function readSeatRecord(
     await costOfIssueAttempts(
       sql,
       own.map((fact) => fact.issue_id),
-      input.usageTimeoutMs,
+      COST_TIMEOUT_MS,
     ),
   )
 }
@@ -151,7 +153,6 @@ export async function readPlanContextRecord(
     project: Project
     projects: readonly Project[]
     redact?: boolean
-    usageTimeoutMs?: number
   },
 ): Promise<PlanContextRecord> {
   const { now, project, redact } = input
