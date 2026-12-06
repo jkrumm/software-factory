@@ -3,6 +3,10 @@ export interface Clock {
   now(): Date
 }
 
+/** The host's calendar day (local time) of an instant, `YYYY-MM-DD`: where a day-bounded count starts over. */
+export const localDay = (at: Date): string =>
+  `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+
 export const systemClock: Clock = { now: () => new Date() }
 
 export interface FixedClock extends Clock {
