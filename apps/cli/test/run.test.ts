@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Health } from '@software-factory/contract'
 import * as z from 'zod'
 import { FactoryError, noticeLine } from '../src/exit.ts'
 import { type BodyField, LONG_OPERATION_TIMEOUT_MS, type Operation, runOperation, timeoutOf } from '../src/operation.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
+import { correctFlags } from '../src/corrections.ts'
 import { run } from '../src/run.ts'
 
 const healthy: Health = {
@@ -51,7 +52,7 @@ const files = {
   readFile: (path: string) => Bun.file(path).text(),
 }
 
-async function cli(argv: string[], env: Record<string, string> = {}) {
+async function cli(argv: string[], env: Record<string, string> = {}, cwd?: string) {
   let out = ''
   let err = ''
   const code = await run(argv, {
@@ -63,6 +64,7 @@ async function cli(argv: string[], env: Record<string, string> = {}) {
       err += text
     },
     ...files,
+    ...(cwd === undefined ? {} : { cwd: () => cwd }),
   })
   return { code, out, err }
 }
@@ -513,7 +515,7 @@ describe('the command line of a generated command', () => {
   })
 
   test("another command does not know this command's flags", async () => {
-    const result = await cli(['health', 'get', '--attempt', '1'])
+    const result = await cli(['health', 'get', '--call', 'x'])
     expect(result.code).toBe(2)
   })
 
@@ -623,28 +625,48 @@ function shellSplit(line: string): string[] {
 const fixOf = (text: string) => z.object({ error: z.object({ fix: z.string() }) }).parse(JSON.parse(text)).error.fix
 
 describe('an error line carries a fix', () => {
-  const refused = readFileSync(join(import.meta.dir, 'fixtures/refused-commands.txt'), 'utf8')
+  const listed = readFileSync(join(import.meta.dir, 'fixtures/refused-commands.txt'), 'utf8')
     .split('\n')
     .filter((line) => line.trim() !== '' && !line.startsWith('#'))
     .map((line) => {
       const [kind = '', command = ''] = line.split('|').map((part) => part.trim())
       return { kind, command }
     })
+  const refused = listed.filter(({ kind }) => kind !== 'answered')
+  const answered = listed.filter(({ kind }) => kind === 'answered')
+
+  /** The stub's answer for a command's verb: an empty list of what it lists, else the current one. */
+  const bodyOf = (words: readonly string[]): { status: number; body: unknown } => {
+    const verb = words.slice(0, 2).join(' ')
+    if (verb === 'issue list') return { status: 200, body: { issues: [] } }
+    if (verb === 'signal list') return { status: 200, body: { signals: [] } }
+    if (verb === 'read sessions') return { status: 200, body: { sessions: [], next: null } }
+    if (verb === 'signal file')
+      return { status: 200, body: { outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null } }
+    return answer
+  }
+
+  /** A fixture line's environment and words, with the checkout the lead stands in made. */
+  const parsed = async (command: string, kind: string) => {
+    await mkdir(join(dir, 'software-factory', '.git'), { recursive: true })
+    const words = shellSplit(command.replaceAll('$DIR', dir))
+    const env: Record<string, string> = { FACTORY_TOKEN: 'agent-t' }
+    while (/^[A-Z_]+=/.test(words[0] ?? '')) {
+      const [name = '', ...value] = (words.shift() ?? '').split('=')
+      env[name] = value.join('=')
+    }
+    expect(words.shift()).toBe('factory')
+    return { words, env, cwd: kind === 'unplaced' ? dir : join(dir, 'software-factory') }
+  }
 
   test('every refused command of the fixture ends in a fix that itself parses', async () => {
     await writeFile(join(dir, 'facts.json'), '{"why":"x"}')
     expect(refused.length).toBeGreaterThan(5)
     for (const { kind, command } of refused) {
-      const words = shellSplit(command.replaceAll('$DIR', dir))
-      const env: Record<string, string> = { FACTORY_TOKEN: 'agent-t' }
-      while (/^[A-Z_]+=/.test(words[0] ?? '')) {
-        const [name = '', ...value] = (words.shift() ?? '').split('=')
-        env[name] = value.join('=')
-      }
-      expect(words.shift()).toBe('factory')
+      const { words, env, cwd } = await parsed(command, kind)
       answer =
         kind === '403' ? { status: 403, body: { error: 'agent tokens cannot do that', code: 'forbidden' } } : answer
-      const result = await cli(words, env)
+      const result = await cli(words, env, cwd)
       expect(result.code, command).not.toBe(0)
       expect(result.out).toBe('')
       const fix = fixOf(result.err)
@@ -652,7 +674,27 @@ describe('an error line carries a fix', () => {
       const fixWords = shellSplit(fix)
       expect(fixWords.shift()).toBe('factory')
       // --help parses the command's flags (stage 2) and stops before anything is read or sent
-      expect((await cli([...fixWords, '--help'], env)).code, fix).toBe(0)
+      expect((await cli([...fixWords, '--help'], env, cwd)).code, fix).toBe(0)
+    }
+  })
+
+  test('every answered command of the fixture prints what its fix prints and says so in one notice line', async () => {
+    expect(answered.length).toBeGreaterThanOrEqual(6)
+    for (const { kind, command } of answered) {
+      const { words, env, cwd } = await parsed(command, kind)
+      answer = bodyOf(words)
+      const result = await cli(words, env, cwd)
+      expect(result.code, command).toBe(0)
+      const lines = result.err.trimEnd().split('\n')
+      expect(lines, command).toHaveLength(1)
+      const { notice } = z
+        .object({ notice: z.object({ kind: z.literal('correction'), message: z.string(), fix: z.string() }) })
+        .parse(JSON.parse(lines[0] ?? ''))
+      const fixWords = shellSplit(notice.fix)
+      expect(fixWords.shift()).toBe('factory')
+      const again = await cli(fixWords, env, cwd)
+      expect(again.err, notice.fix).toBe('')
+      expect(again.out, command).toBe(result.out)
     }
   })
 
@@ -702,6 +744,158 @@ describe('an error line carries a fix', () => {
   test('a notice is one JSON line', () => {
     expect(JSON.parse(noticeLine({ kind: 'correction', message: 'm', fix: 'f' }))).toEqual({
       notice: { kind: 'correction', message: 'm', fix: 'f' },
+    })
+  })
+})
+
+const noticesOf = (err: string) =>
+  err
+    .trimEnd()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).notice)
+
+describe('clear intent is corrected, not refused', () => {
+  test('--json on a verb is --format json', async () => {
+    answer = { status: 200, body: { issues: [] } }
+    const corrected = await cli(['issue', 'list', '--json'])
+    const plain = await cli(['issue', 'list', '--format', 'json'])
+    expect(corrected).toEqual({ ...plain, err: corrected.err })
+    expect(corrected.code).toBe(0)
+    expect(noticesOf(corrected.err)).toEqual([
+      { kind: 'correction', message: '--json read as --format json', fix: 'factory issue list --format json' },
+    ])
+    expect(corrected.err.trimEnd().split('\n')).toHaveLength(1)
+  })
+
+  test('--json beside an explicit --format is left to the usage error', async () => {
+    const result = await cli(['issue', 'list', '--format', 'plain', '--json'])
+    expect(result.code).toBe(2)
+    expect(result.out).toBe('')
+  })
+
+  test('--attempt on a read is dropped, with or without =', async () => {
+    answer = { status: 200, body: { issues: [] } }
+    const plain = await cli(['issue', 'list'])
+    for (const given of [['--attempt', '3'], ['--attempt=3']]) {
+      const result = await cli(['issue', 'list', ...given])
+      expect(result.code).toBe(0)
+      expect(result.out).toBe(plain.out)
+      expect(noticesOf(result.err)).toEqual([
+        {
+          kind: 'correction',
+          message: '--attempt 3 dropped: issue list takes no attempt',
+          fix: 'factory issue list',
+        },
+      ])
+    }
+  })
+
+  test('--attempt on a verb whose body has it stays', async () => {
+    answer = { status: 200, body: { ok: true } }
+    const result = await cli(['issue', 'ask', '5159', '--attempt', '2', '--question', 'q'], {
+      FACTORY_TOKEN: 'agent-t',
+    })
+    expect(result.err).not.toContain('"notice"')
+    expect(JSON.parse(seen?.body ?? '{}')).toMatchObject({ attempt: 2 })
+  })
+
+  test('--state all on a list without it is dropped; queued reads as open and says so', async () => {
+    answer = { status: 200, body: { signals: [] } }
+    const all = await cli(['signal', 'list', '--state', 'all'])
+    expect(all.code).toBe(0)
+    expect(seen?.url).not.toContain('state=')
+    expect(noticesOf(all.err)).toHaveLength(1)
+    expect(noticesOf(all.err)[0].fix).toBe('factory signal list')
+    answer = { status: 200, body: { issues: [] } }
+    for (const word of ['queued', 'running', 'waiting', 'active']) {
+      const result = await cli(['issue', 'list', '--state', word, '--limit', '5'])
+      expect(result.code).toBe(0)
+      expect(seen?.url).toContain('state=open')
+      expect(noticesOf(result.err)).toHaveLength(1)
+      expect(noticesOf(result.err)[0].message).toContain('--format plain shows each Issue')
+      expect(noticesOf(result.err)[0].fix).toBe('factory issue list --state open --limit 5')
+    }
+    // a state the list has is no correction
+    await cli(['issue', 'list', '--state', 'all'])
+    expect(seen?.url).toContain('state=all')
+  })
+
+  test('an Issue id after read sessions is --issue, N or issue_N', async () => {
+    answer = { status: 200, body: { sessions: [], next: null } }
+    for (const id of ['4552', 'issue_4552']) {
+      const result = await cli(['read', 'sessions', id, '--limit', '5'], { FACTORY_TOKEN: 'agent-t' })
+      expect(result.code).toBe(0)
+      expect(seen?.url).toContain('issue=issue_4552')
+      expect(seen?.url).toContain('limit=5')
+      expect(noticesOf(result.err)).toEqual([
+        {
+          kind: 'correction',
+          message: `positional ${id} read as --issue ${id}`,
+          fix: `factory read sessions --limit 5 --issue ${id}`,
+        },
+      ])
+    }
+  })
+
+  test('a positional that is not an Issue id, a second one, or an --issue given stay refused', async () => {
+    for (const argv of [
+      ['read', 'sessions', 'lead-4552-1'],
+      ['read', 'sessions', '4552', '4553'],
+      ['read', 'sessions', '4552', '--issue', '7'],
+      ['read', 'chain', 'issue_4904'],
+    ]) {
+      const result = await cli(argv)
+      expect(result.code, argv.join(' ')).toBe(2)
+      expect(result.err).not.toContain('"notice"')
+    }
+  })
+
+  test('signal file without --from in a lead session is from agent:<repo> of the checkout, a worktree included', async () => {
+    answer = { status: 200, body: { outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null } }
+    const main = join(dir, 'main-repo')
+    const worktree = join(dir, 'elsewhere', 'wt')
+    await mkdir(join(main, '.git', 'worktrees', 'wt'), { recursive: true })
+    await mkdir(worktree, { recursive: true })
+    await writeFile(join(worktree, '.git'), `gitdir: ${join(main, '.git', 'worktrees', 'wt')}\n`)
+    const env = { FACTORY_SESSION: 'lead-9-1', FACTORY_TOKEN: 'agent-t' }
+    for (const cwd of [main, worktree, join(worktree, 'sub')]) {
+      await mkdir(cwd, { recursive: true })
+      const result = await cli(['signal', 'file', '--title', 't', '--text', 'x'], env, cwd)
+      expect(result.code).toBe(0)
+      expect(JSON.parse(seen?.body ?? '{}')).toMatchObject({ from: 'agent:main-repo', filer: 'issue_9' })
+      expect(noticesOf(result.err)).toHaveLength(1)
+      expect(noticesOf(result.err)[0].fix).toBe('factory signal file --from agent:main-repo --title t --text x')
+    }
+  })
+
+  test('an explicit --from wins and says nothing; outside a lead session the verb still refuses with a fix', async () => {
+    answer = { status: 200, body: { outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null } }
+    const env = { FACTORY_SESSION: 'lead-9-1', FACTORY_TOKEN: 'agent-t' }
+    const given = await cli(['signal', 'file', '--from', 'agent:other', '--title', 't'], env, join(dir, 'main-repo'))
+    expect(given.err).toBe('')
+    expect(JSON.parse(seen?.body ?? '{}')).toMatchObject({ from: 'agent:other' })
+    for (const [session, cwd] of [
+      [{}, join(dir, 'main-repo')],
+      [{ FACTORY_SESSION: 'lead-9-1' }, dir],
+    ] as const) {
+      const result = await cli(['signal', 'file', '--title', 't'], { FACTORY_TOKEN: 'agent-t', ...session }, cwd)
+      expect(result.code).toBe(2)
+      expect(fixOf(result.err)).toBe('factory signal file --from "agent:<repo>" --title t')
+    }
+  })
+
+  test('words after -- are never rewritten', async () => {
+    answer = { status: 200, body: {} }
+    const result = await cli(['session', 'note', 'lead-1-1', '--', '--json'], { FACTORY_TOKEN: 'agent-t' })
+    expect(result.err).not.toContain('"notice"')
+    expect(JSON.parse(seen?.body ?? '{}')).toMatchObject({ text: '--json' })
+    // `slot run` is dispatched before any correction; for a generated verb the terminator ends the corrections
+    const op = OPERATIONS.find((o) => o.operationId === 'issue.list')
+    if (!op) throw new Error('issue.list is generated')
+    expect(correctFlags(op, ['issue', 'list', '--', '--json', '--attempt', '1', '--state', 'all'])).toEqual({
+      argv: ['issue', 'list', '--', '--json', '--attempt', '1', '--state', 'all'],
+      notices: [],
     })
   })
 })

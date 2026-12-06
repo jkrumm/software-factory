@@ -79,7 +79,6 @@ export interface Notice {
 }
 
 /** A notice is one JSON line on stderr beside an answer on stdout; the exit stays 0. */
-// fallow-ignore-next-line unused-export -- written by rows cli-corrections and cli-aliases-counted, read by the retro
 export const noticeLine = (notice: Notice): string => JSON.stringify({ notice })
 
 /** HTTP status → error kind, agw's table. */
