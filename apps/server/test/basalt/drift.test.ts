@@ -190,6 +190,28 @@ describe('the drift hash', () => {
     expect(l.stored[1]?.diff.reasons.map((r) => [r.kind, r.subject])).toEqual([['library_issue_waiting', 'issue_10']])
   })
 
+  test('an Issue whose state is waiting wakes once it has stood two hours, and not at the moment it enters that state', async () => {
+    const l = lab()
+    const issue = (state: string, since: Date): OpenBasaltIssue => ({
+      id: 'issue_20',
+      project: 'basalt-ui',
+      state,
+      title: 'A fix',
+      since,
+    })
+    // working at the first run, waiting five minutes later: the state word alone is no wake
+    l.issues = [issue('working', new Date(AT.getTime() - 60_000))]
+    await pass(l)
+    l.clock.advance(300_000)
+    l.issues = [issue('waiting', l.clock.now())]
+    await pass(l)
+    expect(l.stored[1]?.diff.reasons).toEqual([])
+    // two hours on, still waiting: now it wakes, though the state was waiting at the run before as well
+    l.clock.advance(WAITING_MS)
+    await pass(l)
+    expect(l.stored[2]?.diff.reasons.map((r) => [r.kind, r.subject])).toEqual([['library_issue_waiting', 'issue_20']])
+  })
+
   test('an open referral to the Maintainer is a hand-off wake', async () => {
     const l = lab()
     await pass(l)

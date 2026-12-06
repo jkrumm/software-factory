@@ -194,7 +194,7 @@ function flatten(parts: DriftParts): Map<string, string> {
 
 const arrow = (from: string | null, to: string | null): string => `${from ?? 'nothing'} -> ${to ?? 'nothing'}`
 
-function reasonOf(change: Change, parts: DriftParts): Reason | null {
+function reasonOf(change: Change, prev: DriftParts, next: DriftParts): Reason | null {
   const [kind = '', first = '', second = ''] = change.at.split('/')
   const { from, to } = change
   if (kind === 'npm' && from !== null && to !== null) {
@@ -210,9 +210,11 @@ function reasonOf(change: Change, parts: DriftParts): Reason | null {
       line: `${first} changed its basalt paths (${from.slice(0, 7)} -> ${to.slice(0, 7)})`,
     }
   }
-  if (kind === 'issue' && to?.endsWith(' waiting') && !from?.endsWith(' waiting')) {
-    const issue = parts.issues.find((i) => i.id === first)
-    if (issue && !issue.adoption) {
+  if (kind === 'issue') {
+    // the structured flag decides, never the flat line: an Issue's state can itself be the word waiting
+    const issue = next.issues.find((i) => i.id === first)
+    const before = prev.issues.find((i) => i.id === first)
+    if (issue && !issue.adoption && issue.waiting && !before?.waiting) {
       return {
         kind: 'library_issue_waiting',
         subject: first,
@@ -237,7 +239,7 @@ export function diffOf(prev: DriftParts | null, next: DriftParts): Diff {
     if (from !== to) changes.push({ at, from, to })
   }
   if (!prev) return { first: true, changes, reasons: [] }
-  const reasons = changes.flatMap((change) => reasonOf(change, next) ?? [])
+  const reasons = changes.flatMap((change) => reasonOf(change, prev, next) ?? [])
   return { first: false, changes, reasons }
 }
 
