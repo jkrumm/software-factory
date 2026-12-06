@@ -27,7 +27,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 - `selfwatch` (`app/loops/selfwatch.ts`, `domains/improve/selfwatch.ts`, `overload.ts`, `standing.ts`): fourteen deterministic conditions, no model. Most are the
   factory itself on this repo; `health_line` (a `factory read health` line standing 30 minutes), `doctor_red`, `budget_breach` (a project's `budgets:`
   against its last 24 hours of `step_costs`; also a `fast` budget no run of 7 days measures) and `start_fault` (an attempt tried 60 minutes without starting, `domains/improve/start-faults.ts`) are not. The
-  `fail` share counts only steps outside a lead's worktree, or a clean tree at a CI-run commit, so a lead branch's red-green loop is left out
+  `fail` share counts only steps outside a lead's worktree (a clean tree at a commit of the default branch is a lead's probe before its first commit, still left out), so a lead branch's red-green loop is left out
   (`failBreachHeld`). A subject files once through the finder gate; changed evidence files again as a note. A red default branch is filed by intake alone.
 - `ci-ledger` (`app/loops/ci-ledger.ts`, `githubCiLedger`): the finished workflow runs and their jobs in `factory.ci_runs` (30 days), one row per attempt (the key is repo, run id and attempt): a rerun's earlier attempts are read from GitHub and kept, so a failure a rerun turned green still counts. A figure of runs or durations takes a run's newest attempt (`read/ci-attempts.ts`), a figure of failures every failed attempt. `read throughput` shows the
   runner wait per project and the hosted jobs across repos (`runners`), since the repos share one limit.
