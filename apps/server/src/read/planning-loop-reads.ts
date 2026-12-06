@@ -1,7 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_KINDS, LEAD_ACTIVE_ISSUE_STATES } from '@software-factory/contract'
-import { readEdgeNeed } from './edge-need.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import type { PlanningLoopReads } from '../domains/planning/ports.ts'
 
@@ -90,8 +89,6 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
         ORDER BY i.id DESC LIMIT ${limit}`
       return rows.map((raw) => Candidate.parse(raw)).map((row) => ({ ...row, id: row.id as IssueId }))
     },
-
-    edgeNeed: (window) => readEdgeNeed(tx, window),
 
     async awaitsPlace(issue) {
       const rows: unknown[] = await tx`

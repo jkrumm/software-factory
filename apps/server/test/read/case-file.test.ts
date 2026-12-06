@@ -167,7 +167,6 @@ function requests(repo: string, w: World): Record<Exclude<WorkflowName, 'endeavo
     steward: { ...unplaced(fixture.steward.input), issue: w.subject, repo, attempt: 1 },
     settle: { ...fixture.triage.settleInput, repo, issue: { ...fixture.triage.settleInput.issue, id: w.subject } },
     amend: { ...fixture.triage.amendInput, repo },
-    plan: fixture.plan.input,
     screen: { ...fixture.screen.input, signal: { ...fixture.screen.input.signal, repo } },
     errandScreen: { ...unplaced(fixture.errand.input), issue: { ...fixture.errand.input.issue, id: w.subject, repo } },
     errandNeeded: { ...fixture.errandNeeded.input, errand: { ...fixture.errandNeeded.input.errand, id: w.errand } },

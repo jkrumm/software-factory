@@ -103,9 +103,9 @@ function world(
     loops: {
       calls: async (loop: string, scope: string, subject?: string) =>
         calls.filter((c) => c.loop === loop && c.scope === scope && (subject === undefined || c.subject === subject)),
-      claimCall: async (row: Omit<CallRow, 'outcome' | 'answer' | 'detail' | 'finishedAt' | 'applied'>) => {
+      claimCall: async (row: Omit<CallRow, 'outcome' | 'answer' | 'detail' | 'finishedAt'>) => {
         if (calls.some((c) => c.key === row.key)) return false
-        calls.push({ ...row, outcome: null, answer: null, detail: null, finishedAt: null, applied: null })
+        calls.push({ ...row, outcome: null, answer: null, detail: null, finishedAt: null })
         return true
       },
       retakeCall: async () => false,

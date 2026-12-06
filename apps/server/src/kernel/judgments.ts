@@ -31,10 +31,6 @@ const LEDGER: Readonly<Record<LedgerJudge, { label: string; rule: string }>> = {
     label: 'Triage (amends, covered asks and edges)',
     rule: 'an amend whose words came back as their own Issue within 14 days, an ask it found covered that came back as work within 14 days, or an edge whose Issues touched no file in common',
   },
-  'plan-steward': {
-    label: 'The plan steward (edges and priorities)',
-    rule: 'an edge it took out that was stored again within 14 days; its other answers are not judged',
-  },
   screen: {
     label: 'The screen (quarantined signals)',
     rule: 'a dismissed signal came back as an Issue of its own, or was promoted, within 14 days',

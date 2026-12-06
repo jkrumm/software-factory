@@ -102,7 +102,6 @@ test('a worker with four decided answers is listed as too few, after the ranked 
     'errand',
     'errandNeeded',
     'hygiene',
-    'plan-steward',
     'screen',
     'steward',
     'triage',

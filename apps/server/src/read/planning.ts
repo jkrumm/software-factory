@@ -4,10 +4,8 @@ import { ISSUE_SIZES, OPEN_ISSUE_STATES } from '@software-factory/contract'
 import type { DependencyWait, IssueReads, OpenIssueRow, TimerWait } from '../domains/planning/ports.ts'
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { readHeldEdges } from './edge-need.ts'
-import { readLongWaits } from './long-waits.ts'
 import { readFiledTexts } from './filed-text.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
-import { readOwnerWaits } from './owner-waits.ts'
 
 const idOf = (text: string): IssueId => issueId(Number(text.slice('issue_'.length)))
 
@@ -188,8 +186,5 @@ export function readIssues(tx: SQL): IssueReads {
         return { issue: idOf(row.id), since: row.wait.since, until: row.wait.until }
       })
     },
-
-    longWaits: (thresholdMs) => readLongWaits(tx, thresholdMs),
-    ownerWaits: (thresholdMs, now) => readOwnerWaits(tx, thresholdMs, now),
   }
 }
