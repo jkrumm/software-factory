@@ -1033,6 +1033,28 @@ describe('step peaks count the default gate only', () => {
     expect(facts.runs.find((r) => r.project === 'pk')).toMatchObject({ runs: 4 })
   })
 
+  test('a step whose runs all come from one Issue leaves the peak; two Issues keep it, and a check tier stays', async () => {
+    const at = (h: number) => ago(h * HOUR)
+    await step({
+      repo: 'one',
+      name: 'factory-5000-1 one chain stress',
+      at: at(1),
+      ms: 60_000,
+      peak: 4000,
+      branch: 'factory/5000-1',
+    })
+    await step({ repo: 'one', name: 'one chain stress', at: at(2), ms: 60_000, peak: 4000, branch: 'factory/5000-2' })
+    await step({ repo: 'one', name: 'one check-fast', at: at(3), ms: 60_000, peak: 4000, branch: 'factory/5000-1' })
+    await step({ repo: 'two', name: 'two chain stress', at: at(1), ms: 60_000, peak: 4000, branch: 'factory/6000-1' })
+    await step({ repo: 'two', name: 'two chain stress', at: at(2), ms: 60_000, peak: 4000, branch: 'factory/6001-1' })
+    const facts = await readWindowFacts(db.sql, { from: ago(DAY), to: T0, baseline: false, peakBudgetMib: new Map() })
+    const mine = facts.steps.filter((s) => s.project === 'one' || s.project === 'two')
+    expect(mine.map((s) => [s.project, s.tier]).toSorted()).toEqual([
+      ['one', 'fast'],
+      ['two', 'stress'],
+    ])
+  })
+
   test('the peak budget names the default gate largest step', async () => {
     await step({ repo: 'pb', at: ago(HOUR), ms: 60_000, peak: 1000, branch: 'master' })
     await step({ repo: 'pb', at: ago(2 * HOUR), ms: 60_000, peak: 2600, branch: 'v1' })

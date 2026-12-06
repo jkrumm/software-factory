@@ -26,6 +26,7 @@ import {
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
+import { issueOfBranch } from '@software-factory/contract'
 
 const DAY_MS = 86_400_000
 const num = z.coerce.number()
@@ -64,6 +65,16 @@ const ofGateLine = (s: { branch: string | null }): boolean =>
 
 /** `ofGateLine` as SQL, for a read that groups rows before they reach it. */
 const GATE_LINE_SQL = `(branch IS NULL OR branch IN ('master', 'main') OR branch LIKE 'factory/%')`
+
+/**
+ * The session a run came from: its Issue on a lead's `factory/<issue>-<attempt>` branch, else its branch. A run with no
+ * branch recorded is a session of its own: nothing shows it is one Issue's.
+ */
+const sessionOf = (row: z.infer<typeof StepRow>): string =>
+  row.branch === null ? `unrecorded ${row.at.getTime()}` : (issueOfBranch(row.branch) ?? row.branch)
+
+/** The check tiers every repo has (`check-fast`, `check`): their peaks count whatever branch ran them. */
+const CHECK_TIERS: readonly string[] = ['fast', 'full']
 
 const stepRunOf = (row: z.infer<typeof StepRow>): StepRun => ({
   at: row.at,
@@ -285,6 +296,13 @@ export async function readWindowFacts(
     const counting = await countingSteps(tx, comparedFrom, epoch)
     const leftOut = new Map<string, number>()
 
+    // a step's peak counts once the step recurs beyond one Issue's own session
+    const sessions = new Map<string, Set<string>>()
+    for (const row of steps) {
+      if (row.peak === null || !ofGateLine(row)) continue
+      const k = stepKey(row.repo, row.name)
+      sessions.set(k, (sessions.get(k) ?? new Set<string>()).add(sessionOf(row)))
+    }
     const runs = new Map<string, WindowFacts['runs'][number]>()
     const peaks = new Map<
       string,
@@ -314,6 +332,8 @@ export async function readWindowFacts(
       runs.set(row.repo, r)
       if (row.peak === null || !ofGateLine(row)) continue
       const tier = tierOf(row.name)
+      const recurs = (sessions.get(stepKey(row.repo, row.name))?.size ?? 0) > 1
+      if (!recurs && !CHECK_TIERS.includes(tier)) continue
       const k = `${row.repo}\n${tier}`
       const p = peaks.get(k) ?? { project: row.repo, tier, peaks: [], minutes: [], rows: [] }
       p.rows.push(row)
