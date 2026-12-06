@@ -73,6 +73,7 @@ import { errorAttrs, installTelemetry, kindAttrs, reportLine } from './kernel/te
 import type { SignalFiler } from './app/capacity-slots.ts'
 import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
+import { teamUses } from './app/team.ts'
 import { leadCheckoutOf } from './app/quality-checkout.ts'
 import { showQuality } from './app/quality-read.ts'
 import { reopenIssue } from './app/quality-reopen.ts'
@@ -638,6 +639,7 @@ async function serve(booted: Booted): Promise<void> {
     routes,
     refusals: postgresRefusalSink(sql, (message) => reportLine('error', message, 'refusals.not_counted')),
     planning: planning.planning,
+    team: teamUses({ uow, clock, ids: systemIds }),
     issues: composeIssues({
       writes,
       filing: {

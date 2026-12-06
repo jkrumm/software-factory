@@ -1,0 +1,192 @@
+import type { Clock } from '../kernel/clock.ts'
+import type { IdSource } from '../kernel/ids.ts'
+import { key } from '../kernel/keys.ts'
+import { err, ok, type PortError, type Result } from '../kernel/result.ts'
+import type { TeamStore } from '../domains/team/ports.ts'
+import { type EndState, type Pause, pausedBy, type PauseState, pauseState } from '../domains/team/record.ts'
+import type { UnitOfWork } from './unit-of-work.ts'
+
+export interface TeamDeps {
+  uow: UnitOfWork<{ team: TeamStore }>
+  clock: Clock
+  ids: IdSource
+}
+
+/** What the record refuses; the route turns each into its status. */
+export type TeamError =
+  | { kind: 'invalid'; detail: string }
+  | { kind: 'unknown_referral'; referral: string }
+  /** the referral is another member's to answer */
+  | { kind: 'not_receiver'; referral: string; receiver: string }
+  /** the receiver answered it the other way already */
+  | { kind: 'answered'; referral: string; answer: 'taken' | 'declined' }
+
+/** The reason a referral wakes its receiver; the wake queue (`wake_queued`) folds on it. */
+const REFERRAL_WAKE = 'referral'
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+const WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+
+/** A referral's by-date: a date is the end of that day UTC, an instant needs its offset; null when it is neither. */
+function parseBy(text: string): Date | null {
+  const instant = DATE_ONLY.test(text) ? `${text}T23:59:59.999Z` : WITH_OFFSET.test(text) ? text : null
+  if (instant === null) return null
+  const at = new Date(instant)
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
+/** The team record's use cases: each one a transaction over the one event table. */
+export function teamUses(deps: TeamDeps) {
+  const { uow, clock, ids } = deps
+  const run = <T>(work: (team: TeamStore) => Promise<Result<T, TeamError>>) =>
+    uow.run<T, TeamError>(({ team }) => work(team))
+
+  return {
+    /** A shift's closing line. The same shift logged twice is one line (the first stays). */
+    log: (input: { member: string; shift: string | undefined; endState: EndState; line: string; issues: string[] }) =>
+      run(async (team) => {
+        const shift = input.shift ?? ids.next('shift')
+        const stored = await team.append({
+          key: key('shift', input.member, shift, 'logged'),
+          member: input.member,
+          at: clock.now(),
+          kind: 'shift_logged',
+          payload: { shift, endState: input.endState, line: input.line, issues: input.issues },
+        })
+        return ok({ member: input.member, shift, endState: input.endState, replayed: !stored })
+      }),
+
+    /** A referral to one member; it adds a wake of the receiver and no one else's. */
+    refer: (input: {
+      from: string
+      to: string
+      about: string
+      ask: string
+      by: string
+      evidence: string | undefined
+    }) =>
+      run(async (team) => {
+        const now = clock.now()
+        const by = parseBy(input.by)
+        if (!by)
+          return err({
+            kind: 'invalid',
+            detail: `by is ${input.by}: give a date (2026-12-08) or an instant with its offset`,
+          })
+        if (by.getTime() <= now.getTime()) {
+          return err({
+            kind: 'invalid',
+            detail: `by is ${input.by}, which is not ahead: a referral's date is checkable`,
+          })
+        }
+        const referral = key('referral', ids.next('referral'))
+        await team.append({
+          key: referral,
+          member: input.from,
+          at: now,
+          kind: 'referred',
+          payload: {
+            to: input.to,
+            about: input.about,
+            ask: input.ask,
+            by: by.toISOString(),
+            ...(input.evidence ? { evidence: input.evidence } : {}),
+          },
+        })
+        await team.append({
+          key: key('wake', referral),
+          member: input.to,
+          at: now,
+          kind: 'wake_queued',
+          payload: { reason: REFERRAL_WAKE },
+        })
+        return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke: input.to })
+      }),
+
+    /** The receiver answers a referral; the same answer twice is one, the other answer is refused. */
+    answer: (
+      input:
+        | { referral: string; member: string; answer: 'taken'; reason?: undefined }
+        | {
+            referral: string
+            member: string
+            answer: 'declined'
+            reason: string
+          },
+    ) =>
+      run(async (team) => {
+        const events = await team.events()
+        const referred = events.find((event) => event.kind === 'referred' && event.key === input.referral)
+        if (referred?.kind !== 'referred') return err({ kind: 'unknown_referral', referral: input.referral })
+        if (referred.payload.to !== input.member) {
+          return err({ kind: 'not_receiver', referral: input.referral, receiver: referred.payload.to })
+        }
+        const earlier = events.find(
+          (event) =>
+            (event.kind === 'taken' || event.kind === 'declined') &&
+            event.payload.referral === input.referral &&
+            event.member === input.member,
+        )
+        if (earlier && earlier.kind !== input.answer && (earlier.kind === 'taken' || earlier.kind === 'declined')) {
+          return err({ kind: 'answered', referral: input.referral, answer: earlier.kind })
+        }
+        const referral = referred.key
+        const common = { key: key(input.answer, input.referral), member: input.member, at: clock.now() }
+        const stored = await team.append(
+          input.answer === 'taken'
+            ? { ...common, kind: 'taken', payload: { referral } }
+            : { ...common, kind: 'declined', payload: { referral, reason: input.reason } },
+        )
+        return ok({ referral: input.referral, member: input.member, answer: input.answer, replayed: !stored })
+      }),
+
+    /** Free words; nothing wakes. */
+    note: (input: { member: string; text: string }) =>
+      run(async (team) => {
+        await team.append({
+          key: key('note', ids.next('note')),
+          member: input.member,
+          at: clock.now(),
+          kind: 'noted',
+          payload: { text: input.text },
+        })
+        return ok({ member: input.member, noted: true as const })
+      }),
+
+    /** Stops a member or the whole team (`ALL`); the setter and the reason are in the event. */
+    pause: (input: { member: string; target: string; reason: string; by: string }) =>
+      run(async (team) => {
+        await team.append({
+          key: key('pause', ids.next('pause')),
+          member: input.member,
+          at: clock.now(),
+          kind: 'paused',
+          payload: { target: input.target, reason: input.reason, by: input.by },
+        })
+        return ok(pauseState(await team.events()))
+      }),
+
+    /** Lifts a member's stop, or every stop (`ALL`). */
+    resume: (input: { member: string; target: string; by: string }) =>
+      run(async (team) => {
+        await team.append({
+          key: key('resume', ids.next('resume')),
+          member: input.member,
+          at: clock.now(),
+          kind: 'resumed',
+          payload: { target: input.target, by: input.by },
+        })
+        return ok(pauseState(await team.events()))
+      }),
+
+    /** The stop that applies to a member now (its own, else the whole team's), or null; what `auth` asks on every member request. */
+    pausedFor: async (member: string): Promise<Result<(Pause & { all: boolean }) | null, PortError>> => {
+      const read = await uow.run<PauseState, never>(async ({ team }) => ok(pauseState(await team.events())))
+      if (!read.ok) return read
+      const stop = pausedBy(read.value, member)
+      return ok(stop && { ...stop, all: read.value.members[member] === undefined })
+    },
+  }
+}
+
+export type TeamUses = ReturnType<typeof teamUses>

@@ -26,6 +26,9 @@ import type { MemberName } from '../kernel/events.ts'
  *   writes, a loop's run, pause, reopen, a Decision's answer, a verdict and every approval. A row's `members` narrows it to
  *   named members; none is narrowed (the owner's rule for the team is collaboration). A member is recorded as
  *   `team:<name>` (`collabActorOf`), never as the owner.
+ * - team record: `POST /v1/team/log|refer|take|decline|note|pause` are collab rows and `/v1/team/resume` is owner and orchestrator.
+ *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
+ *   route; the owner's and the orchestrator's tokens are never refused.
  * - public: `GET /health`, the only route without a token.
  * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
  *   (`GET /v1/issues/:id/lead`), which are placed before it. A GET outside `/v1` is the owner's.
@@ -152,6 +155,15 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/planning/after', COLLAB),
   rule('POST', '/planning/unafter', COLLAB),
   rule('POST', '/v1/errands/:id/turn-back', COLLAB),
+  // the team record: a member logs and answers only as itself, writes a note, and pauses a member (the handler refuses `all`)
+  rule('POST', '/v1/team/log', COLLAB),
+  rule('POST', '/v1/team/refer', COLLAB),
+  rule('POST', '/v1/team/take', COLLAB),
+  rule('POST', '/v1/team/decline', COLLAB),
+  rule('POST', '/v1/team/note', COLLAB),
+  rule('POST', '/v1/team/pause', COLLAB),
+  // lifting a stop is the owner's and the orchestrator's alone: a member that could resume would lift its own pause
+  rule('POST', '/v1/team/resume', OWNER),
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),
