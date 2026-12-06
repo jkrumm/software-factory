@@ -1,0 +1,75 @@
+version: 1
+rows:
+  - key: es2-guide
+    repo: basalt-server
+    title: Write the Elysia 2 migration guide
+    seat: { role: lead }
+    facts: &facts
+      why: Move consumers to Elysia 2.
+      what: src/server.ts
+      acceptance: '`make check` passes'
+      not: Other consumers.
+  - key: es2-home
+    repo: home
+    title: Move home to the candidate
+    seat: { role: light }
+    facts: *facts
+  - key: es2-fpp
+    repo: free-planning-poker
+    title: Move free-planning-poker to the candidate
+    seat: { role: light }
+    facts: *facts
+  - key: es2-pilot
+    repo: rb
+    title: Pilot the migration
+    seat: { role: lead, moveUp: true }
+    after: [es2-guide]
+    facts: *facts
+  - key: es2-linewatch
+    repo: linewatch
+    title: Move linewatch to the candidate
+    seat: { role: light, moveUp: true }
+    after: [es2-pilot]
+    facts: *facts
+  - key: es2-iris
+    repo: iris
+    title: Move iris to the candidate
+    seat: { role: light, moveUp: true }
+    after: [es2-pilot]
+    facts: *facts
+  - key: es2-email-gateway
+    repo: email-gateway
+    title: Move email-gateway to the candidate
+    seat: { role: light, moveUp: true }
+    after: [es2-pilot]
+    facts: *facts
+  - key: es2-argo-bump
+    repo: argo
+    title: Bump argo to Elysia 2
+    seat: { role: lead }
+    after: [es2-pilot]
+    facts: *facts
+  - key: es2-argo-adopt
+    repo: argo
+    title: Adopt basalt-server in argo
+    seat: { role: lead }
+    after: [es2-argo-bump]
+    facts: *facts
+  - key: es2-share-bump
+    repo: shutterflow
+    title: Bump share to Elysia 2
+    seat: { role: lead }
+    after: [es2-pilot]
+    facts: *facts
+  - key: es2-share-adopt
+    repo: shutterflow
+    title: Adopt basalt-server in share
+    seat: { role: lead }
+    after: [es2-share-bump]
+    facts: *facts
+  - key: es2-factory
+    repo: software-factory
+    title: Move the factory to Elysia 2
+    seat: { role: lead }
+    not_before: 2099-01-01
+    facts: *facts

@@ -146,7 +146,8 @@ describe('factory plan check', () => {
     const result = await cli(['plan', 'check', path, '--format', 'json'])
     expect(result.code).toBe(2)
     const body = JSON.parse(result.out)
-    expect(body).toMatchObject({ ok: false, file: path, rows: 0, warnings: [] })
+    expect(body).toMatchObject({ ok: false, file: path, rows: 0, warnings: [], seats: [] })
+    expect(body).not.toHaveProperty('summary')
     expect(body.errors[0]).toMatchObject({ line: 10, path: ['rows', 0, 'after', 0] })
     expect(typeof body.errors[0].column).toBe('number')
   })
@@ -155,7 +156,8 @@ describe('factory plan check', () => {
     stdinText = file(row('a'))
     const result = await cli(['plan', 'check', '-'])
     expect(result.code).toBe(0)
-    expect(result.out).toBe('ok: <stdin>, 1 rows\n')
+    expect(result.out).toContain('ok: <stdin>, 1 rows\n')
+    expect(result.out).toContain('width at landing: 1 free (<plan> 1)')
   })
 
   test('an undeclared lane warns when project.yaml is beside docs/, and not when it is unknown', async () => {
@@ -185,8 +187,71 @@ describe('factory plan check', () => {
       `${said.path}: warning: row a: a seat above the lead row has no seat.why, so the row files on the lead row with move-up`,
     )
     expect(said.out).toContain('{role: lead, moveUp: true}')
-    expect(said.out.match(/warning/g)).toHaveLength(1)
+    expect(said.out.match(/warning/g)).toHaveLength(2)
     expect(said.out).toContain('ok: ')
+  })
+
+  test('the Elysia rehearsal reports seats and three free rows by repo', async () => {
+    const path = join(ROOT, 'apps/cli/test/fixtures/elysia-plan.yaml')
+    const plain = await cli(['plan', 'check', path])
+    expect(plain.code).toBe(0)
+    expect(plain.out).toContain(
+      'seats: 12 rows: light 5, lead 7, opus 0; width at landing: 3 free (basalt-server 1, home 1, free-planning-poker 1)',
+    )
+    expect(plain.out).toContain('row es2-pilot: seat lead as filed')
+    const json = JSON.parse((await cli(['plan', 'check', path, '--format', 'json'])).out)
+    expect(json.rows).toBe(12)
+    expect(json.summary).toEqual({
+      rows: 12,
+      light: 5,
+      lead: 7,
+      opus: 0,
+      width: { free: 3, byRepo: { 'basalt-server': 1, home: 1, 'free-planning-poker': 1 } },
+    })
+    expect(json.seats).toHaveLength(12)
+    expect(json.seats.find((seat: { key: string }) => seat.key === 'es2-pilot')).toEqual({
+      key: 'es2-pilot',
+      seat: 'lead',
+      misses: [],
+      filed: 'lead',
+    })
+  })
+
+  test('two opus seats in ten warn without failing', async () => {
+    const opus = ['    seat:', '      tier: opus', '      effort: high', '      why: difficult design']
+    const text = file(...Array.from({ length: 10 }, (_, i) => row(`r${i}`, i < 2 ? opus : [])))
+    const result = await checkText(text, 'opus.yaml')
+    expect(result.code).toBe(0)
+    expect(result.out).toContain("opus 2 of 10 rows: one in ten is the plan's limit; say why in each seat.why")
+    const json = JSON.parse((await cli(['plan', 'check', result.path, '--format', 'json'])).out)
+    expect(json.summary).toMatchObject({ rows: 10, light: 8, lead: 0, opus: 2 })
+    expect(json.warnings).toContain("opus 2 of 10 rows: one in ten is the plan's limit; say why in each seat.why")
+  })
+
+  test('offline seat and width cases are explicit', async () => {
+    stdinText = file(
+      ['  - key: adopted', '    issue: 123'],
+      row('docs', ['    kind: docs']).filter((line) => !line.includes('not:')),
+      row('incident', ['    kind: incident']),
+      row('misses').filter((line) => !line.includes('not:')),
+      row('custom', ['    seat:', '      role: custom']),
+      row('haiku', ['    seat:', '      tier: haiku', '      effort: high']),
+      row('later', ['    after: [adopted]', '    repo: other']),
+      row('dated', ['    not_before: 2099-01-01']),
+      row('role-haiku', ['    seat:', '      role: haiku']),
+      row('role-opus', ['    seat:', '      role: opus']),
+    )
+    const plain = await cli(['plan', 'check', '-'])
+    expect(plain.out).toContain('row incident: starts on the lead row, kind incident')
+    expect(plain.out).toContain('row misses: starts on the lead row, misses not')
+    expect(plain.out).toContain('row custom: seat custom as filed')
+    const json = JSON.parse((await cli(['plan', 'check', '-', '--format', 'json'])).out)
+    expect(json.summary).toEqual({ rows: 10, light: 5, lead: 5, opus: 0, width: { free: 8, byRepo: { '<plan>': 8 } } })
+    expect(json.seats[0]).toEqual({ key: 'adopted', seat: 'light', misses: ['paths', 'check', 'not'], filed: null })
+    expect(json.seats[1]).toEqual({ key: 'docs', seat: 'light', misses: ['not'], filed: null })
+    expect(json.seats[4]).toEqual({ key: 'custom', seat: 'lead', misses: [], filed: 'custom' })
+    expect(json.seats[8]).toMatchObject({ seat: 'lead', filed: 'haiku' })
+    expect(json.seats[9]).toMatchObject({ seat: 'lead', filed: 'opus' })
   })
 
   test('a row whose what names no path is a warning, exit 0', async () => {
