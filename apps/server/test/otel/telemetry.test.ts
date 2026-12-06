@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SpanStatusCode } from 'basalt-server/telemetry'
 import { type RecordedSpan, recordingTelemetry } from 'basalt-server/test'
@@ -342,6 +342,51 @@ describe('the API', () => {
     expect(recording.spans).toHaveLength(0)
     expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['WARN', 'api.request_refused']])
     expect(recording.logs[0]?.attributes).toMatchObject({ 'http.route': '/v1/signals', 'http.status': 400 })
+  })
+})
+
+describe('the traceparent of a child process', () => {
+  test("agw is handed the pass span as its parent: the trace id of TRACEPARENT is the pass span's", async () => {
+    const seen = join(dir, 'pass-traceparent')
+    const port = agwPort({ bin: await fakeAgw(`printf '%s' "$TRACEPARENT" > ${seen}`) })
+    await tracePass('leads', async () => {
+      await port.run('steward', { question: TITLE } as never, key('steward', 'issue_9', 1))
+      return ok('looked')
+    })
+    const value = await readFile(seen, 'utf8')
+    expect(value).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/)
+    const pass = recording.spans.find((s) => s.name === 'loop.leads')
+    expect(value.split('-')[1]).toBe(pass?.traceId ?? 'missing')
+    expect(value.split('-')[2]).toBe(pass?.spanId ?? 'missing')
+  })
+
+  test('outside a pass the inherited TRACEPARENT is removed, not passed on', async () => {
+    const seen = join(dir, 'outside-traceparent')
+    const port = agwPort({ bin: await fakeAgw(`printf '%s' "$TRACEPARENT" > ${seen}`) })
+    process.env.TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+    try {
+      await port.run('steward', { question: TITLE } as never, key('steward', 'issue_9', 2))
+    } finally {
+      delete process.env.TRACEPARENT
+    }
+    expect(await readFile(seen, 'utf8')).toBe('')
+  })
+
+  test('with telemetry off no TRACEPARENT is passed on, even inside a pass', async () => {
+    const seen = join(dir, 'off-traceparent')
+    const port = agwPort({ bin: await fakeAgw(`printf '%s' "$TRACEPARENT" > ${seen}`) })
+    restore()
+    process.env.TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+    try {
+      await tracePass('leads', async () => {
+        await port.run('steward', { question: TITLE } as never, key('steward', 'issue_9', 3))
+        return ok('looked')
+      })
+    } finally {
+      delete process.env.TRACEPARENT
+      restore = installTelemetry(otelSink())
+    }
+    expect(await readFile(seen, 'utf8')).toBe('')
   })
 })
 

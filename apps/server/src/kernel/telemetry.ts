@@ -21,6 +21,8 @@ export interface SpanEnd {
 /** A span that has begun. Nothing of it leaves the process unless it ends, so a pass nothing happened in is dropped whole. */
 export interface OpenSpan {
   end(end: SpanEnd): void
+  /** the W3C traceparent of this span: a child process that is handed it joins this span's trace */
+  traceparent(): string
 }
 
 export interface SpanStart {
@@ -111,6 +113,17 @@ interface Scope {
 }
 
 const scopes = new AsyncLocalStorage<Scope>()
+
+/** The W3C traceparent of the pass in scope, for a child process to join its trace; null outside a pass or with telemetry off. */
+export function currentTraceparent(): string | null {
+  const span = scopes.getStore()?.span
+  if (!span) return null
+  try {
+    return span.traceparent()
+  } catch {
+    return null
+  }
+}
 
 /** The pass that changed state or asked a model says so: a pass that only looked at the world is dropped, not recorded. */
 export function markActive(): void {

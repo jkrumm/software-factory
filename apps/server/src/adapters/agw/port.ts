@@ -5,7 +5,7 @@ import { AGW_IDLE_MS } from '../../kernel/agw.ts'
 import { killGroup } from '../process.ts'
 import { uncounted } from '../../kernel/pass-time.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
-import { judgeResult, tracePort } from '../../kernel/telemetry.ts'
+import { currentTraceparent, judgeResult, tracePort } from '../../kernel/telemetry.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 
 export interface AgwOptions {
@@ -37,11 +37,16 @@ async function exec(
   idleMs: number,
   purpose: string,
 ): Promise<Finished> {
+  const env: Record<string, string | undefined> = { ...process.env, AGW_PURPOSE: purpose }
+  // the pass in scope is the parent of agw's run; outside one an inherited value is removed, so a stale one never leaks
+  const traceparent = currentTraceparent()
+  if (traceparent) env.TRACEPARENT = traceparent
+  else delete env.TRACEPARENT
   const proc = Bun.spawn([bin, ...args], {
     stdin: stdin === null ? 'ignore' : new Blob([stdin]),
     stdout: 'pipe',
     stderr: 'pipe',
-    env: { ...process.env, AGW_PURPOSE: purpose },
+    env,
     detached: true,
   })
   let lastActivity = Date.now()
