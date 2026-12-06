@@ -35,6 +35,14 @@ describe('issue show --format plain', () => {
     expect(lines[2]).toMatch(/^2026-12-04 03:31\tdeferred\tDeferred: Gate unmet/)
   })
 
+  test('an accepted ship that stated no acceptance says so', () => {
+    const shipped = recorded('shipped-5153') as { shipping: { acceptance: unknown }[] }
+    const unstated = { ...shipped, shipping: shipped.shipping.map((ship) => ({ ...ship, acceptance: [] })) }
+    expect(issueShowPlain(unstated)).toContain(
+      'ship:\tattempt 1; no acceptance stated; 2 commits; review covered; watch passed',
+    )
+  })
+
   test('a shipped Issue has no wait and states its accepted ship in one line', () => {
     const lines = issueShowPlain(recorded('shipped-5153')).split('\n')
     expect(lines[0]).toBe('issue_5153\tclosed\tdone\tsoftware-factory\thaiku high (light)')
