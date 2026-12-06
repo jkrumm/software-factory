@@ -9,6 +9,7 @@ import {
   projectPlanPlain,
   projectShowPlain,
   followUpsPlain,
+  roadmapPlain,
   seatsPlain,
   shipNotice,
   syncNotice,
@@ -220,6 +221,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: throughputPlain,
   },
   'read.seats': { plain: seatsPlain },
+  'read.roadmap': {
+    help: "One row per product in the owner's Herdr groups. --format plain prints one line per product (group, product, health, rows done of the plan, horizon in days, planned of shipped in 7 days) and one folded line per group for the products with no open row, with their names last. --format json has the plan strip (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon and the 7 UTC days of ships. Work repos are never on it.",
+    plain: roadmapPlain,
+  },
   'read.follow-ups': {
     help: "--repo is the project's name; --days 1 to 90, default 30. A follow-up is an Issue the owner filed by hand (origin you) or a note or amendment of his, that came within 14 days after the shipped event of another Issue of the repo; it is attributed to the latest such ship. --format plain prints one line per follow-up (time, act, Issue, kind, hours since the ship, followed Issue, its plan row, title); the summary (ships, follow-ups, per 100 ships, those on plan rows) is in --format json.",
     plain: followUpsPlain,

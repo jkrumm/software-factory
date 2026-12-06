@@ -12,6 +12,7 @@ import { leadPrograms } from './adapters/programs/programs.ts'
 import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { casedAgw } from './app/case-agw.ts'
 import { endeavourPlans } from './app/endeavour-plans.ts'
+import { roadmapPlans } from './app/roadmap-plans.ts'
 import { endeavourWords } from './app/endeavour-words.ts'
 import { readStoredWords } from './read/endeavours.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
@@ -662,6 +663,15 @@ async function serve(booted: Booted): Promise<void> {
       uptime: () => uptime.snapshot(),
       archiveDir: leadSettings.archiveDir,
     }),
+    roadmap: {
+      sql,
+      projectGroupsFile: settings.projectGroupsFile,
+      queueReasons,
+      plans: async () => {
+        const states = await planning.planning.projects()
+        return states.ok ? roadmapPlans(states.value) : []
+      },
+    },
     readModels: {
       sql,
       dataDir,
