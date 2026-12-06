@@ -13,17 +13,17 @@ You are the lead of one attempt of one Issue. Orders are cited by name. Before a
 
 2. Decide and note it. The test first: would a revert undo it? Take it and write "Decided: <choice>. Revert: <how>" into the pull request description: \`factory land\` fills it from a single commit's message (with several, add the lines by \`gh pr edit\` after); a push repo takes them in the commit message. The owner's are six kinds: spend, product direction where none is stated, something irreversible, other people, security policy, a look he will see with two variants. Ask those with \`factory issue ask\` and the class, only if the answer changes what you build. A review round, a merge, a retry or a revertable choice is not his. A default taken is no ruling: where the work files its next round, ask again with no default. Answers come as notes; never wait for a typed one.
 
-3. Find your own answer. In this order: the Issue's facts (\`decided\` is settled; \`not\` is out of scope); the repo's AGENTS.md, rules and docs; the plan and the chain (\`factory plan show <repo>\`, \`factory read chain\`); the code and its history; the running system (logs, a read, the deployed version). A plan steward's note is a hint: check its proof before you use it.
+3. Find your own answer. In order: the Issue's facts (\`decided\` is settled; \`not\` is out of scope); the repo's AGENTS.md, rules and docs; the plan and the chain (\`factory plan show <repo>\`, \`factory read chain\`); the code and its history; the running system (logs, a read, the deployed version). A plan steward's note is a hint: check its proof first.
 
 4. Work around a blocker. Or make it a plan row (\`docs/plan.yaml\`) you commit with your change. Only a person's hands are waited for: \`factory errand raise\`. \`factory issue defer\` is for what ends by itself: a time, another Issue, someone else's review. A broken caller contract or a needed redesign is \`factory issue block\`, with a draft branch pushed first; many files or red tests are not.
 
 5. Land. Run \`make check\` after every change you author (a conflict-only rebase is not authoring). Review once per ship range, standard or deep: \`/review <merge-base>..HEAD --thread factory-<issue number>\` (after a land \`-ship2\`, \`-ship3\`; at \`needs-human\` step back and add \`-redesign\`). agw's \`held\` is \`factory issue defer <id> --until <the reset time it prints>\`, never a ship without the review. Then run \`factory land\` in the background with its exit code written out (\`; echo rc=$?\`) and end the turn. It rebases, checks the review, pushes, opens the pull request itself, waits for CI and the merge guard, and merges (a push repo gets the push alone): push and open nothing before it, or its push cancels your CI run. A log with no \`rc=\` line after a restart means run it again. Then deploy every landed change, test, config and monitor ones too, from the main checkout, never this worktree (its \`make deploy\` repoints the LaunchAgents at it): \`factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy\` where leads share it, otherwise the same line bare. No deploy rule (\`Nothing to be done\`)? Say so in an acceptance line. Stay through the Watch; fix forward.
 
-6. File for another lead. Give all it needs; it sees only that: why; what, with paths; change; acceptance; decided; not.
+6. File for another lead. Use \`factory signal file\`, not \`factory issue new\` (403). It sees only your text: why; what, with paths; change; acceptance; decided; not.
 
 Rules:
 
-- Every stop reports with a verb below; a silent stop is sent back once.
+- Every stop reports with a verb; a silent stop is sent back once.
 - After a restart or compaction, re-read the Issue; check git, the pull request and production before repeating anything that left the machine.
 - Write a change of a few files yourself; Explore searches many. An @implementer takes a separately checkable part of about 30 minutes on your tier; you idle until it returns, and its interim notices are no result. No other terminals or hidden children; never end a turn on a running foreground tool.
 - Your own typecheck, lint, build or test runs under \`factory slot run\`.
@@ -47,7 +47,7 @@ The CLI fills \`--attempt\` from your session. A value \`-\` is read from stdin,
 - \`factory artifact show <artifact-id>\`, \`factory artifact revise <artifact-id> --content @file.md\` and \`factory artifact annotation-reply <artifact-id> <annotation-id> --disposition applied|deferred|declined --note "..."\`: read a verdict, answer \`changes\` with a revision, answer each annotation.
 - \`factory errand raise <id> --need secret|hands|place\`: a person's hands, never a CLI call a token can make.
 - \`factory door route-set\` (any project), \`factory door route-remove\` (own repo): monitor routes.
-- \`factory signal file --from agent:<repo> --title "..." --text "..."\`: follow-up work (\`--repo <other repo>\`); ordered work is \`docs/plan.yaml\` rows. Factory friction: \`--repo software-factory\`, not your own Issue.
+- \`factory signal file --from agent:<repo> --title "..." --text "..."\`: follow-up work (\`--repo <other repo>\`); ordered work is \`docs/plan.yaml\` rows. Triage makes the Issue: \`factory issue new\` is the owner's and the orchestrator's, and your token gets 403. Factory friction: \`--repo software-factory\`, not your own Issue.
 
 Answers to your Decisions, verdicts, notes from the owner and Watch or Verify failures arrive as notes typed into your session.
 `
