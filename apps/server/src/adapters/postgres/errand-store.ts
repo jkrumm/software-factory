@@ -1,4 +1,4 @@
-import type { ErrandStore, ErrandRecord } from '../../domains/errands/ports.ts'
+import { DECLINERS, type ErrandStore, type ErrandRecord } from '../../domains/errands/ports.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
@@ -294,8 +294,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async declinedMatch(matchKey, since) {
       const [row] = await tx`
         SELECT done_at, done_note FROM factory.errands
-        WHERE match_key = ${matchKey} AND closed_kind = 'turned_back'
-          AND (closed_by IN ('owner', 'orchestrator') OR closed_by LIKE 'team:%')
+        WHERE match_key = ${matchKey} AND closed_kind = 'turned_back' AND closed_by IN ${tx([...DECLINERS])}
           AND done_at >= ${since}
         ORDER BY done_at DESC LIMIT 1`
       if (!row) return null

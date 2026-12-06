@@ -1,4 +1,4 @@
-import type { MemberActor } from '../../kernel/events.ts'
+import { MEMBER_NAMES, memberActor, type MemberActor } from '../../kernel/events.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { Result } from '../../kernel/result.ts'
@@ -74,6 +74,9 @@ export interface ErrandJoin {
 
 export type ClosedKind = 'done' | 'not_needed' | 'expired' | 'superseded' | 'turned_away' | 'turned_back'
 export type ClosedBy = 'owner' | 'orchestrator' | 'lead' | 'check' | 'judge' | 'loop' | 'request' | MemberActor
+
+/** Whose turn-back declines a need, so the same need raised again soon is held: the owner, his delegate and the members. */
+export const DECLINERS: readonly ClosedBy[] = ['owner', 'orchestrator', ...MEMBER_NAMES.map(memberActor)]
 
 /**
  * The errands domain's tables, inside one transaction. A database failure throws and aborts the transaction; the unit of
