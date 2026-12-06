@@ -232,6 +232,11 @@ describe('parsePlanFolder', () => {
     expect(problem({ 'done/a.yaml': row({ issue: 1, outcome: 'lost' }) })[0]?.level).toBe('error')
   })
 
+  test('a plan.md over 64 KiB is refused', () => {
+    const big = `---\nproduct: p\ntitle: T\n---\n${'x'.repeat(PLAN_LIMITS.maxRowFileBytes)}`
+    expect(problem({ 'plan.md': big })).toEqual([expect.objectContaining({ file: 'plan.md', level: 'error' })])
+  })
+
   test('a bad plan.md is refused with its file', () => {
     expect(parsePlanMd('no frontmatter').ok).toBe(false)
     expect(problem({ 'x/plan.md': '---\nproduct: p\n---\n' })).toEqual([

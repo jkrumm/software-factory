@@ -88,27 +88,18 @@ const HEAD = {
 
 const FACTS = { facts: z.record(z.string(), z.unknown()) } as const
 
-const refine = (row: { needs?: Need[] }, ctx: z.RefinementCtx): void => {
-  row.needs?.forEach((need, i) => {
-    if (typeof need === 'object' && need.closed && need.days === undefined)
-      ctx.addIssue({ code: 'custom', message: 'closed needs days', path: ['needs', i] })
-  })
-}
-
 /** One open row: the file `<key>.yaml`. The key is the file name, never a field. */
-export const PlanRowFile = z.strictObject({ ...HEAD, ...FACTS }).superRefine(refine)
+export const PlanRowFile = z.strictObject({ ...HEAD, ...FACTS })
 export type PlanRowFile = z.output<typeof PlanRowFile>
 
 /** A done row: the row as filed plus its Issue, how it closed and, where known, when. */
-export const PlanDoneFile = z
-  .strictObject({
-    ...HEAD,
-    issue: z.number().int().min(1),
-    outcome: z.enum(DONE_OUTCOMES),
-    closed: NotBefore.optional(),
-    ...FACTS,
-  })
-  .superRefine(refine)
+export const PlanDoneFile = z.strictObject({
+  ...HEAD,
+  issue: z.number().int().min(1),
+  outcome: z.enum(DONE_OUTCOMES),
+  closed: NotBefore.optional(),
+  ...FACTS,
+})
 export type PlanDoneFile = z.output<typeof PlanDoneFile>
 
 /** The fields of a row file in the order a writer puts them. */
@@ -194,6 +185,11 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   for (const [path, text] of entries.sort(([a], [b]) => a.localeCompare(b))) {
     const parts = path.split('/')
     const name = parts[parts.length - 1] ?? path
+    const size = sizeOf(text)
+    if ((name === 'plan.md' || name.endsWith('.yaml')) && size > PLAN_LIMITS.maxRowFileBytes) {
+      error(path, `${size} bytes, at most ${PLAN_LIMITS.maxRowFileBytes} per file`)
+      continue
+    }
     if (name === 'plan.md') {
       const parsed = parsePlanMd(text)
       if (!parsed.ok) error(path, parsed.message)
@@ -213,11 +209,6 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
     const done = parts[parts.length - 2] === 'done'
     if (!PlanKey.safeParse(key).success) {
       error(path, `file name ${name} is not a key: lowercase letters, digits, dashes, then .yaml`)
-      continue
-    }
-    const size = sizeOf(text)
-    if (size > PLAN_LIMITS.maxRowFileBytes) {
-      error(path, `${size} bytes, at most ${PLAN_LIMITS.maxRowFileBytes} per row file`)
       continue
     }
     const read = parseYamlText(text)

@@ -9,7 +9,7 @@ export const IssueRef = z
 
 /**
  * The limits of a project's plan: a plan over any is broken. The server enforces them, the CLI states them. `maxBytes` is
- * `docs/plan.yaml`'s; `maxRowFileBytes` is one row file's in a plan folder.
+ * `docs/plan.yaml`'s; `maxRowFileBytes` is one file's (a row file or `plan.md`) in a plan folder.
  */
 export const PLAN_LIMITS = {
   maxBytes: 1024 * 1024,
