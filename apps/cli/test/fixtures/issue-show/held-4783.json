@@ -1,0 +1,196 @@
+{
+  "id": 4783,
+  "ref": "issue_4783",
+  "filedTitle": "Left undone: Spike S4: move linewatch to Elysia 2 by the codemod and write the checklist",
+  "title": "Left undone: Spike S4: move linewatch to Elysia 2 by the codemod and write the…",
+  "summary": "In work (on a timer): Gate unmet at 2026-12-04 03:31 UTC. Rows be-server-example and be-server-template are not Issues in basalt-server (its plan holds only basalt-config-oxfmt-oxlint-pins; both wait on be-effect-standard, which waits on the Effect spike an…",
+  "about": "The stall steward dropped an Issue (Spike S4: move linewatch to Elysia 2 by the codemod and write the checklist).",
+  "state": "waiting",
+  "stands": {
+    "count": "inWork",
+    "reason": "on a timer"
+  },
+  "reason": "timer",
+  "outcome": null,
+  "repo": "linewatch",
+  "repoName": "linewatch",
+  "visible": false,
+  "kind": "feature",
+  "size": "large",
+  "gate": false,
+  "lead": null,
+  "account": "me2",
+  "quota": {
+    "account": "me2",
+    "fiveHourUsed": 13,
+    "weeklyUsed": 99,
+    "fiveHourResetsAt": "2026-12-06T20:00:00.000Z",
+    "weeklyResetsAt": "2026-12-06T18:00:00.000Z",
+    "exhaustedUntil": null,
+    "fresh": true,
+    "rank": 1,
+    "rankReason": "expiring-capacity"
+  },
+  "insights": {
+    "startedAt": "2026-12-04T03:30:45.841Z",
+    "endedAt": null,
+    "elapsedMs": 217831290,
+    "workingMs": 28635,
+    "turns": 1,
+    "toolCalls": null,
+    "subagents": 0,
+    "tokens": {
+      "input": 16,
+      "output": 2855,
+      "cacheRead": 337672,
+      "cacheWrite": 40577
+    },
+    "models": ["claude-sonnet-5-5"],
+    "cost": 0.2342372,
+    "windowPoints": 0.2826080548282106,
+    "attempts": 1,
+    "partial": false
+  },
+  "createdAt": "2026-12-04T03:30:45.841Z",
+  "updatedAt": "2026-12-04T03:31:17.724Z",
+  "closedAt": null,
+  "heldBy": null,
+  "waitingOnOwner": false,
+  "seat": null,
+  "leadSeat": {
+    "tier": "sonnet",
+    "effort": "high",
+    "role": "lead",
+    "planned": false,
+    "rule": null,
+    "sizeKnown": true
+  },
+  "lane": null,
+  "filer": {
+    "source": "agent:linewatch"
+  },
+  "ranOn": {
+    "tier": "sonnet",
+    "effort": "high",
+    "role": "lead",
+    "program": "claude-code"
+  },
+  "triage": [
+    {
+      "at": "2026-12-04T03:30:45.842Z",
+      "outcome": "filed",
+      "title": "Left undone: Spike S4: move linewatch to Elysia 2 by the codemod and write the checklist",
+      "text": "The stall steward dropped Issue 4425 (Spike S4: move linewatch to Elysia 2 by the codemod and write the checklist). Its work is left undone. Cause: a blocked stall. Gate not met on wake (2026-12-04 03:28 UTC); nothing built or pushed. Checked: (1) rows be-server-example and be-server-template are still not closed: neither is an Issue in basalt-server (factory issue list --repo basalt-server --state all shows only issue_4550, the Effect spike, still waiting); both wait on be-effect-standard, which is not filed either. (2) npm now serves basalt-server 1.6.0 (1.5.0 was current at the last wake), but its commits since 1.5.0 are doctor, release-script, OTLP-sender and tsconfig fixes, none of the example or template work, so it is not \"the release that carries them\". (3) origin/master versions.json unchanged: elysia 2.0.0-rc.5, @elysia/openapi 2.0.0-rc.1 (2a596f7, 2026-12-01); the reference app's seven days end about 2026-12-08 20:00 CET at the earliest, and restart if the pin moves. Next wake: when be-server-example and be-server-template are closed and a release carrying them is on npm; then re-read versions.json at that release, check the reference app's spans (skill otel), then codemod and the rest per MIGRATING.md. Tried: 5 backoff(s) and 0 wake(s) by the steward on attempt 1 (restarts: 0). The steward: the backoff ladder is spent and the cause is unchanged; Gate depends on basalt-server rows and a release that are not out yet (they wait on be-effect-standard); this is outside the lead's reach and will pass with time. Checked: factory issue list --repo basalt-server --state all: output was huge and only listed closed Issues; it gave no evidence the two rows exist. I rely on the lead's report: neither row is filed, npm has 1.6.0 without them, and the pin is unchanged. Read it first: `factory issue show issue_4425`; its branch may hold work.",
+      "origin": "factory",
+      "trust": "agent",
+      "source": "agent:linewatch",
+      "kind": "request",
+      "link": null
+    }
+  ],
+  "notes": [],
+  "timeline": [
+    {
+      "at": "2026-12-04T03:30:45.841Z",
+      "kind": "filed",
+      "text": "Filed.",
+      "session": null
+    },
+    {
+      "at": "2026-12-04T03:30:48.246Z",
+      "kind": "settled",
+      "text": "Settled; not started yet.",
+      "session": null
+    },
+    {
+      "at": "2026-12-04T03:30:49.651Z",
+      "kind": "admitted",
+      "text": "A lead was admitted.",
+      "session": null
+    },
+    {
+      "at": "2026-12-04T03:30:52.682Z",
+      "kind": "lead_started",
+      "text": "A lead started on sonnet at high effort.",
+      "session": "lead-4783-1"
+    },
+    {
+      "at": "2026-12-04T03:31:17.724Z",
+      "kind": "deferred",
+      "text": "Deferred: Gate unmet at 2026-12-04 03:31 UTC. Rows be-server-example and be-server-template are not Issues in basalt-server (its plan holds only…",
+      "session": "lead-4783-1"
+    }
+  ],
+  "evidence": [],
+  "asks": [],
+  "artifacts": [],
+  "shipping": [],
+  "errands": [],
+  "sessions": [
+    {
+      "id": "lead-4783-1",
+      "issue": 4783,
+      "issueRef": "issue_4783",
+      "parent": null,
+      "role": "lead",
+      "title": "Issue lead: Left undone: Spike S4: move linewatch to Elysia 2 by the codemod and write the…",
+      "summary": "Ended.",
+      "state": "dead",
+      "status": "dead",
+      "wait": null,
+      "account": "me2",
+      "quota": {
+        "account": "me2",
+        "fiveHourUsed": 13,
+        "weeklyUsed": 99,
+        "fiveHourResetsAt": "2026-12-06T20:00:00.000Z",
+        "weeklyResetsAt": "2026-12-06T18:00:00.000Z",
+        "exhaustedUntil": null,
+        "fresh": true,
+        "rank": 1,
+        "rankReason": "expiring-capacity"
+      },
+      "model": null,
+      "program": "claude-code",
+      "turn": 1,
+      "terminal": {
+        "id": "t7c4",
+        "name": "lead-4783-1",
+        "space": "sp5827707c361fa712c8fafd33540e7161",
+        "tab": "tb-4df0d3b6cb2e",
+        "workspace": null
+      },
+      "address": "t7c4",
+      "tab": "tb-4df0d3b6cb2e",
+      "transcriptPath": "<home>/.claude-me2/projects/-Users-jkrumm-SourceRoot-linewatch--claude-worktrees-factory-4783-1/e1f057cd-28cc-4555-bf3c-a1b51820070a.jsonl",
+      "repo": "linewatch",
+      "visible": false,
+      "since": "2026-12-04T03:30:52.676Z",
+      "lastActivityAt": "2026-12-04T04:01:25.831Z",
+      "insights": {
+        "startedAt": "2026-12-04T03:30:52.676Z",
+        "endedAt": "2026-12-04T04:01:25.831Z",
+        "elapsedMs": 1833155,
+        "workingMs": 28635,
+        "turns": 1,
+        "toolCalls": null,
+        "subagents": 0,
+        "tokens": {
+          "input": 16,
+          "output": 2855,
+          "cacheRead": 337672,
+          "cacheWrite": 40577
+        },
+        "models": ["claude-sonnet-5-5"],
+        "cost": 0.2342372,
+        "windowPoints": 0.2826080548282106,
+        "attempts": 1,
+        "partial": false
+      }
+    }
+  ],
+  "edges": {
+    "after": [],
+    "before": []
+  }
+}

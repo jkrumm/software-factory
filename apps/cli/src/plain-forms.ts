@@ -116,7 +116,7 @@ export function seatsPlain(data: unknown): string {
   return [...lines, '', plain(rest)].join('\n')
 }
 
-/** The text folded to one line and cut at `max` characters. */
+/** The text folded to one line and cut at `max` characters, by character: the server's read/plain.ts cuts at a word instead. */
 const cut = (text: string, max = 100): string => {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat
@@ -139,7 +139,7 @@ function waitsOf(issue: ReadIssueDetail): string | null {
 function shipOf(issue: ReadIssueDetail): string | null {
   const ship = issue.shipping.findLast((line) => line.result === 'accepted')
   if (!ship) return null
-  const acceptance = ship.acceptance
+  const acceptance = ship.acceptance?.length
     ? `${ship.acceptance.filter((line) => line.status === 'met').length} of ${ship.acceptance.length} met`
     : 'no acceptance stated'
   const review = ship.review.note ?? (ship.review.present ? 'present' : 'none')
@@ -148,7 +148,7 @@ function shipOf(issue: ReadIssueDetail): string | null {
 }
 
 /**
- * `issue show --format plain`: the Issue as a lead reads it first, under 1.5 KB. Line 1 is the ref, the state, the reason
+ * `issue show --format plain`: the Issue as a lead reads it first; a typical Issue reads under 1.5 KB (nothing caps the asks, Errands or waits). Line 1 is the ref, the state, the reason
  * word, the repo and the lead's seat; `waits:` what ends the wait; one `ask:` or `errand:` line per open one; the newest
  * five timeline events, newest first; `ship:` the accepted ship; `more:` names what stays in the JSON.
  */
