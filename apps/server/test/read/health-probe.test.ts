@@ -39,6 +39,21 @@ describe('the health probe', () => {
     release()
   })
 
+  test('carries the dead-man facts the read returned, unknown when it returned none', async () => {
+    let facts: { ready: number; lastMoveAt: string | null } | null = { ready: 3, lastMoveAt: null }
+    const p = startHealthProbe({
+      everyMs: 5,
+      now: () => new Date(),
+      read: async () => ({ queueMovedAt: null, doorLines: [], idle: facts }),
+    })
+    probe = p
+    await Bun.sleep(30)
+    expect(p.snapshot()).toMatchObject({ idle: { ready: 3, lastMoveAt: null } })
+    facts = null
+    await Bun.sleep(30)
+    expect(p.snapshot()).toMatchObject({ idle: null })
+  })
+
   test('an error is a failure only once it has lasted the grace; a good read clears it', async () => {
     let at = new Date('2026-11-12T12:00:00Z')
     let fail = true

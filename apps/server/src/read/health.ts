@@ -10,6 +10,8 @@ export interface HealthFacts {
   queueMovedAt: string | null
   /** why the factory is stopped as far as the tick shows (`judgeTick`), or null; left out, there is no tick to judge */
   tickFailure?: string | null
+  /** the dead-man's failure (`judgeIdle`): ready work waits and nothing starts or ships; joins the tick's as a stopped factory */
+  idleFailure?: string | null
   /** what is worth saying while the factory is still ok: `starting`, `deploying`, `starved: …` */
   notice?: string | null
   /** the door's health lines; they inform and never change the status */
@@ -25,6 +27,38 @@ export const FIRST_TICK_GRACE_MS = 5 * 60_000
 export const TICK_DEAD_MS = 20 * 60_000
 /** A deploy that has held its lock this long is not trusted to be running any more: it is a stopped factory again. */
 export const DEPLOY_MAX_MS = 30 * 60_000
+
+/** Ready work with no lead started, no Issue shipped and no lead woken for this long is a stopped factory (`judgeIdle`). */
+export const IDLE_DEAD_MS = 3 * 60 * 60_000
+
+/** What the dead-man reads: how many Issues are ready, and the last start, ship or wake within `IDLE_DEAD_MS` of the probe. */
+export interface IdleFacts {
+  ready: number
+  lastMoveAt: string | null
+}
+
+export interface IdleInput {
+  tickMs: number
+  now: Date
+  /** null or left out: the probe has not read them yet, or the queue could not be read */
+  idle?: IdleFacts | null
+  deployingSince?: Date | null
+}
+
+/**
+ * The dead-man: the failure when Issues are ready and nothing has started, shipped or been woken for three hours, else null.
+ * Ready is the Pulse's own (`readyCount`), so supply that is empty, a switch, a date, a chain and a closed window never count,
+ * and the word is never `starved`: a host too loaded to tick is `judgeTick`'s. A deploy holding its lock mutes it.
+ */
+export function judgeIdle(input: IdleInput): string | null {
+  const facts = input.idle
+  if (input.tickMs === 0 || !facts || facts.ready === 0) return null
+  const { now } = input
+  if (input.deployingSince && now.getTime() - input.deployingSince.getTime() <= DEPLOY_MAX_MS) return null
+  if (facts.lastMoveAt !== null && now.getTime() - new Date(facts.lastMoveAt).getTime() < IDLE_DEAD_MS) return null
+  const hours = IDLE_DEAD_MS / 3_600_000
+  return `no lead has started and nothing has shipped for ${hours} h while ${facts.ready} Issue${facts.ready === 1 ? ' is' : 's are'} ready`
+}
 
 /** A load average this many times the CPU count is a starved host: a first tick that has not come yet is the host's, not the server's. */
 const STARVED_LOAD_PER_CORE = 2
@@ -134,7 +168,7 @@ export function healthLoops(loops: readonly LoopView[]): HealthLoop[] {
  * status and the heartbeat's reason; a notice is the reason of a factory that is still ok.
  */
 export function healthOf(facts: HealthFacts): Health {
-  const failure = facts.databaseFailure ?? facts.tickFailure ?? null
+  const failure = facts.databaseFailure ?? facts.tickFailure ?? facts.idleFailure ?? null
   const reason = failure ?? facts.notice ?? null
   return {
     status: failure === null ? 'ok' : 'unhealthy',
