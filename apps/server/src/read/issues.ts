@@ -347,15 +347,19 @@ interface DecisionRow {
 
 /**
  * The chain at one Issue, as the chain reads it: stored `after` edges and the dependency wait of an open Issue. `after` is
- * what this Issue waits on (satisfied edges included, marked); `before` the open Issues that wait on it.
+ * what this Issue waits on (satisfied edges included, marked; a broken edge is `held` though its blocker is closed); `before`
+ * the open Issues that wait on it.
  */
 export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['edges']> {
-  const stored: { other: string; open: boolean; satisfied: boolean; side: 'after' | 'before' }[] = await sql`
-    SELECT e.after_issue AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied, 'after' AS side
+  const stored: { other: string; open: boolean; satisfied: boolean; held: boolean; side: 'after' | 'before' }[] =
+    await sql`
+    SELECT e.after_issue AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
+      (e.held_at IS NOT NULL AND e.satisfied_at IS NULL) AS held, 'after' AS side
     FROM factory.planning_edges e JOIN factory.issues o ON o.id = e.after_issue
     WHERE e.issue_id = ${id}
     UNION ALL
-    SELECT e.issue_id AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied, 'before' AS side
+    SELECT e.issue_id AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
+      (e.held_at IS NOT NULL AND e.satisfied_at IS NULL) AS held, 'before' AS side
     FROM factory.planning_edges e JOIN factory.issues o ON o.id = e.issue_id AND o.state <> 'closed'
     WHERE e.after_issue = ${id}`
   const waits: { id: string; after: unknown }[] = await sql`
@@ -375,18 +379,25 @@ export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['
       await sql`SELECT id, state FROM factory.issues WHERE id IN ${sql(own)}`
     for (const row of rows) states.set(row.id, row.state !== 'closed')
   }
-  const line = (issue: string, via: 'edge' | 'wait', open: boolean, satisfied: boolean): ReadEdgeLine => ({
+  const line = (
+    issue: string,
+    via: 'edge' | 'wait',
+    open: boolean,
+    satisfied: boolean,
+    held = false,
+  ): ReadEdgeLine => ({
     issue,
     via,
     open,
     satisfied,
+    held,
   })
   const after = [
-    ...stored.filter((e) => e.side === 'after').map((e) => line(e.other, 'edge', e.open, e.satisfied)),
+    ...stored.filter((e) => e.side === 'after').map((e) => line(e.other, 'edge', e.open, e.satisfied, e.held)),
     ...own.map((issue) => line(issue, 'wait', states.get(issue) ?? false, false)),
   ]
   const before = [
-    ...stored.filter((e) => e.side === 'before').map((e) => line(e.other, 'edge', true, e.satisfied)),
+    ...stored.filter((e) => e.side === 'before').map((e) => line(e.other, 'edge', true, e.satisfied, e.held)),
     ...waits.filter((wait) => wait.id !== id).map((wait) => line(wait.id, 'wait', true, false)),
   ]
   const order = (a: ReadEdgeLine, b: ReadEdgeLine) => issueNumberOf(a.issue) - issueNumberOf(b.issue)

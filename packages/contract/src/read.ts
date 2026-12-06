@@ -334,6 +334,8 @@ export const ReadEdgeLine = z
     open: z.boolean(),
     /** a stored edge the chain already marked met; always false for a wait */
     satisfied: z.boolean(),
+    /** a stored edge broken by a blocker that closed without shipping: it still holds, though the other Issue is closed; always false for a wait */
+    held: z.boolean(),
   })
   .meta({ id: 'ReadEdgeLine' })
 export type ReadEdgeLine = z.infer<typeof ReadEdgeLine>

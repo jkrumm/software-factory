@@ -75,7 +75,7 @@ export interface PulseFacts {
   /** false: the capacity use case gave no queue reasons, so a queued Issue's hold or limit is unknown and the answer is stale */
   queueRead: boolean
   switches: QueueStatesView['switches']
-  /** per Issue the open Issue it waits for (an `after` edge not yet satisfied) */
+  /** per Issue the open Issue it waits for (an `after` edge not yet satisfied; a broken one counts though its blocker is closed) */
   blockers: ReadonlyMap<string, string>
   /** Issues closed done or healed in 168 hourly windows ending at `now`, oldest first */
   shippedHourly: readonly number[]
@@ -505,8 +505,10 @@ export async function readPulse(
     sql`
       SELECT e.issue_id, e.after_issue FROM factory.planning_edges e
       JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
-      JOIN factory.issues b ON b.id = e.after_issue AND b.state <> 'closed'
-      WHERE e.satisfied_at IS NULL ORDER BY e.issue_id, e.after_issue` as Promise<unknown[]>,
+      JOIN factory.issues b ON b.id = e.after_issue
+      WHERE e.satisfied_at IS NULL AND (b.state <> 'closed' OR e.held_at IS NOT NULL) ORDER BY e.issue_id, e.after_issue` as Promise<
+      unknown[]
+    >,
     // red in production: an incident whose Issue is open (a regression is a stalled lead of its own)
     sql`
       SELECT i.repo, count(*)::int AS incidents, min(n.opened_at) AS incident_at
