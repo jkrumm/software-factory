@@ -354,6 +354,7 @@ describe('the call site of a console line', () => {
     ].join('\n')
     expect(callSite(stack)).toBe('apps/server/src/adapters/uptime/poller.ts:88')
     expect(callSite('    at run (/Users/someone/elsewhere/tool.ts:4:1)')).toBe('tool.ts:4')
+    expect(callSite('    at f (/srv/packages/factory/apps/server/src/x.ts:5:1)')).toBe('apps/server/src/x.ts:5')
   })
 
   test('a site is one safe word of at most 64 characters, cut from the left', () => {

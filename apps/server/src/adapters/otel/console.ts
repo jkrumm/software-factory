@@ -1,5 +1,5 @@
 import { format } from 'node:util'
-import { isQuiet, logEvent, quietly } from '../../kernel/telemetry.ts'
+import { isQuiet, logEvent, quietly, telemetryOn } from '../../kernel/telemetry.ts'
 
 export { quietly }
 
@@ -34,7 +34,8 @@ const FRAME = /\(?((?:file:\/\/)?[^\s()]+?):(\d+):\d+\)?$/
 /** The files a site is never: this tap and the telemetry that records it. */
 const OWN_FRAME = /\/(?:adapters\/otel\/console|kernel\/telemetry)\.ts$/
 const INTERNAL_FRAME = /^(?:node|bun):|^internal\//
-const REPO_PART = /\/(?:apps|packages|node_modules)\//
+/** The last repo segment of a path, so an ancestor directory with the same name never leaks into a site. */
+const REPO_PART = /^.*\/((?:apps|packages|node_modules)\/.*)$/
 const SITE_MAX = 64
 
 /**
@@ -49,8 +50,7 @@ export function callSite(stack: string | undefined = new Error().stack): string 
       if (!frame) continue
       const path = (frame[1] ?? '').replace(/^file:\/\//, '')
       if (OWN_FRAME.test(path) || INTERNAL_FRAME.test(path)) continue
-      const at = path.search(REPO_PART)
-      const relative = at === -1 ? (path.split('/').pop() ?? path) : path.slice(at + 1)
+      const relative = REPO_PART.exec(path)?.[1] ?? path.split('/').pop() ?? path
       const site = `${relative}:${frame[2]}`.replace(/[^A-Za-z0-9_.:/-]/g, '_')
       return site.length > SITE_MAX ? site.slice(site.length - SITE_MAX) : site
     }
@@ -95,7 +95,8 @@ export function installStampedConsole(
     (...args: unknown[]) => {
       const line = format(...args)
       streams[stream].write(`${line}\n`)
-      if (level && !isQuiet()) logEvent(level, `console.${level}`, { chars: line.length, site: callSite() })
+      if (level && telemetryOn() && !isQuiet())
+        logEvent(level, `console.${level}`, { chars: line.length, site: callSite() })
     }
   target.log = through('stdout', null)
   target.info = through('stdout', null)
