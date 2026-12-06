@@ -31,7 +31,7 @@ The repo has an unsolved incident: a monitor alert, a red check on its default b
 
 ## Your switch
 
-The queue or the project drains, set by you or your delegate, with who set it and why.
+The queue or the project drains, set by you or your delegate, with who set it, why and when it ends.
 
 ## The host
 

@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { queueSwitchWords, type SetByYou } from '@software-factory/contract'
+import { drainLapsed, queueSwitchWords, type SetByYou } from '@software-factory/contract'
 import { plain } from './words.ts'
 import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
 
@@ -68,9 +68,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: 
     JOIN factory.issue_events s ON s.issue_id = i.id AND s.result = 'applied' AND s.version = (e.wait->>'since')::int
     WHERE i.state = 'waiting' AND i.wait_reason = 'paused'
     ORDER BY s.at, i.id`
-  const rows = switches
-    .map((raw) => SwitchRow.parse(raw))
-    .map((row) => ({ ...row, lapsed: row.until !== null && row.until.getTime() <= now.getTime() }))
+  const rows = switches.map((raw) => SwitchRow.parse(raw)).map((row) => ({ ...row, lapsed: drainLapsed(row, now) }))
   // a lapsed drain is listed (with its end) but holds nothing, so it does not make the incident exception moot
   const wholeDrained = rows.some((row) => row.project === '' && !row.lapsed)
   return [

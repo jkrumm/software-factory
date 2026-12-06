@@ -158,7 +158,7 @@ every setting a loader reads, with its default, is in [settings](settings.md). E
 
 **Admission** (`domains/capacity/admission.ts`) is pure and decided again at every claim, in this order:
 
-- **Queue**: `drain` starts nothing, except an incident in a project's drain; the message names who set it and why (`capacity_queue_states`).
+- **Queue**: `drain` starts nothing, except an incident in a project's drain; the message names who set it, why and when it ends (`capacity_queue_states`); a drain whose `until` has passed reads as `run` and nothing is written.
 - **Doctor** (`domains/capacity/doctor.ts`): a red `doctor` target holds the project's Issues queued and skips its hygiene `check` probe.
   The self-watch's `doctor_red` Issue is not refused. A doctor that cannot run admits.
 - **Boot grace** (`domains/capacity/boot.ts`): for 30 minutes after boot, no lead until the newest samples show low load and memory; then one lead every 2 minutes.
