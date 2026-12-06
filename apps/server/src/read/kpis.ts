@@ -58,6 +58,16 @@ export const orchestratorSteer = (sql: SQL, kinds: readonly string[]) => sql`
         AND (kind <> 'noted' OR key ~ '^noted:issue_[0-9]+:owner:'))
   )`
 
+/**
+ * The acts of the team members (`team:<name>`, one actor each), of the given kinds. A member is neither the owner nor the
+ * orchestrator: `ownerTouch` and `orchestratorSteer` match their own actors by name, so a member's act is in neither, and
+ * `owner_acts` does not grow by a member's work. Reported on its own (the friction group `team_act`). A `noted` event counts
+ * only when sent by `issue note` (`noted:issue_<n>:<actor>:<call>`), not the first note of a filing.
+ */
+export const teamAct = (sql: SQL, kinds: readonly string[]) => sql`
+  result = 'applied' AND kind IN ${sql([...kinds])} AND actor LIKE 'team:%'
+  AND (kind <> 'noted' OR key ~ '^noted:issue_[0-9]+:team:')`
+
 const Count = z.object({ n: z.coerce.number().int() })
 const Duration = z.object({ ms: z.coerce.number() })
 
@@ -297,6 +307,24 @@ export async function orchestratorSteering(sql: SQL, w: Window): Promise<Record<
   const events: unknown[] = await sql`
     SELECT kind, count(*) AS n FROM factory.issue_events
     WHERE ${orchestratorSteer(sql, TOUCH_EVENTS)} AND at >= ${w.from} AND at < ${w.to}
+    GROUP BY kind`
+  for (const raw of events) {
+    const row = z.object({ kind: z.string() }).and(Count).parse(raw)
+    counts[row.kind] = row.n
+  }
+  return counts
+}
+
+/** The kinds of act a team member writes (`SENDERS` in the work domain): what `teamActs` and its evidence count. */
+export const TEAM_ACT_KINDS = ['filed', 'noted', 'amended', 'seated', 'cancelled', 'errand_turned_back'] as const
+
+/** The members' acts by kind, all members together, in the window. Not part of `avoidableTouches` or `orchestratorSteering`. */
+export async function teamActs(sql: SQL, w: Window): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {}
+  for (const kind of TEAM_ACT_KINDS) counts[kind] = 0
+  const events: unknown[] = await sql`
+    SELECT kind, count(*) AS n FROM factory.issue_events
+    WHERE ${teamAct(sql, TEAM_ACT_KINDS)} AND at >= ${w.from} AND at < ${w.to}
     GROUP BY kind`
   for (const raw of events) {
     const row = z.object({ kind: z.string() }).and(Count).parse(raw)

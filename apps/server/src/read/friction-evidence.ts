@@ -7,6 +7,8 @@ import {
   orchestratorSteer,
   ownerDecision,
   ownerTouch,
+  TEAM_ACT_KINDS,
+  teamAct,
   TOUCH_EVENTS,
   verdictChangedNothing,
   type Window,
@@ -148,6 +150,12 @@ async function refsOf(sql: SQL, w: Window, key: string): Promise<string[] | null
     return issueIds(sql`
       SELECT issue_id FROM factory.issue_events
       WHERE ${orchestratorSteer(sql, [tail])} AND at >= ${w.from} AND at < ${w.to}
+      ORDER BY at DESC`)
+  }
+  if (head === 'team' && (TEAM_ACT_KINDS as readonly string[]).includes(tail)) {
+    return issueIds(sql`
+      SELECT issue_id FROM factory.issue_events
+      WHERE ${teamAct(sql, [tail])} AND at >= ${w.from} AND at < ${w.to}
       ORDER BY at DESC`)
   }
   if (head === 'touch' && (TOUCH_EVENTS as readonly string[]).includes(tail)) {
