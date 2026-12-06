@@ -7,6 +7,7 @@ import {
 } from '@software-factory/contract'
 import type {
   ArtifactList,
+  OpenForYouModel,
   ChainModel,
   DecidedModel,
   DoneModel,
@@ -232,6 +233,13 @@ export function issueShowPlain(data: unknown): string {
 export function chainOverlapsPlain(data: unknown): string | null {
   const { overlaps } = data as ChainModel
   return overlaps?.map((o) => [o.repo, o.path, o.nodes.join(',')].join('\t')).join('\n') ?? null
+}
+
+/** `read open-for-you --format plain`: one line per item, `<state>\t<kind>\t<id>\t<project>\t<words>`, in the list's order. */
+export function openForYouPlain(data: unknown): string {
+  return (data as OpenForYouModel).items
+    .map((item) => [item.state, item.kind, item.id, item.project, item.words].join('\t'))
+    .join('\n')
 }
 
 /** `artifact list --format plain`: one line per artifact, `<id>\t<issue>\t<kind>\t<date>\t<title>`; no artifact, no output. */
