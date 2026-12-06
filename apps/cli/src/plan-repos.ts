@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { namedPaths } from '@software-factory/contract'
 import type { PlanFile } from '@software-factory/contract/plan'
 
@@ -20,17 +20,13 @@ const realOr = (path: string): string => {
   }
 }
 
-/** The roots a lead repo lives under: `FACTORY_REPO_ROOTS`, else `$HOME/SourceRoot`; none when the environment names neither. */
-export function repoRootsOf(env: Readonly<Record<string, string | undefined>>): string[] {
-  const named = (env.FACTORY_REPO_ROOTS ?? '').split(':').filter(Boolean)
-  if (named.length > 0) return named
-  return env.HOME ? [join(env.HOME, 'SourceRoot')] : []
-}
-
-/** The checkouts (a directory with a `.git`) directly under the roots, by name; a missing or unreadable root has none. */
+/**
+ * The checkouts (a directory with a `.git`) directly under the roots, by name; a missing, unreadable or relative root (the
+ * server refuses one) has none.
+ */
 export function hostRepos(roots: readonly string[], own: HostRepos['own']): HostRepos {
   const repos = new Map<string, string>()
-  for (const root of roots) {
+  for (const root of roots.filter((path) => isAbsolute(path))) {
     let names: string[]
     try {
       names = readdirSync(root)

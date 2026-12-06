@@ -264,30 +264,34 @@ describe('factory plan check', () => {
 
   describe('rows aimed at the wrong repo', () => {
     let root: string
+    let second: string
     const where = (path: string) => join(root, path)
     const planAt = async (rows: string[][]) => {
       const path = where('own/docs/plan.yaml')
       await writeFile(path, file(...rows))
-      return { path, ...(await cli(['plan', 'check', path], { FACTORY_REPO_ROOTS: root })) }
+      return { path, ...(await cli(['plan', 'check', path], { FACTORY_REPO_ROOTS: `${root}:${second}:relative/dir` })) }
     }
     const named = (key: string, what: string, extra: string[] = []) =>
       row(key, extra).map((line) => (line.startsWith('      what:') ? `      what: ${what}` : line))
 
     beforeAll(async () => {
       root = await mkdtemp(join(dir, 'roots-'))
-      for (const repo of ['own', 'other', 'third']) await mkdir(where(`${repo}/.git`), { recursive: true })
+      second = await mkdtemp(join(dir, 'roots-'))
+      for (const repo of ['own', 'other']) await mkdir(where(`${repo}/.git`), { recursive: true })
+      await mkdir(join(second, 'third', '.git'), { recursive: true })
       await mkdir(where('own/docs'), { recursive: true })
+      await mkdir(where('other/docs'), { recursive: true })
       await mkdir(where('own/src'), { recursive: true })
       await mkdir(where('other/src'), { recursive: true })
-      await mkdir(where('third/src'), { recursive: true })
+      await mkdir(join(second, 'third', 'src'), { recursive: true })
       await mkdir(where('notes/src'), { recursive: true })
       await Promise.all([
         writeFile(where('own/src/mine.ts'), ''),
         writeFile(where('own/docs/plan.yaml'), ''),
         writeFile(where('other/src/theirs.ts'), ''),
         writeFile(where('other/src/more.ts'), ''),
-        writeFile(where('third/src/theirs.ts'), ''),
-        writeFile(where('third/docs.md'), ''),
+        writeFile(join(second, 'third', 'src', 'theirs.ts'), ''),
+        writeFile(where('other/docs/plan.yaml'), ''),
         writeFile(where('notes/src/lonely.ts'), ''),
       ])
     })
@@ -319,6 +323,17 @@ describe('factory plan check', () => {
         'row wrong: what and change name no path that exists in third, but 1 of 1 exist in other',
       )
       expect(said.out).toContain('repo: third may be wrong, or name other')
+    })
+
+    test('with no FACTORY_REPO_ROOTS the roots are $HOME/SourceRoot', async () => {
+      const home = await mkdtemp(join(dir, 'home-'))
+      for (const repo of ['own', 'other']) await mkdir(join(home, 'SourceRoot', repo, '.git'), { recursive: true })
+      await mkdir(join(home, 'SourceRoot', 'own', 'docs'), { recursive: true })
+      await mkdir(join(home, 'SourceRoot', 'other', 'src'), { recursive: true })
+      await writeFile(join(home, 'SourceRoot', 'other', 'src', 'theirs.ts'), '')
+      const path = join(home, 'SourceRoot', 'own', 'docs', 'plan.yaml')
+      await writeFile(path, file(named('a', 'src/theirs.ts')))
+      expect((await cli(['plan', 'check', path], { HOME: home })).out).toContain('exist in other')
     })
 
     test('without repo roots in the environment, or on stdin, the check stays silent', async () => {
