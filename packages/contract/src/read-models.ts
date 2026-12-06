@@ -920,6 +920,7 @@ export const FrictionCount = z
     group: z.enum([
       'avoidable_touch',
       'orchestrator_steer',
+      'team_act',
       'refusal',
       'stall',
       'lead_gone',

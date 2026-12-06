@@ -10,6 +10,7 @@ import {
   issuesFiled,
   orchestratorSteering,
   ownerDecision,
+  teamActs,
   TOUCH_LABELS,
   verdictChangedNothing,
   type Window,
@@ -37,6 +38,15 @@ const STEERS: Record<string, string> = {
   woken: 'Waits the orchestrator woke by hand',
   cancelled: 'Issues the orchestrator cancelled',
   reopened: 'Issues the orchestrator reopened',
+}
+
+const TEAM_ACTS: Record<string, string> = {
+  filed: 'Issues a team member filed',
+  noted: 'Notes a team member sent to a lead',
+  amended: 'Issues a team member amended',
+  seated: 'Issues a team member seated',
+  cancelled: 'Issues a team member cancelled',
+  errand_turned_back: 'Errands a team member turned back',
 }
 
 /** Who made an ask owed whose answer changed nothing: the friction line names its source, so the rule behind it is found. */
@@ -115,6 +125,9 @@ async function countsOf(
   const steers = await orchestratorSteering(sql, w)
   for (const [kind, label] of Object.entries(STEERS))
     add('orchestrator_steer', `steer:${kind}`, label, steers[kind] ?? 0)
+
+  const team = await teamActs(sql, w)
+  for (const [kind, label] of Object.entries(TEAM_ACTS)) add('team_act', `team:${kind}`, label, team[kind] ?? 0)
 
   const refused = await grouped(sql`
     SELECT NULL::text AS key, detail, count(*) AS n FROM factory.issue_events

@@ -254,23 +254,30 @@ export interface IssueEvent<K extends EventKind = EventKind> {
 /** Any event, narrowed by its kind. */
 export type AnyIssueEvent = { [K in EventKind]: IssueEvent<K> }[EventKind]
 
+/**
+ * What a team member's verbs write (the charters of row tm-actors): filing, notes, amends, seats, a duplicate's cancel and an Errand
+ * turned back. Withheld, because they harm when agents race: waking a lead, a pause, an answer and a verdict. The queue switch
+ * and the drain are no Issue events: their route holds them (row tm-member-policy).
+ */
+const MEMBERS = ['team:queue-manager', 'team:basalt-maintainer'] as const satisfies readonly Actor[]
+
 /** Who may send each event; anyone else is refused. The owner is never the only way out of a machine wait. */
 export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
-  filed: ['factory', 'owner', 'orchestrator'],
+  filed: ['factory', 'owner', 'orchestrator', ...MEMBERS],
   settled: ['factory'],
   admitted: ['factory'],
   lead_started: ['factory'],
   lead_gone: ['factory'],
-  seated: ['owner', 'orchestrator', 'plan-steward'],
-  noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge', 'plan-steward'],
-  amended: ['owner', 'orchestrator', 'steward', 'plan-steward'],
+  seated: ['owner', 'orchestrator', 'plan-steward', ...MEMBERS],
+  noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge', 'plan-steward', ...MEMBERS],
+  amended: ['owner', 'orchestrator', 'steward', 'plan-steward', ...MEMBERS],
   asked: ['lead'],
   answered: ['owner', 'orchestrator', 'judge', 'factory'],
   submitted: ['lead'],
   verdict_given: ['owner', 'orchestrator', 'factory'],
   errand_raised: ['lead', 'steward'],
   errand_done: ['owner', 'orchestrator', 'judge', 'factory'],
-  errand_turned_back: ['owner', 'orchestrator'],
+  errand_turned_back: ['owner', 'orchestrator', ...MEMBERS],
   paused: ['owner', 'orchestrator'],
   deferred: ['lead', 'steward'],
   stalled: ['lead', 'factory'],
@@ -280,7 +287,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   watch_passed: ['factory'],
   regressed: ['factory'],
   reopened: ['owner', 'orchestrator', 'factory'],
-  cancelled: ['owner', 'orchestrator', 'factory'],
+  cancelled: ['owner', 'orchestrator', 'factory', ...MEMBERS],
   closed: ['lead', 'factory', 'steward', 'plan-steward'],
 }
 

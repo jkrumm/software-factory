@@ -4,6 +4,8 @@ export const LANGUAGE = {
     "One Claude Code subscription the factory runs leads on. Whether it takes work, why not, when it opens again and the order of the open ones are packages/accounts' to decide (claude-account status, GET /v1/accounts); the factory adds only the leads running on it, and no count of them closes an account. A mode (normal, drain, reserve, paused) can be set on it for a time",
   'active time':
     'How long a lead worked on this Issue, summed over its attempts. Time spent waiting on a person, a timer or another Issue is not in it. What to do: when elapsed time is far above active time, read the Activity tab to see what it waited on',
+  actor:
+    "Who caused an event in the log: owner, orchestrator (his delegate), lead, factory, the loops steward, judge and plan-steward, and one actor per member of a team: team:queue-manager, team:basalt-maintainer (the member's name in kebab case behind team:). A member has one actor for all its shifts, not one per shift. Which events each may send is the Sent by column below; a member sends filing, notes, amends, seats, a duplicate's cancel and an Errand turned back, and never a wake, a pause, an answer or a verdict",
   amend: "Adding to an open Issue's scope or facts instead of filing a new one. The lead hears it as a note",
   annotation:
     'A comment anchored by a quote and a path on one revision. If the quote is gone from a later revision it sits in "Unanchored"',
@@ -70,6 +72,8 @@ export const LANGUAGE = {
   dormant:
     'A lead whose Issue waits for a person, a timer or another Issue and whose claude the factory quiesced (ended); its attempt, worktree and session stay, and the wake revives the session. Not a stall: nothing is wrong',
   dropped: 'Outcome: its lead gave it up, with a reason',
+  'end state':
+    "How a shift ended, as the member records it: what it left done and what it left open. The record is the row tm-record-schema's",
   errand:
     "Something only the owner's hands can do: a portal step, a device run, a 1Password prompt. It reaches the owner only after the screen (rules, then factory-errand) passes it",
   event:
@@ -117,6 +121,8 @@ export const LANGUAGE = {
   'long wait':
     'An Issue in a timed wait of an hour or more with other open Issues waiting behind it. It appears in Needs you, under intake, until the wait ends',
   loop: 'A named recurring job with a trigger, a budget and one way to act. Its judgment is an agw workflow with its own prompt, tools and skills',
+  member:
+    "One standing role of a team (the Queue Manager, the Basalt maintainer) with its own token and its own actor. Its acts are neither the owner's nor the orchestrator's: owner_acts does not count them, and the friction read shows them apart as the group team_act",
   'memory pressure':
     "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on Capacity to see what holds the memory; new test slots are held back until it is normal again",
   'memory used':
@@ -132,7 +138,7 @@ export const LANGUAGE = {
     "How a closed Issue ended: done, dropped (its lead gave it up, with a reason), healed (an incident that went away before a lead started), cancelled (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it)",
   owed: 'Working in a repo without a claim, because the wait that gave it up has ended. Owed Issues are served first, so a new lead never takes the place a resumed one waits for. Among themselves they are served by the earliest wait end, then the Issue number; an owed lead is held up only by those ahead of it in that order, never by itself or one behind it. An owed lead counts in the leads of the account it resumes on, and its account never refuses its resume. A note refused for a claim for 15 minutes while a claim would be granted to that lead now is a steward stall; a herd waiting its turn is not',
   'owner act':
-    "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
+    "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts and a member's are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
   'owner gate':
     "An Issue filed with the checkpoint gate, the one way a filer makes the owner read: its lead owes a Spec, that Spec waits, and only the owner's own verdict ends the wait. No default after 24 hours, no settle by rule. A gate holds what needs its answer: after two hours with work behind it a Replan frees the rest (what stands under every answer and a revert undoes), and what needs the answer is released by him alone. Only a filer sets it, never triage. It is the one checkpoint: spec is still accepted and read as none",
   page: "One message on the owner's line (ntfy). It carries a checkpoint, is never sent twice, and goes on until the checkpoint is answered. A Decision's lists its options (the default marked) and with two or three of them has a button each that answers it; an Errand's states its command and where it runs. From 23:00 to 07:00 (the host's local time) only a page of an incident Issue goes out; the rest go at 07:00",
@@ -205,6 +211,8 @@ export const LANGUAGE = {
   settling: 'State: triage is not done; shown as Not started, cannot run here',
   'shadow project':
     'Planned: a project whose file is kept on the host, for a repo whose team does not use the factory. It hears only the owner. An open project is the other kind',
+  shift:
+    "One run of a member: it starts, works the member's verbs under the member's actor and ends in an end state. Every shift of a member writes the same actor",
   ship: 'Land and deploy',
   'ship refused':
     "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",

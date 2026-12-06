@@ -1,8 +1,22 @@
 import type { EventId, IssueId } from './ids.ts'
 import type { Key } from './keys.ts'
 
-/** Who caused an event: the owner, the owner's delegate agent (the orchestrator), a lead, the factory's own code, or one of its loops that act on judgment (the steward, the judge, the plan steward). */
-export const ACTORS = ['owner', 'orchestrator', 'lead', 'factory', 'steward', 'judge', 'plan-steward'] as const
+/**
+ * Who caused an event: the owner, the owner's delegate agent (the orchestrator), a lead, the factory's own code, one of its loops
+ * that act on judgment (the steward, the judge, the plan steward), or a member of a team (`team:<name>`, one actor per member, not
+ * one per shift). A member's acts are neither the owner's nor the orchestrator's: the owner-act counts do not read them.
+ */
+export const ACTORS = [
+  'owner',
+  'orchestrator',
+  'lead',
+  'factory',
+  'steward',
+  'judge',
+  'plan-steward',
+  'team:queue-manager',
+  'team:basalt-maintainer',
+] as const
 export type Actor = (typeof ACTORS)[number]
 
 /** The two principals that hold the owner's rights over an Issue: the owner himself and his delegate agent. */
