@@ -186,7 +186,7 @@ export const LANGUAGE = {
   rank: "A plan's place on the slate",
   reaper: 'The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind',
   referral: 'One member asking another to act with a verb it owns (team refer, take, decline)',
-  refusal: 'An Issue event the state machine refused, or a ship the gate refused. Counted as friction',
+  refusal: 'An Issue event the state machine refused, or a ship the guard refused. Counted as friction',
   regressed:
     'A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall',
   report: 'For information, never waits. A spike is a Report with a verdict',
@@ -223,7 +223,7 @@ export const LANGUAGE = {
     "One run of a member: it starts, works the member's verbs under the member's actor and ends in an end state. Every shift of a member writes the same actor",
   ship: 'Land and deploy',
   'ship refused':
-    "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
+    "The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
   'shipped in 24 h':
     'How many Issues closed done or healed in the last 24 hours, with the week by day and the projects that shipped most. What to do: a fall while Issues are Ready means something holds them; read the likely limit beside it',
   'shipped this week':

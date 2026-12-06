@@ -225,7 +225,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 |-|-|-|
 | **Guard** | A machine check a lead cannot talk past (the deploy lock, a ship refusal). **Evidence** is what a guard reads | gate, in its machine-check sense |
 | **Ship** | Land and deploy | |
-| **Ship refused** | The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence | |
+| **Ship refused** | The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence | |
 | **Watch** | The window after a ship (its length is the `project.yaml` key `deploy.hold`, a name kept) | Hold, for the watch |
 | **Review status** | Of a ship's review: `covered`, `not_required`, `uncovered`, `unknown`. Recorded with its reason, never a refusal | |
 | **Verify** | The check that ends the watch: `make verify`, probes, and for an Issue an alert filed the `alert` check: red while one of its subjects is down (retried, then a regression), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up | |
@@ -237,7 +237,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Avoidable touch** | A touch the factory should have handled: a Decision answered with the lead's recommendation and no note, an owner note, wake, cancel or reopen. Not the first note of a filing, a verdict on a Concept or Spec, or a done Errand | |
 | **Friction** | Any counted waste: an avoidable touch, a refusal, an undelivered note | |
 | **Not measured** | A KPI with no figure: nothing was counted in the window, fewer samples than the floor of three stand under a share or a duration, or the source is not there (the usage schema). It never reads as zero, and its card says which. A friction count is read against the window of the same length just before it | |
-| **Refusal** | An Issue event the state machine refused, or a ship the gate refused. Counted as friction | |
+| **Refusal** | An Issue event the state machine refused, or a ship the guard refused. Counted as friction | |
 | **Regressed** | A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall | |
 | **Verified** | A shipped change whose watch passed: it is live and Verify and the probes found nothing broken. The "Since you were here" band counts these as Shipped and verified, one per Issue | |
 | **Filed** | An Issue that came into being: the owner's request, an agent's, or a signal triage turned into one. The band's New Issues counts them once each and names where they came from | |
