@@ -295,7 +295,7 @@ describe('the reads of a consumer', () => {
     const lines = [
       'ref:a.tsx:3:// oxlint-disable-next-line basalt/x -- upstream:4586',
       'ref:b.tsx:9:// oxlint-disable-next-line basalt/y -- no basalt gap',
-      'ref:c.css:1:/* stylelint-disable-next-line a -- upstream:issue_4625 */',
+      'ref:c.css:1:/* stylelint-disable-next-line a -- upstream:issue_9625 */',
       '',
     ]
     expect(waiversOf(lines, ['Console palette', 'upstream:4700'])).toEqual({ total: 5, withUpstream: 3 })
