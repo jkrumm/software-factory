@@ -127,7 +127,7 @@ describe('hand-written verbs', () => {
   })
 
   test('--help lists the generated commands', async () => {
-    expect((await cli(['--help'])).out).toContain('health get')
+    expect((await cli(['--help'])).out).toMatch(/health\s+get/)
   })
 })
 
@@ -555,7 +555,8 @@ describe('the command line of a generated command', () => {
 
   test('in a session the help lists only the verbs the agent caller may call, in under 6 KB; --all and no session list every verb', async () => {
     const verbsOf = (text: string) => {
-      const rows = text.split('\n').slice(3, text.split('\n').indexOf('aliases:') - 1)
+      const lines = text.split('\n')
+      const rows = lines.slice(3, lines.indexOf('', 3))
       const pairs: string[] = []
       let group = ''
       for (const row of rows) {
@@ -897,5 +898,63 @@ describe('clear intent is corrected, not refused', () => {
       argv: ['issue', 'list', '--', '--json', '--attempt', '1', '--state', 'all'],
       notices: [],
     })
+  })
+})
+
+describe('counted aliases', () => {
+  const pairs: [string[], string[], string][] = [
+    [['artifact', 'get', 'art_1'], ['artifact', 'show', 'art_1'], 'artifact get'],
+    [['issue', 'get', 'issue_12'], ['issue', 'show', 'issue_12'], 'issue get'],
+    [['read', 'loops'], ['loop', 'list'], 'read loops'],
+    [['read', 'issue', 'issue_12'], ['issue', 'show', 'issue_12'], 'read issue'],
+    [['read', 'issues'], ['issue', 'list'], 'read issues'],
+    [['health'], ['health', 'get'], 'health'],
+  ]
+
+  test.each(pairs)(
+    '%j answers as %j, with exactly one alias notice naming the new words',
+    async (old, current, from) => {
+      // the body need not fit the contract: the alias must give the target's answer, whatever it is
+      answer = { status: 200, body: healthy }
+      const target = await cli(current)
+      const aliased = await cli(old)
+      expect(aliased.code).toBe(target.code)
+      expect(aliased.out).toBe(target.out)
+      expect(target.err).not.toContain('"notice"')
+      const notices = noticesOf(
+        aliased.err
+          .split('\n')
+          .filter((line) => line.includes('"notice"'))
+          .join('\n'),
+      )
+      const to = current.slice(0, 2).join(' ')
+      expect(notices).toEqual([
+        { kind: 'alias', message: `factory ${from} is now factory ${to}`, fix: expect.any(String) },
+      ])
+    },
+  )
+
+  test('a noun that has get keeps it: no alias shadows a command', async () => {
+    const result = await cli(['capacity', 'get'])
+    expect(result.err).not.toContain('"notice"')
+  })
+
+  test('the fix is the new command as it can be run', async () => {
+    answer = { status: 200, body: healthy }
+    const aliased = await cli(['artifact', 'get', 'art_1', '--format', 'plain'])
+    const fix = noticesOf(
+      aliased.err
+        .split('\n')
+        .filter((line) => line.includes('"notice"'))
+        .join('\n'),
+    )[0].fix
+    expect(fix).toBe('factory artifact show art_1 --format plain')
+    expect((await cli(shellSplit(fix).slice(1))).err).not.toContain('"notice"')
+  })
+
+  test('retired commands still answer with their replacement', async () => {
+    const result = await cli(['project', 'plan', 'x'])
+    expect(result.code).toBe(2)
+    expect(JSON.parse(result.err).error.hint).toBe('use: factory plan show <project>')
   })
 })
