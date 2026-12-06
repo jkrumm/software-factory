@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { Health } from '@software-factory/contract'
 import { operationsOf } from '../scripts/generate.ts'
 import { editDistance, nearest, shellWord } from '../src/fix.ts'
+import { OPERATIONS } from '../src/generated/operations.ts'
 import { run } from '../src/run.ts'
 import type { Operation } from '../src/operation.ts'
 
@@ -318,11 +319,21 @@ describe('aliases', () => {
     expect(seen?.path).toBe('/health')
   })
 
+  test('a noun that has both show and get derives no alias', async () => {
+    const get = OPERATIONS.find((op) => op.command.join(' ') === 'capacity get')
+    if (!get) throw new Error('capacity get is generated')
+    const both = [...OPERATIONS, { ...get, command: ['capacity', 'show'] as const }]
+    expect((await cli(['--help', '--all'], {}, both)).out).not.toMatch(/capacity get\s+capacity show/)
+  })
+
   test('the help lists them, follow, door token new and the environment', async () => {
     const out = (await cli(['--help'])).out
+    expect(out).not.toContain('aliases')
+    const all = (await cli(['--help', '--all'])).out
+    expect(all).toContain('aliases (each answers as its target')
+    expect(all).toContain('project show <name>')
     for (const text of [
       'show <id>',
-      'aliases:',
       'token new <source>',
       'also ',
       'deploy-lock, follow, land, merge-lock',

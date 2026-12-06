@@ -67,7 +67,7 @@ Every 15 seconds (counts, the open Issues, the load, health and the terminals fe
 
 - `factory read needs`
 - `factory read overview`
-- `factory read issues --state all --limit 40`
+- `factory issue list --state all --limit 40`
 - `factory read sessions --live`
 - `factory read machine`: the load and swap with their ceilings (published as `host`; the bar draws none of it)
 

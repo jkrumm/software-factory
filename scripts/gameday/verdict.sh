@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The drill's green check, sourced by scratch.sh and by its test. Pure: it reads the Issue card (the JSON of `read issue`) and
+# The drill's green check, sourced by scratch.sh and by its test. Pure: it reads the Issue card (the JSON of `issue show`) and
 # whether the run's commit is on the scratch remote, and says what the run was.
 #
 # Green is: closed `done`, and the commit on the scratch remote. How the Issue got there decides what else is checked:

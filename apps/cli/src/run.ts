@@ -5,7 +5,7 @@ import { bodyJsonSchema, fieldNotes, KIND_HINT } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
 import { doorTokenVerb } from './door.ts'
-import { EXIT, FactoryError, noticeLine, usage } from './exit.ts'
+import { EXIT, FactoryError, type Notice, noticeLine, usage } from './exit.ts'
 import { correctFlags, positionalAsFlag } from './corrections.ts'
 import { commandLine, nearest } from './fix.ts'
 import { filingContract, filingGuide } from './filing.ts'
@@ -32,19 +32,48 @@ import { slotVerb } from './slot.ts'
 
 const BIN = 'factory'
 
-/** Words that stand for a generated command: `factory health` is `health get`. Checked only when no command has the words. */
-const ALIASES: Readonly<Record<string, readonly [string, string]>> = {
-  health: ['health', 'get'],
-  // The old read verbs: the Herdr board, Hermes and agw call `factory read issue(s)`.
-  'read issue': ['issue', 'show'],
-  'read issues': ['issue', 'list'],
+/**
+ * Words that stand for a generated command: `factory health` is `health get`. Checked only when no command has the words.
+ * Each use answers as the target does and prints one `alias` notice naming the new words; `since` is the date the alias
+ * began, so that one at zero calls for 30 days (the retro table) can be removed on evidence.
+ */
+interface Alias {
+  from: string
+  to: string
+  since: string
+  /** the arguments both forms take, for the help */
+  args?: string
 }
 
-const ALIAS_HELP: readonly [string, string][] = [
-  ['health', 'health get; prints the Health body, exit 1 when the server is not ok'],
-  ['read issue <id>', 'issue show <id>'],
-  ['read issues', 'issue list'],
+const ALIASES: readonly Alias[] = [
+  { from: 'health', to: 'health get', since: '2026-11-08' },
+  // The old read verbs.
+  { from: 'read issue', to: 'issue show', since: '2026-11-08', args: '<id>' },
+  { from: 'read issues', to: 'issue list', since: '2026-11-08' },
+  { from: 'read loops', to: 'loop list', since: '2026-12-06' },
 ]
+
+/** `<noun> get` for every noun that has `show` and no `get`: callers guess the one the other nouns have. */
+const showAliases = (operations: readonly Operation[]): Alias[] =>
+  operations
+    .filter(
+      (op) =>
+        op.command[1] === 'show' && !operations.some((o) => o.command[0] === op.command[0] && o.command[1] === 'get'),
+    )
+    .map((op) => ({
+      from: `${op.command[0]} get`,
+      to: `${op.command[0]} show`,
+      since: '2026-12-06',
+      args: op.pathParams.map((name) => `<${name}>`).join(' '),
+    }))
+
+const aliasesOf = (operations: readonly Operation[]): Alias[] => [...ALIASES, ...showAliases(operations)]
+
+const aliasHelp = (operations: readonly Operation[]): string[] =>
+  aliasesOf(operations).map(({ from, to, since, args }) => {
+    const call = (words: string) => (args ? `${words} ${args}` : words)
+    return `  ${call(from).padEnd(24)}${call(to)} (since ${since})`
+  })
 
 function usageOf(op: Operation): string {
   return [...op.command, ...[...op.pathParams, ...op.args].map((name) => `<${name}>`)].join(' ')
@@ -208,16 +237,16 @@ function groupHelp(group: string, entries: readonly Entry[]): string | null {
 /** Whether this session lists only what the agent caller may call: a lead's session names itself in FACTORY_SESSION. */
 const agentView = (io: Io, all: boolean): boolean => !all && (io.env.FACTORY_SESSION ?? '') !== ''
 
-const help = (operations: readonly Operation[], agentOnly: boolean): string =>
+const help = (operations: readonly Operation[], agentOnly: boolean, all: boolean): string =>
   [
     `usage: ${BIN} [--format json|plain] <command>`,
     '',
     agentOnly ? 'verbs this session may call (--all lists every verb; the rest answer 403):' : 'verbs:',
     ...verbList(entriesOf(operations, agentOnly)),
     '',
-    'aliases:',
-    ...ALIAS_HELP.map(([command, text]) => `  ${command.padEnd(24)}${text}`),
-    '',
+    ...(all
+      ? ['aliases (each answers as its target and prints a notice naming the new words):', ...aliasHelp(operations), '']
+      : []),
     `${BIN} <group> --help lists a group's verbs; ${BIN} <group> <verb> --help lists a verb's flags. A request body is one`,
     "flag per property, or --body '<json>'; a body field can be a positional argument after the ids (shown as <text>); a",
     "negative number goes after --. A string or JSON flag or argument takes '-' for all of stdin and '@path' for a file",
@@ -420,16 +449,30 @@ function parseOperation(op: Operation, argv: readonly string[]) {
 }
 
 /** `argv` with the leading words of an alias replaced by the command they stand for; unchanged when none is. */
-function expandAlias(argv: readonly string[], words: readonly { value: string; index: number }[]): string[] {
+function expandAlias(
+  argv: readonly string[],
+  words: readonly { value: string; index: number }[],
+  operations: readonly Operation[],
+): { argv: string[]; notice?: Notice } {
+  const aliases = aliasesOf(operations)
   for (const length of [2, 1]) {
     const leading = words.slice(0, length)
-    const target = ALIASES[leading.map((word) => word.value).join(' ')]
+    const used = leading.map((word) => word.value).join(' ')
+    const alias = aliases.find((entry) => entry.from === used)
     const first = leading[0]
-    if (!target || !first || leading.length < length) continue
+    if (!alias || !first || leading.length < length) continue
     const dropped = new Set(leading.map((word) => word.index))
-    return argv.flatMap((word, i) => (i === first.index ? target : dropped.has(i) ? [] : [word]))
+    const expanded = argv.flatMap((word, i) => (i === first.index ? alias.to.split(' ') : dropped.has(i) ? [] : [word]))
+    return {
+      argv: expanded,
+      notice: {
+        kind: 'alias',
+        message: `${BIN} ${alias.from} is now ${BIN} ${alias.to}`,
+        fix: commandLine(BIN, expanded),
+      },
+    }
   }
-  return [...argv]
+  return { argv: [...argv] }
 }
 
 /** `factory issue schema`: the filing contract, plain by default (it is read by people), JSON with `--format json`. */
@@ -515,8 +558,11 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
       )
       return EXIT.ok
     }
-    const expanded = expandAlias(argv, positionals)
-    if (expanded.join('\0') !== argv.join('\0')) return await run(expanded, io, operations)
+    const expanded = expandAlias(argv, positionals, operations)
+    if (expanded.notice) {
+      io.err(`${noticeLine(expanded.notice)}\n`)
+      return await run(expanded.argv, io, operations)
+    }
     const replacement = retiredHint(found)
     if (replacement) throw usage(`${BIN} ${found.slice(0, 3).join(' ')} is retired`, `use: ${replacement}`)
     let parsed: ReturnType<typeof parseArgs<{ options: typeof FIRST_STAGE; allowPositionals: true }>>
@@ -529,7 +575,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (parsed.values.help || !words.length) {
       const agentOnly = agentView(io, parsed.values.all === true)
       const group = words.length === 1 ? groupHelp(words[0] ?? '', entriesOf(operations, agentOnly)) : null
-      io.out(group ?? help(operations, agentOnly))
+      io.out(group ?? help(operations, agentOnly, parsed.values.all === true))
       return EXIT.ok
     }
     const format = formatOf(parsed.values.format)

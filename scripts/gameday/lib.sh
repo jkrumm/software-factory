@@ -40,4 +40,4 @@ server_pid() {
 healthy() { curl -fsS --max-time 2 http://127.0.0.1:7793/health 2>/dev/null | jq -e '.status == "ok"' >/dev/null; }
 
 # An Issue's card from the read API, as JSON; empty when it cannot be read.
-card() { fx read issue "$1" --format json 2>/dev/null || true; }
+card() { fx issue show "$1" --format json 2>/dev/null || true; }

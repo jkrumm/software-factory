@@ -223,7 +223,7 @@ export function probeSection(finding: ProbeFinding, last: string | null = null, 
         ? `Reproduce: ${finding.reproduce}`
         : finding.probe === 'check'
           ? 'Reproduce: make check'
-          : 'Sweep: factory read loops',
+          : 'Sweep: factory loop list',
     ],
   }
 }
