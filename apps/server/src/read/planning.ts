@@ -124,6 +124,27 @@ export function readIssues(tx: SQL): IssueReads {
       )
     },
 
+    async closuresOf(ids) {
+      if (ids.length === 0) return new Map()
+      const rows: unknown[] = await tx`
+        SELECT i.id, ${tx.unsafe(PLAN_OUTCOME_SQL)} AS outcome, c.at, c.reason
+        FROM factory.issues i
+        JOIN LATERAL (
+          SELECT x.at, x.payload->>'reason' AS reason FROM factory.issue_events x
+          WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed' AND x.from_state IS DISTINCT FROM 'closed'
+          ORDER BY x.version DESC LIMIT 1
+        ) c ON true
+        WHERE i.state = 'closed' AND i.outcome IS NOT NULL AND i.id IN ${tx([...ids])}`
+      return new Map(
+        rows.map((raw) => {
+          const row = z
+            .object({ id: z.string(), outcome: z.string(), at: z.date(), reason: z.string().nullable() })
+            .parse(raw)
+          return [idOf(row.id), { outcome: row.outcome, reason: row.reason, at: row.at }] as const
+        }),
+      )
+    },
+
     async repoStatesOf(ids) {
       if (ids.length === 0) return new Map()
       const rows: unknown[] = await tx`SELECT id, repo, state FROM factory.issues WHERE id IN ${tx([...ids])}`

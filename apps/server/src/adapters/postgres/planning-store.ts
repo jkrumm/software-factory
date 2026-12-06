@@ -53,6 +53,11 @@ const EdgeRow = z.object({
   after_issue: z.string(),
   satisfied: z.boolean(),
   inferred_by: z.string().nullable(),
+  kind: z.enum(['after', 'needs', 'follows', 'supersedes']),
+  days: z.number().int().nullable(),
+  held_at: z.date().nullable(),
+  satisfied_at: z.date().nullable(),
+  broken_by: z.string().nullable(),
 })
 const FoldedEdgeRow = z.object({
   issue: z.string().transform((id) => idOf(id)),
@@ -172,7 +177,13 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
 
     async edges() {
       const rows: unknown[] = await tx`
-        SELECT issue_id, after_issue, satisfied_at IS NOT NULL AS satisfied, inferred_by FROM factory.planning_edges`
+        SELECT e.issue_id, e.after_issue, e.satisfied_at IS NOT NULL AS satisfied, e.inferred_by, e.kind, e.days, e.held_at, e.satisfied_at,
+          CASE WHEN e.held_at IS NULL THEN NULL ELSE (
+            SELECT b.reason FROM factory.edge_events b
+            WHERE b.issue_id = e.issue_id AND b.target = e.after_issue AND b.kind = e.kind AND b.op = 'broken'
+            ORDER BY b.id DESC LIMIT 1
+          ) END AS broken_by
+        FROM factory.planning_edges e`
       return rows.map((raw): Edge => {
         const row = EdgeRow.parse(raw)
         return {
@@ -180,6 +191,10 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           after: idOf(row.after_issue),
           satisfied: row.satisfied,
           ...(row.inferred_by ? { inferredBy: row.inferred_by } : {}),
+          ...(row.kind === 'after' ? {} : { kind: row.kind }),
+          ...(row.days === null ? {} : { days: row.days }),
+          ...(row.held_at ? { heldAt: row.held_at, brokenBy: row.broken_by } : {}),
+          ...(row.satisfied_at ? { satisfiedAt: row.satisfied_at } : {}),
         }
       })
     },
@@ -269,7 +284,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
         await tx`
           WITH satisfied AS (
             UPDATE factory.planning_edges SET satisfied_at = ${at}
-            WHERE issue_id = ${edge.issue} AND after_issue = ${edge.after} AND kind = 'after' AND satisfied_at IS NULL
+            WHERE issue_id = ${edge.issue} AND after_issue = ${edge.after} AND kind = ${edge.kind ?? 'after'} AND satisfied_at IS NULL
             RETURNING *
           )
           INSERT INTO factory.edge_events
@@ -277,6 +292,21 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           SELECT issue_id, after_issue, kind, days, 'healed', 'queue', 'factory',
             satisfied_at, inferred_by, held_at, satisfied_at FROM satisfied`
       }
+    },
+
+    async markBroken(edge, reason, at) {
+      const rows: unknown[] = await tx`
+        WITH broken AS (
+          UPDATE factory.planning_edges SET held_at = ${at}
+          WHERE issue_id = ${edge.issue} AND after_issue = ${edge.after} AND kind = ${edge.kind ?? 'needs'}
+            AND satisfied_at IS NULL AND held_at IS NULL
+          RETURNING *
+        )
+        INSERT INTO factory.edge_events
+          (issue_id, target, kind, days, op, source, actor, reason, at, inferred_by, held_at, satisfied_at)
+        SELECT issue_id, after_issue, kind, days, 'broken', 'queue', 'factory', ${reason}, held_at, inferred_by, held_at, satisfied_at
+        FROM broken RETURNING id`
+      return rows.length === 1
     },
 
     async noteReadiness(at, { ready, held }) {

@@ -39,7 +39,14 @@ function notBeforeMs(value: string): number {
   return Date.parse(value.includes('T') && !hasOffset ? `${value}Z` : value)
 }
 
-const EdgeRow = z.object({ issue_id: z.string(), after_issue: z.string(), satisfied_at: z.date().nullable() })
+const EdgeRow = z.object({
+  issue_id: z.string(),
+  after_issue: z.string(),
+  satisfied_at: z.date().nullable(),
+  kind: z.string(),
+  days: z.number().nullable(),
+  held_at: z.date().nullable(),
+})
 const WaitRow = z.object({ id: z.string(), after: z.array(z.string()) })
 const FiledRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
 
@@ -153,7 +160,7 @@ export async function readChain(
     ) s ON true
     WHERE i.state <> 'closed' ORDER BY i.id`
   const storedRows: unknown[] = await sql`
-    SELECT e.issue_id, e.after_issue, e.satisfied_at
+    SELECT e.issue_id, e.after_issue, e.satisfied_at, e.kind, e.days, e.held_at
     FROM factory.planning_edges e JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'`
   const waitRows: unknown[] = await sql`
     SELECT i.id, e.wait->'after' AS after
@@ -175,9 +182,17 @@ export async function readChain(
   const issues = new Map(open.map((row) => [row.id, row]))
   const filedIssue = new Map(filed.map((row) => [`${row.project}:${row.row_key}`, row.issue_id]))
   // The edges between Issues: the stored ones and the leads' dependency waits.
-  const blockers: { issue: string; after: string; satisfied: boolean }[] = [
-    ...stored.map((row) => ({ issue: row.issue_id, after: row.after_issue, satisfied: row.satisfied_at !== null })),
-    ...waits.flatMap((wait) => wait.after.map((after) => ({ issue: wait.id, after, satisfied: false }))),
+  // A stored edge reads as closed when it is satisfied, or when it never holds (`follows`, `supersedes`), or when it is an
+  // `after` edge without a hold and its blocker has closed. A broken edge (`held_at`) and a `needs` or `days` edge not yet
+  // released are held: a closed blocker does not satisfy them.
+  const blockers: { issue: string; after: string; satisfied: boolean; held: boolean }[] = [
+    ...stored.map((row) => ({
+      issue: row.issue_id,
+      after: row.after_issue,
+      satisfied: row.satisfied_at !== null || row.kind === 'follows' || row.kind === 'supersedes',
+      held: row.satisfied_at === null && (row.held_at !== null || row.kind === 'needs' || row.days !== null),
+    })),
+    ...waits.flatMap((wait) => wait.after.map((after) => ({ issue: wait.id, after, satisfied: false, held: false }))),
   ]
 
   // The rows not yet filed, with the node or Issue each `after` names.
@@ -237,7 +252,7 @@ export async function readChain(
   const edges: ChainEdge[] = [
     ...blockers
       .filter((b) => issues.has(b.after))
-      .map((b) => ({ from: b.issue, to: b.after, closed: b.satisfied || isClosed(b.after) })),
+      .map((b) => ({ from: b.issue, to: b.after, closed: b.satisfied || (!b.held && isClosed(b.after)) })),
     ...rowEdges.map((e) => ({ ...e, closed: isClosed(e.to) })),
   ]
   const unique = [...new Map(edges.map((edge) => [`${edge.from}>${edge.to}`, edge])).values()]

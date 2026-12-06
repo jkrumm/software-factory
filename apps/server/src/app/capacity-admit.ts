@@ -52,7 +52,7 @@ import { key } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
-import { satisfyEdges } from './planning-pass.ts'
+import { chainEdges, satisfyEdges } from './planning-pass.ts'
 
 export interface CapacityLimits {
   loadCeiling: number
@@ -296,7 +296,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     now,
     projects,
     issues: rows.map((row) => ({ ...row, project: projectOf(projects, row.repo)?.name ?? null })),
-    edges: await stores.planning.edges(),
+    edges: await chainEdges(stores),
     prio: await stores.planning.prios(),
     claims,
     readings: await stores.capacity.latestReadings(),
