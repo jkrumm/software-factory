@@ -242,4 +242,9 @@ describe('the flags of a body', () => {
       ['call', 'string', false],
     ])
   })
+  test('plan context takes its repo as a query parameter, so the verb has --repo', async () => {
+    const operations = operationsOf(await openapiDocument())
+    const context = operations.find((op) => op.operationId === 'plan.context')
+    expect(context?.queryParams).toEqual(['repo'])
+  })
 })
