@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
+import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
-import type { Edge } from '../../domains/planning/chain.ts'
+import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { StoredProjectFile } from '@software-factory/contract/project'
@@ -52,6 +53,32 @@ const EdgeRow = z.object({
   satisfied: z.boolean(),
   inferred_by: z.string().nullable(),
 })
+const FoldedEdgeRow = z.object({
+  issue: z.string().transform((id) => idOf(id)),
+  target: z.string(),
+  kind: z.enum(['after', 'needs', 'follows', 'supersedes']),
+  days: z.number().int().nullable(),
+  at: z.date(),
+  inferredBy: z.string().nullable(),
+  heldAt: z.date().nullable(),
+  satisfiedAt: z.date().nullable(),
+})
+const EdgeEventRow = FoldedEdgeRow.extend({
+  id: z.string().transform(BigInt),
+  op: z.enum(['added', 'removed', 'relaxed', 'broken', 'healed']),
+  source: z.union([
+    z.templateLiteral(['file:', z.string()]),
+    z.enum(['defer', 'verb', 'owner', 'triage', 'queue', 'sweep']),
+  ]),
+  actor: z.string(),
+  reason: z.string().nullable(),
+}) satisfies z.ZodType<EdgeEvent>
+
+const edgeKey = (edge: { issue: string; target: string; kind: string }) =>
+  JSON.stringify([edge.issue, edge.target, edge.kind])
+
+const legacyEdgeSource = (inferredBy?: string): EdgeSource =>
+  inferredBy?.startsWith('triage:') ? 'triage' : inferredBy?.startsWith('queue:') ? 'queue' : 'owner'
 const PrioRow = z.object({ issue_id: z.string(), value: z.number().int() })
 const ReplanRow = z.object({ issue_id: z.string() })
 const ReplanProjectRow = z.object({ project: z.string() })
@@ -107,34 +134,98 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       })
     },
 
-    async addEdge({ issue, after, at, inferredBy }) {
+    async edgeEvents(issue) {
+      // One snapshot: an older release can boot on this schema and still change planning_edges without a ledger write.
+      const where = issue === undefined ? tx`` : tx`WHERE issue_id = ${issue}`
+      const rows: { id: string | null }[] = await tx`
+        SELECT id::text, issue_id AS issue, target, kind, days, op, source, actor, reason, at,
+          inferred_by AS "inferredBy", held_at AS "heldAt", satisfied_at AS "satisfiedAt"
+        FROM (
+          SELECT id, issue_id, target, kind, days, op, source, actor, reason, at, inferred_by, held_at, satisfied_at
+          FROM factory.edge_events ${where}
+          UNION ALL
+          SELECT NULL, issue_id, after_issue, kind, days, NULL, NULL, NULL, NULL, created_at, inferred_by, held_at, satisfied_at
+          FROM factory.planning_edges ${where}
+        ) AS history ORDER BY history.id NULLS LAST`
+      const events: EdgeEvent[] = []
+      const projected = new Map<string, ReturnType<typeof foldEdges>[number]>()
+      for (const row of rows) {
+        if (row.id !== null) {
+          events.push(EdgeEventRow.parse(row))
+          continue
+        }
+        const { at: createdAt, ...edge } = FoldedEdgeRow.parse(row)
+        projected.set(edgeKey(edge), { ...edge, createdAt })
+      }
+      const replayed = new Map(
+        foldEdges(events)
+          .filter((edge) => !edge.target.includes(':'))
+          .map((edge) => [edgeKey(edge), edge]),
+      )
+      if (!isDeepStrictEqual(projected, replayed)) {
+        throw new Error(
+          `edge history does not match planning_edges for ${issue ?? 'all Issues'}; reconcile before reading the fold`,
+        )
+      }
+      return events
+    },
+
+    async addEdge({ issue, after, at, inferredBy, kind = 'after', days = null, source, actor, reason }) {
+      const from = source ?? legacyEdgeSource(inferredBy)
       const rows: unknown[] = await tx`
-        INSERT INTO factory.planning_edges (issue_id, after_issue, created_at, inferred_by) VALUES (${issue}, ${after}, ${at}, ${inferredBy ?? null})
-        ON CONFLICT DO NOTHING RETURNING issue_id`
+        WITH added AS (
+          INSERT INTO factory.planning_edges (issue_id, after_issue, kind, days, created_at, inferred_by)
+          VALUES (${issue}, ${after}, ${kind}, ${days}, ${at}, ${inferredBy ?? null})
+          ON CONFLICT DO NOTHING RETURNING *
+        )
+        INSERT INTO factory.edge_events (issue_id, target, kind, days, op, source, actor, reason, at, inferred_by)
+        SELECT issue_id, after_issue, kind, days, 'added', ${from},
+          ${actor ?? (from === 'owner' ? 'owner' : 'factory')}, ${reason ?? null}, created_at, inferred_by
+        FROM added RETURNING id`
       return rows.length === 1
     },
 
-    async removeEdge({ issue, after }) {
+    async removeEdge({ issue, after, kind = 'after', at, actor, reason }) {
       const rows: unknown[] = await tx`
-        DELETE FROM factory.planning_edges
-        WHERE issue_id = ${issue} AND after_issue = ${after} AND satisfied_at IS NULL RETURNING issue_id`
+        WITH removed AS (
+          DELETE FROM factory.planning_edges
+          WHERE issue_id = ${issue} AND after_issue = ${after} AND kind = ${kind} AND satisfied_at IS NULL RETURNING *
+        )
+        INSERT INTO factory.edge_events (issue_id, target, kind, days, op, source, actor, reason, at, inferred_by)
+        SELECT issue_id, after_issue, kind, days, 'removed', 'verb', ${actor}, ${reason ?? null}, ${at}, inferred_by
+        FROM removed RETURNING id`
       return rows.length === 1
     },
 
     async logEdgeRemoval({ issue, after, kind, reason, at }) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.queue_edge_removals (issue_id, after_issue, inferred_by, added_at, removed_at, kind, reason)
-        SELECT issue_id, after_issue, inferred_by, created_at, ${at}, ${kind}, ${reason} FROM factory.planning_edges
-        WHERE issue_id = ${issue} AND after_issue = ${after} AND satisfied_at IS NULL AND inferred_by IS NOT NULL
-        RETURNING issue_id`
+        WITH removed AS (
+          DELETE FROM factory.planning_edges
+          WHERE issue_id = ${issue} AND after_issue = ${after} AND kind = 'after'
+            AND satisfied_at IS NULL AND inferred_by IS NOT NULL RETURNING *
+        ), archived AS (
+          INSERT INTO factory.queue_edge_removals (issue_id, after_issue, inferred_by, added_at, removed_at, kind, reason)
+          SELECT issue_id, after_issue, inferred_by, created_at, ${at}, ${kind}, ${reason} FROM removed
+          RETURNING issue_id, after_issue, inferred_by, removed_at, reason
+        )
+        INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, reason, at, inferred_by)
+        SELECT issue_id, after_issue, 'after', 'removed', 'sweep', 'factory', reason, removed_at, inferred_by
+        FROM archived RETURNING id`
       return rows.length === 1
     },
 
     async markSatisfied(edges, at) {
       for (const edge of edges) {
         await tx`
-          UPDATE factory.planning_edges SET satisfied_at = ${at}
-          WHERE issue_id = ${edge.issue} AND after_issue = ${edge.after} AND satisfied_at IS NULL`
+          WITH satisfied AS (
+            UPDATE factory.planning_edges SET satisfied_at = ${at}
+            WHERE issue_id = ${edge.issue} AND after_issue = ${edge.after} AND kind = 'after' AND satisfied_at IS NULL
+            RETURNING *
+          )
+          INSERT INTO factory.edge_events
+            (issue_id, target, kind, days, op, source, actor, at, inferred_by, held_at, satisfied_at)
+          SELECT issue_id, after_issue, kind, days, 'healed', 'queue', 'factory',
+            satisfied_at, inferred_by, held_at, satisfied_at FROM satisfied`
       }
     },
 

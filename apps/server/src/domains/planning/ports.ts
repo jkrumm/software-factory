@@ -1,7 +1,7 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import type { FiledText } from './plan.ts'
 import type { Result } from '../../kernel/result.ts'
-import type { Edge } from './chain.ts'
+import type { Edge, EdgeEvent, EdgeKind, EdgeSource } from './chain.ts'
 import type { OpenIssue } from './queue.ts'
 import type { OwnerWaitKind, ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
@@ -37,6 +37,7 @@ export interface PlanningStore {
   removeProject(name: string): Promise<void>
 
   edges(): Promise<Edge[]>
+  edgeEvents(issue?: IssueId): Promise<EdgeEvent[]>
   /** false when the edge exists already */
   addEdge(edge: {
     issue: IssueId
@@ -44,10 +45,15 @@ export interface PlanningStore {
     key: string
     at: Date
     inferredBy?: string | undefined
+    kind?: EdgeKind
+    days?: number | null
+    source?: EdgeSource
+    actor?: string
+    reason?: string
   }): Promise<boolean>
   /**
    * Keeps what an open edge the factory added carries (who inferred it, when it was added) with the reason it is taken
-   * back, before `removeEdge` drops it; false when the edge is not an open stored edge somebody inferred.
+   * back, and removes it; false when the edge is not an open stored edge the factory inferred.
    */
   logEdgeRemoval(removal: {
     issue: IssueId
@@ -57,7 +63,14 @@ export interface PlanningStore {
     at: Date
   }): Promise<boolean>
   /** false when no open (unsatisfied) edge was stored */
-  removeEdge(edge: { issue: IssueId; after: IssueId }): Promise<boolean>
+  removeEdge(edge: {
+    issue: IssueId
+    after: IssueId
+    kind?: EdgeKind
+    at: Date
+    actor: string
+    reason?: string | undefined
+  }): Promise<boolean>
   markSatisfied(edges: readonly { issue: IssueId; after: IssueId }[], at: Date): Promise<void>
   /**
    * What one admission look found of the Issues their edges hold: for each unsatisfied edge of a `ready` Issue (it would

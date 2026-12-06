@@ -485,7 +485,10 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   never changed by a loop. `PUT /queue/prio` is owner only and not on the Console's `WRITES` list.
 - **Edges come back out** when both Issues shipped with no shared path, or the blocker waited on the owner past `OWNER_WAIT_MS`
   (`domains/planning/edge-need.ts`), swept by the planning pass (`sweepInferredEdges`, `app/planning-pass.ts`); an edge stored with `inferred_by` `queue: …` is swept the same way. A kind of edge stops on the measure `readEdgeNeed` (`EDGE_STOP_MIN`, `EDGE_STOP_SHARE`, `kernel/edge-need.ts`); a shared
-  file is a proxy for need. Each removal is kept in `factory.queue_edge_removals`.
+  file is a proxy for need. Each sweep removal is kept in `factory.queue_edge_removals`. Edge changes also append to
+  `factory.edge_events` in the transaction that changes `factory.planning_edges`. The queue still reads the table, and
+  all existing edges are `after` edges. The history reader refuses a mismatch, such as a write by a release that predates the ledger
+  after rollback. `ready_since` is an admission measurement, not an edge event.
 - **Lead wall time** (`read/throughput-account.ts`): seven places, each taking only the time the earlier ones did not: owner, step, slot, merge lock,
   CI, turn, idle.
 - **Build minutes**: CI runs through `githubCiTimes`; a repo whose CI cannot be read keeps its check figures under `build.unreadable`. The six capacity

@@ -56,11 +56,20 @@ export interface PlanningApi {
   settle(input: {
     issue: IssueId
     after: IssueId[]
+    actor: OwnerActor
   }): Promise<
     Result<{ result: 'settled' | 'replayed' | 'ignored'; edges: number; state: string }, PlanningError | PortError>
   >
-  after(input: { issue: IssueId; after: IssueId[] }): Promise<Result<{ edges: number }, PlanningError | PortError>>
-  unafter(input: { issue: IssueId; after: IssueId[] }): Promise<Result<{ removed: number }, PlanningError | PortError>>
+  after(input: {
+    issue: IssueId
+    after: IssueId[]
+    actor: OwnerActor
+  }): Promise<Result<{ edges: number }, PlanningError | PortError>>
+  unafter(input: {
+    issue: IssueId
+    after: IssueId[]
+    actor: OwnerActor
+  }): Promise<Result<{ removed: number }, PlanningError | PortError>>
   replan(input: {
     project: string
     ask: string | undefined
@@ -341,13 +350,17 @@ export const planningRoutes = (api?: PlanningApi) => {
     )
     .post(
       '/planning/settle',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
         const issue = issueOf(body.issue)
         if (!issue) return status(404, failure(`no ${body.issue}`, 'not_found'))
         const after = body.after.map(issueOf)
         if (after.some((id) => id === null)) return status(404, failure('an after is not an Issue id', 'not_found'))
-        const settled = await api.settle({ issue, after: after.filter((id): id is IssueId => id !== null) })
+        const settled = await api.settle({
+          issue,
+          after: after.filter((id): id is IssueId => id !== null),
+          actor: ownerActorOf(request),
+        })
         if (!settled.ok) {
           const out = failureOf(settled.error)
           return out.status === 404
@@ -369,13 +382,17 @@ export const planningRoutes = (api?: PlanningApi) => {
     )
     .post(
       '/planning/after',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
         const issue = issueOf(body.issue)
         if (!issue) return status(404, failure(`no ${body.issue}`, 'not_found'))
         const after = body.after.map(issueOf)
         if (after.some((id) => id === null)) return status(404, failure('an after is not an Issue id', 'not_found'))
-        const added = await api.after({ issue, after: after.filter((id): id is IssueId => id !== null) })
+        const added = await api.after({
+          issue,
+          after: after.filter((id): id is IssueId => id !== null),
+          actor: ownerActorOf(request),
+        })
         if (!added.ok) {
           const out = failureOf(added.error)
           return out.status === 404
@@ -397,13 +414,17 @@ export const planningRoutes = (api?: PlanningApi) => {
     )
     .post(
       '/planning/unafter',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
         const issue = issueOf(body.issue)
         if (!issue) return status(404, failure(`no ${body.issue}`, 'not_found'))
         const after = body.after.map(issueOf)
         if (after.some((id) => id === null)) return status(404, failure('an after is not an Issue id', 'not_found'))
-        const removed = await api.unafter({ issue, after: after.filter((id): id is IssueId => id !== null) })
+        const removed = await api.unafter({
+          issue,
+          after: after.filter((id): id is IssueId => id !== null),
+          actor: ownerActorOf(request),
+        })
         if (!removed.ok) {
           const out = failureOf(removed.error)
           return out.status === 404

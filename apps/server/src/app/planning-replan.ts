@@ -255,7 +255,7 @@ export async function applyReplan(
     })
 
   for (const op of input.edges.add) {
-    const added = await addAfter(deps, { issue: op.issue, after: op.after, running: true })
+    const added = await addAfter(deps, { issue: op.issue, after: op.after, running: true, actor: APPLY_ACTOR })
     if (!added.ok) {
       results.push({ op: 'add', issue: op.issue, ok: false, detail: detailOf(added.error) })
       continue
