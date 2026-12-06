@@ -57,7 +57,7 @@ The December design (lens D5, Words) fixes one word per thing. A word in a **Ret
 
 ## Retiring
 
-Retired by the December design; code still uses these, so the retired-word check does not list them yet. Each joins it when the rows that remove them land.
+Retired by the December design. A word joins the retired-word check only once no code uses it, so these stay here until then. ring is the CSS word only: no code uses the team sense.
 
 | Word | Say instead | Status |
 |-|-|-|
