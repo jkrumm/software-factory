@@ -100,7 +100,7 @@ const drillHome = async (
       'case "$1 $2" in',
       '  "issue new") echo \'{"issue":"issue_9001"}\' ;;',
       '  "issue cancel") echo "$3" >>"$HOME/cancelled" ;;',
-      '  "read issue") cat "$HOME/card.json" ;;',
+      '  "issue show") cat "$HOME/card.json" ;;',
       '  "queue order") echo \'{"queue":[{"issue":"issue_9001","reason":{"kind":"memory"}}]}\' ;;',
       '  "health get") echo \'{"version":"abc123def456"}\' ;;',
       "  *) echo '{}' ;;",

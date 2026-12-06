@@ -10,7 +10,7 @@
 // A click on a row opens the factory Console at that place in the default browser (`open` on this computer). Read-only:
 // links, no controls. No per-lead row anywhere: the leads show as a count, by project in the popover.
 // Every 15 s ONE call on the mini reads `factory read needs`, `read overview` (counts, health, the open Issues),
-// `read issues`, `read sessions` and `read machine` (token through secrets-run, never argv) and the Console's base URL
+// `issue list`, `read sessions` and `read machine` (token through secrets-run, never argv) and the Console's base URL
 // (FACTORY_CONSOLE_URL in the mini's ~/.config/factory/env). Every 60 s a second call reads `factory read flow`: the 7-day
 // trend, the last day's shipped Issues (by hour and project), the work counts and the projects whose
 // production is red. Each part parses on
@@ -27,7 +27,7 @@ const SECRETS = `PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:$PATH";
 // `--format json` goes before the subcommand. Parts are split on a line holding only @@.
 const READS =
   'factory --format json read needs; echo; echo @@; factory --format json read overview; echo; echo @@; ' +
-  'factory --format json read issues --state all --limit 40; echo; echo @@; factory --format json read sessions --live; echo; ' +
+  'factory --format json issue list --state all --limit 40; echo; echo @@; factory --format json read sessions --live; echo; ' +
   'echo @@; factory --format json read machine; echo'
 const URL_READ = `grep -m1 '^FACTORY_CONSOLE_URL=' "$HOME/.config/factory/env" | cut -d= -f2-`
 const CMD = `{ ${SECRETS} sh -c '${READS}'; } 2>/dev/null; echo @@; ${URL_READ} 2>/dev/null`

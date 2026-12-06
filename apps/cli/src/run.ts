@@ -47,7 +47,7 @@ interface Alias {
 
 const ALIASES: readonly Alias[] = [
   { from: 'health', to: 'health get', since: '2026-11-08' },
-  // The old read verbs: the Herdr board, Hermes and agw call `factory read issue(s)`.
+  // The old read verbs.
   { from: 'read issue', to: 'issue show', since: '2026-11-08', args: '<id>' },
   { from: 'read issues', to: 'issue list', since: '2026-11-08' },
   { from: 'read loops', to: 'loop list', since: '2026-12-06' },

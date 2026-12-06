@@ -99,7 +99,7 @@ for _ in $(seq 1 "${GAMEDAY_WAIT_TICKS:-360}"); do
   fi
 done
 
-fx read issue "$number" --format json | jq 'del(.about, .summary)' | scrub >"$out/issue.json" || true
+fx issue show "$number" --format json | jq 'del(.about, .summary)' | scrub >"$out/issue.json" || true
 # Never admitted: no admitted event on the card, still queued or settling after the whole wait. No lead ever ran, so the case
 # proved nothing about the factory: SKIPPED with the summary the factory gives (exit 3). A lead that was admitted and then lost
 # (killed by the drill or by the server) is a failure, not a wait, and falls through to the verdict.
