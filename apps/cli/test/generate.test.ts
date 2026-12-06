@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { bodyFieldsOf, kebab, openapiDocument, operationsOf, render } from '../scripts/generate.ts'
+import { CALLERS } from '@software-factory/server/policy'
+import { bodyFieldsOf, kebab, openapiDocument, operationsOf, render, renderCallers } from '../scripts/generate.ts'
 
 const health = (operationId: string, ref = '#/$defs/Health') => ({
   get: {
@@ -230,6 +231,18 @@ describe('the flags of a body', () => {
     expect([agent('issue.new'), agent('issue.cancel'), agent('queue.order')]).toEqual([false, false, false])
     expect(agent('queue.get')).toBe(true)
     expect(render(operations).match(/^ {4}agent: true,$/gm)?.length).toBe(operations.filter((op) => op.agent).length)
+  })
+
+  test('an operation carries the caller classes of its policy row, and the agent flag follows', async () => {
+    const operations = operationsOf(await openapiDocument())
+    const callers = (id: string) => operations.find((op) => op.operationId === id)?.callers
+    expect(callers('issue.new')).not.toContain('agent')
+    expect(callers('issue.close')).toEqual(expect.arrayContaining(['owner', 'orchestrator', 'agent']))
+    expect(callers('health.get')).toEqual([...CALLERS])
+    for (const op of operations) expect(op.agent).toBe(op.callers.includes('agent'))
+    expect(renderCallers(operations)).toContain(
+      `'issue new': [${(callers('issue.new') ?? []).map((c) => `'${c}'`).join(', ')}],`,
+    )
   })
 
   test('the generated file carries the fields of the real document', async () => {

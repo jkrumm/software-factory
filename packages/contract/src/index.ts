@@ -15,6 +15,8 @@ export * from './ship-split.ts'
 export * from './done.ts'
 export * from './roadmap.ts'
 export * from './vocab.ts'
+export * from './verb-docs.ts'
+export { VERB_CALLERS } from './generated/verb-callers.ts'
 export {
   AmendBody,
   CancelBody,

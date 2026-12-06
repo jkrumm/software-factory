@@ -81,7 +81,7 @@ function usageOf(op: Operation): string {
 
 const firstSentence = (text: string): string => text.split(/\.(?:\s|$)/)[0] ?? text
 
-const HAND_WRITTEN: readonly [string, string][] = [
+export const HAND_WRITTEN: readonly [string, string][] = [
   ['version', "the CLI's version"],
   ['role list', 'the role table: role, tier, effort (the tracked file, no server)'],
   ['role get <role>', 'one role: {"role", "tier", "effort"}; unknown is exit 4'],
@@ -419,7 +419,7 @@ function bareFlagsIn(op: Operation, argv: readonly string[]): string[] {
 }
 
 /** Stage 2: this operation's own flags, strictly. An unknown flag is a usage error naming the command. */
-function parseOperation(op: Operation, argv: readonly string[]) {
+export function parseOperation(op: Operation, argv: readonly string[]) {
   try {
     return parseArgs({
       args: bareFlagsIn(op, argv),

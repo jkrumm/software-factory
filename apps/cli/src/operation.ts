@@ -1,5 +1,5 @@
 import { sendPatient } from '@software-factory/client'
-import { ErrorBody, FILER_HEADER, filerHeader, Health } from '@software-factory/contract'
+import { type CallerClass, ErrorBody, FILER_HEADER, filerHeader, Health } from '@software-factory/contract'
 import { basename } from 'node:path'
 import type * as z from 'zod'
 import { namedBody, replayableOf } from './ask-again.ts'
@@ -82,6 +82,8 @@ export interface Operation {
   responses: Readonly<Record<number, z.ZodType>>
   /** the agent caller (a lead's session) may call it: `apps/server/src/api/policy.ts` has a row that lists `agent`; absent means it may not */
   agent?: boolean
+  /** the caller classes the policy table lists for the route (every class for a public one): the source of `VERB_CALLERS` */
+  callers?: readonly CallerClass[]
 }
 
 /**
