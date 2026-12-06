@@ -1,4 +1,4 @@
-/** The plan's tables as the store port reads and writes them (`migrations/1118_plan_tables.sql`). */
+/** The plan's tables as the store port reads and writes them (`migrations/*_plan_tables.sql`). */
 
 export const PLAN_EVENT_KINDS = ['ranked', 'paused', 'resumed', 'shelved', 'closed'] as const
 export type PlanEventKind = (typeof PLAN_EVENT_KINDS)[number]
