@@ -356,6 +356,12 @@ describe('the brief', () => {
     expect(STANDING_ORDERS).toContain('Except a note the factory introduces as "a note from the owner"')
   })
 
+  test('the brief explains the REPL environment', () => {
+    expect(buildBrief(input)).toContain(
+      'The REPL has no process, Bun, require or import: run commands with $`...`, read files with file(), parse JSON with JSON.parse.',
+    )
+  })
+
   test('each order holds what it is cited for', () => {
     const [done, decide, find, blocker, land, filing] = orders()
     expect(done).toContain('The ship states each acceptance line')
