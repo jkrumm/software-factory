@@ -32,7 +32,13 @@ const FIXTURES: Record<string, { failing: string; passing: string }> = {
   mother: { failing: 'const motherSession = 1', passing: 'const leadSession = 1' },
   wave: { failing: "const name = 'wave 3'", passing: "const name = 'plan row 3' // microwave" },
   initiative: { failing: '// the initiative', passing: '// the plan' },
-  park: { failing: 'type ParkedIssue = 1', passing: 'type StalledIssue = 1 // sparkle, Parker' },
+  supervision: { failing: 'const supervision = 1', passing: 'const supervisor = 1' },
+  tranche: { failing: '// one tranche of rows', passing: '// one trance of rows' },
+  mandate: { failing: 'const mandate = 1', passing: 'const command = 1' },
+  unblocker: { failing: 'const unblocker = 1', passing: 'const unblock = 1' },
+  tuner: { failing: 'const tuner = 1', passing: 'const tuned = 1' },
+  upstreamer: { failing: 'const upstreamer = 1', passing: 'const upstream = 1' },
+  scout: { failing: 'const scout = 1', passing: 'const scoot = 1' },
   manifest: { failing: 'readManifest()', passing: 'readProject()' },
   ticket: { failing: 'ticket_id', passing: 'issue_id' },
   'linked issue': { failing: 'linkedIssues', passing: 'chainedIssues' },
@@ -119,23 +125,23 @@ describe('the scan', () => {
   })
 
   test('an exception with a reason lets one term through in one file', async () => {
-    const files = { 'scripts/old.sh': 'parked=1\nwave=2\n' }
-    expect(await check(files, 'scripts/old.sh park  # the old core')).toEqual([
+    const files = { 'scripts/old.sh': 'mothers=1\nwave=2\n' }
+    expect(await check(files, 'scripts/old.sh mother  # the old core')).toEqual([
       'scripts/old.sh:2: "wave" is retired (docs/language.md); say plan (rows of docs/plan.yaml)',
     ])
     expect(await check(files, 'scripts/old.sh *  # the old core')).toEqual([])
   })
 
   test('an exception without a reason, for no term, or matching nothing fails', async () => {
-    const files = { 'scripts/old.sh': 'parked=1\n' }
-    expect(await check(files, 'scripts/old.sh park')).toContain(
+    const files = { 'scripts/old.sh': 'mothers=1\n' }
+    expect(await check(files, 'scripts/old.sh mother')).toContain(
       'retired-words.allow:1: needs "<path> <term or *>  # <reason>"',
     )
     expect(await check(files, 'scripts/old.sh hold  # x')).toContain(
       'retired-words.allow:1: "hold" is not a retired term',
     )
-    expect(await check({}, 'scripts/gone.sh park  # x')).toEqual([
-      'retired-words.allow:1: scripts/gone.sh park matches nothing any more; delete it',
+    expect(await check({}, 'scripts/gone.sh mother  # x')).toEqual([
+      'retired-words.allow:1: scripts/gone.sh mother matches nothing any more; delete it',
     ])
   })
 })
@@ -143,9 +149,9 @@ describe('the scan', () => {
 describe('--files mode', () => {
   test('scans exactly the named files, docs included, and applies their exceptions', async () => {
     root = await mkdtemp('/tmp/factory-words-')
-    await writeFile(join(root, 'a.md'), 'a wave\nparked\n')
+    await writeFile(join(root, 'a.md'), 'a wave\nmothers\n')
     await writeFile(join(root, 'b.md'), 'the initiative\n')
-    expect(await checkRetiredWordsIn(root, ['a.md'], 'a.md park  # history')).toEqual([
+    expect(await checkRetiredWordsIn(root, ['a.md'], 'a.md mother  # history')).toEqual([
       'a.md:1: "wave" is retired (docs/language.md); say plan (rows of docs/plan.yaml)',
     ])
   })
@@ -153,7 +159,7 @@ describe('--files mode', () => {
   test('an exception that matches nothing in the named files is not reported', async () => {
     root = await mkdtemp('/tmp/factory-words-')
     await writeFile(join(root, 'a.md'), 'clean\n')
-    expect(await checkRetiredWordsIn(root, ['a.md'], 'a.md park  # history')).toEqual([])
+    expect(await checkRetiredWordsIn(root, ['a.md'], 'a.md mother  # history')).toEqual([])
   })
 
   test('the script prints findings on stderr, exits 1, and says "no retired words" when clean', async () => {

@@ -25,8 +25,10 @@ export const LANGUAGE = {
     'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (kernel/backoff.ts). Past the five rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop',
   bench:
     'A step kept on the mini after a run off it was red where the mini was green: an hour, doubling with each repeat within a week up to seven days, halved by a green run off the mini (kernel/remote-bench.ts)',
+  beyond: 'The look past the ask a sitting takes, and where its answers are kept: gap, extension, cut, Later, Declined',
   'binding reason':
     'The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason',
+  'broken edge': 'A needs edge whose blocker closed without shipping',
   'cache read share':
     'The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in Activity for a restart or a compaction',
   caller:
@@ -90,11 +92,14 @@ export const LANGUAGE = {
     "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
   flow: 'The read model of Issues by state over time (GET /v1/flow), shown on the Pulse; Chain is its graph',
   friction: 'Any counted waste: an avoidable touch, a refusal, an undelivered note',
-  gate: 'A machine check a lead cannot talk past. Evidence is what a gate reads',
+  gate: 'A wait outside the chain: a date, a release, a pull request or the owner. An owner gate is one kind',
   gone: 'Session state: its session ended or its terminal is gone',
+  guard: 'A machine check a lead cannot talk past (the deploy lock, a ship refusal). Evidence is what a guard reads',
   handover:
     "What a lead that is moved up from the lead row leaves its successor, in its brief: what the Issue needs, what was tried, what failed and why, the state of the branch, what it would do next. An out-of-depth block's --reason is it; for any other sign the leaving lead is asked once and writes it as its last message; a lead that is gone or does not answer leaves its last words",
   healed: 'Outcome: an incident that went away before a lead started',
+  horizon: 'Days of planned supply per product',
+  idea: "An Idea: line or a member's finding outside an upkeep plan, read by the next sitting",
   idle: 'Session state: its last turn ended',
   'in work':
     "The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression)",
@@ -112,6 +117,7 @@ export const LANGUAGE = {
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
   lane: 'A resource inside a repo (apple) that an Issue or plan row names; lanes: {apple: 1} in the repo\'s project.yaml caps how many leads of the lane run at once, within leads. An undeclared lane is unlimited (docs/project.md "Lanes")',
   lead: 'The session of a lead program that owns one attempt of one Issue: understand, build, review, ship, verify',
+  letter: 'The one daily text, built in code',
   'light seat':
     "The role table's light row, the cheap seat a lead starts on when the Issue is mechanical: every hygiene finding, kind docs, a monitor with no route, and while the delivery tripwire is met, triage's small with no gate, migration, security word or new surface. The filer's seat always wins, and is moved up like a light lead's only when it says moveUp: true. A light lead that struggles is moved up: the next lead starts on the lead row (apps/server/src/domains/leads/light.ts)",
   line: "Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one",
@@ -127,6 +133,7 @@ export const LANGUAGE = {
     "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on Capacity to see what holds the memory; new test slots are held back until it is normal again",
   'memory used':
     "The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure",
+  mend: 'The verbs that repair a broken edge',
   needs:
     'What waits on the owner right now: open Decisions, artifacts awaiting a verdict and open Errands. They are one count (counts.yours), the same on every surface, and age takes none off. Needs you shows two more groups beside them, never in that count: intake and what is set by you',
   'not measured':
@@ -141,7 +148,9 @@ export const LANGUAGE = {
     "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts and a member's are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
   'owner gate':
     "An Issue filed with the checkpoint gate, the one way a filer makes the owner read: its lead owes a Spec, that Spec waits, and only the owner's own verdict ends the wait. No default after 24 hours, no settle by rule. A gate holds what needs its answer: after two hours with work behind it a Replan frees the rest (what stands under every answer and a revert undoes), and what needs the answer is released by him alone. Only a filer sets it, never triage. It is the one checkpoint: spec is still accepted and read as none",
+  packet: 'The summary in code that a sitting or a shift starts from',
   page: "One message on the owner's line (ntfy). It carries a checkpoint, is never sent twice, and goes on until the checkpoint is answered. A Decision's lists its options (the default marked) and with two or three of them has a button each that answers it; an Errand's states its command and where it runs. From 23:00 to 07:00 (the host's local time) only a page of an incident Issue goes out; the rest go at 07:00",
+  park: "The factory pauses an Issue at the end of a stop's budget, naming what releases it",
   pass: 'One run of a loop. A pass claims, commits, calls, records: a replayed pass acts on what the first stored',
   pause:
     'The owner\'s verb for a started Issue that is to wait: the paused wait, which only his word (factory issue note <id> --wake) or the time he gave (factory issue pause <id> --reason "..." [--until <iso>]) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person\'s wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is paused',
@@ -149,12 +158,11 @@ export const LANGUAGE = {
   plan: "A project's docs/plan.yaml: rows not yet filed (the format: docs/plan.md). A row may target another repo",
   'plan row':
     "One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed",
-  'plan steward':
-    'Planned: the agent that keeps one project\'s plan in shape: it frees what waits behind a blocked, stalled or waiting head, and adds what it can prove to an Issue that still waits. It never holds an Issue. Said alone, "the steward" is the loop below',
   planned:
     'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts',
   probe:
     'A test signal a lead marks (probe: true) so it is stored dismissed and never held; its ack is dropped, detail probe',
+  product: 'The name that groups plans and repos on the board',
   program: 'The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles',
   project:
     "A repo the factory knows, described by its project.yaml (every key: docs/project.md). signals: says which automatic sources it listens to; a work repo listens to the owner and to the lead of an Issue, who speaks for him. host: names the host its alerts sit on (a key of config/infra.json's hosts), so its Kuma and HyperDX alerts join that host's incident. doctor: make doctor is the project saying whether this host can run it: a read-only command of seconds that exits non-zero with one line per missing prerequisite and its fix; while it is red the project's Issues stay queued (kind doctor, with those lines; not the Issue self-watch filed to fix it) and hygiene skips its check probe",
@@ -175,12 +183,12 @@ export const LANGUAGE = {
   queued: 'State: no lead has started it; shown as Not started with its queue reason',
   'quota used at reset':
     'The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest',
+  rank: "A plan's place on the slate",
   reaper: 'The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind',
-  refusal: 'An Issue event the state machine refused, or a ship the gate refused. Counted as friction',
+  referral: 'One member asking another to act with a verb it owns (team refer, take, decline)',
+  refusal: 'An Issue event the state machine refused, or a ship the guard refused. Counted as friction',
   regressed:
     'A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall',
-  replan:
-    "An Issue whose lead proposes changes to a project's plan as a Spec with Decisions, and applies them on its Looks good, the factory's by rule or the owner's where an owner gate's row changes (factory issue replan, gated on the approved Spec and the project's own Issues). Filed by the owner (factory plan replan <project>); one open per project. What waits behind a stopped head is the plan steward loop's, which needs no Replan",
   report: 'For information, never waits. A spike is a Report with a verdict',
   request:
     'An Errand no Issue raised (factory errand request, what ask-human.sh posts): no lead; it reaches the owner at once, except a request from ask-human, which passes the Errand screen first (one an agent can do is closed with the reason). It carries the command to run, where the hands must be (macbook, iphone, portal, any), a check, an expiry (7 days when it has no check), and a key that replaces an older open request with the same key',
@@ -215,15 +223,18 @@ export const LANGUAGE = {
     "One run of a member: it starts, works the member's verbs under the member's actor and ends in an end state. Every shift of a member writes the same actor",
   ship: 'Land and deploy',
   'ship refused':
-    "The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
+    "The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
   'shipped in 24 h':
     'How many Issues closed done or healed in the last 24 hours, with the week by day and the projects that shipped most. What to do: a fall while Issues are Ready means something holds them; read the likely limit beside it',
   'shipped this week':
     'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Capacity and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
+  sitting: 'One planning session with the owner, run by the /plan skill: he decides before the work, not inside it',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
+  slate: 'The one ordered list of active plans',
   spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it, or his verdict, as a note. Only an owner gate's waits for him. A Replan's is answered by the factory's looks_good and its reason (stored as the outcome settled) unless a row its block names under plan is a gate",
   stale: 'A Needs you item that has waited more than 24 hours',
+  'stale waits': 'Issues held or waiting 72 hours with no act',
   stall: "A wait with a machine cause, the steward's to end",
   starting: 'Session state: no hook yet',
   state:
@@ -264,6 +275,7 @@ export const LANGUAGE = {
     "The owner's or the orchestrator's verb that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn",
   turns:
     'How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in Activity',
+  'upkeep plan': "A product's standing plan: a figure's bound, a weekly budget, no-gos",
   verdict:
     'The answer on an artifact: Looks good (with an optional note; the lead applies the note and every open comment), Changes, No longer applies. With notes is retired: the API and the CLI still accept with_notes, store it as looks_good, and a stored one reads as Looks good. Every verdict says who gave it (by): the owner; the factory for him (the default after 24 hours, a settle by rule, a withdrawal); or the orchestrator, his delegate, on a Spec that is no owner gate, which he reopens with his own verdict. The last two are never read as his',
   verified:
