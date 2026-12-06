@@ -359,6 +359,9 @@ describe('the brief', () => {
   test('each order holds what it is cited for', () => {
     const [done, decide, find, blocker, land, filing] = orders()
     expect(done).toContain('The ship states each acceptance line')
+    expect(done).toContain(
+      "run the finding's own check on its repo's origin/master before any step over two minutes and before `block --out-of-depth`; if gone, close `dropped` with evidence, otherwise put its output in the block reason",
+    )
     expect(decide).toContain('would a revert undo it?')
     expect(decide).toContain('"Decided: <choice>. Revert: <how>"')
     expect(decide).toContain(
