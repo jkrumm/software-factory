@@ -553,7 +553,7 @@ export async function readProjectPage(
     projectError: project.error,
     ciAfterPush: ciAfterPush(project.stored),
     counts,
-    queue: (await readProjectQueues(sql))(project.name),
+    queue: (await readProjectQueues(sql, now))(project.name),
     merge: await readMergeWindows(sql, { project: project.name, to: now, days: MERGE_DAYS }),
     shipped: shippedOf(issues, now),
     production: {

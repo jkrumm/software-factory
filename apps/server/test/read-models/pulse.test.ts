@@ -89,6 +89,8 @@ describe('holds', () => {
           setAt: ago(2).toISOString(),
           setBy: 'owner' as const,
           reason: 'private words',
+          until: null,
+          lapsed: false,
         },
       },
     }
@@ -113,7 +115,16 @@ describe('holds', () => {
           issues,
           switches: {
             queue: null,
-            projects: { beta: { state: 'drain', setAt: ago(2).toISOString(), setBy: 'owner', reason: 'migration' } },
+            projects: {
+              beta: {
+                state: 'drain',
+                setAt: ago(2).toISOString(),
+                setBy: 'owner',
+                reason: 'migration',
+                until: null,
+                lapsed: false,
+              },
+            },
           },
         }),
       ),
@@ -133,8 +144,22 @@ describe('holds', () => {
     const switches = {
       queue: null,
       projects: {
-        a: { state: 'drain' as const, setAt: ago(2).toISOString(), setBy: 'owner' as const, reason: null },
-        b: { state: 'drain' as const, setAt: ago(24 * 9).toISOString(), setBy: 'orchestrator' as const, reason: null },
+        a: {
+          state: 'drain' as const,
+          setAt: ago(2).toISOString(),
+          setBy: 'owner' as const,
+          reason: null,
+          until: null,
+          lapsed: false,
+        },
+        b: {
+          state: 'drain' as const,
+          setAt: ago(24 * 9).toISOString(),
+          setBy: 'orchestrator' as const,
+          reason: null,
+          until: null,
+          lapsed: false,
+        },
       },
     }
     const model = parse(pulseOf(facts({ issues, switches, hidden: () => true, nameOf: () => 'private' })))
@@ -149,7 +174,14 @@ describe('holds', () => {
         facts({
           issues: [queued('drain'), queued('drain')],
           switches: {
-            queue: { state: 'drain', setAt: ago(24 * 9).toISOString(), setBy: null, reason: null },
+            queue: {
+              state: 'drain',
+              setAt: ago(24 * 9).toISOString(),
+              setBy: null,
+              reason: null,
+              until: null,
+              lapsed: false,
+            },
             projects: {},
           },
         }),
@@ -171,7 +203,14 @@ describe('holds', () => {
             switches: {
               queue: null,
               projects: {
-                alpha: { state: 'drain', setAt: ago(24 * days).toISOString(), setBy: 'orchestrator', reason: 'x' },
+                alpha: {
+                  state: 'drain',
+                  setAt: ago(24 * days).toISOString(),
+                  setBy: 'orchestrator',
+                  reason: 'x',
+                  until: null,
+                  lapsed: false,
+                },
               },
             },
           }),

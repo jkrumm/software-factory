@@ -72,7 +72,8 @@ export interface CapacityApi {
     state: QueueState
     by: OwnerActor
     reason: string | null
-  }): Promise<Result<QueueStates, PortError>>
+    until: string | null
+  }): Promise<Result<{ states: QueueStates; notice: string | null }, PortError>>
   /** `project` is a name or a path inside a source root; the priority is -1000 to 1000, else `refused` */
   setProjectPrio(input: { project: string; prio: number }): Promise<Result<QueueStates, PortError | UnknownProject>>
   touchSlot(input: {
@@ -112,6 +113,9 @@ export interface CapacityApi {
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
 const unavailable = (error: PortError): ErrorBody => failure(`unavailable: ${error.detail}`, 'unavailable')
 const outsideRoots = (error: PortError): ErrorBody => failure(error.detail, 'repo_outside_roots')
+/** A refused queue set: a bad `until` (its words name the field) or a path outside the roots. */
+const refusedSet = (error: PortError): ErrorBody =>
+  error.detail.startsWith('until ') ? failure(error.detail, 'invalid_until') : outsideRoots(error)
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 
 const accountView = (a: AccountState): AccountView =>
@@ -149,11 +153,20 @@ const entryView = (entry: QueueEntry) => ({
   account: entry.account,
 })
 
-const statesView = (states: QueueStates): QueueStatesView => {
+const statesView = (states: QueueStates, notice: string | null = null): QueueStatesView => {
   const switchView = (project: string) => {
     const set = states.switches.get(project)
     const state = project === WHOLE_QUEUE ? states.global : (states.projects.get(project) ?? 'run')
-    return set ? { state, setAt: set.setAt.toISOString(), setBy: set.setBy, reason: set.reason } : null
+    return set
+      ? {
+          state,
+          setAt: set.setAt.toISOString(),
+          setBy: set.setBy,
+          reason: set.reason,
+          until: set.until?.toISOString() ?? null,
+          lapsed: set.lapsed,
+        }
+      : null
   }
   return QueueStatesView.parse({
     global: states.global,
@@ -165,6 +178,7 @@ const statesView = (states: QueueStates): QueueStatesView => {
         [...states.switches.keys()].filter((p) => p !== WHOLE_QUEUE).map((p) => [p, switchView(p)]),
       ),
     },
+    notice,
   })
 }
 
@@ -381,10 +395,11 @@ export const capacityRoutes = (api?: CapacityApi) => {
           state: body.state,
           by: ownerActorOf(request),
           reason: body.reason,
+          until: body.until,
         })
-        if (states.ok) return status(200, statesView(states.value))
+        if (states.ok) return status(200, statesView(states.value.states, states.value.notice))
         return states.error.kind === 'refused'
-          ? status(422, outsideRoots(states.error))
+          ? status(422, refusedSet(states.error))
           : status(503, unavailable(states.error))
       },
       {
@@ -392,7 +407,8 @@ export const capacityRoutes = (api?: CapacityApi) => {
         response: { 200: QueueStatesView, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'queue.set',
-          summary: 'set the queue state of the whole queue or one project: run or drain',
+          summary:
+            'set the queue state of the whole queue or one project: run or drain; a drain takes until (an ISO time up to a year ahead, when it ends by itself) and a reason',
           'x-cli': { args: ['state'] },
         },
       },

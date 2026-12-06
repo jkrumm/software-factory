@@ -301,7 +301,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     prio: await stores.planning.prios(),
     claims,
     readings: await stores.capacity.latestReadings(),
-    states: await stores.capacity.queueStates(),
+    states: await stores.capacity.queueStates(now),
     assignments: await stores.capacity.recentAssignments(),
     owedAccounts: latestAccounts(await stores.capacity.latestAssignments(owedIds)),
     waking: new Set(await stores.capacity.wakingIssues()),

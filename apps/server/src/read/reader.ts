@@ -1,4 +1,5 @@
 import {
+  drainLapsed,
   READ_API_VERSION,
   type ReadAccountQuota,
   type ReadHealthLine,
@@ -95,10 +96,12 @@ export function createReader(deps: ReadDeps): ReadApi {
       countYours(sql),
       readHealthLines(sql, { now, accounts, sources: deps }),
       listCards(deps, { scope: 'open', limit: MAX_LIMIT, quota, queue: queueOnce }),
-      sql`SELECT project, state FROM factory.capacity_queue_states` as Promise<
-        { project: string; state: 'run' | 'drain' }[]
+      sql`SELECT project, state, until FROM factory.capacity_queue_states` as Promise<
+        { project: string; state: 'run' | 'drain'; until: Date | null }[]
       >,
     ])
+    // a drain past its end holds nothing
+    const liveStates = states.map((row) => (drainLapsed(row, now) ? { ...row, state: 'run' as const } : row))
     const body: ReadOverview = {
       version: READ_API_VERSION,
       now: now.toISOString(),
@@ -117,11 +120,11 @@ export function createReader(deps: ReadDeps): ReadApi {
       uptime: deps.uptime?.() ?? null,
       issues,
       queue: {
-        effective: states.find((row) => row.project === '')?.state ?? 'run',
+        effective: liveStates.find((row) => row.project === '')?.state ?? 'run',
         spawns: [],
         // a work project's name is its words: under the read token its scope is not listed
         projects: Object.fromEntries(
-          states
+          liveStates
             .filter((row) => row.project !== '' && !(redact && isWorkRepo(row.project, openProjects)))
             .map((row) => [row.project, row.state]),
         ),

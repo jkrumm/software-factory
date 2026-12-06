@@ -31,9 +31,9 @@ export function ageShort(ms: number): string {
 
 /** The switch that holds a project back, in words; null under `run`. Whose it is, since when, who set it and why. */
 export function projectSwitchWords(queue: ProjectIndexRow['queue']): string | null {
-  const { state, whole, setAt, setBy, reason } = queue
+  const { state, whole, setAt, setBy, reason, until } = queue
   if (state === 'run' || setAt === null) return null
-  return `${drainWords(whole ? 'the whole queue' : 'this project')} ${queueSwitchWords({ setAt, setBy, reason })}`
+  return `${drainWords(whole ? 'the whole queue' : 'this project')} ${queueSwitchWords({ setAt, setBy, reason, until })}`
 }
 
 // -- trend ---------------------------------------------------------------------------------------------------------------

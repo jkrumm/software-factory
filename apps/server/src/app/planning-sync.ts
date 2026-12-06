@@ -173,7 +173,7 @@ async function fileBrokenProject(
  */
 async function dropOrphanQueueStates(planning: PlanningStore, capacity: CapacityStore): Promise<void> {
   const names = new Set((await planning.projects()).map((project) => project.name))
-  const orphans = [...(await capacity.queueStates()).projects.keys()].filter((name) => !names.has(name))
+  const orphans = [...(await capacity.queueStates(new Date(0))).projects.keys()].filter((name) => !names.has(name))
   if (orphans.length === 0) return
   await capacity.lock()
   for (const name of orphans) await capacity.removeQueueState(name)

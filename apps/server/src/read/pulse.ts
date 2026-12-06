@@ -17,7 +17,7 @@ import {
   QUEUE_REASONS,
   reasonOf,
 } from '@software-factory/contract'
-import { QueueRow, type QueueReasons, readOpenIssueRows, readShippedHourly, switchesOf } from './flow.ts'
+import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, readShippedHourly, switchesOf } from './flow.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO } from './work.ts'
 
@@ -155,6 +155,7 @@ function holdOf(issue: PulseIssue, facts: PulseFacts): PulseHold {
     reason: hidden ? null : drain.switch.reason,
     project: drain.project === null ? null : facts.nameOf(drain.project),
     release,
+    until: drain.switch.until,
   }
 }
 
@@ -521,14 +522,21 @@ export async function readPulse(
     median('duration', new Date(t - DAY_MS), now),
     mean(recent, now),
     mean(before, recent),
-    sql`SELECT project, state, prio, set_at, set_by, reason FROM factory.capacity_queue_states` as Promise<unknown[]>,
+    sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states` as Promise<
+      unknown[]
+    >,
     sql`SELECT target FROM factory.slot_aim` as Promise<unknown[]>,
   ])
   // the aim caps what the mini runs at once, as the grant and `read/machines.ts` read it
   const aim = aims[0] === undefined ? null : Aim.parse(aims[0]).target
   const slots = options.slots ? { ...options.slots, total: Math.max(1, aim ?? options.slots.total) } : null
   const queue = options.queue ?? null
-  const switches = switchesOf(states.map((raw) => QueueRow.parse(raw)))
+  const switches = switchesOf(
+    liveQueueRows(
+      states.map((raw) => QueueRow.parse(raw)),
+      now,
+    ),
+  )
   const host = options.host
   return pulseOf({
     now,

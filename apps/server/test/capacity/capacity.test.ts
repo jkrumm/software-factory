@@ -502,14 +502,14 @@ describe('admission', () => {
       const verdict = checkAdmission(inputs({ state: 'drain', stateProject, stateSwitch }))
       return verdict.admit ? null : verdict.refusal.message
     }
-    expect(message({ setAt, setBy: 'owner', reason: 'I rewrite it by hand.' })).toBe(
+    expect(message({ setAt, setBy: 'owner', reason: 'I rewrite it by hand.', until: null, lapsed: false })).toBe(
       'weatherorb is draining since 2026-11-22, set by the owner: I rewrite it by hand; nothing new of it starts until factory queue set run --project weatherorb',
     )
-    expect(message({ setAt, setBy: 'orchestrator', reason: null }, null)).toBe(
+    expect(message({ setAt, setBy: 'orchestrator', reason: null, until: null, lapsed: false }, null)).toBe(
       'the whole queue is draining since 2026-11-22, set by the orchestrator: no reason given; nothing new starts until factory queue set run',
     )
     // set before the factory recorded who
-    expect(message({ setAt, setBy: null, reason: null })).toContain(
+    expect(message({ setAt, setBy: null, reason: null, until: null, lapsed: false })).toContain(
       'since 2026-11-22, setter not recorded: no reason given',
     )
   })

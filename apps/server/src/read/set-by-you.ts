@@ -13,6 +13,7 @@ const SwitchRow = z.object({
   set_at: z.date(),
   set_by: z.enum(['owner', 'orchestrator']).nullable(),
   reason: z.string().nullable(),
+  until: z.date().nullable(),
 })
 const PauseRow = z.object({
   id: z.string(),
@@ -27,14 +28,22 @@ const PauseRow = z.object({
  * A project's drain lets an incident through, unless the whole queue is drained too (its row has no project: `WHOLE_QUEUE`,
  * ''): then the queue's drain refuses it and so does the project's.
  */
-const switchWords = (row: z.infer<typeof SwitchRow>, wholeDrained: boolean): string =>
-  row.project !== '' && !wholeDrained
-    ? 'No new lead starts here, except an incident, until you set it to run.'
-    : 'No new lead starts here until you set it to run.'
+const switchWords = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, wholeDrained: boolean): string =>
+  row.lapsed
+    ? 'Its end has passed: it holds nothing now.'
+    : row.project !== '' && !wholeDrained
+      ? 'No new lead starts here, except an incident, until you set it to run.'
+      : 'No new lead starts here until you set it to run.'
 
 /** Since when, by whom and why, then what the switch does. */
-const switchSummary = (row: z.infer<typeof SwitchRow>, wholeDrained: boolean): string => {
-  const words = queueSwitchWords({ setAt: row.set_at.toISOString(), setBy: row.set_by, reason: row.reason })
+const switchSummary = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, wholeDrained: boolean): string => {
+  const words = queueSwitchWords({
+    setAt: row.set_at.toISOString(),
+    setBy: row.set_by,
+    reason: row.reason,
+    until: row.until?.toISOString() ?? null,
+    lapsed: row.lapsed,
+  })
   const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 240)
   return `${who}${who.endsWith('…') ? '' : '.'} ${switchWords(row, wholeDrained)}`
 }
@@ -44,9 +53,9 @@ const switchSummary = (row: z.infer<typeof SwitchRow>, wholeDrained: boolean): s
  * project), then each Issue he paused, the oldest first in each. It is shown, never counted and never paged. A paused
  * Issue's pause is his verb (`issue pause`, or his orchestrator's for him). Read-only SQL.
  */
-export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Promise<ScopedSetting[]> {
+export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: Date): Promise<ScopedSetting[]> {
   const switches: unknown[] = await sql`
-    SELECT project, state, set_at, set_by, reason FROM factory.capacity_queue_states
+    SELECT project, state, set_at, set_by, reason, until FROM factory.capacity_queue_states
     WHERE state <> 'run' ORDER BY set_at, project`
   const pauses: unknown[] = await sql`
     SELECT i.id, i.repo, f.payload->>'title' AS title, e.wait->>'detail' AS detail, e.wait->>'until' AS until, s.at AS began
@@ -59,8 +68,11 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Prom
     JOIN factory.issue_events s ON s.issue_id = i.id AND s.result = 'applied' AND s.version = (e.wait->>'since')::int
     WHERE i.state = 'waiting' AND i.wait_reason = 'paused'
     ORDER BY s.at, i.id`
-  const rows = switches.map((raw) => SwitchRow.parse(raw))
-  const wholeDrained = rows.some((row) => row.project === '')
+  const rows = switches
+    .map((raw) => SwitchRow.parse(raw))
+    .map((row) => ({ ...row, lapsed: row.until !== null && row.until.getTime() <= now.getTime() }))
+  // a lapsed drain is listed (with its end) but holds nothing, so it does not make the incident exception moot
+  const wholeDrained = rows.some((row) => row.project === '' && !row.lapsed)
   return [
     ...rows.map((row): ScopedSetting => {
       const repo = row.project === '' ? null : row.project
@@ -73,7 +85,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[]): Prom
         title: repo === null ? `The whole queue is set to ${row.state}` : plain(`${repo} is set to ${row.state}`, 120),
         summary: switchSummary(row, wholeDrained),
         since: row.set_at.toISOString(),
-        until: null,
+        until: row.until?.toISOString() ?? null,
         work: repo !== null && isWorkRepo(repo, open),
       }
     }),

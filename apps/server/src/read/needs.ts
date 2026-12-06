@@ -453,7 +453,7 @@ export async function readNeeds(
   return {
     at: now,
     load: await readOwnerLoad(sql, now, options.epoch ?? null),
-    setByYou: await readSetByYou(sql, open),
+    setByYou: await readSetByYou(sql, open, now),
     items: items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || weight(b) - weight(a)),
   }
 }

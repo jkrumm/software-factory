@@ -78,7 +78,7 @@ export async function capacityState(deps: CapacityDeps): Promise<Result<Capacity
       rankFresh: rank !== null && now.getTime() - rank.readAt.getTime() <= READING_MAX_AGE_MS,
       host: { load: host.load, memory: host.memory, notes: [...notes, ...host.notes] },
       claims,
-      states: await capacity.queueStates(),
+      states: await capacity.queueStates(now),
       slots,
       slotLines: slotLines(slots, now),
     })

@@ -336,6 +336,22 @@ describe('aliases', () => {
   })
 })
 
+describe('queue set', () => {
+  test('--why is the --reason flag, and --until goes into the body', async () => {
+    await cli(['queue', 'set', 'drain', '--why', 'the host moves', '--until', '2026-12-20T00:00:00Z'])
+    expect(seen?.path).toBe('/queue')
+    expect(sent()).toEqual({ state: 'drain', reason: 'the host moves', until: '2026-12-20T00:00:00Z' })
+    await cli(['queue', 'set', 'drain', '--reason', 'x', '--why', 'x'])
+    expect(sent()).toEqual({ state: 'drain', reason: 'x' })
+  })
+
+  test('both names with different words are a usage error', async () => {
+    const result = await cli(['queue', 'set', 'drain', '--reason', 'a', '--why', 'b'])
+    expect(result.code).toBe(2)
+    expect(errorOf(result.err).message).toContain('one flag')
+  })
+})
+
 describe('retired commands', () => {
   test.each([
     [['spawn', 'create', '--repo', 'x'], 'factory signal file'],

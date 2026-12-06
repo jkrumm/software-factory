@@ -237,6 +237,7 @@ export {
   QueueSwitch,
   QUEUE_REASON_MAX,
   queueSwitchWords,
+  drainLapsed,
   RefreshAnswer,
   RemoteGrant,
   STEP_CACHE_VOLUME,

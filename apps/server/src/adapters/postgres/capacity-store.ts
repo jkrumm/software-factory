@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { drainLapsed } from '@software-factory/contract'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
 import { BASELINE_WINDOW_MS } from '../../kernel/remote-pressure.ts'
@@ -130,6 +131,7 @@ const QueueStateRow = z.object({
   set_at: z.date(),
   set_by: z.enum(['owner', 'orchestrator']).nullable(),
   reason: z.string().nullable(),
+  until: z.date().nullable(),
 })
 
 /** Capacity's tables on one transaction's connection. */
@@ -270,10 +272,14 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return rows.map(assignmentOf)
     },
 
-    async queueStates() {
+    async queueStates(now) {
       const rows: unknown[] = await tx`
-        SELECT project, state, prio, set_at, set_by, reason FROM factory.capacity_queue_states`
-      const parsed = rows.map((raw) => QueueStateRow.parse(raw))
+        SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
+      const stored = rows.map((raw) => QueueStateRow.parse(raw))
+      // a drain past its end holds nothing: it reads as run, with its switch kept for the screens that say it passed
+      const parsed = stored
+        .map((r) => ({ ...r, lapsed: drainLapsed(r, now) }))
+        .map((r) => (r.lapsed ? { ...r, state: 'run' as const } : r))
       const projectRows = parsed.filter((r) => r.project !== WHOLE_QUEUE)
       const states: QueueStates = {
         global: parsed.find((r) => r.project === WHOLE_QUEUE)?.state ?? 'run',
@@ -283,18 +289,22 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         switches: new Map(
           parsed
             .filter((r) => r.state !== 'run' || r.set_by !== null)
-            .map((r) => [r.project, { setAt: r.set_at, setBy: r.set_by, reason: r.reason }]),
+            .map((r) => [
+              r.project,
+              { setAt: r.set_at, setBy: r.set_by, reason: r.reason, until: r.until, lapsed: r.lapsed },
+            ]),
         ),
       }
       return states
     },
 
-    async setQueueState(project, state, { setAt, setBy, reason }) {
+    async setQueueState(project, state, { setAt, setBy, reason, until }) {
       await tx`
-        INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason)
-        VALUES (${project ?? WHOLE_QUEUE}, ${state}, ${setAt}, ${setBy}, ${reason})
+        INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason, until)
+        VALUES (${project ?? WHOLE_QUEUE}, ${state}, ${setAt}, ${setBy}, ${reason}, ${until})
         ON CONFLICT (project) DO UPDATE
-        SET state = EXCLUDED.state, set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by, reason = EXCLUDED.reason`
+        SET state = EXCLUDED.state, set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by, reason = EXCLUDED.reason,
+          until = EXCLUDED.until`
     },
 
     async setProjectPrio(project, prio, at) {

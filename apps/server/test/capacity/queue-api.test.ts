@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { QueueStatesView } from '@software-factory/contract'
+import { QueueStatesView, queueSwitchWords } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
@@ -50,7 +50,10 @@ const call = async (method: 'GET' | 'PUT', token: string, body?: unknown) => {
       ...(body ? { body: JSON.stringify(body) } : {}),
     }),
   )
-  return { status: response.status, body: await response.json() }
+  return {
+    status: response.status,
+    body: (await response.json()) as { error?: string; notice?: string | null } & Record<string, unknown>,
+  }
 }
 const states = async () => QueueStatesView.parse((await call('GET', OWNER)).body)
 
@@ -63,6 +66,8 @@ describe('PUT /queue', () => {
       setAt: NOW.toISOString(),
       setBy: 'orchestrator',
       reason: 'rewritten by hand',
+      until: null,
+      lapsed: false,
     } as const
     expect((await states()).switches).toEqual({ queue: null, projects: { app: set } })
 
@@ -75,13 +80,14 @@ describe('PUT /queue', () => {
     expect(pass.queue.find((entry) => entry.issue === issue)?.reason?.message).toStartWith(
       'app is draining since 2026-11-22, set by the orchestrator: rewritten by hand;',
     )
-    expect((await readProjectQueues(world.db.sql))('app')).toEqual({
+    expect((await readProjectQueues(world.db.sql, world.clock.now()))('app')).toEqual({
       state: 'drain',
       prio: 5,
       whole: false,
       setAt: set.setAt,
       setBy: 'orchestrator',
       reason: 'rewritten by hand',
+      until: null,
     })
   })
 
@@ -97,7 +103,7 @@ describe('PUT /queue', () => {
     await call('PUT', OWNER, { state: 'drain', reason: '   ' })
     expect((await states()).switches.queue).toMatchObject({ state: 'drain', setBy: 'owner', reason: null })
     // the whole queue's switch applies to a project that has none of its own
-    expect((await readProjectQueues(world.db.sql))('app')).toMatchObject({
+    expect((await readProjectQueues(world.db.sql, world.clock.now()))('app')).toMatchObject({
       state: 'drain',
       whole: true,
       setBy: 'owner',
@@ -105,13 +111,100 @@ describe('PUT /queue', () => {
 
     expect((await call('PUT', OWNER, { state: 'drain', reason: 'x'.repeat(501) })).status).toBe(422)
     await call('PUT', OWNER, { state: 'run' })
-    expect((await readProjectQueues(world.db.sql))('app')).toEqual({
+    expect((await readProjectQueues(world.db.sql, world.clock.now()))('app')).toEqual({
       state: 'run',
       prio: 5,
       whole: false,
       setAt: null,
       setBy: null,
       reason: null,
+      until: null,
     })
+  })
+})
+
+describe('the end of a drain', () => {
+  const put = (body: Record<string, unknown>) => call('PUT', OWNER, { state: 'drain', project: 'app', ...body })
+  const admitted = async () => {
+    const issue = await world.queued({ repo: 'app' })
+    const pass = value(await admissionPass(world.deps))
+    return { issue, entry: pass.queue.find((e) => e.issue === issue), pass }
+  }
+
+  test('an until in the future holds the Issue, and queue get says setter, date, reason and end', async () => {
+    const until = '2026-12-20T00:00:00Z'
+    const response = await put({ reason: 'the host moves', until })
+    expect(response.status).toBe(200)
+    expect(response.body.notice).toBeNull()
+    const set = (await states()).switches.projects.app
+    expect(set).toMatchObject({
+      state: 'drain',
+      setBy: 'owner',
+      reason: 'the host moves',
+      until: '2026-12-20T00:00:00.000Z',
+      lapsed: false,
+    })
+    expect(queueSwitchWords(set as never)).toBe('since 2026-11-22, set by the owner, until 2026-12-20: the host moves')
+    const { entry } = await admitted()
+    expect(entry?.reason?.message).toStartWith(
+      'app is draining since 2026-11-22, set by the owner, until 2026-12-20: the host moves;',
+    )
+    expect((await readProjectQueues(world.db.sql, NOW))('app')).toMatchObject({
+      state: 'drain',
+      until: '2026-12-20T00:00:00.000Z',
+    })
+  })
+
+  test('an until that has passed holds nothing, writes nothing, and is still said as passed', async () => {
+    await put({ reason: 'the host moves', until: '2026-12-20T00:00:00Z' })
+    const issue = await world.queued({ repo: 'app' })
+    world.clock.set(new Date('2026-12-21T09:00:00Z'))
+    const view = await states()
+    expect(view.projects.app ?? 'run').toBe('run')
+    expect(view.switches.projects.app).toMatchObject({
+      state: 'run',
+      lapsed: true,
+      until: '2026-12-20T00:00:00.000Z',
+      reason: 'the host moves',
+    })
+    expect(queueSwitchWords(view.switches.projects.app as never)).toBe(
+      'since 2026-11-22, set by the owner, until 2026-12-20 (passed): the host moves',
+    )
+    const pass = value(await admissionPass(world.deps))
+    expect(pass.queue.find((e) => e.issue === issue)?.reason?.kind ?? null).not.toBe('drain')
+    expect((await readProjectQueues(world.db.sql, world.clock.now()))('app')).toMatchObject({
+      state: 'run',
+      setAt: null,
+    })
+    const [row] = await world.db.sql`SELECT state FROM factory.capacity_queue_states WHERE project = 'app'`
+    expect(row.state).toBe('drain')
+  })
+
+  test('a drain with no until holds at any age', async () => {
+    await put({ reason: 'for ever' })
+    world.clock.set(new Date('2028-01-01T00:00:00Z'))
+    expect((await states()).projects.app).toBe('drain')
+  })
+
+  test('an until in the past, past a year, not a time, or on run is refused naming until, and nothing is stored', async () => {
+    for (const until of ['2026-11-21T00:00:00Z', '2027-12-01T00:00:00Z', 'next week']) {
+      const refused = await put({ until })
+      expect(refused.status).toBe(422)
+      expect(refused.body.error).toContain('until')
+    }
+    const onRun = await call('PUT', OWNER, { state: 'run', project: 'app', until: '2026-12-20T00:00:00Z' })
+    expect(onRun.status).toBe(422)
+    expect(onRun.body.error).toContain('until')
+    expect((await states()).switches.projects).toEqual({})
+  })
+
+  test('neither a reason nor an until is accepted with one notice line; a reason alone or an until alone has none', async () => {
+    const bare = await put({})
+    expect(bare.status).toBe(200)
+    expect(bare.body.notice).toContain('no reason and no end')
+    expect(bare.body.notice).toContain('--why')
+    expect(bare.body.notice).toContain('--until')
+    expect((await put({ reason: 'x' })).body.notice).toBeNull()
+    expect((await put({ until: '2026-12-20T00:00:00Z' })).body.notice).toBeNull()
   })
 })

@@ -275,7 +275,7 @@ export async function readProjectIndex(
     ).map((raw) => RepoAt.parse(raw)),
   )
   const plans = await plansOf(sql)
-  const queueOf = await readProjectQueues(sql)
+  const queueOf = await readProjectQueues(sql, now)
   const digestRows: unknown[] = await sql`
     SELECT DISTINCT ON (project) project, at, digest FROM factory.project_digests ORDER BY project, at DESC, id DESC`
   const digests = new Map(digestRows.map((raw) => Latest.parse(raw)).map((row) => [row.project, row]))

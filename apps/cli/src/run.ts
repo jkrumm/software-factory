@@ -338,6 +338,7 @@ function optionsOf(op: Operation): ParseArgsOptionsConfig {
     body: { type: 'string' },
     schema: { type: 'boolean' },
     ...Object.fromEntries(op.queryParams.map((name) => [name, { type: 'string' }])),
+    ...Object.fromEntries(Object.keys(extensionOf(op)?.flagAliases ?? {}).map((name) => [name, { type: 'string' }])),
     // A boolean takes `--flag`, `--flag true` and `--flag false`, which parseArgs' boolean type cannot: see `bareFlagsIn`.
     ...Object.fromEntries(
       op.bodyFields.map((field) => [field.flag, { type: 'string', ...(field.repeatable ? { multiple: true } : {}) }]),
