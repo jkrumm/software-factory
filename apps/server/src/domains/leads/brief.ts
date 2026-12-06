@@ -175,7 +175,7 @@ function checksSection({ fast, full, ci }: CheckTiers): string {
     : `Where the order "Land" says \`make check\`, run \`${fast}\` after every change you author, and \`${full}\` once before the first land and after a change that touches what \`${fast}\` does not run. CI does not run \`${full}\` for this repo.`
   return `## Checks in this repo
 
-This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}`
+This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked ones under \`factory slot run\` (the repo's Makefile or AGENTS.md names the command).`
 }
 
 /** Whether `factory land`'s `make merge-guard` exists in this repo, so the lead does not look for it. */

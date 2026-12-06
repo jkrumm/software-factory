@@ -538,6 +538,12 @@ describe('the brief', () => {
     expect(buildBrief({ ...input, checks: null })).toBe(buildBrief(input))
   })
 
+  test('a repo with checks is told a new worktree installs its locked dependencies before its first check', () => {
+    const brief = buildBrief({ ...input, checks: { fast: 'make check-fast', full: 'make check', ci: true } })
+    expect(brief).toContain('A new worktree has no installed dependencies: before the first `make check-fast`')
+    expect(brief).toContain('under `factory slot run`')
+  })
+
   test('the merge guard section differs by whether the target exists; unknown says nothing', () => {
     const without = buildBrief({ ...input, mergeGuard: false })
     const withIt = buildBrief({ ...input, mergeGuard: true })
