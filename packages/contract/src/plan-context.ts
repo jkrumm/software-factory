@@ -19,7 +19,7 @@ export const PLAN_CONTEXT_DAYS = 14
 
 const at = z.string().describe('an ISO timestamp')
 
-export const PlanContextQuery = z.object({ repo: z.string().min(1) }).meta({ id: 'PlanContextQuery' })
+export const PlanContextQuery = z.object({ repo: z.string().min(1) })
 
 /** A list cut to its cap: `total` is what there was, `cut` what was left out of `items`. */
 const listOf = <T extends z.ZodType>(item: T) =>

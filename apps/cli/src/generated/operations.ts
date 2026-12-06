@@ -2552,9 +2552,10 @@ export const OPERATIONS: readonly Operation[] = [
     summary:
       "what a planning sitting reads before its first question, in one packet: the project's setup (deploy, ship via, checks, lanes, slots, budgets), its merge price (the fast-check budget, the slot length, CI runs per merge over 14 days, the merge window), its open Issues by state with the oldest wait, its filable and waiting plan rows with the root of each wait, and the holds (a drain, a filed date, a Spec) with who set each, what ends it and what waits behind it. Lists are capped at 10 with the cut counted, the packet at 24,000 bytes; the read token gets 404 for a work project",
     pathParams: [],
-    queryParams: [],
+    queryParams: ['repo'],
     body: false,
     queryFlags: [],
+    queryBounds: [{ name: 'repo', minLength: 1 }],
     bodyFields: [],
     args: [],
     agent: true,
