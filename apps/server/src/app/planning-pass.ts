@@ -309,7 +309,7 @@ async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promi
   for (const wait of waits) {
     if (!wait.after.every((id) => states.get(id) === 'closed')) continue
     // The lead is told how each Issue it waited for closed, so a dropped one is not read as a shipped one.
-    const each = Math.max(80, Math.floor(1000 / wait.after.length) - 2)
+    const each = Math.floor(1000 / wait.after.length) - 2
     const told = wait.after
       .map((id) => {
         const closure = closures.get(id)
