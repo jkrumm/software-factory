@@ -41,20 +41,25 @@ const secs = (ms: number): number => ms / 1000
 export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
   switch (judge) {
     case 'steward':
-      // the cause is that of the stall at the subject's version (`wait:<version>[:turn<n>]`); a call about an idle lead, whose
-      // Issue is still working, names no stall event there and answers `unreported` (`app/loops/steward.ts`)
+      // the stall is that of the subject's version (`wait:<version>[:turn<n>]`); a repeat is the same stall when its first line says
+      // the same (digits masked, as a window or a time moves on). A call about an idle lead, whose Issue is still working, names no
+      // stall event there: its repeat is any `unreported` stall (`app/loops/steward.ts`)
       return sql`CASE
         WHEN c.loop <> 'steward' OR c.outcome IS DISTINCT FROM 'answered' OR ${callAnswer(sql)}->>'action' NOT IN ('wake', 'requeue') THEN 'unknown'
         WHEN EXISTS (SELECT 1 FROM factory.issue_events r
           WHERE r.issue_id = c.issue_id AND r.result = 'applied' AND r.to_state = 'waiting' AND r.from_state IS DISTINCT FROM 'waiting'
             AND r.at > c.finished_at AND r.at <= c.finished_at + make_interval(secs => ${secs(HORIZON_MS.stewardStalled)}::float8)
-            AND r.wait->>'reason' = COALESCE((SELECT w.wait->>'reason' FROM factory.issue_events w
+            AND r.wait->>'reason' IN ${sql([...STALL_CAUSES])}
+            AND COALESCE(${stallLine(sql, sql`r.wait`)} = (SELECT ${stallLine(sql, sql`w.wait`)} FROM factory.issue_events w
               WHERE w.issue_id = c.issue_id AND w.result = 'applied' AND w.to_state = 'waiting'
                 AND w.wait->>'reason' IN ${sql([...STALL_CAUSES])}
-                AND w.version = substring(c.subject from '^wait:([0-9]+)')::int), 'unreported')) THEN 'raised_again'
+                AND w.version = substring(c.subject from '^wait:([0-9]+)')::int LIMIT 1), r.wait->>'reason' = 'unreported')) THEN 'raised_again'
         WHEN EXISTS (SELECT 1 FROM factory.issue_events m
           WHERE m.issue_id = c.issue_id AND m.result = 'applied' AND m.kind <> 'woken' AND m.to_state IS DISTINCT FROM m.from_state
             AND m.at > c.finished_at AND m.at <= c.finished_at + make_interval(secs => ${secs(HORIZON_MS.stewardMoved)}::float8)) THEN 'stood'
+        WHEN EXISTS (SELECT 1 FROM factory.lead_hook_events h
+          WHERE h.issue_id = c.issue_id AND h.kind = 'turn_started'
+            AND h.at > c.finished_at AND h.at <= c.finished_at + make_interval(secs => ${secs(HORIZON_MS.stewardMoved)}::float8)) THEN 'stood'
         WHEN c.finished_at + make_interval(secs => ${secs(HORIZON_MS.stewardMoved)}::float8) <= ${now} THEN 'overruled'
         ELSE 'unknown' END`
     case 'triage':
@@ -86,6 +91,13 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
     case 'errandNeeded':
       return raisedAgain(sql, now, 'errandNeeded')
   }
+}
+
+/**
+ * A stall's first line with its digits masked: the gate it names is the same stall on a repeat, a wall's window or an idle lead's time is not.
+ */
+function stallLine(sql: SQL, wait: unknown) {
+  return sql`regexp_replace(split_part(COALESCE(${wait}->>'detail', ''), chr(10), 1), '[0-9]+', '#', 'g')`
 }
 
 /**

@@ -13,9 +13,9 @@ const DAY = 24 * 60 * MINUTE
 
 /** How long after its answer each judge's answer is watched, in ms: an answer nothing contradicted by then stood. */
 export const HORIZON_MS = {
-  /** the Issue moved this soon after a wake or a requeue */
+  /** the Issue moved, or its lead started a turn, this soon after a wake or a requeue */
   stewardMoved: 30 * MINUTE,
-  /** the Issue stalled again on the same cause within this long */
+  /** the Issue stalled again with the same first line of its stall text within this long */
   stewardStalled: DAY,
   /** a dismissed fingerprint, a split-off amend, a turned-away or not-needed Errand came back */
   raisedAgain: 14 * DAY,
@@ -25,7 +25,7 @@ export const HORIZON_MS = {
 const LEDGER: Readonly<Record<LedgerJudge, { label: string; rule: string }>> = {
   steward: {
     label: 'The steward (stalled Issues)',
-    rule: 'after a wake or requeue the Issue did not move within 30 minutes, or stalled again on the same cause within a day; other actions are not judged',
+    rule: 'after a wake or requeue the Issue neither moved nor had its lead start a turn within 30 minutes, or stalled again with the same first line of its stall text within a day; other actions are not judged',
   },
   triage: {
     label: 'Triage (amends, covered asks and edges)',

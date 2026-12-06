@@ -72,6 +72,10 @@ const errand = (id: string, summary: string, raised: Date, extra: { turned?: Dat
       ${extra.turned ? 'turned_away' : extra.closed ? 'not_needed' : null}, ${extra.turned || extra.closed ? 'judge' : null},
       ${extra.turned ?? null}, ${extra.turned ? 'judge' : null}, ${extra.turned ? 'why' : null})`
 
+const hook = (issueId: string, kind: string, at: Date) =>
+  sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+    VALUES (${`hook_${++keys}`}, ${`session_${issueId}`}, ${issueId}, 2, ${kind}, ${at}, ${at}, '{}'::jsonb)`
+
 const commits = (issueId: string, paths: string[]) =>
   sql`INSERT INTO factory.quality_evidence (id, issue_id, attempt, source_key, kind, at, payload)
     VALUES (${`ev_${++keys}`}, ${issueId}, 1, ${`ship_${keys}`}, 'commits', ${days(1)}, ${JSON.stringify({ commits: [], landedAt: null, mergedAt: null, deploys: true, paths })}::text::jsonb)`
@@ -109,6 +113,29 @@ beforeAll(async () => {
   await event('issue_25', 2, 'woken', days(1), 'waiting', 'working')
   await call(5, 'issue_25', ago(5), 'wake', 'wait:2:turn1')
   await event('issue_25', 3, 'stalled', ago(3), 'working', 'waiting', { wait: { reason: 'unreported' } })
+
+  // a blocked stall the steward woke from: its lead started a turn within the horizon (stood); a stall on another gate is not the same stall (overruled);
+  // the same first line again is (raised_again)
+  for (const id of ['issue_26', 'issue_27', 'issue_28']) await issue(id)
+  await event('issue_26', 2, 'stalled', ago(7), 'working', 'waiting', {
+    wait: { reason: 'blocked', detail: 'the design gate: needs a second file' },
+  })
+  await call(6, 'issue_26', ago(6), 'wake', 'wait:2')
+  await hook('issue_26', 'turn_started', new Date(ago(6).getTime() + 10 * 60_000))
+  await event('issue_27', 2, 'stalled', ago(7), 'working', 'waiting', {
+    wait: { reason: 'blocked', detail: 'the design gate: needs a second file' },
+  })
+  await call(7, 'issue_27', ago(6.5), 'wake', 'wait:2')
+  await event('issue_27', 3, 'stalled', ago(4), 'working', 'waiting', {
+    wait: { reason: 'blocked', detail: 'the lint gate: 3 errors\nsee the log' },
+  })
+  await event('issue_28', 2, 'stalled', ago(7), 'working', 'waiting', {
+    wait: { reason: 'blocked', detail: 'the design gate: needs a second file' },
+  })
+  await call(8, 'issue_28', ago(7), 'wake', 'wait:2')
+  await event('issue_28', 3, 'stalled', ago(4), 'working', 'waiting', {
+    wait: { reason: 'blocked', detail: 'the design gate: needs a second file\nlast tried 9 h ago' },
+  })
 
   // triage amends: stood, and one whose words came back as an Issue of their own
   await signal('signal_t1', 'fp-t1', days(20), 'amended', { key: null, issue: 'issue_31' })
@@ -203,10 +230,10 @@ test("the ledger lists six judges: the Judge's stored answers to Decisions are h
   ])
 })
 
-test('the steward: moved within 30 minutes stood; stalled again on the same cause or did not move did not', async () => {
+test('the steward: moved, or its lead started a turn, within 30 minutes stood; stalled again on the same stall or did not move did not', async () => {
   const steward = await ledger('steward')
-  expect(steward).toMatchObject({ answers: 5, stood: 1, didNotStand: 3, unknown: 1 })
-  expect(steward.share).toBeCloseTo(3 / 4)
+  expect(steward).toMatchObject({ answers: 8, stood: 2, didNotStand: 5, unknown: 1 })
+  expect(steward.share).toBeCloseTo(5 / 7)
   expect(Object.fromEntries(steward.newest.map((a) => [a.issue, a.outcome]))).toEqual({
     issue_22: 'raised_again',
     issue_23: 'overruled',
@@ -297,10 +324,12 @@ test("the case file's precedents carry what became of each earlier answer", asyn
   const outcomes = async (judge: 'steward' | 'triage' | 'screen' | 'errand' | 'errandNeeded') =>
     ((await readCaseFile(sql, { judge, repo: 'app' }, 10_000, NOW)).case.precedents ?? []).map((p) => p.outcome)
   expect((await outcomes('triage')).toSorted()).toEqual(['overruled', 'stood'])
+  // the newest six (`CUT.precedents`): the calls of ago(6.5) and ago(7) hours fall outside it; issue_26's call of ago(6) is inside, stood by its turn start
   expect((await outcomes('steward')).toSorted()).toEqual([
     'overruled',
     'raised_again',
     'raised_again',
+    'stood',
     'stood',
     'unknown',
   ])
