@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { projectJsonSchema } from '@software-factory/contract/project'
 import { createApp, OPENAPI_PATH } from '../src/api/app.ts'
-import { auth, resolveCaller } from '../src/api/auth.ts'
-import { type Caller, POLICY, ruleFor } from '../src/api/policy.ts'
+import { auth, resolveCaller, resolvePrincipal } from '../src/api/auth.ts'
+import { type Caller, permits, POLICY, type Rule, ruleFor } from '../src/api/policy.ts'
+import { MEMBER_NAMES } from '../src/kernel/events.ts'
+import { memberToken } from '../src/kernel/member-token.ts'
 
 const TOKENS = {
   owner: 'owner-token-0123456789',
@@ -51,6 +53,18 @@ const PERSON_ROUTES = [
   ['POST', '/v1/errands/:id/approve'],
 ] as const
 
+/** The team's verbs (class collab): the owner, his delegate and the members, never a lead. */
+const COLLAB_ROUTES = [
+  ['POST', '/issues'],
+  ['POST', '/v1/issues/:id/amend'],
+  ['POST', '/issues/:id/cancel'],
+  ['POST', '/issues/:id/seat'],
+  ['POST', '/issues/:id/prio'],
+  ['POST', '/planning/after'],
+  ['POST', '/planning/unafter'],
+  ['POST', '/v1/errands/:id/turn-back'],
+] as const
+
 const RELEASE_ROUTES = [
   ['POST', '/signals/:id/promote'],
   ['POST', '/signals/:id/dismiss'],
@@ -95,28 +109,28 @@ describe('the policy table', () => {
   })
 
   test('the throughput read names tenants and repos of work repos: a lead gets it redacted, the read token not at all', () => {
-    expect(allowed('GET', '/v1/throughput')).toEqual(['owner', 'orchestrator', 'agent'])
+    expect(allowed('GET', '/v1/throughput')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
   })
 
   test('failed test names are a repo’s own words: a lead reads them, the read token does not', () => {
-    expect(allowed('GET', '/v1/test-failures')).toEqual(['owner', 'orchestrator', 'agent'])
+    expect(allowed('GET', '/v1/test-failures')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
   })
 
   test('the project digests are a read route: owner, orchestrator, agent and the read token (which gets no words of a work repo)', async () => {
-    expect(allowed('GET', '/v1/projects/digests')).toEqual(['owner', 'orchestrator', 'agent', 'read'])
+    expect(allowed('GET', '/v1/projects/digests')).toEqual(['owner', 'orchestrator', 'agent', 'read', 'member'])
     expect(ruleFor('GET', '/v1/projects/digests')?.route).toBe('/v1/projects/digests')
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/digests')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator', 'agent'])
+    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
   })
 
   test("a project's plan rows are a read route: a lead reads them, and so is project show", async () => {
-    expect(allowed('GET', '/v1/projects/:name/plan')).toEqual(['owner', 'orchestrator', 'agent', 'read'])
+    expect(allowed('GET', '/v1/projects/:name/plan')).toEqual(['owner', 'orchestrator', 'agent', 'read', 'member'])
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/:name/plan')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator', 'agent'])
+    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
   })
 
   test("the machine is allowed on exactly the door's three calls", async () => {
@@ -140,14 +154,14 @@ describe('the policy table', () => {
   })
 
   test('a lead may read the capacity in force, and nothing else of the capacity routes', () => {
-    expect(allowed('GET', '/capacity')).toEqual(['owner', 'orchestrator', 'agent'])
+    expect(allowed('GET', '/capacity')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
     for (const route of ['/capacity/refresh', '/capacity/admit'] as const) {
       expect(allowed('POST', route)).toEqual(['owner', 'orchestrator'])
     }
   })
 
   test("the accounts' status is a read route; a mode override is the owner's and the orchestrator's, never a lead's or the read token's", () => {
-    expect(allowed('GET', '/v1/accounts')).toEqual(['owner', 'orchestrator', 'agent', 'read'])
+    expect(allowed('GET', '/v1/accounts')).toEqual(['owner', 'orchestrator', 'agent', 'read', 'member'])
     for (const method of ['POST', 'DELETE'] as const) {
       expect(allowed(method, '/v1/accounts/:id/mode')).toEqual(['owner', 'orchestrator'])
     }
@@ -158,11 +172,15 @@ describe('the policy table', () => {
       ['GET', '/v1/errands'],
       ['POST', '/v1/errands/:id/done'],
       ['GET', '/door/routes'],
-      ['POST', '/door/routes'],
       ['GET', '/projects'],
       ['GET', '/projects/:name'],
-      ['POST', '/projects/sync'],
       ['GET', '/queue'],
+    ] as const) {
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    }
+    for (const [method, route] of [
+      ['POST', '/door/routes'],
+      ['POST', '/projects/sync'],
     ] as const) {
       expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'agent'])
     }
@@ -178,15 +196,13 @@ describe('the policy table', () => {
   })
 
   test('an agent is not allowed on an owner verb', () => {
+    for (const [method, route] of COLLAB_ROUTES)
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'member'])
     for (const [method, route] of [
       ['POST', '/issues/:id/reopen'],
       ['POST', '/v1/decisions/:id/answer'],
-      ['POST', '/issues'],
-      ['POST', '/issues/:id/cancel'],
-      ['POST', '/v1/issues/:id/amend'],
       ['POST', '/issues/:id/pause'],
       ['POST', '/issues/:id/answer'],
-      ['POST', '/issues/:id/prio'],
       ['PUT', '/queue'],
       ['PUT', '/queue/prio'],
       ['POST', '/v1/loops/:name/run'],
@@ -222,8 +238,8 @@ describe('the policy table', () => {
   })
 
   test('a lead may call a session note but no owner verb of the Issue', () => {
-    expect(allowed('POST', '/v1/sessions/:session/note')).toEqual(['owner', 'orchestrator', 'agent'])
-    expect(allowed('POST', '/issues/:id/note')).toEqual(['owner', 'orchestrator', 'agent'])
+    expect(allowed('POST', '/v1/sessions/:session/note')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('POST', '/issues/:id/note')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
     expect(allowed('POST', '/issues/:id/ship')).toEqual(['owner', 'orchestrator', 'agent'])
     expect(allowed('POST', '/v1/decisions/:id/take-default')).toEqual(['owner', 'orchestrator', 'agent'])
     // a lead answers the owner's annotations on its own Issue (the use case gates the attempt); the owner's own annotation verbs stay person-only
@@ -326,7 +342,7 @@ describe('the auth plugin over HTTP', () => {
     expect(await body('/v1/errands/e1/approve', TOKENS.orchestrator)).toBe(
       'the orchestrator token may not use POST /v1/errands/:id/approve: only the owner token may use it',
     )
-    expect(await body('/issues', TOKENS.agent)).toContain('(only the owner, orchestrator tokens may use it)')
+    expect(await body('/issues', TOKENS.agent)).toContain('(only the owner, orchestrator, member tokens may use it)')
   })
 
   test('a listed caller passes the plugin (the unwired route answers 503)', async () => {
@@ -384,5 +400,141 @@ describe('the auth plugin over HTTP', () => {
     const prod = createApp({ tokens: TOKENS, health: { read: () => Promise.reject(new Error('unused')) } })
     const authorized = { headers: { authorization: `Bearer ${TOKENS.owner}` } }
     expect((await prod.handle(new Request(`http://localhost${OPENAPI_PATH}`, authorized))).status).toBe(404)
+  })
+})
+
+describe('the member caller', () => {
+  const QM = memberToken(TOKENS.owner, 'queue-manager')
+  const BM = memberToken(TOKENS.owner, 'basalt-maintainer')
+  const call = (method: string, path: string, token: string, body?: unknown) =>
+    app.handle(
+      new Request(`http://localhost${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    )
+
+  test('a token derived from the owner token resolves to the member it names; no secret is configured for it', () => {
+    for (const member of MEMBER_NAMES) {
+      expect(resolvePrincipal(TOKENS, `Bearer ${memberToken(TOKENS.owner, member)}`)).toEqual({
+        caller: 'member',
+        member,
+      })
+    }
+    expect(resolveCaller(TOKENS, `Bearer ${QM}`)).toBe('member')
+    expect(QM).toMatch(/^[0-9a-f]{64}$/)
+    // derived from another owner token, it is no one's
+    expect(resolvePrincipal(TOKENS, `Bearer ${memberToken('another-owner-token-0123', 'queue-manager')}`)).toBeNull()
+  })
+
+  test('a token derived for a name that is no member is 401', async () => {
+    const stranger = memberToken(TOKENS.owner, 'stranger')
+    expect(resolvePrincipal(TOKENS, `Bearer ${stranger}`)).toBeNull()
+    const response = await call('GET', '/v1/loops', stranger)
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: 'unauthorized' })
+  })
+
+  test('the member is on every collab row, every read-class GET and every GET a lead reads', async () => {
+    for (const [method, route] of COLLAB_ROUTES) expect(allowed(method, route)).toContain('member')
+    for (const { method, route } of await routes()) {
+      const callers = allowed(method, route)
+      if (callers === 'public' || method !== 'GET') continue
+      if (callers.includes('read') || callers.includes('agent'))
+        expect({ route, callers }).toEqual({ route, callers: expect.arrayContaining(['member']) })
+    }
+    for (const [method, route] of [
+      ['POST', '/issues/:id/note'],
+      ['POST', '/v1/sessions/:session/note'],
+      ['POST', '/v1/artifacts'],
+      ['POST', '/signals'],
+      ['POST', '/v1/errands/:id/done'],
+    ] as const) {
+      expect(allowed(method, route)).toContain('member')
+    }
+  })
+
+  test('the member is on no owner-only or person row: what harms when agents race stays withheld', () => {
+    for (const [method, route] of [
+      ['PUT', '/queue'],
+      ['PUT', '/queue/prio'],
+      ['POST', '/issues/:id/pause'],
+      ['POST', '/issues/:id/reopen'],
+      ['POST', '/issues/:id/answer'],
+      ['POST', '/v1/decisions/:id/answer'],
+      ['POST', '/v1/artifacts/:id/verdict'],
+      ['POST', '/v1/errands/:id/approve'],
+      ['POST', '/v1/loops/:name/run'],
+      ['POST', '/capacity/admit'],
+      ['POST', '/capacity/refresh'],
+      ['POST', '/v1/accounts/:id/mode'],
+      ['POST', '/planning/replan'],
+      ['GET', '/queue/order'],
+      ...RELEASE_ROUTES,
+      ...PERSON_ROUTES,
+    ] as const) {
+      expect({ method, route, member: (allowed(method, route) as readonly Caller[]).includes('member') }).toEqual({
+        method,
+        route,
+        member: false,
+      })
+    }
+  })
+
+  test("each member's forbidden verbs are 403 with the hint naming the caller class and the member", async () => {
+    for (const [token, member] of [
+      [QM, 'queue-manager'],
+      [BM, 'basalt-maintainer'],
+    ] as const) {
+      for (const [method, path, route] of [
+        ['PUT', '/queue', '/queue'],
+        ['PUT', '/queue/prio', '/queue/prio'],
+        ['POST', '/issues/issue_1/answer', '/issues/:id/answer'],
+        ['POST', '/v1/decisions/d1/answer', '/v1/decisions/:id/answer'],
+        ['POST', '/v1/artifacts/a1/verdict', '/v1/artifacts/:id/verdict'],
+        ['POST', '/issues/issue_1/pause', '/issues/:id/pause'],
+      ] as const) {
+        const response = await call(method, path, token)
+        expect({ path, status: response.status }).toEqual({ path, status: 403 })
+        const body = (await response.json()) as { error: string; code: string }
+        expect(body.code).toBe('forbidden')
+        expect(body.error).toBe(
+          `the member token (${member}) may not use ${method} ${route}: only the owner, orchestrator tokens may use it`,
+        )
+      }
+    }
+  })
+
+  test("a member's note may not wake a lead: 403, before anything is written", async () => {
+    const response = await call('POST', '/issues/issue_1/note', QM, { text: 'look at the drain', wake: true })
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      code: 'forbidden',
+      error: "the member token (queue-manager) may not wake a wait: a member's note never wakes",
+    })
+  })
+
+  test('a member passes the plugin on its verbs and reads (the unwired routes answer 503, never 401 or 403)', async () => {
+    expect((await call('GET', '/v1/loops', QM)).status).toBe(503)
+    expect((await call('GET', '/v1/errands', BM)).status).not.toBe(403)
+    expect((await call('POST', '/v1/errands/e1/turn-back', QM, { note: 'run it yourself' })).status).not.toBe(403)
+    expect((await call('POST', '/v1/errands/e1/turn-back', TOKENS.agent, { note: 'x' })).status).toBe(403)
+  })
+
+  test("a row's members narrow the member caller to the names listed; the other callers are untouched", () => {
+    const narrowed: Rule = {
+      method: 'POST',
+      route: '/x',
+      callers: ['owner', 'orchestrator', 'member'],
+      members: ['queue-manager'],
+    }
+    expect(permits(narrowed, 'member', 'queue-manager')).toBe(true)
+    expect(permits(narrowed, 'member', 'basalt-maintainer')).toBe(false)
+    expect(permits(narrowed, 'member')).toBe(false)
+    expect(permits(narrowed, 'owner')).toBe(true)
+    expect(permits(narrowed, 'agent')).toBe(false)
+    // none of the table's rows is narrowed at the start: the owner's rule for the team is collaboration
+    expect(POLICY.filter((rule) => rule.members !== undefined)).toEqual([])
   })
 })

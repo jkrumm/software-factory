@@ -4,6 +4,8 @@ import * as z from 'zod'
 import { PROCESS_LOCK_WAIT_MS } from './adapters/postgres/process-lock.ts'
 import { DEFAULT_RECHECK_MS, DEFAULT_RETRY_MS } from './domains/quality/watch.ts'
 import { parseEnv, type Environment } from './kernel/env.ts'
+import { MEMBER_NAMES } from './kernel/events.ts'
+import { memberToken } from './kernel/member-token.ts'
 
 const DEFAULT_GRACE_MS = 2 * 60_000
 
@@ -53,7 +55,7 @@ const Env = z.object({
   FACTORY_VERIFY_SETTLE_MS: z.coerce.number().int().min(0).optional(),
 })
 
-/** The bearer tokens by caller; a caller whose token is absent does not exist (`api/auth.ts`). */
+/** The bearer tokens by caller; a caller whose token is absent does not exist (`api/auth.ts`). A member's is derived from `owner`. */
 export interface Tokens {
   owner: string
   agent?: string
@@ -115,6 +117,12 @@ export function loadSettings(env: Environment): Settings {
   for (const [i, [keyA, valueA]] of present.entries()) {
     const twin = present.slice(i + 1).find(([, valueB]) => valueA === valueB)
     if (twin) throw new Error(`${keyA} and ${twin[0]} are the same token: every caller needs its own`)
+  }
+  // a member's token is derived from the owner's (`api/auth.ts`): a configured one equal to it would be two callers at once
+  for (const member of MEMBER_NAMES) {
+    const derived = memberToken(data.FACTORY_TOKEN, member)
+    const twin = present.find(([, value]) => value === derived)
+    if (twin) throw new Error(`${twin[0]} is the token derived for member ${member}: every caller needs its own`)
   }
   return {
     tokens: {

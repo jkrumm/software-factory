@@ -111,5 +111,7 @@ export function toPortError(error: IssueWriteError | PortError): PortError {
       throw new Error(`a key was built wrong: ${error.key} is ${error.detail}`)
     case 'filing_refused':
       throw new Error(`a filing was refused: ${error.detail}`)
+    case 'forbidden':
+      throw new Error(`a write was forbidden: ${error.detail}`)
   }
 }

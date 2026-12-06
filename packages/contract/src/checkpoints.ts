@@ -648,7 +648,19 @@ const ErrandView = z.object({
   requestKey: z.string().nullable(),
   /** how it ended and who ended it; null while open */
   closedKind: z.enum(ERRAND_CLOSED_KINDS).nullable(),
-  closedBy: z.enum(['owner', 'orchestrator', 'lead', 'check', 'judge', 'loop', 'request']).nullable(),
+  closedBy: z
+    .enum([
+      'owner',
+      'orchestrator',
+      'lead',
+      'check',
+      'judge',
+      'loop',
+      'request',
+      'team:queue-manager',
+      'team:basalt-maintainer',
+    ])
+    .nullable(),
   /** the last run of its check or look of the still-needed workflow: what it said */
   checkNote: z.string().nullable(),
   /** the last pushed run that left it open: it failed, timed out, is still running, or exited 0 and the check still says it is needed; null when none did */

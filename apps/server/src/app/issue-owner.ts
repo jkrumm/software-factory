@@ -5,7 +5,7 @@ import type { WorkStore } from '../domains/work/ports.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 import { fence } from '../domains/intake/rules.ts'
 import { replay } from '../domains/work/machine.ts'
-import type { OwnerActor } from '../kernel/events.ts'
+import { type CollabActor, isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
@@ -24,32 +24,53 @@ type Deps = WriteDeps & { uow: IssueWrites }
 /**
  * The owner ends an Issue. The machine records `cancelled`, and its effects finalize the lead, the worktree and the
  * claim (`shippedElsewhere`: the work shipped outside the factory, so plan rows that need it shipped are released); a closed Issue refuses with the machine's reason. The call id (or one made now) is in the key, so a repeated
- * call is one event.
+ * call is one event. A member cancels an Issue a plan row filed only as shipped elsewhere: cancelling an unshipped plan
+ * row harms when agents race (`api/policy.ts`), so the rest is `forbidden`, naming the row.
  */
 export function cancelIssue(
   deps: Deps,
   input: {
     issueId: IssueId
     reason: string
-    actor: OwnerActor
+    actor: CollabActor
     shippedElsewhere?: boolean | undefined
     call?: string | undefined
     filer?: Filer | undefined
   },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
-  return recordIssueEvent(deps, {
-    issueId: input.issueId,
-    key: key('cancelled', input.issueId, input.call ?? deps.ids.next('call')),
-    event: {
-      kind: 'cancelled',
-      payload: {
-        reason: input.reason,
-        ...(input.shippedElsewhere ? { shippedElsewhere: true as const } : {}),
-        ...(input.filer ? { filer: input.filer } : {}),
-      },
-      actor: input.actor,
+  const eventKey = key('cancelled', input.issueId, input.call ?? deps.ids.next('call'))
+  const event = {
+    kind: 'cancelled',
+    payload: {
+      reason: input.reason,
+      ...(input.shippedElsewhere ? { shippedElsewhere: true as const } : {}),
+      ...(input.filer ? { filer: input.filer } : {}),
     },
+    actor: input.actor,
+  } as const
+  if (!isMemberActor(input.actor) || input.shippedElsewhere) {
+    return recordIssueEvent(deps, { issueId: input.issueId, key: eventKey, event })
+  }
+  const actor = input.actor
+  return deps.uow.run<Recorded, IssueWriteError>(async ({ work }) => {
+    const history = await work.history(input.issueId)
+    if (!history) return err({ kind: 'unknown_issue', issueId: input.issueId })
+    const row = planRowOf(history)
+    if (row) {
+      return err({
+        kind: 'forbidden',
+        detail: `${input.issueId} was filed by plan row ${row}: ${actor} cancels it only as shipped elsewhere (--shipped-elsewhere); an unshipped plan row's cancel is the owner's`,
+      })
+    }
+    return recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
   })
+}
+
+/** The plan row that filed an Issue (`project:key`, from its `filed` event's filer), or null when no plan row did. */
+function planRowOf(history: readonly { kind: string; payload: unknown }[]): string | null {
+  const filed = history.find((event) => event.kind === 'filed')
+  const plan = (filed?.payload as { filer?: Filer } | undefined)?.filer?.plan
+  return plan ?? null
 }
 
 /**
@@ -131,8 +152,8 @@ export const took = (recorded: Recorded): boolean =>
 export interface NoteInput {
   issueId: IssueId
   text: string
-  /** `owner` or `orchestrator` for their tokens (text unfenced); `factory` for an agent's, whose text the lead reads fenced as data */
-  actor: OwnerActor | 'factory'
+  /** `owner` or `orchestrator` for their tokens (text unfenced); `factory` for an agent's and a member's actor for a member's, whose text the lead reads fenced as data */
+  actor: OwnerActor | MemberActor | 'factory'
   wake?: boolean | undefined
   call?: string | undefined
   /** the orchestrator steering a lead on the owner's token: not an owner touch */
@@ -155,7 +176,8 @@ export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutc
       event: {
         kind: 'noted',
         payload: {
-          text: input.actor !== 'factory' ? input.text : fence(input.text.slice(0, 4_000)),
+          text:
+            input.actor === 'factory' || isMemberActor(input.actor) ? fence(input.text.slice(0, 4_000)) : input.text,
           ...(input.via ? { via: input.via } : {}),
           ...(input.filer ? { filer: input.filer } : {}),
         },
@@ -163,7 +185,8 @@ export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutc
       },
     })
     if (!noted.ok) return noted
-    if (!input.wake || !took(noted.value)) return ok({ noted: noted.value, woken: null })
+    // a member's note never wakes (`api/policy.ts`): the route refuses it first, and this never records one as the owner's
+    if (!input.wake || isMemberActor(input.actor) || !took(noted.value)) return ok({ noted: noted.value, woken: null })
     const woken = await recordIn(work, deps, {
       issueId: input.issueId,
       key: key('woken', input.issueId, 'note', call),
@@ -188,7 +211,7 @@ export async function noteSession(
   input: {
     session: string
     text: string
-    actor: OwnerActor | 'factory'
+    actor: OwnerActor | MemberActor | 'factory'
     call?: string | undefined
     via?: 'orchestrator' | undefined
     filer?: Filer | undefined
@@ -224,7 +247,7 @@ export type Seated = Recorded & { seatNotice?: string }
  */
 export async function seatIssue(
   deps: Deps & { roles: SeatRoles },
-  input: { issueId: IssueId; seat: unknown; actor: OwnerActor | 'plan-steward'; call?: string | undefined },
+  input: { issueId: IssueId; seat: unknown; actor: CollabActor | 'plan-steward'; call?: string | undefined },
 ): Promise<Result<Seated, SeatIssueError | PortError>> {
   const parsed = parseSeat(input.seat)
   if (!parsed.ok) return err({ kind: 'seat_refused', field: parsed.field, detail: parsed.detail })

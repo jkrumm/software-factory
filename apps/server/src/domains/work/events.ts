@@ -11,7 +11,7 @@ import {
   TIERS,
 } from '@software-factory/contract'
 import * as z from 'zod'
-import type { Actor } from '../../kernel/events.ts'
+import { type Actor, MEMBER_NAMES, memberActor } from '../../kernel/events.ts'
 import { idOf, type IssueId } from '../../kernel/ids.ts'
 import { ChangedFact, Sheet } from '../../kernel/sheet.ts'
 
@@ -257,11 +257,11 @@ export interface IssueEvent<K extends EventKind = EventKind> {
 export type AnyIssueEvent = { [K in EventKind]: IssueEvent<K> }[EventKind]
 
 /**
- * What a team member's verbs write (the charters of row tm-actors): filing, notes, amends, seats, a duplicate's cancel and an Errand
- * turned back. Withheld, because they harm when agents race: waking a lead, a pause, an answer and a verdict. The queue switch
- * and the drain are no Issue events: their route holds them (row tm-member-policy).
+ * What a team member's verbs write (the charters of row tm-actors): filing, notes, amends, seats, a duplicate's cancel, an Errand
+ * turned back and one closed on evidence. Withheld, because they harm when agents race: waking a lead, a pause, an answer and a
+ * verdict. The queue switch and the drain are no Issue events: their route holds them (`api/policy.ts`).
  */
-const MEMBERS = ['team:queue-manager', 'team:basalt-maintainer'] as const satisfies readonly Actor[]
+const MEMBERS: readonly Actor[] = MEMBER_NAMES.map(memberActor)
 
 /** Who may send each event; anyone else is refused. The owner is never the only way out of a machine wait. */
 export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
@@ -278,7 +278,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   submitted: ['lead'],
   verdict_given: ['owner', 'orchestrator', 'factory'],
   errand_raised: ['lead', 'steward'],
-  errand_done: ['owner', 'orchestrator', 'judge', 'factory'],
+  errand_done: ['owner', 'orchestrator', 'judge', 'factory', ...MEMBERS],
   errand_turned_back: ['owner', 'orchestrator', ...MEMBERS],
   paused: ['owner', 'orchestrator'],
   deferred: ['lead', 'steward'],

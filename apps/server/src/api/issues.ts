@@ -34,11 +34,11 @@ import { took } from '../app/issue-owner.ts'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { Written } from './written.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
-import type { OwnerActor } from '../kernel/events.ts'
+import { type CollabActor, memberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
 import { idOf, type IssueId } from '../kernel/ids.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
-import { callerOf, ownerActorOf } from './auth.ts'
+import { callerOf, collabActorOf, memberOf, ownerActorOf } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { decisionView, failed as checkpointFailure, summaryOf } from './checkpoints.ts'
 import { errorResponses } from './errors.ts'
@@ -96,7 +96,7 @@ export interface IssueApi {
   cancel(input: {
     issueId: IssueId
     reason: string
-    actor: OwnerActor
+    actor: CollabActor
     shippedElsewhere?: boolean | undefined
     call?: string | undefined
     filer?: Filer | undefined
@@ -120,7 +120,7 @@ export interface IssueApi {
   seat(input: {
     issueId: IssueId
     seat: unknown
-    actor: OwnerActor
+    actor: CollabActor
     call?: string | undefined
   }): Promise<Result<Seated, SeatIssueError | PortError>>
   answer(input: {
@@ -132,7 +132,7 @@ export interface IssueApi {
   sessionNote(input: {
     session: string
     text: string
-    actor: OwnerActor | 'factory'
+    actor: OwnerActor | MemberActor | 'factory'
     call?: string | undefined
     via?: 'orchestrator' | undefined
     filer?: Filer | undefined
@@ -299,7 +299,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           after,
           alone: body.alone,
           notBefore: body.notBefore,
-          actor: ownerActorOf(request),
+          actor: collabActorOf(request),
           filer: callerFilerOf(request),
         })
         if (!filed.ok) return fileFailure(filed.error)
@@ -435,7 +435,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const amended = await api.amend({
           issueId,
           ...body,
-          actor: ownerActorOf(request),
+          actor: collabActorOf(request),
           filer: callerFilerOf(request),
         })
         if (!amended.ok && amended.error.kind === 'amend_refused') {
@@ -463,7 +463,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           await api.cancel({
             issueId,
             reason: body.reason,
-            actor: ownerActorOf(request),
+            actor: collabActorOf(request),
             shippedElsewhere: body.shippedElsewhere,
             call: body.call,
             filer: callerFilerOf(request),
@@ -543,6 +543,20 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           const filer = callerFilerOf(request)
           return noteResponse(await api.note({ issueId, text: body.text, actor: 'factory', call: body.call, filer }))
         }
+        // A member's note is its own, fenced as data like an agent's; the wake of a lead is withheld from members.
+        const member = memberOf(request)
+        if (member) {
+          if (body.wake) {
+            return Response.json(
+              failure(`the member token (${member}) may not wake a wait: a member's note never wakes`, 'forbidden'),
+              { status: 403 },
+            )
+          }
+          const filer = callerFilerOf(request)
+          return noteResponse(
+            await api.note({ issueId, text: body.text, actor: memberActor(member), call: body.call, filer }),
+          )
+        }
         return noteResponse(
           await api.note({
             issueId,
@@ -576,7 +590,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const seated = await api.seat({
           issueId,
           seat: Object.fromEntries(Object.entries(named).filter(([, value]) => value !== undefined)),
-          actor: ownerActorOf(request),
+          actor: collabActorOf(request),
           call,
         })
         if (!seated.ok && seated.error.kind === 'seat_refused') {
@@ -638,7 +652,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const sent = await api.sessionNote({
           session: params.session,
           text: body.text,
-          actor: callerOf(request) === 'agent' ? 'factory' : ownerActorOf(request),
+          actor: callerOf(request) === 'agent' ? 'factory' : collabActorOf(request),
           call: body.call ?? body.id,
           via: body.via,
           filer: callerFilerOf(request),

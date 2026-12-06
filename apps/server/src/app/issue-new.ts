@@ -3,7 +3,7 @@ import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/po
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { factsOf, type Sheet, sheetText } from '../kernel/sheet.ts'
-import type { OwnerActor } from '../kernel/events.ts'
+import type { CollabActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
@@ -39,8 +39,8 @@ export interface NewIssueInput {
   alone?: boolean | undefined
   /** dated work, in a plan row's `not_before` format: stored as its instant, and no lead is admitted before it */
   notBefore?: string | undefined
-  /** who files it: the owner, or the orchestrator for him (a filing is not a touch either way) */
-  actor: OwnerActor
+  /** who files it: the owner, the orchestrator for him, or a member as itself (a filing is not a touch either way) */
+  actor: CollabActor
   /** the calling session, as the request said it; absent when it said none */
   filer?: Filer | undefined
 }

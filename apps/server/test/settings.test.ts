@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { loadLoopSettings } from '../src/app/loops/settings.ts'
 import { planningSettings } from '../src/app/planning-settings.ts'
 import { parseEnv } from '../src/kernel/env.ts'
+import { memberToken } from '../src/kernel/member-token.ts'
 import { loadSettings } from '../src/settings.ts'
 
 const base = { FACTORY_TOKEN: 'owner-token-0123456789', DATABASE_URL: 'x', PORT: '1' }
@@ -62,6 +63,14 @@ describe('the tokens', () => {
       orchestrator: 'orchestrator-token-0123456789',
       read: 'read-token-0123456789',
     })
+  })
+
+  test("a configured token equal to a member's derived token refuses the start, naming the key and the member", () => {
+    for (const member of ['queue-manager', 'basalt-maintainer']) {
+      expect(() => loadSettings({ ...base, FACTORY_AGENT_TOKEN: memberToken(base.FACTORY_TOKEN, member) })).toThrow(
+        new RegExp(`FACTORY_AGENT_TOKEN is the token derived for member ${member}`),
+      )
+    }
   })
 
   test('two callers sharing a token refuse the start, naming both keys', () => {

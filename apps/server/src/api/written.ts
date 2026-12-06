@@ -8,7 +8,7 @@ export const failure = (error: string, code: string, details?: Record<string, un
   ErrorBody.parse({ error, code, ...(details ? { details } : {}) })
 
 /** The error body and status of a write that did not land. */
-export function writeFailure(error: IssueWriteError | PortError): { status: 404 | 409 | 503; body: ErrorBody } {
+export function writeFailure(error: IssueWriteError | PortError): { status: 403 | 404 | 409 | 503; body: ErrorBody } {
   switch (error.kind) {
     case 'unknown_issue':
       return { status: 404, body: failure(`no Issue ${error.issueId}`, 'not_found') }
@@ -21,6 +21,8 @@ export function writeFailure(error: IssueWriteError | PortError): { status: 404 
       return { status: 409, body: failure(`key ${error.key} is ${error.detail}`, 'key_taken') }
     case 'filing_refused':
       return { status: 409, body: failure(error.detail, 'refused') }
+    case 'forbidden':
+      return { status: 403, body: failure(error.detail, 'forbidden') }
     default:
       return { status: 503, body: failure(`the database: ${error.detail}`, 'unavailable') }
   }

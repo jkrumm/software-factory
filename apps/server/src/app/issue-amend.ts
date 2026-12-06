@@ -9,7 +9,7 @@ import {
   sheetText,
   STEWARD_KEY,
 } from '../kernel/sheet.ts'
-import type { Actor, OwnerActor } from '../kernel/events.ts'
+import type { Actor, CollabActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
@@ -29,7 +29,7 @@ export interface AmendInput {
   /** the new free text */
   text?: string | undefined
   reason: string
-  actor: OwnerActor
+  actor: CollabActor
   call?: string | undefined
   /** the calling session, as the request said it */
   filer?: Filer | undefined
@@ -75,7 +75,7 @@ function record(
     issueId: IssueId
     change: SheetChange
     reason: string
-    actor: Extract<Actor, OwnerActor | 'steward' | 'plan-steward'>
+    actor: CollabActor | Extract<Actor, 'steward' | 'plan-steward'>
     call?: string | undefined
     filer?: Filer | undefined
   },

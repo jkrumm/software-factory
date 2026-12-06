@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { ErrorBody } from '@software-factory/contract'
 import { Elysia } from 'elysia'
-import type { OwnerActor } from '../kernel/events.ts'
+import { type CollabActor, MEMBER_NAMES, memberActor, type MemberName, type OwnerActor } from '../kernel/events.ts'
+import { memberToken } from '../kernel/member-token.ts'
 import type { Tokens } from '../settings.ts'
-import { type Caller, CALLERS, ruleFor } from './policy.ts'
+import { type Caller, CALLERS, permits, ruleFor } from './policy.ts'
 
 /** A request the policy refuses; `onError` in `app.ts` answers it as an `ErrorBody`. */
 export class Refusal extends Error {
@@ -23,34 +24,78 @@ const digest = (text: string): Buffer => createHash('sha256').update(text).diges
 
 const BEARER = /^Bearer (.+)$/i
 
+/** Who a token is: its caller, and for the `member` caller which member. */
+export interface Principal {
+  caller: Caller
+  member?: MemberName
+}
+
+/** Every token a caller may present: the configured ones, then each member's, derived from the owner's. */
+function knownTokens(tokens: Tokens): { principal: Principal; token: string }[] {
+  const known: { principal: Principal; token: string }[] = []
+  for (const caller of CALLERS) {
+    if (caller === 'member') continue
+    const token = tokens[caller]
+    if (token !== undefined) known.push({ principal: { caller }, token })
+  }
+  for (const member of MEMBER_NAMES) {
+    known.push({ principal: { caller: 'member', member }, token: memberToken(tokens.owner, member) })
+  }
+  return known
+}
+
 /**
- * The caller of a request, by its bearer token. Both sides are hashed first, so the comparison takes the same time for
- * any two tokens, and every configured token is compared, so nothing shows which caller a near miss was close to.
+ * Who presented a request's bearer token. Both sides are hashed first, so the comparison takes the same time for any two
+ * tokens, and every known token (each member's derived one too) is compared, so nothing shows which caller a near miss
+ * was close to.
  */
-export function resolveCaller(tokens: Tokens | undefined, header: string | null): Caller | null {
+export function resolvePrincipal(tokens: Tokens | undefined, header: string | null): Principal | null {
   const presented = header ? BEARER.exec(header)?.[1] : undefined
   if (!tokens || !presented) return null
   const wanted = digest(presented)
-  let found: Caller | null = null
-  for (const caller of CALLERS) {
-    const token = tokens[caller]
-    if (token !== undefined && timingSafeEqual(digest(token), wanted)) found = caller
+  let found: Principal | null = null
+  for (const { principal, token } of knownTokens(tokens)) {
+    if (timingSafeEqual(digest(token), wanted)) found = principal
   }
   return found
 }
 
-const resolved = new WeakMap<Request, Caller>()
+/** The caller of a request, by its bearer token (`resolvePrincipal`). */
+export const resolveCaller = (tokens: Tokens | undefined, header: string | null): Caller | null =>
+  resolvePrincipal(tokens, header)?.caller ?? null
+
+const resolved = new WeakMap<Request, Principal>()
 
 /** The caller `auth` let through; only for a handler on a route that is not public. */
 export function callerOf(request: Request): Caller {
-  const caller = resolved.get(request)
-  if (!caller) throw new Error('no caller was resolved for this request: the route is outside the auth plugin')
-  return caller
+  const principal = resolved.get(request)
+  if (!principal) throw new Error('no caller was resolved for this request: the route is outside the auth plugin')
+  return principal.caller
 }
 
-/** Who an owner-rights call is recorded as: the orchestrator under its own name, every other caller that may make it as the owner. */
-export const ownerActorOf = (request: Request): OwnerActor =>
-  callerOf(request) === 'orchestrator' ? 'orchestrator' : 'owner'
+/** The member `auth` let through, or null for any other caller. */
+export function memberOf(request: Request): MemberName | null {
+  callerOf(request)
+  return resolved.get(request)?.member ?? null
+}
+
+/**
+ * Who an owner-rights call is recorded as: the orchestrator under its own name, every other caller that may make it as
+ * the owner. A member never reaches an owner-only row; one that does is a policy fault, refused here rather than written
+ * as the owner's act.
+ */
+export function ownerActorOf(request: Request): OwnerActor {
+  const caller = callerOf(request)
+  if (caller === 'member')
+    throw new Error('a member reached a route that records the owner: give the row a collab actor')
+  return caller === 'orchestrator' ? 'orchestrator' : 'owner'
+}
+
+/** Who a collab verb (`policy.ts`) is recorded as: a member under its own actor, else as `ownerActorOf`. */
+export function collabActorOf(request: Request): CollabActor {
+  const member = memberOf(request)
+  return member ? memberActor(member) : ownerActorOf(request)
+}
 
 /**
  * Authenticates every route registered after it, before the request is validated: resolves the caller from the bearer
@@ -63,15 +108,20 @@ export const auth = (tokens: Tokens | undefined) =>
     const rule = ruleFor(request.method, route)
     if (!rule) throw refusal(403, `no caller may use ${request.method} ${route}`, 'forbidden')
     if (rule.callers === 'public') return
-    const caller = resolveCaller(tokens, request.headers.get('authorization'))
-    if (!caller) throw refusal(401, 'a bearer token is required: set FACTORY_TOKEN', 'unauthorized')
-    if (!rule.callers.includes(caller)) {
-      const who = `only the ${rule.callers.join(', ')} token${rule.callers.length === 1 ? '' : 's'} may use it`
+    const principal = resolvePrincipal(tokens, request.headers.get('authorization'))
+    if (!principal) throw refusal(401, 'a bearer token is required: set FACTORY_TOKEN', 'unauthorized')
+    const { caller, member } = principal
+    if (!permits(rule, caller, member)) {
+      const listed = rule.callers.includes(caller)
+      const who = listed
+        ? `only the members ${(rule.members ?? []).join(', ')} may use it`
+        : `only the ${rule.callers.join(', ')} token${rule.callers.length === 1 ? '' : 's'} may use it`
       const hint =
         caller === 'agent' && request.method === 'POST' && route === '/issues'
           ? `: a lead files a signal, \`factory signal file --repo <repo>\`, and triage makes the Issue; Issues that must run in order are rows with \`after\` in docs/plan.yaml (\`factory plan schema\`) (${who})`
           : `: ${who}`
-      throw refusal(403, `the ${caller} token may not use ${request.method} ${route}${hint}`, 'forbidden')
+      const named = member ? `the member token (${member})` : `the ${caller} token`
+      throw refusal(403, `${named} may not use ${request.method} ${route}${hint}`, 'forbidden')
     }
-    resolved.set(request, caller)
+    resolved.set(request, principal)
   })
