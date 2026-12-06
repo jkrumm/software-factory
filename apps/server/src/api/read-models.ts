@@ -26,6 +26,7 @@ import {
   MachineModel,
   MachinesModel,
   PulseModel,
+  StaleWaitsModel,
   RetroModel,
   ThroughputModel,
   SINCE_FROM_MAX_DAYS,
@@ -72,6 +73,7 @@ import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
 import { readPulse, type SlotsReading } from '../read/pulse.ts'
+import { readStaleWaits } from '../read/stale-waits.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
 import { loadOpenProjects } from '../read/work.ts'
@@ -268,6 +270,26 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.pulse',
           summary:
             "the factory's pulse in one read: the flow line (shipped in the last hour against the median hour of 7 days, the strongest rising queue reason, stale after 5 minutes), exceptions (stalled leads, projects red in production, old or setterless holds), every open Issue in one of four states (running, waiting, ready, held) with the three oldest waits or holds, the holds with who set them and what ends them, the likely limit among the ready Issues with its evidence and the resources that are not the limit, and a runway (ready Issues over the last day's shipped rate, before new arrivals) with filed and shipped per day",
+        },
+      },
+    )
+    .get(
+      '/stale-waits',
+      async ({ request }) => {
+        if (!deps) return unavailable
+        const queue = await deps.queueReasons?.().catch(() => null)
+        return Response.json(
+          StaleWaitsModel.parse(
+            await readStaleWaits(deps.sql, { now: now(), queue, redact: caller(request) === 'read' }),
+          ),
+        )
+      },
+      {
+        response: { 200: StaleWaitsModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.stale-waits',
+          summary:
+            "the Issues held or waiting for 72 hours or more with no act on them in that time (an act: any applied event of an actor that is not one of the factory's own loops), grouped by project, kind (drain, timer, gate, dependency, review, paused, stalled) and setter, with the root each wait names, the hours and the last act; the read token gets counts and no words for a work project",
         },
       },
     )

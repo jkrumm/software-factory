@@ -217,6 +217,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read sessions` | lead sessions: an Issue's, or the newest 200 (limit up to 1000); live=1 leaves ended ones out; `next` is the `before` of the next page |
 | `factory read since` | what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8 |
 | `factory read since-visit` | the owner's visit mark: he looked at the Console just now |
+| `factory read stale-waits` | the Issues held or waiting for 72 hours or more with no act on them in that time (an act: any applied event of an actor that is not one of the factory's own loops), grouped by project, kind (drain, timer, gate, dependency, review, paused, stalled) and setter, with the root each wait names, the hours and the last act; the read token gets counts and no words for a work project |
 | `factory read test-failures` | one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file) |
 | `factory read throughput` | where the host memory and CPU went over the last hours (1 to 336, default 24): footprint, peak and CPU by process class, by repo and by tenant, the host signals (pressure, load, idle CPU, compressor, swap) and the notable processes |
 

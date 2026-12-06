@@ -13,6 +13,7 @@ import type {
   SeatsModel,
   SeatTierShare,
   ShipAnswer,
+  StaleWaitsModel,
   ThroughputModel,
 } from '@software-factory/contract'
 import { plain } from './output.ts'
@@ -57,6 +58,16 @@ export function followUpsPlain(data: unknown): string {
       ].join('\t'),
     )
     .join('\n')
+}
+
+/**
+ * `read stale-waits --format plain`: the count with its threshold, then one line per group (project, kind, count, the oldest
+ * wait's day and the setter). Each Issue, its root and its last act are in --format json.
+ */
+export function staleWaitsPlain(data: unknown): string {
+  const model = data as StaleWaitsModel
+  const head = `${model.count} stale waits (${model.thresholdHours} h or more, no act)${model.queueRead ? '' : ': held Issues unread'}`
+  return [head, ...model.groups.map((group) => group.words)].join('\n')
 }
 
 const minutes = (value: number | null): string => (value === null ? '-' : `${value.toFixed(1)}m`)
