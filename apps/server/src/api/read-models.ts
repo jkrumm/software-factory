@@ -844,7 +844,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.finders',
           summary:
-            'the kinds of finding the friction, hygiene, self-watch, throughput and telemetry-review loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues',
+            'the kinds of finding the friction, hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues',
         },
       },
     )

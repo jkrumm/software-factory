@@ -20,7 +20,7 @@ const DigestRow = z.object({
 })
 
 const ClassRow = z.object({
-  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry']),
+  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry', 'basalt']),
   repo: z.string(),
   class: z.string(),
   issue: z.string(),
@@ -120,7 +120,7 @@ const ImprovementRow = z.object({ repo: z.string(), issue: z.string() })
 
 const ClosedRow = z.object({
   issue: z.string(),
-  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry']),
+  loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry', 'basalt']),
   repo: z.string(),
   key: z.string(),
   figure: z.coerce.number().nullable(),
@@ -162,7 +162,7 @@ export function improveReads(tx: SQL): ImproveReads {
       FROM factory.loop_findings lf
       JOIN factory.issues i ON i.id = lf.issue_id
       JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-      WHERE ${filter === null ? tx`lf.loop IN ('friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry')` : tx`lf.loop = ${filter.loop}`}
+      WHERE ${filter === null ? tx`lf.loop IN ('friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry', 'basalt')` : tx`lf.loop = ${filter.loop}`}
       GROUP BY lf.loop, lf.repo, lf.class, i.id, f.at, i.outcome
       ORDER BY lf.loop, lf.class, i.id`
     return classRows(rows)

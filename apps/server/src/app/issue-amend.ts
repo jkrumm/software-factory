@@ -29,7 +29,8 @@ export interface AmendInput {
   /** the new free text */
   text?: string | undefined
   reason: string
-  actor: CollabActor
+  /** the filer's principals, or a loop of the factory changing what it filed */
+  actor: CollabActor | 'factory'
   call?: string | undefined
   /** the calling session, as the request said it */
   filer?: Filer | undefined
@@ -75,7 +76,7 @@ function record(
     issueId: IssueId
     change: SheetChange
     reason: string
-    actor: CollabActor | Extract<Actor, 'steward' | 'plan-steward'>
+    actor: CollabActor | Extract<Actor, 'factory' | 'steward' | 'plan-steward'>
     call?: string | undefined
     filer?: Filer | undefined
   },
@@ -107,7 +108,7 @@ function record(
   })
 }
 
-/** `issue amend`: the owner, or a session under his token, changes what an Issue was filed with. */
+/** `issue amend`: the owner, or a session under his token, changes what an Issue was filed with; a loop its own filing. */
 export async function amendIssue(
   deps: Deps,
   input: AmendInput,

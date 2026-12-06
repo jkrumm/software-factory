@@ -48,7 +48,7 @@ Loops that read outcomes, find waste and file it as work.
 
 - `friction` counts a week of refusals, avoidable touches and undelivered notes against a table of thresholds. A pattern over its rule goes on the reading list of the weekly **retro**.
 - `fix-causes` follows ships whose lines a later fix rewrote.
-- `basalt-drift` reads npm, the consumers' pins and basalt changes and the libraries' Issues once a day and stores a diff only when something moved.
+- `basalt-drift` reads npm, the consumers' pins and basalt changes and the libraries' Issues once a day and stores a diff only when something moved; it files a bump Issue for each consumer behind within its major.
 - `throughput` reads where the host's memory and the leads' hours go, once a day, and looks again after its own ships.
 - `telemetry-review` asks, once a week for each product, what its production telemetry shows against its code, and files what comes back through the same gate as every finder.
 

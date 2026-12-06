@@ -370,7 +370,12 @@ export function composeLoops(ctx: LoopContext) {
       fates: (ids) => readIssueFates(sql, ids),
       file,
     }),
-    basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), { uow, clock: ctx.clock, sources: createBasaltSources({ repos }) }),
+    basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), {
+      uow,
+      clock: ctx.clock,
+      sources: createBasaltSources({ repos }),
+      filing: { ...writes, locate, roles: ctx.roles, blobs: fileBlobStore(ctx.checkpointSettings.blobDir) },
+    }),
     telemetryReviewLoop(wiring(TELEMETRY_REVIEW_LOOP), {
       ...writes,
       agw: ctx.agw,

@@ -244,8 +244,24 @@ export function diffOf(prev: DriftParts | null, next: DriftParts): Diff {
 }
 
 /** The one line the loop keeps for a pass. */
-export function driftSummary(pass: { changed: boolean; first: boolean; reasons: number; changes: number }): string {
-  if (!pass.changed) return 'unchanged: nothing written'
-  if (pass.first) return `first run: baseline stored (${pass.changes} parts)`
-  return `changed: ${pass.changes} parts, ${pass.reasons} wake reason(s)`
+export function driftSummary(pass: {
+  changed: boolean
+  first: boolean
+  reasons: number
+  changes: number
+  bumps: { filed: readonly string[]; amended: readonly string[]; held: readonly string[]; majors: number }
+}): string {
+  const { filed, amended, held, majors } = pass.bumps
+  const bumps = [
+    filed.length > 0 ? `bumps filed: ${filed.join(', ')}` : '',
+    amended.length > 0 ? `bumps amended: ${amended.join(', ')}` : '',
+    held.length > 0 ? `a bump filed by hand is open: ${held.join(', ')}` : '',
+    majors > 0 ? `${majors} major port(s) open` : '',
+  ].filter(Boolean)
+  const drift = !pass.changed
+    ? 'unchanged: nothing written'
+    : pass.first
+      ? `first run: baseline stored (${pass.changes} parts)`
+      : `changed: ${pass.changes} parts, ${pass.reasons} wake reason(s)`
+  return [drift, ...bumps].join('; ')
 }

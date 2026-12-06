@@ -272,7 +272,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   lead_gone: ['factory'],
   seated: ['owner', 'orchestrator', 'plan-steward', ...MEMBERS],
   noted: ['owner', 'orchestrator', 'factory', 'steward', 'judge', 'plan-steward', ...MEMBERS],
-  amended: ['owner', 'orchestrator', 'steward', 'plan-steward', ...MEMBERS],
+  amended: ['owner', 'orchestrator', 'factory', 'steward', 'plan-steward', ...MEMBERS],
   asked: ['lead'],
   answered: ['owner', 'orchestrator', 'judge', 'factory'],
   submitted: ['lead'],

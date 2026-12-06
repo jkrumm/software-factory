@@ -7,7 +7,7 @@ import { isFlat } from '../../kernel/flat.ts'
  * pass reads and writes through `LoopStore` and `LoopReads`.
  */
 
-const LEDGER_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry'] as const
+const LEDGER_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry', 'basalt'] as const
 export type LedgerLoop = (typeof LEDGER_LOOPS)[number]
 
 /** What the figure did after the Issue closed; a finding with no verdict yet has not been read again. */
@@ -37,6 +37,7 @@ export const READ_AFTER_DAYS: Readonly<Record<LedgerLoop, number>> = {
   hygiene: 3,
   selfwatch: 3,
   throughput: 3,
+  basalt: 3,
 }
 
 /** What a finder's figure is, in words, per loop; a hygiene judgment has none (a full pass raising its key again reads as flat). */
@@ -54,6 +55,8 @@ export function figureName(loop: LedgerLoop, finder: string): string {
       return `${finder} over the days after the ship`
     case 'telemetry':
       return `${finder}: the figure the finding names (its after), no second read yet`
+    case 'basalt':
+      return 'none: the pins moving is the result'
     case 'retro':
       return `${finder}, the figure its subject names, read again 7 days after the close`
   }

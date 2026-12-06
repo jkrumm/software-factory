@@ -81,6 +81,17 @@ function lab(): Lab {
     issues: async (names) => state.issues.filter((i) => names.includes(i.project)),
     handoffs: async () => state.handoffs,
     latest: async () => ok(stored.at(-1) ?? null),
+    bumps: {
+      clock: state.clock,
+      sources: {
+        release: async () => ok({ areas: [], notes: '' }),
+        profiles: async () => ok([]),
+      },
+      filed: async () => ok([]),
+      file: async (input) => ok({ issue: `issue_${input.repo}`, filed: true, open: true }),
+      amend: async () => ok(undefined),
+      record: async () => ok(undefined),
+    },
     record: async (run) => {
       stored.push(run)
       return ok(undefined)

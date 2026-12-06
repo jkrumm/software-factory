@@ -18,6 +18,9 @@ function exists(loop: string, finder: string): boolean {
   return true
 }
 
+/** The loops that file whatever their Issues came to (no `readGate`): never on probation, muted or held. */
+const UNGATED: ReadonlySet<string> = new Set(['basalt'])
+
 /** What became of a finder's figures: an Issue's verdict is its best key's; one with none is not read yet and counts in no column. */
 function verdictCounts(issues: readonly FinderIssue[]) {
   const count = (verdict: FinderIssue['verdict']): number => issues.filter((issue) => issue.verdict === verdict).length
@@ -28,7 +31,7 @@ function verdictCounts(issues: readonly FinderIssue[]) {
 }
 
 /**
- * Every finder the friction, hygiene, self-watch, throughput and telemetry-review loops file for in code and have filed for, with its verdict
+ * Every finder the friction, hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file for in code and have filed for, with its verdict
  * (muted first), the figure it is judged by and what became of that figure. `cost` prices the lead sessions of Issues in
  * list dollars (null: the usage schema cannot be read); once it answers null the rest are not asked, and no finder fails the read.
  */
@@ -41,7 +44,10 @@ export async function finders(
   const finders: Finder[] = []
   let priced = true
   for (const entry of all.filter((e) => exists(e.loop, e.class))) {
-    const verdict = verdictOf(entry.issues, now)
+    const judged = verdictOf(entry.issues, now)
+    const verdict = UNGATED.has(entry.loop)
+      ? { ...judged, status: 'open' as const, mutedUntil: null, held: [] }
+      : judged
     const dollars = priced ? await options.cost(entry.issues.map((issue) => issue.issue)) : null
     if (dollars === null) priced = false
     finders.push({
