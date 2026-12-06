@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { PackageRegistry } from '../../domains/planning/gates.ts'
+import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 
 const REGISTRY = 'https://registry.npmjs.org'
@@ -14,9 +15,11 @@ export function npmRegistry(deps: { fetch?: typeof fetch; timeoutMs?: number } =
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS
   return {
     async versions(name) {
+      const timeout = AbortSignal.timeout(timeoutMs)
+      const stop = passStop()
       try {
         const response = await doFetch(`${REGISTRY}/${name.replace('/', '%2F')}`, {
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
         })
         if (!response.ok) {
           await response.body?.cancel()
@@ -36,6 +39,8 @@ export function npmRegistry(deps: { fetch?: typeof fetch; timeoutMs?: number } =
           }),
         )
       } catch (error) {
+        // a stop is no failed read: the gate is not recorded as looked at, and the next boot reads it
+        if (stop?.aborted) throw new PassStopped()
         if (error instanceof Error && error.name === 'TimeoutError')
           return err(portError('timeout', `the npm registry did not answer for ${name} in ${timeoutMs / 1000} s`))
         const why = error instanceof Error ? error.message : String(error)

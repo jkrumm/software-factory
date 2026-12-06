@@ -16,6 +16,7 @@ import {
 import type { GateKind } from '../../src/domains/planning/plan-tables.ts'
 import type { PrLook, ReviewPort } from '../../src/domains/work/reviews.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from './support.ts'
 
@@ -118,6 +119,19 @@ describe('the npm registry port', () => {
       timeoutMs: 20,
     })
     expect(await hung.versions('lib')).toMatchObject({ ok: false, error: { kind: 'timeout' } })
+  })
+
+  test("the pass's stop ends a read that hangs", async () => {
+    const stop = new AbortController()
+    const registry = npmRegistry({
+      fetch: ((_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        )) as unknown as typeof fetch,
+    })
+    const read = withPassStop(stop.signal, () => registry.versions('lib'))
+    stop.abort()
+    await expect(read).rejects.toBeInstanceOf(PassStopped)
   })
 })
 
