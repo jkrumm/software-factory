@@ -129,6 +129,19 @@ function storeContract(name: string, store: () => Promise<TeamStore>) {
       expect(await s.events()).toHaveLength(seededWeek().length)
     })
 
+    test('an event the schema would refuse is never stored', async () => {
+      const s = await store()
+      const long: TeamEvent = {
+        key: key('long'),
+        member: 'queue-manager',
+        at: NOW,
+        kind: 'shift_logged',
+        payload: { shift: 's', endState: 'acted', line: 'x'.repeat(300), issues: [] },
+      }
+      await expect(s.append(long)).rejects.toThrow()
+      expect(await s.events()).toEqual([])
+    })
+
     test('events come oldest first and `since` cuts the window', async () => {
       const s = await store()
       for (const event of [...seededWeek()].reverse()) await s.append(event)
@@ -265,7 +278,10 @@ describe('the event schema', () => {
     expect(logged('acted', 'x'.repeat(281)).success).toBe(false)
   })
 
-  test('an unknown kind, a member named all and a pause with no reason are refused', () => {
+  test('an unknown kind, a member named all or not in kebab case, and a pause with no reason are refused', () => {
+    expect(TeamEventSchema.safeParse({ ...base, member: ALL, kind: 'noted', payload: { text: 'x' } }).success).toBe(
+      false,
+    )
     expect(TeamEventSchema.safeParse({ ...base, kind: 'dance', payload: {} }).success).toBe(false)
     expect(
       TeamEventSchema.safeParse({ ...base, member: 'Not Kebab', kind: 'noted', payload: { text: 'x' } }).success,

@@ -13,7 +13,10 @@ const LINE_MAX = 280
 const text = z.string().trim().min(1)
 const iso = z.iso.datetime({ offset: true })
 /** A member's name in kebab case, or `planner`. */
-const MemberName = z.string().regex(/^[a-z][a-z0-9-]*$/, 'a member name is kebab case')
+const MemberName = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]*$/, 'a member name is kebab case')
+  .refine((name) => name !== ALL, { message: `${ALL} names the whole team, not a member` })
 const target = z.union([z.literal(ALL), MemberName])
 const referralKey = z.custom<Key>((value) => typeof value === 'string' && value !== '', { message: 'not a key' })
 

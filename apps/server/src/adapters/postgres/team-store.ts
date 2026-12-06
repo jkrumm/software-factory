@@ -10,7 +10,9 @@ const payloadOf = (value: unknown): unknown => (typeof value === 'string' ? JSON
 
 export function postgresTeamStore(tx: SQL): TeamStore {
   return {
-    async append(event) {
+    async append(candidate) {
+      // refuse here what `events` could not read back: the table is append-only
+      const event = TeamEventSchema.parse(candidate)
       const rows: unknown[] = await tx`
         INSERT INTO factory.team_events (key, member, kind, payload, at)
         VALUES (${event.key}, ${event.member}, ${event.kind}, ${JSON.stringify(event.payload)}::text::jsonb, ${event.at})

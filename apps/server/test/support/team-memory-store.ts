@@ -1,12 +1,13 @@
 import type { TeamStore } from '../../src/domains/team/ports.ts'
-import type { TeamEvent } from '../../src/domains/team/record.ts'
+import { TeamEventSchema, type TeamEvent } from '../../src/domains/team/record.ts'
 
 /** The team store in memory, for tests of what reads and writes the record: the same contract as `postgresTeamStore`. */
 export function memoryTeamStore(): TeamStore & { rows: TeamEvent[] } {
   const rows: TeamEvent[] = []
   return {
     rows,
-    async append(event) {
+    async append(candidate) {
+      const event = TeamEventSchema.parse(candidate)
       if (rows.some((row) => row.key === event.key)) return false
       rows.push(event)
       return true
