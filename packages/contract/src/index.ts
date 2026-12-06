@@ -154,6 +154,7 @@ export {
   ErrandRequestReply,
   ErrandScreenAnswer,
   ErrandScreenRequest,
+  ErrandView,
   PageList,
   PassReply,
   ReviseBody,

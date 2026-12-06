@@ -183,6 +183,7 @@ describe('the policy table', () => {
   test("a lead has the routes it was refused for routine acts; the queue's order and prio stay the owner's", () => {
     for (const [method, route] of [
       ['GET', '/v1/errands'],
+      ['GET', '/v1/errands/:id'],
       ['POST', '/v1/errands/:id/done'],
       ['GET', '/door/routes'],
       ['GET', '/projects'],
@@ -335,6 +336,8 @@ describe('the auth plugin over HTTP', () => {
       expect((await call('GET', path, TOKENS.agent)).status).not.toBe(403)
     }
     expect((await call('GET', '/v1/errands', TOKENS.read)).status).toBe(403)
+    expect((await call('GET', '/v1/errands/errand_1', TOKENS.agent)).status).not.toBe(403)
+    expect((await call('GET', '/v1/errands/errand_1', TOKENS.read)).status).toBe(403)
     expect((await call('PUT', '/queue/prio', TOKENS.agent)).status).toBe(403)
     for (const [method, path] of [
       ['GET', '/v1/loops'],

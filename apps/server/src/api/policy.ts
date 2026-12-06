@@ -30,7 +30,7 @@ import type { MemberName } from '../kernel/events.ts'
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
  * - public: `GET /health`, the only route without a token.
- * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
+ * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` and `GET /v1/errands/:id` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
  *   (`GET /v1/issues/:id/lead`), which are placed before it. A GET outside `/v1` is the owner's.
  * - lead verbs: what a lead session calls on its own Issue (owner and agent): `POST /issues/:id/withdraw` (the filer of the Issue's signals takes it back while no lead has it; the server checks the state and that `from` is the only source, and records `cancelled` as the factory, never as an owner touch), the `POST /v1/issues/:id/*` verbs (`replan` included: the server gates it on the Replan's approved Spec and its own project's Issues, while `/planning/after|unafter` and `cancel` stay the collab class's, never a lead's), `ship`,
  *   `quality`, a revision, a standalone Report (`POST /v1/artifacts`), an artifact's link to an Issue (`POST /v1/artifacts/:id/links`), and a Report's retire and restore (`POST /v1/artifacts/:id/retire|restore`; none is scoped to the caller's own Issue: an agent may file a Report under any repo inside the roots and link or retire any artifact), a collection of artifacts and its pin (`POST /v1/artifact-collections[/:id[/pin|/unpin]]`), its answer to an annotation (`POST /v1/artifacts/:id/annotations/:annotationId/reply`; the server gates it on the Issue's current attempt when an Issue owns the artifact), a request for the owner's hands (`POST /v1/errands/requests`; a lead's names its Issue, which joins the Errand and may close it as not_needed: its `check` is a shell command the `errands` loop runs, so only a caller that can run shell itself may set one), an Errand's check run now (`POST /v1/errands/:id/check`: it runs the command the Errand already carries), its own session read, a note to a session, a note on an Issue (`POST /issues/:id/note`: recorded as the factory's and fenced as data, `wake` refused; a closed Issue answers 409), the signal it files, the test slots it takes, and the
@@ -124,6 +124,7 @@ export const POLICY: readonly Rule[] = [
   // Whole texts and contents (a Decision's form, an artifact's revisions, the owner's pages, the Errands): the read token
   // sees them only through the read models, which hide a work repo's words.
   rule('GET', '/v1/errands', SHARED),
+  rule('GET', '/v1/errands/:id', SHARED),
   rule('GET', '/v1/decisions', SHARED),
   rule('GET', '/v1/decisions/:id', SHARED),
   rule('GET', '/v1/artifacts', SHARED),
