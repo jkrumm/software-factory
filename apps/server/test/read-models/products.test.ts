@@ -1,0 +1,59 @@
+import { expect, test } from 'bun:test'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readProjectGroups } from '../../src/read/project-groups.ts'
+import { type ProductProject, productsOf } from '../../src/read/products.ts'
+
+/** The groups fixture of projects.test.ts: a Tooling group by name, a Work group by path. */
+const groupsFile = join(mkdtempSync(join(tmpdir(), 'products-groups-')), 'groups.json')
+writeFileSync(
+  groupsFile,
+  JSON.stringify({
+    fallback: 'OTHER',
+    groups: [
+      { label: 'TOOLING', members: ['basalt-ui', 'basalt-server', 'basalt-config'] },
+      { label: 'WORK', paths: ['work-app'] },
+    ],
+  }),
+)
+const groups = await readProjectGroups(groupsFile)
+
+const projects: ProductProject[] = [
+  { name: 'basalt-ui', repo: '/src/basalt-ui', work: false },
+  { name: 'basalt-server', repo: '/src/basalt-server', work: false },
+  { name: 'basalt-config', repo: '/src/basalt-config', work: false },
+  { name: 'open-app', repo: '/src/open-app', work: false },
+  { name: 'work-app', repo: '/src/work-app', work: true },
+]
+const BASALT_REPOS = ['basalt-ui', 'basalt-server', 'basalt-config']
+const file = { products: [{ name: 'basalt', repos: BASALT_REPOS }] }
+
+test('the three basalt repos are one product in group Tooling', () => {
+  const products = productsOf(file, groups, projects)
+  for (const repo of BASALT_REPOS) expect(products.productOf(repo)).toBe('basalt')
+  expect(products.reposOf('basalt')).toEqual(BASALT_REPOS)
+  expect(products.groupOf('basalt')).toBe('Tooling')
+  expect(products.warning).toBeNull()
+})
+
+test('a repo no product lists is its own product', () => {
+  const products = productsOf(file, groups, projects)
+  expect(products.productOf('open-app')).toBe('open-app')
+  expect(products.reposOf('open-app')).toEqual(['open-app'])
+  expect(products.groupOf('open-app')).toBe('Other')
+})
+
+test('a work repo is flagged, an open one is not', () => {
+  const products = productsOf(file, groups, projects)
+  expect(products.isWork('work-app')).toBe(true)
+  expect(products.isWork('basalt-ui')).toBe(false)
+})
+
+test('a repo the file names that is no project is ignored with one warning', () => {
+  const withGhost = { products: [{ name: 'basalt', repos: ['basalt-ui', 'ghost-repo', 'basalt-server'] }] }
+  const products = productsOf(withGhost, groups, projects)
+  expect(products.reposOf('basalt')).toEqual(['basalt-ui', 'basalt-server'])
+  expect(products.productOf('ghost-repo')).toBe('ghost-repo')
+  expect(products.warning).toContain('ghost-repo')
+})
