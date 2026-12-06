@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { cliPlain, cliReport, factoryInvocations } from '../src/retro-cli.ts'
+import { CliLog, cliPlain, cliReport, factoryInvocations } from '../src/retro-cli.ts'
 import { digestOf, transcriptPass, type TranscriptSession } from '../src/retro-transcripts.ts'
 
 const at = (s: number): string => new Date(Date.UTC(2026, 10, 10, 10, 0, s)).toISOString()
@@ -232,6 +232,27 @@ describe('factoryInvocations', () => {
       verb: 'issue ship',
       help: true,
     })
+  })
+})
+
+describe('CliLog', () => {
+  const refusal = (message: string) => JSON.stringify({ error: { kind: 'usage', message } })
+  const refused = (command: string, output: string): string[] => {
+    const log = new CliLog()
+    log.open('c', command)
+    log.result('c', output)
+    return log.invocations.flatMap((i) => i.refusals.map((r) => `${i.verb}: ${r.message}`))
+  }
+
+  test('an error line the CLI printed counts; the same words quoted inside other output do not', () => {
+    expect(refused('factory issue show 5', `Exit code 2\n${refusal('no such Issue')}`)).toHaveLength(1)
+    expect(refused('factory issue show 5', JSON.stringify({ note: refusal('seen last week') }))).toEqual([])
+    expect(refused('factory issue show 5', `docs/a.md:3: ${refusal('an example')}`)).toEqual([])
+  })
+
+  test("in a call that also runs agw, only a line naming a factory command is factory's", () => {
+    const output = [refusal("unknown command 'gateway'"), refusal('issue list: Unknown option')].join('\n')
+    expect(refused('agw gateway; factory issue list', output)).toEqual(['issue list: issue list: Unknown option'])
   })
 })
 

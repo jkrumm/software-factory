@@ -134,45 +134,29 @@ export function factoryInvocations(text: string): Pick<CliInvocation, 'verb' | '
   return found
 }
 
-/** The balanced JSON object that starts at `at`, or null: a refusal line sits inside other output. */
-const objectAt = (text: string, at: number): Json | null => {
-  let depth = 0
-  let inString = false
-  for (let i = at; i < text.length; i++) {
-    const c = text.charAt(i)
-    if (inString) {
-      if (c === '\\') i++
-      else if (c === '"') inString = false
-    } else if (c === '"') inString = true
-    else if (c === '{') depth++
-    else if (c === '}' && --depth === 0) {
-      try {
-        const value: unknown = JSON.parse(text.slice(at, i + 1))
-        return isObject(value) ? value : null
-      } catch {
-        return null
-      }
+/** What a result may hold before a line the CLI printed: a REPL event's tags and an exit code a script put first. */
+const LINE_PREFIX = /^(?:\s|<(?:result|log|error)>|\[stderr\] |\d+ )*/
+
+/**
+ * The `{"error":...}` or `{"notice":...}` lines the CLI printed. Only a line of its own counts: the same words quoted
+ * inside other output (an Issue's notes, a grep, a test's expectation) are something the lead read, not a refusal.
+ */
+const linesOf = (text: string, tag: 'error' | 'notice'): Json[] =>
+  text.split('\n').flatMap((line) => {
+    const rest = line.replace(LINE_PREFIX, '')
+    if (!rest.startsWith(`{"${tag}":{`)) return []
+    try {
+      const value: unknown = JSON.parse(rest.slice(0, rest.lastIndexOf('}') + 1))
+      const body = isObject(value) ? value[tag] : undefined
+      return isObject(body) && typeof body.kind === 'string' ? [body] : []
+    } catch {
+      return []
     }
-  }
-  return null
-}
+  })
 
-const linesOf = (text: string, tag: 'error' | 'notice'): Json[] => {
-  // a result a script returned as a JSON string has its quotes escaped
-  const plain = text.includes(`{\\"${tag}\\"`) ? text.replaceAll('\\"', '"') : text
-  const out: Json[] = []
-  let from = 0
-  for (;;) {
-    const at = plain.indexOf(`{"${tag}":{`, from)
-    if (at === -1) return out
-    const object = objectAt(plain, at)
-    const body = object?.[tag]
-    if (isObject(body) && typeof body.kind === 'string') out.push(body)
-    from = at + 1
-  }
-}
-
-const flagOf = (message: string): string | null => /(?<![\w-])--[a-z][a-z0-9-]*/.exec(message)?.[0] ?? null
+/** The flag a message names; a usage line lists every flag, so it names none. */
+const flagOf = (message: string): string | null =>
+  message.startsWith('usage:') ? null : (/(?<![\w-])--[a-z][a-z0-9-]*/.exec(message)?.[0] ?? null)
 
 const refusalsIn = (text: string): CliRefusal[] =>
   linesOf(text, 'error').flatMap((e) => {
@@ -203,7 +187,7 @@ function replEvents(text: string): { id: string; body: string }[] {
 /** One session's `factory` invocations in the order they were run; each tool format feeds it through `open` and `result`. */
 export class CliLog {
   readonly invocations: CliInvocation[] = []
-  private readonly calls = new Map<string, CliInvocation[]>()
+  private readonly calls = new Map<string, { run: CliInvocation[]; withAgw: boolean }>()
   private readonly dispatched = new Map<string, string>()
 
   /** A tool call whose command or script text may hold `factory` commands. */
@@ -211,7 +195,8 @@ export class CliLog {
   open(callId: string, text: string): void {
     const found = factoryInvocations(text).map((i): CliInvocation => ({ ...i, bytes: null, refusals: [], notices: [] }))
     if (!found.length) return
-    this.calls.set(callId, found)
+    // agw prints the same error line, so in a call that runs both only a line naming a factory command is factory's
+    this.calls.set(callId, { run: found, withAgw: /(?<![\w/.-])agw\s/.test(text) })
     this.invocations.push(...found)
   }
 
@@ -231,17 +216,22 @@ export class CliLog {
   }
 
   private close(callId: string, text: string): void {
-    const call = this.calls.get(callId)
+    const opened = this.calls.get(callId)
+    const call = opened?.run
     const first = call?.[0]
-    if (!call || !first) return
+    if (!opened || !call || !first) return
     this.calls.delete(callId)
     const share = Buffer.byteLength(text) / call.length
     for (const invocation of call) invocation.bytes = share
     // a message names its command (`issue list: ...`); one that names none is the first command's
-    const owner = (message: string): CliInvocation =>
-      call.find((i) => i.verb !== '(root)' && message.startsWith(`${i.verb}:`)) ?? first
-    for (const refusal of refusalsIn(text)) owner(refusal.message).refusals.push(refusal)
-    for (const notice of noticesIn(text)) owner(notice.message).notices.push(notice)
+    const owner = (message: string): CliInvocation | undefined => {
+      const named = call.find(
+        (i) => i.verb !== '(root)' && (message.startsWith(`${i.verb}:`) || message.startsWith(`usage: ${i.verb}`)),
+      )
+      return named ?? (opened.withAgw ? undefined : first)
+    }
+    for (const refusal of refusalsIn(text)) owner(refusal.message)?.refusals.push(refusal)
+    for (const notice of noticesIn(text)) owner(notice.message)?.notices.push(notice)
   }
 }
 
