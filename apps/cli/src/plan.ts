@@ -1,4 +1,5 @@
-import { dirname, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { lightChecklist, PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
 import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
@@ -7,10 +8,12 @@ import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
 import type { Io } from './operation.ts'
+import { checkFolder, isDirectory, type PlanTarget, planTarget } from './plan-folder-check.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import { type Problem, problemLines, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
 
 const DEFAULT_FILE = 'docs/plan.yaml'
+const DEFAULT_FOLDER = 'docs/plan'
 
 const NESTED_HINT =
   'a one-line fact containing ": " must be quoted or written as a block scalar (`why: |` and the text indented below)'
@@ -76,7 +79,13 @@ async function check(
   text: string,
   project: () => Promise<{ name: string; lanes: string[] | null }>,
   repos: (name: string) => HostRepos | null = () => null,
-): Promise<{ rows: number; problems: Problem[]; warnings: string[]; report?: ReturnType<typeof seatReport> }> {
+): Promise<{
+  rows: number
+  problems: Problem[]
+  warnings: string[]
+  report?: ReturnType<typeof seatReport>
+  plan?: PlanFile
+}> {
   if (Buffer.byteLength(text) > PLAN_LIMITS.maxBytes) {
     const message = `the file is larger than ${PLAN_LIMITS.maxBytes} bytes (${Buffer.byteLength(text)}); a plan over the limit is a broken plan`
     return { rows: 0, problems: [{ line: 1, column: 1, path: [], message }], warnings: [] }
@@ -106,10 +115,61 @@ async function check(
       warnings.push(
         `opus ${report.summary.opus} of ${report.summary.rows} rows: one in ten is the plan's limit; say why in each seat.why`,
       )
-    return { rows: parsed.data.rows.length, problems: [], warnings, report }
+    return { rows: parsed.data.rows.length, problems: [], warnings, report, plan: parsed.data }
   }
   const problems = schemaProblems(doc, lineCounter, parsed.error)
   return { rows: 0, problems, warnings: [] }
+}
+
+/** The host's repos beside the plan at `file`, for the misplaced-row warning; null where there is no environment to read. */
+const reposBeside =
+  (file: string, io: Io) =>
+  (name: string): HostRepos | null =>
+    Object.keys(io.env).length === 0
+      ? null
+      : hostRepos(repoRootsOf(io.env), { name: name === '<plan>' ? null : name, dir: dirname(dirname(file)) })
+
+/** A plan folder, with the legacy file beside it: both layouts are valid, so both are checked and share their keys. */
+async function checkFolderVerb(input: {
+  arg: string
+  target: PlanTarget
+  base: string
+  format: Format
+  io: Io
+}): Promise<number> {
+  const { arg, target, base, format, io } = input
+  const show = (path: string) => (isAbsolute(arg) ? path : relative(base, path))
+  const read = (path: string) => io.readFile(path)
+  const legacyLabel = show(target.legacy)
+  const legacy = existsSync(target.legacy)
+    ? await check(await read(target.legacy), () => projectOf(target.legacy, io), reposBeside(target.legacy, io))
+    : null
+  const folder = await checkFolder({ target, show, read, legacyRows: legacy?.plan?.rows ?? [] })
+  const problems = [...(legacy?.problems ?? []).map((p) => ({ file: legacyLabel, ...p })), ...folder.problems]
+  // the legacy file's warnings are no plan's, so a check of one plan leaves them out
+  const legacyWarnings =
+    target.plan === null ? (legacy?.warnings ?? []).map((w) => `${legacyLabel}: warning: ${w}`) : []
+  const ok = problems.length === 0
+  const lines = [
+    ...problems.flatMap((p) => problemLines(p.file, [p])),
+    ...legacyWarnings,
+    ...folder.warnings.flatMap((p) => problemLines(p.file, [p], 'warning')),
+    ...(ok && legacy ? [`ok: ${legacyLabel}, ${legacy.rows} rows`] : []),
+    ...(ok ? [`ok: ${arg}, ${folder.rows} rows, ${folder.done} done`] : []),
+  ]
+  const warnings = [
+    ...legacyWarnings,
+    ...folder.warnings.map((p) => `${p.file}:${p.line}:${p.column}: warning: ${p.message}`),
+  ]
+  io.out(
+    render(
+      format,
+      { ok, file: arg, rows: folder.rows, done: folder.done, errors: problems, warnings, seats: [] },
+      lines.join('\n'),
+    ),
+  )
+  if (!ok) throw usage(`${arg}: ${problems.length} problem(s)`)
+  return EXIT.ok
 }
 
 async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
@@ -119,29 +179,27 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   } catch (error) {
     throw usage(
       error instanceof Error ? error.message : String(error),
-      'factory plan check [file] [--format json|plain]',
+      'factory plan check [path] [--format json|plain]',
     )
   }
-  if (parsed.positionals.length > 1) throw usage('usage: plan check [file]', 'factory plan check docs/plan.yaml')
+  if (parsed.positionals.length > 1) throw usage('usage: plan check [path]', 'factory plan check docs/plan.yaml')
   const format = formatOf(parsed.values.format, 'plain')
-  const file = parsed.positionals[0] ?? DEFAULT_FILE
+  const base = io.cwd?.() ?? process.cwd()
+  const file = parsed.positionals[0] ?? (isDirectory(resolve(base, DEFAULT_FOLDER)) ? DEFAULT_FOLDER : DEFAULT_FILE)
+  const path = resolve(base, file)
+  const target = file === '-' ? null : planTarget(path)
+  if (target !== null) return await checkFolderVerb({ arg: file, target, base, format, io })
   let text: string
   try {
-    text = file === '-' ? await io.stdin() : await io.readFile(file)
+    text = file === '-' ? await io.stdin() : await io.readFile(path)
   } catch (error) {
     throw usage(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`)
   }
   const label = file === '-' ? '<stdin>' : file
   const { rows, problems, warnings, report } = await check(
     text,
-    () => projectOf(file, io),
-    (name) =>
-      file === '-' || Object.keys(io.env).length === 0
-        ? null
-        : hostRepos(repoRootsOf(io.env), {
-            name: name === '<plan>' ? null : name,
-            dir: dirname(dirname(resolve(file))),
-          }),
+    () => projectOf(file === '-' ? file : path, io),
+    file === '-' ? undefined : reposBeside(path, io),
   )
   const ok = problems.length === 0
   const lines = [
@@ -207,9 +265,9 @@ function schemaVerb(argv: readonly string[], io: Io): number {
   return EXIT.ok
 }
 
-/** `factory plan schema | check [file]`: the plan file's format page and an offline check of a file; no server, no token. */
+/** `factory plan schema | check [path]`: the plan format page and an offline check of a file or folder; no server, no token. */
 export async function planVerb(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'schema') return schemaVerb(argv.slice(1), io)
   if (argv[0] === 'check') return await checkVerb(argv.slice(1), io)
-  throw usage('usage: plan schema | plan check [file]', 'factory plan schema; factory plan check docs/plan.yaml')
+  throw usage('usage: plan schema | plan check [path]', 'factory plan schema; factory plan check docs/plan.yaml')
 }

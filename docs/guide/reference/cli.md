@@ -155,7 +155,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory plan after` | make a queued, working or watching Issue wait for others to close (refuses a cycle) |
-| `factory plan check [file]` | check a plan file (default docs/plan.yaml, - is stdin) with line numbers; exit 2 on a problem (offline) |
+| `factory plan check [path]` | check a plan file or folder (docs/plan, one plan docs/plan/&lt;plan>; default docs/plan when it exists, else docs/plan.yaml; - is stdin) with line numbers; exit 2 on a problem (offline) |
 | `factory plan context` | what a planning sitting reads before its first question, in one packet: the project's setup (deploy, ship via, checks, lanes, slots, budgets), its merge price (the fast-check budget, the slot length, CI runs per merge over 14 days, the merge window), its open Issues by state with the oldest wait, its filable and waiting plan rows with the root of each wait, and the holds (a drain, a filed date, a Spec) with who set each, what ends it and what waits behind it |
 | `factory plan merge <base> <ours> <theirs>` | a git merge driver for docs/plan.yaml: keeps master's file and appends the branch's added rows (offline) |
 | `factory plan pass` | sync the projects, file the plan rows whose after rows closed, wake the Issues whose chain is done, and print what it filed and woke (factory loop run planning runs this pass and then admission, and prints only its problems) |

@@ -1,0 +1,149 @@
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { basename, dirname, join, sep } from 'node:path'
+import { type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
+import {
+  PlanDoneFile,
+  PlanMdFront,
+  PlanRowFile,
+  type PlanProblem,
+  parsePlanFolder,
+} from '@software-factory/contract/plan-folder'
+import { positionOf, type Problem, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
+import { LineCounter, parseDocument } from 'yaml'
+
+/** The plan folder a path names: the whole `docs/plan`, or one plan of it; `legacy` is the `plan.yaml` beside it. */
+export interface PlanTarget {
+  root: string
+  /** one plan's directory; null: the whole folder */
+  plan: string | null
+  legacy: string
+}
+
+export const isDirectory = (path: string): boolean => existsSync(path) && statSync(path).isDirectory()
+
+/**
+ * The folder a `plan check` argument means, or null for a single file of the legacy layout. A row file or `plan.md` inside
+ * `docs/plan/` means its plan: one row is only judged beside the others.
+ */
+export function planTarget(path: string): PlanTarget | null {
+  const parts = path.split(sep)
+  const at = parts.findLastIndex((part, i) => part === 'plan' && parts[i - 1] === 'docs')
+  const inside = at >= 0 && parts.length > at + 1
+  if (at < 0 || !existsSync(path) || (!inside && !isDirectory(path))) return null
+  const root = parts.slice(0, at + 1).join(sep)
+  const name = inside ? parts[at + 1] : undefined
+  const plan = name !== undefined && isDirectory(join(root, name)) ? join(root, name) : null
+  return { root, plan, legacy: join(dirname(root), 'plan.yaml') }
+}
+
+export type FolderProblem = Problem & { file: string }
+
+export interface FolderCheck {
+  rows: number
+  done: number
+  problems: FolderProblem[]
+  warnings: FolderProblem[]
+}
+
+/** A file's YAML text as its document, the first line being line `1 + offset` of the file. */
+function documentOf(text: string) {
+  const lineCounter = new LineCounter()
+  return { doc: parseDocument(text, { ...YAML_OPTIONS, lineCounter }), lineCounter }
+}
+
+/** Each issue of a file that did not read, at its line; the parser's own message where no document places one. */
+function unreadProblems(text: string, problem: PlanProblem): FolderProblem[] {
+  const isPlanMd = basename(problem.file) === 'plan.md'
+  const front = isPlanMd ? /^---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] : text
+  const offset = isPlanMd ? 1 : 0
+  const whole = [{ file: problem.file, line: 1, column: 1, path: [], message: problem.message }]
+  if (front === undefined) return whole
+  const { doc, lineCounter } = documentOf(front)
+  let found: Problem[] = yamlProblems(doc)
+  if (found.length === 0) {
+    const schema = isPlanMd ? PlanMdFront : basename(dirname(problem.file)) === 'done' ? PlanDoneFile : PlanRowFile
+    try {
+      const parsed = schema.safeParse(doc.toJS())
+      if (!parsed.success) found = schemaProblems(doc, lineCounter, parsed.error)
+    } catch {
+      return whole
+    }
+  }
+  return found.length === 0 ? whole : found.map((p) => ({ ...p, line: p.line + offset, file: problem.file }))
+}
+
+function placed(text: string | undefined, problem: PlanProblem): FolderProblem[] {
+  if (problem.unread) return unreadProblems(text ?? '', problem)
+  const path = problem.at ?? []
+  let at = { line: 1, column: 1 }
+  if (text !== undefined && path.length > 0) {
+    const { doc, lineCounter } = documentOf(text)
+    at = positionOf(doc, lineCounter, path)
+  }
+  return [{ file: problem.file, ...at, path, message: problem.message }]
+}
+
+/** Row files, and the `plan.md` of each plan, as the path a problem names to the text read. */
+async function folderFiles(
+  root: string,
+  show: (path: string) => string,
+  read: (path: string) => Promise<string>,
+): Promise<{ files: Map<string, string>; unreadable: FolderProblem[] }> {
+  const names = isDirectory(root) ? readdirSync(root, { recursive: true, encoding: 'utf8' }) : []
+  const files = new Map<string, string>()
+  const unreadable: FolderProblem[] = []
+  for (const name of names.sort()) {
+    if (!/(\.ya?ml|(^|\/)plan\.md)$/.test(name)) continue
+    const path = join(root, name)
+    if (isDirectory(path)) continue
+    try {
+      files.set(show(path), await read(path))
+    } catch (error) {
+      const message = `cannot read the file: ${error instanceof Error ? error.message : String(error)}`
+      unreadable.push({ file: show(path), line: 1, column: 1, path: [], message })
+    }
+  }
+  return { files, unreadable }
+}
+
+/**
+ * Checks a plan folder with the one parse of it (`parsePlanFolder`). The whole folder is read even for one plan, because a
+ * key and a wait span plans: every error prints, whatever plan it sits in; counts and warnings are the target's.
+ */
+export async function checkFolder(input: {
+  target: PlanTarget
+  /** the path as a problem names it */
+  show: (path: string) => string
+  read: (path: string) => Promise<string>
+  /** the rows of the legacy file beside the folder; none when there is no file or it did not parse */
+  legacyRows: readonly PlanRow[]
+}): Promise<FolderCheck> {
+  const { target, show, read, legacyRows } = input
+  const { files, unreadable } = await folderFiles(target.root, show, read)
+  const isPlanMd = (path: string) => basename(path) === 'plan.md'
+  const folder = parsePlanFolder({
+    files: new Map([...files].filter(([path]) => !isPlanMd(path))),
+    legacyKeys: legacyRows.map((row) => row.key),
+    legacyEdges: new Map(legacyRows.map((row) => [row.key, row.after ?? []])),
+    legacyFile: show(target.legacy),
+  })
+  // one plan.md a plan: each is parsed alone, as the parser reads one plan's
+  const planMds = [...files].filter(([path]) => isPlanMd(path))
+  const found = [
+    ...folder.problems,
+    ...planMds.flatMap((entry) => parsePlanFolder({ files: new Map([entry]) }).problems),
+  ]
+  const scope = target.plan === null ? '' : `${show(target.plan)}${sep}`
+  const place = (level: PlanProblem['level']) =>
+    found
+      .filter((problem) => problem.level === level && (level === 'error' || problem.file.startsWith(scope)))
+      .flatMap((problem) => placed(files.get(problem.file), problem))
+      .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
+  const own = folder.rows.filter((row) => row.file.startsWith(scope))
+  return {
+    rows: own.filter((row) => !row.done).length,
+    done: own.filter((row) => row.done).length,
+    problems: [...unreadable, ...place('error')],
+    warnings: place('warning'),
+  }
+}
