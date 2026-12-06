@@ -12,6 +12,68 @@ export interface Edge {
   inferredBy?: string | undefined
 }
 
+export type EdgeKind = 'after' | 'needs' | 'follows' | 'supersedes'
+export type EdgeOp = 'added' | 'removed' | 'relaxed' | 'broken' | 'healed'
+export type EdgeSource = `file:${string}` | 'defer' | 'verb' | 'owner' | 'triage' | 'queue' | 'sweep'
+
+export interface EdgeEvent {
+  id: bigint
+  issue: IssueId
+  /** An Issue id or a project:row key. */
+  target: string
+  kind: EdgeKind
+  days: number | null
+  op: EdgeOp
+  source: EdgeSource
+  actor: string
+  reason: string | null
+  at: Date
+  inferredBy: string | null
+  heldAt: Date | null
+  satisfiedAt: Date | null
+}
+
+/** Edge facts, not the admission sampler's `ready_since` measurement. */
+export type FoldedEdge = Pick<
+  EdgeEvent,
+  'issue' | 'target' | 'kind' | 'days' | 'inferredBy' | 'heldAt' | 'satisfiedAt'
+> & {
+  createdAt: Date
+}
+
+/** Replay in append order: event times can tie, and historical removals precede the migration snapshot. */
+export function foldEdges(events: readonly EdgeEvent[]): FoldedEdge[] {
+  const edges = new Map<string, FoldedEdge>()
+  for (const event of events.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    const { issue, target, kind, days, at, inferredBy, heldAt, satisfiedAt } = event
+    const key = JSON.stringify([issue, target, kind])
+    switch (event.op) {
+      case 'added':
+        edges.set(key, { issue, target, kind, days, createdAt: at, inferredBy, heldAt, satisfiedAt })
+        break
+      case 'removed':
+        edges.delete(key)
+        break
+      case 'relaxed': {
+        // The event names the old kind. Relaxing a needs edge leaves an independently added after edge alone.
+        const edge = edges.get(key)
+        if (!edge || kind !== 'needs') break
+        edges.delete(key)
+        const after = JSON.stringify([issue, target, 'after'])
+        if (!edges.has(after)) edges.set(after, { ...edge, kind: 'after', days, heldAt, satisfiedAt })
+        break
+      }
+      case 'broken':
+      case 'healed': {
+        const edge = edges.get(key)
+        if (edge) edges.set(key, { ...edge, heldAt, satisfiedAt })
+        break
+      }
+    }
+  }
+  return [...edges.values()]
+}
+
 /** The blockers of an Issue that have not closed yet. */
 export const openBlockers = (edges: readonly Edge[], issue: IssueId): IssueId[] =>
   edges.filter((edge) => edge.issue === issue && !edge.satisfied).map((edge) => edge.after)

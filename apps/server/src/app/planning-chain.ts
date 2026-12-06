@@ -5,8 +5,8 @@ import {
   OPEN_ISSUE_STATES,
   UNSTARTED_ISSUE_STATES,
 } from '@software-factory/contract'
-import { cycleThrough, type Edge } from '../domains/planning/chain.ts'
-import type { OwnerActor } from '../kernel/events.ts'
+import { cycleThrough, type Edge, type EdgeSource } from '../domains/planning/chain.ts'
+import type { Actor, OwnerActor } from '../kernel/events.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type Result, type PortError } from '../kernel/result.ts'
@@ -45,7 +45,7 @@ export async function addEdges(
   deps: PlanningDeps,
   issue: IssueId,
   after: readonly IssueId[],
-  inferredBy?: string,
+  provenance: { actor: Actor; source?: EdgeSource | undefined; inferredBy?: string | undefined },
 ): Promise<Result<number, PlanningError>> {
   if (after.length === 0) return ok(0)
   const states = await stores.reads.statesOf([issue, ...after])
@@ -59,7 +59,7 @@ export async function addEdges(
     const path = cycleThrough(edges, issue, blocker)
     if (path) return err({ kind: 'cycle', path: [issue, ...path] })
     edges.push({ issue, after: blocker, satisfied: false })
-    if (await stores.planning.addEdge({ issue, after: blocker, key: '', at: deps.clock.now(), inferredBy })) added++
+    if (await stores.planning.addEdge({ issue, after: blocker, key: '', at: deps.clock.now(), ...provenance })) added++
   }
   return ok(added)
 }
@@ -85,6 +85,7 @@ export async function settleIssue(
     size?: IssueSize | undefined
     /** who inferred the edges and why, kept on each edge and named in the queue order; absent when they were stated */
     inferredBy?: string | undefined
+    actor?: OwnerActor | undefined
   },
 ): Promise<Result<Settled, PlanningError | PortError>> {
   const settledPayload = {
@@ -111,7 +112,13 @@ export async function settleIssue(
     // (`addAfter` is the verb for a queued Issue).
     const open = (await stores.reads.open()).find((row) => row.id === input.issue)
     const edges =
-      open?.state === 'settling' ? await addEdges(stores, deps, input.issue, input.after, input.inferredBy) : ok(0)
+      open?.state === 'settling'
+        ? await addEdges(stores, deps, input.issue, input.after, {
+            actor: input.actor ?? 'factory',
+            source: input.actor ? 'verb' : undefined,
+            inferredBy: input.inferredBy,
+          })
+        : ok(0)
     if (!edges.ok) return edges
     const recorded = await recordIn(stores.work, deps, {
       issueId: input.issue,
@@ -133,7 +140,13 @@ export async function settleIssue(
  */
 export async function addAfter(
   deps: PlanningDeps,
-  input: { issue: IssueId; after: readonly IssueId[]; running?: boolean; inferredBy?: string | undefined },
+  input: {
+    issue: IssueId
+    after: readonly IssueId[]
+    running?: boolean
+    inferredBy?: string | undefined
+    actor?: OwnerActor
+  },
 ): Promise<Result<{ edges: number }, PlanningError | PortError>> {
   return deps.uow.run(async (stores) => {
     await stores.capacity.lock()
@@ -156,7 +169,11 @@ export async function addAfter(
         detail: `Issue ${issueNumber(input.issue)} is ${open.state}: only a settling or queued Issue takes an edge${input.running ? ', or a working or watching one from the owner' : ' (a working lead defers with its own verb)'}`,
       })
     }
-    const edges = await addEdges(stores, deps, input.issue, input.after, input.inferredBy)
+    const edges = await addEdges(stores, deps, input.issue, input.after, {
+      actor: input.actor ?? (input.inferredBy ? 'factory' : 'owner'),
+      source: input.inferredBy ? undefined : 'verb',
+      inferredBy: input.inferredBy,
+    })
     return edges.ok ? ok({ edges: edges.value }) : edges
   })
 }
@@ -202,10 +219,13 @@ export async function removeAfter(
       const held = stored.some((edge) => edge.issue === input.issue && edge.after === after && !edge.satisfied)
       if (!held) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after })
     }
-    let removed = 0
-    for (const after of targets) if (await stores.planning.removeEdge({ issue: input.issue, after })) removed++
-    const names = targets.map((after) => `Issue ${issueNumber(after)}`).join(', ')
     const actor = input.actor ?? 'owner'
+    const at = deps.clock.now()
+    let removed = 0
+    for (const after of targets) {
+      if (await stores.planning.removeEdge({ issue: input.issue, after, at, actor, reason: input.why })) removed++
+    }
+    const names = targets.map((after) => `Issue ${issueNumber(after)}`).join(', ')
     const noted = await recordIn(stores.work, deps, {
       issueId: input.issue,
       key: key('unafter', deps.ids.next('unafter')),
@@ -222,7 +242,7 @@ export async function removeAfter(
 
 /**
  * Takes back one edge the factory added (`inferredBy` set: never one the owner or a filer stated, which is refused as
- * `unknown_edge` here). What the edge carried and the reason go to `queue_edge_removals` before the edge is dropped, and the
+ * `unknown_edge` here). What the edge carried and the reason go to `queue_edge_removals` when the edge is dropped, and the
  * Issue notes the removal and its reason. Only a queued Issue's edge is taken back.
  */
 export async function removeInferredEdge(
@@ -244,9 +264,8 @@ export async function removeInferredEdge(
     )
     if (!stored?.inferredBy) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after: input.after })
     const at = deps.clock.now()
-    const logged = await stores.planning.logEdgeRemoval({ ...input, at })
-    if (!logged) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after: input.after })
-    const removed = await stores.planning.removeEdge({ issue: input.issue, after: input.after })
+    const removed = await stores.planning.logEdgeRemoval({ ...input, at })
+    if (!removed) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after: input.after })
     const noted = await recordIn(stores.work, deps, {
       issueId: input.issue,
       key: key('unafter', deps.ids.next('unafter')),

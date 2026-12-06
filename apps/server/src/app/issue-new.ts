@@ -169,7 +169,7 @@ export async function fileNewIssue(
         : {}
     if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice })
     const issue = filed.value.issue
-    const edges = await addEdges(stores, deps, issue.id, input.after)
+    const edges = await addEdges(stores, deps, issue.id, input.after, { actor: input.actor, source: 'verb' })
     if (!edges.ok) return edges
     if (deps.setup && viaAllow) {
       const setup = await setupBlocker(stores, deps, {
@@ -181,7 +181,7 @@ export async function fileNewIssue(
       })
       if (!setup.ok) return setup
       if (setup.value) {
-        const waits = await addEdges(stores, deps, issue.id, [setup.value])
+        const waits = await addEdges(stores, deps, issue.id, [setup.value], { actor: 'factory', source: 'queue' })
         if (!waits.ok) return waits
       }
     }
