@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
+import { cliPlain, cliReport, factoryInvocations } from '../src/retro-cli.ts'
 import { digestOf, transcriptPass, type TranscriptSession } from '../src/retro-transcripts.ts'
 
 const at = (s: number): string => new Date(Date.UTC(2026, 10, 10, 10, 0, s)).toISOString()
@@ -190,5 +191,100 @@ describe('digestOf', () => {
   })
   test('an unreadable path yields an empty digest', () => {
     expect(digestOf(missing).text).toBe('')
+  })
+})
+
+const fixture = (name: string): string => join(import.meta.dir, 'fixtures', name)
+const recorded = (name: string, attempt: number): TranscriptSession => ({
+  issue: '9',
+  attempt,
+  model: null,
+  account: null,
+  transcriptPath: fixture(name),
+})
+
+describe('factoryInvocations', () => {
+  test('a call holding two commands counts two; a quoted mention, a path and a commit message count none', () => {
+    const two = factoryInvocations(
+      'const r = await $`factory read chain issue_9`.text()\nawait $`cd x && factory plan show repo --help`',
+    )
+    expect(two.map((i) => [i.verb, i.help])).toEqual([
+      ['read chain', false],
+      ['plan show', true],
+    ])
+    expect(
+      factoryInvocations('rg "factory issue show" docs; echo factory issue show; ls ~/software-factory/factory-5'),
+    ).toEqual([])
+    expect(factoryInvocations('git commit -m "feat: factory issue show reads"')).toEqual([])
+    expect(
+      factoryInvocations("bash -c 'factory land > .land.log 2>&1'; FACTORY_SESSION=x factory issue show 5").map(
+        (i) => i.verb,
+      ),
+    ).toEqual(['land', 'issue show'])
+  })
+  test("the verb is the words before the first flag; a flag after -- is not the caller's", () => {
+    expect(factoryInvocations('factory slot run --name x -- bun test -h').map((i) => [i.verb, i.help])).toEqual([
+      ['slot run', false],
+    ])
+    expect(factoryInvocations('factory land 2>&1; echo rc=$?').map((i) => i.verb)).toEqual(['land'])
+    expect(factoryInvocations('factory --help')[0]).toMatchObject({ verb: '(root)', help: true })
+    expect(factoryInvocations('factory issue ship issue_9 --acceptance "met: a; b" -h')[0]).toMatchObject({
+      verb: 'issue ship',
+      help: true,
+    })
+  })
+})
+
+describe('the CLI table of the transcript pass', () => {
+  const report = transcriptPass([
+    recorded('retro-claude-session.jsonl', 1),
+    recorded('retro-opencode-session.jsonl', 2),
+  ]).cli
+  const verb = (name: string) => report.verbs.find((v) => v.verb === name)
+
+  test('counts invocations, help reads and refusals; a REPL call holding two commands counts two', () => {
+    expect(report).toMatchObject({ sessions: 2, invocations: 20, helpReads: 3, refusals: 4 })
+    expect(verb('read chain')?.calls).toBe(2)
+    expect(verb('plan show')).toMatchObject({ calls: 1, helpReads: 1 })
+    expect(verb('issue')).toMatchObject({ calls: 1, helpReads: 1 })
+  })
+
+  test('refusals by error kind and named flag, an OpenCode refusal included', () => {
+    expect(verb('issue list')).toMatchObject({ refusalKinds: { usage: 1 }, refusalFlags: { '--stat': 1 } })
+    expect(verb('issue ship')).toMatchObject({ refusalKinds: { usage: 1 }, refusalFlags: { '--acceptnce': 1 } })
+    expect(verb('signal file')).toMatchObject({ refusalKinds: { auth: 1 }, refusalFlags: {} })
+    expect(verb('issue show')).toMatchObject({ refusals: 1, refusalKinds: { not_found: 1 } })
+  })
+
+  test('notices by kind, retries within three invocations, and median result bytes', () => {
+    expect(verb('issue ship')?.notices).toEqual({ correction: 1 })
+    expect(verb('issue close')?.notices).toEqual({ alias: 1 })
+    expect(verb('issue list')?.retries).toBe(1)
+    expect(verb('issue show')?.retries).toBe(1)
+    expect(verb('signal file')?.retries).toBe(0)
+    expect(verb('land')?.medianBytes).toBe(8.5)
+  })
+
+  test('the three figures', () => {
+    expect(report.figures.refusalsPer1000).toBe(200)
+    expect(report.figures.helpReadShare).toBe(0.15)
+    expect(report.figures.helpReadsPerSession).toEqual({ median: 1.5, p90: 2 })
+    expect(report.figures.kbReadPerSession.median).toBeGreaterThan(0.8)
+  })
+
+  test('the plain form prints the figures and the costliest classes with an excerpt each', () => {
+    const lines = cliPlain(report).split('\n')
+    expect(lines[1]).toBe('cli.refusals_per_1000\t200.0\t(4 refusals)')
+    expect(lines.filter((l) => l.startsWith('cli.costliest.'))).toHaveLength(report.costliest.length)
+    expect(lines.join('\n')).toContain("refused (usage): issue list --stat\tissue list: Unknown option '--stat'")
+  })
+
+  test('only the ten costliest classes are kept, and an empty pass has no figures', () => {
+    const invocation = (n: number) => ({ verb: `v${n}`, line: '', help: true, bytes: 1, refusals: [], notices: [] })
+    const many = cliReport([Array.from({ length: 12 }, (_, n) => invocation(n))])
+    expect(many.costliest).toHaveLength(10)
+    const empty = transcriptPass([]).cli
+    expect(empty.costliest).toEqual([])
+    expect(empty.figures.refusalsPer1000).toBeNull()
   })
 })
