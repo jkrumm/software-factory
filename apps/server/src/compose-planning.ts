@@ -1,5 +1,6 @@
 import { rootedRepos } from './adapters/git/repos.ts'
 import { basename } from 'node:path'
+import { npmRegistry } from './adapters/npm/registry.ts'
 import { deskAccountSource, packageAccountDesk } from './adapters/planning/accounts-source.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
@@ -25,6 +26,7 @@ import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-v
 import { capacityState, refreshState } from './app/capacity-view.ts'
 import { addAfter, removeAfter, settleIssue, setPrio } from './app/planning-chain.ts'
 import type { PlanningDeps } from './app/planning-deps.ts'
+import { releaseGatePort } from './app/planning-gates.ts'
 import { planningPass } from './app/planning-pass.ts'
 import type { SeatRoles } from './app/seat.ts'
 import { hostRule, type PlanningSettings } from './app/planning-settings.ts'
@@ -70,7 +72,7 @@ export interface PlanningComposition {
 export function composePlanning(input: {
   writes: PlanningDeps
   roles: SeatRoles
-  /** the ports of the gates the planning pass reads (`pr` here; `release` and `owner` join it) */
+  /** the ports of the gates the planning pass reads beside the ones wired here (`pr`; `owner` joins it) */
   gates?: GatePorts
   settings: PlanningSettings
   /** the commit the server was built from (`FACTORY_VERSION`) */
@@ -84,7 +86,7 @@ export function composePlanning(input: {
   const sync = {
     ...writes,
     roles,
-    ...(gates ? { gates } : {}),
+    gates: { release: releaseGatePort(npmRegistry(), writes.clock), ...gates },
     source: gitProjectSource({
       roots: settings.repoRoots,
       allow: settings.repoAllow,
