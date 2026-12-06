@@ -16,6 +16,7 @@ import type { LoopName } from '@software-factory/contract'
 import type { ClosedFinding, Judged, LedgerLoop } from './ledger.ts'
 import type { FindingRow, LedgerChange, ThroughputKpi } from './throughput.ts'
 import type { FinderIssue, FindingLoop } from './finders.ts'
+import type { EndedWatch } from './telemetry-review.ts'
 
 /** One friction pass (a day or 200 closed Issues) as recorded (`migrations/0950_friction.sql`). */
 export interface FrictionPassRecord {
@@ -349,4 +350,6 @@ export interface ImproveReads {
   queueReasons(): Promise<QueueReasonCount[]>
   /** the CPU each class and repo took in the host minutes since `since` (the incident's evidence: whose work the load is) */
   classCpu(since: Date): Promise<ClassCpuWindow>
+  /** the watches that ended passed or regressed in `[from, to]`, newest first, each with its ship's commit (the telemetry probe) */
+  endedWatches(span: { from: Date; to: Date }, limit: number): Promise<EndedWatch[]>
 }

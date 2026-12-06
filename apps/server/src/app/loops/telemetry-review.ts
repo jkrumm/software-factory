@@ -5,18 +5,27 @@ import {
   figureOf,
   findingKey,
   isoWeekOf,
+  PROBE_MAX_FINDINGS,
+  probeEndedBetween,
+  probeShipOf,
+  probeSubject,
+  probeWindowOf,
   signalText,
   signalTitle,
   TELEMETRY_MAX_COST_USD,
   TELEMETRY_MAX_FINDINGS,
   TELEMETRY_OPEN_LIMIT,
   TELEMETRY_PRODUCTS,
+  type EndedWatch,
+  weeklyRanRecently,
   windowOf,
+  dayOf,
 } from '../../domains/improve/telemetry-review.ts'
 import type { CallPolicy } from '../../domains/planning/calls.ts'
 import { AGW_CALL_LEASE_MS, type AgwPort } from '../../kernel/agw.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import type { IssueId } from '../../kernel/ids.ts'
+import type { Key } from '../../kernel/keys.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -53,7 +62,12 @@ export interface TelemetryReviewPass {
   /** the week every call of this pass belongs to, `2026-W49` */
   week: string
   /** products asked this pass, with what came back */
-  asked: { product: string; status: WorkflowAnswer<'telemetryReview'>['status']; findings: number }[]
+  asked: {
+    product: string
+    trigger: WorkflowRequest<'telemetryReview'>['trigger']
+    status: WorkflowAnswer<'telemetryReview'>['status']
+    findings: number
+  }[]
   /** signals intake took (a repeat of an open Issue included), with the Issue they stand as */
   filed: { product: string; key: string; issue: string | null }[]
   /** findings the finder gate held back (muted, held for the key, or on probation with an Issue open), by key */
@@ -61,6 +75,18 @@ export interface TelemetryReviewPass {
   failed: { key: string; reason: string }[]
   notes: string[]
 }
+
+/** The ask of one call: which trigger, what its call is claimed under, the ship a probe follows, and the most findings it files. */
+interface Review {
+  trigger: WorkflowRequest<'telemetryReview'>['trigger']
+  subject: string
+  keyFor(round: number): Key
+  ship: EndedWatch | null
+  max: number
+}
+
+/** The most ended watches one probe read looks at. */
+const PROBE_WATCH_LIMIT = 50
 
 /** No Issue is left out of the product's open list. */
 const NO_ISSUE = 'issue_0' as IssueId
@@ -76,7 +102,9 @@ const policyOf = (deps: TelemetryReviewDeps): CallPolicy => ({
 
 /**
  * One daily pass of the telemetry-review loop: each product of the list is asked once per ISO week (the call is claimed under
- * the week, so a repeated pass of the week finds the claim or the answer and asks nothing), the findings that come back pass the
+ * the week, so a repeated pass of the week finds the claim or the answer and asks nothing). After that, a product whose Issue's
+ * watch ended 24 to 48 hours ago is asked once more as a probe, at most once a day and never within 24 hours of a weekly call.
+ * The findings that come back pass the
  * one finder gate and are filed through intake as signals, each with its figure and direction in the ledger. A call that fails
  * or comes back unavailable files nothing and is noted as failed; the next pass after `retryMs` asks again, up to the workflow's
  * tries. The checkout and the call run outside any transaction.
@@ -95,15 +123,60 @@ export async function telemetryReviewPass(deps: TelemetryReviewDeps): Promise<Re
     }
     const done = await reviewProduct(deps, gated.value, project, pass)
     if (!done.ok) return done
+    const probed = await probeProduct(deps, gated.value, project, pass)
+    if (!probed.ok) return probed
   }
   return ok(pass)
 }
 
-async function reviewProduct(
+function reviewProduct(
   deps: TelemetryReviewDeps,
   gate: FinderGate,
   project: TelemetryProject,
   pass: TelemetryReviewPass,
+): Promise<Result<void, PortError>> {
+  return askProduct(deps, gate, project, pass, {
+    trigger: 'weekly',
+    subject: pass.week,
+    keyFor: (round) => WORKFLOWS.telemetryReview.key(project.project, pass.week, round),
+    ship: null,
+    max: TELEMETRY_MAX_FINDINGS,
+  })
+}
+
+/**
+ * A probe: when a watch of an Issue in the product ended 24 to 48 hours ago and no weekly call of the product was claimed in
+ * the last 24 hours, the product is asked about the ship, once per UTC day (the call is claimed under the day).
+ */
+async function probeProduct(
+  deps: TelemetryReviewDeps,
+  gate: FinderGate,
+  project: TelemetryProject,
+  pass: TelemetryReviewPass,
+): Promise<Result<void, PortError>> {
+  const now = deps.clock.now()
+  const due = await deps.uow.run<EndedWatch | null, never>(async ({ loops, loopReads }) => {
+    if (weeklyRanRecently(await loops.calls('telemetry-review', project.project), now)) return ok(null)
+    const ended = await loopReads.endedWatches(probeEndedBetween(now), PROBE_WATCH_LIMIT)
+    return ok(probeShipOf(ended, project.project, now))
+  })
+  if (!due.ok) return due
+  if (due.value === null) return ok(undefined)
+  return askProduct(deps, gate, project, pass, {
+    trigger: 'probe',
+    subject: probeSubject(now),
+    keyFor: (round) => WORKFLOWS.telemetryReview.key(project.project, 'probe', dayOf(now), round),
+    ship: due.value,
+    max: PROBE_MAX_FINDINGS,
+  })
+}
+
+async function askProduct(
+  deps: TelemetryReviewDeps,
+  gate: FinderGate,
+  project: TelemetryProject,
+  pass: TelemetryReviewPass,
+  review: Review,
 ): Promise<Result<void, PortError>> {
   const now = deps.clock.now()
   const claimed = await deps.uow.run<{ plan: Claimed; open: { id: string; title: string }[] }, never>(
@@ -111,10 +184,10 @@ async function reviewProduct(
       const plan = await claimRound(stores, {
         loop: 'telemetry-review',
         scope: project.project,
-        subject: pass.week,
+        subject: review.subject,
         now,
         policy: policyOf(deps),
-        keyFor: (round) => WORKFLOWS.telemetryReview.key(project.project, pass.week, round),
+        keyFor: (round) => review.keyFor(round),
       })
       if (plan.kind !== 'claimed') return ok({ plan, open: [] })
       const open = await stores.loopReads.openIssues(project.project, NO_ISSUE, TELEMETRY_OPEN_LIMIT, now)
@@ -127,10 +200,10 @@ async function reviewProduct(
   if (!claimed.ok) return claimed
   const { plan, open } = claimed.value
   if (plan.kind === 'exhausted') {
-    pass.notes.push(`${project.project} ${pass.week}: no answer after ${plan.rounds} rounds`)
+    pass.notes.push(`${project.project} ${review.subject}: no answer after ${plan.rounds} rounds`)
     return ok(undefined)
   }
-  // answered, in flight or backing off: this week's call is not asked again
+  // answered, in flight or backing off: this subject's call is not asked again
   if (plan.kind !== 'claimed') return ok(undefined)
 
   // No call starts after the stop, and at one the pass gives up the wait: the lease lapses and the next boot retakes the call.
@@ -140,12 +213,12 @@ async function reviewProduct(
     repo: project.repo,
     cwd: checkout.path,
     ref: checkout.ref,
-    window: windowOf(now),
-    trigger: 'weekly',
-    ship: null,
+    window: review.ship ? probeWindowOf(review.ship, now) : windowOf(now),
+    trigger: review.trigger,
+    ship: review.ship?.commit ? { commit: review.ship.commit, at: review.ship.shippedAt.toISOString() } : null,
     services: [],
     open,
-    max: TELEMETRY_MAX_FINDINGS,
+    max: review.max,
     maxCostUsd: TELEMETRY_MAX_COST_USD,
     noGos: [],
   })
@@ -169,10 +242,15 @@ async function reviewProduct(
   }
 
   const reviewed = answer.value
-  pass.asked.push({ product: project.project, status: reviewed.status, findings: reviewed.findings.length })
+  pass.asked.push({
+    product: project.project,
+    trigger: review.trigger,
+    status: reviewed.status,
+    findings: reviewed.findings.length,
+  })
   // Filed before the call is finished: a pass that stops in between is retaken under the same key and files the rest, and
   // intake folds what it filed before into the Issue it opened.
-  await fileFindings(deps, gate, project, reviewed, pass)
+  await fileFindings(deps, gate, project, reviewed, pass, review.max)
   return deps.uow.run(async ({ loops }) => {
     await loops.finishCall(plan.key, {
       outcome: 'answered',
@@ -190,10 +268,11 @@ async function fileFindings(
   project: TelemetryProject,
   reviewed: WorkflowAnswer<'telemetryReview'>,
   pass: TelemetryReviewPass,
+  max: number,
 ): Promise<void> {
   const seen = new Set<string>()
   let filed = 0
-  for (const finding of reviewed.findings.slice(0, TELEMETRY_MAX_FINDINGS)) {
+  for (const finding of reviewed.findings.slice(0, max)) {
     const key = findingKey(finding, project.project)
     if (seen.has(key)) continue
     seen.add(key)
@@ -242,7 +321,7 @@ async function fileFindings(
 const telemetryReviewSummary = (pass: TelemetryReviewPass): string =>
   [
     `week ${pass.week}`,
-    `asked ${pass.asked.length}${pass.asked.length > 0 ? ` (${pass.asked.map((a) => `${a.product} ${a.status}`).join(', ')})` : ''}`,
+    `asked ${pass.asked.length}${pass.asked.length > 0 ? ` (${pass.asked.map((a) => `${a.product} ${a.trigger === 'probe' ? 'probe ' : ''}${a.status}`).join(', ')})` : ''}`,
     `filed ${pass.filed.length}`,
     pass.held.length > 0 ? `${pass.held.length} held by the finder gate` : null,
     pass.failed.length > 0 ? `${pass.failed.length} failed` : null,
@@ -251,7 +330,7 @@ const telemetryReviewSummary = (pass: TelemetryReviewPass): string =>
     .filter(Boolean)
     .join('; ')
 
-/** The telemetry-review loop: a daily beat; a product is asked once per ISO week. */
+/** The telemetry-review loop: a daily beat; a product is asked once per ISO week, and once more a day after a ship's watch ended. */
 export const TELEMETRY_REVIEW_LOOP = declareLoop({
   name: 'telemetry-review',
   fixedMs: 24 * 3_600_000,

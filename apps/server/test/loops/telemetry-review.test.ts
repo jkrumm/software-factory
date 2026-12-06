@@ -7,7 +7,13 @@ import {
 } from '../../src/app/loops/telemetry-review.ts'
 import type { LoopFinding, Triaged } from '../../src/domains/intake/model.ts'
 import type { FinderIssue } from '../../src/domains/improve/finders.ts'
-import { findingKey, isoWeekOf, signalText } from '../../src/domains/improve/telemetry-review.ts'
+import {
+  type EndedWatch,
+  findingKey,
+  isoWeekOf,
+  probeShipOf,
+  signalText,
+} from '../../src/domains/improve/telemetry-review.ts'
 import type { CallRow } from '../../src/domains/planning/calls.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { WORKFLOWS, type WorkflowAnswer, type WorkflowRequest } from '../../src/kernel/workflows.ts'
@@ -60,10 +66,33 @@ const proven = [closed('done', 1), closed('done', 2), closed('done', 3)]
 const noisy = [1, 2, 3, 4].map((n) => ({ ...closed('dropped', n), closedAt: new Date(MONDAY.getTime() - n * DAY) }))
 
 function world(
-  options: { findings?: Finding[]; classes?: FinderIssue[]; projects?: string[]; openTitle?: string } = {},
+  options: {
+    findings?: Finding[]
+    classes?: FinderIssue[]
+    projects?: string[]
+    openTitle?: string
+    watches?: EndedWatch[]
+    /** the instant the pass runs at, when it is not the Monday */
+    now?: Date
+    /** the weekly calls already answered, by product (for the week of `now`) */
+    weeklyDone?: { product: string; claimedAt: Date }[]
+  } = {},
 ) {
-  let now = MONDAY
-  const calls: CallRow[] = []
+  let now = options.now ?? MONDAY
+  const calls: CallRow[] = (options.weeklyDone ?? []).map((done) => ({
+    key: `telemetry-review:${done.product}:${isoWeekOf(now)}:1`,
+    loop: 'telemetry-review',
+    scope: done.product,
+    subject: isoWeekOf(now),
+    round: 1,
+    claimedAt: done.claimedAt,
+    leaseUntil: new Date(done.claimedAt.getTime() + HOUR),
+    outcome: 'answered',
+    answer: null,
+    detail: null,
+    finishedAt: done.claimedAt,
+    applied: null,
+  }))
   const asked: { request: WorkflowRequest<'telemetryReview'>; key: string }[] = []
   const filed: { body: SignalRequest; finding: LoopFinding }[] = []
   const recorded: { issue: string | null; key: string; repo: string; filed: Record<string, unknown> }[] = []
@@ -99,6 +128,8 @@ function world(
     },
     loopReads: {
       classIssues: async () => ({ telemetry: options.classes ?? proven }),
+      endedWatches: async (span: { from: Date; to: Date }) =>
+        (options.watches ?? []).filter((w) => w.endedAt >= span.from && w.endedAt <= span.to),
       openIssues: async () => [
         { id: 'issue_31', title: options.openTitle ?? 'Checkout fails', state: 'working', kind: 'bug' },
       ],
@@ -312,4 +343,136 @@ test('the finding key is the type, the service its query names (else the product
   expect(text).toStartWith('Alert on it.')
   expect(text).toContain('Figure: error rows per day, 2 before and 90 now (rows/day, a week).')
   expect(text).toContain('Onset: 2026-12-02T08:10:00.000Z, commit 978e0fb.')
+})
+
+const watchOf = (over: Partial<EndedWatch> = {}): EndedWatch => ({
+  issue: 'issue_700',
+  repo: 'email-gateway',
+  commit: 'abcdef0123456789',
+  shippedAt: new Date(WEDNESDAY.getTime() - 30 * HOUR),
+  endedAt: new Date(WEDNESDAY.getTime() - 25 * HOUR),
+  ...over,
+})
+
+/** a Wednesday of the same ISO week, whose Monday's weekly calls are answered */
+const WEDNESDAY = new Date('2026-12-09T05:00:00Z')
+const probeWorld = (watches: EndedWatch[], over: Parameters<typeof world>[0] = {}) =>
+  world({
+    projects: ['email-gateway', 'argo'],
+    now: WEDNESDAY,
+    watches,
+    weeklyDone: [
+      { product: 'email-gateway', claimedAt: MONDAY },
+      { product: 'argo', claimedAt: MONDAY },
+    ],
+    ...over,
+  })
+
+test("a watch that ended 25 hours ago in email-gateway gives one probe with that ship's commit", async () => {
+  const w = probeWorld([watchOf()])
+  const pass = await run(w)
+  expect(w.asked).toHaveLength(1)
+  const request = w.asked[0]?.request
+  expect(request).toMatchObject({
+    product: 'email-gateway',
+    trigger: 'probe',
+    ship: { commit: 'abcdef0123456789', at: '2026-12-07T23:00:00.000Z' },
+    window: { from: '2026-12-07T23:00:00.000Z', to: '2026-12-09T05:00:00.000Z' },
+    max: 3,
+    services: [],
+  })
+  expect(WORKFLOWS.telemetryReview.request.safeParse(request).success).toBe(true)
+  expect(w.asked[0]?.key).toBe('telemetry-review:email-gateway:probe:2026-12-09:1')
+  expect(pass.asked.map((a) => [a.product, a.trigger])).toEqual([['email-gateway', 'probe']])
+  // its findings are filed as the weekly ones are
+  expect(w.filed).toHaveLength(1)
+  expect(w.filed[0]?.body).toMatchObject({ from: 'agent:email-gateway', kind: 'request', repo: 'email-gateway' })
+  expect(w.calls.map((c) => [c.subject, c.outcome])).toEqual([
+    ['2026-W50', 'answered'],
+    ['2026-W50', 'answered'],
+    ['probe:2026-12-09', 'answered'],
+  ])
+})
+
+test('a second ship the same day gives no second probe, nor does a second pass', async () => {
+  const w = probeWorld([
+    watchOf(),
+    watchOf({ issue: 'issue_701', commit: '1234567abcdef', endedAt: new Date(WEDNESDAY.getTime() - 26 * HOUR) }),
+  ])
+  await run(w)
+  await run(w)
+  w.at(new Date(WEDNESDAY.getTime() + 2 * HOUR))
+  await run(w)
+  expect(w.asked).toHaveLength(1)
+  expect(w.asked[0]?.request.ship?.commit).toBe('abcdef0123456789')
+})
+
+test('a watch that ended 3 hours ago gives no probe', async () => {
+  const w = probeWorld([watchOf({ endedAt: new Date(WEDNESDAY.getTime() - 3 * HOUR) })])
+  await run(w)
+  expect(w.asked).toEqual([])
+})
+
+test('a watch that ended more than 48 hours ago is left to the weekly review', async () => {
+  const w = probeWorld([watchOf({ endedAt: new Date(WEDNESDAY.getTime() - 50 * HOUR) })])
+  await run(w)
+  expect(w.asked).toEqual([])
+})
+
+test('a repo not on the product list gives no probe', async () => {
+  const w = probeWorld([watchOf({ repo: 'some-other-repo' })], {
+    projects: ['email-gateway', 'argo', 'some-other-repo'],
+  })
+  await run(w)
+  expect(w.asked).toEqual([])
+})
+
+test('a weekly review of the product in the last 24 hours holds the probe back', async () => {
+  // the Monday call was claimed 23 hours before the Tuesday pass
+  const tuesday = new Date('2026-12-08T04:00:00Z')
+  const w = probeWorld(
+    [watchOf({ endedAt: new Date(tuesday.getTime() - 25 * HOUR), shippedAt: new Date(tuesday.getTime() - 30 * HOUR) })],
+    {
+      now: tuesday,
+    },
+  )
+  await run(w)
+  expect(w.asked).toEqual([])
+  // another product's weekly call does not hold it: argo's is 3 days old
+  const other = probeWorld(
+    [watchOf({ endedAt: new Date(tuesday.getTime() - 25 * HOUR), shippedAt: new Date(tuesday.getTime() - 30 * HOUR) })],
+    {
+      now: tuesday,
+      weeklyDone: [
+        { product: 'email-gateway', claimedAt: new Date(tuesday.getTime() - 3 * DAY) },
+        { product: 'argo', claimedAt: new Date(tuesday.getTime() - 3 * HOUR) },
+      ],
+    },
+  )
+  await run(other)
+  expect(other.asked.map((a) => [a.request.product, a.request.trigger])).toEqual([['email-gateway', 'probe']])
+})
+
+test('the pass that asks the weekly call asks no probe for that product', async () => {
+  const w = world({ projects: ['email-gateway'], now: WEDNESDAY, watches: [watchOf()] })
+  await run(w)
+  expect(w.asked.map((a) => a.request.trigger)).toEqual(['weekly'])
+})
+
+test('a watch that names no usable commit gives no probe', () => {
+  expect(probeShipOf([watchOf({ commit: null }), watchOf({ commit: 'abc' })], 'email-gateway', WEDNESDAY)).toBeNull()
+})
+
+test('a failed probe is asked again after the backoff the same day, and not again once answered', async () => {
+  const w = probeWorld([watchOf()])
+  w.answer(() => err(portError('gone', 'telemetry unavailable: model_error')))
+  const pass = await run(w)
+  expect(pass.failed).toHaveLength(1)
+  w.answer(() => ok(answerOf([])))
+  w.at(new Date(WEDNESDAY.getTime() + 7 * HOUR))
+  await run(w)
+  expect(w.asked).toHaveLength(2)
+  w.at(new Date(WEDNESDAY.getTime() + 9 * HOUR))
+  await run(w)
+  expect(w.asked).toHaveLength(2)
 })
