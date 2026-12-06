@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../pictures/parts.dark.svg">
-  <img src="../pictures/parts.light.svg" alt="On the host: the factory server with the Issues, the queue and the loops; the leads it starts; the workflows it asks, with the plan steward drawn apart. Outside: you, signals, accounts, GitHub and production. Beside the host: a step host.">
+  <img src="../pictures/parts.light.svg" alt="On the host: the factory server with the Issues, the queue and the loops; the leads it starts; the workflows it asks. Outside: you, signals, accounts, GitHub and production. Beside the host: a step host.">
 </picture>
 
 One server owns the state and who may start. One lead owns each Issue. A workflow answers one bounded question. Select a box to jump to its section.

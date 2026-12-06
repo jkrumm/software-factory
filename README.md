@@ -38,7 +38,7 @@ The last two lines are the owner's part: every act of his is counted as waste th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/parts.dark.svg">
-  <img src="docs/pictures/parts.light.svg" alt="On the host: the factory server with the Issues, the queue and the loops; the leads it starts; the workflows it asks, with the plan steward drawn apart. Outside: you, signals, accounts, GitHub and production. Beside the host: a step host.">
+  <img src="docs/pictures/parts.light.svg" alt="On the host: the factory server with the Issues, the queue and the loops; the leads it starts; the workflows it asks. Outside: you, signals, accounts, GitHub and production. Beside the host: a step host.">
 </picture>
 
 **The server owns the state and who may start.** It holds every Issue as a list of events, keeps the queue and runs the loops; nothing else decides whether work may begin. **A lead owns one Issue until it is verified in production.** It is one agent session, Claude Code or OpenCode in a terminal of its own: it finds the cause, builds, reviews its change, merges, deploys and stays through the watch. **A workflow answers one bounded question.** It is one model call made outside the server, and the server checks the answer before it records it. The plan steward is drawn apart because it answers with typed changes to the plan instead of a verdict. Accounts give the leads their quota; a step host beside the host takes the test steps declared for it.
