@@ -66,18 +66,10 @@ describe('ship: the gate', () => {
     expect(view.watches).toMatchObject([{ watch: 1, answer: null, windowMs: 60_000, checks: [] }])
   })
 
-  test('a ship states its acceptance lines: recorded as given, a malformed line is refused, none is an empty record', async () => {
+  test('a ship states its acceptance lines: recorded as given, a line with neither status is stored as not met and named, none is an empty record', async () => {
     await scriptReview(it.lw.world, 'covered')
     const id = await workingIssue(it.lw, 'acceptance')
     const sha = await commit(it.lw, 'src/acc.ts', 'export const acc = 1\n', 'feat: acc')
-
-    const malformed = await ship(it.lw.world, it.lw.server, id, {
-      call: 'ship-1',
-      commits: [sha],
-      acceptance: ['done'],
-    })
-    expect(malformed.code).not.toBe(0)
-    expect((await show(it.lw.world, it.lw.server, id)).ships).toEqual([])
 
     const stated = await ship(it.lw.world, it.lw.server, id, {
       call: 'ship-2',
@@ -91,6 +83,45 @@ describe('ship: the gate', () => {
         { status: 'met', text: 'it shows' },
         { status: 'not_met', text: 'later' },
       ],
+    })
+  })
+
+  test('--met, --not-met and --acceptance state lines in the order given; a line with neither status is stored as not met, never refused', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'met-flags')
+    const sha = await commit(it.lw, 'src/flags.ts', 'export const flags = 1\n', 'feat: flags')
+
+    const shipped = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] }, [
+      '--met',
+      'it shows',
+      '--not-met',
+      'later',
+      '--acceptance',
+      'not proven: key latency on real devices',
+    ])
+    expect(shipped.code).toBe(0)
+    expect(shipped.json.evidence[2]).toEqual({
+      kind: 'acceptance',
+      statements: [
+        { status: 'met', text: 'it shows' },
+        { status: 'not_met', text: 'later' },
+        { status: 'not_met', text: 'not proven: key latency on real devices' },
+      ],
+      unstated: [3],
+    })
+    expect(shipped.err).toContain('line 3 stated neither met nor not met: stored as not met')
+
+    const proseId = await workingIssue(it.lw, 'met-prose')
+    const proseSha = await commit(it.lw, 'src/prose.ts', 'export const prose = 1\n', 'feat: prose')
+    const prose = await ship(it.lw.world, it.lw.server, proseId, {
+      call: 'ship-1',
+      commits: [proseSha],
+      acceptance: ['met (tests), not shown live: x'],
+    })
+    expect(prose.code).toBe(0)
+    expect(prose.json.evidence[2]).toMatchObject({
+      statements: [{ status: 'not_met', text: 'met (tests), not shown live: x' }],
+      unstated: [1],
     })
   })
 

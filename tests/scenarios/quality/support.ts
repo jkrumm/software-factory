@@ -154,10 +154,12 @@ export async function ship(
   id: string,
   /** no `commits`: the server finds what the Issue's branches landed */
   body: { attempt?: number; call: string; commits?: string[]; acceptance?: string[] },
+  /** command-line flags after the body: `--met`, `--not-met`, `--acceptance`, in the order they should be stated */
+  flags: string[] = [],
 ): Promise<Answer<ShipAnswer>> {
   const raw = await factory(
     world,
-    ['issue', 'ship', id, '--body', JSON.stringify({ attempt: 1, ...body }), '--format', 'json'],
+    ['issue', 'ship', id, '--body', JSON.stringify({ attempt: 1, ...body }), ...flags, '--format', 'json'],
     { FACTORY_URL: server.url },
   )
   const answer = parse<ShipAnswer>(raw)
