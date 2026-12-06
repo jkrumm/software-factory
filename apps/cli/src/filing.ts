@@ -1,5 +1,6 @@
 import { FILING, PLAN_LIMITS, SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from '@software-factory/contract'
-import type { OperationExtension } from './operation.ts'
+import { commandLine, shellWord } from './fix.ts'
+import type { FixContext, OperationExtension } from './operation.ts'
 import { plain } from './output.ts'
 import {
   artifactListPlain,
@@ -14,6 +15,38 @@ import {
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
+
+const text = (value: unknown, placeholder: string): string =>
+  typeof value === 'string' && value !== '' ? value : placeholder
+
+/**
+ * What a lead runs when `issue new` answers 403: the same filing as a signal. The facts file is the signal's text when
+ * it is a file; facts given inline or on stdin are the lead's to write into the text.
+ */
+function signalFixOf({ invocation, env, status }: FixContext): string {
+  if (status !== 403 || !(env.FACTORY_SESSION ?? '')) return ''
+  const { repo, title, facts } = invocation.flags
+  const target = text(repo, '<repo>')
+  const file = typeof facts === 'string' && facts.startsWith('@') && !facts.startsWith('@@') ? facts : '@<your facts>'
+  return commandLine('factory', [
+    'signal',
+    'file',
+    '--from',
+    `agent:${target}`,
+    '--repo',
+    target,
+    '--title',
+    text(title, '<title>'),
+    '--text',
+    file,
+  ])
+}
+
+/** What a lead runs when `issue ask` refuses its --options: the contract of the whole body. */
+function askFixOf({ invocation, status, message }: FixContext): string {
+  if (status !== undefined || !message.includes('--options')) return ''
+  return `factory issue ask ${shellWord(invocation.args[0] ?? '<id>')} --schema`
+}
 
 const WHERE = [
   'On the mini (the owner path): `factory issue new --repo <repo> --title <title> --facts @file [--after <id>] [--key <key>]`; with no token set the CLI resolves the owner token from the deployed release itself (not in a session the factory started, where it resolves the agent token).',
@@ -224,7 +257,11 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'artifact.annotation-reply': {
     help: "The owner's annotations are comments, often wider than the page: answer each one. A deferral's --note names the Issue or signal you filed for it, a decline's its reason. `factory issue ship` and `factory issue close --outcome done` are refused while one is unanswered.",
   },
-  'issue.ask': { help: decisionHelp },
+  'issue.ask': {
+    help: decisionHelp,
+    jsonArrayFields: { options: 'a JSON array of 2 to 4 {label, leadsTo, cost, reversible}' },
+    fix: askFixOf,
+  },
   'errand.raise': { help: errandHelp },
   'artifact.submit': { help: submitHelp },
   'artifact.new': { help: [imagesHelp, htmlHelp].join(' ') },
@@ -245,6 +282,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: filingGuide(),
     notice: seatNotice,
     jsonObjectFields: { facts: factsHint, seat: seatHint },
+    fix: signalFixOf,
     statusHints: {
       400: pointerHint,
       401: 'filing needs the owner token. On the mini the CLI resolves it from the deployed release through secrets-run when FACTORY_TOKEN and FACTORY_READ_TOKEN are unset (a read token files nothing; in a session the factory started, FACTORY_SESSION, it resolves the agent token, never the owner token); elsewhere set FACTORY_TOKEN',

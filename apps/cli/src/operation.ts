@@ -106,6 +106,10 @@ export interface OperationExtension {
   help?: string
   /** json body fields that must be an object, by name, with the hint a value that is not one gets */
   jsonObjectFields?: Readonly<Record<string, string>>
+  /** json body fields that must be an array, by name, with its shape in words: the usage error states it */
+  jsonArrayFields?: Readonly<Record<string, string>>
+  /** the command line that gets past a refusal (a usage error before anything is sent, or a failing answer); empty: none known */
+  fix?: (context: FixContext) => string
   /** what a body field that the contract refuses is for, by name: appended to the usage error that names it */
   fieldHints?: Readonly<Record<string, string>>
   /** the hint of a failing answer, by status; wins over the default */
@@ -116,7 +120,19 @@ export interface OperationExtension {
   notice?: (data: unknown) => string
 }
 
+/** What a refusal knows when its fix is built. */
+export interface FixContext {
+  op: Operation
+  invocation: Invocation
+  env: Readonly<Record<string, string | undefined>>
+  /** the status of a failing answer; absent for a refusal before anything was sent */
+  status?: number
+  message: string
+}
+
 export const extensionOf = (op: Operation): OperationExtension | undefined => OPERATION_EXTENSIONS[op.operationId]
+
+const BIN = 'factory'
 
 export const DEFAULT_URL = 'http://127.0.0.1:7793'
 
@@ -185,8 +201,14 @@ function scalarOf(op: Operation, field: BodyField, label: Label, text: string): 
       throw bad('true or false')
     case 'json': {
       const objectHint = extensionOf(op)?.jsonObjectFields?.[field.name]
+      const arrayShape = extensionOf(op)?.jsonArrayFields?.[field.name]
+      const arrayHint = arrayShape === undefined ? undefined : `${label} is ${arrayShape}`
       try {
         const value: unknown = JSON.parse(text)
+        if (arrayShape !== undefined && !Array.isArray(value)) {
+          const got = value === null ? 'null' : typeof value
+          throw usage(`${commandOf(op)}: ${label} must be ${arrayShape}, got ${got}`, arrayHint)
+        }
         if (objectHint !== undefined && !isObject(value)) {
           const got = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
           throw usage(`${commandOf(op)}: ${label} must be a JSON object, got ${got}`, objectHint)
@@ -196,7 +218,10 @@ function scalarOf(op: Operation, field: BodyField, label: Label, text: string): 
       } catch (error) {
         if (error instanceof FactoryError) throw error
         if (field.untyped) return text
-        throw usage(`${commandOf(op)}: ${label} is not JSON`, objectHint)
+        throw usage(
+          `${commandOf(op)}: ${label} is not JSON${arrayShape === undefined ? '' : `; it must be ${arrayShape}`}`,
+          objectHint ?? arrayHint,
+        )
       }
     }
   }
@@ -428,7 +453,12 @@ function callerHeaders(io: Io): Record<string, string> {
  */
 export async function runOperation(op: Operation, invocation: Invocation, io: Io): Promise<void> {
   const base = io.env.FACTORY_URL || DEFAULT_URL
-  const { path, query, body } = await request(op, invocation, io)
+  const sent = await request(op, invocation, io).catch((error: unknown) => {
+    if (!(error instanceof FactoryError) || error.kind !== 'usage') throw error
+    const context = { op, invocation, env: io.env, message: error.message }
+    throw error.withFix(extensionOf(op)?.fix?.(context) || `${BIN} ${commandOf(op)} --help`)
+  })
+  const { path, query, body } = sent
   // `GET /health` is open: it never waits for a token to be resolved.
   const credential: Credential =
     op.operationId === 'health.get' ? { token: tokenFromEnv(io.env) } : await credentialOf(io.env)
@@ -483,6 +513,14 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
     {
       code: error.success ? error.data.code : null,
       ...(hint ? { hint } : {}),
+      fix:
+        extensionOf(op)?.fix?.({
+          op,
+          invocation,
+          env: io.env,
+          status: answer.status,
+          message: error.success ? error.data.error : '',
+        }) ?? '',
       details: { status: answer.status, ...(error.success ? error.data.details : {}) },
     },
   )

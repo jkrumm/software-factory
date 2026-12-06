@@ -6,6 +6,7 @@ import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
 import { doorTokenVerb } from './door.ts'
 import { EXIT, FactoryError, usage } from './exit.ts'
+import { commandLine, nearest } from './fix.ts'
 import { filingContract, filingGuide } from './filing.ts'
 import { followVerb } from './follow.ts'
 import { OPERATIONS } from './generated/operations.ts'
@@ -395,9 +396,21 @@ function parseOperation(op: Operation, argv: readonly string[]) {
       tokens: true,
     })
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const help = commandLine(BIN, [...op.command, '--help'])
+    const unknown = /^Unknown option '--([^']+)'/.exec(message)?.[1]
+    const near = unknown === undefined ? undefined : nearest(unknown, Object.keys(optionsOf(op)))
+    if (unknown === undefined || near === undefined) {
+      const none = unknown === undefined ? '' : `no flag of ${op.command.join(' ')} is near --${unknown}; `
+      throw usage(`${op.command.join(' ')}: ${message}`, `${none}${help} lists its flags`, help)
+    }
+    const fixed = argv.map((word) =>
+      word === `--${unknown}` || word.startsWith(`--${unknown}=`) ? `--${near}${word.slice(unknown.length + 2)}` : word,
+    )
     throw usage(
-      `${op.command.join(' ')}: ${error instanceof Error ? error.message : String(error)}`,
-      `${BIN} ${op.command.join(' ')} --help lists its flags`,
+      `${op.command.join(' ')}: ${message}`,
+      `did you mean --${near}? ${help} lists its flags`,
+      commandLine(BIN, fixed),
     )
   }
 }
@@ -514,7 +527,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
       await roleVerb(words, format, io)
       return EXIT.ok
     }
-    throw usage(`unknown command: ${words.join(' ')}`, `${BIN} --help lists the commands`)
+    throw usage(`unknown command: ${words.join(' ')}`, `${BIN} --help lists the commands`, `${BIN} --help`)
   } catch (error) {
     const failure =
       error instanceof FactoryError
