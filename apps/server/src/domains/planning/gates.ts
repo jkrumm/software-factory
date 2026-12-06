@@ -1,4 +1,5 @@
 import { notBeforeMs } from '@software-factory/contract'
+import { COOLDOWN_DAYS, MAJOR_COOLDOWN_DAYS } from '../../kernel/release-cooldown.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { GateKind, PlanningGate } from './plan-tables.ts'
 
@@ -35,10 +36,6 @@ export type Reading =
  */
 export const OWN_PACKAGES: readonly string[] = ['basalt-config', 'basalt-server', 'basalt-ui']
 
-/** A third-party version is this old before a gate takes it, and a major this long after its first release (docs/hygiene.md). */
-const RELEASE_COOLDOWN_DAYS = 7
-const MAJOR_COOLDOWN_DAYS = 14
-
 const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/i
 const PARTIAL = String.raw`v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?`
 const COMPARATOR = String.raw`(?:>=|<=|>|<|=|\^|~)?\s*${PARTIAL}`
@@ -68,7 +65,7 @@ function released(ref: string, versions: readonly PublishedVersion[], now: Date)
   if (OWN_PACKAGES.includes(wanted.name)) return matching.length > 0
   const age = (v: PublishedVersion) => now.getTime() - v.publishedAt.getTime()
   return matching.some((candidate) => {
-    if (age(candidate) < RELEASE_COOLDOWN_DAYS * DAY_MS) return false
+    if (age(candidate) < COOLDOWN_DAYS * DAY_MS) return false
     // a young major holds every version of its line, so a patch of it is never taken before the major itself
     const stable = versions.filter((v) => !v.version.includes('-') && majorOf(v.version) === majorOf(candidate.version))
     return Math.max(age(candidate), ...stable.map(age)) >= MAJOR_COOLDOWN_DAYS * DAY_MS
