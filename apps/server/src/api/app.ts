@@ -19,6 +19,7 @@ import { readRoutes } from './read.ts'
 import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
+import { type DoneDeps, doneRoutes } from './read-done.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
 import type { ReadApi } from '../read/reader.ts'
@@ -59,6 +60,8 @@ export interface ApiDeps {
   roadmap?: RoadmapDeps
   /** the team record's verbs and the stop on member tokens; unbound, the routes answer 503 and no member is paused */
   team?: TeamApi
+  /** what was done in a fixed window, `GET /v1/done`; unbound, the route answers 503 */
+  done?: DoneDeps
   /** aborted when the server stops: the change streams end at once */
   draining?: AbortSignal
   /** where an unexpected error is reported; the answer itself never carries its detail */
@@ -167,6 +170,7 @@ export function createApp(deps: ApiDeps) {
     .use(readModelRoutes(deps.readModels))
     .use(roadmapRoutes(deps.roadmap))
     .use(teamRoutes(deps.team))
+    .use(doneRoutes(deps.done))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId
     if (typeof id === 'string') operations.set(`${route.method} ${route.path}`, id)

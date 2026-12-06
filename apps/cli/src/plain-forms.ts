@@ -1,8 +1,15 @@
-import { CI_AFTER_PUSH, PLAN_SHIPPED_OUTCOMES, PRODUCT_HEALTH, REASON_COUNT_WORDS } from '@software-factory/contract'
+import {
+  CI_AFTER_PUSH,
+  PLAN_SHIPPED_OUTCOMES,
+  PRODUCT_HEALTH,
+  REASON_COUNT_WORDS,
+  UPKEEP_CLASSES,
+} from '@software-factory/contract'
 import type {
   ArtifactList,
   ChainModel,
   DecidedModel,
+  DoneModel,
   FollowUpsModel,
   NeedsModel,
   PlanContext,
@@ -279,6 +286,28 @@ export function roadmapPlain(data: unknown): string {
         : []),
     ])
     .join('\n')
+}
+
+/**
+ * `read done --format plain`: a header line, `<from> to <to>\tshipped <n>\tdropped <n>\tfailed <n>`; one line per planned
+ * completion, `<product>\t<project>\t<row>\t<issue>\t<time>\t<title>`, in product order; then the upkeep line, the count and its
+ * classes that are not zero (`122: hygiene 38, alerts 6, other 18`).
+ */
+export function donePlain(data: unknown): string {
+  const done = data as DoneModel
+  const classes = UPKEEP_CLASSES.flatMap((name) =>
+    done.upkeep.byClass[name] ? [`${name} ${done.upkeep.byClass[name]}`] : [],
+  )
+  return [
+    [
+      `${done.from} to ${done.to}`,
+      `shipped ${done.totals.shipped}`,
+      `dropped ${done.totals.dropped}`,
+      `failed ${done.totals.failed}`,
+    ].join('\t'),
+    ...done.planned.map((line) => [line.product, line.project, line.row, line.issue, line.at, line.title].join('\t')),
+    classes.length === 0 ? String(done.upkeep.count) : `${done.upkeep.count}: ${classes.join(', ')}`,
+  ].join('\n')
 }
 
 /** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */

@@ -21,11 +21,13 @@ import { loopReads } from './loops.ts'
 
 const DAY_MS = 24 * 3_600_000
 
-const Row = z.object({ issue_id: z.string() })
+const FiledRow = z.object({ issue_id: z.string(), row_key: z.string() })
 const Finder = z.object({ issue_id: z.string(), loop: z.enum(FINDER_LOOPS) })
 const Origin = z.object({ issue_id: z.string(), origin: z.string().nullable() })
 const PlanRow = z.object({ plan: z.unknown() })
-const Plan = z.object({ rows: z.array(z.object({ issue: z.number().int().min(1).optional() })) })
+const Plan = z.object({
+  rows: z.array(z.object({ key: z.string().optional(), issue: z.number().int().min(1).optional() })),
+})
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
@@ -48,19 +50,47 @@ function upkeepClass(input: { origin: string | null; loop: FinderLoop | undefine
   }
 }
 
-/** The Issues plan rows made: the Issue each filed (kept after a row leaves the plan) and the Issue each adopts. */
-async function plannedIssues(sql: SQL): Promise<Set<string>> {
-  const filed = ((await sql`SELECT issue_id FROM factory.planning_filed_rows`) as unknown[]).map(
-    (raw) => Row.parse(raw).issue_id,
-  )
+/** The Issues plan rows made, each with its row key: the Issue each filed (kept after a row leaves the plan) and the Issue each adopts. */
+async function plannedRows(sql: SQL): Promise<Map<string, string>> {
+  const filed = ((await sql`SELECT issue_id, row_key FROM factory.planning_filed_rows`) as unknown[]).map((raw) => {
+    const row = FiledRow.parse(raw)
+    return [row.issue_id, row.row_key] as const
+  })
   const plans = (await sql`SELECT plan FROM factory.planning_projects WHERE plan IS NOT NULL`) as unknown[]
   const adopted = plans.flatMap((raw) => {
     const parsed = Plan.safeParse(json(PlanRow.parse(raw).plan))
     return parsed.success
-      ? parsed.data.rows.flatMap((row) => (row.issue === undefined ? [] : [issueId(row.issue)]))
+      ? parsed.data.rows.flatMap((row) =>
+          row.issue === undefined ? [] : [[issueId(row.issue), row.key ?? ''] as const],
+        )
       : []
   })
-  return new Set<string>([...filed, ...adopted])
+  // a filed row's own key wins over a plan row that adopts the same Issue
+  return new Map<string, string>([...adopted, ...filed])
+}
+
+/** What a shipped Issue counts to: a plan row (by key), or one upkeep class. */
+export type ShipClass = { planned: true; row: string } | { planned: false; upkeep: UpkeepClass }
+
+/** The one rule for what a shipped Issue counts to (planned or upkeep, and which class), shared by the split and the done read. */
+export async function shipClassOf(sql: SQL, ids: readonly IssueId[]): Promise<(id: string) => ShipClass> {
+  const [planned, finders, origins] = await Promise.all([
+    plannedRows(sql),
+    sql`SELECT issue_id, loop FROM factory.loop_findings WHERE loop IN ${sql([...FINDER_LOOPS])}`.then(
+      (rows: unknown[]) => new Map(rows.map((raw) => Finder.parse(raw)).map((row) => [row.issue_id, row.loop])),
+    ),
+    ids.length === 0
+      ? Promise.resolve(new Map<string, string | null>())
+      : sql`SELECT issue_id, payload->>'origin' AS origin FROM factory.issue_events
+          WHERE kind = 'filed' AND version = 1 AND issue_id IN ${sql([...ids])}`.then(
+          (rows: unknown[]) => new Map(rows.map((raw) => Origin.parse(raw)).map((row) => [row.issue_id, row.origin])),
+        ),
+  ])
+  return (id) => {
+    const row = planned.get(id)
+    if (row !== undefined) return { planned: true, row }
+    return { planned: false, upkeep: upkeepClass({ origin: origins.get(id) ?? null, loop: finders.get(id) }) }
+  }
 }
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10)
@@ -84,18 +114,7 @@ export async function readShipSplit(
   const closed = (await loopReads(sql).digestIssues(from)).filter(shipped)
   const ids: IssueId[] = closed.map((issue) => issue.id)
 
-  const [planned, finders, origins] = await Promise.all([
-    plannedIssues(sql),
-    sql`SELECT issue_id, loop FROM factory.loop_findings WHERE loop IN ${sql([...FINDER_LOOPS])}`.then(
-      (rows: unknown[]) => new Map(rows.map((raw) => Finder.parse(raw)).map((row) => [row.issue_id, row.loop])),
-    ),
-    ids.length === 0
-      ? Promise.resolve(new Map<string, string | null>())
-      : sql`SELECT issue_id, payload->>'origin' AS origin FROM factory.issue_events
-          WHERE kind = 'filed' AND version = 1 AND issue_id IN ${sql(ids)}`.then(
-          (rows: unknown[]) => new Map(rows.map((raw) => Origin.parse(raw)).map((row) => [row.issue_id, row.origin])),
-        ),
-  ])
+  const classOf = await shipClassOf(sql, ids)
 
   const perProject = new Map(
     projects.map((p) => [
@@ -110,8 +129,9 @@ export async function readShipSplit(
     // an Issue stamped after `now` (clock skew) counts to the last day rather than vanish from the sum
     const cell = table.get(utcDay(issue.at)) ?? table.get(window.at(-1) ?? '')
     if (!cell) continue
-    if (planned.has(issue.id)) cell.planned++
-    else cell.upkeep[upkeepClass({ origin: origins.get(issue.id) ?? null, loop: finders.get(issue.id) })]++
+    const shippedClass = classOf(issue.id)
+    if (shippedClass.planned) cell.planned++
+    else cell.upkeep[shippedClass.upkeep]++
   }
 
   return {

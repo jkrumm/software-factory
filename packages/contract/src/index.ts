@@ -12,6 +12,7 @@ export * from './reasons.ts'
 export * from './product-health.ts'
 export * from './work-words.ts'
 export * from './ship-split.ts'
+export * from './done.ts'
 export * from './roadmap.ts'
 export * from './vocab.ts'
 export {
