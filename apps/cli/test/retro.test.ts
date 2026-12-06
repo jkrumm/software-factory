@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RetroModel } from '@software-factory/contract'
-import { bundleOf, sampledIssues } from '../src/retro.ts'
+import { bundleOf, retroPlain, sampledIssues } from '../src/retro.ts'
 import { run } from '../src/run.ts'
 
 let dir: string
@@ -148,7 +148,17 @@ test('the bundle adds the transcript pass to the database half, counts a session
   // a second run into the same directory replaces the digest, it does not double it
   bundleOf(model, { transcripts: true, digestDir: digests })
   expect(readFileSync(join(digests, 'issue_7.txt'), 'utf8')).toBe(first)
-  expect(bundleOf(model, { transcripts: false }).transcripts).toBeNull()
+  expect(bundleOf(model, { transcripts: false })).toMatchObject({ transcripts: null, cli: null })
+})
+
+test('the bundle carries the CLI table at its top, and the plain form leads with it', () => {
+  const bundle = bundleOf(model, { transcripts: true })
+  expect(bundle.cli).toMatchObject({ sessions: 1, invocations: 0 })
+  expect(bundle.transcripts).not.toHaveProperty('cli')
+  const lines = retroPlain(bundle).split('\n')
+  expect(lines[0]).toBe('cli.invocations\t0 in 1 sessions')
+  expect(lines).toContain('cli.refusals_per_1000\t-\t(0 refusals)')
+  expect(retroPlain(bundleOf(model, { transcripts: false })).startsWith('cli.')).toBe(false)
 })
 
 test('retro is a verb of its own: help names it, a bad --days is a usage error before any call', async () => {

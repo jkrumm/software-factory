@@ -8,14 +8,21 @@ import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
 import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
 import { type Format, plain, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
+import { type CliReport, cliPlain } from './retro-cli.ts'
 import { type TranscriptReport, transcriptPass } from './retro-transcripts.ts'
 
 const USAGE = 'usage: retro [--days <1-90>] [--digests <dir>] [--no-transcripts] [--format json|plain]'
 
 export interface RetroBundle extends RetroModel {
   transcripts:
-    | (TranscriptReport & { read: boolean; withoutTranscript: number; digests: { issue: string; file: string }[] })
+    | (Omit<TranscriptReport, 'cli'> & {
+        read: boolean
+        withoutTranscript: number
+        digests: { issue: string; file: string }[]
+      })
     | null
+  /** every `factory <noun> <verb>` the leads ran, counted from their tool calls; null when the transcripts were skipped */
+  cli: CliReport | null
 }
 
 /** The Issues of every sample: the ones whose transcripts are worth a digest. */
@@ -28,7 +35,7 @@ export const sampledIssues = (samples: RetroModel['samples']): string[] => [
  * hook reported no transcript is counted, never guessed at. No model is called: every figure is a count over the data.
  */
 export function bundleOf(model: RetroModel, options: { transcripts: boolean; digestDir?: string }): RetroBundle {
-  if (!options.transcripts) return { ...model, transcripts: null }
+  if (!options.transcripts) return { ...model, transcripts: null, cli: null }
   const sessions = model.sessions.flatMap((s) =>
     s.transcriptPath === null ? [] : [{ ...s, transcriptPath: s.transcriptPath }],
   )
@@ -36,7 +43,7 @@ export function bundleOf(model: RetroModel, options: { transcripts: boolean; dig
   // a digest is appended per attempt, so a second run into the same directory would double it
   if (options.digestDir)
     for (const issue of digestIssues) rmSync(join(options.digestDir, `${issue}.txt`), { force: true })
-  const report = transcriptPass(sessions, { digestDir: options.digestDir, digestIssues })
+  const { cli, ...report } = transcriptPass(sessions, { digestDir: options.digestDir, digestIssues })
   const digests = options.digestDir
     ? digestIssues.flatMap((issue) => {
         const file = join(options.digestDir ?? '', `${issue}.txt`)
@@ -46,7 +53,14 @@ export function bundleOf(model: RetroModel, options: { transcripts: boolean; dig
   return {
     ...model,
     transcripts: { ...report, read: true, withoutTranscript: model.sessions.length - sessions.length, digests },
+    cli,
   }
+}
+
+/** The plain form: the CLI figures and the ten costliest classes first, then every other leaf of the bundle. */
+export const retroPlain = (bundle: RetroBundle): string => {
+  const { cli, ...rest } = bundle
+  return [cli ? cliPlain(cli) : '', plain(rest)].filter(Boolean).join('\n')
 }
 
 /** `factory retro [--days n] [--digests dir]`: everything the weekly retro reads, as one JSON document. */
@@ -60,7 +74,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
   const { values, positionals } = parsed
   if (values.help) {
     io.out(
-      `${USAGE}\n\nThe weekly retro's bundle: GET /v1/retro (KPIs with history, friction, sessions, samples, the ledger of earlier retro signals) plus a pass over every lead transcript of the window (seconds by tool category, idle gaps, tool-error kinds, make check runs). --digests <dir> writes one text digest per sampled Issue. --no-transcripts skips the pass. No model is called.\n`,
+      `${USAGE}\n\nThe weekly retro's bundle: GET /v1/retro (KPIs with history, friction, sessions, samples, the ledger of earlier retro signals) plus a pass over every lead transcript of the window (seconds by tool category, idle gaps, tool-error kinds, make check runs; cli: calls, help reads, refusals, notices and result bytes per factory verb, three figures on top, the ten costliest classes in --format plain). --digests <dir> writes one text digest per sampled Issue. --no-transcripts skips the pass. No model is called.\n`,
     )
     return EXIT.ok
   }
@@ -105,7 +119,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
     )
   }
   const bundle = bundleOf(model.data, { transcripts: values['no-transcripts'] !== true, digestDir: values.digests })
-  io.out(render(format, bundle, plain(bundle)))
+  io.out(render(format, bundle, retroPlain(bundle)))
   return EXIT.ok
 }
 

@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
+import { type CliInvocation, CliLog, type CliReport, cliReport } from './retro-cli.ts'
 
 // The transcript pass of a weekly retro: a deterministic read (no model call) of lead-session transcripts: Claude Code's, and an OpenCode lead's archived export.
 // Transcript text is untrusted data: it is parsed and counted, never evaluated.
@@ -48,6 +49,7 @@ export interface TranscriptReport {
   toolErrors: { total: number; perSession: number | null; kinds: ErrorKind[] }
   makeCheckRuns: { total: number; perIssue: number | null }
   perSession: SessionDigestStats[]
+  cli: CliReport
 }
 
 const EXAMPLE_CHARS = 200
@@ -129,6 +131,7 @@ interface Analysis {
   categories: Map<string, CategorySeconds>
   idleGaps: { kind: string; seconds: number; example: string }[]
   errors: { kind: string; example: string }[]
+  cli: CliInvocation[]
 }
 
 interface PendingUse {
@@ -160,6 +163,7 @@ class Tally {
   readonly errors: Analysis['errors'] = []
   readonly requests = new Set<string>()
   readonly lines: string[] = []
+  readonly cli = new CliLog()
   first: number | null = null
   last = 0
   prev: { kind: 'assistant' | 'user' | 'tool_result'; at: number } | null = null
@@ -248,6 +252,9 @@ function readClaude(raw: string, t: Tally): void {
           const { category, short } = toolUse(b)
           uses.set(str(b.id), { start: at, category, short })
           if (b.name === 'Bash') t.countMakeCheck(str(isObject(b.input) ? b.input.command : ''))
+          // a `repl_` id is the harness's copy of a command a REPL script already holds: the script is counted, not the copy
+          if (!str(b.id).startsWith('repl_') && isObject(b.input))
+            t.cli.open(str(b.id), b.name === 'REPL' ? str(b.input.code) : b.name === 'Bash' ? str(b.input.command) : '')
         }
       }
       t.prev = { kind: 'assistant', at }
@@ -263,6 +270,7 @@ function readClaude(raw: string, t: Tally): void {
     const isToolResult = blocks.some((b) => b.type === 'tool_result')
     for (const b of blocks) {
       if (b.type === 'tool_result') {
+        t.cli.result(str(b.tool_use_id), resultText(b.content))
         const use = uses.get(str(b.tool_use_id))
         if (!use) continue
         uses.delete(str(b.tool_use_id))
@@ -339,6 +347,8 @@ function readOpenCode(raw: string, t: Tally): void {
       const name = str(b.name)
       const { category, short } = openCodeToolUse(name, input)
       if (name === 'shell') t.countMakeCheck(str(input.command))
+      const callId = str(b.id)
+      if (name === 'shell' || name === 'execute') t.cli.open(callId, str(name === 'shell' ? input.command : input.code))
       const callTime = isObject(b.time) ? b.time : {}
       const start = millis(callTime.ran) ?? millis(callTime.created) ?? created
       const done = millis(callTime.completed)
@@ -347,6 +357,7 @@ function readOpenCode(raw: string, t: Tally): void {
       const exit = typeof metadata.exit === 'number' && metadata.exit !== 0 ? metadata.exit : null
       const failed = state.status === 'error'
       const text = failed ? str(isObject(state.error) ? state.error.message : '') : resultText(state.content)
+      t.cli.result(callId, exit === null ? text : `Exit code ${exit}\n${text}`)
       t.toolDone({
         start,
         seconds: Math.max(done - start, 0) / 1000,
@@ -413,7 +424,7 @@ function analyze(session: TranscriptSession): Analysis | null {
     `# ${session.issue} attempt ${session.attempt} model=${session.model} wall=${min(wallSeconds)}min ` +
     `tool=${min(toolSeconds)}min think=${min(think)}min idle=${min(idle)}min errors=${toolErrors} ` +
     `prompts=${userTurns} requests=${requests.size}\n# seconds by category: ${top}`
-  return { stats, lines, header, categories, idleGaps, errors }
+  return { stats, lines, header, categories, idleGaps, errors, cli: tally.cli.invocations }
 }
 
 const digestText = (a: Analysis): string => `${a.header}\n${a.lines.join('\n')}\n`
@@ -448,6 +459,7 @@ export function transcriptPass(
   const idle = new Map<string, IdleKind>()
   const kinds = new Map<string, ErrorKind>()
   const perSession: SessionDigestStats[] = []
+  const cliSessions: CliInvocation[][] = []
   const makeCheckIssues = new Set<string>()
   let read = 0
   let unreadable = 0
@@ -478,6 +490,7 @@ export function transcriptPass(
     thinkCount++
     if (a.stats.makeCheckRuns > 0) makeCheckIssues.add(session.issue)
     perSession.push(a.stats)
+    cliSessions.push(a.cli)
     for (const [k, v] of a.categories) {
       const entry = byCategory.get(k) ?? { seconds: 0, calls: 0 }
       entry.seconds += v.seconds
@@ -519,5 +532,6 @@ export function transcriptPass(
       perIssue: orNull(makeCheckRuns, new Set(perSession.map((s) => s.issue)).size),
     },
     perSession,
+    cli: cliReport(cliSessions),
   }
 }
