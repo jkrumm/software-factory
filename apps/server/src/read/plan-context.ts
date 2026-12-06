@@ -1,8 +1,12 @@
 import {
   PLAN_CONTEXT_BYTES,
   PLAN_CONTEXT_DAYS,
+  PLAN_CONTEXT_FOLLOW_UPS,
+  PLAN_CONTEXT_HANDOVERS,
+  PLAN_CONTEXT_LINES,
   PLAN_CONTEXT_LIST,
   PLAN_CONTEXT_ROWS,
+  PLAN_CONTEXT_TEXT,
   type ChainNode,
   type PlanContext,
   type PlanContextHold,
@@ -21,13 +25,15 @@ import { COUNTED_RUN, newestAttempt } from './ci-attempts.ts'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName, rootsOf } from './holds.ts'
 import { readMergeWindows } from './merge-windows.ts'
+import { type PlanContextRecord, readPlanContextRecord } from './plan-context-record.ts'
 import { type Project, loadProjects } from './project-page.ts'
 import { readPulse, type PulseHost, type SlotsReading } from './pulse.ts'
 import type { QueueReasons } from './flow.ts'
 
 /**
  * The packet a planning sitting reads before its first question (`GET /v1/planning/context`): the repo's merge price, its
- * open and unfiled work with the root of each wait, and the holds. The facts are read once by `readPlanContext`;
+ * open and unfiled work with the root of each wait, the holds and the record of how its work went
+ * (`plan-context-record.ts`). The facts are read once by `readPlanContext`;
  * `planContextOf` is pure, so a fixture answers it. Only what the factory knows: library pins, consumers, users and
  * telemetry are the sitting's own reads.
  */
@@ -38,6 +44,20 @@ const ROOTS_PER_ITEM = 3
 const ROOTS_PER_HOLD = 3
 /** The caps tried in turn until the packet fits its entries and bytes: the standard first, then fewer. */
 const CAPS = [PLAN_CONTEXT_LIST, 6, 3, 1] as const
+
+/**
+ * How much of the record the packet shows, from the standard down: a Decided or Idea line is clipped before one is
+ * dropped. The last step is the floor under the smallest work lists.
+ */
+const RECORD_CAPS = [
+  { lines: PLAN_CONTEXT_LINES, items: PLAN_CONTEXT_HANDOVERS, text: PLAN_CONTEXT_TEXT },
+  { lines: PLAN_CONTEXT_LINES, items: PLAN_CONTEXT_HANDOVERS, text: 200 },
+  { lines: PLAN_CONTEXT_LINES, items: PLAN_CONTEXT_HANDOVERS, text: 140 },
+  { lines: 12, items: 8, text: 140 },
+  { lines: 6, items: 5, text: 140 },
+] as const
+const RECORD_FLOOR = { lines: 2, items: 2, text: 100 } as const
+const RECORD_TITLE_MAX = 80
 
 /** One line, cut with `…` when longer than `max`. */
 const cut = (text: string, max: number): string => {
@@ -64,6 +84,56 @@ export interface PlanContextFacts {
   ci: CiRuns
   /** the merge window over the same days; null: none was held */
   window: ProjectMerge | null
+  record: PlanContextRecord
+}
+
+/** The record's part of the packet at one step of its caps. */
+function recordOf(record: PlanContextRecord, caps: { lines: number; items: number; text: number }) {
+  const list = <T>(total: number, items: T[]) => ({ total, cut: total - items.length, items })
+  const lines = ({ total, entries }: PlanContextRecord['decided']) =>
+    list(
+      total,
+      entries.slice(0, caps.lines).map((entry) => ({
+        issue: entry.issue,
+        planRow: entry.planRow,
+        shippedAt: entry.shippedAt,
+        text: cut(entry.text, caps.text),
+      })),
+    )
+  const { summary, entries } = record.followUps
+  return {
+    seats: record.seats,
+    handovers: list(
+      record.handovers.total,
+      record.handovers.items.slice(0, caps.items).map((handover) => ({
+        ...handover,
+        title: cut(handover.title, RECORD_TITLE_MAX),
+        reason: cut(handover.reason, caps.text),
+      })),
+    ),
+    redSteps: record.redSteps,
+    fixFollow: record.fixFollow,
+    followUps: {
+      days: PLAN_CONTEXT_DAYS,
+      ships: summary.ships,
+      per100Ships: summary.per100Ships,
+      onPlanRows: summary.onPlanRows,
+      list: list(
+        summary.followUps,
+        entries.slice(0, Math.min(caps.items, PLAN_CONTEXT_FOLLOW_UPS)).map((entry) => ({
+          issue: entry.followUp.issue,
+          act: entry.followUp.act,
+          at: entry.followUp.at,
+          title: cut(entry.followUp.title, RECORD_TITLE_MAX),
+          followed: entry.followed.issue,
+          hoursSinceShip: entry.hoursSinceShip,
+          planRow: entry.planRow,
+        })),
+      ),
+    },
+    decided: lines(record.decided),
+    ideas: lines(record.ideas),
+  }
 }
 
 const Budgets = z.object({
@@ -228,7 +298,8 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const slotMs = (stored.slots.run === undefined ? undefined : durationMs(stored.slots.run)) ?? DEFAULT_SLOT_RUN_MS
   const merges = facts.window?.merges ?? 0
 
-  const build = (cap: number): PlanContext => ({
+  const build = (cap: number, record: Parameters<typeof recordOf>[1]): PlanContext => ({
+    ...recordOf(facts.record, record),
     at: facts.now.toISOString(),
     project: {
       name: project.name,
@@ -284,12 +355,15 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
       items: holdsOut.slice(0, cap).map((hold) => ({ ...hold, held: capped(hold.held.items, cap) })),
     },
   })
-  // the largest caps that keep the packet inside its entries and bytes; one entry a list is the floor
+  // the largest caps that keep the packet inside its entries and bytes: the record gives way before the work lists do
   for (const cap of CAPS) {
-    const context = build(cap)
-    if (entriesOf(context) <= PLAN_CONTEXT_ROWS && bytesOf(context) <= PLAN_CONTEXT_BYTES) return context
+    for (const record of RECORD_CAPS) {
+      const context = build(cap, record)
+      if (entriesOf(context) > PLAN_CONTEXT_ROWS) break
+      if (bytesOf(context) <= PLAN_CONTEXT_BYTES) return context
+    }
   }
-  return build(1)
+  return build(1, RECORD_FLOOR)
 }
 
 const CiRow = z.object({ runs: z.coerce.number(), failed: z.coerce.number() })
@@ -328,7 +402,7 @@ export async function readPlanContext(
   const projects = await loadProjects(sql)
   const project = projectOf(projects, options.name)
   if (!project || (options.redact && project.work)) return null
-  const [chain, pulse, ci, window] = await Promise.all([
+  const [chain, pulse, ci, window, record] = await Promise.all([
     readChain(sql, options.now, { redact: options.redact, queue: options.queue ?? undefined }),
     readPulse(sql, {
       now: options.now,
@@ -339,6 +413,7 @@ export async function readPlanContext(
     }),
     readCiRuns(sql, project.name, options.now),
     readMergeWindows(sql, { project: project.name, to: options.now, days: PLAN_CONTEXT_DAYS }),
+    readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
   ])
   return planContextOf({
     now: options.now,
@@ -349,5 +424,6 @@ export async function readPlanContext(
     projects,
     ci,
     window,
+    record,
   })
 }

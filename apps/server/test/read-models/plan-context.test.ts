@@ -11,6 +11,7 @@ import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import type { PlanningApi } from '../../src/api/planning.ts'
 import { bytesOf, planContextOf, readPlanContext, type PlanContextFacts } from '../../src/read/plan-context.ts'
+import { seatsOf } from '../../src/read/plan-context-record.ts'
 import { rootsOf } from '../../src/read/holds.ts'
 import type { Project } from '../../src/read/project-page.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -169,6 +170,86 @@ describe('over the database', () => {
     expect(context.holds.items[0]?.endsBy).toContain('factory queue set run --project app')
   })
 
+  let versions = 100
+  const event = (issueId: string, kind: string, at: Date, payload: object, actor = 'factory') =>
+    db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+      VALUES (${`ev_${++keys}`}, ${issueId}, ${`k_${keys}`}, ${kind}, ${JSON.stringify(payload)}::text::jsonb, ${actor}, ${at}, 'applied', ${++versions}, 'working', 'working')`
+
+  test('the record: seats, a handover, a red step, a follow-up and the Decided and Idea lines of the repo', async () => {
+    const plan = await seed('owner')
+    await issue('issue_4', 'app', 'queued', ago(10), 'The owner adds this after the ship')
+    await issue('issue_9', 'other', 'working', ago(10), 'Another repo')
+    await event('issue_3', 'lead_started', ago(40), {
+      attempt: 1,
+      seat: { tier: 'haiku', effort: 'high', role: 'light', rule: 'small' },
+    })
+    await event('issue_3', 'moved_up', ago(39), { attempt: 1, why: 'out of depth' })
+    await event('issue_3', 'stalled', ago(39), { attempt: 1, depth: true, detail: 'a choice is open. '.repeat(40) })
+    await event('issue_9', 'lead_started', ago(40), { attempt: 1, seat: { tier: 'opus', effort: 'high' } })
+    await event('issue_9', 'stalled', ago(39), { attempt: 1, depth: true, detail: 'another repo' })
+    await event('issue_3', 'shipped', ago(15), {
+      decided: ['One list. Revert: split it'],
+      idea: ['A filter. Why: asked'],
+    })
+    await db.sql`INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code)
+      VALUES (${ago(5)}, 'app check', '/src/app', 1000, 0, 1), (${ago(4)}, 'app check', '/src/app', 1000, 0, 0)`
+
+    const context = PlanContext.parse(await read(plan))
+    expect(context.seats).toMatchObject({ days: 14, issues: 1, lightShare: 1, lightMovedUp: 1, lightMovedUpShare: 1 })
+    expect(context.seats.seats.map((s) => [s.seat, s.issues])).toEqual([
+      ['light', 1],
+      ['lead', 0],
+      ['opus', 0],
+      ['other', 0],
+    ])
+    expect(context.handovers).toMatchObject({ total: 1, cut: 0, items: [{ issue: 'issue_3', seat: 'light' }] })
+    expect(context.handovers.items[0]?.reason).toHaveLength(300)
+    expect(context.redSteps).toEqual([{ step: 'app check', red: 1, flaky: 0 }])
+    expect(context.fixFollow).toEqual({ days: 14, ships: 0, due72h: 0, followed72h: 0, share72h: null })
+    expect(context.followUps).toMatchObject({
+      ships: 1,
+      list: { total: 1, items: [{ issue: 'issue_4', act: 'filed', followed: 'issue_3', hoursSinceShip: 5 }] },
+    })
+    expect(context.decided).toMatchObject({
+      total: 1,
+      items: [{ issue: 'issue_3', text: 'One list. Revert: split it' }],
+    })
+    expect(context.ideas).toMatchObject({ total: 1, items: [{ issue: 'issue_3', text: 'A filter. Why: asked' }] })
+  })
+
+  test('a repo with no record has empty lists, never absent ones', async () => {
+    const context = PlanContext.parse(await read(await seed('owner')))
+    const empty = { total: 0, cut: 0, items: [] }
+    expect(context).toMatchObject({
+      seats: { issues: 0, lightShare: null },
+      handovers: empty,
+      redSteps: [],
+      followUps: { list: empty },
+      decided: empty,
+      ideas: empty,
+    })
+  })
+
+  test('200 handovers and 400 Decided lines stay under the bytes, with the cut counted', async () => {
+    const plan = await seed('owner')
+    for (let i = 100; i < 300; i++) {
+      const id = `issue_${i}`
+      await issue(id, 'app', 'working', ago(48), `A long title ${'x'.repeat(200)}`)
+      await event(id, 'stalled', ago(30), { attempt: 1, depth: true, detail: 'why '.repeat(200) })
+      await event(id, 'shipped', ago(20), {
+        decided: [`A choice ${'y'.repeat(400)}. Revert: undo`, `Another ${'z'.repeat(400)}. Revert: undo`],
+      })
+    }
+    const context = PlanContext.parse(await read(plan))
+    expect(bytesOf(context)).toBeLessThanOrEqual(PLAN_CONTEXT_BYTES)
+    expect(context.handovers.total).toBe(200)
+    expect(context.handovers.cut).toBe(200 - context.handovers.items.length)
+    expect(context.handovers.items.length).toBeGreaterThan(0)
+    expect(context.decided.total).toBe(400)
+    expect(context.decided.cut).toBe(400 - context.decided.items.length)
+    expect(context.decided.items.length).toBeGreaterThan(0)
+  })
+
   test('a drain nobody is recorded as having set says so', async () => {
     const context = await read(await seed(null))
     expect(context?.holds.items[0]).toMatchObject({ kind: 'drain', setBy: null, until: null })
@@ -278,6 +359,15 @@ describe('the size of a packet', () => {
       projects: [{ name: 'app', repo: '/src/app' }],
       ci: { runs: 0, failedRuns: 0 },
       window: null,
+      record: {
+        seats: seatsOf([], null),
+        handovers: { total: 0, items: [] },
+        redSteps: [],
+        fixFollow: { days: 14, ships: 0, due72h: 0, followed72h: 0, share72h: null },
+        followUps: { summary: { ships: 0, followUps: 0, per100Ships: null, onPlanRows: 0 }, entries: [] },
+        decided: { total: 0, entries: [] },
+        ideas: { total: 0, entries: [] },
+      },
     }
     const context = planContextOf(facts)
     expect(PlanContext.parse(context)).toEqual(context)
