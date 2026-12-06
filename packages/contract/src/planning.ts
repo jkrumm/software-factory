@@ -7,8 +7,16 @@ export const IssueRef = z
   .regex(/^issue_[1-9][0-9]*$/, 'an Issue id like issue_286')
   .meta(ISSUE_ID_META)
 
-/** The limits of a project's `docs/plan.yaml`: a plan over either is broken. The server enforces them, the CLI states them. */
-export const PLAN_LIMITS = { maxBytes: 1024 * 1024, maxAliases: 100, maxAfter: MAX_AFTER_IDS } as const
+/**
+ * The limits of a project's plan: a plan over any is broken. The server enforces them, the CLI states them. `maxBytes` is
+ * `docs/plan.yaml`'s; `maxRowFileBytes` is one file's (a row file or `plan.md`) in a plan folder.
+ */
+export const PLAN_LIMITS = {
+  maxBytes: 1024 * 1024,
+  maxRowFileBytes: 64 * 1024,
+  maxAliases: 100,
+  maxAfter: MAX_AFTER_IDS,
+} as const
 
 export const ROW_STATES = ['done', 'open', 'filable', 'waiting'] as const
 

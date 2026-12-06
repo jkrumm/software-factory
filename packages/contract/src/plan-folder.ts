@@ -1,0 +1,364 @@
+import * as z from 'zod'
+import {
+  findCycle,
+  issuesMessage,
+  notBeforeMs,
+  PlanKey,
+  type PlanRow,
+  PROJECT_NAME,
+  parseYamlText,
+  RowRef,
+} from './plan-file.ts'
+import { LaneName } from './lane.ts'
+import { NotBefore } from './not-before.ts'
+import { PLAN_LIMITS } from './planning.ts'
+import { PlanSeat } from './seat.ts'
+import { ISSUE_KINDS, ISSUE_OUTCOMES, SHIPPED_ELSEWHERE } from './vocab.ts'
+
+/**
+ * A plan as a folder: `docs/plan/<plan>/` holds `plan.md`, one `<key>.yaml` per row and `done/`. This is the one parse of it,
+ * shared by the server's reader and the CLI's check, split and tidy: a pure function over a map of path to text, so neither
+ * touches a disk to share it. A subpath export (`@software-factory/contract/plan-folder`), like the legacy plan's.
+ */
+
+/** How a done row's Issue closed. */
+export const DONE_OUTCOMES = [...ISSUE_OUTCOMES, SHIPPED_ELSEWHERE] as const
+
+/** An Issue a row waits for by number: `'#5156'`. */
+export const IssueNeed = z.string().regex(/^#[1-9][0-9]*$/, "an Issue like '#5156'")
+
+/**
+ * What a row must wait for before it files: a row (`ch-row-schema`, `dotfiles:docs-sweep`) or an Issue (`'#5156'`) that shipped
+ * (closed `done` or `healed`), or `{row, days}`: shipped, and `days` whole days after its close. `closed: true` on the
+ * object form releases it on any close, not only a shipped one (the legacy plan's `after_days` without `after_needs: shipped`).
+ */
+export const Need = z.union([
+  RowRef,
+  IssueNeed,
+  z
+    .strictObject({
+      row: RowRef,
+      days: z.number().int().min(1).max(365),
+      closed: z.literal(true).optional(),
+    })
+    .meta({ id: 'PlanNeedDays' }),
+])
+export type Need = z.output<typeof Need>
+
+const Words = z.string().trim().min(1).max(500)
+
+/** What holds a row until something outside the plan happens: a date, a release, the owner's answer, a pull request's merge. */
+export const Gate = z.union([
+  z.strictObject({ date: NotBefore }),
+  z.strictObject({ release: z.string().trim().min(1).max(200) }),
+  z.strictObject({ owner: Words, default: Words.optional(), by: NotBefore.optional() }),
+  z.strictObject({ pr: z.string().trim().min(1).max(200) }),
+])
+export type Gate = z.output<typeof Gate>
+
+/** The row's structure, in the order a file writes it; `facts` comes last, after the fields only a done file has. */
+const HEAD = {
+  title: z.string().trim().min(1).max(200),
+  /** what the filed Issue is; default `feature` */
+  kind: z.enum(ISSUE_KINDS).optional(),
+  /** a name that groups rows (a track) */
+  group: z.string().trim().min(1).max(80).optional(),
+  /** the tier and effort its lead starts on: `{tier, effort}` or `{role}` */
+  seat: PlanSeat.optional(),
+  /** a project name; default: the project whose plan this is */
+  repo: z.string().regex(PROJECT_NAME, 'a project name').optional(),
+  lane: LaneName.optional(),
+  /** the queue priority its Issue is filed with; default 0 */
+  prio: z.number().int().min(-1000).max(1000).optional(),
+  /** the taste checkpoint: its lead owes a Spec and waits for the owner's verdict. Distinct from an owner gate (`gates`) */
+  checkpoint: z.literal('gate').optional(),
+  /** the parts of the repo the row owns */
+  paths: z.array(z.string().trim().min(1).max(300)).optional(),
+  /** rows that order after this one without needing it to have shipped: released by any close */
+  after: z.array(RowRef).optional(),
+  needs: z.array(Need).optional(),
+  gates: z.array(Gate).optional(),
+  /** rows this one follows up */
+  follows: z.array(RowRef).optional(),
+  /** rows this one replaces */
+  supersedes: z.array(RowRef).optional(),
+  /** the template the row was written from */
+  template: PlanKey.optional(),
+} as const
+
+const FACTS = { facts: z.record(z.string(), z.unknown()) } as const
+
+/** One open row: the file `<key>.yaml`. The key is the file name, never a field. */
+export const PlanRowFile = z.strictObject({ ...HEAD, ...FACTS })
+export type PlanRowFile = z.output<typeof PlanRowFile>
+
+/** A done row: the row as filed plus its Issue, how it closed and, where known, when. */
+export const PlanDoneFile = z.strictObject({
+  ...HEAD,
+  issue: z.number().int().min(1),
+  outcome: z.enum(DONE_OUTCOMES),
+  closed: NotBefore.optional(),
+  ...FACTS,
+})
+export type PlanDoneFile = z.output<typeof PlanDoneFile>
+
+/** The fields of a row file in the order a writer puts them. */
+export const ROW_FIELD_ORDER: readonly string[] = [...Object.keys(HEAD), 'issue', 'outcome', 'closed', 'facts']
+
+/** The frontmatter of `plan.md`; its body is free text. */
+export const PlanMdFront = z.strictObject({
+  product: z.string().trim().min(1).max(100),
+  title: z.string().trim().min(1).max(200),
+  /** where the concept lives: a vault page or a Report */
+  concept: z.string().trim().min(1).max(500).optional(),
+  appetite: z.strictObject({ usd: z.number().min(0), days: z.number().int().min(1).max(3650) }).optional(),
+  /** what the owner settled, dated, in his words */
+  decided: z
+    .array(
+      z.strictObject({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date like 2026-12-06'),
+        words: Words,
+      }),
+    )
+    .optional(),
+})
+export type PlanMdFront = z.output<typeof PlanMdFront>
+
+export type PlanMdParse = { ok: true; front: PlanMdFront; body: string } | { ok: false; message: string }
+
+/** `plan.md`: YAML frontmatter between `---` lines, then the body. */
+export function parsePlanMd(text: string): PlanMdParse {
+  const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(text)
+  if (!match) return { ok: false, message: 'plan.md starts with a frontmatter between two --- lines' }
+  const read = parseYamlText(match[1] ?? '')
+  if (!read.ok) return { ok: false, message: read.message }
+  const parsed = PlanMdFront.safeParse(read.value)
+  if (!parsed.success) return { ok: false, message: issuesMessage(parsed.error) }
+  return { ok: true, front: parsed.data, body: match[2] ?? '' }
+}
+
+export type PlanProblem = { file: string; level: 'error' | 'warning'; message: string }
+
+export type FolderRow = { key: string; file: string; done: boolean; row: PlanRowFile | PlanDoneFile }
+
+export type PlanFolder = {
+  rows: FolderRow[]
+  plan: { front: PlanMdFront; body: string } | null
+  problems: PlanProblem[]
+}
+
+export type PlanFolderInput = {
+  /** path to text: `<key>.yaml`, `done/<key>.yaml`, `plan.md`, under any prefix; other files are ignored */
+  files: Readonly<Record<string, string>> | ReadonlyMap<string, string>
+  /** the keys of the legacy `docs/plan.yaml`, so a key in both layouts is found */
+  legacyKeys?: Iterable<string>
+  /** the legacy plan's own edges (its `after` lists), so a cycle through it is found too */
+  legacyEdges?: ReadonlyMap<string, readonly string[]>
+  /** the legacy plan's path, named in a problem; default `docs/plan.yaml` */
+  legacyFile?: string
+}
+
+const sizeOf = (text: string): number => new TextEncoder().encode(text).length
+
+/** A reference to a row of this plan: not another project's (`a:b`) and not an Issue (`#5`). */
+const ownRef = (ref: string): boolean => !ref.includes(':') && !ref.startsWith('#')
+
+const refsOf = (row: PlanRowFile | PlanDoneFile): { orders: string[]; needs: string[] } => ({
+  orders: row.after ?? [],
+  needs: (row.needs ?? []).map((need) => (typeof need === 'string' ? need : need.row)),
+})
+
+/**
+ * The folder as rows and problems. Pure; never throws. An error problem means the folder is broken (the server keeps the last
+ * valid one); a warning is for the filer to read. Every problem names its file.
+ */
+export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
+  const entries = input.files instanceof Map ? [...input.files] : Object.entries(input.files)
+  const problems: PlanProblem[] = []
+  const error = (file: string, message: string) => problems.push({ file, level: 'error', message })
+  const warn = (file: string, message: string) => problems.push({ file, level: 'warning', message })
+  const rows: FolderRow[] = []
+  let plan: PlanFolder['plan'] = null
+  let planFile = ''
+  const byKey = new Map<string, FolderRow>()
+
+  for (const [path, text] of entries.sort(([a], [b]) => a.localeCompare(b))) {
+    const parts = path.split('/')
+    const name = parts[parts.length - 1] ?? path
+    const size = sizeOf(text)
+    if ((name === 'plan.md' || name.endsWith('.yaml')) && size > PLAN_LIMITS.maxRowFileBytes) {
+      error(path, `${size} bytes, at most ${PLAN_LIMITS.maxRowFileBytes} per file`)
+      continue
+    }
+    if (name === 'plan.md') {
+      const parsed = parsePlanMd(text)
+      if (!parsed.ok) error(path, parsed.message)
+      else if (planFile) error(path, `a second plan.md: ${planFile} is the plan's`)
+      else {
+        plan = { front: parsed.front, body: parsed.body }
+        planFile = path
+      }
+      continue
+    }
+    if (name.endsWith('.yml')) {
+      error(path, 'a row file ends in .yaml')
+      continue
+    }
+    if (!name.endsWith('.yaml')) continue
+    const key = name.slice(0, -'.yaml'.length)
+    const done = parts[parts.length - 2] === 'done'
+    if (!PlanKey.safeParse(key).success) {
+      error(path, `file name ${name} is not a key: lowercase letters, digits, dashes, then .yaml`)
+      continue
+    }
+    const read = parseYamlText(text)
+    if (!read.ok) {
+      error(path, read.message)
+      continue
+    }
+    const parsed = (done ? PlanDoneFile : PlanRowFile).safeParse(read.value)
+    if (!parsed.success) {
+      error(path, issuesMessage(parsed.error))
+      continue
+    }
+    const seen = byKey.get(key)
+    if (seen) {
+      error(path, `key ${key} is also in ${seen.file}: a key is one file, open or done`)
+      continue
+    }
+    const row: FolderRow = { key, file: path, done, row: parsed.data }
+    byKey.set(key, row)
+    rows.push(row)
+  }
+
+  const legacy = new Set(input.legacyKeys ?? [])
+  const legacyFile = input.legacyFile ?? 'docs/plan.yaml'
+  for (const row of rows)
+    if (legacy.has(row.key)) error(row.file, `key ${row.key} is also in ${legacyFile}: a key is in one layout`)
+
+  const known = (ref: string): boolean => byKey.has(ref) || legacy.has(ref)
+  const edges = new Map<string, string[]>()
+  for (const [key, refs] of input.legacyEdges ?? []) if (!byKey.has(key)) edges.set(key, refs.filter(ownRef))
+  for (const { key, file, done, row } of rows) {
+    const { orders, needs } = refsOf(row)
+    const own = [...orders, ...needs].filter(ownRef)
+    if (own.includes(key)) error(file, `row ${key} waits for itself`)
+    if (!done && orders.length + needs.length > PLAN_LIMITS.maxAfter)
+      error(
+        file,
+        `${orders.length + needs.length} after and needs keys, at most ${PLAN_LIMITS.maxAfter}; remove edges already implied through other rows`,
+      )
+    for (const ref of [...own, ...(row.follows ?? []), ...(row.supersedes ?? [])].filter(ownRef))
+      if (ref !== key && !known(ref)) warn(file, `row ${key} names unknown key ${ref}`)
+    edges.set(
+      key,
+      own.filter((ref) => ref !== key),
+    )
+  }
+  const cycle = findCycle(edges)
+  if (cycle) {
+    const first = cycle.map((key) => byKey.get(key)).find((row) => row !== undefined)
+    error(first?.file ?? legacyFile, `after and needs form a cycle: ${cycle.join(' -> ')}`)
+  }
+  return { rows, plan, problems }
+}
+
+/** Whether a folder has no error problem. */
+export const folderOk = (folder: PlanFolder): boolean => !folder.problems.some((problem) => problem.level === 'error')
+
+export type RowConversion<T> = { ok: true; value: T } | { ok: false; message: string }
+
+const set = <T extends object>(target: T, values: Partial<Record<keyof T | string, unknown>>): T => {
+  for (const [name, value] of Object.entries(values))
+    if (value !== undefined) (target as Record<string, unknown>)[name] = value
+  return target
+}
+
+/**
+ * A legacy `PlanRow` as a row file and its key. An adopted row (`issue`) has none: its Issue is the record. `checkpoint: spec`
+ * and `stable_days` have no place in the new shape and are dropped (read as none and ignored in the legacy plan too).
+ */
+export function fromLegacyRow(input: { row: PlanRow }): RowConversion<{ key: string; file: PlanRowFile }> {
+  const { row } = input
+  if (row.issue !== undefined)
+    return { ok: false, message: `row ${row.key} adopts Issue ${row.issue}: it has no row file` }
+  if (row.title === undefined || row.facts === undefined)
+    return { ok: false, message: `row ${row.key} has no title or facts` }
+  const deps = row.after ?? []
+  const days = row.after_days
+  const shipped = row.after_needs === 'shipped'
+  let after: string[] | undefined
+  let needs: Need[] | undefined
+  if (deps.length > 0) {
+    if (days === undefined && !shipped) after = [...deps]
+    else if (days === undefined) needs = [...deps]
+    else needs = deps.map((ref) => (shipped ? { row: ref, days } : { row: ref, days, closed: true as const }))
+  }
+  const file = set({} as PlanRowFile, {
+    title: row.title,
+    kind: row.kind,
+    seat: row.seat,
+    repo: row.repo,
+    lane: row.lane,
+    prio: row.prio,
+    checkpoint: row.checkpoint === 'gate' ? 'gate' : undefined,
+    after,
+    needs,
+    gates: row.not_before === undefined ? undefined : [{ date: row.not_before }],
+    facts: row.facts,
+  })
+  return { ok: true, value: { key: row.key, file } }
+}
+
+/**
+ * A row file as today's `PlanRow`, so the old filing path serves folder rows until rows are filed from the folder. What the
+ * legacy row cannot say is refused, with why: an Issue need, a gate other than a date, `after` beside `needs`, needs that differ
+ * in days or in what releases them. `group`, `paths`, `follows`, `supersedes` and `template` are not filing inputs and are dropped.
+ */
+export function toLegacyRow(input: { key: string; file: PlanRowFile }): RowConversion<PlanRow> {
+  const { key, file } = input
+  const refuse = (message: string): RowConversion<PlanRow> => ({ ok: false, message: `row ${key}: ${message}` })
+  const gates = file.gates ?? []
+  const other = gates.find((gate) => !('date' in gate))
+  if (other) return refuse(`a ${Object.keys(other)[0]} gate has no legacy form`)
+  const dates = gates.flatMap((gate) => ('date' in gate ? [gate.date] : []))
+  const notBefore = dates.sort((a, b) => notBeforeMs(b) - notBeforeMs(a))[0]
+
+  const orders = file.after ?? []
+  const needs = file.needs ?? []
+  let after: string[] | undefined
+  let afterNeeds: 'shipped' | undefined
+  let afterDays: number | undefined
+  if (orders.length > 0 && needs.length > 0) return refuse('after beside needs has no legacy form')
+  if (orders.length > 0) after = [...orders]
+  if (needs.length > 0) {
+    const named = needs.map((need) =>
+      typeof need === 'string' ? { ref: need } : { ref: need.row, days: need.days, closed: need.closed === true },
+    )
+    if (named.some((need) => need.ref.startsWith('#'))) return refuse('an Issue need has no legacy form')
+    const first = named[0]
+    if (named.some((need) => need.days !== first?.days || (need.closed ?? false) !== (first?.closed ?? false)))
+      return refuse('needs differ in days or in what releases them: the legacy row has one of each')
+    after = named.map((need) => need.ref)
+    afterDays = first?.days
+    if (!first?.closed) afterNeeds = 'shipped'
+  }
+  const legacy = set<PlanRow>(
+    { key },
+    {
+      title: file.title,
+      facts: file.facts,
+      kind: file.kind,
+      seat: file.seat,
+      lane: file.lane,
+      prio: file.prio,
+      checkpoint: file.checkpoint,
+      repo: file.repo,
+      after,
+      after_needs: afterNeeds,
+      not_before: notBefore,
+      after_days: afterDays,
+    },
+  )
+  return { ok: true, value: legacy }
+}
