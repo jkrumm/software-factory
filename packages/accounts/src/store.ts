@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
   writeSync,
@@ -29,6 +30,7 @@ import {
   isSample,
   mergeSample,
   noSession,
+  weeklyRefused,
   observedReset,
   required,
   settleWeekly,
@@ -104,17 +106,16 @@ export function saveSample(
   sessionLimit = true,
   nowMs = Date.now(),
   history?: HistoryTarget,
-): void {
+): { weeklyRefused: boolean } {
   const path = file(dir, id, 'sample.json')
   const prev = readJson(path) as Sample | null
   const seen = readJson(file(dir, id, 'reset.json')) as ObservedReset | null
   // the weekly window a recorded reset closed, read late: kept out so one reset stays one reset
   const stale = isSample(prev) && staleAfterReset(prev, inc, seen ?? undefined)
   const incoming = stale ? { ...inc, w: null, w_reset: null, w_ts: null } : inc
-  const merged = mergeSample(
-    sessionLimit || !prev ? prev : noSession(prev),
-    sessionLimit ? incoming : noSession(incoming),
-  )
+  const before = sessionLimit || !prev ? prev : noSession(prev)
+  const after = sessionLimit ? incoming : noSession(incoming)
+  const merged = mergeSample(before, after)
   writeAtomic(path, JSON.stringify(merged))
   if (history) {
     try {
@@ -133,6 +134,50 @@ export function saveSample(
     }
     writeAtomic(file(dir, id, 'reset.json'), JSON.stringify(r))
   }
+  return { weeklyRefused: weeklyRefused(before, after) }
+}
+
+/** What identifies the session behind one statusline feed (`feeds.jsonl`): enough to name it against a wrong reading. */
+export interface FeedSource {
+  /** `CLAUDE_CONFIG_DIR` as the feed's process had it; null = unset (the default `~/.claude`) */
+  config_dir: string | null
+  /** how the account id was resolved: from the config dir, or as the default account of an unset one */
+  how: 'config-dir' | 'default'
+  session: string | null
+  claude_pid: string | null
+  model: string | null
+  cwd: string | null
+}
+
+/** Rotation size of the feed log: past it the file becomes `feeds.jsonl.1` (one generation), so the log stays small. */
+export const FEED_LOG_MAX_BYTES = 256 * 1024
+
+/**
+ * One line per statusline feed: the account it was recorded for, what the feed said, who sent it and whether its weekly figure
+ * was left out as impossible. A record, never a gate: the caller catches what this throws.
+ */
+export function logFeed(
+  entry: {
+    id: string
+    part: { s?: number | null; w?: number | null; s_reset?: number | null; w_reset?: number | null }
+    source: FeedSource
+    weeklyRefused: boolean
+  },
+  nowMs: number,
+  dir = cacheDir(),
+): void {
+  const path = join(dir, 'feeds.jsonl')
+  try {
+    if (statSync(path).size > FEED_LOG_MAX_BYTES) renameSync(path, `${path}.1`)
+  } catch {
+    // no log yet
+  }
+  const { id, part, source, weeklyRefused: refused } = entry
+  mkdirSync(dir, { recursive: true })
+  appendFileSync(
+    path,
+    `${JSON.stringify({ ts: new Date(nowMs).toISOString(), id, ...source, s: part.s ?? null, w: part.w ?? null, s_reset: part.s_reset ?? null, w_reset: part.w_reset ?? null, w_refused: refused })}\n`,
+  )
 }
 
 // ── Mode overrides (packages/accounts/docs/accounts.md §Modes) ─────────────────────────────────────────────────────────────────────
@@ -227,9 +272,9 @@ export function recordSample(
   dir = cacheDir(),
   sessionLimit = true,
   history?: HistoryTarget,
-): void {
+): { weeklyRefused: boolean } {
   const has = (v: number | null | undefined): v is number => typeof v === 'number'
-  saveSample(
+  const { weeklyRefused: refused } = saveSample(
     id,
     {
       s: part.s ?? null,
@@ -248,6 +293,7 @@ export function recordSample(
   setAuthFailed(id, false, nowMs, dir)
   // The sample's `src` flips to "oauth" when a refresh lands later, so the verify suite reads this stamp for "a statusline fed it".
   writeAtomic(file(dir, id, 'statusline.json'), JSON.stringify({ ts: nowMs }))
+  return { weeklyRefused: refused }
 }
 
 export const RELOGIN_ASK_INTERVAL_MS = 24 * 3600_000

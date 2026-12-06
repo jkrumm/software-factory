@@ -40,7 +40,7 @@ import { compare, mixedPool, recordedStates, replay, simulate } from './sim.ts'
 import { type ModeView, modeField } from './modes.ts'
 import { clearModeOverride, liveAccounts, mergeClaudeJson, setModeOverride } from './read.ts'
 import { accountFromConfigDir, loadRegistry, parseRegistry, shellLine } from './registry.ts'
-import { claimRefresh, endOverrides, loadCache, markExhausted, recordSample } from './store.ts'
+import { claimRefresh, endOverrides, loadCache, logFeed, markExhausted, recordSample } from './store.ts'
 import { readLoginExpiry } from './keychain.ts'
 import { httpGet } from './oauth.ts'
 import { runRefresh, refreshBeforePick } from './refresh.ts'
@@ -821,12 +821,15 @@ export const VERBS: Verb[] = [
   },
   {
     name: 'record',
-    usage: 'record --account <id> --s <pct> [--s-reset <epoch>] [--w <pct>] [--w-reset <epoch>]',
+    usage:
+      'record --account <id> --s <pct> [--s-reset <epoch>] [--w <pct>] [--w-reset <epoch>] [--session <id>] [--model <name>] [--cwd <dir>]',
     summary: 'write one quota sample into the cache',
     detail: [
       '--account <id>   the account the sample belongs to',
       '--s / --w         session / weekly percent used',
       '--s-reset / --w-reset   epoch seconds when the window resets',
+      '--session / --model / --cwd   who sent the feed (the session id defaults to CLAUDE_CODE_SESSION_ID): logged with the config dir in feeds.jsonl',
+      "a weekly figure more than DISAGREE_POINTS above the endpoint's last read of the same window, beyond what the 5 h usage since can account for, is not taken (feeds.jsonl says w_refused)",
     ],
     caller: 'the statusline hook (native rate_limits feed)',
   },
@@ -1025,14 +1028,36 @@ export async function main(argv: string[]): Promise<number> {
         s_reset: num(rest, '--s-reset'),
         w_reset: num(rest, '--w-reset'),
       }
-      recordSample(
+      const now = Date.now()
+      const { weeklyRefused } = recordSample(
         id,
         part,
-        Date.now(),
+        now,
         undefined,
         hasSessionLimit(reg.accounts[id]),
         historyTarget(() => liveAccounts(reg).reg),
       )
+      try {
+        const dir = process.env.CLAUDE_CONFIG_DIR ?? null
+        logFeed(
+          {
+            id,
+            part,
+            weeklyRefused,
+            source: {
+              config_dir: dir,
+              how: dir ? 'config-dir' : 'default',
+              session: flag(rest, '--session') ?? process.env.CLAUDE_CODE_SESSION_ID ?? null,
+              claude_pid: process.env.CLAUDE_PID ?? null,
+              model: flag(rest, '--model'),
+              cwd: flag(rest, '--cwd'),
+            },
+          },
+          now,
+        )
+      } catch {
+        // the feed log is a record, never a gate
+      }
       endOverrides(loadCache(), Date.now(), { machine: resolveMachine(reg.host).name })
       return 0
     }

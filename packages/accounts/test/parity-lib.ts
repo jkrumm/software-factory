@@ -249,7 +249,7 @@ export const pool = async <T, R>(items: T[], f: (x: T) => Promise<R>, width = 8)
 }
 
 /** The additive files of the package (packages/accounts/docs/accounts.md §Health): the dotfiles CLI never wrote them, so a parity state leaves them out. */
-const ADDITIVE_FILES = new Set(['health.json'])
+const ADDITIVE_FILES = new Set(['health.json', 'feeds.jsonl'])
 const ADDITIVE_FILE_SUFFIX = '.endpoint.json'
 
 /** Every file under a directory, relative path to content, sorted: the state a stateful verb left behind. */
