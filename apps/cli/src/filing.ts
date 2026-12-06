@@ -247,7 +247,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   },
   'read.seats': { plain: seatsPlain },
   'read.roadmap': {
-    help: "One row per product in the owner's Herdr groups. --format plain prints one line per product (group, product, health, rows done of the plan, horizon in days, planned of shipped in 7 days) and one folded line per group for the products with no open row, with their names last. --format json has the plan strip (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon and the 7 UTC days of ships. Work repos are never on it.",
+    help: "One row per product in the owner's Herdr groups. --format plain prints one line per product (group, product, health, rows done of the plan, horizon in days, planned of shipped in 7 days, the root wait, the next row), one folded line per group for the products with no open row, with their names last, and one to-plan line per product that runs dry or has no plan. --format json has the plan strip (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon and the 7 UTC days of ships. Work repos are never on it.",
     plain: roadmapPlain,
   },
   'read.done': {
