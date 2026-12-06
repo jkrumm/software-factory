@@ -232,3 +232,28 @@ test('a plan row behaves like the --alone Issue: stated edges, a size from triag
   expect(seats.get(filed[0] as IssueId)).toMatchObject({ role: 'light', planned: true, rule: 'triage:small' })
   expect(seats.get(filed[1] as IssueId)).toMatchObject({ role: 'lead', rule: null })
 })
+
+test('a filing whose facts pass the checklist is planned light whatever its size but large, behind the same tripwire', async () => {
+  const passing = await fileStated({
+    title: 'Tidy the rule',
+    text: 'what: apps/server/src/domains/leads/light.ts\nchange: add one branch to lightRule.\nacceptance: `bun test apps/server/test/leads/light.test.ts` passes.\ndecided: the tripwire stays.\nnot: the advice text.',
+  })
+  const missing = await fileStated({
+    title: 'Tidy the other rule',
+    text: 'what: apps/server/src/domains/leads/light.ts\nchange: add one branch to lightRule.\nacceptance: `bun test apps/server/test/leads/light.test.ts` passes.\ndecided: the tripwire stays.',
+  })
+  // no size yet: the checklist names it without one, behind an open gate only
+  expect((await readLeadSeats(world.db.sql, [passing, missing], table(true))).get(passing)).toMatchObject({
+    role: 'light',
+    planned: true,
+    rule: 'checklist',
+  })
+  expect((await readLeadSeats(world.db.sql, [passing], table(false))).get(passing)).toMatchObject({
+    role: 'lead',
+    rule: null,
+  })
+  expect((await readLeadSeats(world.db.sql, [missing], table(true))).get(missing)).toMatchObject({
+    role: 'lead',
+    rule: null,
+  })
+})
