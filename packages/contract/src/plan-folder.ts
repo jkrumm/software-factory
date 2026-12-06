@@ -13,7 +13,7 @@ import { LaneName } from './lane.ts'
 import { NotBefore } from './not-before.ts'
 import { PLAN_LIMITS } from './planning.ts'
 import { PlanSeat } from './seat.ts'
-import { ISSUE_KINDS } from './vocab.ts'
+import { ISSUE_KINDS, ISSUE_OUTCOMES, SHIPPED_ELSEWHERE } from './vocab.ts'
 
 /**
  * A plan as a folder: `docs/plan/<plan>/` holds `plan.md`, one `<key>.yaml` per row and `done/`. This is the one parse of it,
@@ -22,7 +22,7 @@ import { ISSUE_KINDS } from './vocab.ts'
  */
 
 /** How a done row's Issue closed. */
-export const DONE_OUTCOMES = ['done', 'healed', 'dropped', 'cancelled', 'shipped_elsewhere'] as const
+export const DONE_OUTCOMES = [...ISSUE_OUTCOMES, SHIPPED_ELSEWHERE] as const
 
 /** An Issue a row waits for by number: `'#5156'`. */
 export const IssueNeed = z.string().regex(/^#[1-9][0-9]*$/, "an Issue like '#5156'")
@@ -161,6 +161,8 @@ export type PlanFolderInput = {
   files: Readonly<Record<string, string>> | ReadonlyMap<string, string>
   /** the keys of the legacy `docs/plan.yaml`, so a key in both layouts is found */
   legacyKeys?: Iterable<string>
+  /** the legacy plan's own edges (its `after` lists), so a cycle through it is found too */
+  legacyEdges?: ReadonlyMap<string, readonly string[]>
   /** the legacy plan's path, named in a problem; default `docs/plan.yaml` */
   legacyFile?: string
 }
@@ -186,6 +188,7 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   const warn = (file: string, message: string) => problems.push({ file, level: 'warning', message })
   const rows: FolderRow[] = []
   let plan: PlanFolder['plan'] = null
+  let planFile = ''
   const byKey = new Map<string, FolderRow>()
 
   for (const [path, text] of entries.sort(([a], [b]) => a.localeCompare(b))) {
@@ -193,8 +196,12 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
     const name = parts[parts.length - 1] ?? path
     if (name === 'plan.md') {
       const parsed = parsePlanMd(text)
-      if (parsed.ok) plan = { front: parsed.front, body: parsed.body }
-      else error(path, parsed.message)
+      if (!parsed.ok) error(path, parsed.message)
+      else if (planFile) error(path, `a second plan.md: ${planFile} is the plan's`)
+      else {
+        plan = { front: parsed.front, body: parsed.body }
+        planFile = path
+      }
       continue
     }
     if (name.endsWith('.yml')) {
@@ -240,6 +247,7 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
 
   const known = (ref: string): boolean => byKey.has(ref) || legacy.has(ref)
   const edges = new Map<string, string[]>()
+  for (const [key, refs] of input.legacyEdges ?? []) if (!byKey.has(key)) edges.set(key, refs.filter(ownRef))
   for (const { key, file, done, row } of rows) {
     const { orders, needs } = refsOf(row)
     const own = [...orders, ...needs].filter(ownRef)
@@ -258,8 +266,8 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   }
   const cycle = findCycle(edges)
   if (cycle) {
-    const first = byKey.get(cycle[0] ?? '')
-    error(first?.file ?? '', `after and needs form a cycle: ${cycle.join(' -> ')}`)
+    const first = cycle.map((key) => byKey.get(key)).find((row) => row !== undefined)
+    error(first?.file ?? legacyFile, `after and needs form a cycle: ${cycle.join(' -> ')}`)
   }
   return { rows, plan, problems }
 }

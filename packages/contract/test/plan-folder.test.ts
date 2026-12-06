@@ -207,6 +207,31 @@ describe('parsePlanFolder', () => {
     expect(found.some((p) => p.level === 'error' && p.file === 'a.yaml')).toBe(true)
   })
 
+  test('a cycle through the legacy plan is refused', () => {
+    const folder = parsePlanFolder({
+      files: { 'a.yaml': row({ needs: ['old'] }) },
+      legacyKeys: ['old'],
+      legacyEdges: new Map([['old', ['a']]]),
+    })
+    expect(folder.problems).toEqual([
+      expect.objectContaining({ file: 'a.yaml', level: 'error', message: expect.stringContaining('cycle') }),
+    ])
+  })
+
+  test('a second plan.md is refused, naming the first', () => {
+    const md = '---\nproduct: p\ntitle: T\n---\n'
+    const found = problem({ 'x/plan.md': md, 'y/plan.md': md })
+    expect(found).toEqual([
+      expect.objectContaining({ file: 'y/plan.md', level: 'error', message: expect.stringContaining('x/plan.md') }),
+    ])
+  })
+
+  test('a done outcome is any Issue outcome or shipped_elsewhere', () => {
+    for (const outcome of ['done', 'dropped', 'healed', 'cancelled', 'shipped_elsewhere'])
+      expect(problem({ 'done/a.yaml': row({ issue: 1, outcome }) })).toEqual([])
+    expect(problem({ 'done/a.yaml': row({ issue: 1, outcome: 'lost' }) })[0]?.level).toBe('error')
+  })
+
   test('a bad plan.md is refused with its file', () => {
     expect(parsePlanMd('no frontmatter').ok).toBe(false)
     expect(problem({ 'x/plan.md': '---\nproduct: p\n---\n' })).toEqual([
