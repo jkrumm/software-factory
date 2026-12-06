@@ -19,6 +19,7 @@ import {
   type ShipSplitModel,
   type WorkInput,
 } from '@software-factory/contract'
+import { projectOf } from '../kernel/project-of.ts'
 import { readChain } from './chain.ts'
 import { QueueRow, liveQueueRows, queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { loadProjects } from './project-page.ts'
@@ -149,12 +150,17 @@ interface OpenRow {
   count: StripClass
 }
 
-/** The chain without the work: a node of a repo or plan that is no open project's goes, and every edge on it. */
-function openChain(chain: RoadmapFacts['chain'], open: ReadonlySet<string>): RoadmapFacts['chain'] {
-  const nodes = chain.nodes.filter(
-    (node) =>
-      node.repo !== null && open.has(node.repo) && (node.kind !== 'row' || open.has(node.id.split(':')[1] ?? '')),
-  )
+/**
+ * The chain without the work, each node's repo as its project's name (`projectOf`: a stored repo may be a path). A node
+ * whose repo or plan is no open project's goes, and every edge on it.
+ */
+function openChain(chain: RoadmapFacts['chain'], projects: readonly ProductProject[]): RoadmapFacts['chain'] {
+  const open = new Set(projects.filter((p) => !p.work).map((p) => p.name))
+  const nodes = chain.nodes.flatMap((node) => {
+    const repo = node.repo === null ? undefined : projectOf(projects, node.repo)?.name
+    if (repo === undefined || !open.has(repo)) return []
+    return node.kind === 'row' && !open.has(node.id.split(':')[1] ?? '') ? [] : [{ ...node, repo }]
+  })
   const kept = new Set(nodes.map((node) => node.id))
   return { nodes, edges: chain.edges.filter((edge) => kept.has(edge.from) && kept.has(edge.to)) }
 }
@@ -251,7 +257,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   let fleetSupply = 0
   let fleetPlanned = 0
 
-  const chain = openChain(facts.chain, new Set(open.map((p) => p.name)))
+  const chain = openChain(facts.chain, facts.projects)
   const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
   const rootsFor = productRootsOf({ now: facts.now, chain, issues: facts.issues, drains: facts.drains })
   const drained = (projects: readonly string[]): boolean => ['', ...projects].some((p) => facts.drains.has(p))

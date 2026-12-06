@@ -442,6 +442,21 @@ test('to plan lists what runs dry and what has no plan, and not a product on tra
   ])
 })
 
+test('an Issue stored under the path of its checkout keeps its root', () => {
+  const held = behind('argo', 'issue_4439', 2)
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: held.rows }],
+        issues: waitingOnDecision,
+        chain: { nodes: [{ ...verdict, repo: '/src/argo' }, ...held.nodes], edges: held.edges },
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.root).toMatchObject({ ref: 'issue_4439', holdsRows: 2 })
+})
+
 test('a wait in a work repo is no root and names nothing', () => {
   const held = behind('argo', 'issue_w', 2)
   const answer = roadmapOf(
