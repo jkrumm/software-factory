@@ -8,6 +8,9 @@ import {
   FindersModel,
   JudgmentsModel,
   FixFollowModel,
+  DECIDED_DEFAULT_DAYS,
+  DecidedModel,
+  DecidedQuery,
   FollowUpsModel,
   FollowUpsQuery,
   FlowModel,
@@ -64,6 +67,7 @@ import { readProjectSetup } from '../read/project-setup.ts'
 import { type QueueReasons, readFlow } from '../read/flow.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
 import { readFixFollow } from '../read/fix-follow.ts'
+import { readDecided } from '../read/decided.ts'
 import { readFollowUps } from '../read/follow-ups.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
@@ -858,6 +862,29 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.fix-follow',
           summary:
             "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart",
+        },
+      },
+    )
+    .get(
+      '/decided',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const model = await readDecided(deps.sql, {
+          now: now(),
+          repo: projectParam(query.repo),
+          days: query.days === undefined ? DECIDED_DEFAULT_DAYS : Number(query.days),
+          kind: query.kind ?? 'both',
+          redact: caller(request) === 'read',
+        })
+        return model ? Response.json(DecidedModel.parse(model)) : noProject(projectParam(query.repo))
+      },
+      {
+        query: DecidedQuery,
+        response: { 200: DecidedModel, ...errorResponses(400, 404, 422, 503) },
+        detail: {
+          operationId: 'read.decided',
+          summary:
+            'the Decided and Idea lines the leads stated on their ships (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 with the count of the rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided|idea|both (default both). The read token gets 404 for a work project',
         },
       },
     )

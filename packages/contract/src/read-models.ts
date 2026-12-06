@@ -1320,6 +1320,62 @@ export const FollowUpsModel = z
   .meta({ id: 'FollowUpsModel' })
 export type FollowUpsModel = z.infer<typeof FollowUpsModel>
 
+// -- decided ------------------------------------------------------------------------------------------------------------------
+
+/** The most entries `read decided` returns; the count of the rest is `hidden`. */
+export const DECIDED_MAX_ENTRIES = 200
+
+/** The days `read decided` reads when none is given. */
+export const DECIDED_DEFAULT_DAYS = 30
+
+/** Which stored lines `read decided` lists: the choices the leads took, the ideas they noticed, or both. */
+export const DECIDED_KINDS = ['decided', 'idea', 'both'] as const
+
+/** `?repo=<project>&days=30&kind=both`: the project's name, the days to read (1 to 90) and the kind of line. */
+export const DecidedQuery = z.object({
+  /** the project's name, as `factory project list` prints it */
+  repo: z.string().min(1).max(200),
+  days: DaysQuery.shape.days,
+  kind: z.enum(DECIDED_KINDS).optional(),
+})
+export type DecidedQuery = z.infer<typeof DecidedQuery>
+
+export const DecidedEntry = z
+  .strictObject({
+    kind: z.enum(['decided', 'idea']),
+    issue: z.string(),
+    title: z.string(),
+    shippedAt: at,
+    /** the plan row key when the Issue was filed from a row; null when none filed it */
+    planRow: z.string().nullable(),
+    /** the line as the lead stated it on the ship */
+    text: z.string(),
+    /** a decided line: the text before its last "Revert:"; null for an idea and for a line without a Revert clause */
+    choice: z.string().nullable(),
+    /** a decided line: the text after its last "Revert:"; null for an idea and for a line without a Revert clause */
+    revert: z.string().nullable(),
+  })
+  .meta({ id: 'DecidedEntry' })
+
+/**
+ * The Decided and Idea lines the leads stated on their ships (`issue ship --decided`, `--idea`) in one repo over the last
+ * days, one entry per stored line, newest ship first, lines of one ship in the order stated. At most
+ * `DECIDED_MAX_ENTRIES` entries; `hidden` is how many more matched.
+ */
+export const DecidedModel = z
+  .strictObject({
+    at,
+    repo: z.string(),
+    days: z.number().int(),
+    kind: z.enum(DECIDED_KINDS),
+    /** the lines that matched, `entries` and `hidden` together */
+    total: z.number().int().min(0),
+    hidden: z.number().int().min(0),
+    entries: z.array(DecidedEntry),
+  })
+  .meta({ id: 'DecidedModel' })
+export type DecidedModel = z.infer<typeof DecidedModel>
+
 // -- machine -------------------------------------------------------------------------------------------------------------
 
 /** The host's reading and the ceilings admission holds it to; a reading that failed is null. */
