@@ -1,12 +1,13 @@
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { lightChecklist, PLAN_LIMITS } from '@software-factory/contract'
+import { lightChecklist, PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
 import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
 import { LineCounter, parse, parseDocument } from 'yaml'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
 import type { Io } from './operation.ts'
+import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import { type Problem, problemLines, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
 
 const DEFAULT_FILE = 'docs/plan.yaml'
@@ -74,6 +75,7 @@ function seatReport(plan: PlanFile, project: string) {
 async function check(
   text: string,
   project: () => Promise<{ name: string; lanes: string[] | null }>,
+  repos: (name: string) => HostRepos | null = () => null,
 ): Promise<{ rows: number; problems: Problem[]; warnings: string[]; report?: ReturnType<typeof seatReport> }> {
   if (Buffer.byteLength(text) > PLAN_LIMITS.maxBytes) {
     const message = `the file is larger than ${PLAN_LIMITS.maxBytes} bytes (${Buffer.byteLength(text)}); a plan over the limit is a broken plan`
@@ -98,6 +100,8 @@ async function check(
     const result = parsePlan(raw, lanes)
     const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
     const report = seatReport(parsed.data, name)
+    const host = repos(name)
+    if (host !== null && result.ok) warnings.push(...misplacedRows(result.plan, host))
     if (report.summary.opus * 10 > report.summary.rows)
       warnings.push(
         `opus ${report.summary.opus} of ${report.summary.rows} rows: one in ten is the plan's limit; say why in each seat.why`,
@@ -128,7 +132,17 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
     throw usage(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`)
   }
   const label = file === '-' ? '<stdin>' : file
-  const { rows, problems, warnings, report } = await check(text, () => projectOf(file, io))
+  const { rows, problems, warnings, report } = await check(
+    text,
+    () => projectOf(file, io),
+    (name) =>
+      file === '-' || Object.keys(io.env).length === 0
+        ? null
+        : hostRepos(repoRootsOf(io.env), {
+            name: name === '<plan>' ? null : name,
+            dir: dirname(dirname(resolve(file))),
+          }),
+  )
   const ok = problems.length === 0
   const lines = [
     ...problemLines(label, problems),

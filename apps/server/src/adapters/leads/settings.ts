@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { registryPath } from '@software-factory/accounts'
-import { OPEN_WHEN, type OpenWhen } from '@software-factory/contract'
+import { OPEN_WHEN, type OpenWhen, repoRootsOf } from '@software-factory/contract'
 import * as z from 'zod'
 import { parseEnv } from '../../kernel/env.ts'
 import { RESUME_DELAYS_MS, STAGGER_MS } from '../../domains/leads/apierror.ts'
@@ -21,7 +21,7 @@ const Env = z.object({
   FACTORY_OPENCODE_BIN: z.string().min(1).optional(),
   /** when the open seat takes work: `always` (the default) or `claude-short`, only while every Claude account is closed on its weekly window */
   FACTORY_OPEN_WHEN: z.enum(OPEN_WHEN).optional(),
-  /** colon-separated directories a lead repo must be inside; the one reader of it: planning takes `repoRoots` from these settings */
+  /** colon-separated directories a lead repo must be inside, `$HOME/SourceRoot` when unset (`repoRootsOf`, which `factory plan check` reads too); the one reader on the server: planning takes `repoRoots` from these settings */
   FACTORY_REPO_ROOTS: z.string().min(1).optional(),
   /** colon-separated single repos a lead may work in, outside the roots; the one reader of it: planning takes `repoAllow` from these settings */
   FACTORY_REPO_ALLOW: z.string().min(1).optional(),
@@ -122,7 +122,7 @@ export interface LeadApi {
 /** The leads' settings from the environment; throws one message naming every bad key. */
 export function loadLeadSettings(env: Record<string, string | undefined>, api: LeadApi = {}): LeadSettings {
   const e = parseEnv(Env, env)
-  const roots = (e.FACTORY_REPO_ROOTS ?? `${e.HOME}/SourceRoot`).split(':')
+  const roots = repoRootsOf(e)
   if (roots.some((root) => !root.startsWith('/'))) {
     throw new Error(`FACTORY_REPO_ROOTS must be colon-separated absolute paths, got: ${e.FACTORY_REPO_ROOTS}`)
   }

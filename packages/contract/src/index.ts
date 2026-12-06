@@ -38,6 +38,7 @@ export * from './filer.ts'
 export * from './filing.ts'
 export * from './light-checklist.ts'
 export { namedPaths } from './paths.ts'
+export { repoRootsOf } from './repo-roots.ts'
 export {
   ImageAnchor,
   ImageAnchorInput,

@@ -71,7 +71,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_QUIESCE_AFTER_MS` | `QUIESCE_AFTER_MS` | a waiting lead is dormant (its `claude` ended) after this long | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_READ_TOKEN` | unset | a read-only token for the read API | `apps/server/src/settings.ts` |
 | `FACTORY_REPO_ALLOW` | `''` | colon-separated single repos a lead may work in, outside the roots; the one reader of it: planning takes `repoAllow` from these settings | `apps/server/src/adapters/leads/settings.ts` |
-| `FACTORY_REPO_ROOTS` | `$HOME/SourceRoot` | colon-separated directories a lead repo must be inside; the one reader of it: planning takes `repoRoots` from these settings | `apps/server/src/adapters/leads/settings.ts` |
+| `FACTORY_REPO_ROOTS` | unset | colon-separated directories a lead repo must be inside, `$HOME/SourceRoot` when unset (`repoRootsOf`, which `factory plan check` reads too); the one reader on the server: planning takes `repoRoots` from these settings | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ROLES_FILE` | `DEFAULT_ROLES_FILE` | the role table; config/roles.json of this checkout when unset | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_SELFWATCH_GRACE_MS` | `DEFAULT_WAIT_GRACE_MS` | a timer or dependency wait is overdue this long after its exit | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_SETTLE_POLL` | `10s` | how often the intake's heal pass runs; off disables it | `apps/server/src/adapters/intake/settings.ts` |
