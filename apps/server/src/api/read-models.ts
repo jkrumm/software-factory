@@ -76,7 +76,10 @@ import { readMachines, redactMachines, type StepHostReading } from '../read/mach
 import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
+import { readHeadline } from '../read/headline.ts'
 import { readPulse, type SlotsReading } from '../read/pulse.ts'
+import { readProductsFile, type RoadmapPlans } from '../read/roadmap.ts'
+import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 import { readStaleWaits } from '../read/stale-waits.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
@@ -144,6 +147,10 @@ export interface ReadModelDeps {
   dataDir?: string
   /** the owner's Herdr groups file the Projects table groups by; absent or unreadable, every project is in Other */
   projectGroupsFile?: string
+  /** the plans with each row's state, for the headline's supply of `GET /v1/pulse`; absent, no plan is open; failing, the supply is unread */
+  roadmapPlans?: RoadmapPlans
+  /** the products file; unset, `config/products.json` */
+  productsFile?: string
   /** the counting epoch (`config/throughput.json`): the throughput, capacity-loop, friction and retro reads count nothing before it; absent, everything counts */
   epoch?: Date | null
   /** the tenant class's budget and the repo its findings are filed on; absent, the defaults */
@@ -256,24 +263,28 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           deps.machine?.().catch(() => null),
           deps.slots?.().catch(() => null),
         ])
-        return Response.json(
-          PulseModel.parse(
-            await readPulse(deps.sql, {
-              now: now(),
-              queue,
-              host,
-              slots,
-              redact: caller(request) === 'read',
-            }),
-          ),
-        )
+        const at = now()
+        const pulse = await readPulse(deps.sql, { now: at, queue, host, slots, redact: caller(request) === 'read' })
+        const [groups, productsFile] = await Promise.all([
+          readProjectGroups(deps.projectGroupsFile),
+          readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+        ])
+        const headline = await readHeadline(deps.sql, {
+          now: at,
+          limit: pulse.limit,
+          plans: deps.roadmapPlans ?? (async () => []),
+          queue,
+          groups,
+          productsFile,
+        })
+        return Response.json(PulseModel.parse({ ...pulse, headline }))
       },
       {
         response: { 200: PulseModel, ...errorResponses(503) },
         detail: {
           operationId: 'read.pulse',
           summary:
-            "the factory's pulse in one read: the flow line (shipped in the last hour against the median hour of 7 days, the strongest rising queue reason, stale after 5 minutes), exceptions (stalled leads, projects red in production, old or setterless holds), every open Issue in one of four states (running, waiting, ready, held) with the three oldest waits or holds, the holds with who set them and what ends them, the likely limit among the ready Issues with its evidence and the resources that are not the limit, and a runway (ready Issues over the last day's shipped rate, before new arrivals) with filed and shipped per day",
+            "the factory's pulse in one read: the headline (one sentence: shipped and planned in 24 h, what waits on the owner, the days of planned supply, what limits the engine, with its segments), the flow line (shipped in the last hour against the median hour of 7 days, the strongest rising queue reason, stale after 5 minutes), exceptions (stalled leads, projects red in production, old or setterless holds), every open Issue in one of four states (running, waiting, ready, held) with the three oldest waits or holds, the holds with who set them and what ends them, the likely limit among the ready Issues with its evidence and the resources that are not the limit, and a runway (ready Issues over the last day's shipped rate, before new arrivals) with filed and shipped per day",
         },
       },
     )

@@ -379,8 +379,11 @@ function exceptionsOf(
   return out
 }
 
+/** The Pulse without its headline: `GET /v1/pulse` attaches it (`headline.ts`). */
+export type PulseReading = Omit<PulseModel, 'headline'>
+
 /** The Pulse from its facts: pure, so a fixture answers it. */
-export function pulseOf(facts: PulseFacts): PulseModel {
+export function pulseOf(facts: PulseFacts): PulseReading {
   const by: Record<PulseState, PulseIssue[]> = { running: [], waiting: [], ready: [], held: [] }
   for (const issue of facts.issues) by[pulseStateOf(stateInput(issue))].push(issue)
   const states = Object.fromEntries(
@@ -471,7 +474,7 @@ export async function readPulse(
     slots?: SlotsReading | null
     /** the read token: a work repo's name goes */ redact?: boolean
   },
-): Promise<PulseModel> {
+): Promise<PulseReading> {
   const { now } = options
   const t = now.getTime()
   const openProjects = options.redact ? await loadOpenProjects(sql) : []

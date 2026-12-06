@@ -13,6 +13,7 @@ import {
   projectShowPlain,
   decidedPlain,
   followUpsPlain,
+  pulsePlain,
   roadmapPlain,
   donePlain,
   seatsPlain,
@@ -253,6 +254,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.done': {
     help: '--from and --to are ISO instants (default 07:00 yesterday, host time, to now; --from at most 31 days back, --to no later than now); the window is echoed and no visit marker is read or moved, so it answers the same anywhere. --format plain prints a header (window, shipped, dropped, failed), one line per shipped plan-row Issue (product, project, row, Issue, time, title) and the upkeep count with its classes; --format json has the same as totals, planned and upkeep.byClass.',
     plain: donePlain,
+  },
+  'read.pulse': {
+    help: "--format plain prints the headline first (shipped and planned in 24 h, what waits on you, the days of planned supply, what limits the engine), then the other fields one per line; --format json has the headline's segments with their links under headline.parts.",
+    plain: pulsePlain,
   },
   'read.stale-waits': {
     help: 'An Issue counts when its wait or hold has run 72 hours or more and no act touched it in that time (an act is any applied event of an actor that is not one of the factory\'s own loops: the owner, his delegate, a lead, a team member). Kinds: drain (a queue switch), timer, gate (a Decision, Errand, Spec or artifact review), dependency, review (a reviewer outside), paused, stalled. --format plain prints the count and one line per project, kind and setter ("weatherorb drain x25 since 22 Nov, setter none"); --format json lists each Issue with its root, setter, hours and last act. queueRead false: the capacity read failed and held Issues (drains, dates, chains, Specs) are not in the count.',
