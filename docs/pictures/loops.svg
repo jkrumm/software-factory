@@ -70,6 +70,7 @@
   <text class="sub" x="50" y="282">can answer</text>
   <text class="name" data-loop="screen" x="219" y="245" text-anchor="middle">screen</text>
   <text class="name" data-loop="hygiene" x="219" y="262" text-anchor="middle">hygiene</text>
+  <text class="name" data-loop="telemetry-review" x="219" y="279" text-anchor="middle">telemetry-review</text>
   <text class="name" data-loop="triage" x="349" y="245" text-anchor="middle">triage</text>
   <text class="name" data-loop="steward" x="479" y="245" text-anchor="middle">steward</text>
   <text class="name" data-loop="checkpoints" x="479" y="262" text-anchor="middle">checkpoints</text>

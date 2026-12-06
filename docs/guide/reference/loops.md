@@ -25,3 +25,4 @@ Every loop, its default interval and the agw workflows its code asks. Generated 
 | `desk` | 15 min | `factory-errand` |
 | `throughput` | 24 h | none |
 | `basalt-drift` | 1 h | none |
+| `telemetry-review` | 24 h | `telemetry-review` |

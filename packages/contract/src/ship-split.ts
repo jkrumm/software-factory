@@ -7,7 +7,7 @@ import * as z from 'zod'
  */
 
 /** The loops that file findings as Issues (`loop_findings`); each is an upkeep class of its own. */
-export const FINDER_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput', 'retro'] as const
+export const FINDER_LOOPS = ['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry'] as const
 export type FinderLoop = (typeof FINDER_LOOPS)[number]
 
 /** The classes of upkeep, in the order a table lists them. */
@@ -24,6 +24,7 @@ export const UPKEEP_WORDS: Record<UpkeepClass, string> = {
   selfwatch: 'selfwatch findings',
   throughput: 'throughput findings',
   retro: 'retro findings',
+  telemetry: 'telemetry findings',
   leads: "leads' follow-ups",
   other: 'other',
 }
