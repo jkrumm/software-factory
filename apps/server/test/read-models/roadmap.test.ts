@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { emptyUpkeep, RoadmapModel, type ShipSplitModel } from '@software-factory/contract'
+import { type ChainNode, emptyUpkeep, RoadmapModel, type ShipSplitModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
@@ -159,7 +159,9 @@ const facts = (extra: Partial<RoadmapFacts> = {}): RoadmapFacts => ({
     vps: { planned: 0, upkeep: 2 },
     'employer-app': { planned: 8, upkeep: 8 },
   }),
-  drain: { all: false, projects: new Set(['basalt-server']) },
+  drains: new Map([['basalt-server', new Date('2026-12-01T08:00:00Z')]]),
+  chain: { nodes: [], edges: [] },
+  queueOrder: [],
   ...extra,
 })
 
@@ -216,7 +218,7 @@ test('basalt is one product of three repos, its plans and the repo a row files i
 })
 
 test('the whole queue drained pauses every product with an open row', () => {
-  const all = roadmapOf(facts({ drain: { all: true, projects: new Set() } }))
+  const all = roadmapOf(facts({ drains: new Map([['', NOW]]) }))
   const healths = all.groups.flatMap((g) => g.products.map((p) => p.health))
   expect(healths.length).toBeGreaterThan(0)
   expect(new Set(healths)).toEqual(new Set(['pausedByOwner']))
@@ -274,6 +276,201 @@ test('a row whose target is a work repo names it nowhere', () => {
   }
   const text = JSON.stringify(roadmapOf(facts({ plans: [leaky] })))
   expect(text).not.toContain('employer-app')
+})
+
+/** A chain node as `readChain` gives it: an Issue by its id, a row not yet filed by `row:project:key`. */
+const node = (id: string, repo: string, extra: Partial<ChainNode> = {}): ChainNode => ({
+  id,
+  kind: id.startsWith('row:') ? 'row' : 'issue',
+  repo,
+  title: id,
+  state: id.startsWith('row:') ? 'waiting' : 'queued',
+  planned: null,
+  issueKind: 'feature',
+  since: null,
+  waitReason: null,
+  notBefore: null,
+  seat: null,
+  ...extra,
+})
+
+/** `count` rows of a project's plan that wait behind `head`, as plan rows and as chain. */
+const behind = (project: string, head: string, count: number, prefix = 'r') => {
+  const keys = Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`)
+  return {
+    rows: keys.map((key) => row(key, 'waiting', { reason: `after ${head}` })),
+    nodes: keys.map((key) => node(`row:${project}:${key}`, project)),
+    edges: keys.map((key) => ({ from: `row:${project}:${key}`, to: head, closed: false })),
+  }
+}
+
+const only = (answer: RoadmapModel, name: string) => {
+  const found = answer.groups.flatMap((g) => g.products).find((p) => p.name === name)
+  if (!found) throw new Error(`no product ${name}`)
+  return found
+}
+
+const verdict = node('issue_4439', 'argo', {
+  title: 'Give the arena verdict',
+  state: 'waiting',
+  waitReason: 'decision',
+  since: '2026-12-03T09:00:00.000Z',
+})
+const waitingOnDecision = new Map<string, RoadmapIssue>([['issue_4439', { state: 'waiting', waitReason: 'decision' }]])
+
+test('a Decision that holds 17 rows makes its product blocked on you, with those rows on you', () => {
+  const held = behind('argo', 'issue_4439', 17)
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: held.rows }],
+        issues: waitingOnDecision,
+        chain: { nodes: [verdict, ...held.nodes], edges: held.edges },
+        drains: new Map(),
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.root).toEqual({
+    kind: 'you',
+    ref: 'issue_4439',
+    title: 'Give the arena verdict',
+    ageMs: 3 * 86_400_000 + 3 * 3_600_000,
+    holdsRows: 17,
+    holdsIssues: 0,
+    words: 'Give the arena verdict, decision 4439, 3 days, holds 17 rows',
+  })
+  expect(argo.plan.strip).toMatchObject({ onYou: 17, waitingFactory: 0 })
+  expect(argo.horizon.supplyRows).toBe(0)
+  expect(argo.health).toBe('blockedOnYou')
+})
+
+test('a drain with no setter makes the product paused by you, not blocked, and names what it keeps out', () => {
+  const kept = ['issue_k1', 'issue_k2']
+  const held = behind('argo', 'issue_k1', 3)
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: [open('k1'), open('k2'), ...held.rows] }],
+        issues: new Map(kept.map((id) => [id, { state: 'queued', queueKind: 'drain' }])),
+        chain: { nodes: [...kept.map((id) => node(id, 'argo')), ...held.nodes], edges: held.edges },
+        drains: new Map([['argo', new Date('2026-11-22T10:00:00Z')]]),
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.health).toBe('pausedByOwner')
+  expect(argo.root).toMatchObject({
+    kind: 'you',
+    ref: 'switch:argo',
+    holdsIssues: 2,
+    holdsRows: 3,
+    words: 'your drain since 22 Nov, holds 2 Issues, 3 rows',
+  })
+  expect(argo.plan.strip).toMatchObject({ held: 2, onYou: 3, waitingFactory: 0 })
+})
+
+test('two roots in one product pick the larger; a timer is the clock and its rows stay supply', () => {
+  const small = behind('argo', 'issue_4439', 2, 'a')
+  const large = behind('argo', 'issue_t', 5, 'b')
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: [...small.rows, ...large.rows] }],
+        issues: new Map([...waitingOnDecision, ['issue_t', { state: 'waiting', waitReason: 'timer' }]]),
+        chain: {
+          nodes: [verdict, node('issue_t', 'argo', { state: 'waiting' }), ...small.nodes, ...large.nodes],
+          edges: [...small.edges, ...large.edges],
+        },
+        drains: new Map(),
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.root).toMatchObject({ kind: 'clock', ref: 'issue_t', holdsRows: 5 })
+  // the smaller root still ends with the owner: its rows are on him, the product is not blocked by it
+  expect(argo.plan.strip).toMatchObject({ onYou: 2, waitingFactory: 5 })
+  // nothing is ready or running, so it runs dry; it is not blocked on the owner
+  expect(argo.health).toBe('runsDry')
+})
+
+test('the next row is the first ready Issue in queue order, else the first row due to be filed', () => {
+  const next = (queueOrder: string[], rows: RoadmapPlanRow[]) =>
+    only(
+      roadmapOf(
+        facts({
+          plans: [{ project: 'argo', pruned: 0, rows }],
+          issues: new Map([
+            ['issue_q1', { state: 'queued', queueKind: null }],
+            ['issue_q2', { state: 'queued', queueKind: null }],
+          ]),
+          chain: {
+            nodes: [
+              node('issue_q1', 'argo', { title: 'First' }),
+              node('issue_q2', 'argo', { title: 'Second' }),
+              node('row:argo:due', 'argo', { title: 'Due', state: 'filable' }),
+            ],
+            edges: [],
+          },
+          queueOrder,
+        }),
+      ),
+      'argo',
+    ).next
+  const rows = [row('due', 'filable'), open('q1'), open('q2')]
+  expect(next(['issue_q2', 'issue_q1'], rows)).toEqual({ key: 'argo:q2', title: 'Second', state: 'ready' })
+  expect(next([], [row('due', 'filable')])).toEqual({ key: 'argo:due', title: 'Due', state: 'filable' })
+  expect(next([], [row('due', 'waiting', { reason: 'after x' })])).toBeNull()
+})
+
+test('to plan lists what runs dry and what has no plan, and not a product on track', () => {
+  const answer = roadmapOf(
+    facts({
+      plans: [
+        { project: 'argo', pruned: 3, rows: [open('a1'), open('a2')] },
+        { project: 'basalt-ui', pruned: 105, rows: [] },
+        { project: 'software-factory', pruned: 0, rows: ['f1', 'f2', 'f3', 'f4', 'f5'].map((k) => row(k, 'filable')) },
+      ],
+      split: splitOf({ argo: { planned: 35, upkeep: 5 }, 'basalt-ui': { planned: 0, upkeep: 105 } }),
+      drains: new Map(),
+    }),
+  )
+  expect(only(answer, 'software-factory').health).toBe('onTrack')
+  expect(answer.toPlan).toEqual([
+    { product: 'basalt', health: 'noPlan', why: 'no open row, 105 shipped, all upkeep', start: '/plan basalt' },
+    { product: 'argo', health: 'runsDry', why: '0.4 days, 2 rows left', start: '/plan argo' },
+  ])
+})
+
+test('an Issue stored under the path of its checkout keeps its root', () => {
+  const held = behind('argo', 'issue_4439', 2)
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: held.rows }],
+        issues: waitingOnDecision,
+        chain: { nodes: [{ ...verdict, repo: '/src/argo' }, ...held.nodes], edges: held.edges },
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.root).toMatchObject({ ref: 'issue_4439', holdsRows: 2 })
+})
+
+test('a wait in a work repo is no root and names nothing', () => {
+  const held = behind('argo', 'issue_w', 2)
+  const answer = roadmapOf(
+    facts({
+      plans: [{ project: 'argo', pruned: 0, rows: held.rows }],
+      issues: new Map([['issue_w', { state: 'waiting', waitReason: 'decision' }]]),
+      chain: {
+        nodes: [node('issue_w', 'employer-app', { title: 'secret' }), ...held.nodes],
+        edges: held.edges,
+      },
+    }),
+  )
+  expect(only(answer, 'argo').root).toBeNull()
+  expect(JSON.stringify(answer)).not.toContain('secret')
 })
 
 /** The route behind the real auth plugin, over a database: the same answer for the owner, the agent and the read token. */

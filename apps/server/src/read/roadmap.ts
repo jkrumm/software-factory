@@ -1,29 +1,36 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
+  type ChainModel,
   healthOf,
   HORIZON_SCALE_DAYS,
   HORIZON_TARGET_DAYS,
   horizonDaysOf,
+  PLAN_COMMAND,
   PLAN_SHIPPED_OUTCOMES,
   pulseStateOf,
   reasonOf,
   type RoadmapFolded,
   type RoadmapModel,
+  type RoadmapNext,
   type RoadmapProduct,
   type RoadmapStrip,
+  type RoadmapToPlan,
   type ShipSplitModel,
   type WorkInput,
 } from '@software-factory/contract'
+import { projectOf } from '../kernel/project-of.ts'
+import { readChain } from './chain.ts'
 import { QueueRow, liveQueueRows, queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { type ProductProject, type Products, productsOf } from './products.ts'
+import { plural, productRootsOf } from './roadmap-roots.ts'
 import { readShipSplit } from './ship-split.ts'
 
 /**
- * The roadmap (`GET /v1/roadmap`): one row per product with the strip of its plan rows, the horizon of its supply and its
- * health. `roadmapOf` is pure over facts; `readRoadmap` reads them. A work repo is never on it: its plans, rows and ships
+ * The roadmap (`GET /v1/roadmap`): one row per product with the strip of its plan rows, the horizon of its supply, its
+ * health, its root wait and next row, and the products to plan. `roadmapOf` is pure over facts; `readRoadmap` reads them. A work repo is never on it: its plans, rows and ships
  * are dropped before anything is counted, so no caller sees one.
  */
 
@@ -65,8 +72,12 @@ export interface RoadmapFacts {
   products: Products
   groups: ProjectGroups
   split: ShipSplitModel
-  /** the owner's drains: the whole queue, or these projects */
-  drain: { all: boolean; projects: ReadonlySet<string> }
+  /** the live drains: when each was set, by project ('' is the whole queue's) */
+  drains: ReadonlyMap<string, Date>
+  /** the chain across projects: who waits behind whom */
+  chain: Pick<ChainModel, 'nodes' | 'edges'>
+  /** the queued Issues in the order they start; one that is missing goes last */
+  queueOrder: readonly string[]
 }
 
 type StripClass = Exclude<keyof RoadmapStrip, 'done'>
@@ -128,6 +139,52 @@ interface Tally {
   pruned: number
   /** any row of any plan, stopped ones too: a plan has existed */
   rows: number
+  /** the open rows in plan order, with the chain node each is */
+  open: OpenRow[]
+}
+
+interface OpenRow {
+  /** `project:key` */
+  key: string
+  node: string
+  count: StripClass
+}
+
+/**
+ * The chain without the work, each node's repo as its project's name (`projectOf`: a stored repo may be a path). A node
+ * whose repo or plan is no open project's goes, and every edge on it.
+ */
+function openChain(chain: RoadmapFacts['chain'], projects: readonly ProductProject[]): RoadmapFacts['chain'] {
+  const open = new Set(projects.filter((p) => !p.work).map((p) => p.name))
+  const nodes = chain.nodes.flatMap((node) => {
+    const repo = node.repo === null ? undefined : projectOf(projects, node.repo)?.name
+    if (repo === undefined || !open.has(repo)) return []
+    return node.kind === 'row' && !open.has(node.id.split(':')[1] ?? '') ? [] : [{ ...node, repo }]
+  })
+  const kept = new Set(nodes.map((node) => node.id))
+  return { nodes, edges: chain.edges.filter((edge) => kept.has(edge.from) && kept.has(edge.to)) }
+}
+
+function nextOf(
+  rows: readonly OpenRow[],
+  titles: ReadonlyMap<string, string>,
+  facts: RoadmapFacts,
+): RoadmapNext | null {
+  const place = new Map(facts.queueOrder.map((issue, at) => [issue, at] as const))
+  const at = (row: OpenRow): number => place.get(row.node) ?? facts.queueOrder.length
+  const ready = rows.filter((row) => row.count === 'ready')
+  const issue = ready.filter((row) => !row.node.startsWith('row:')).sort((a, b) => at(a) - at(b))[0]
+  const first = issue ?? ready[0]
+  if (!first) return null
+  return { key: first.key, title: titles.get(first.node) ?? first.key, state: issue ? 'ready' : 'filable' }
+}
+
+const dryWhy = (product: RoadmapProduct): string =>
+  `${plural(product.horizon.days ?? 0, 'day')}, ${plural(product.horizon.supplyRows, 'row')} left`
+
+const noPlanWhy = (ships: { planned: number; shipped: number }): string => {
+  if (ships.shipped === 0) return 'no open row, nothing shipped'
+  return `no open row, ${ships.shipped} shipped, ${ships.planned === 0 ? 'all upkeep' : `${ships.planned} planned`}`
 }
 
 /** The roadmap as of `facts.now`: the products with an open row in their group's slate order, the rest folded. */
@@ -141,7 +198,16 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const tallyOf = (name: string): Tally => {
     const found = tallies.get(name)
     if (found) return found
-    const tally: Tally = { name, projects: [], homes: [], targets: [], strip: emptyStrip(), pruned: 0, rows: 0 }
+    const tally: Tally = {
+      name,
+      projects: [],
+      homes: [],
+      targets: [],
+      strip: emptyStrip(),
+      pruned: 0,
+      rows: 0,
+      open: [],
+    }
     tallies.set(name, tally)
     return tally
   }
@@ -157,7 +223,11 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       const count = rowClass(row, facts.issues)
       if (count === 'stopped') continue
       tally.strip[count]++
-      if (count !== 'done') openRows++
+      if (count !== 'done') {
+        openRows++
+        const key = `${plan.project}:${row.key}`
+        tally.open.push({ key, node: row.state === 'open' && row.issue !== null ? row.issue : `row:${key}`, count })
+      }
       if (row.target !== null && !work.has(row.target) && !tally.targets.includes(row.target))
         tally.targets.push(row.target)
     }
@@ -187,6 +257,11 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   let fleetSupply = 0
   let fleetPlanned = 0
 
+  const chain = openChain(facts.chain, facts.projects)
+  const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
+  const rootsFor = productRootsOf({ now: facts.now, chain, issues: facts.issues, drains: facts.drains })
+  const drained = (projects: readonly string[]): boolean => ['', ...projects].some((p) => facts.drains.has(p))
+
   for (const tally of tallies.values()) {
     const first = open.find((p) => p.name === tally.projects[0]) ?? open.find((p) => tally.projects.includes(p.name))
     // a product no project fills (a plan of a project missing from the list) has no group: it cannot be drawn
@@ -198,6 +273,19 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       placed(label).folded.push(tally)
       continue
     }
+    const members = new Set([
+      ...tally.open.map((row) => row.node),
+      ...chain.nodes
+        .filter(
+          (node) => node.kind === 'issue' && facts.issues.has(node.id) && tally.projects.includes(node.repo ?? ''),
+        )
+        .map((node) => node.id),
+    ])
+    const { root, reason, behindYou } = rootsFor(members, tally.projects)
+    // a row behind a wait only the owner ends is no supply of the factory's
+    const behind = tally.open.filter((row) => row.count === 'waitingFactory' && behindYou.has(row.node)).length
+    strip.waitingFactory -= behind
+    strip.onYou += behind
     const ships = shipFigures(tally.projects)
     const plannedPerDay = round(ships.planned / WEEK_DAYS, 2)
     const supplyRows = strip.inWork + strip.ready + strip.waitingFactory
@@ -226,10 +314,11 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       shipped7d: ships.shipped,
       planned7d: ships.planned,
       plannedShare: shareOf(ships.planned, ships.shipped),
+      root,
+      next: nextOf(tally.open, titles, facts),
       health: healthOf({
-        pausedByOwner: facts.drain.all || tally.projects.some((p) => facts.drain.projects.has(p)),
-        // the root of the most-held rows is row wv-roadmap-roots'
-        rootEndsWithYou: false,
+        pausedByOwner: drained(tally.projects) || reason === 'drain' || reason === 'paused',
+        rootEndsWithYou: root?.kind === 'you',
         openRows,
         readyOrInWork: strip.inWork + strip.ready,
         horizonDays: days,
@@ -254,7 +343,31 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       plannedShare: shareOf(ships.planned, ships.shipped),
     }
   }
+  const toPlanOf = (product: string, health: RoadmapToPlan['health'], why: string): RoadmapToPlan => ({
+    product,
+    health,
+    why,
+    start: `${PLAN_COMMAND} ${product}`,
+  })
+  const toPlan = groups.order.flatMap((label) => {
+    const entry = grouped.get(label)
+    if (!entry) return []
+    return [
+      ...[...entry.products]
+        .sort(slate)
+        .flatMap((p) => (p.health === 'runsDry' ? [toPlanOf(p.name, p.health, dryWhy(p))] : [])),
+      // a worked-off plan is `no plan`, unless a switch of the owner's covers it
+      ...[...entry.folded]
+        .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+        .flatMap((t) =>
+          !drained(t.projects) && (t.rows > 0 || t.pruned > 0)
+            ? [toPlanOf(t.name, 'noPlan', noPlanWhy(shipFigures(t.projects)))]
+            : [],
+        ),
+    ]
+  })
   return {
+    toPlan,
     at: facts.now.toISOString(),
     target: { home: HORIZON_TARGET_DAYS.home, away: HORIZON_TARGET_DAYS.away, scaleDays: HORIZON_SCALE_DAYS },
     fleet: {
@@ -276,11 +389,11 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
 const DrainRows = z.array(QueueRow)
 
 /** The owner's drains as the capacity use case reads them now: a drain past its end is no drain. */
-async function readDrains(sql: SQL, now: Date): Promise<RoadmapFacts['drain']> {
+async function readDrains(sql: SQL, now: Date): Promise<RoadmapFacts['drains']> {
   const rows: unknown[] =
     await sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
   const live = liveQueueRows(DrainRows.parse(rows), now).filter((row) => row.state === 'drain')
-  return { all: live.some((row) => row.project === ''), projects: new Set(live.map((row) => row.project)) }
+  return new Map(live.map((row) => [row.project, row.set_at]))
 }
 
 /** `config/products.json` as it is on disk; a missing or unreadable file means every project is its own product. */
@@ -299,6 +412,8 @@ export async function readRoadmap(
     now: Date
     plans: RoadmapPlans
     queue?: QueueReasons | null
+    /** the queued Issues in the order they start; absent, the oldest first */
+    queueOrder?: readonly string[] | null
     groups: ProjectGroups
     productsFile: unknown
   },
@@ -306,11 +421,12 @@ export async function readRoadmap(
   const { now } = options
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
-  const [plans, issues, drain, split] = await Promise.all([
+  const [plans, issues, drains, split, chain] = await Promise.all([
     options.plans().catch(() => []),
     readOpenIssueRows(sql),
     readDrains(sql, now),
     readShipSplit(sql, { now, days: WEEK_DAYS, projects: projects.filter((p) => !p.work) }),
+    readChain(sql, now, { queue: options.queue ?? undefined }),
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)
   return roadmapOf({
@@ -330,6 +446,8 @@ export async function readRoadmap(
     products: productsOf(options.productsFile, options.groups, projects),
     groups: options.groups,
     split,
-    drain,
+    drains,
+    chain,
+    queueOrder: options.queueOrder ?? issues.map((row) => row.id),
   })
 }

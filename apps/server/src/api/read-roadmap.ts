@@ -17,6 +17,8 @@ export interface RoadmapDeps {
   plans?: RoadmapPlans
   /** why each queued Issue stays queued; absent or failing, a queued Issue shows no reason */
   queueReasons?: () => Promise<QueueReasons | null>
+  /** the queued Issues in the order they start; absent or failing, the oldest first */
+  queueOrder?: () => Promise<readonly string[] | null>
   /** the owner's Herdr groups file; absent or unreadable, every project is in Other */
   projectGroupsFile?: string
   /** the products file; unset, `config/products.json` */
@@ -39,8 +41,9 @@ export const roadmapRoutes = (deps: RoadmapDeps | undefined) =>
     '/roadmap',
     async () => {
       if (!deps) return unavailable
-      const [queue, groups, productsFile] = await Promise.all([
+      const [queue, queueOrder, groups, productsFile] = await Promise.all([
         deps.queueReasons?.().catch(() => null),
+        deps.queueOrder?.().catch(() => null),
         readProjectGroups(deps.projectGroupsFile),
         readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
       ])
@@ -50,6 +53,7 @@ export const roadmapRoutes = (deps: RoadmapDeps | undefined) =>
             now: (deps.now ?? (() => new Date()))(),
             plans: deps.plans ?? (async () => []),
             queue,
+            queueOrder,
             groups,
             productsFile,
           }),
@@ -61,7 +65,7 @@ export const roadmapRoutes = (deps: RoadmapDeps | undefined) =>
       detail: {
         operationId: 'read.roadmap',
         summary:
-          "the roadmap: one row per product, in the owner's Herdr groups, with the strip of its plan rows (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon of its supply in days at the planned pace of the last 7 days, 7 UTC days of planned and upkeep ships, and its health; products with no open row are folded into one entry per group; the fleet adds the products with an open row together. Work repos are never on it",
+          "the roadmap: one row per product, in the owner's Herdr groups, with the strip of its plan rows (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon of its supply in days at the planned pace of the last 7 days, 7 UTC days of planned and upkeep ships, its health, the root wait that holds the most of it and its next row; the products to plan (runs dry or no plan) with why; products with no open row are folded into one entry per group; the fleet adds the products with an open row together. Work repos are never on it",
       },
     },
   )

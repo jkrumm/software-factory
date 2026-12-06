@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { PRODUCT_HEALTH, type ProductHealthKind } from './product-health.ts'
+import { REASON_ENDERS, type ReasonEnder, type ReasonKind, REASONS } from './reasons.ts'
 
 /**
  * The roadmap: one row per product with its plan strip, horizon and health (`GET /v1/roadmap`, `readRoadmap` of
@@ -9,10 +10,55 @@ import { PRODUCT_HEALTH, type ProductHealthKind } from './product-health.ts'
 
 const HEALTH_KINDS = Object.keys(PRODUCT_HEALTH) as [ProductHealthKind, ...ProductHealthKind[]]
 
+/** The one line that starts a planning session: `<PLAN_COMMAND> <product>`. */
+export const PLAN_COMMAND = '/plan'
+
+/** Who ends a root wait. `REASONS` is a `Record` over every kind, so a new kind cannot miss a row here. */
+export const rootKindOf = (reason: ReasonKind): ReasonEnder => REASONS[reason].ends
+
+/** The wait that holds the most of a product's rows and Issues. */
+export const RoadmapRoot = z.strictObject({
+  /** who ends it */
+  kind: z.enum(REASON_ENDERS),
+  /** an Issue's id, a plan row's `project:key`, or `switch:<project>` for a drain (`switch:` the whole queue's) */
+  ref: z.string(),
+  title: z.string(),
+  /** how long it has stood; null for a plan row not yet filed */
+  ageMs: z.number().int().min(0).nullable(),
+  /** the product's plan rows not yet filed that wait behind it */
+  holdsRows: z.number().int().min(0),
+  /** the product's open Issues that wait behind it; for a drain, those it keeps out too */
+  holdsIssues: z.number().int().min(0),
+  /** the root in one line, built in code */
+  words: z.string(),
+})
+export type RoadmapRoot = z.infer<typeof RoadmapRoot>
+
+/** The row that starts next: the first ready Issue of a plan row in queue order, else the first row due to be filed. */
+export const RoadmapNext = z.strictObject({
+  /** `project:key` */
+  key: z.string(),
+  title: z.string(),
+  state: z.enum(['ready', 'filable']),
+})
+export type RoadmapNext = z.infer<typeof RoadmapNext>
+
+/** A product that needs planning: it runs dry, or its plan has no open row. */
+export const RoadmapToPlan = z.strictObject({
+  product: z.string(),
+  health: z.enum(['runsDry', 'noPlan']),
+  /** the figure that says why */
+  why: z.string(),
+  /** the line that starts planning it */
+  start: z.string(),
+})
+export type RoadmapToPlan = z.infer<typeof RoadmapToPlan>
+
 /**
  * Where each row of a product's plans stands. A row counts once, in the first class that fits: `done` (its Issue closed
  * shipped: done, healed or shipped elsewhere); `inWork` (its Issue is running or checking); `held` (the row is held, or its
- * Issue is held on purpose: a switch, a date, another Issue, a Spec); `onYou` (its Issue waits on a person); `ready` (its
+ * Issue is held on purpose: a switch, a date, another Issue, a Spec); `onYou` (its Issue waits on a person, or it waits behind a
+ * root that ends with the owner); `ready` (its
  * Issue is ready, or the row is due to be filed); `waitingFactory` (it waits on another row, a clock, an unknown repo, or
  * its Issue waits on the factory or a clock). A row whose Issue closed without shipping (dropped, cancelled) is in no class:
  * it holds nothing and is not counted. Rows that left the plan file are not in the strip: `plan.done` adds them.
@@ -71,6 +117,10 @@ export const RoadmapProduct = z.strictObject({
   /** planned over shipped in the last 7 days; null when nothing shipped */
   plannedShare: z.number().min(0).max(1).nullable(),
   health: z.enum(HEALTH_KINDS),
+  /** null when nothing of the product waits behind another wait */
+  root: RoadmapRoot.nullable(),
+  /** null when no row is ready or due */
+  next: RoadmapNext.nullable(),
 })
 export type RoadmapProduct = z.infer<typeof RoadmapProduct>
 
@@ -106,6 +156,8 @@ export const RoadmapModel = z
     }),
     /** in the order of the owner's Herdr groups; a group with no product is left out */
     groups: z.array(RoadmapGroup),
+    /** the products to plan, in group order */
+    toPlan: z.array(RoadmapToPlan),
   })
   .meta({ id: 'RoadmapModel' })
 export type RoadmapModel = z.infer<typeof RoadmapModel>

@@ -540,10 +540,14 @@ async function serve(booted: Booted): Promise<void> {
   // Every read route asks for this, and the view behind it spawns `sysctl` a few times and may poll the account picker:
   // on a loaded host that made `/v1/projects` and its siblings answer in seconds (2026-11-17).
   // A few seconds old is fresh enough for the word on a queued Issue; concurrent requests share one run.
-  const queueReasons = freshFor(QUEUE_REASONS_FRESH_MS, async () => {
+  const queueView = freshFor(QUEUE_REASONS_FRESH_MS, async () => {
     const view = await planning.capacity.queue()
-    return view.ok ? queueReasonMap(view.value.queue) : null
+    return view.ok ? view.value.queue : null
   })
+  const queueReasons = async () => {
+    const queue = await queueView()
+    return queue && queueReasonMap(queue)
+  }
   // the test slots as the admission reads them (the mini's line): shared for a few seconds like the queue reasons
   const slots = freshFor(QUEUE_REASONS_FRESH_MS, async () => {
     const state = await planning.capacity.state()
@@ -684,6 +688,7 @@ async function serve(booted: Booted): Promise<void> {
       sql,
       projectGroupsFile: settings.projectGroupsFile,
       queueReasons,
+      queueOrder: async () => (await queueView())?.map((entry) => entry.issue) ?? null,
       plans: async () => {
         const states = await planning.planning.projects()
         return states.ok ? roadmapPlans(states.value) : []

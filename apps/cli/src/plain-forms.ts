@@ -255,37 +255,40 @@ export function projectShowPlain(data: unknown): string {
 }
 
 /**
- * `read roadmap --format plain`: one line per product, `<group>\t<product>\t<health>\t<done/total>\t<horizon days>\t<planned of shipped in 7 days>`,
- * in the groups' order, then one folded line per group, `<group>\tfolded <count>\t-\t-\t-\t<planned of shipped>\t<names>`.
+ * `read roadmap --format plain`: one line per product, `<group>\t<product>\t<health>\t<done/total>\t<horizon days>\t<planned of shipped in 7 days>\t<root words or ->\t<next: key and title, or ->`,
+ * in the groups' order, then one folded line per group, `<group>\tfolded <count>\t-\t-\t-\t<planned of shipped>\t<names>`, then one
+ * line `to plan\t<product>\t<why>\t<start line>` per product to plan.
  */
 export function roadmapPlain(data: unknown): string {
-  return (data as RoadmapModel).groups
-    .flatMap((group) => [
-      ...group.products.map((product) =>
-        [
-          group.group,
-          product.name,
-          PRODUCT_HEALTH[product.health].word,
-          product.plan.label,
-          product.horizon.days === null ? '-' : `${product.horizon.days}d`,
-          `${product.planned7d}/${product.shipped7d}`,
-        ].join('\t'),
-      ),
-      ...(group.folded
-        ? [
-            [
-              group.group,
-              `folded ${group.folded.count}`,
-              '-',
-              '-',
-              '-',
-              `${group.folded.planned7d}/${group.folded.shipped7d}`,
-              group.folded.names.join(', '),
-            ].join('\t'),
-          ]
-        : []),
-    ])
-    .join('\n')
+  const { groups, toPlan } = data as RoadmapModel
+  const lines = groups.flatMap((group) => [
+    ...group.products.map((product) =>
+      [
+        group.group,
+        product.name,
+        PRODUCT_HEALTH[product.health].word,
+        product.plan.label,
+        product.horizon.days === null ? '-' : `${product.horizon.days}d`,
+        `${product.planned7d}/${product.shipped7d}`,
+        product.root?.words ?? '-',
+        product.next ? `${product.next.key} ${product.next.title}` : '-',
+      ].join('\t'),
+    ),
+    ...(group.folded
+      ? [
+          [
+            group.group,
+            `folded ${group.folded.count}`,
+            '-',
+            '-',
+            '-',
+            `${group.folded.planned7d}/${group.folded.shipped7d}`,
+            group.folded.names.join(', '),
+          ].join('\t'),
+        ]
+      : []),
+  ])
+  return [...lines, ...toPlan.map((entry) => ['to plan', entry.product, entry.why, entry.start].join('\t'))].join('\n')
 }
 
 /**
