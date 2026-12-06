@@ -1024,7 +1024,7 @@ test('the reason table: every stored kind has its row and the counts hold the wo
   // the generated copy is the contract's table (scripts/reason-clients.ts --check holds it): spot-check the words a screen shows
   expect(lib.REASONS.paused).toEqual(['inWork', 'on you'])
   expect(lib.REASONS.disk).toEqual(['notStarted', 'the host'])
-  expect(lib.REASONS.tests).toEqual(['notStarted', 'the host'])
+  expect(lib.REASONS.tests).toEqual(['notStarted', 'the test line'])
   expect(lib.COUNT_WORDS).toEqual({ notStarted: 'not started', inWork: 'in work', checking: 'checking' })
   expect(lib.wordsOf('checking')).toEqual(['the watch'])
   expect(lib.wordsOf('inWork')).toContain('on you')
@@ -1045,7 +1045,8 @@ test('the reason table: every stored kind has its row and the counts hold the wo
     'on another Issue': 1,
     'your switch': 1,
     'cannot run here': 2,
-    'the host': 6,
+    'the host': 5,
+    'the test line': 1,
     'the repo': 2,
     'the accounts': 2,
     'on you': 1,

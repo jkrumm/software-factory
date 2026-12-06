@@ -20,6 +20,7 @@ seam hand-frame apps/console/src/components/needs/desk.tsx
 seam hand-frame apps/console/src/components/project/card.tsx
 seam hand-frame apps/console/src/components/pulse/capacity.tsx
 seam hand-frame apps/console/src/components/pulse/capacity.tsx
+seam hand-frame apps/console/src/components/pulse/engine.tsx
 seam hand-frame apps/console/src/components/pulse/limit.tsx
 seam hand-frame apps/console/src/components/pulse/night.tsx
 seam hand-frame apps/console/src/components/pulse/work.tsx

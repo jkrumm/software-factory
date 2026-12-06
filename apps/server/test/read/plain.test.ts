@@ -85,7 +85,7 @@ describe('plain words', () => {
         ...queued,
         queue: { kind: 'tests', message: 'the test line is long: more steps wait than run' },
       }),
-    ).toBe('Not started (the host): the test line is long: more steps wait than run.')
+    ).toBe('Not started (the test line): the test line is long: more steps wait than run.')
   })
 })
 

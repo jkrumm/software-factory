@@ -87,7 +87,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <a data-to="limits#the-host">
   <rect class="step" x="510" y="280" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="302">the test line is long</text>
-  <text class="title" data-reason="tests" x="916" y="302" text-anchor="end">the host</text>
+  <text class="title" data-reason="tests" x="916" y="302" text-anchor="end">the test line</text>
   </a>
   <a data-to="limits#the-repo">
   <rect class="step" x="510" y="322" width="420" height="34" rx="8"/>

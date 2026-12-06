@@ -22,7 +22,7 @@ Fifteen words to learn first; every other word in this file builds on them. Each
 | [Ship](#shipping) | Land and deploy; the **watch** follows, and **Verify** ends it |
 | [Loop](#who-works) | A named recurring job; one run of it is a pass |
 | [Sitting](#december-words) | One planning session with the owner, run by the `/plan` skill |
-| [Not started](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, a red line, your switch, and more) |
+| [Not started](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, the test line, a red line, your switch, and more) |
 | [In work](#where-work-stands) | The Issues a lead began and has not shipped: Running, or waiting on a named wait |
 | [Checking](#where-work-stands) | Shipped and deployed, the watch on |
 
@@ -128,7 +128,7 @@ Three counts and a reason beside each, defined once here and used on every surfa
 | Word | Means | Retires |
 |-|-|-|
 | **In work** | The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression) | Started, Paused |
-| **Not started** | The Issues no lead has begun. Its reasons: the host (load, memory, disk, the test line, the lead aim, boot), the repo (its claims or its lane), the accounts (their window, or only its turn), on another Issue, a red line, your switch (the queue or its project is draining; an incident passes a project's drain), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line | Ready, Held |
+| **Not started** | The Issues no lead has begun. Its reasons: the host (load, memory, disk, the lead aim, boot), the test line, the repo (its claims or its lane), the accounts (their window, or only its turn), on another Issue, a red line, your switch (the queue or its project is draining; an incident passes a project's drain), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line | Ready, Held |
 | **Running** | In work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here | Running as a count of its own |
 | **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts | |
@@ -153,7 +153,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | `load` | the host load is over its ceiling | the host | Not started | machine |
 | `memory` | the host is short of memory: swapouts or swap in use are over their ceiling | the host | Not started | machine |
 | `disk` | the repo's worktree, build output included, is learned to take more than the free disk less the headroom | the host | Not started | machine |
-| `tests` | the test line is long: more steps wait for a slot than run, for longer than a step takes | the host | Not started | machine |
+| `tests` | the test line is long: more steps wait for a slot than run, for longer than a step takes | the test line | Not started | machine |
 | `lane` | the repo's lane (a resource in `lanes:`) has its leads running | the repo | Not started | machine |
 | `claim` | the repo has all the places its `leads:` allows | the repo | Not started | machine |
 | `window` | every account's 5-hour or weekly window is used up until its reset | the accounts | Not started | clock |
