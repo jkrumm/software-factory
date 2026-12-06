@@ -272,7 +272,8 @@ describe('the CLI table of the transcript pass', () => {
     expect(report.figures.kbReadPerSession.median).toBeGreaterThan(0.8)
   })
 
-  test('the plain form prints the figures and the costliest classes with an excerpt each', () => {
+  test('the plain form prints the figures and the refusals with an excerpt each; help reads are no class', () => {
+    expect(report.costliest.map((c) => c.class.split(' ')[0])).toEqual(['refused', 'refused', 'refused', 'refused'])
     const lines = cliPlain(report).split('\n')
     expect(lines[1]).toBe('cli.refusals_per_1000\t200.0\t(4 refusals)')
     expect(lines.filter((l) => l.startsWith('cli.costliest.'))).toHaveLength(report.costliest.length)
@@ -280,7 +281,13 @@ describe('the CLI table of the transcript pass', () => {
   })
 
   test('only the ten costliest classes are kept, and an empty pass has no figures', () => {
-    const invocation = (n: number) => ({ verb: `v${n}`, line: '', help: true, bytes: 1, refusals: [], notices: [] })
+    const invocation = (n: number) => ({
+      verb: `v${n}`,
+      help: false,
+      bytes: 1,
+      refusals: [{ kind: 'usage', flag: null, message: 'no' }],
+      notices: [],
+    })
     const many = cliReport([Array.from({ length: 12 }, (_, n) => invocation(n))])
     expect(many.costliest).toHaveLength(10)
     const empty = transcriptPass([]).cli
