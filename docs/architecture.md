@@ -406,7 +406,6 @@ docs-check` fails when it is stale):
 | `send` | 10 s | none |
 | `steward` | 10 s | `factory-steward` |
 | `triage` | 10 s | `factory-triage` |
-| `plan-steward` | 1 min | `factory-plan` |
 | `friction` | 15 min | none |
 | `hygiene` | 15 min | `factory-hygiene` |
 | `screen` | 10 min | `factory-screen` |

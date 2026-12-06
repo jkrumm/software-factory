@@ -67,10 +67,9 @@ export interface LoopSettings {
   minStallMs: number
   idleLeadMs: number
   idleBackgroundMs: number
-  /** the steward's, triage's settle and the plan steward's retry gap: each reads its entry in `WORKFLOWS` */
+  /** the steward's and triage's settle retry gap: each reads its entry in `WORKFLOWS` */
   retryMs: number
   triageRetryMs: number
-  planStewardRetryMs: number
   settleTimeoutMs: number
   blockedChecks: number
   /** a note refused for a claim this long while a claim would be granted to that lead is a stall */
@@ -139,7 +138,6 @@ export function loadLoopSettings(env: Environment): LoopSettings {
     idleBackgroundMs: e.FACTORY_STEWARD_IDLE_BACKGROUND_MS ?? DEFAULT_STEWARD_RULES.idleBackgroundMs,
     retryMs: WORKFLOWS.steward.retry.backoffMs,
     triageRetryMs: WORKFLOWS.settle.retry.backoffMs,
-    planStewardRetryMs: WORKFLOWS.plan.retry.backoffMs,
     settleTimeoutMs: e.FACTORY_SETTLE_TIMEOUT_MS ?? 15 * 60_000,
     blockedChecks: 6,
     claimStallMs: 15 * 60_000,

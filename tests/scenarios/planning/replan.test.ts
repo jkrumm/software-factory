@@ -124,7 +124,7 @@ test("the Replan's lead raises a Decision, which reaches Needs you, and submits 
   expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toBeUndefined()
 })
 
-test('a long wait with an Issue behind it files no Replan: the plan steward loop answers it', async () => {
+test('a long wait with an Issue behind it files no Replan', async () => {
   const head = await fileIssue(lab, { repo: 'chain', title: 'The head' })
   await admitted(lab, head)
   await tick(lab)

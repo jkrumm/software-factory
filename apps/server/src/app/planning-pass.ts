@@ -299,7 +299,7 @@ async function sweepInferredEdges(deps: PlanningDeps): Promise<string[]> {
 /**
  * The planning part of a tick: read the projects, file the plan rows whose `after` rows have closed, mark the chain's
  * satisfied edges, take back the factory's edges that no longer hold, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
- * twice. What waits behind a stopped head is the plan steward loop's (`app/loops/plan-steward.ts`), not this pass's. A failing step is an entry in `errors`; the others still go.
+ * twice. A row held by `after_needs: shipped` stays `waiting` with its `held:` reason until a person or a planning session settles it. A failing step is an entry in `errors`; the others still go.
  */
 export async function planningPass(
   deps: SyncDeps,

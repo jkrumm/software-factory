@@ -7,7 +7,6 @@ import { FIX_CAUSES_LOOP } from './fix-causes.ts'
 import { FRICTION_LOOP } from './friction.ts'
 import { HOST_LOOP } from './host.ts'
 import { HYGIENE_LOOP } from './hygiene.ts'
-import { PLAN_STEWARD_LOOP } from './plan-steward.ts'
 import { REAPER_LOOP } from './reaper.ts'
 import { REVIEWS_LOOP } from './reviews.ts'
 import type { LoopDeclaration } from './runner.ts'
@@ -29,7 +28,6 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   SEND_LOOP,
   STEWARD_LOOP,
   TRIAGE_LOOP,
-  PLAN_STEWARD_LOOP,
   FRICTION_LOOP,
   HYGIENE_LOOP,
   SCREEN_LOOP,

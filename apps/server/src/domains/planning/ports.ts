@@ -218,27 +218,6 @@ export interface IssueReads {
   ownerWaits(thresholdMs: number, now: Date): Promise<OwnerWaitRow[]>
 }
 
-/**
- * An Issue that stopped with work behind it: reported `blocked` by its lead, or stalled a second time in one attempt. The plan
- * steward's `issue_blocked` and `issue_stalled` events.
- */
-export interface StoppedHead {
-  issue: string
-  repo: string
-  title: string
-  kind: 'issue_blocked' | 'issue_stalled'
-  /** the Issue's version: it changes with every event, so a head that moved on is a new event */
-  version: number
-  since: Date
-  /** the wait reason: `blocked`, `wall`, `unreported`, `lead_gone` or `regressed` */
-  cause: string
-  /** what the lead or the factory said when it stopped; untrusted */
-  detail: string
-  heldIssues: { issue: string; after: string[] }[]
-  /** `project:key` of a plan row not yet filed */
-  heldRows: { row: string; after: string[] }[]
-}
-
 /** An Issue that is still `settling`, with what triage needs to know of it. */
 export interface SettlingRow {
   issue: IssueId
@@ -315,28 +294,4 @@ export interface PlanningLoopReads {
   edgeNeed(window: { from: Date; to: Date }): Promise<EdgeNeed[]>
   /** working or watching Issues with an open edge to one of `queued` (still queued, same repo): the claim deadlock */
   claimHolders(queued: readonly IssueId[], limit: number): Promise<ClaimHolder[]>
-  /** the Issues reported blocked, or stalled a second time in one attempt, with work behind them: the plan steward's heads */
-  stoppedHeads(now: Date): Promise<StoppedHead[]>
-  /**
-   * the Issues no lead has started that were filed at least `waitedMs` ago, oldest first, whose call is not answered and applied
-   * already or have used up their `maxRounds` (nothing more is asked for them): the plan steward's `issue_waiting`, for an Issue with an open `after` edge only. `after` is the
-   * number of the last Issue of the page before, 0 for the first.
-   */
-  waitingIssues(now: Date, waitedMs: number, limit: number, after: number, maxRounds: number): Promise<WaitingIssue[]>
-}
-
-/** An Issue that has waited for a lead, for the plan steward. */
-export interface WaitingIssue {
-  issue: string
-  repo: string
-  title: string
-  /** `settling` or `queued` */
-  state: string
-  since: Date
-  /** the newest version of its facts that someone other than the plan steward wrote: a repeat of it is the same event */
-  version: number
-  /** its filer, the owner or the orchestrator stated its seat */
-  statedSeat: boolean
-  /** the open Issues it waits after; `inferredBy` is set on an edge the factory inferred, null on a stated one */
-  blockers: { issue: string; inferredBy: string | null }[]
 }

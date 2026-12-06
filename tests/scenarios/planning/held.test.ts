@@ -63,7 +63,7 @@ test('a dropped row holds the row that needs it shipped and releases the plain o
   })
   expect(byKey.get('any-close')?.state).toBe('open')
 
-  // the plan steward loop answers a held row, not the planning pass
+  // no loop answers a held row: it stays waiting with its held reason
   expect(await replans()).toEqual([])
 
   // a replayed pass files nothing
