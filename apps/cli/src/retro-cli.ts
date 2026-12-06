@@ -16,7 +16,6 @@ export interface CliNotice {
 /** One `factory` command line a lead ran, with what came back for it. */
 export interface CliInvocation {
   verb: string
-  line: string
   help: boolean
   /** bytes of the result the lead read; a call holding several commands splits its result evenly; null while unanswered */
   bytes: number | null
@@ -82,7 +81,7 @@ const atCommandPosition = (text: string, at: number): boolean => {
 }
 
 /** The words of one command line from `from`, to the first unquoted separator; an unmatched quote ends it. */
-const wordsFrom = (text: string, from: number): { words: string[]; end: number } => {
+const wordsFrom = (text: string, from: number): string[] => {
   const words: string[] = []
   let word = ''
   let open = false
@@ -113,29 +112,24 @@ const wordsFrom = (text: string, from: number): { words: string[]; end: number }
     i++
   }
   push()
-  return { words, end: i }
+  return words
 }
 
 const WORD = /^[a-z][a-z-]*$/
 
 /** The `factory <noun> <verb>` command lines in a shell command or a script's source; each counts once. */
-export function factoryInvocations(text: string): Pick<CliInvocation, 'verb' | 'line' | 'help'>[] {
-  const found: Pick<CliInvocation, 'verb' | 'line' | 'help'>[] = []
+export function factoryInvocations(text: string): Pick<CliInvocation, 'verb' | 'help'>[] {
+  const found: Pick<CliInvocation, 'verb' | 'help'>[] = []
   for (const m of text.matchAll(/(?<![\w/.-])factory(?=[ \t])/g)) {
     if (!atCommandPosition(text, m.index)) continue
-    const start = m.index + m[0].length
-    const { words, end } = wordsFrom(text, start)
+    const words = wordsFrom(text, m.index + m[0].length)
     const dashDash = words.indexOf('--')
     const own = dashDash === -1 ? words : words.slice(0, dashDash)
     const firstFlag = own.findIndex((w) => w.startsWith('-'))
     const positional = firstFlag === -1 ? own : own.slice(0, firstFlag)
     const [noun, second] = positional
     const verb = noun === undefined ? '(root)' : second !== undefined && WORD.test(second) ? `${noun} ${second}` : noun
-    found.push({
-      verb,
-      line: clip(`factory${text.slice(start, end)}`, 160).trim(),
-      help: own.includes('--help') || own.includes('-h'),
-    })
+    found.push({ verb, help: own.includes('--help') || own.includes('-h') })
   }
   return found
 }
@@ -265,7 +259,7 @@ const bump = (counts: Record<string, number>, key: string): void => {
   counts[key] = (counts[key] ?? 0) + 1
 }
 
-/** The table, the three figures and the costliest classes over every session's invocations. */
+/** The table, the three figures and the costliest refusals over every session's invocations. */
 export function cliReport(sessions: readonly (readonly CliInvocation[])[]): CliReport {
   const rows = new Map<string, CliVerbRow & { sizes: number[] }>()
   const classes = new Map<string, CliClass>()
@@ -299,7 +293,6 @@ export function cliReport(sessions: readonly (readonly CliInvocation[])[]): CliR
       if (invocation.help) {
         helpReads++
         row.helpReads++
-        note(`help read: ${invocation.verb}`, invocation.line)
       }
       for (const refusal of invocation.refusals) {
         refusals++
@@ -310,7 +303,6 @@ export function cliReport(sessions: readonly (readonly CliInvocation[])[]): CliR
       }
       for (const notice of invocation.notices) {
         bump(row.notices, notice.kind)
-        note(`notice (${notice.kind}): ${invocation.verb}`, notice.message)
       }
       if (invocation.refusals.length) {
         const again = session.slice(index + 1, index + 1 + RETRY_WINDOW).some((next) => next.verb === invocation.verb)
@@ -341,7 +333,7 @@ export function cliReport(sessions: readonly (readonly CliInvocation[])[]): CliR
 
 const figure = (value: number | null, digits = 1): string => (value === null ? '-' : value.toFixed(digits))
 
-/** The plain form: the three figures, then the costliest classes with one excerpt each. */
+/** The plain form: the three figures, then the costliest refusals with one excerpt each. */
 export function cliPlain(cli: CliReport): string {
   const f = cli.figures
   const share = f.helpReadShare === null ? null : f.helpReadShare * 100

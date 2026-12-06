@@ -57,7 +57,7 @@ export function bundleOf(model: RetroModel, options: { transcripts: boolean; dig
   }
 }
 
-/** The plain form: the CLI figures and the ten costliest classes first, then every other leaf of the bundle. */
+/** The plain form: the CLI figures and the ten costliest refusals first, then every other leaf of the bundle. */
 export const retroPlain = (bundle: RetroBundle): string => {
   const { cli, ...rest } = bundle
   return [cli ? cliPlain(cli) : '', plain(rest)].filter(Boolean).join('\n')
@@ -74,7 +74,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
   const { values, positionals } = parsed
   if (values.help) {
     io.out(
-      `${USAGE}\n\nThe weekly retro's bundle: GET /v1/retro (KPIs with history, friction, sessions, samples, the ledger of earlier retro signals) plus a pass over every lead transcript of the window (seconds by tool category, idle gaps, tool-error kinds, make check runs; cli: calls, help reads, refusals, notices and result bytes per factory verb, three figures on top, the ten costliest classes in --format plain). --digests <dir> writes one text digest per sampled Issue. --no-transcripts skips the pass. No model is called.\n`,
+      `${USAGE}\n\nThe weekly retro's bundle: GET /v1/retro (KPIs with history, friction, sessions, samples, the ledger of earlier retro signals) plus a pass over every lead transcript of the window (seconds by tool category, idle gaps, tool-error kinds, make check runs; cli: calls, help reads, refusals, notices and result bytes per factory verb, three figures on top, the ten costliest refusals in --format plain). --digests <dir> writes one text digest per sampled Issue. --no-transcripts skips the pass. No model is called.\n`,
     )
     return EXIT.ok
   }
