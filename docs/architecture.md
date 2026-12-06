@@ -419,6 +419,7 @@ docs-check` fails when it is stale):
 | `reviews` | 15 min | none |
 | `desk` | 15 min | `factory-errand` |
 | `throughput` | 24 h | none |
+| `basalt-drift` | 1 h | none |
 
 <!-- loops-table:end -->
 

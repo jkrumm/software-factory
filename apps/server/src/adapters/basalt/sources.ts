@@ -1,0 +1,160 @@
+import * as z from 'zod'
+import type { Waivers, Library, LibraryState } from '../../domains/basalt/drift.ts'
+import { LIBRARIES } from '../../domains/basalt/drift.ts'
+import type { ConsumerRead, DriftSources } from '../../domains/basalt/ports.ts'
+import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
+import { err, ok, portError, type Result } from '../../kernel/result.ts'
+import { CannotExecute } from '../process.ts'
+import { originDefault, type RepoLocator } from '../hygiene/checkout.ts'
+import { defaultTools, gitOut, gitTry, ProcessFailed, type Tools } from '../hygiene/git.ts'
+
+/** basalt-ui's own file in a consumer (its name is basalt-ui's word, not ours). */
+const BASALT_RECORD = '.basalt/manifest.json'
+const FETCH_TIMEOUT_MS = 90_000
+const NPM_TIMEOUT_MS = 15_000
+/** A workspace repo has a handful of package.json files; more than this is not read. */
+const MAX_PACKAGES = 60
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const
+/** Directives that waive a lint rule; the reason follows after `--`. */
+const WAIVER_DIRECTIVE = '(oxlint|eslint|stylelint|basalt)-disable'
+/** The mark `basalt-ui`'s doctor check 15 matches (`docs/release.md` of basalt-ui). */
+const UPSTREAM_MARK = /\bupstream:(?:issue_)?\d+\b/
+
+const BasaltFile = z.object({
+  roots: z.record(z.string(), z.unknown()).default({}),
+  ejected: z.record(z.string(), z.object({ reason: z.string().nullish() }).passthrough()).default({}),
+})
+const Latest = z.object({ version: z.string().min(1) })
+
+/** `^1.5.0`, `~1.5.0`, `>=1.5.0` -> `1.5.0`; a protocol (`workspace:*`) or a tag stays as written. */
+export const pinOf = (range: string): string => range.replace(/^[\^~>=<\s]+/, '')
+
+/** The versions each library is pinned at across the package.json texts; several pins of one library are joined by a comma. */
+export function pinsOf(packageJsons: readonly unknown[]): Partial<Record<Library, string>> {
+  const found = new Map<Library, Set<string>>()
+  for (const basaltFile of packageJsons) {
+    if (basaltFile === null || typeof basaltFile !== 'object') continue
+    for (const field of DEPENDENCY_FIELDS) {
+      const deps = (basaltFile as Record<string, unknown>)[field]
+      if (deps === null || typeof deps !== 'object') continue
+      for (const lib of LIBRARIES) {
+        const range = (deps as Record<string, unknown>)[lib]
+        if (typeof range === 'string') found.set(lib, (found.get(lib) ?? new Set()).add(pinOf(range)))
+      }
+    }
+  }
+  return Object.fromEntries([...found].map(([lib, versions]) => [lib, [...versions].sort().join(',')]))
+}
+
+/** Waivers in the text of `git grep -n` lines, and in the reasons of ejected parts. */
+export function waiversOf(grepLines: readonly string[], ejectedReasons: readonly string[]): Waivers {
+  const lines = grepLines.filter(Boolean)
+  return {
+    total: lines.length + ejectedReasons.length,
+    withUpstream:
+      lines.filter((l) => UPSTREAM_MARK.test(l)).length + ejectedReasons.filter((r) => UPSTREAM_MARK.test(r)).length,
+  }
+}
+
+/** `use` in the repo's directory; what git or the filesystem refuses is the port's error, the pass's stop is not. */
+async function inRepo<T>(repos: RepoLocator, repo: string, use: (dir: string) => Promise<T>): Promise<Result<T>> {
+  const located = await repos.locate(repo)
+  if (!located.ok) return located
+  try {
+    return ok(await use(located.value))
+  } catch (error) {
+    if (error instanceof PassStopped) throw error
+    if (error instanceof ProcessFailed) return err(portError(error.kind, error.message))
+    if (error instanceof CannotExecute) return err(portError('gone', error.message))
+    return err(portError('gone', `reading ${repo} failed: ${String(error)}`))
+  }
+}
+
+/** Origin's default branch after a fetch that may fail (the last fetch's refs stand). */
+async function branchOf(tools: Tools, dir: string): Promise<string> {
+  await gitTry(tools, dir, ['fetch', '-q', 'origin'])
+  const branch = await originDefault(tools, dir)
+  if (!branch) throw new ProcessFailed(`no origin default branch in ${dir}`, 'refused')
+  return branch
+}
+
+const filesOf = async (tools: Tools, dir: string, ref: string): Promise<string[]> =>
+  (await gitOut(tools, dir, ['ls-tree', '-r', '--name-only', ref], FETCH_TIMEOUT_MS)).split('\n').filter(Boolean)
+
+/** `git grep`'s lines; exit 1 is "no match" (no waiver), any other failure is the read's (the last stored value stands). */
+async function grepOut(tools: Tools, dir: string, args: string[]): Promise<string> {
+  try {
+    return await gitOut(tools, dir, args, FETCH_TIMEOUT_MS)
+  } catch (error) {
+    if (error instanceof ProcessFailed && error.message.endsWith('(exit 1)')) return ''
+    throw error
+  }
+}
+
+const showJson = async (tools: Tools, dir: string, ref: string, path: string): Promise<unknown> => {
+  const text = await gitTry(tools, dir, ['show', `${ref}:${path}`])
+  if (text === undefined) return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The drift job's reads, all from origin's default branch (a fetch first, then `git ls-tree`, `show`, `log` and `grep` on the
+ * ref: no checkout is touched) and npm's registry. A repo is read only because the loop named it, and the loop names no work
+ * repo. Every git process has a timeout.
+ */
+export function createBasaltSources(options: { repos: RepoLocator; git?: string; fetch?: typeof fetch }): DriftSources {
+  const tools = defaultTools(options.git)
+  const get = options.fetch ?? fetch
+  return {
+    async newest(library) {
+      try {
+        const timeout = AbortSignal.timeout(NPM_TIMEOUT_MS)
+        const stop = passStop()
+        const response = await get(`https://registry.npmjs.org/${library}/latest`, {
+          headers: { accept: 'application/json' },
+          signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
+        })
+        if (!response.ok) return err(portError('gone', `npm answered ${response.status} for ${library}`))
+        const parsed = Latest.safeParse(await response.json())
+        return parsed.success
+          ? ok(parsed.data.version)
+          : err(portError('unreadable', `npm's answer for ${library} has no version`))
+      } catch (error) {
+        if (error instanceof PassStopped) throw error
+        return err(portError('gone', `npm read of ${library} failed: ${String(error)}`))
+      }
+    },
+
+    consumer(repo) {
+      return inRepo<ConsumerRead>(options.repos, repo, async (dir) => {
+        const ref = await branchOf(tools, dir)
+        const files = await filesOf(tools, dir, ref)
+        const packages = files.filter((f) => /(^|\/)package\.json$/.test(f)).slice(0, MAX_PACKAGES)
+        const pins = pinsOf(await Promise.all(packages.map((path) => showJson(tools, dir, ref, path))))
+        if (Object.keys(pins).length === 0) return { pins, basaltHead: null, waivers: { total: 0, withUpstream: 0 } }
+        const basaltFile = BasaltFile.safeParse(await showJson(tools, dir, ref, BASALT_RECORD))
+        const roots = basaltFile.success ? Object.keys(basaltFile.data.roots) : []
+        const ejected = basaltFile.success ? Object.values(basaltFile.data.ejected).map((e) => e.reason ?? '') : []
+        const paths = ['.basalt', ...roots, ':(glob)**/DESIGN.md', '.oxlintrc.basalt.json', '.stylelintrc.basalt.json']
+        const head = (await gitOut(tools, dir, ['log', '-1', '--format=%H', ref, '--', ...paths])).trim()
+        const grep =
+          roots.length === 0 ? '' : await grepOut(tools, dir, ['grep', '-nE', WAIVER_DIRECTIVE, ref, '--', ...roots])
+        return { pins, basaltHead: head || null, waivers: waiversOf(grep.split('\n'), ejected) }
+      })
+    },
+
+    library(repo) {
+      return inRepo<LibraryState>(options.repos, repo, async (dir) => {
+        const ref = await branchOf(tools, dir)
+        const tag = (await gitTry(tools, dir, ['describe', '--tags', '--abbrev=0', ref]))?.trim() || null
+        const past = tag ? (await gitOut(tools, dir, ['rev-list', '--count', `${tag}..${ref}`, '--'])).trim() : '0'
+        const fragments = (await filesOf(tools, dir, ref)).filter((f) => /\.changes\/unreleased\/[^/]+\.ya?ml$/.test(f))
+        return { tag, commitsPast: Number(past) || 0, fragments: fragments.length }
+      })
+    },
+  }
+}

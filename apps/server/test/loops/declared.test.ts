@@ -33,6 +33,7 @@ test('the default intervals, read from the declarations, are the ones the loops 
     reviews: 15 * minute,
     desk: 15 * minute,
     throughput: 24 * hour,
+    'basalt-drift': hour,
   })
 })
 
