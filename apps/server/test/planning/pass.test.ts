@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { planningPass } from '../../src/app/planning-pass.ts'
+import { chainEdges, planningPass } from '../../src/app/planning-pass.ts'
 import { getQueueStates, setQueueState } from '../../src/app/capacity-queue.ts'
 import { addAfter, removeAfter, setPrio, settleIssue } from '../../src/app/planning-chain.ts'
 import { projectSignals } from '../../src/app/planning-signals.ts'
@@ -580,6 +580,134 @@ describe('the chain', () => {
     await world.send(a, 'reopened', 'reopened', { reason: 'again' }, 'owner')
     const [edge] = await world.db.sql`SELECT satisfied_at IS NOT NULL AS done FROM factory.planning_edges`
     expect(edge?.done).toBe(true)
+  })
+
+  describe('an edge by kind', () => {
+    const edgeOf = (issue: IssueId, after: IssueId, kind: 'after' | 'needs', days?: number) =>
+      world.deps.uow.run(async ({ planning }) =>
+        ok(
+          await planning.addEdge({
+            issue,
+            after,
+            key: '',
+            at: world.clock.now(),
+            kind,
+            days: days ?? null,
+            source: 'owner',
+            actor: 'owner',
+          }),
+        ),
+      )
+    const edgesOf = () => world.deps.uow.run(async ({ planning }) => ok(await planning.edges())).then(value)
+    const open = (id: IssueId): OpenIssue => ({
+      id,
+      project: 'x',
+      kind: 'feature',
+      state: 'queued',
+      waitReason: null,
+      finalizing: false,
+    })
+
+    test('a needs edge whose blocker is dropped is held with a broken event, once; an after edge to it releases', async () => {
+      const blocker = await world.file({ repo: 'x' })
+      const needy = await world.queued({ repo: 'x' })
+      const plain = await world.queued({ repo: 'x' })
+      value(await edgeOf(needy, blocker, 'needs'))
+      value(await edgeOf(plain, blocker, 'after'))
+      await world.send(blocker, 'cancelled', 'cancelled', { reason: 'no longer wanted' }, 'owner')
+
+      expect(value(await planningPass(world.deps)).satisfied).toBe(1)
+      expect(value(await planningPass(world.deps)).satisfied).toBe(0)
+      const stored = await world.db.sql`
+        SELECT issue_id, kind, held_at IS NOT NULL AS held, satisfied_at IS NOT NULL AS done FROM factory.planning_edges ORDER BY issue_id`
+      expect(
+        stored.map((e: { issue_id: string; held: boolean; done: boolean }) => [e.issue_id, e.held, e.done]),
+      ).toEqual([
+        [needy, true, false],
+        [plain, false, true],
+      ])
+      const broken = await world.db
+        .sql`SELECT reason FROM factory.edge_events WHERE issue_id = ${needy} AND op = 'broken'`
+      expect(broken.map((e: { reason: string }) => e.reason)).toEqual(['closed cancelled: no longer wanted'])
+      // the event history replays to the table
+      value(await world.deps.uow.run(async ({ planning }) => ok(await planning.edgeEvents())))
+
+      const rows = orderQueue({ open: [open(needy), open(plain)], edges: await edgesOf(), prio: new Map() })
+      expect(rows.map((r) => [r.issue.id, r.reason?.kind ?? null])).toEqual([
+        [plain, null],
+        [needy, 'chain'],
+      ])
+      expect(rows[1]?.reason?.message).toStartWith(
+        `broken: Issue ${issueNumber(blocker)} closed cancelled: no longer wanted;`,
+      )
+      // the dependent is queued still, never cancelled
+      const [row] = await world.db.sql`SELECT state FROM factory.issues WHERE id = ${needy}`
+      expect(row?.state).toBe('queued')
+    })
+
+    test('a needs edge is released when its blocker is cancelled as shipped elsewhere', async () => {
+      const blocker = await world.file({ repo: 'x' })
+      const needy = await world.file({ repo: 'x' })
+      value(await edgeOf(needy, blocker, 'needs'))
+      await world.send(
+        blocker,
+        'cancelled',
+        'cancelled',
+        { reason: 'shipped by hand', shippedElsewhere: true },
+        'owner',
+      )
+      expect(value(await planningPass(world.deps)).satisfied).toBe(1)
+      const [edge] = await world.db
+        .sql`SELECT held_at IS NOT NULL AS held, satisfied_at IS NOT NULL AS done FROM factory.planning_edges`
+      expect(edge).toMatchObject({ held: false, done: true })
+    })
+
+    test('a days edge is released seven days after the close, not before, and the queue names the date until then', async () => {
+      const blocker = await world.file({ repo: 'x' })
+      const later = await world.file({ repo: 'x' })
+      value(await edgeOf(later, blocker, 'after', 7))
+      await world.send(blocker, 'cancelled', 'cancelled', { reason: 'done elsewhere' }, 'owner')
+      expect(value(await planningPass(world.deps)).satisfied).toBe(0)
+      const held = await world.deps.uow.run(async (stores) => ok(await chainEdges(stores))).then(value)
+      expect(orderQueue({ open: [open(later)], edges: held, prio: new Map() })[0]?.reason?.message).toBe(
+        `Issue ${issueNumber(blocker)} closed; its hold of 7 days ends 2026-11-14 12:00 UTC`,
+      )
+      world.clock.advance(6 * 86_400_000)
+      expect(value(await planningPass(world.deps)).satisfied).toBe(0)
+      world.clock.advance(86_400_000)
+      expect(value(await planningPass(world.deps)).satisfied).toBe(1)
+    })
+
+    test('a lead deferred after a dropped Issue is woken with the outcome in the text', async () => {
+      const lead = await world.queued({ repo: 'x' })
+      const blocker = await world.queued({ repo: 'x' })
+      await world.send(lead, 'admitted', 'admitted', {})
+      await world.send(lead, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+      await world.send(lead, 'deferred', 'deferred', { attempt: 1, after: [blocker] }, 'lead')
+      await world.send(blocker, 'cancelled', 'cancelled', { reason: 'superseded by a rewrite' }, 'owner')
+      expect(value(await planningPass(world.deps)).woken).toEqual([lead])
+      const [woken] = await world.db
+        .sql`SELECT payload->>'detail' AS detail FROM factory.issue_events WHERE issue_id = ${lead} AND kind = 'woken'`
+      expect(woken?.detail).toBe(`Issue ${issueNumber(blocker)} closed cancelled: superseded by a rewrite`)
+    })
+
+    test('a blocker that reopens leaves a released edge released and notes it once on the dependent', async () => {
+      const blocker = await world.file({ repo: 'x' })
+      const dependent = await world.file({ repo: 'x' })
+      value(await edgeOf(dependent, blocker, 'after'))
+      await world.send(blocker, 'cancelled', 'cancelled', { reason: 'x' }, 'owner')
+      value(await planningPass(world.deps))
+      await world.send(blocker, 'reopened', 'reopened', { reason: 'again' }, 'owner')
+      value(await planningPass(world.deps))
+      value(await planningPass(world.deps))
+      const notes = await world.db
+        .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${dependent} AND kind = 'noted' AND result = 'applied'`
+      expect(notes.map((n: { text: string }) => n.text)).toEqual([
+        `Issue ${issueNumber(blocker)}, which this Issue waited for, has reopened. The edge stays released: nothing here is held again.`,
+      ])
+      const [edge] = await world.db.sql`SELECT satisfied_at IS NOT NULL AS done FROM factory.planning_edges`
+      expect(edge?.done).toBe(true)
+    })
   })
 
   test("the owner's prio: the latest by time wins, the same key records nothing again, a closed Issue takes none", async () => {

@@ -1,4 +1,4 @@
-import { newlySatisfied } from '../domains/planning/chain.ts'
+import { type Closure, closedText, type Edge, holds, judgeEdges, releaseAtOf } from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
 import {
   changedFactsSheet,
@@ -12,7 +12,7 @@ import {
   type RowStatus,
 } from '../domains/planning/plan.ts'
 import { repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
-import type { IssueId } from '../kernel/ids.ts'
+import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { sheetText } from '../kernel/sheet.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
@@ -215,20 +215,88 @@ export interface PassResult {
   errors: string[]
 }
 
-/** Marks the edges whose blocker is closed as satisfied, once. Returns how many. */
-export async function satisfyEdges(stores: PlanningStores, now: Date): Promise<number> {
-  const edges = await stores.planning.edges()
-  const open = edges.filter((e) => !e.satisfied)
-  if (open.length === 0) return 0
-  const states = await stores.reads.statesOf(open.map((e) => e.after))
-  const closed = new Set([...states].flatMap(([id, state]) => (state === 'closed' ? [id] : [])))
-  const done = newlySatisfied(edges, closed)
-  await stores.planning.markSatisfied(done, now)
-  return done.length
+/** How the closed blockers among `ids` closed. */
+async function closuresOfClosed(
+  stores: Pick<PlanningStores, 'reads'>,
+  ids: readonly IssueId[],
+): Promise<Map<IssueId, Closure>> {
+  const states = await stores.reads.statesOf(ids)
+  return stores.reads.closuresOf([...states].flatMap(([id, state]) => (state === 'closed' ? [id] : [])))
 }
 
 /**
- * Wakes the Issues whose dependency wait is over: every Issue they deferred to has closed, in any outcome. `woken`
+ * Applies the closes seen to the open edges, once each (`judgeEdges`): an edge whose blocker closed in an outcome its
+ * kind accepts is marked satisfied; a `needs` edge whose blocker closed without shipping is marked broken and holds its
+ * Issue. Returns how many edges were satisfied.
+ */
+export async function satisfyEdges(stores: PlanningStores, now: Date): Promise<number> {
+  const open = (await stores.planning.edges()).filter((e) => !e.satisfied && holds(e))
+  if (open.length === 0) return 0
+  const verdict = judgeEdges(
+    open,
+    await closuresOfClosed(
+      stores,
+      open.map((e) => e.after),
+    ),
+    now,
+  )
+  await stores.planning.markSatisfied(verdict.release, now)
+  for (const { edge, reason } of verdict.broken) await stores.planning.markBroken(edge, reason, now)
+  return verdict.release.length
+}
+
+/**
+ * The stored edges for the queue: what an open edge says of itself, and for an edge held `days` after a closed blocker the
+ * date its hold ends, so the queue's reason can name it.
+ */
+export async function chainEdges(stores: PlanningStores): Promise<Edge[]> {
+  const edges = await stores.planning.edges()
+  const timed = edges.filter((e) => !e.satisfied && e.days)
+  if (timed.length === 0) return edges
+  const closures = await closuresOfClosed(
+    stores,
+    timed.map((e) => e.after),
+  )
+  return edges.map((e) => {
+    const closure = closures.get(e.after)
+    return !e.satisfied && e.days && closure ? { ...e, releaseAt: releaseAtOf(e, closure) } : e
+  })
+}
+
+/**
+ * Tells the Issue behind a satisfied edge when its blocker has reopened: the edge stays released (a release is final),
+ * so the dependent hears it as a note, once per release. Returns how many notes were recorded.
+ */
+async function noteReopenedBlockers(stores: PlanningStores, deps: PlanningDeps): Promise<Result<number, PortError>> {
+  const released = (await stores.planning.edges()).filter((e) => e.satisfied && e.satisfiedAt && holds(e))
+  if (released.length === 0) return ok(0)
+  const dependents = await stores.reads.statesOf(released.map((e) => e.issue))
+  const live = released.filter((e) => dependents.get(e.issue) === 'open')
+  if (live.length === 0) return ok(0)
+  const blockers = await stores.reads.statesOf(live.map((e) => e.after))
+  let noted = 0
+  for (const edge of live) {
+    if (blockers.get(edge.after) !== 'open') continue
+    const recorded = await recordIn(stores.work, deps, {
+      issueId: edge.issue,
+      key: key('edge', 'reopened', edge.issue, edge.after, (edge.satisfiedAt as Date).toISOString()),
+      event: {
+        kind: 'noted',
+        payload: {
+          text: `Issue ${issueNumber(edge.after)}, which this Issue waited for, has reopened. The edge stays released: nothing here is held again.`,
+        },
+        actor: 'factory',
+      },
+    })
+    if (!recorded.ok) return err(portError('refused', JSON.stringify(recorded.error)))
+    if (recorded.value.result === 'applied') noted++
+  }
+  return ok(noted)
+}
+
+/**
+ * Wakes the Issues whose dependency wait is over: every Issue they deferred to has closed, in any outcome, and the lead
+ * is told each outcome with its reason (a deferred lead waits on closes, not on shipping). `woken`
  * names the wait by the version that began it, so a late wake of an older wait changes nothing, and its key makes a
  * replayed pass wake once.
  */
@@ -236,15 +304,23 @@ async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promi
   const waits = await stores.reads.dependencyWaits()
   if (waits.length === 0) return ok([])
   const states = await stores.reads.statesOf(waits.flatMap((w) => w.after))
+  const closures = await stores.reads.closuresOf(waits.flatMap((w) => w.after))
   const woken: IssueId[] = []
   for (const wait of waits) {
     if (!wait.after.every((id) => states.get(id) === 'closed')) continue
+    // The lead is told how each Issue it waited for closed, so a dropped one is not read as a shipped one.
+    const told = wait.after
+      .map((id) => {
+        const closure = closures.get(id)
+        return closure ? `Issue ${issueNumber(id)} ${closedText(closure)}` : `Issue ${issueNumber(id)} closed`
+      })
+      .join('; ')
     const recorded = await recordIn(stores.work, deps, {
       issueId: wait.issue,
       key: key('woken', wait.issue, 'dependency', wait.since),
       event: {
         kind: 'woken',
-        payload: { since: wait.since, detail: 'every Issue it waited for has closed' },
+        payload: { since: wait.since, detail: told.slice(0, 1000) },
         actor: 'factory',
       },
     })
@@ -330,6 +406,8 @@ export async function planningPass(
     const satisfied = await satisfyEdges(stores, deps.clock.now())
     const dependents = await wakeDependents(stores, deps)
     if (!dependents.ok) return dependents
+    const reopened = await noteReopenedBlockers(stores, deps)
+    if (!reopened.ok) return reopened
     const timers = await wakeTimers(stores, deps)
     if (!timers.ok) return timers
     return ok({ satisfied, woken: [...dependents.value, ...timers.value] })

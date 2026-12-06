@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { cycleThrough, type Edge, newlySatisfied, openBlockers } from '../../src/domains/planning/chain.ts'
+import {
+  type Closure,
+  cycleThrough,
+  type Edge,
+  judgeEdges,
+  newlySatisfied,
+  openBlockers,
+  releaseAtOf,
+} from '../../src/domains/planning/chain.ts'
 import { type OpenIssue, orderQueue, stoppedProjects } from '../../src/domains/planning/queue.ts'
 import { type IssueId, issueId } from '../../src/kernel/ids.ts'
 
@@ -34,6 +42,73 @@ describe('the chain', () => {
     expect(cycleThrough(edges, id(4), id(3))).toBeUndefined()
     expect(cycleThrough(edges, id(1), id(1))).toBeDefined()
     expect(cycleThrough([edge(2, 1, true), edge(3, 2)], id(1), id(3))).toBeUndefined()
+  })
+})
+
+describe('what the close of a blocker does to an edge, by kind', () => {
+  const NOW = new Date('2026-12-06T12:00:00Z')
+  const closed = (outcome: string, reason: string | null = null, at = NOW): Closure => ({ outcome, reason, at })
+  const kinded = (from: number, to: number, kind: Edge['kind'], extra: Partial<Edge> = {}): Edge => ({
+    ...edge(from, to),
+    kind,
+    ...extra,
+  })
+  const judged = (edges: Edge[], closures: [number, Closure][], now = NOW) =>
+    judgeEdges(edges, new Map(closures.map(([n, closure]) => [id(n), closure])), now)
+
+  test('an after edge is released by any close; a needs edge by a close that shipped, and otherwise breaks', () => {
+    const edges = [kinded(2, 1, 'after'), kinded(3, 1, 'needs')]
+    const dropped = judged(edges, [[1, closed('dropped', 'not needed')]])
+    expect(dropped.release.map((e) => e.issue)).toEqual([id(2)])
+    expect(dropped.broken.map((b) => [b.edge.issue, b.reason])).toEqual([[id(3), 'closed dropped: not needed']])
+    for (const outcome of ['done', 'healed', 'shipped_elsewhere']) {
+      expect(judged([kinded(3, 1, 'needs')], [[1, closed(outcome)]]).release).toHaveLength(1)
+    }
+    const cancelled = judged([kinded(3, 1, 'needs')], [[1, closed('cancelled', 'owner stop')]])
+    expect(cancelled.release).toEqual([])
+    expect(cancelled.broken.map((b) => b.reason)).toEqual(['closed cancelled: owner stop'])
+  })
+
+  test('a broken edge is broken once, and a later close that shipped releases it', () => {
+    const held = kinded(3, 1, 'needs', { heldAt: NOW, brokenBy: 'closed dropped' })
+    expect(judged([held], [[1, closed('dropped')]])).toEqual({ release: [], broken: [] })
+    expect(judged([held], [[1, closed('done')]]).release).toEqual([held])
+  })
+
+  test('a blocker that is still open changes nothing, and follows or supersedes never hold anything', () => {
+    expect(judged([kinded(3, 1, 'needs')], [])).toEqual({ release: [], broken: [] })
+    const never = [kinded(3, 1, 'follows'), kinded(4, 1, 'supersedes')]
+    expect(judged(never, [[1, closed('dropped')]])).toEqual({ release: [], broken: [] })
+    expect(openBlockers(never, id(3))).toEqual([])
+    expect(order([issue(3), issue(4)], never)).toEqual([
+      [3, null],
+      [4, null],
+    ])
+  })
+
+  test('days holds a released edge until that many days after the close, and not a day before', () => {
+    const week = kinded(2, 1, 'after', { days: 7 })
+    const closes: [number, Closure][] = [[1, closed('done')]]
+    expect(judged([week], closes, new Date(NOW.getTime() + 6.9 * 86_400_000)).release).toEqual([])
+    expect(judged([week], closes, new Date(NOW.getTime() + 7 * 86_400_000)).release).toEqual([week])
+    expect(releaseAtOf(week, closed('done'))?.toISOString()).toBe('2026-12-13T12:00:00.000Z')
+    expect(releaseAtOf(kinded(2, 1, 'after'), closed('done'))).toBeNull()
+  })
+
+  test('the queue keeps the Issue of a broken edge queued, naming the Issue, the outcome and the ways to mend it', () => {
+    const broken = kinded(3, 1, 'needs', { heldAt: NOW, brokenBy: 'closed dropped: not needed' })
+    const rows = orderQueue({ open: [issue(3), issue(4)], edges: [broken], prio: new Map() })
+    expect(rows.map((row) => issueNumber(row.issue.id))).toEqual([4, 3])
+    const held = rows.find((row) => issueNumber(row.issue.id) === 3)?.reason
+    expect(held?.kind).toBe('chain')
+    expect(held?.message).toStartWith('broken: Issue 1 closed dropped: not needed;')
+    expect(held?.message).toContain('factory issue supersede, link --relax, refile or cancel --cascade')
+  })
+
+  test('the queue names the date a days hold ends', () => {
+    const timed = kinded(3, 1, 'after', { days: 7, releaseAt: new Date('2026-12-13T12:00:00Z') })
+    const [row] = orderQueue({ open: [issue(3)], edges: [timed], prio: new Map() })
+    expect(row?.reason?.message).toBe('Issue 1 closed; its hold of 7 days ends 2026-12-13 12:00 UTC')
   })
 })
 

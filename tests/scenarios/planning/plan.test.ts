@@ -182,6 +182,32 @@ test('an Issue behind a blocker stays queued, naming it, until the blocker close
   expect(second.admitted.map((a) => a.issue)).toContain(dependent)
 })
 
+test('a needs edge breaks when its blocker is cancelled: the dependent stays queued with a broken: reason, an after edge releases', async () => {
+  const [blocker, needy, plain] = [await lab.file('lib', 'b'), await lab.file('lib', 'n'), await lab.file('lib', 'p')]
+  for (const issue of [blocker, needy, plain]) {
+    expect((await lab.cli(['plan', 'settle', '--body', JSON.stringify({ issue, after: [] })])).code).toBe(0)
+  }
+  for (const [issue, kind] of [
+    [needy, 'needs'],
+    [plain, 'after'],
+  ] as const) {
+    await lab.world.db.sql`
+      INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at) VALUES (${issue}, ${blocker}, ${kind}, now())`
+    await lab.world.db.sql`
+      INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, at)
+      VALUES (${issue}, ${blocker}, ${kind}, 'added', 'owner', 'owner', now())`
+  }
+  await must(lab, ['issue', 'cancel', blocker, '--reason', 'not needed'])
+  expect((await pass()).satisfied).toBe(1)
+  const order = QueueOrder.parse((await lab.cli(['queue', 'order'])).json).queue
+  const held = order.find((entry) => entry.issue === needy)
+  expect(held?.reason).toMatchObject({ kind: 'chain' })
+  expect(held?.reason?.message).toStartWith(`broken: Issue ${blocker.slice(6)} closed cancelled: not needed;`)
+  expect(order.find((entry) => entry.issue === plain)?.reason).toBeNull()
+  const [state] = await lab.world.db.sql`SELECT state FROM factory.issues WHERE id = ${needy}`
+  expect(state?.state).toBe('queued')
+})
+
 test('a broken project.yaml keeps the last valid one and files one Issue for that content', async () => {
   await lab.commit('lib', { 'project.yaml': 'apiVersion: factory/v2\nname: lib\nleads: 0\n' })
   const before = await issueCount()

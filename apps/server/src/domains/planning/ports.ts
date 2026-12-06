@@ -1,7 +1,7 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import type { FiledText } from './plan.ts'
 import type { Result } from '../../kernel/result.ts'
-import type { Edge, EdgeEvent, EdgeKind, EdgeSource } from './chain.ts'
+import type { Closure, Edge, EdgeEvent, EdgeKind, EdgeSource } from './chain.ts'
 import type { OpenIssue } from './queue.ts'
 import type { OwnerWaitKind, ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
@@ -72,7 +72,19 @@ export interface PlanningStore {
     actor: string
     reason?: string | undefined
   }): Promise<boolean>
-  markSatisfied(edges: readonly { issue: IssueId; after: IssueId }[], at: Date): Promise<void>
+  markSatisfied(
+    edges: readonly { issue: IssueId; after: IssueId; kind?: EdgeKind | undefined }[],
+    at: Date,
+  ): Promise<void>
+  /**
+   * Holds a `needs` edge whose blocker closed without shipping: sets `held_at` and appends a `broken` edge event with
+   * `reason`. Once: false when the edge is not open or is held already.
+   */
+  markBroken(
+    edge: { issue: IssueId; after: IssueId; kind?: EdgeKind | undefined },
+    reason: string,
+    at: Date,
+  ): Promise<boolean>
   /**
    * What one admission look found of the Issues their edges hold: for each unsatisfied edge of a `ready` Issue (it would
    * have been admitted without its edges) `ready_since` is set to `at` unless it is set already, and for each of a `held`
@@ -206,6 +218,8 @@ export interface IssueReads {
   outcomesOf(ids: readonly IssueId[]): Promise<Map<IssueId, string>>
   /** of these Issues, when each closed (an Issue that is not closed is absent) */
   closedAtOf(ids: readonly IssueId[]): Promise<Map<IssueId, Date>>
+  /** of these Issues, how each closed, with the reason of the close and its time (an Issue that is not closed is absent) */
+  closuresOf(ids: readonly IssueId[]): Promise<Map<IssueId, Closure>>
   /** of these Issues, the repo text each was filed for and whether it is open (an unknown Issue is absent) */
   repoStatesOf(ids: readonly IssueId[]): Promise<Map<IssueId, { repo: string; state: 'open' | 'closed' }>>
   /** the Issues waiting on a dependency */

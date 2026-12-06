@@ -1,6 +1,6 @@
 import type { IssueSize, OpenIssueState } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
-import { type Edge, openBlockers } from './chain.ts'
+import { type Edge, holds, openBlockers } from './chain.ts'
 
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
@@ -189,14 +189,37 @@ function reasonOf(
 ): ChainReason | null {
   const blockers = openBlockers(edges, issue.id)
   if (blockers.length > 0) {
+    const mine = edges.filter((e) => e.issue === issue.id && !e.satisfied && holds(e))
+    // A broken edge is named first: its blocker closed without shipping, and only a person's mend moves it.
+    const broken = mine.filter((e) => e.heldAt)
+    if (broken.length > 0) {
+      const what = broken
+        .map((e) => `Issue ${issueNumber(e.after)} ${e.brokenBy ?? 'closed without shipping'}`)
+        .join(' | ')
+      return {
+        kind: 'chain',
+        message: `broken: ${what}; mend with factory issue supersede, link --relax, refile or cancel --cascade`,
+        waitsFor: blockers,
+      }
+    }
     // An edge nobody stated says who inferred it and why, so the wait can be judged at a glance.
-    const inferredBy = new Map(
-      edges.filter((e) => e.issue === issue.id && !e.satisfied && e.inferredBy).map((e) => [e.after, e.inferredBy]),
-    )
-    const list = blockers
-      .map((b) => `Issue ${issueNumber(b)}${inferredBy.has(b) ? ` (inferred by ${inferredBy.get(b)})` : ''}`)
-      .join(', ')
-    return { kind: 'chain', message: `waits for ${list} to close`, waitsFor: blockers }
+    const inferredBy = new Map(mine.filter((e) => e.inferredBy).map((e) => [e.after, e.inferredBy]))
+    const timed = mine.filter((e) => e.releaseAt)
+    const plain = blockers.filter((b) => !timed.some((e) => e.after === b))
+    const parts = [
+      ...(plain.length > 0
+        ? [
+            `waits for ${plain
+              .map((b) => `Issue ${issueNumber(b)}${inferredBy.has(b) ? ` (inferred by ${inferredBy.get(b)})` : ''}`)
+              .join(', ')} to close`,
+          ]
+        : []),
+      ...timed.map(
+        (e) =>
+          `Issue ${issueNumber(e.after)} closed; its hold of ${e.days} days ends ${(e.releaseAt as Date).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+      ),
+    ]
+    return { kind: 'chain', message: parts.join('; '), waitsFor: blockers }
   }
   const until = heldUntil(issue, now)
   if (until) {
