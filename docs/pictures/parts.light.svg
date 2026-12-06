@@ -17,7 +17,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 .loop-head { fill: #306495 }
 </style>
   <title id="t">What the factory is made of</title>
-  <desc id="d">On the host sits the factory server, which holds every Issue as a list of events, the queue and the loops. It starts and supervises leads, one agent session per Issue, each a program in its own terminal, and asks workflows, each one model call with one narrow question; the plan steward is drawn apart: it asks for typed plan changes. You and signals feed the server. Accounts give leads quota. Leads push to GitHub and deploy to production; the server verifies and watches production. A step host beside the host takes a test step declared for it.</desc>
+  <desc id="d">On the host sits the factory server, which holds every Issue as a list of events, the queue and the loops. It starts and supervises leads, one agent session per Issue, each a program in its own terminal, and asks workflows, each one model call with one narrow question; You and signals feed the server. Accounts give leads quota. Leads push to GitHub and deploy to production; the server verifies and watches production. A step host beside the host takes a test step declared for it.</desc>
   <defs>
     <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
     <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
@@ -47,7 +47,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <text class="sub" x="52" y="350">the quota leads run on</text>
   </a>
 
-  <rect class="zone" x="250" y="60" width="460" height="364" rx="10"/>
+  <rect class="zone" x="250" y="60" width="460" height="350" rx="10"/>
   <text class="cap" x="262" y="84">On the host</text>
 
   <a data-to="parts#factory-server">
@@ -68,19 +68,12 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   </a>
 
   <a data-to="parts#workflows">
-  <rect class="step" x="500" y="240" width="190" height="106" rx="8"/>
+  <rect class="step" x="500" y="240" width="190" height="150" rx="8"/>
   <text class="title" x="518" y="268">Workflows</text>
   <text class="sub" x="518" y="290">one model call, one narrow</text>
   <text class="sub" x="518" y="306">question; run outside the</text>
   <text class="sub" x="518" y="322">server, answer checked</text>
   <text class="sub" x="518" y="338">then recorded</text>
-  </a>
-
-  <a data-to="parts#plan-steward">
-  <rect class="card" x="500" y="358" width="190" height="54" rx="8"/>
-  <rect class="bar" x="500" y="358" width="5" height="54" rx="2"/>
-  <text class="title" x="518" y="381">Plan steward</text>
-  <text class="sub" x="518" y="400">typed plan changes</text>
   </a>
 
   <text class="cap" x="750" y="84">Beside the host</text>
