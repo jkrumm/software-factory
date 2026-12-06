@@ -1459,10 +1459,23 @@ export const SinceFiled = z
   .meta({ id: 'SinceFiled' })
 export type SinceFiled = z.infer<typeof SinceFiled>
 
+/** How far back `GET /v1/since?from=` may reach. */
+export const SINCE_FROM_MAX_DAYS = 31
+
+/** `?from=<ISO instant>`: a fixed window the caller picks, in place of the stored start (the route refuses one in the future or over 31 days back). */
+export const SinceQuery = z.object({
+  from: z
+    .string()
+    .refine((text) => !Number.isNaN(Date.parse(text)), 'an ISO instant')
+    .optional(),
+})
+export type SinceQuery = z.infer<typeof SinceQuery>
+
 /**
- * What happened since the owner was last here (`GET /v1/since`). The owner's read moves the visit marker, except a local
- * Console read: the first visit looks back 24 hours, a call within 30 minutes of the last keeps `since`, a later one
- * starts at the last call. Local Console reads and every other caller read relative to the stored `since` and write nothing.
+ * What happened since the owner was last here (`GET /v1/since`). A read never moves the visit marker, for any caller:
+ * it begins at the stored start (the first visit looks back 24 hours) or at `?from=`. The marker moves only by the
+ * owner's visit mark, `POST /v1/since/visit` (`SinceVisit`): a call within 30 minutes of the last keeps `since`, a
+ * later one starts at the last call.
  */
 export const SinceModel = z
   .strictObject({
@@ -1487,6 +1500,13 @@ export const SinceModel = z
   })
   .meta({ id: 'SinceModel' })
 export type SinceModel = z.infer<typeof SinceModel>
+
+/** The answer to the owner's visit mark: the band of the visit it registered, and whether it was his return after two hours or more away. */
+export const SinceVisit = SinceModel.extend({
+  /** the mark was a return after two hours or more away; the desk pass starts at once */
+  returned: z.boolean(),
+}).meta({ id: 'SinceVisit' })
+export type SinceVisit = z.infer<typeof SinceVisit>
 
 // -- endeavours and the night ------------------------------------------------------------------------------------------------
 
@@ -1538,7 +1558,7 @@ export type NightFigures = z.infer<typeof NightFigures>
 
 /**
  * What the owner reads in the morning (`GET /v1/endeavours`): each running endeavour with its figures and living summary,
- * and the night, a short digest of what happened since the visit marker. Moves nothing: the marker is `GET /v1/since`'s.
+ * and the night, a short digest of what happened since the visit marker. Moves nothing: the marker is `POST /v1/since/visit`'s.
  * The figures are data; only the wording is a model's, and a failed or missing call leaves the figures alone.
  */
 export const EndeavoursModel = z

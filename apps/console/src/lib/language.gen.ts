@@ -263,7 +263,7 @@ export const LANGUAGE = {
   verify:
     "The check that ends the watch: make verify, probes, and for an Issue an alert filed the alert check: red while one of its subjects is down (retried, then a regression), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up",
   visit:
-    'The owner\'s run of Console reads with no gap of 30 minutes. The "Since you were here" band counts what happened since the visit before it ended (the first ever looks back 24 hours), so a page reload inside a visit shows the same band',
+    'The owner\'s run of visit marks (his touches of the Console) with no gap of 30 minutes. The "Since you were here" band counts what happened since the visit before it ended (the first ever looks back 24 hours), so a page reload inside a visit shows the same band',
   wait: 'A pause with a named exit',
   waiting: "State: a lead started and the Issue waits on a named wait; shown as In work with the wait's reason",
   walled: 'Session state: its account hit a limit',

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { NeedsModel, SinceModel } from '@software-factory/contract'
+import { NeedsModel, SinceModel, SinceVisit } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
@@ -8,7 +8,7 @@ import { createApp } from '../../src/api/app.ts'
 import { apiForward, consoleHandler } from '../../src/api/console.ts'
 import { PROXIED } from '../../../../tests/tailnet-proxy.ts'
 
-/** `GET /v1/since`: every count equals the stored facts, and the visit marker moves by the 24 h / 30 min rule, for the owner only. */
+/** `GET /v1/since`: every count equals the stored facts and no read moves the visit marker; `POST /v1/since/visit` moves it by the 24 h / 30 min rule, for the owner only. */
 const TOKENS = {
   owner: 'owner-token-0123456789',
   agent: 'agent-token-0123456789',
@@ -163,29 +163,110 @@ test('counts equal the stored facts, items are newest first and capped at 8', as
   expect(c.incidents).toMatchObject({ count: incidents, items: [{ issue: 'issue_2', title: 'Ship the thing' }] })
 })
 
-test('the visit marker: 30 minutes keep the band, 31 start a new one, a non-owner never moves it', async () => {
-  const [{ n }] = await db.sql`SELECT count(*)::int AS n FROM factory.console_visit`
-  expect(n).toBe(1) // the first call of the previous test created it
-  clock = min(20)
-  expect((await since()).since).toBe(ago(24).toISOString())
-  // seen_at is now T0+20; a read by others at T0+80 does not move it
-  clock = min(80)
-  for (const token of [TOKENS.agent, TOKENS.read]) expect((await since(token)).since).toBe(ago(24).toISOString())
-  const [row] = await db.sql`SELECT seen_at FROM factory.console_visit`
-  expect(row.seen_at.toISOString()).toBe(min(20).toISOString())
-  // 31 minutes after the owner's last read (T0+20): a new visit begins at the old seen_at
-  clock = min(51)
-  expect((await since()).since).toBe(min(20).toISOString())
-  clock = min(60)
-  expect((await since()).since).toBe(min(20).toISOString())
-  // and a reader without the marker sees that start without writing
-  clock = min(200)
-  expect((await since(TOKENS.agent)).since).toBe(min(20).toISOString())
-  const [after] = await db.sql`SELECT seen_at, since_at FROM factory.console_visit`
-  expect([after.seen_at.toISOString(), after.since_at.toISOString()]).toEqual([
-    min(60).toISOString(),
-    min(20).toISOString(),
+const post = (path: string, token: string | null, headers: Record<string, string> = {}) =>
+  app.handle(
+    new Request(`http://localhost${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      body: '{}',
+    }),
+  )
+const visit = async () => {
+  const response = await post('/v1/since/visit', TOKENS.owner)
+  expect(response.status).toBe(200)
+  return SinceVisit.parse(await response.json())
+}
+const markerRows = async () => {
+  const rows = await db.sql`SELECT seen_at, since_at, returned_at FROM factory.console_visit`
+  return rows.map((row: { seen_at: Date; since_at: Date; returned_at: Date | null }) => [
+    row.seen_at.toISOString(),
+    row.since_at.toISOString(),
+    row.returned_at?.toISOString() ?? null,
   ])
+}
+
+test('a read moves nothing for any caller; the owner mark alone moves the visit marker', async () => {
+  returns = 0
+  clock = T0
+  // no mark yet: every caller reads the first window and no row appears
+  for (const token of [TOKENS.owner, TOKENS.agent, TOKENS.read]) {
+    expect((await since(token)).since).toBe(ago(24).toISOString())
+  }
+  expect(await markerRows()).toEqual([])
+
+  // the first mark: a return, the desk pass starts, the band is the first window
+  const first = await visit()
+  expect(first.since).toBe(ago(24).toISOString())
+  expect(first.returned).toBe(true)
+  expect(first.categories.shipped.items[0]?.title).toBe('SECRET payroll export')
+  expect(returns).toBe(1)
+
+  // a mark within the half hour only moves seen_at
+  clock = min(20)
+  const inside = await visit()
+  expect(inside).toMatchObject({ since: ago(24).toISOString(), returned: false })
+  expect(returns).toBe(1)
+  const held = await markerRows()
+  expect(held).toEqual([[min(20).toISOString(), ago(24).toISOString(), T0.toISOString()]])
+
+  // a read never moves it: the owner with or without a tailnet peer, a lead, the read token, and `from`
+  clock = min(80)
+  for (const headers of [{}, PROXIED]) {
+    const response = await app.handle(
+      new Request('http://localhost/v1/since', { headers: { authorization: `Bearer ${TOKENS.owner}`, ...headers } }),
+    )
+    expect(response.status).toBe(200)
+    expect(SinceModel.parse(await response.json()).since).toBe(ago(24).toISOString())
+  }
+  for (const token of [TOKENS.agent, TOKENS.read]) expect((await since(token)).since).toBe(ago(24).toISOString())
+  const fixed = await app.handle(
+    new Request(`http://localhost/v1/since?from=${encodeURIComponent(ago(6).toISOString())}`, {
+      headers: { authorization: `Bearer ${TOKENS.owner}` },
+    }),
+  )
+  expect(fixed.status).toBe(200)
+  expect(SinceModel.parse(await fixed.json()).since).toBe(ago(6).toISOString())
+  expect(await markerRows()).toEqual(held)
+  expect(returns).toBe(1)
+
+  // 31 minutes after his last mark (T0+20): a new visit begins at the old seen_at, not a return
+  clock = min(51)
+  expect(await visit()).toMatchObject({ since: min(20).toISOString(), returned: false })
+  clock = min(60)
+  expect(await visit()).toMatchObject({ since: min(20).toISOString(), returned: false })
+  expect(returns).toBe(1)
+
+  // two hours or more away is a return: onReturn runs once more
+  clock = min(60 + 121)
+  expect(await visit()).toMatchObject({ since: min(60).toISOString(), returned: true })
+  expect(returns).toBe(2)
+
+  // no one else may mark
+  const marker = await markerRows()
+  for (const token of [TOKENS.agent, TOKENS.read, TOKENS.machine]) {
+    expect((await post('/v1/since/visit', token)).status, token).toBe(403)
+  }
+  expect((await post('/v1/since/visit', null)).status).toBe(401)
+  expect(await markerRows()).toEqual(marker)
+})
+
+test('`from` is a fixed window: an instant no later than now and at most 31 days back', async () => {
+  clock = min(300)
+  const read = (from: string) =>
+    app.handle(
+      new Request(`http://localhost/v1/since?from=${encodeURIComponent(from)}`, {
+        headers: { authorization: `Bearer ${TOKENS.owner}` },
+      }),
+    )
+  const edge = new Date(clock.getTime() - 31 * 86_400_000)
+  expect((await read(edge.toISOString())).status).toBe(200)
+  expect((await read(new Date(edge.getTime() - 1000).toISOString())).status).toBe(422)
+  expect((await read(new Date(clock.getTime() + 60_000).toISOString())).status).toBe(422)
+  expect([400, 422]).toContain((await read('yesterday-ish')).status)
 })
 
 test('the needs carry origin, source and link', async () => {
@@ -205,7 +286,7 @@ test('the needs carry origin, source and link', async () => {
   expect(hidden.items.find((i) => i.id === 'signal_h')?.sourceLink).toBe('https://example.com/a')
 })
 
-test('the Console counts only a tailnet read as a visit, even when the client sends the non-visit header', async () => {
+test('through the Console listener a read never counts as a visit, and the mark is the owner POST', async () => {
   await db.sql`UPDATE factory.console_visit SET seen_at = ${T0}, since_at = ${ago(24)}, returned_at = ${T0}`
   returns = 0
   const handle = consoleHandler({
@@ -222,24 +303,31 @@ test('the Console counts only a tailnet read as a visit, even when the client se
     expect(response.status).toBe(200)
     return SinceModel.parse(await response.json())
   }
-  const marker = async () => {
-    const [row] = await db.sql`SELECT seen_at, since_at, returned_at FROM factory.console_visit`
-    return [row.seen_at.toISOString(), row.since_at.toISOString(), row.returned_at.toISOString()]
-  }
+  const consoleVisit = (headers: Record<string, string> = {}) =>
+    handle(
+      new Request('http://127.0.0.1:7795/v1/since/visit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: '{}',
+      }),
+    )
+  const before = await markerRows()
 
   clock = min(180)
   const local = await consoleSince()
   expect(local.since).toBe(ago(24).toISOString())
   expect(local.categories.shipped.items[0]?.title).toBe('SECRET payroll export')
-  expect(await marker()).toEqual([T0.toISOString(), ago(24).toISOString(), T0.toISOString()])
+  await consoleSince(PROXIED)
+  await consoleSince({ ...PROXIED, 'x-factory-no-visit': '1' })
+  expect(await markerRows()).toEqual(before)
   expect(returns).toBe(0)
 
-  await consoleSince(PROXIED)
-  expect(await marker()).toEqual([min(180).toISOString(), T0.toISOString(), min(180).toISOString()])
+  // a local process's POST carries no owner token; the tailnet's proxy brings one
+  expect((await consoleVisit()).status).toBe(401)
+  expect(await markerRows()).toEqual(before)
+  const marked = await consoleVisit(PROXIED)
+  expect(marked.status).toBe(200)
+  expect(SinceVisit.parse(await marked.json())).toMatchObject({ since: T0.toISOString(), returned: true })
+  expect(await markerRows()).toEqual([[min(180).toISOString(), T0.toISOString(), min(180).toISOString()]])
   expect(returns).toBe(1)
-
-  clock = min(360)
-  await consoleSince({ ...PROXIED, 'x-factory-no-visit': '1' })
-  expect(await marker()).toEqual([min(360).toISOString(), min(180).toISOString(), min(360).toISOString()])
-  expect(returns).toBe(2)
 })

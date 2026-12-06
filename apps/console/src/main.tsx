@@ -65,7 +65,7 @@ createRoot(root).render(
         persister,
         maxAge: SNAPSHOT_MAX_AGE_MS,
         buster: __BUILD_ID__,
-        // an artifact's text can be a megabyte and an Issue's detail carries its whole timeline, notes and signal text: both stay out of the snapshot, and so does the since band (reading it moves the server's visit marker)
+        // an artifact's text can be a megabyte and an Issue's detail carries its whole timeline, notes and signal text: both stay out of the snapshot, and so does the since band
         dehydrateOptions: {
           shouldDehydrateQuery: (query) =>
             defaultShouldDehydrateQuery(query) && !SNAPSHOT_EXCLUDED.has(String(query.queryKey[0])),

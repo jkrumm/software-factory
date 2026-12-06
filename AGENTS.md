@@ -37,8 +37,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   spawn's repo must be inside `FACTORY_REPO_ROOTS` after `realpath`, or be one of `FACTORY_REPO_ALLOW` (`adapters/git/repos.ts`);
   a work repo of another organisation is admitted by name there, never by adding its parent. The API is loopback only.
 - **The Console listener** (`api/console.ts`) answers 405 to anything but `GET`/`HEAD` bar its `WRITES` verbs and can never
-  start a session or cancel, reopen or file an Issue by its own words. **A new write goes through the Issue, never onto that
-  list.** `docs/operations.md` "The Console listener".
+  start a session or cancel, reopen or file an Issue by its own words. **A verb that starts work or changes an Issue goes
+  through the Issue, never onto that list;** the one-timestamp kind (the read marks and the visit mark) is what it holds. `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): outside text
   and machine sources are refused; the read token never sees their words (`read/surface.ts`). Their text may go to agw (NL22).
 - **The door** (`apps/door`) holds only `FACTORY_DOOR_TOKEN`; the repo comes from `factory.door_routes`, never the payload.

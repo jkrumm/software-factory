@@ -36,7 +36,7 @@ test('the Console listener starts when the build exists and serves the read slic
   const index = await fetch(consoleUrl)
   expect(index.status).toBe(200)
   expect(await index.text()).toBe('<title>console</title>')
-  // a write that is not one of the sixteen verbs never passes, and the client's own token buys nothing here
+  // a write that is not one of the seventeen verbs never passes, and the client's own token buys nothing here
   const post = await fetch(`${consoleUrl}/v1/issues`, { method: 'POST', headers: bearer() })
   expect(post.status).toBe(405)
 })
@@ -84,6 +84,20 @@ test('the POST verbs reach the API with the body; the API, not the listener, ans
   expect(API_REFUSALS).toContain(
     (await write(ANSWERS[0] ?? '', { authorization: 'Bearer not-the-owner-token' })).status,
   )
+})
+
+test('the visit mark reaches the API through the proxy; a read token, or none, cannot make it', async () => {
+  const marked = await write('/v1/since/visit')
+  expect(marked.status).toBe(200)
+  expect(await marked.json()).toMatchObject({ since: expect.any(String), returned: expect.any(Boolean) })
+  const direct = (headers: Record<string, string> = {}) =>
+    fetch(`${consoleUrl}/v1/since/visit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: '{}',
+    })
+  expect((await direct()).status).toBe(401)
+  expect((await direct(bearer('read'))).status).toBe(403)
 })
 
 test('a write that did not come through the proxy carries its own bearer and no owner token', async () => {

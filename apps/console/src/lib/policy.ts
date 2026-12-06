@@ -80,8 +80,7 @@ const anyChange: RootRule = () => true
 
 /**
  * Every root (`queryKey[0]`) of a `pushed` query, with the changes that can alter it. The account and machine readings
- * (not in the stream), the "Since you were here" band (reading it moves the server's visit marker, so a tab left open must
- * not keep the visit alive), a project's setup and the host history are not pushed: no change refetches them.
+ * (not in the stream), the "Since you were here" band (a tab left open must not keep refetching it), a project's setup and the host history are not pushed: no change refetches them.
  */
 const BY_ROOT: Record<string, RootRule> = {
   needs: listsAffected,

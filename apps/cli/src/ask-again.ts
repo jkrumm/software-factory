@@ -32,6 +32,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // a read mark is idempotent: a repeat moves nothing back
   'artifact.collection-read',
   'artifact.read',
+  // the visit mark is the same: a repeat inside the visit only moves seen_at
+  'read.since-visit',
   'errand.raise',
   'errand.request',
   'issue.ask',

@@ -47,6 +47,7 @@ const PERSON_ROUTES = [
   ['DELETE', '/v1/artifacts/:id/annotations/:annotationId'],
   ['POST', '/v1/artifacts/:id/read'],
   ['POST', '/v1/artifact-collections/:id/read'],
+  ['POST', '/v1/since/visit'],
   ['POST', '/v1/errands/:id/approve'],
 ] as const
 

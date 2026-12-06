@@ -76,9 +76,9 @@ the server sent. A row is a button: hovering it, focusing it with the keyboard o
 with the full title, what happened, the outcome and the links (the Issue, and for shipped and regressed ones its
 verification evidence). When every count is zero it is
 one line ("Nothing changed since 09:12"). The categories, labels, tones and words are pure logic in `src/lib/since.ts`.
-**The visit marker** lives on the server: the owner's read of `/v1/since` is what moves it (a new visit starts after 30
-quiet minutes; inside a visit every read returns the same band), so only this screen calls it, the query (`['since']`)
-never polls, is never refetched by the stream (an open tab would keep the visit alive) and never enters the persisted snapshot, and it loads when the screen opens and when the window gets focus, and only while the tab is on screen (a hidden tab that reloads after a deploy waits until it is shown). A
+**The visit marker** lives on the server and no read moves it: the band reads `GET /v1/since` (from the stored start), and the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30
+quiet minutes; inside a visit the band stays). The band posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab, never on focus alone and never from a poll; no other screen posts. The query (`['since']`)
+never polls, is never refetched by the stream and never enters the persisted snapshot, and it loads when the screen opens and when the window gets focus, and only while the tab is on screen (a hidden tab that reloads after a deploy waits until it is shown). The mark's answer (the band of the new visit) replaces the query's data. A
 loading band is a skeleton of its height, and an error leaves the band out while the checkpoints show.
 
 The list has three groups. **Yours** is the Decisions, Reviews and Errands: `counts.yours`, the one number of the rail's badge, the section bar, the header, the view link and the page note, and the Herdr bar's. **Intake** follows under its own
@@ -135,7 +135,7 @@ what holds the factory back and what is left; `/throughput` and `/accounts` redi
 `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads and holds no rule: every verdict is the server's or
 `packages/accounts`'. The URL holds the window (`?hours=`), the lane (`?lane=`) and the open account (`?account=`). The
 four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
-of the listener's sixteen verbs. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
+of the listener's seventeen verbs. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
 
 ## Targets
 
@@ -168,7 +168,7 @@ The server's second listener serves `apps/console/dist` as static files and forw
 API with the owner token (a write gets it only through the tailnet's proxy, `docs/operations.md` "The Console listener"); an extension-less path falls back to `index.html`. So the app calls same-origin `/v1/...`, with no
 auth header and no base URL, and every response is parsed with the schema from `@software-factory/contract`. The service
 worker never caches `/v1`: the last snapshot lives in the Query persister (`localStorage`, key `console-snapshot`, 7 days,
-invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards exactly sixteen writes, the owner's answers, his read marks on an artifact and a collection, a collection's pin and unpin and an account's mode set and clear (a Decision's answer, an
+invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards exactly seventeen writes, the owner's answers, his read marks on an artifact and a collection, his visit mark, a collection's pin and unpin and an account's mode set and clear (a Decision's answer, an
 artifact's verdict, a comment and the edit or deletion of one, an Errand done, an Errand approved, a quarantined signal promoted or dismissed with a reason); the app posts JSON to them same-origin, and
 `/checkpoints/<id>` (the link of the owner's pages) redirects to `/needs-you?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
 `bindInvalidation` (`src/lib/live.ts`): a change refetches the `pushed` queries it can alter (`affected` in
@@ -359,7 +359,7 @@ log in words as a StepRail per attempt. Evidence: each ship with its commits, re
 the evidence. Checkpoints: Decisions with their options, artifacts, the notes you sent; the tab shows how many wait on you.
 The pure model (tabs, groups, series, chain links, tones) is `src/lib/issue-page.ts`. Every figure is the API's, only
 phrased; no id is on screen. A Needs you card and a Pulse row link to it. It is read-only on purpose: the listener forwards
-sixteen verbs (ten answers, two read marks, pin and unpin, an account's mode) and none of them is a note or a cancel, and the Console never cancels an Issue or starts a session. An open
+seventeen verbs (ten answers, two read marks, the visit mark, pin and unpin, an account's mode) and none of them is a note or a cancel, and the Console never cancels an Issue or starts a session. An open
 Decision links to `/needs-you?item=<id>`, an artifact to `/artifacts/<id>`, where the answer is given.
 `tests/e2e/issue.e2e.ts` compares the page's numbers with the API's.
 

@@ -26,7 +26,10 @@ import {
   PulseModel,
   RetroModel,
   ThroughputModel,
+  SINCE_FROM_MAX_DAYS,
   SinceModel,
+  SinceQuery,
+  SinceVisit,
   THRESHOLDS,
   NeedsModel,
   ChainModel,
@@ -79,7 +82,6 @@ import { readTestFailures } from '../read/test-failures.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { Caller } from './policy.ts'
-import { NO_VISIT_HEADER } from './tailnet-peer.ts'
 
 /**
  * A project param, which may be a repo path (`projectOf`). Since 1.4.31 Elysia decodes every escape of a path param but
@@ -115,9 +117,9 @@ export interface ReadModelDeps {
     startedAt: Date
     top: () => Promise<{ topByCpu: HostProcess[]; topByMemory: HostProcess[] }>
   }
-  /** the owner's visit marker; absent, `GET /v1/since` moves nothing and reads from the stored start */
+  /** the owner's visit marker, moved by `POST /v1/since/visit` alone; absent, that verb answers 503 and `GET /v1/since` reads from the stored start */
   visits?: UnitOfWork<{ visits: VisitStore }>
-  /** the owner's read began a new visit after two hours or more away: the desk pass starts at once (never awaited, never throws) */
+  /** the owner's visit mark began a new visit after two hours or more away: the desk pass starts at once (never awaited, never throws) */
   onReturn?: () => void
   /** the project plans with each row's state, for `GET /v1/endeavours`; absent or failing, only the pinned collections are endeavours */
   endeavourPlans?: EndeavourPlans
@@ -496,28 +498,62 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     )
     .get(
       '/since',
-      async ({ request }) => {
+      async ({ request, query }) => {
         if (!deps) return unavailable
         const at = now()
-        const who = caller(request)
-        if (who === 'owner' && deps.visits && !request.headers.has(NO_VISIT_HEADER)) {
-          const visit = await registerVisit(deps.visits, at)
-          if (!visit.ok) throw new Error(`the visit marker could not be stored: ${visit.error.detail}`)
-          // his return is an event: the desk pass starts now, not at the loop's next tick
-          if (visit.value.returned) deps.onReturn?.()
-          return Response.json(
-            SinceModel.parse(await readSince(deps.sql, { now: at, since: visit.value.since, redact: false })),
-          )
+        let since: Date
+        if (query.from === undefined) since = await storedSince(deps.sql, at)
+        else {
+          since = new Date(query.from)
+          const oldest = at.getTime() - SINCE_FROM_MAX_DAYS * 86_400_000
+          if (since.getTime() > at.getTime() || since.getTime() < oldest) {
+            return Response.json(
+              ErrorBody.parse({
+                error: `from: an instant no later than now and at most ${SINCE_FROM_MAX_DAYS} days back`,
+                code: 'invalid_window',
+              }),
+              { status: 422 },
+            )
+          }
         }
-        const since = await storedSince(deps.sql, at)
-        return Response.json(SinceModel.parse(await readSince(deps.sql, { now: at, since, redact: who === 'read' })))
+        return Response.json(
+          SinceModel.parse(await readSince(deps.sql, { now: at, since, redact: caller(request) === 'read' })),
+        )
       },
       {
-        response: { 200: SinceModel, ...errorResponses(503) },
+        query: SinceQuery,
+        response: { 200: SinceModel, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'read.since',
           summary:
-            "what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8. The owner's read moves the visit marker (a new visit after 30 quiet minutes), except a local Console read; those and every other caller read from the stored start and write nothing",
+            "what happened since the owner was last here: shipped with verification, regressed, dropped, screened off, filed by origin and incidents opened, each counted once with the newest 8. It begins at the stored visit start, or at `from` (an ISO instant, at most 31 days back) when the caller picks a window. No read moves the visit marker, whoever reads: only the owner's `POST /v1/since/visit` does",
+        },
+      },
+    )
+    .post(
+      '/since/visit',
+      async () => {
+        if (!deps) return unavailable
+        if (!deps.visits) {
+          return Response.json(
+            ErrorBody.parse({ error: 'the visit marker is not wired in this process', code: 'unavailable' }),
+            { status: 503 },
+          )
+        }
+        const at = now()
+        const visit = await registerVisit(deps.visits, at)
+        if (!visit.ok) throw new Error(`the visit marker could not be stored: ${visit.error.detail}`)
+        // his return is an event: the desk pass starts now, not at the loop's next tick
+        if (visit.value.returned) deps.onReturn?.()
+        const band = await readSince(deps.sql, { now: at, since: visit.value.since, redact: false })
+        return Response.json(SinceVisit.parse({ ...band, returned: visit.value.returned }))
+      },
+      {
+        response: { 200: SinceVisit, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.since-visit',
+          summary:
+            "the owner's visit mark: he looked at the Console just now. Moves the visit marker (a new visit after 30 quiet minutes; two hours or more away is a return and starts the desk pass) and answers the band of the visit with whether it was a return. His hands alone: no read of any kind moves the marker",
         },
       },
     )
@@ -526,7 +562,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       async ({ request }) => {
         if (!deps) return unavailable
         const at = now()
-        // the marker is the owner's `GET /v1/since`'s to move: this read only looks where it stands
+        // the marker is the owner's `POST /v1/since/visit`'s to move: this read only looks where it stands
         const since = await storedSince(deps.sql, at)
         const reading = await readEndeavourFacts(deps.sql, { now: at, since, plans: deps.endeavourPlans })
         deps.onEndeavours?.(reading)

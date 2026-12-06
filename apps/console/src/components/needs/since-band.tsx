@@ -17,7 +17,7 @@ import { Fold, InfoHint, Section, SinceRow as SinceRowView, Skeleton } from '@/c
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
 import { adoptStored } from '@/lib/adopt-stored'
 import { issueNumber } from '@/lib/needs'
-import { useSince } from '@/queries/needs'
+import { useSince, useVisitMark } from '@/queries/needs'
 import { isQuiet, SINCE_HAPPENED, type SinceKey, type SinceRow, sinceRows, visitWords, windowWords } from '@/lib/since'
 import { cn } from 'basalt-ui/core/cn'
 import { useSizeClass } from 'basalt-ui/page'
@@ -183,11 +183,11 @@ function CompactBand({ rows, now }: { rows: SinceRow[]; now: number }) {
 }
 
 /**
- * What happened since the owner was last here. Reading it moves the server's visit marker, so only this screen mounts
- * it. While loading it holds the band's height; on an error it leaves the band out (the checkpoints are below).
+ * What happened since the owner was last here. It marks his visit (`useVisitMark`), so only this screen mounts it. While loading it holds the band's height; on an error it leaves the band out (the checkpoints are below).
  */
 export function SinceBand({ now }: { now: number }) {
   const { data, isPending } = useSince()
+  useVisitMark()
   const wide = useSizeClass() !== 'compact'
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {

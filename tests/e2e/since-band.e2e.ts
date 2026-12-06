@@ -1,11 +1,12 @@
 import { join } from 'node:path'
 import { SQL } from 'bun'
 import type { Locator, Page } from '@playwright/test'
-import { SinceModel } from '@software-factory/contract'
+import { SinceModel, SinceVisit } from '@software-factory/contract'
 import { bearer } from '../scenarios/harness.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { expectHint } from './hints.ts'
+import { PROXIED } from '../tailnet-proxy.ts'
 import { api } from './seed.ts'
 import { seedSince, type SeededSince } from './seed-since.ts'
 
@@ -75,12 +76,11 @@ const ORIGIN_WORD: Record<string, string> = {
 }
 
 /**
- * The owner read that registers a visit, then the marker set by SQL to a visit that began at `seed.visit` and was seen a
- * moment ago: the next owner read is inside that visit, so its band begins at the seeded moment. (The rule that a read
- * after 30 quiet minutes starts a new visit has its own test.)
+ * The marker set by SQL to a visit that began at `seed.visit` and was seen a moment ago: the next read is inside that
+ * visit, so its band begins at the seeded moment. (The rule that a mark after 30 quiet minutes starts a new visit has its
+ * own test.)
  */
-async function arm(apiUrl: string): Promise<void> {
-  await api(apiUrl, '/v1/since')
+async function arm(): Promise<void> {
   await sql`INSERT INTO factory.console_visit (id, seen_at, since_at) VALUES (true, now(), ${visit})
     ON CONFLICT (id) DO UPDATE SET seen_at = EXCLUDED.seen_at, since_at = EXCLUDED.since_at`
 }
@@ -105,8 +105,8 @@ const issueHref = (issue: string) => `/issues/${issue.replace('issue_', '')}`
 /** The row's `#N`, matched whole so `#12` never finds `#123`. */
 const numberOf = (issue: string): RegExp => new RegExp(`#${issue.replace('issue_', '')}(?!\\d)`)
 
-async function openBand(page: Page, apiUrl: string): Promise<void> {
-  await arm(apiUrl)
+async function openBand(page: Page): Promise<void> {
+  await arm()
   await page.goto('/needs-you')
   await expect(band(page)).toBeVisible()
   await expect(band(page).locator('time').first()).toHaveAttribute('datetime', visit.toISOString())
@@ -114,9 +114,8 @@ async function openBand(page: Page, apiUrl: string): Promise<void> {
 
 test('every figure on the band equals the count in the event log since the visit, and nothing from before it', async ({
   page,
-  apiUrl,
 }) => {
-  await openBand(page, apiUrl)
+  await openBand(page)
   const expected = await expectedCounts(visit)
   // the band shows the seeded history alone
   expect(expected).toMatchObject({ shipped: 2, failed: 1, dropped: 1, screen: 2, filed: 5, incidents: 1 })
@@ -171,9 +170,8 @@ test('every figure on the band equals the count in the event log since the visit
 
 test('a row opens a popover on hover and on keyboard focus: the full title, what happened, the outcome and its links', async ({
   page,
-  apiUrl,
 }) => {
-  await openBand(page, apiUrl)
+  await openBand(page)
   const shipped = seed.after.shipped[0] ?? ''
   const row = category(page, 'shipped').getByRole('button', { name: numberOf(shipped) })
   const popup = page.getByRole('dialog')
@@ -233,8 +231,8 @@ test('a row opens a popover on hover and on keyboard focus: the full title, what
   await expect(popup.getByRole('link', { name: 'Verification evidence' })).toHaveCount(0)
 })
 
-test('a second page load inside the visit shows the same band', async ({ page, apiUrl }) => {
-  await openBand(page, apiUrl)
+test('a second page load inside the visit shows the same band', async ({ page }) => {
+  await openBand(page)
   const first = await Promise.all(keys.map((key) => category(page, key).innerText()))
   const started = await marker()
   expect(started.since.toISOString()).toBe(visit.toISOString())
@@ -252,9 +250,8 @@ test('a second page load inside the visit shows the same band', async ({ page, a
 
 test('every shown category carries a subtitle and an InfoHint with the generated text, and the head names the window', async ({
   page,
-  apiUrl,
 }) => {
-  await openBand(page, apiUrl)
+  await openBand(page)
   await expectHint(category(page, 'failed'), 'regressed')
   await expectHint(category(page, 'dropped'), 'dropped')
   await expectHint(category(page, 'incidents'), 'incident')
@@ -276,41 +273,80 @@ test('every shown category carries a subtitle and an InfoHint with the generated
   expect(order.slice(0, 3)).toEqual(['failed', 'incidents', 'dropped'])
 })
 
-test('the visit rule: a read 31 minutes after the last starts a new visit; the read token and an agent move nothing', async ({
+test('the visit rule: no read moves the marker; his mark inside the half hour only moves seen_at, 31 minutes later it starts a new visit', async ({
   apiUrl,
 }) => {
-  await arm(apiUrl)
-  const get = async (caller: 'owner' | 'read' | 'agent') => {
-    const response = await fetch(`${apiUrl}/v1/since`, { headers: bearer(caller) })
+  await arm()
+  const get = async (caller: 'owner' | 'read' | 'agent', headers: Record<string, string> = {}) => {
+    const response = await fetch(`${apiUrl}/v1/since`, { headers: { ...bearer(caller), ...headers } })
     expect(response.status, caller).toBe(200)
     return SinceModel.parse(await response.json())
   }
+  const mark = async (caller: 'owner' | 'read' | 'agent') =>
+    fetch(`${apiUrl}/v1/since/visit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...bearer(caller) },
+      body: '{}',
+    })
+  const armed = await marker()
 
-  // a read inside the armed visit keeps its start
-  expect((await get('owner')).since).toBe(visit.toISOString())
-  const read = await marker()
-  expect(read.since.toISOString()).toBe(visit.toISOString())
-
-  // other callers read from the stored start and write nothing
-  for (const caller of ['read', 'agent'] as const) {
+  // a read moves nothing, whoever reads and however it arrives
+  for (const caller of ['owner', 'read', 'agent'] as const) {
     expect((await get(caller)).since, caller).toBe(visit.toISOString())
-    const kept = await marker()
-    expect(kept.seen.toISOString(), caller).toBe(read.seen.toISOString())
-    expect(kept.since.toISOString(), caller).toBe(visit.toISOString())
   }
+  expect((await get('owner', PROXIED)).since).toBe(visit.toISOString())
+  const kept = await marker()
+  expect(kept.seen.toISOString()).toBe(armed.seen.toISOString())
+  expect(kept.since.toISOString()).toBe(visit.toISOString())
 
-  // a read within the half hour only moves seen_at
-  expect((await get('owner')).since).toBe(visit.toISOString())
+  // nobody but the owner marks
+  for (const caller of ['read', 'agent'] as const) expect((await mark(caller)).status, caller).toBe(403)
+  expect((await marker()).seen.toISOString()).toBe(armed.seen.toISOString())
+
+  // his mark within the half hour only moves seen_at
+  expect((await mark('owner')).status).toBe(200)
   const inside = await marker()
   expect(inside.since.toISOString()).toBe(visit.toISOString())
-  expect(inside.seen.getTime()).toBeGreaterThanOrEqual(read.seen.getTime())
+  expect(inside.seen.getTime()).toBeGreaterThan(armed.seen.getTime())
 
-  // 31 minutes of quiet: the next read is a new visit that begins where the last one was seen
+  // 31 minutes of quiet: the next mark is a new visit that begins where the last one was seen
   const lastSeen = new Date(Date.now() - HALF_HOUR_MS - 60_000)
   await sql`UPDATE factory.console_visit SET seen_at = ${lastSeen}`
-  expect((await get('owner')).since).toBe(lastSeen.toISOString())
+  const moved = SinceVisit.parse(await (await mark('owner')).json())
+  expect(moved.since).toBe(lastSeen.toISOString())
+  expect(moved.returned).toBe(false)
   expect((await marker()).since.toISOString()).toBe(lastSeen.toISOString())
-  await arm(apiUrl)
+  await arm()
+})
+
+test('the band marks the visit only by his input: a focus alone posts nothing, a click then a focus posts once', async ({
+  page,
+}) => {
+  await arm()
+  const marks: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/since/visit') marks.push(request.url())
+  })
+  await page.goto('/needs-you')
+  await expect(band(page)).toBeVisible()
+  await networkQuiet(page)
+  const before = await marker()
+
+  // the window gets focus and nobody touched the page
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await networkQuiet(page)
+  expect(marks).toHaveLength(0)
+  expect((await marker()).seen.toISOString()).toBe(before.seen.toISOString())
+
+  // a click, then a focus: one mark in all
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  await expect.poll(() => marks.length).toBe(1)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await networkQuiet(page)
+  expect(marks).toHaveLength(1)
+  const after = await marker()
+  expect(after.seen.getTime()).toBeGreaterThan(before.seen.getTime())
+  expect(after.since.toISOString()).toBe(visit.toISOString())
 })
 
 test.describe('the deep link, with the band above it', () => {
@@ -332,7 +368,7 @@ test.describe('the deep link, with the band above it', () => {
     page,
     apiUrl,
   }) => {
-    await arm(apiUrl)
+    await arm()
     const decision = (await needsOf(apiUrl)).find((item) => item.title.includes('Which logging library'))
     if (!decision) throw new Error('the logging Decision no longer waits')
 
@@ -357,7 +393,7 @@ test.describe('the deep link, with the band above it', () => {
   })
 
   test('an answered id says it is answered, with the band still above', async ({ page, apiUrl }) => {
-    await arm(apiUrl)
+    await arm()
     expect((await needsOf(apiUrl)).map((item) => item.id)).not.toContain(seed.answeredDecision)
     for (const path of [`/needs-you?item=${seed.answeredDecision}`, `/checkpoints/${seed.answeredDecision}`]) {
       await page.goto(path)
@@ -434,7 +470,7 @@ for (const { variant, viewport, colorScheme, shots } of SHOTS) {
       page,
       apiUrl,
     }) => {
-      await arm(apiUrl)
+      await arm()
       const { items } = await api<{ items: { id: string; kind: string; title: string; repo: string | null }[] }>(
         apiUrl,
         '/v1/needs',

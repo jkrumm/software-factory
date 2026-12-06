@@ -137,6 +137,28 @@ describe('the listener', () => {
     expect((await call('/health')).status).toBe(200)
   })
 
+  test('the visit mark is forwarded as the one write on /v1/since; every other write there is 405', async () => {
+    forwarded = []
+    const json = { 'content-type': 'application/json' }
+    const visit = await call('/v1/since/visit', { method: 'POST', headers: json, body: '{}' })
+    expect(visit.status).toBe(200)
+    expect(forwarded.map((request) => [request.method, new URL(request.url).pathname])).toEqual([
+      ['POST', '/v1/since/visit'],
+    ])
+    forwarded = []
+    for (const [method, path] of [
+      ['POST', '/v1/since'],
+      ['PUT', '/v1/since/visit'],
+      ['DELETE', '/v1/since/visit'],
+      ['PATCH', '/v1/since/visit'],
+      ['POST', '/v1/since/visit/extra'],
+    ] as const) {
+      const response = await call(path, { method, headers: json, body: method === 'DELETE' ? undefined : '{}' })
+      expect([method, path, response.status]).toEqual([method, path, 405])
+    }
+    expect(forwarded).toEqual([])
+  })
+
   test('every write method is 405, whatever the path', async () => {
     forwarded = []
     for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
@@ -348,7 +370,7 @@ describe('the API forward', () => {
     expect(seen?.signal.aborted).toBe(true)
   })
 
-  test('marks local reads and strips a client non-visit mark from proxied reads and writes', async () => {
+  test('reads and proxied writes carry the owner token; a local write keeps its own authorization; no mark is set or kept', async () => {
     let seen: Request | undefined
     const forward = apiForward({
       handle: async (request) => {
@@ -362,13 +384,15 @@ describe('the API forward', () => {
     for (const method of ['GET', 'HEAD', 'POST']) {
       for (const peer of [false, true]) {
         await forward(
-          new Request('http://console.test/v1/since', {
+          new Request('http://console.test/v1/since/visit', {
             method,
-            headers: { 'x-factory-no-visit': 'spoofed', ...(peer ? { 'x-forwarded-for': PEER } : {}) },
+            headers: { authorization: 'Bearer client-token', ...(peer ? { 'x-forwarded-for': PEER } : {}) },
             body: method === 'POST' ? '{}' : undefined,
           }),
         )
-        expect(seen?.headers.get('x-factory-no-visit')).toBe(method !== 'POST' && !peer ? '1' : null)
+        const token = method !== 'POST' || peer ? 'Bearer owner-token' : 'Bearer client-token'
+        expect([method, peer, seen?.headers.get('authorization')]).toEqual([method, peer, token])
+        expect(seen?.headers.get('x-factory-no-visit')).toBeNull()
       }
     }
   })
