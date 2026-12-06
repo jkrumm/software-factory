@@ -2350,6 +2350,7 @@ rows:
       decided: "The input field is the channel, not a CLI flag, so every caller (the factory's agw port included) already sends it: this plan's. 2 dollars a run: this plan's, from the lens run's estimate of 0.30 to 1.00 a run (E1, assumed, no agw ledger was read). Dollar accounting against a weekly budget is not here: the factory counts findings, not dollars (ag-tr-loop)."
       not: The workflow (ag-tr-agw-gather). A wallet or provider-balance rule (packages/limits/src/wallet.ts is untouched).
   - key: ag-tr-agw-gather
+    repo: agent-workflows
     title: agw workflow telemetry-review, the code half - gather and the quiet exit
     prio: 20
     after:
@@ -2366,6 +2367,7 @@ rows:
       decided: "A workflow of its own, not a mode of otel (otel is an open question with an agent and no gather): this plan's. 500 requests a day, last-week comparison, 200 commit lines, 10 % anonymous share: this plan's, from the quality dry run of 5 December (s2)."
       not: The agent step, its guard and its route (ag-tr-agw-agent), the eval suite (ag-tr-agw-eval), the cost cap (ag-tr-spend-cap), the factory side (ag-tr-loop).
   - key: ag-tr-agw-agent
+    repo: agent-workflows
     title: agw workflow telemetry-review, the judgment - agent step, route and guard
     prio: 20
     after:
@@ -2383,6 +2385,7 @@ rows:
       decided: "The agent has no shell: the git facts are gathered in code (the steward has a shell and reads more than this needs): this plan's. Route HARD at effort high: this plan's, from the lens run's \"Sonnet high\" (E1)."
       not: "Eval cases (ag-tr-agw-eval), filing (ag-tr-loop). The agent never writes to ClickStack: an alert retune is a finding of type alert that becomes an Issue."
   - key: ag-tr-agw-eval
+    repo: agent-workflows
     title: Eval suite for telemetry-review from six real cases
     prio: 10
     after:
@@ -2523,6 +2526,7 @@ rows:
       decided: Defaults are this plan's, 2026-12-06. The repo has no docs/plan.yaml yet; this row creates only the folder, the file arrives with the plans track.
       not: Retiring the VPS app (row mail-retire-vps of its wave plan).
   - key: ag-ft-agw
+    repo: agent-workflows
     title: agw workflow factory-throughput - the Throughput Engineer's judgment
     prio: -50
     after:
@@ -2599,6 +2603,7 @@ rows:
       decided: "The bridge is used despite its unstable tag: the owner's, 2026-12-06. Exact pins, reviewed on every Effect minor: this plan's."
       not: The lifecycle and error model (ag-eff-spike-lifecycle), the entry, a metrics bridge beyond what (b) and (c) need.
   - key: ag-eff-report
+    repo: basalt-server
     kind: docs
     title: Report - the Effect entry for basalt-server, design, default and numbers
     prio: -10
@@ -2617,6 +2622,7 @@ rows:
       decided: "Default A if both spikes pass: this plan's. The Report never waits for the owner (no gate): the entry rows start 3 days after it."
       not: The entry (ag-eff-entry-core, ag-eff-entry-telemetry).
   - key: ag-eff-entry-core
+    repo: basalt-server
     title: basalt-server/effect - the lifecycle layer and typed errors, used by the reference app
     prio: -10
     after:
@@ -2633,6 +2639,7 @@ rows:
       decided: "Additive subpath, today's API untouched: the owner's, 2026-12-06 (\"beside today's API, then the entry\"). Optional exact peers: this plan's. Effect imported only under packages/server/src/effect and in apps/reference: this plan's."
       not: The telemetry layer and the release (ag-eff-entry-telemetry). A change to createLifecycle.
   - key: ag-eff-entry-telemetry
+    repo: basalt-server
     title: basalt-server/effect telemetry layer through the OpenTelemetry bridge, then release the minor
     prio: -10
     after:
@@ -2662,6 +2669,7 @@ rows:
       decided: "Effect lives only in packages/audio/src/run and never imports effect/unstable (except the OpenTelemetry bridge, in ag-eff-agw-entry): this plan's, carrying the owner's 2026-12-06 decision on the bridge. Audio first because it is off the factory's judgment path: this plan's, from the lens run (E6)."
       not: Any Effect logic (ag-eff-agw-ffmpeg, ag-eff-agw-poll). packages/runtime and packages/capabilities stay out until the 30 day read.
   - key: ag-eff-agw-ffmpeg
+    repo: agent-workflows
     title: Audio step runner on Effect, part 1 - the ffmpeg and ffprobe runner
     prio: -10
     after:
@@ -2678,6 +2686,7 @@ rows:
       decided: "Behaviour identical, mechanism changed: this plan's. The 50 ms line is the lens run's (E6)."
       not: The Replicate poll (ag-eff-agw-poll), telemetry (ag-eff-agw-entry).
   - key: ag-eff-agw-poll
+    repo: agent-workflows
     title: Audio step runner on Effect, part 2 - the Replicate poll as a Schedule with typed errors
     prio: -10
     after:
@@ -2694,6 +2703,7 @@ rows:
       decided: "Typed errors as in the lens run's design (E6): this plan's. Behaviour identical, mechanism changed."
       not: The ffmpeg runner (ag-eff-agw-ffmpeg).
   - key: ag-eff-agw-entry
+    repo: agent-workflows
     title: Audio runner takes basalt-server's Effect telemetry layer - spans for ffmpeg and the poll
     prio: -10
     after:
@@ -3001,6 +3011,7 @@ rows:
         The role for a sitting is strong (Opus high); the skill says so, the flag does not default to it. This plan's.
       not: "The skill that uses it: pl-skill-core. A launcher: the owner's decision that no launcher beyond this flag is needed (lens E2, 2026-12-06)."
   - key: pl-skill-core
+    repo: dotfiles
     prio: 20
     kind: docs
     seat:
@@ -3055,6 +3066,7 @@ rows:
         The log stays a file the sitting writes; it is not an event. This plan's.
       not: "The template: software-factory pl-plan-page-template. The skill's final pass over live verbs: pl-skill-final."
   - key: pl-factory-skill-trim
+    repo: dotfiles
     kind: docs
     after:
       - pl-skill-core
