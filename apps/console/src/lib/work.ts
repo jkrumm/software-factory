@@ -44,6 +44,7 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   lane: 'Repo lane',
   window: 'Account window',
   date: 'Not before its date',
+  gate: 'On a gate',
   spec: 'Behind a Spec',
   cap: 'Account cap',
   timer: 'On a timer',

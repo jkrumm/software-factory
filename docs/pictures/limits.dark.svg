@@ -17,7 +17,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 .loop-head { fill: #a2c3f0 }
 </style>
   <title id="t">What limits throughput</title>
-  <desc id="d">An Issue that has not started meets the rules first, then waits for room. Seven rules in the order the code checks them, each with the reason a screen names: another Issue, a date, cannot run here, a red line, your switch. Then room, nine more checks: the host, the repo, the accounts. The first that says no is the reason the screen names.</desc>
+  <desc id="d">An Issue that has not started meets the rules first, then waits for room. Eight rules in the order the code checks them, each with the reason a screen names: another Issue, a date, a gate, cannot run here, a red line, your switch. Then room, nine more checks: the host, the repo, the accounts. The first that says no is the reason the screen names.</desc>
   <defs>
     <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
   </defs>
@@ -39,30 +39,35 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <text class="sub" x="44" y="176">filed for a date still ahead</text>
   <text class="title" data-reason="date" x="436" y="176" text-anchor="end">not before a date</text>
   </a>
-  <a data-to="limits#cannot-run-here">
+  <a data-to="limits#on-a-gate">
   <rect class="step" x="30" y="196" width="420" height="34" rx="8"/>
-  <text class="sub" x="44" y="218">no project describes its repo</text>
-  <text class="title" data-reason="unknown_project" x="436" y="218" text-anchor="end">cannot run here</text>
+  <text class="sub" x="44" y="218">a date or a pull request outside the chain is open</text>
+  <text class="title" data-reason="gate" x="436" y="218" text-anchor="end">on a gate</text>
   </a>
   <a data-to="limits#cannot-run-here">
   <rect class="step" x="30" y="238" width="420" height="34" rx="8"/>
-  <text class="sub" x="44" y="260">its last attempt is still finishing</text>
-  <text class="title" data-reason="finalizing" x="436" y="260" text-anchor="end">cannot run here</text>
-  </a>
-  <a data-to="limits#red-line">
-  <rect class="step" x="30" y="280" width="420" height="34" rx="8"/>
-  <text class="sub" x="44" y="302">the repo's line is stopped</text>
-  <text class="title" data-reason="line" x="436" y="302" text-anchor="end">red line</text>
-  </a>
-  <a data-to="limits#your-switch">
-  <rect class="step" x="30" y="322" width="420" height="34" rx="8"/>
-  <text class="sub" x="44" y="344">the queue or its project drains</text>
-  <text class="title" data-reason="drain" x="436" y="344" text-anchor="end">your switch</text>
+  <text class="sub" x="44" y="260">no project describes its repo</text>
+  <text class="title" data-reason="unknown_project" x="436" y="260" text-anchor="end">cannot run here</text>
   </a>
   <a data-to="limits#cannot-run-here">
+  <rect class="step" x="30" y="280" width="420" height="34" rx="8"/>
+  <text class="sub" x="44" y="302">its last attempt is still finishing</text>
+  <text class="title" data-reason="finalizing" x="436" y="302" text-anchor="end">cannot run here</text>
+  </a>
+  <a data-to="limits#red-line">
+  <rect class="step" x="30" y="322" width="420" height="34" rx="8"/>
+  <text class="sub" x="44" y="344">the repo's line is stopped</text>
+  <text class="title" data-reason="line" x="436" y="344" text-anchor="end">red line</text>
+  </a>
+  <a data-to="limits#your-switch">
   <rect class="step" x="30" y="364" width="420" height="34" rx="8"/>
-  <text class="sub" x="44" y="386">the project's doctor is red</text>
-  <text class="title" data-reason="doctor" x="436" y="386" text-anchor="end">cannot run here</text>
+  <text class="sub" x="44" y="386">the queue or its project drains</text>
+  <text class="title" data-reason="drain" x="436" y="386" text-anchor="end">your switch</text>
+  </a>
+  <a data-to="limits#cannot-run-here">
+  <rect class="step" x="30" y="406" width="420" height="34" rx="8"/>
+  <text class="sub" x="44" y="428">the project's doctor is red</text>
+  <text class="title" data-reason="doctor" x="436" y="428" text-anchor="end">cannot run here</text>
   </a>
   <a data-to="limits#the-host">
   <rect class="step" x="510" y="112" width="420" height="34" rx="8"/>

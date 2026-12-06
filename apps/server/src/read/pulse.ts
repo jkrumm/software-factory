@@ -144,7 +144,8 @@ export function holdOf(
     until: null,
     after: null,
   }
-  if (kind === 'date') return { ...base, until: issue.queue?.opensAt ?? null }
+  // a date's `opensAt` is its time, a gate's the next time the planning pass reads it
+  if (kind === 'date' || kind === 'gate') return { ...base, until: issue.queue?.opensAt ?? null }
   if (kind === 'chain') return { ...base, after: facts.blockers.get(issue.id) ?? null }
   if (kind !== 'drain') return base
   const drain = drainOf(issue, facts)

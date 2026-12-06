@@ -21,6 +21,10 @@ An edge to an Issue that is still open. [What runs when](plan-to-work.md#what-ru
 
 The Issue was filed for a date still ahead. It queues like any other until the instant passes.
 
+## On a gate
+
+The Issue waits for something outside the chain: a date, or a pull request's review. The planning pass reads the gate (a pull request every 15 minutes) and the Issue queues like any other once it has passed. The queue names the gate, what it waits for and when it is read next.
+
 ## Cannot run here
 
 No project describes the repo, the last attempt is still finishing, or the project's `doctor:` command reports a missing prerequisite. The Issue the factory filed to fix a red doctor is admitted despite it.

@@ -42,6 +42,7 @@ import {
 import { planWaits, type SeenWait } from '../domains/capacity/waits.ts'
 import type { Edge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
+import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue } from '../domains/planning/queue.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
@@ -150,6 +151,8 @@ interface Snapshot {
   owedAccounts: Map<IssueId, string>
   /** the Issues with a note still to be delivered to their lead (`wokenLeads`) */
   waking: ReadonlySet<IssueId>
+  /** each Issue's gates (`planning_gates`), passed or not */
+  gates: Map<IssueId, PlanningGate[]>
   /** the Issues filed to fix a project's red doctor: it does not refuse them (a fix that cannot start fixes nothing) */
   doctorFixes: ReadonlySet<IssueId>
 }
@@ -286,6 +289,12 @@ export async function pollIfDue(deps: CapacityDeps): Promise<string[]> {
   return notes
 }
 
+function gatesByIssue(gates: readonly PlanningGate[]): Map<IssueId, PlanningGate[]> {
+  const by = new Map<IssueId, PlanningGate[]>()
+  for (const gate of gates) by.set(gate.issue as IssueId, [...(by.get(gate.issue as IssueId) ?? []), gate])
+  return by
+}
+
 async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> {
   const projects = await stores.planning.projects()
   const rows = await stores.reads.open()
@@ -305,6 +314,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     owedAccounts: latestAccounts(await stores.capacity.latestAssignments(owedIds)),
     waking: new Set(await stores.capacity.wakingIssues()),
     doctorFixes: new Set(await stores.reads.doctorFixIssues()),
+    gates: gatesByIssue(await stores.planning.gates()),
   }
 }
 
@@ -435,6 +445,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     waitReason: i.waitReason,
     finalizing: i.finalizing,
     notBefore: i.notBefore,
+    gates: snap.gates.get(i.id),
     size: i.size,
     since: i.since,
     loop: i.loop,
@@ -749,8 +760,10 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
       leads: snap.claims.length,
-      // one held by its filed date waits for the clock, not for capacity
-      queued: evaluateQueue(snap, NO_HOST, deps.limits).filter((entry) => entry.reason?.kind !== 'date').length,
+      // one held by its filed date or a gate waits for the world outside, not for capacity
+      queued: evaluateQueue(snap, NO_HOST, deps.limits).filter(
+        (entry) => entry.reason?.kind !== 'date' && entry.reason?.kind !== 'gate',
+      ).length,
       loadCeiling: deps.limits.loadCeiling,
     })
   })

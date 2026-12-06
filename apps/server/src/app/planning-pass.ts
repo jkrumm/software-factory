@@ -1,5 +1,6 @@
 import { type Closure, closedText, type Edge, holds, judgeEdges, releaseAtOf } from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
+import type { GateKind } from '../domains/planning/gates.ts'
 import {
   changedFactsSheet,
   factsHead,
@@ -20,6 +21,7 @@ import { err, ok, portError, type PortError, type Result } from '../kernel/resul
 import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { removeInferredEdge } from './planning-chain.ts'
+import { checkGates } from './planning-gates.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
 
@@ -212,6 +214,8 @@ export interface PassResult {
   satisfied: number
   /** Issues whose wait ended without a person: every Issue they waited for closed, or the time they deferred to came */
   woken: IssueId[]
+  /** gates this pass found passed: the Issue they held is a candidate again */
+  gatesPassed: { issue: IssueId; kind: GateKind; ref: string }[]
   errors: string[]
 }
 
@@ -379,7 +383,7 @@ async function sweepInferredEdges(deps: PlanningDeps): Promise<string[]> {
 
 /**
  * The planning part of a tick: read the projects, file the plan rows whose `after` rows have closed, mark the chain's
- * satisfied edges, take back the factory's edges that no longer hold, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
+ * satisfied edges, read the gates that hold Issues (`checkGates`), take back the factory's edges that no longer hold, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
  * twice. A row held by `after_needs: shipped` stays `waiting` with its `held:` reason until a person or a planning session settles it. A failing step is an entry in `errors`; the others still go.
  */
 export async function planningPass(
@@ -407,6 +411,11 @@ export async function planningPass(
   const resent = await deps.uow.run((stores) => resendFacts(stores, deps))
   if (!resent.ok) errors.push(`facts: ${resent.error.detail}`)
 
+  const gated = await checkGates(deps)
+  if (!gated.ok) errors.push(`gates: ${gated.error.detail}`)
+  else errors.push(...gated.value.errors)
+  const gatesPassed = gated.ok ? gated.value.passed : []
+
   const chain = await deps.uow.run(async (stores) => {
     const satisfied = await satisfyEdges(stores, deps.clock.now())
     const dependents = await wakeDependents(stores, deps)
@@ -421,13 +430,14 @@ export async function planningPass(
   errors.push(...(await sweepInferredEdges(deps)))
   if (!chain.ok) {
     errors.push(`chain: ${chain.error.detail}`)
-    return ok({ sync: synced.ok ? synced.value : null, filed, satisfied: 0, woken: [], errors })
+    return ok({ sync: synced.ok ? synced.value : null, filed, satisfied: 0, woken: [], gatesPassed, errors })
   }
   return ok({
     sync: synced.ok ? synced.value : null,
     filed,
     satisfied: chain.value.satisfied,
     woken: chain.value.woken,
+    gatesPassed,
     errors,
   })
 }

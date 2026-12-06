@@ -60,6 +60,7 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   window: row('notStarted', 'the accounts', 'clock'),
   none: row('notStarted', 'the accounts', 'machine'),
   date: row('notStarted', 'not before a date', 'clock'),
+  gate: row('notStarted', 'on a gate', 'machine'),
   // history: no admission answers these any more, stored intervals and older reads still carry them
   spec: row('notStarted', 'on you', 'you'),
   cap: row('notStarted', 'the accounts', 'machine'),

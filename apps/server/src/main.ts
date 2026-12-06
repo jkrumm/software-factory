@@ -74,6 +74,8 @@ import type { SignalFiler } from './app/capacity-slots.ts'
 import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
 import { teamUses } from './app/team.ts'
+import { prGatePort } from './app/planning-gates.ts'
+import { prReview } from './adapters/reviews/pr.ts'
 import { leadCheckoutOf } from './app/quality-checkout.ts'
 import { showQuality } from './app/quality-read.ts'
 import { reopenIssue } from './app/quality-reopen.ts'
@@ -324,6 +326,7 @@ async function serve(booted: Booted): Promise<void> {
   const planning = composePlanning({
     writes,
     roles,
+    gates: { pr: prGatePort(prReview({ workGhConfigDir: loopSettings.ghConfigDirWork })) },
     settings: planningEnv,
     release: settings.version,
     doctor,

@@ -510,6 +510,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   columns), `plan_rows` (one row per file, a broken file holds only its own `parse_error`; GIN on `paths`) and `planning_gates` (`default_answer` and `due`
   from the start), plus a nullable `plan` on `planning_filed_rows` and on `issues`, where it is the fold of the `filed` event's `plan`. Only the store port
   and its test touch them; `planning_projects.plan` stays until the contract migration.
+- **Gates** (`domains/planning/gates.ts`, `app/planning-gates.ts`): a wait on something outside the chain, kinds `date`, `release`, `owner`, `pr` (closed list, no gate holds a command). The planning pass reads the open gates of open Issues, calls each kind's `GatePort` with no transaction open (a `date` every pass, any other kind every 15 minutes), then records `checked_at` and `passed_at` in a new transaction that reads the gates again, so a replay passes a gate once; a port that fails is an entry in `errors` and leaves the gate closed. `date` and `pr` (the reader of `defer --review`) are wired; a kind with no port is never checked. An Issue with an open gate is no candidate: the queue reason `gate` names the kind, the reference and the next check.
 - **Lead wall time** (`read/throughput-account.ts`): seven places, each taking only the time the earlier ones did not: owner, step, slot, merge lock,
   CI, turn, idle.
 - **Build minutes**: CI runs through `githubCiTimes`; a repo whose CI cannot be read keeps its check figures under `build.unreadable`. The six capacity

@@ -184,6 +184,7 @@ const REASONS = {
   window: ['notStarted', 'the accounts'],
   none: ['notStarted', 'the accounts'],
   date: ['notStarted', 'not before a date'],
+  gate: ['notStarted', 'on a gate'],
   spec: ['notStarted', 'on you'],
   cap: ['notStarted', 'the accounts'],
   working: ['inWork', 'running'],

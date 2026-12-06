@@ -32,6 +32,7 @@ import { projectSignals } from './app/planning-signals.ts'
 import { syncProjects } from './app/planning-sync.ts'
 import { projectStates } from './app/planning-views.ts'
 import { applyReplan, fileReplan } from './app/planning-replan.ts'
+import type { GatePorts } from './domains/planning/gates.ts'
 import { projectOf } from './domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from './kernel/ids.ts'
 import { throwIfStopping } from './kernel/pass-stop.ts'
@@ -69,6 +70,8 @@ export interface PlanningComposition {
 export function composePlanning(input: {
   writes: PlanningDeps
   roles: SeatRoles
+  /** the ports of the gates the planning pass reads (`pr` here; `release` and `owner` join it) */
+  gates?: GatePorts
   settings: PlanningSettings
   /** the commit the server was built from (`FACTORY_VERSION`) */
   release: string
@@ -77,10 +80,11 @@ export function composePlanning(input: {
   /** where a test that disagreed twice is filed; `file` is set once intake is composed (it is composed after planning) */
   signals?: { file?: SignalFiler }
 }): PlanningComposition {
-  const { writes, roles, settings, release, doctor } = input
+  const { writes, roles, settings, release, doctor, gates } = input
   const sync = {
     ...writes,
     roles,
+    ...(gates ? { gates } : {}),
     source: gitProjectSource({
       roots: settings.repoRoots,
       allow: settings.repoAllow,
