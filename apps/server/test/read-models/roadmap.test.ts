@@ -394,6 +394,20 @@ test('two roots in one product pick the larger; a timer is the clock and its row
   expect(argo.health).toBe('runsDry')
 })
 
+test('days of supply with nothing ready or running say so as the reason to plan', () => {
+  const held = behind('argo', 'issue_t', 5)
+  const answer = roadmapOf(
+    facts({
+      plans: [{ project: 'argo', pruned: 0, rows: held.rows }],
+      issues: new Map([['issue_t', { state: 'waiting', waitReason: 'timer' }]]),
+      split: splitOf({}),
+      chain: { nodes: [node('issue_t', 'argo', { state: 'waiting' }), ...held.nodes], edges: held.edges },
+      drains: new Map(),
+    }),
+  )
+  expect(answer.toPlan.map((entry) => entry.why)).toEqual(['5 days, 5 rows left, none ready or running'])
+})
+
 test('the next row is the first ready Issue in queue order, else the first row due to be filed', () => {
   const next = (queueOrder: string[], rows: RoadmapPlanRow[]) =>
     only(

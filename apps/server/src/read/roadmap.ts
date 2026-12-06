@@ -179,8 +179,11 @@ function nextOf(
   return { key: first.key, title: titles.get(first.node) ?? first.key, state: issue ? 'ready' : 'filable' }
 }
 
-const dryWhy = (product: RoadmapProduct): string =>
-  `${plural(product.horizon.days ?? 0, 'day')}, ${plural(product.horizon.supplyRows, 'row')} left`
+/** The horizon, and that nothing is ready or running where that is why days of supply still read as dry. */
+const dryWhy = ({ horizon, plan }: RoadmapProduct): string => {
+  const figure = `${plural(horizon.days ?? 0, 'day')}, ${plural(horizon.supplyRows, 'row')} left`
+  return plan.strip.ready + plan.strip.inWork === 0 ? `${figure}, none ready or running` : figure
+}
 
 const noPlanWhy = (ships: { planned: number; shipped: number }): string => {
   if (ships.shipped === 0) return 'no open row, nothing shipped'
