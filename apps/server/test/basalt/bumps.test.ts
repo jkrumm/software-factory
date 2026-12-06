@@ -16,6 +16,7 @@ import type { BumpSources } from '../../src/domains/basalt/ports.ts'
 import type { FinderIssue } from '../../src/domains/improve/finders.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { key } from '../../src/kernel/keys.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { currentSheet } from '../../src/kernel/sheet.ts'
 import type { OpenBasaltIssue } from '../../src/read/basalt-issues.ts'
@@ -230,13 +231,23 @@ describe('5 December', () => {
     l.clock.advance(24 * 3_600_000)
     expect(await two('1.7.0')).toMatchObject({ filed: ['argo'] })
     expect(l.filed[1]?.title).toBe('Bump basalt-server')
+    // an amend of that Issue does not bring the cancelled target back either
+    expect(await two('1.8.0')).toMatchObject({ amended: ['argo'] })
+    expect(l.amended[0]?.title).toBe('Bump basalt-server')
   })
 
   test("the loop's own filing whose ledger row was lost is taken back, not held", async () => {
     const l = lab()
     const lost = { id: 'issue_90', project: 'argo', state: 'queued', title: 'Bump basalt-ui', since: AT }
-    expect(await run(l, '3.13.0', [{ ...lost, filedBy: 'factory' }])).toMatchObject({ amended: ['argo'], held: [] })
+    const filedKey = key('request', 'basalt-bump:argo:2026-12-04')
+    expect(await run(l, '3.13.0', [{ ...lost, filedKey }])).toMatchObject({ amended: ['argo'], held: [] })
     expect(l.issues.map((i) => i.issue)).toContain('issue_90')
+  })
+
+  test("a plan row titled like a bump is not taken for the loop's own", async () => {
+    const plan = { id: 'issue_91', project: 'argo', state: 'queued', title: 'Bump basalt-ui to 4', since: AT }
+    const filedKey = key('plan', 'argo', 'port')
+    expect(await run(lab(), '3.13.0', [{ ...plan, filedKey }])).toMatchObject({ held: ['argo'], amended: [] })
   })
 
   test('a bump filed by hand holds the consumer; a shipped one of the finder is not amended', async () => {
@@ -341,6 +352,10 @@ describe('the filing path on Postgres', () => {
       payload: { kind: 'chore', origin: 'factory', seat: { tier: 'haiku', effort: 'high' } },
     })
     expect(currentSheet(history).sheet.facts.find((f) => f.name === 'change')?.value).toContain('3.12.0 -> 3.14.0')
+
+    // the reader's filing key is what tells the loop's own Issue from any other
+    const open = value(await uow.run(async ({ basaltIssues }) => ok(await basaltIssues(['argo']))))
+    expect(open[0]?.filedKey?.startsWith(key('request', 'basalt-bump:argo:'))).toBe(true)
 
     value(await cancelIssue(filing, { issueId: id, reason: 'no', actor: 'owner' }))
     expect(await pass('3.14.0')).toMatchObject({ filed: [], amended: [] })

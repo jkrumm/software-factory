@@ -11,6 +11,7 @@ import { dayOf, type DriftParts, type Library } from '../../domains/basalt/drift
 import type { BumpSources } from '../../domains/basalt/ports.ts'
 import type { FinderIssue } from '../../domains/improve/finders.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { key } from '../../kernel/keys.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { OpenBasaltIssue } from '../../read/basalt-issues.ts'
 
@@ -39,6 +40,9 @@ export interface BumpPass {
 }
 
 const NO_BUMPS: BumpPass = { filed: [], amended: [], held: [], majors: 0, problems: [] }
+
+/** The request key of the loop's filing for a consumer on a day. */
+const filingKey = (project: string, day: string): string => `${BUMP_FINDER}:${project}:${day}`
 
 /** A bump Issue by its title, whoever filed it. */
 const BUMP_TITLE = /^bump basalt/i
@@ -75,11 +79,12 @@ export async function basaltBumpPass(
     const mine = ledger.value.filter((i) => i.repo === project)
     const asked = new Set(mine.flatMap((i) => i.keys))
     if (behind.steps.every((s) => asked.has(bumpKey(s.library, s.to)))) continue
-    let open = mine.find((i) => i.outcome === null)?.issue
+    const mineOpen = mine.find((i) => i.outcome === null)
+    let open = mineOpen?.issue
     if (!open) {
       const other = input.open.find((i) => i.project === project && !ours.has(i.id) && BUMP_TITLE.test(i.title))
       // the loop's own filing whose ledger row was lost is taken back; a bump filed by hand holds the consumer
-      if (other && other.filedBy !== 'factory') {
+      if (other && !other.filedKey?.startsWith(key('request', filingKey(project, '')))) {
         pass.held.push(project)
         continue
       }
@@ -87,8 +92,12 @@ export async function basaltBumpPass(
     }
     // shipped and watched: its lead is done with the pins, the newer release is the next day's Issue
     if (open && input.open.find((i) => i.id === open)?.state === 'watching') continue
-    // a new Issue asks only for what none carried before; an amended one keeps every step it stands for
-    if (!open) behind = { project, steps: behind.steps.filter((s) => !asked.has(bumpKey(s.library, s.to))) }
+    // only what no Issue carried before, and what the open one stands for already
+    const own = new Set(mineOpen?.keys)
+    behind = {
+      project,
+      steps: behind.steps.filter((s) => !asked.has(bumpKey(s.library, s.to)) || own.has(bumpKey(s.library, s.to))),
+    }
     const keys = behind.steps.map((s) => bumpKey(s.library, s.to))
 
     const notes = new Map<Library, ReleaseNotes>()
@@ -136,7 +145,7 @@ export async function basaltBumpPass(
       issue = open
       pass.amended.push(project)
     } else {
-      const filed = await deps.file({ ...sheet, repo, key: `${BUMP_FINDER}:${project}:${day}` })
+      const filed = await deps.file({ ...sheet, repo, key: filingKey(project, day) })
       if (!filed.ok) {
         pass.problems.push(why(`${project}: filing`, filed.error))
         continue
