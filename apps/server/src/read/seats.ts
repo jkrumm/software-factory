@@ -71,8 +71,8 @@ async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, 
       (SELECT count(*)::int FROM factory.issue_events m WHERE m.issue_id = i.id AND m.kind = 'moved_up' AND m.result = 'applied') AS moved_up,
       (SELECT key FROM factory.loop_findings WHERE issue_id = i.id AND loop = 'hygiene' ORDER BY key LIMIT 1) AS hygiene_key,
       EXISTS (SELECT 1 FROM factory.intake_door_unrouted WHERE filed_issue = i.id) AS unrouted,
-      concat_ws(' ',
-        (SELECT string_agg(s.title || ' ' || s.text, ' ' ORDER BY s.received_at, s.id) FROM factory.intake_signals s WHERE s.issue_id = i.id),
+      concat_ws(chr(10),
+        (SELECT string_agg(s.title || chr(10) || s.text, chr(10) ORDER BY s.received_at, s.id) FROM factory.intake_signals s WHERE s.issue_id = i.id),
         (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1)) AS text
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -155,8 +155,8 @@ export async function readLeadSeats(
             hygieneKey: row.hygiene_key,
             unroutedMonitor: row.unrouted,
             movedUp: row.moved_up,
-            text: `${typeof fields.title === 'string' ? fields.title : ''} ${row.text ?? ''}`,
-            triageSmall: size === 'small' && gate,
+            text: `${typeof fields.title === 'string' ? fields.title : ''}\n${row.text ?? ''}`,
+            tripwire: gate,
           })
         : null
     if (rule && lightRow) {

@@ -1,4 +1,11 @@
-import { hygieneFinder, type OpenWhen, outOfScope, STRONG_ROLE } from '@software-factory/contract'
+import {
+  hygieneFinder,
+  lightChecklist,
+  type OpenWhen,
+  outOfScope,
+  STRONG_ROLE,
+  textFacts,
+} from '@software-factory/contract'
 
 export { hygieneFinder, outOfScope, STRONG_ROLE }
 // The light seat: mechanical, well-specified work with a check that proves it (every hygiene finding, whatever its size)
@@ -42,10 +49,10 @@ export interface LightFacts {
   unroutedMonitor: boolean
   /** a light lead was moved up on it before: never light again */
   movedUp: number
-  /** the Issue's title and the text it was filed with, for the words that keep a `small` off the light seat */
+  /** the Issue's title, then the text it was filed with (`key: value` lines): the words that keep a `small` off the light seat, and the facts the checklist reads */
   text: string
-  /** the tripwire is met (`judgeLightGate` in the contract package): triage's `small` may start light; false while it is not met or not measured */
-  triageSmall: boolean
+  /** the tripwire is met (`judgeLightGate` in the contract package): triage's `small` and a filing that passes the checklist may start light; false while it is not met or not measured */
+  tripwire: boolean
 }
 
 /** Why the Issue starts light (the rule's name, shown on the Issue), or null when it starts on the lead row. */
@@ -56,8 +63,18 @@ export function lightRule(facts: LightFacts): string | null {
   if (facts.hygieneKey !== null) return `hygiene:${hygieneFinder(facts.hygieneKey)}`
   if (facts.kind === 'docs') return 'kind:docs'
   if (facts.unroutedMonitor) return 'alert:route'
-  if (facts.triageSmall && facts.size === 'small' && !facts.gate && !outOfScope(facts.text)) {
+  if (facts.tripwire && facts.size === 'small' && !facts.gate && !outOfScope(facts.text)) {
     return 'triage:small'
+  }
+  // Any size but large, any channel: a filing whose facts pass the light checklist reads as one edit, behind the same tripwire.
+  if (
+    facts.tripwire &&
+    !facts.gate &&
+    facts.kind !== 'incident' &&
+    facts.size !== 'large' &&
+    lightChecklist(textFacts(facts.text)).length === 0
+  ) {
+    return 'checklist'
   }
   return null
 }

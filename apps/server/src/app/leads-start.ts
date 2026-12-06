@@ -493,8 +493,8 @@ export async function seatOf(
     hygieneKey: origin.hygieneKey,
     unroutedMonitor: origin.unroutedMonitor,
     movedUp: issue.movedUp,
-    text: `${issue.title} ${origin.text}`,
-    triageSmall: issue.size === 'small' && (await (deps.lightGate?.().catch(() => false) ?? false)),
+    text: `${issue.title}\n${origin.text}`,
+    tripwire: await (deps.lightGate?.().catch(() => false) ?? false),
   })
   if (rule) {
     const open = await openRow(deps, issue, place, { role: OPEN_LIGHT_ROLE, rung: 'light' })

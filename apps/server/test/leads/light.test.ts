@@ -27,7 +27,7 @@ const facts = (over: Partial<LightFacts> = {}): LightFacts => ({
   unroutedMonitor: false,
   movedUp: 0,
   text: 'tidy a log line',
-  triageSmall: false,
+  tripwire: false,
   ...over,
 })
 
@@ -51,14 +51,14 @@ describe('lightRule', () => {
 
   test("triage's small starts light only while the tripwire is met, and never at an owner gate", () => {
     expect(lightRule(facts({ size: 'small' }))).toBeNull()
-    expect(lightRule(facts({ size: 'small', triageSmall: true }))).toBe('triage:small')
-    expect(lightRule(facts({ size: 'small', gate: true, triageSmall: true }))).toBeNull()
-    expect(lightRule(facts({ size: 'medium', triageSmall: true }))).toBeNull()
-    expect(lightRule(facts({ size: null, triageSmall: true }))).toBeNull()
+    expect(lightRule(facts({ size: 'small', tripwire: true }))).toBe('triage:small')
+    expect(lightRule(facts({ size: 'small', gate: true, tripwire: true }))).toBeNull()
+    expect(lightRule(facts({ size: 'medium', tripwire: true }))).toBeNull()
+    expect(lightRule(facts({ size: null, tripwire: true }))).toBeNull()
   })
 
   test('a small whose words name a migration, security or a public surface stays on the lead row', () => {
-    const small = (text: string) => lightRule(facts({ size: 'small', triageSmall: true, text }))
+    const small = (text: string) => lightRule(facts({ size: 'small', tripwire: true, text }))
     expect(small('rename a log field in the digest')).toBe('triage:small')
     expect(small('add migration 1100 for the seat column')).toBeNull()
     expect(small('rotate the bearer token: security policy')).toBeNull()
@@ -68,6 +68,38 @@ describe('lightRule', () => {
     expect(small('the author of the doc')).toBe('triage:small')
     expect(outOfScope('a secret in the log')).toBe(true)
     expect(outOfScope('cost tokens per Issue')).toBe(false)
+  })
+
+  describe('checklist', () => {
+    const passing = [
+      'what: apps/server/src/domains/leads/light.ts',
+      'change: add one branch to lightRule.',
+      'acceptance: `bun test apps/server/test/leads/light.test.ts` passes.',
+      'decided: the tripwire stays.',
+      'not: the advice text.',
+    ]
+    const text = (drop?: string) =>
+      ['Plan row x.', ...passing.filter((line) => !drop || !line.startsWith(drop))].join('\n')
+    const rule = (over: Partial<LightFacts> = {}) =>
+      lightRule(facts({ size: 'medium', tripwire: true, text: text(), ...over }))
+
+    test('a medium Issue whose facts pass starts light, a small with no size or the title in front too', () => {
+      expect(rule()).toBe('checklist')
+      expect(rule({ size: null })).toBe('checklist')
+      expect(rule({ text: `a title\n${text()}` })).toBe('checklist')
+      expect(rule({ size: 'small' })).toBe('triage:small')
+    })
+
+    test('one missing item, an unmet tripwire, a gate, a large size, an incident or a moved-up Issue keep it off', () => {
+      expect(rule({ text: text('not:') })).toBeNull()
+      expect(rule({ text: text('acceptance:') })).toBeNull()
+      expect(rule({ tripwire: false })).toBeNull()
+      expect(rule({ gate: true })).toBeNull()
+      expect(rule({ size: 'large' })).toBeNull()
+      expect(rule({ kind: 'incident' })).toBeNull()
+      expect(rule({ movedUp: 1 })).toBeNull()
+      expect(rule({ text: `${text()}\nchange: add a migration.` })).toBeNull()
+    })
   })
 
   test('an Issue moved up once never starts light again', () => {
