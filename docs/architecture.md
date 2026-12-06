@@ -425,6 +425,15 @@ docs-check` fails when it is stale):
 
 The rules each loop applies (what it decides and files), dated work, edges, the finders' gate, the ledger and the judge ledger are in [docs/loops.md](loops.md).
 
+## The team
+
+A team member is a charter, a figure and a refusal list. The charter is `team/<member>.md`: the system prompt of the member's standing tab and the owner's lever, which he edits in planning. It has eight headings, in this order: Mandate, Figure, Wakes on, Shift, Verbs, Refuses, Character, Kill rule. The file's name is the member's name (`MEMBER_NAMES`).
+
+- **A rule held only by the charter is lost at the first compaction.** `scripts/charters.ts` (a step of `make check-quick`, covered by `apps/server/test/team/charters.test.ts`) holds it to the code. It fails on a missing, extra or misplaced heading; on a verb of Verbs that is no command of the CLI or that the member's row in `apps/server/src/api/policy.ts` refuses; on a verb of Refuses that the row allows; and on the word steward naming a member.
+- **A bullet names its verb first, in backticks:** `issue cancel`, two words. A refusal the server enforces inside a route the member may call is written with a qualifier (`issue note --wake`) and listed in `NARROWED` with the words of `policy.ts` that carry it. The team's own verbs wait in `NOT_BUILT` until the CLI has them; the entry fails once it has.
+- **The charter holds what stays true across shifts.** What changed since the last one is the packet; the verb card is `factory --help`. A charter links to them and never copies them.
+- **Steward is the loop's word** (the steward and the plan steward). A member is named for what it owns: Queue Manager, Basalt Maintainer.
+
 ## API, client, CLI
 
 - **Elysia** with zod through Standard Schema and `@elysiajs/openapi`. Who may call a route is the one table in `api/policy.ts`; a route without a row fails

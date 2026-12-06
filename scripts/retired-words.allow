@@ -43,3 +43,5 @@ apps/server/migrations/1029_spec_screen.sql *  # an applied migration, never edi
 apps/server/migrations/1075_spec_paths.sql *  # the contract migration names the table and columns it renames and drops
 apps/server/migrations/1051_verdict_by.sql spec screen  # an applied migration, never edited
 apps/server/src/adapters/basalt/sources.ts manifest  # `.basalt/manifest.json` is basalt-ui's own file name in a consumer repo
+scripts/charters.ts mandate  # the charter's first heading is "Mandate", fixed by the team design (D1) and checked by name
+apps/server/test/team/charters.test.ts mandate  # fixtures that swap the heading "Mandate" with another

@@ -4,7 +4,7 @@
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
 	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
-	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, boundaries, retired words, public scan): no test slot"
+	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, charters, boundaries, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (MERGE_GUARD_ARGS=--wait waits for the head's CI; --allow-red only for the change that fixes a red master)"
 	@echo "make docs-check  the README's shape (its six pictures, no fenced block, under 1,500 words, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
@@ -97,6 +97,8 @@ check-quick:
 	@bun node_modules/basalt-config/src/pins.ts
 	@echo "==> dead code the change introduces (fallow audit, against the merge base; .fallowrc.json)"
 	@bunx --no-install fallow audit --only dead-code $(if $(UNIT_BASE),--base $(UNIT_BASE)) --quiet
+	@echo "==> team charters hold their verbs to the policy rows (scripts/charters.ts)"
+	@bun scripts/charters.ts
 	@echo "==> boundaries (scripts/boundaries.ts)"
 	@bun scripts/boundaries.ts
 	@echo "==> retired words (scripts/retired-words.ts)"
