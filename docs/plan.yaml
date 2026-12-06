@@ -8,6 +8,28 @@
 # what is still missing.
 version: 1
 rows:
+  - key: lead-brief-depth-finding
+    issue: 5105
+
+  - key: lead-brief-depth-finding-read
+    kind: chore
+    after: [lead-brief-depth-finding]
+    after_days: 7
+    title: Read blocked stalls after the finding recheck brief
+    facts:
+      why: |-
+        Issue 5105 adds a check before out-of-depth blocks on alert and hygiene findings. The seven-day baseline was 47 blocked events, 0.028 per Issue, and 127 blocked Issue-hours.
+      what: |-
+        factory issue show 5105 for closedAt; apps/server/src/read/friction.ts for the metric's definition; factory.issue_events for a read-only SQL count.
+      change: |-
+        Read the exact interval from Issue 5105's closedAt inclusive to seven days later exclusive. Reproduce the stall:blocked numerator and closed-Issue denominator from apps/server/src/read/friction.ts with read-only SQL (SELECT only, five-second statement timeout, LIMIT); respect the throughput epoch. Record the counts, rate, window, query and baseline in a Report, or explain why the exact interval cannot be read.
+      acceptance: |-
+        A Report records stall:blocked per Issue, its count and window alongside the 0.028 baseline, or explains why the read cannot provide it.
+      decided: |-
+        This is a read after seven days, not a seat change. The filer's.
+      not: |-
+        No change to the out-of-depth verb or lead seats.
+
   # Renovation 2026-11 (owner's direction of 2026-11-27: a dark factory whose agents are fully enabled, where planning carries the
   # context and he is needed as rarely as his own work allows). Six tracks, written against the code of that day and revised after
   # four maturity checks. Rows without `after` start by prio; `lane: spine` rows change what a running lead depends on and run one
