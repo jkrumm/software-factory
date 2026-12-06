@@ -339,24 +339,31 @@ describe('a seeded budget breach', () => {
       ])
     })
 
-    test('a clean tree of a lead at a commit of the default branch counts, and a breach carries its share', async () => {
+    test("a clean tree of a lead at a commit of the default branch is still the lead's, and a breach carries its share", async () => {
       project = 'fl4'
-      await db.sql`
-        INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at, conclusion)
-        VALUES ('fl4', 1, 'ci', 'push', 'master', 'landed', ${T0}, ${T0}, ${T0}, 'failure')`
+      // a probe before the lead's first commit runs on a clean tree at a commit CI ran on master
       const lead = `/work/fl4/.claude/worktrees/factory-1-1`
       for (const day of [0, 1]) {
         for (let i = 0; i < 3; i++) {
           await run(ago(day * DAY + (i + 1) * HOUR), 'unit', 1, { cwd: lead, commit: 'landed', dirty: false })
         }
-        // the same commit with uncommitted work is the lead's own, and so is a head CI never ran on master
-        await run(ago(day * DAY + 4 * HOUR), 'unit', 1, { cwd: lead, commit: 'landed', dirty: true })
-        await run(ago(day * DAY + 5 * HOUR), 'unit', 1, { cwd: lead, commit: 'branch', dirty: false })
-        for (let i = 0; i < 2; i++) await run(ago(day * DAY + (i + 6) * HOUR), 'unit', 0, { cwd: '/work/fl4' })
+        // a lead's worktree a wtp config put outside .claude/worktrees is known by its branch
+        await step({
+          repo: project,
+          name: 'fl4 unit',
+          at: ago(day * DAY + 9 * HOUR),
+          ms: 1000,
+          exit: 1,
+          cwd: '/work/worktrees/fl4-factory-1-1',
+          branch: 'factory/1-1',
+        })
+        for (let i = 0; i < 3; i++) await run(ago(day * DAY + (i + 4) * HOUR), 'unit', 1, { cwd: '/work/fl4' })
+        for (let i = 0; i < 2; i++) await run(ago(day * DAY + (i + 7) * HOUR), 'unit', 0, { cwd: '/work/fl4' })
       }
       const fact = await fail()
       expect(fact.value).toContain('3 of 5 steps failed (60%), the day before 3 of 5 (60%)')
       expect(fact.over).toBe(true)
+      expect(fact.detail?.at(-1)).toContain('4 steps of lead branches before their merge are left out')
       expect(budgetFindings([fact])[0]?.figure).toBe(60)
     })
 

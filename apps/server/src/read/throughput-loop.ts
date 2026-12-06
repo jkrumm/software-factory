@@ -49,7 +49,6 @@ const StepRow = z.object({
   at: z.coerce.date(),
   commit: z.string().nullable(),
   cwd: z.string().nullable(),
-  dirty: z.boolean().nullable(),
   branch: z.string().nullable(),
 })
 
@@ -142,7 +141,7 @@ const stepRows = async (tx: SQL, from: Date, to: Date) =>
   (
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, duration_ms, exit_code, peak_rss_mib AS peak, at,
-        vcs_ref_head_revision AS commit, cwd, dirty, branch
+        vcs_ref_head_revision AS commit, cwd, branch
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}`) as unknown[]
   ).map((raw) => StepRow.parse(raw))
 
@@ -448,28 +447,21 @@ export async function readWindowFacts(
 
 const isRed = (s: { exit_code: number | null }): boolean => s.exit_code !== null && s.exit_code !== 0
 
+/** A lead's own branch (`factory/<issue>-<attempt>`): the main checkout never holds it, so a step on it is a lead's wherever its worktree lies (a repo's wtp config may put it outside `.claude/worktrees`). */
+const isLeadBranch = (branch: string | null): boolean =>
+  branch !== null && branch.startsWith('factory/') && issueOfBranch(branch) !== undefined
+
 /** Where a lead builds: a step in it is of a branch before its merge. */
 const LEAD_WORKTREE = /\/\.claude\/worktrees\//
 
 /**
- * Whether the `fail` share counts a step: one run outside a lead's worktree, or in one on a clean tree at a commit CI ran
- * on the default branch (`landed`, as `<repo> <sha>`). The rest is a lead's red-green loop on work in progress. A step's
- * branch is `ofGateLine`'s to tell; here the main checkout stands for the default branch, and a commit the CI ledger holds no push run for
- * (a repo without CI, a run still going) counts in no lead worktree.
+ * Whether the `fail` share counts a step: one run outside a lead's worktree or branch, where the main checkout stands for the default
+ * branch. Every step in a lead's worktree is its red-green loop on work in progress, a clean tree at a commit of the default
+ * branch included: a lead's probes before its first commit run at exactly that (a branch cut from master), and a squash merge
+ * gives the landed commit another hash than the lead's head, so no clean tree there is a run after the merge.
  */
-const ofDefaultBranch = (s: z.infer<typeof StepRow>, landed: ReadonlySet<string>): boolean =>
-  !LEAD_WORKTREE.test(s.cwd ?? '') || (s.dirty === false && s.commit !== null && landed.has(`${s.repo} ${s.commit}`))
-
-/** The heads CI ran on a push to a default branch, as the CI ledger keeps them. */
-const landedHeads = async (tx: SQL): Promise<Set<string>> =>
-  new Set(
-    (
-      (await tx`
-        SELECT DISTINCT repo, head_sha FROM factory.ci_runs WHERE event = 'push' AND head_branch IN ('master', 'main')`) as unknown[]
-    )
-      .map((raw) => z.object({ repo: z.string(), head_sha: z.string() }).parse(raw))
-      .map((row) => `${row.repo} ${row.head_sha}`),
-  )
+const ofDefaultBranch = (s: z.infer<typeof StepRow>): boolean =>
+  !LEAD_WORKTREE.test(s.cwd ?? '') && !isLeadBranch(s.branch)
 
 interface FailShare {
   failed: number
@@ -576,11 +568,10 @@ export async function readBudgetFacts(
   const weekAgo = new Date(options.now.getTime() - UNMEASURED_DAYS * DAY_MS)
   const weekFrom = countedFrom(weekAgo, options.epoch ?? null)
   const weekWhole = weekFrom.getTime() === weekAgo.getTime()
-  const { steps, week, prior, landed } = await boundedRead(sql, 20_000, async (tx) => ({
+  const { steps, week, prior } = await boundedRead(sql, 20_000, async (tx) => ({
     week: wantsFast && weekWhole ? await stepNames(tx, weekFrom, options.now) : [],
     steps: await stepRows(tx, from, options.now),
     prior: wantsFail && beforeWhole ? await stepRows(tx, before, dayAgo) : [],
-    landed: wantsFail ? await landedHeads(tx) : new Set<string>(),
   }))
   const facts: BudgetFact[] = []
   for (const b of wanted) {
@@ -617,11 +608,9 @@ export async function readBudgetFacts(
       })
     }
     if (b.failShare !== null) {
-      const counted = mine.filter((s) => ofDefaultBranch(s, landed))
+      const counted = mine.filter(ofDefaultBranch)
       const today = failShare(counted)
-      const yesterday = failShare(
-        prior.filter((s) => s.repo === b.project && ofGateLine(s) && ofDefaultBranch(s, landed)),
-      )
+      const yesterday = failShare(prior.filter((s) => s.repo === b.project && ofGateLine(s) && ofDefaultBranch(s)))
       const holds = (day: FailShare): boolean => day.counted >= MIN_FAIL_RUNS && day.rate > (b.failShare ?? 1)
       facts.push({
         project: b.project,
