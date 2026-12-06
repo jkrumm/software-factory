@@ -68,7 +68,7 @@ const HAND_WRITTEN: readonly [string, string][] = [
     "run <cmd> holding the host-local merge lock of <name>, the one rebase-push-CI-merge window of a repo (waits up to 90 min for a live holder; exit 75: no lock in time or unreadable, closed). Others merge until the window is got (stderr says when), so <cmd> reads the branch's head itself, never from before the call",
   ],
   [
-    'land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--project <name>]',
+    'land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--project <name>] [--log <file>]',
     "land the worktree's branch: rebase, review check, push, the pull request (opened when missing), CI and the repo's merge guard before the merge window, then inside it a rebase, one confirming CI read, the guard (a disjoint rebase the repo's `make merge-disjoint` clears takes neither), the merge and the landed commits; a range of plan files and Markdown docs only (no agent instruction) skips the pull request and CI where the factory merges: `factory plan check` and `make docs-check` run, then it pushes to the default branch inside the merge window; a refusal names the step and the next command, a rerun resumes (exit 1: refused, 75: no window in time)",
   ],
   [
