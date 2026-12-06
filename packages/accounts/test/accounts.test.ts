@@ -33,6 +33,9 @@ import {
   loadCache,
   markExhausted,
   mergeSample,
+  weeklyRefused,
+  logFeed,
+  FEED_LOG_MAX_BYTES,
   sessionPct,
   sessionRolled,
   newestAge,
@@ -2449,6 +2452,51 @@ describe('CLI (isolated HOME)', () => {
     expect(JSON.parse(readFileSync(join(dir, 'iu.statusline.json'), 'utf8')).ts).toBeGreaterThan(0)
     expect(c.exhausted.iu).toBe(1800000999)
   })
+  test('record logs the feed with its sender, and marks a weekly figure it refused', () => {
+    const now = Date.now()
+    const wReset = Math.floor(now / 1000) + 3 * 86400
+    const sReset = Math.floor(now / 1000) + 3 * 3600
+    saveSample(
+      'iu',
+      {
+        s: 4,
+        s_reset: sReset,
+        s_ts: now - 60_000,
+        w: 2,
+        w_reset: wReset,
+        w_ts: now - 60_000,
+        src: 'oauth',
+        limits: [{ kind: 'weekly_all', percent: 2, resets_at: wReset }],
+        limits_ts: now - 60_000,
+      },
+      dir,
+    )
+    const args = [
+      'record',
+      '--account',
+      'iu',
+      '--s',
+      '5',
+      '--s-reset',
+      String(sReset),
+      '--w',
+      '94',
+      '--w-reset',
+      String(wReset),
+    ]
+    expect(cli([...args, '--session', 'sess-1', '--model', 'Opus', '--cwd', '/x/y']).rc).toBe(0)
+    expect(loadCache(dir).samples.iu).toMatchObject({ s: 5, w: 2 })
+    const lines = readFileSync(join(dir, 'feeds.jsonl'), 'utf8').trim().split('\n')
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({
+      id: 'iu',
+      session: 'sess-1',
+      model: 'Opus',
+      cwd: '/x/y',
+      s: 5,
+      w: 94,
+      w_refused: true,
+    })
+  })
   test('refresh --ids retries an auth-failed account inside the cooldown; a plain refresh does not', () => {
     seed(20 * 60_000)
     setAuthFailed('iu', true, Date.now(), dir)
@@ -2675,7 +2723,7 @@ describe('a feed holds the weekly figure above the endpoint: the endpoint is ask
   // a statusline record of this moment, merged onto the endpoint's last read the way the store merges them
   const merged = (endpointAgeMs: number, w: number, wReset = WEEK): Sample =>
     mergeSample(endpointRead(endpointAgeMs, 2), {
-      s: 5,
+      s: 80, // 75 points of 5 h usage since the read: up to 22 weekly points of it can be real
       s_reset: NOW / 1000 + 3 * H,
       s_ts: NOW,
       w,
@@ -2683,12 +2731,12 @@ describe('a feed holds the weekly figure above the endpoint: the endpoint is ask
       w_ts: NOW,
       src: 'statusline',
     })
-  test('a statusline 34 % over an endpoint 2 % read 90 min ago: the endpoint is due, the feed fresh', () => {
-    expect(merged(90 * 60_000, 34).src).toBe('statusline')
-    expect(dueIds(reg(false), cacheOf(merged(90 * 60_000, 34)), NOW)).toEqual(['iu'])
+  test('a statusline 28 % over an endpoint 2 % read 90 min ago: the endpoint is due, the feed fresh', () => {
+    expect(merged(90 * 60_000, 28).src).toBe('statusline')
+    expect(dueIds(reg(false), cacheOf(merged(90 * 60_000, 28)), NOW)).toEqual(['iu'])
   })
   test('the same with the endpoint read 2 min ago: not due', () => {
-    expect(dueIds(reg(false), cacheOf(merged(2 * 60_000, 34)), NOW)).toEqual([])
+    expect(dueIds(reg(false), cacheOf(merged(2 * 60_000, 28)), NOW)).toEqual([])
   })
   test('a feed figure within DISAGREE_POINTS (5) of the endpoint is not due; more than 5 is', () => {
     expect(dueIds(reg(false), cacheOf(merged(90 * 60_000, 6)), NOW)).toEqual([])
@@ -2705,6 +2753,110 @@ describe('a feed holds the weekly figure above the endpoint: the endpoint is ask
     expect(dueIds(reg(false), cacheOf(held), NOW)).toEqual(['iu'])
     const passed = { ...held, w_held: { w: 1, w_reset: WEEK, ts: NOW - 120 * 60_000, src: 'statusline' } }
     expect(dueIds(reg(false), cacheOf(passed), NOW)).toEqual([])
+  })
+})
+
+describe('a feed from a session that predates an early weekly reset is not taken', () => {
+  const WEEK = NOW / 1000 + 100 * H
+  const HMS = H * 1000 // H is in seconds
+  const SR = NOW / 1000 + 3 * H // the live 5 h window: began 2 h ago
+  // the endpoint read the week at 2 % an hour ago (its own 5 h window 4 %), the way the store keeps it
+  const read = (): Sample => ({
+    s: 4,
+    s_reset: SR,
+    s_ts: NOW - HMS,
+    w: 2,
+    w_reset: WEEK,
+    w_ts: NOW - HMS,
+    src: 'oauth',
+    limits: [
+      { kind: 'session', percent: 4, resets_at: SR },
+      { kind: 'weekly_all', percent: 2, resets_at: WEEK },
+    ],
+    limits_ts: NOW - HMS,
+  })
+  const feed = (s: number, w: number): Sample => ({
+    s,
+    s_reset: SR,
+    s_ts: NOW,
+    w,
+    w_reset: WEEK,
+    w_ts: NOW,
+    src: 'statusline',
+  })
+  test('94 % over a 2 % endpoint read with the 5 h window at 5 %: the 5 h part is taken, the weekly figure is not', () => {
+    const m = mergeSample(read(), feed(5, 94))
+    expect(m).toMatchObject({ s: 5, s_ts: NOW, w: 2, w_ts: NOW - HMS, src: 'statusline', w_src: 'oauth' })
+    expect(weeklyRefused(read(), feed(5, 94))).toBe(true)
+  })
+  test('34 % (the replay of an older reading) is refused too', () => {
+    expect(mergeSample(read(), feed(6, 34))).toMatchObject({ w: 2, w_ts: NOW - HMS })
+  })
+  test('a rise the 5 h usage accounts for is taken: 50 points of 5 h usage can cost 15 weekly points', () => {
+    expect(mergeSample(read(), feed(54, 16))).toMatchObject({ w: 16, w_ts: NOW })
+    expect(mergeSample(read(), feed(54, 25))).toMatchObject({ w: 2, w_ts: NOW - HMS })
+    expect(weeklyRefused(read(), feed(54, 16))).toBe(false)
+  })
+  test('within DISAGREE_POINTS above the read it is taken whatever the 5 h figure', () => {
+    expect(mergeSample(read(), feed(4, 7))).toMatchObject({ w: 7, w_ts: NOW })
+  })
+  test('with no live 5 h window only the time bounds it: a whole window per 5 h', () => {
+    const idle = { ...feed(0, 94), s: null, s_reset: null }
+    expect(mergeSample(read(), idle)).toMatchObject({ w: 2 })
+    const old = { ...read(), w_ts: NOW - 20 * HMS, limits_ts: NOW - 20 * HMS, limits: read().limits!.slice(1) }
+    expect(mergeSample(old, { ...idle, w: 40 })).toMatchObject({ w: 40 }) // four windows since the read: 300 points of 5 h usage
+  })
+  test('a window that rolled since the read counts what was left of it and what the new one shows', () => {
+    // read 4 h ago with its 5 h window at 90 % (it ended 2.5 h ago); the live window began 2 h ago and shows 80 %
+    const rolled = {
+      ...read(),
+      w_ts: NOW - 4 * HMS,
+      limits_ts: NOW - 4 * HMS,
+      limits: [{ kind: 'session', percent: 90, resets_at: NOW / 1000 - 2.5 * H }, ...read().limits!.slice(1)],
+    }
+    // 10 left + 80 now = 90 points of 5 h usage: up to 27 weekly points, 5 more of slack
+    expect(mergeSample(rolled, feed(80, 36))).toMatchObject({ w: 2 })
+    expect(mergeSample(rolled, feed(80, 33))).toMatchObject({ w: 33 })
+  })
+  test("the endpoint's own figure and a feed of another weekly window are never refused", () => {
+    expect(mergeSample(read(), { ...feed(5, 94), src: 'oauth' })).toMatchObject({ w: 94 })
+    expect(mergeSample(read(), { ...feed(5, 94), w_reset: WEEK + 7 * 24 * H })).toMatchObject({ w: 94 })
+  })
+  test('recordSample keeps the figure out of the sample file and reports it', () => {
+    const d = tmp()
+    saveSample('me', read(), d)
+    expect(recordSample('me', { s: 5, s_reset: SR, w: 94, w_reset: WEEK }, NOW, d)).toEqual({ weeklyRefused: true })
+    expect(loadCache(d).samples.me).toMatchObject({ s: 5, w: 2 })
+    expect(recordSample('me', { s: 6, s_reset: SR, w: 3, w_reset: WEEK }, NOW + 1000, d)).toEqual({
+      weeklyRefused: false,
+    })
+    rmSync(d, { recursive: true })
+  })
+  test('logFeed names the sender and rotates the log', () => {
+    const d = tmp()
+    const source = {
+      config_dir: '/x/.claude-me',
+      how: 'config-dir',
+      session: 'abc',
+      claude_pid: '42',
+      model: null,
+      cwd: null,
+    } as const
+    logFeed({ id: 'me', part: { s: 5, w: 94, w_reset: 1 }, source, weeklyRefused: true }, NOW, d)
+    const line = JSON.parse(readFileSync(join(d, 'feeds.jsonl'), 'utf8').trim())
+    expect(line).toMatchObject({
+      id: 'me',
+      config_dir: '/x/.claude-me',
+      how: 'config-dir',
+      session: 'abc',
+      w: 94,
+      w_refused: true,
+    })
+    writeFileSync(join(d, 'feeds.jsonl'), 'x'.repeat(FEED_LOG_MAX_BYTES + 1))
+    logFeed({ id: 'me', part: {}, source, weeklyRefused: false }, NOW, d)
+    expect(readFileSync(join(d, 'feeds.jsonl.1'), 'utf8').length).toBe(FEED_LOG_MAX_BYTES + 1)
+    expect(readFileSync(join(d, 'feeds.jsonl'), 'utf8').split('\n').filter(Boolean)).toHaveLength(1)
+    rmSync(d, { recursive: true })
   })
 })
 

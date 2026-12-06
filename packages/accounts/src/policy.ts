@@ -29,6 +29,13 @@ export const SAME_WINDOW_S = 120
 const ENDPOINT_SOURCE = 'oauth'
 /** Points two readings of one weekly window may differ before the read model says they disagree. */
 export const DISAGREE_POINTS = 5
+/** Seconds of one 5 h window. */
+const SESSION_WINDOW_S = 5 * 3600
+/**
+ * Weekly points one 5 h point can cost at most. Measured on a Max account: a full 5 h window moved the weekly figure
+ * 13 to 14 points (0.14 per point); 0.3 leaves room for the smaller plan.
+ */
+export const WEEKLY_PER_SESSION = 0.3
 /** A held-out reading older than this is no longer shown. */
 export const HELD_SHOWN_MS = 3600_000
 export const STALE_OK_MS = 6 * 3600_000
@@ -295,6 +302,53 @@ export const weeklySource = (x: Sample): string => (x.w_src === 'limits' ? 'oaut
 const endpointWeekly = (x: Sample): boolean => weeklySource(x) === ENDPOINT_SOURCE
 
 /**
+ * 5 h points of usage since the endpoint's read at `readMs`, as far as the live 5 h window `s` can account for it: the part of
+ * the read's own window that was still free, the windows after it, and what this one shows. Without a live window (idle, or
+ * a reading of one that is over) only the time bounds it: a whole window per 5 h.
+ */
+function sessionSpan(
+  lim: Pick<Sample, 'limits'>,
+  s: { s: number | null; s_reset: number | null },
+  readMs: number,
+  feedMs: number,
+): number {
+  const read = readMs / 1000
+  if (s.s === null || s.s_reset === null || s.s_reset * 1000 <= feedMs)
+    return 100 * Math.ceil(Math.max(0, feedMs - readMs) / 1000 / SESSION_WINDOW_S)
+  const start = s.s_reset - SESSION_WINDOW_S
+  const own = lim.limits?.find((e) => e.kind === 'session')
+  const ownReset = toEpochS(own?.resets_at)
+  const ownPct = isNum(own?.percent) ? own.percent : 0
+  if (read >= start - SAME_WINDOW_S) return Math.max(0, s.s - (sameWindow(ownReset, s.s_reset) ? ownPct : 0))
+  const left = ownReset !== null && ownReset > read ? 100 - ownPct : 0
+  const whole = Math.floor(Math.max(0, start - Math.max(ownReset ?? read, read)) / SESSION_WINDOW_S)
+  return left + 100 * whole + s.s
+}
+
+/**
+ * True when the weekly reading `inc` of a feed (not the endpoint) is not physically possible against the endpoint's last read
+ * of the same window: it sits more than DISAGREE_POINTS above it plus what the 5 h usage since that read can have cost
+ * (`s` is the 5 h window as merged). A session that has not received a response since before a weekly reset that kept its
+ * reset time still feeds the figure of before it, and that figure is above the window's every later read.
+ */
+function weeklyImpossible(
+  lim: Pick<Sample, 'limits' | 'limits_ts'>,
+  inc: Sample,
+  s: { s: number | null; s_reset: number | null },
+): boolean {
+  const l = weeklyFromLimits(lim)
+  if (!l || l.w === null || l.w_ts === null || inc.w === null || inc.w_ts === null) return false
+  if (inc.src === ENDPOINT_SOURCE || inc.w_ts <= l.w_ts || !sameWindow(inc.w_reset, l.w_reset)) return false
+  const rise = inc.w - l.w
+  return rise > DISAGREE_POINTS && rise > DISAGREE_POINTS + WEEKLY_PER_SESSION * sessionSpan(lim, s, l.w_ts, inc.w_ts)
+}
+
+/** True when merging `inc` into `prev` leaves its weekly reading out for being impossible (see weeklyImpossible); for the feed log. */
+export function weeklyRefused(prev: Sample | null, inc: Sample): boolean {
+  return !!prev && weeklyImpossible(newerLimits(prev, inc), inc, mergedSession(prev, inc))
+}
+
+/**
  * The endpoint is due for a sample whose weekly figure in force is a feed's (statusline or peer) and sits more than
  * DISAGREE_POINTS above the weekly_all of the endpoint's last read in the same window, or has a held-out feed reading
  * newer than that read; the read must be older than REFRESH_MIN_MS. Only the endpoint can lower a weekly figure, so a feed
@@ -350,6 +404,16 @@ export function settleWeekly(x: Sample): Sample {
   return withHeld({ ...x, ...l, src: 'oauth', w_src: 'limits' }, held)
 }
 
+/** Whether the merge takes the incoming 5 h window: a lower reading of the stored window is a lagging session, never taken. */
+function takesSession(prev: Sample, inc: Sample): boolean {
+  const lagging = hasS(inc) && hasS(prev) && sameWindow(inc.s_reset, prev.s_reset) && inc.s! < prev.s!
+  return hasS(inc) && !lagging && !(hasS(prev) && (prev.s_ts ?? 0) > (inc.s_ts ?? 0))
+}
+
+/** The 5 h window the merge of `prev` and `inc` shows. */
+const mergedSession = (prev: Sample, inc: Sample): { s: number | null; s_reset: number | null } =>
+  takesSession(prev, inc) ? inc : prev
+
 /**
  * Field-wise merge, per window: an incoming window that is absent (null) keeps what we know; a present one wins
  * unless the stored one has a newer timestamp. Exception: a full endpoint answer (`src: "oauth"`) that carries a
@@ -363,11 +427,12 @@ export function settleWeekly(x: Sample): Sample {
  * reading of a window that is already over is such a session's too. The endpoint (`oauth`) alone may lower the figure: a
  * reset that kept its reset time shows once the endpoint reads it. A reading held out more than `DISAGREE_POINTS` below
  * is kept as `w_held`, so the read model says the sources disagree.
+ * A feed's weekly reading far above the endpoint's last read of the same window, more than the 5 h usage since that read can
+ * have cost, is never taken either (weeklyImpossible): a session holding the figure of before an early weekly reset.
  */
 export function mergeSample(prev: Sample | null, inc: Sample): Sample {
   if (!prev) return settleWeekly(inc)
-  const lagging = hasS(inc) && hasS(prev) && sameWindow(inc.s_reset, prev.s_reset) && inc.s! < prev.s!
-  const takeS = hasS(inc) && !lagging && !(hasS(prev) && (prev.s_ts ?? 0) > (inc.s_ts ?? 0))
+  const takeS = takesSession(prev, inc)
   const olderW = hasW(prev) && (prev.w_ts ?? 0) > (inc.w_ts ?? 0)
   const feedW = hasW(inc) && hasW(prev) && !endpointWeekly(inc)
   // with a reset time missing on either side the two count as one window, unless the stored one is over
@@ -383,7 +448,8 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
     prev.w_reset !== null &&
     inc.w_reset < prev.w_reset &&
     inc.w_reset * 1000 <= (inc.w_ts ?? 0)
-  const takeW = hasW(inc) && !lowerW && !closedW && !olderW
+  const impossibleW = hasW(inc) && weeklyImpossible(newerLimits(prev, inc), inc, mergedSession(prev, inc))
+  const takeW = hasW(inc) && !lowerW && !closedW && !olderW && !impossibleW
   const dropS = inc.src === 'oauth' && !hasS(inc) && hasW(inc) && (inc.w_ts ?? 0) >= (prev.s_ts ?? 0)
   const src = takeS || takeW ? inc.src : prev.src
   const wSrc = takeW ? inc.w_src : (prev.w_src ?? (hasW(prev) && prev.src !== src ? prev.src : undefined))

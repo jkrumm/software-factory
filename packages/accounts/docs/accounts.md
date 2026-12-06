@@ -18,7 +18,7 @@ lists the verbs, `claude-account <verb> --help` one in full; `claude-account --v
 | What | Where |
 |-|-|
 | Registry | `$CLAUDE_ACCOUNTS_REGISTRY`, else `~/.config/claude-accounts/registry.json` when it exists, else the dotfiles checkout's `config/claude-accounts.json` |
-| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.refresh.claim`, `.relogin-ask.json` |
+| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.refresh.claim`, `.relogin-ask.json`; `feeds.jsonl` (one line per statusline feed: account, the config dir and how it resolved, session id and pid, the figures, `w_refused`; 256 KiB, then `feeds.jsonl.1`) |
 | Pick log | `~/.local/share/claude-accounts/picks.jsonl` (`$CLAUDE_ACCOUNTS_PICKS`); usage tracker, the browser extension and the dashboards read it |
 | History | `~/.local/share/claude-accounts/` (`$CLAUDE_ACCOUNTS_HISTORY` is the directory): `samples-YYYY-MM.jsonl` and `resets.jsonl` (§History) |
 | Mode overrides | `~/.local/share/claude-accounts/modes.json` (`$CLAUDE_ACCOUNTS_MODES`) and its audit `modes.jsonl` (§Modes) |
@@ -186,8 +186,14 @@ idle sessions of the same week fed 29, 35 and 71 %). So `mergeSample` and `settl
 - An account whose weekly figure in force is a feed's, more than 5 points above the `weekly_all` of the endpoint's last read in the same window
   (or with a held-out reading newer than that read), is due for the endpoint once that read is older than 5 min (`weeklyNeedsEndpoint`); while the endpoint refuses that read (a dead login's 401), each 5-min tick repeats the GET and the token renewal, so a wrong high feed figure is replaced within one refresh tick plus 5 min, not at the next 10-min sample age. A read with no `weekly_all` limit does not arm it: `settleWeekly` lowers only from that limit, so nothing else is compared.
 - A feed's reading of a window that is already over, under a stored later one, is held out too.
+- A feed's weekly reading more than 5 points above the endpoint's last `weekly_all` read of the same window, and more than 0.3 weekly
+  points per 5 h point of usage since that read can account for (`weeklyImpossible`; the 5 h usage is the merged live window, a whole window per 5 h when none is live), is never taken.
+  Cause (2026-12-05): Anthropic reset `me`'s week early with its reset time unchanged; sessions that had not made a request since
+  before it kept feeding the figures of before it (34 % of 4 Dec 10:25Z, 94 % of 5 Dec 14:43Z, replayed seven times until 6 Dec 08:30Z)
+  while the endpoint read 0 to 4 %. A raising feed is accepted by the rule above, so this one refuses what the window cannot hold.
+  A plan without a 5 h window has only the time bound. The sender is named by `feeds.jsonl` (the quota cache row of §Contract).
 - The endpoint's `weekly_all` limit replaces a stored window it was fetched after, and a feed's lower figure of the same window.
-  A higher reading from any feed wins as before.
+  A higher reading from any feed wins, unless the rule above refuses it as impossible.
 - A held-out reading that claims to be newer and sits more than 5 points below the figure is a disagreement (`w_held` in the
   sample). For an hour after it, `usage --json` rows name it in `seven_day_disagreement` (`{percent, source, age_s}`, else null),
   the `weekly_all` limit of `status --json` in `disagrees`, and the plain lines say `weekly 93 % (statusline also reads 29 %)`.
