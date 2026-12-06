@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard merge-disjoint e2e fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard merge-disjoint e2e fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -36,10 +36,10 @@ check:
 # slot wait (up to 12 min measured) plus a rerun, and 11 of 21 steps of a day exited non-zero (#1639). CI ($$CI set) keeps
 # the read-only `oxfmt --check` of check-static, so an unformatted head still fails there.
 check-fast:
-	@if [ -z "$$CI" ]; then out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }; \
-	  before=$$(git diff | cksum); bunx --no-install oxfmt --write . >/dev/null; \
-	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> oxfmt reformatted files in this tree: commit them"; \
-	  $(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }; fi
+	@out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }
+	@if [ -z "$$CI" ]; then before=$$(git diff | cksum); bunx --no-install oxfmt --write . >/dev/null; \
+	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> oxfmt reformatted files in this tree: commit them"; fi
+	@$(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }
 	@$(call slot,check-fast) make --no-print-directory check-fast-steps
 
 # The whole check is one lease on a test slot (a lead sees "queued for a test slot" and waits, it does not poll the load);
@@ -49,7 +49,11 @@ check-steps: check-static
 	@$(MAKE) --no-print-directory e2e
 	@echo "==> check passed"
 
-check-fast-steps: check-static
+# check-quick has run at home by now (check-fast, in CI too), so the slot does not run its seven seconds again (Issue 5115).
+check-fast-steps:
+	@echo "==> install (bun install --frozen-lockfile)"
+	@bun install --frozen-lockfile
+	@$(MAKE) --no-print-directory check-static-steps
 	@$(MAKE) --no-print-directory test-unit-changed
 	@echo "==> check-fast passed (CI runs the scenarios and the Console suite)"
 
@@ -105,6 +109,10 @@ check-static:
 	@echo "==> install (bun install --frozen-lockfile)"
 	@bun install --frozen-lockfile
 	@$(MAKE) --no-print-directory check-quick
+	@$(MAKE) --no-print-directory check-static-steps
+
+# check-static after its install and the quick checks: format, lint, doctor, shellcheck and the typechecks.
+check-static-steps:
 	@echo "==> format (oxfmt --check)"
 	@bunx --no-install oxfmt --check .
 	@echo "==> lint (oxlint --type-aware, zero warnings)"

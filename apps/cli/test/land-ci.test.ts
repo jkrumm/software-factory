@@ -1,0 +1,301 @@
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { calls, git, land, locks, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
+
+/** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
+setDefaultTimeout(60_000)
+useLandWorld()
+
+describe('factory land', () => {
+  /** What agw answers for the squash of covered commits once the base has moved since their review. */
+  const STALE_SQUASH =
+    '{"covered":false,"commits":[{"sha":"abc1234def","required":"deep","reason":"stale"}],"uncovered":["abc1234def"]}'
+
+  test('a squash of the checked head on the checked base is not asked of agw again', async () => {
+    await writeFile(join(state, 'squash'), '')
+    await writeFile(join(state, 'covered-landed'), STALE_SQUASH)
+    await writeFile(join(work, 'NOTES.md'), 'notes\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'docs: the notes')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await masterOf()).not.toBe(await git(work, 'rev-parse', 'HEAD'))
+    expect(result.err).not.toContain('landed without a review')
+  })
+
+  test('a squash onto a base the review check did not see is still asked of agw, and reported', async () => {
+    await writeFile(join(state, 'squash'), '')
+    await writeFile(join(state, 'covered-landed'), STALE_SQUASH)
+    // a push to master that went past the window, between the checks and the merge
+    await writeFile(
+      join(state, 'on-merge'),
+      'g() { git --git-dir="$LAND_ORIGIN" "$@"; }\ng update-ref refs/heads/master "$(g commit-tree "master^{tree}" -p master -m past-the-window)"\n',
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: report: abc1234 landed without a review that matches it (stale)')
+    expect(result.err).toContain('--thread factory-7-landed')
+  })
+
+  test('a light commit needs no review', async () => {
+    await writeFile(
+      join(state, 'covered'),
+      '{"covered":false,"commits":[{"sha":"b","required":"light","coveredBy":null}],"uncovered":["b"]}',
+    )
+    expect((await land().done).code).toBe(0)
+  })
+
+  test('an uncovered commit agw lists without an entry of its own is refused', async () => {
+    await writeFile(join(state, 'covered'), '{"covered":false,"commits":[],"uncovered":["cccccccccc"]}')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: review: refused: 1 commit(s) need a review: ccccccc (unknown)')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a check set that is all skipped is no CI: refused, never merged', async () => {
+    await writeFile(join(state, 'checks'), '[{"name":"ci","bucket":"skipping"}]')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: refused: no CI check on')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a status from another service that passes before the CI workflow run registers is not green: waits, never merged', async () => {
+    await writeFile(join(state, 'checks'), '[{"name":"Vercel","bucket":"pass","link":"https://vercel.com/o/app"}]')
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: waiting for the CI workflow run on')
+    expect(result.err).toContain('factory land --no-ci')
+    expect(result.err).not.toContain('ci: green')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('no CI run on the head: a status from another service that passes beside a skipped check waits, never merged', async () => {
+    await writeFile(join(state, 'head-runs'), '[]')
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"Vercel","bucket":"pass","link":"https://vercel.com/o/app"},{"name":"ci","bucket":"skipping","link":"https://github.com/o/app/actions/runs/1/job/1"}]',
+    )
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: waiting for the CI workflow run on')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('every check passed and the CI workflow never registers a run: refused early, naming it and the workflows the head holds', async () => {
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'validate.yml'), 'name: Validate\n')
+    await writeFile(join(work, '.github', 'workflows', 'release.yml'), 'name: Release\n')
+    await git(work, 'add', '.github')
+    await git(work, 'commit', '--quiet', '-m', 'ci: validate')
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(/land: ci: refused: no run of ci\.yml on [0-9a-f]{7} \d+s after every check passed/)
+    expect(result.err).toContain('has no ci.yml, only: release.yml, validate.yml')
+    expect(result.err).toContain('set ciWorkflow')
+    expect(result.err).not.toContain('--no-ci')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a repo whose only workflow is check.yml and names none: that workflow is the CI, and the land log names its run', async () => {
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'check.yml'), 'name: check\n')
+    await git(work, 'add', '.github')
+    await git(work, 'commit', '--quiet', '-m', 'ci: check')
+    await writeFile(join(state, 'head-runs'), '[]')
+    await writeFile(
+      join(state, 'head-other-runs'),
+      '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/9"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('check.yml run https://github.com/o/app/actions/runs/9')
+    expect(await calls()).toContain('--workflow check.yml')
+    expect(await calls()).not.toContain('--workflow ci.yml')
+  })
+
+  test('the named workflow is on the head and never ran: the refusal also names a late start and a paths filter', async () => {
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'ci.yml'), 'name: ci\n')
+    await git(work, 'add', '.github')
+    await git(work, 'commit', '--quiet', '-m', 'ci: workflow')
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_NO_RUN_MS: '200', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('after every check passed; .github/workflows on this head has: ci.yml')
+    expect(result.err).toContain('factory land --no-ci')
+  })
+
+  test('a CI run the commit list misses during a GitHub Actions outage is found by the run its check links to', async () => {
+    await writeFile(join(state, 'head-runs'), '[]')
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('ci: green')
+    expect(result.err).not.toContain('after every check passed')
+    expect(await calls()).toContain('gh api repos/{owner}/{repo}/actions/runs/1')
+    expect(await calls()).toContain('gh pr merge')
+  })
+
+  test('a run list that cannot be read is answered by the run its check links to', async () => {
+    await writeFile(join(state, 'head-runs-blip'), '')
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('ci: green')
+    expect(await calls()).toContain('gh pr merge')
+  })
+
+  test('a job GitHub leaves in_progress after its CI run succeeded is finished: green on the first look, merged', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"},{"name":"lanes","bucket":"pending","link":"https://github.com/o/app/actions/runs/1/job/2"}]',
+    )
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('ci: green')
+    expect(await calls()).toContain('gh pr merge')
+  })
+
+  test('a check of another service still pending beside a CI run that completed green waits, never merged', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"},{"name":"slow","bucket":"pending"}]',
+    )
+    await writeFile(
+      join(state, 'run-1'),
+      JSON.stringify({
+        head_sha: '@head@',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'success',
+        html_url: 'https://github.com/o/app/actions/runs/1',
+      }),
+    )
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('still runs after')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a check still pending holds the missing CI run open: no early refusal', async () => {
+    await writeFile(join(state, 'checks'), '[{"name":"Vercel","bucket":"pass"},{"name":"slow","bucket":"pending"}]')
+    await writeFile(join(state, 'head-runs'), '[]')
+    const result = await land([], {
+      FACTORY_LAND_NO_RUN_MS: '100',
+      FACTORY_LAND_CI_MINUTES: '0.02',
+      FACTORY_LAND_POLL_MS: '10',
+    }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('still runs after')
+    expect(result.err).not.toContain('after every check passed')
+  })
+
+  test('a PR Commenter run that passes while the CI run is queued is not green: waits, never merged', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"comment","bucket":"pass","link":"https://github.com/o/app/actions/runs/2/job/2"}]',
+    )
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"queued","conclusion":"","url":"https://github.com/o/app/actions/runs/3"}]',
+    )
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: CI run on')
+    expect(result.err).toContain('is queued')
+    expect(result.err).not.toContain('ci: green')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a CI run that finished red is refused even when the checks read green', async () => {
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: refused: CI on')
+    expect(result.err).toContain('finished failure')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a cancelled CI run is superseded: the success run behind it is the CI of the head', async () => {
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"completed","conclusion":"cancelled","url":"https://github.com/o/app/actions/runs/5"},{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: ci: green')
+    expect(await calls()).toContain('gh pr merge 7')
+  })
+
+  test('a failed read of the CI runs is not read as a run still queued: it waits and says so', async () => {
+    await writeFile(join(state, 'head-runs-blip'), '')
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('gh could not read the CI runs on')
+    expect(result.err).toContain('the CI runs on')
+    expect(result.err).not.toContain('waiting for the CI workflow run')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a second run after a failed push resumes and lands', async () => {
+    const hook = join(origin, 'hooks', 'pre-receive')
+    await writeFile(hook, `#!/bin/sh\n[ -f "${join(state, 'reject')}" ] && { echo rejected >&2; exit 1; }\nexit 0\n`)
+    await chmod(hook, 0o755)
+    await writeFile(join(state, 'reject'), '')
+    const before = await masterOf()
+    const failed = await land().done
+    expect(failed.code).toBe(1)
+    expect(failed.err).toContain('land: push: refused:')
+    expect(failed.err).toContain('land: next: factory land again')
+    expect(await masterOf()).toBe(before)
+    expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
+
+    await rm(join(state, 'reject'))
+    const again = await land().done
+    expect(again.code).toBe(0)
+    expect(again.err).toContain('land: rebase: already on origin/master')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+
+    const third = await land().done
+    expect({ code: third.code, err: third.err }).toMatchObject({ code: 0 })
+    expect(third.err).toContain('land: pr: #7 is already merged')
+  })
+})

@@ -1,0 +1,247 @@
+import { afterEach, beforeEach } from 'bun:test'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+export { pollGap } from '../src/land.ts'
+
+/**
+ * `factory land` against a scratch repo: a bare origin, a clone on a factory branch, and a fake `gh` and `agw` on PATH
+ * whose answers live in files of a state directory. The fake `gh pr merge` moves origin's master to the head it is given.
+ */
+const BIN = join(import.meta.dir, '..', 'bin', 'factory.ts')
+export const BRANCH = 'factory/7-1'
+
+export let dir = ''
+export let origin = ''
+export let work = ''
+export let state = ''
+export let locks = ''
+export const sleepers: ReturnType<typeof Bun.spawn>[] = []
+
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+}
+
+export async function git(cwd: string, ...args: string[]): Promise<string> {
+  const proc = Bun.spawn(['git', ...args], { cwd, env: { ...process.env, ...GIT_ENV }, stdout: 'pipe', stderr: 'pipe' })
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  if (code !== 0) throw new Error(`git ${args.join(' ')}: ${err}`)
+  return out.trim()
+}
+
+const FAKE_GH = `#!/bin/sh
+S="$LAND_STATE"
+echo "gh $*" >> "$S/calls"
+case "$1 $2" in
+  "pr view")
+    case "$*" in *reviewDecision*) [ -f "$S/decision-fails" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; printf '{"reviewDecision":"%s","author":{"login":"lead"},"reviews":%s}' "$(cat "$S/review-decision" 2>/dev/null)" "$(cat "$S/reviews" 2>/dev/null || echo '[]')"; exit 0 ;; esac
+    [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }
+    [ -f "$S/blip" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
+    [ -f "$S/blip-twice" ] && case "$(grep -c '^gh pr view' "$S/calls")" in 2|4) echo "dial tcp: i/o timeout" >&2; exit 1 ;; esac
+    [ -f "$S/gh-fail" ] && { echo "GraphQL: Could not resolve to a Repository with the name 'o/app'." >&2; exit 1; }
+    head=$(git --git-dir="$LAND_ORIGIN" rev-parse "refs/heads/$LAND_BRANCH" 2>/dev/null)
+    number=$(cat "$S/number" 2>/dev/null || echo 7)
+    if [ -f "$S/merged" ]; then
+      # a merged pull request keeps the head it merged, whatever the branch does next
+      printf '{"number":%s,"state":"MERGED","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"}}' "$number" "$number" "$(cat "$S/merged-head")" "\${LAND_BASE:-master}" "$(cat "$S/merged")"
+    else
+      printf '{"number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$number" "$number" "$head" "\${LAND_BASE:-master}"
+    fi ;;
+  "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
+  "pr merge")
+    [ -f "$S/merge-refused" ] && ! { [ -f "$S/admin-ok" ] && case " $* " in *" --admin "*) true ;; *) false ;; esac; } && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
+    sha=""; prev=""
+    for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done
+    base="refs/heads/\${LAND_BASE:-master}"
+    [ -f "$S/on-merge" ] && sh "$S/on-merge" >/dev/null
+    echo "$sha" > "$S/merged-head"
+    if [ -f "$S/squash" ]; then
+      # GitHub's squash merge: one new commit on the base, and the branch is deleted
+      landed=$(git --git-dir="$LAND_ORIGIN" commit-tree "$sha^{tree}" -p "$base" -m "squash of $sha") || exit 1
+      git --git-dir="$LAND_ORIGIN" update-ref -d "refs/heads/$LAND_BRANCH" || exit 1
+    else
+      landed="$sha"
+    fi
+    git --git-dir="$LAND_ORIGIN" update-ref "$base" "$landed" || exit 1
+    echo "$landed" > "$S/merged"
+    [ -f "$S/break-origin" ] && mv "$LAND_ORIGIN" "$LAND_ORIGIN.gone"
+    exit 0 ;;
+  "pr create")
+    # gh finds no remote for a branch without an upstream unless it is named
+    case " $* " in *" --head $LAND_BRANCH "*) ;; *) echo "aborted: you must first push the current branch to a remote, or use the --head flag" >&2; exit 1 ;; esac
+    [ -f "$S/create-fails" ] && { echo "GraphQL: something went wrong" >&2; exit 1; }
+    [ -f "$S/merged" ] && { rm "$S/merged"; echo 8 > "$S/number"; }
+    rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
+  "api -i") printf 'HTTP/2.0 200 OK\r\n'; if [ -f "$S/rate-limit-headers" ]; then cat "$S/rate-limit-headers"; fi; printf '\r\n'; if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
+  "api "*)
+    case "$*" in
+      *actions/runs/*)
+        # a run read by id: the head as the branch has it now, so the answer is always this head's
+        id=""
+        for a in "$@"; do case "$a" in *actions/runs/*) id="\${a##*/actions/runs/}" ;; esac; done
+        [ -f "$S/run-$id" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+        head=$(git --git-dir="$LAND_ORIGIN" rev-parse "refs/heads/$LAND_BRANCH" 2>/dev/null)
+        sed "s/@head@/$head/" "$S/run-$id"
+        exit 0 ;;
+    esac
+    [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
+  "repo view") [ -f "$S/repo-view-fails" ] && { cat "$S/repo-view-fails" >&2; exit 1; }; echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
+  "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
+  *) echo "fake gh: $*" >&2; exit 1 ;;
+esac
+`
+
+const FAKE_FACTORY = `#!/bin/sh
+echo "factory $*" >> "$LAND_STATE/calls"
+[ -f "$LAND_STATE/defer-fails" ] && { echo "factory: no such Issue" >&2; exit 1; }
+exit 0
+`
+
+const FAKE_AGW = `#!/bin/sh
+echo "agw $*" >> "$LAND_STATE/calls"
+# the range as it stood before this run's rebase ends at old-head: covered-before answers it
+case "$*" in *"..$(cat "$LAND_STATE/old-head" 2>/dev/null || echo none) "*) cat "$LAND_STATE/covered-before"; exit 0 ;; esac
+# stale-at-head: the range ending at HEAD is not covered, any other range (the head before a migration rename) is
+[ -f "$LAND_STATE/stale-at-head" ] && case "$*" in *"..HEAD "*) cat "$LAND_STATE/covered"; exit 0 ;; *) cat "$LAND_STATE/covered-before"; exit 0 ;; esac
+[ -f "$LAND_STATE/merged" ] && [ -f "$LAND_STATE/covered-landed" ] && { cat "$LAND_STATE/covered-landed"; exit 0; }
+cat "$LAND_STATE/covered"
+`
+
+/** An ssh that serves the scratch origin, so origin can be a github.com URL. */
+export const FAKE_SSH = `#!/bin/sh
+for last; do :; done
+exec "\${last%% *}" "$LAND_ORIGIN"
+`
+
+const GREEN =
+  '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"},{"name":"lint","bucket":"skipping"}]'
+export const COVERED = '{"covered":true,"commits":[],"uncovered":[],"state":"covered"}'
+
+/** The scratch repo, its origin and the fakes are made before each test and removed after it. */
+export function useLandWorld(): void {
+  beforeEach(async () => {
+    dir = await mkdtemp('/tmp/factory-land-')
+    origin = join(dir, 'origin.git')
+    work = join(dir, 'work')
+    state = join(dir, 'state')
+    locks = join(dir, 'locks')
+    await mkdir(state)
+    await mkdir(join(dir, 'projects'))
+    await mkdir(join(dir, 'bin'))
+    await writeFile(join(dir, 'bin', 'gh'), FAKE_GH)
+    await writeFile(join(dir, 'bin', 'agw'), FAKE_AGW)
+    await writeFile(join(dir, 'bin', 'factory'), FAKE_FACTORY)
+    await chmod(join(dir, 'bin', 'factory'), 0o755)
+    await chmod(join(dir, 'bin', 'gh'), 0o755)
+    await chmod(join(dir, 'bin', 'agw'), 0o755)
+    await writeFile(join(state, 'checks'), GREEN)
+    await writeFile(join(state, 'covered'), COVERED)
+    await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"success","url":"https://ci/m"}]')
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    await writeFile(
+      join(state, 'head-other-runs'),
+      '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/9"}]',
+    )
+
+    await git(dir, 'init', '--quiet', '--bare', '--initial-branch=master', origin)
+    await git(dir, 'clone', '--quiet', origin, work)
+    await git(work, 'checkout', '--quiet', '-B', 'master')
+    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\n')
+    await writeFile(join(work, 'README.md'), 'app\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'init')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'remote', 'set-head', 'origin', 'master')
+    await git(work, 'checkout', '--quiet', '-b', BRANCH)
+    await writeFile(join(work, 'feature.txt'), 'one\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'feat: the feature')
+    await git(work, 'push', '--quiet', 'origin', BRANCH)
+    // master moves after the branch was cut, so the land rebases
+    const other = join(dir, 'other')
+    await git(dir, 'clone', '--quiet', origin, other)
+    await writeFile(join(other, 'other.txt'), 'other\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: someone else')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+  })
+
+  afterEach(async () => {
+    for (const proc of sleepers.splice(0)) proc.kill()
+    await rm(dir, { recursive: true, force: true })
+  })
+}
+
+export function land(args: string[] = [], env: Record<string, string> = {}, cwd = work) {
+  const proc = Bun.spawn(['bun', BIN, 'land', ...args], {
+    cwd,
+    env: {
+      ...process.env,
+      ...GIT_ENV,
+      PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
+      LAND_STATE: state,
+      LAND_ORIGIN: origin,
+      LAND_BRANCH: BRANCH,
+      FACTORY_DEPLOY_LOCK_DIR: locks,
+      FACTORY_PROJECTS_DIR: join(dir, 'projects'),
+      FACTORY_DEPLOY_LOCK_POLL_MS: '20',
+      FACTORY_LAND_POLL_MS: '20',
+      FACTORY_URL: 'http://127.0.0.1:1',
+      FACTORY_TOKEN: 'test-token',
+      ...env,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  return {
+    proc,
+    done: (async () => ({
+      code: await proc.exited,
+      out: await new Response(proc.stdout).text(),
+      err: await new Response(proc.stderr).text(),
+    }))(),
+  }
+}
+
+export const masterOf = () => git(origin, 'rev-parse', 'refs/heads/master')
+
+/** A commit on master that sets the project file (null removes it); the lead's branch is rebased onto it. */
+export async function onMaster(text: string | null): Promise<void> {
+  await git(work, 'checkout', '--quiet', 'master')
+  await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
+  if (text === null) await git(work, 'rm', '--quiet', 'project.yaml')
+  else {
+    await writeFile(join(work, 'project.yaml'), text)
+    await git(work, 'add', 'project.yaml')
+  }
+  await git(work, 'commit', '--quiet', '-m', 'chore: project file on master')
+  await git(work, 'push', '--quiet', 'origin', 'master')
+  await git(work, 'checkout', '--quiet', BRANCH)
+  await git(work, 'rebase', '--quiet', 'master')
+}
+export const calls = async () => {
+  const file = Bun.file(join(state, 'calls'))
+  return (await file.exists()) ? await file.text() : ''
+}
+
+/** Master moves again, as another lead landing in the window does: a file the branch also adds, or one it does not touch. */
+export async function masterMoves(file: string, text: string): Promise<void> {
+  const other = join(dir, 'other')
+  await git(other, 'pull', '--quiet', '--rebase', 'origin', 'master')
+  await writeFile(join(other, file), text)
+  await git(other, 'add', '.')
+  await git(other, 'commit', '--quiet', '-m', `chore: ${file}`)
+  await git(other, 'push', '--quiet', 'origin', 'master')
+}
