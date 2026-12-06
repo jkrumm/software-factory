@@ -1,6 +1,6 @@
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { PLAN_LIMITS } from '@software-factory/contract'
+import { lightChecklist, PLAN_LIMITS } from '@software-factory/contract'
 import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
 import { LineCounter, parse, parseDocument } from 'yaml'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
@@ -20,25 +20,61 @@ const formatOf = (value: string | undefined, fallback: Format): Format => {
   return format
 }
 
-/** The lanes `project.yaml` declares, read from the parent of the plan file's directory; null when unknown. */
-async function declaredLanes(file: string, io: Io): Promise<string[] | null> {
-  if (file === '-') return null
+/** The plan's project and its declared lanes; both are unknown for stdin or a missing project file. */
+async function projectOf(file: string, io: Io): Promise<{ name: string; lanes: string[] | null }> {
+  const unknown = { name: '<plan>', lanes: null }
+  if (file === '-') return unknown
   try {
     const text = await io.readFile(resolve(dirname(dirname(resolve(file))), 'project.yaml'))
     const project: unknown = parse(text)
-    if (project === null || typeof project !== 'object') return null
-    const lanes = (project as { lanes?: unknown }).lanes
-    return lanes !== null && typeof lanes === 'object' ? Object.keys(lanes) : []
+    if (project === null || typeof project !== 'object') return unknown
+    const { name, lanes } = project as { name?: unknown; lanes?: unknown }
+    return {
+      name: typeof name === 'string' ? name : '<plan>',
+      lanes: lanes !== null && typeof lanes === 'object' ? Object.keys(lanes) : [],
+    }
   } catch {
-    return null
+    return unknown
   }
+}
+
+function seatReport(plan: PlanFile, project: string) {
+  const seats = plan.rows.map((row) => {
+    const misses = lightChecklist(row.facts ?? {})
+    const filed = row.seat === undefined ? null : 'role' in row.seat ? row.seat.role : row.seat.tier
+    const seat =
+      row.seat !== undefined
+        ? ('role' in row.seat ? row.seat.role === 'light' : row.seat.tier === 'haiku')
+          ? 'light'
+          : ('role' in row.seat ? row.seat.role === 'strong' : row.seat.tier === 'opus')
+            ? 'opus'
+            : 'lead'
+        : row.issue !== undefined || row.kind === 'docs' || (row.kind !== 'incident' && misses.length === 0)
+          ? 'light'
+          : 'lead'
+    return { key: row.key, seat, misses, filed }
+  })
+  const byRepo = new Map<string, number>()
+  for (const row of plan.rows) {
+    if ((row.after?.length ?? 0) > 0 || row.after_days !== undefined || row.not_before !== undefined) continue
+    const repo = row.repo ?? project
+    byRepo.set(repo, (byRepo.get(repo) ?? 0) + 1)
+  }
+  const summary = {
+    rows: plan.rows.length,
+    light: seats.filter((row) => row.seat === 'light').length,
+    lead: seats.filter((row) => row.seat === 'lead').length,
+    opus: seats.filter((row) => row.seat === 'opus').length,
+    width: { free: [...byRepo.values()].reduce((sum, count) => sum + count, 0), byRepo: Object.fromEntries(byRepo) },
+  }
+  return { seats, summary }
 }
 
 /** Every problem of a plan file's text, each with the line and column it sits at, and the warnings. Never throws. */
 async function check(
   text: string,
-  lanes: () => Promise<string[] | null>,
-): Promise<{ rows: number; problems: Problem[]; warnings: string[] }> {
+  project: () => Promise<{ name: string; lanes: string[] | null }>,
+): Promise<{ rows: number; problems: Problem[]; warnings: string[]; report?: ReturnType<typeof seatReport> }> {
   if (Buffer.byteLength(text) > PLAN_LIMITS.maxBytes) {
     const message = `the file is larger than ${PLAN_LIMITS.maxBytes} bytes (${Buffer.byteLength(text)}); a plan over the limit is a broken plan`
     return { rows: 0, problems: [{ line: 1, column: 1, path: [], message }], warnings: [] }
@@ -58,9 +94,15 @@ async function check(
   }
   const parsed = PlanFile.safeParse(raw)
   if (parsed.success) {
-    const result = parsePlan(raw, await lanes())
+    const { name, lanes } = await project()
+    const result = parsePlan(raw, lanes)
     const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
-    return { rows: parsed.data.rows.length, problems: [], warnings }
+    const report = seatReport(parsed.data, name)
+    if (report.summary.opus * 10 > report.summary.rows)
+      warnings.push(
+        `opus ${report.summary.opus} of ${report.summary.rows} rows: one in ten is the plan's limit; say why in each seat.why`,
+      )
+    return { rows: parsed.data.rows.length, problems: [], warnings, report }
   }
   const problems = schemaProblems(doc, lineCounter, parsed.error)
   return { rows: 0, problems, warnings: [] }
@@ -86,12 +128,30 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
     throw usage(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`)
   }
   const label = file === '-' ? '<stdin>' : file
-  const { rows, problems, warnings } = await check(text, () => declaredLanes(file, io))
+  const { rows, problems, warnings, report } = await check(text, () => projectOf(file, io))
   const ok = problems.length === 0
   const lines = [
     ...problemLines(label, problems),
     ...warnings.map((w) => `${label}: warning: ${w}`),
     ...(ok ? [`ok: ${label}, ${rows} rows`] : []),
+    ...(report
+      ? [
+          `seats: ${rows} rows: light ${report.summary.light}, lead ${report.summary.lead}, opus ${report.summary.opus}; width at landing: ${report.summary.width.free} free (${Object.entries(
+            report.summary.width.byRepo,
+          )
+            .map(([repo, count]) => `${repo} ${count}`)
+            .join(', ')}) (by the checklist)`,
+          ...report.seats.flatMap((row) =>
+            row.filed !== null
+              ? [`row ${row.key}: seat ${row.filed} as filed`]
+              : row.seat === 'lead'
+                ? [
+                    `row ${row.key}: starts on the lead row, ${row.misses.length > 0 ? `misses ${row.misses.join(', ')}` : 'kind incident'}`,
+                  ]
+                : [],
+          ),
+        ]
+      : []),
   ]
   const errors = problems.map(({ line, column, path, message, hint }) => ({
     line,
@@ -100,7 +160,21 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
     message,
     ...(hint ? { hint } : {}),
   }))
-  io.out(render(format, { ok, file: label, rows, errors, warnings }, lines.join('\n')))
+  io.out(
+    render(
+      format,
+      {
+        ok,
+        file: label,
+        rows,
+        errors,
+        warnings,
+        seats: report?.seats ?? [],
+        ...(report ? { summary: report.summary } : {}),
+      },
+      lines.join('\n'),
+    ),
+  )
   if (!ok) throw usage(`${label}: ${problems.length} problem(s)`)
   return EXIT.ok
 }

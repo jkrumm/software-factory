@@ -226,6 +226,24 @@ factory plan check docs/plan.yaml
 reads the file offline (no server, no token) and prints every problem with its line and column
 (`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data. It
 applies the same schema the server does, plus warnings (a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why, facts that leave their lead short); a warning never fails the check.
+After the `ok` line it prints the offline seat estimate and the free width, for example:
+
+```
+ok: apps/cli/test/fixtures/elysia-plan.yaml, 12 rows
+seats: 12 rows: light 5, lead 7, opus 0; width at landing: 3 free (basalt-server 1, home 1, free-planning-poker 1) (by the checklist)
+```
+
+Rows with a filed seat print that role or tier; other rows on the lead row print the checklist items they miss. This is
+an offline estimate by `lightChecklist`, not the server's role table or light tripwire. A docs row starts light; an
+incident starts on the lead row unless it has a filed seat. An adopted row with no seat starts light; its misses are
+the checklist result for its facts (empty facts if absent). A filed `light` role or `haiku` tier counts light, `strong`
+or `opus` counts opus, and other seats count lead. A role other than `light`, `lead` or `strong` is printed as filed and
+counts lead because the role table is not read. More than one opus row per ten is a warning, not a problem.
+
+Width counts rows with no `after` entries, `after_days` or `not_before`, grouped by the row's `repo` or the plan project's
+`project.yaml` name. When that name is unavailable, including stdin, the group is `<plan>`. JSON keeps `rows` as a number;
+the per-row array is `seats` (`key`, `seat`, `misses`, `filed`), and `summary` carries the seat counts and width. An error
+has `seats: []` and no `summary`.
 `factory plan schema` prints this page. After pushing, `factory project sync --fetch true` reads the remote now and
 `factory project show <name> --format plain` prints one line per row (`factory issue list --repo <name> --state open
 --format plain` lists the open Issues of the repo).
