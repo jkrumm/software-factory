@@ -80,6 +80,7 @@ import {
 import type { RemoteGrant } from '@software-factory/contract'
 import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
+import { reportLine } from '../kernel/telemetry.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
 /** The project whose repo is the caller's directory (the longest repo wins, so a worktree matches). */
@@ -1085,7 +1086,13 @@ export async function recordStepCost(
     for (const { what, signal } of again) {
       const filed = await file(signal).catch(() => ({ ok: false }))
       // it fires once per test or file (the second disagreement), so a refusal is said, not retried
-      if (!filed.ok) console.error(`steps: the signal for the ${what} of ${stored.value.name} was not filed`)
+      if (!filed.ok)
+        reportLine(
+          'error',
+          `steps: the signal for the ${what} of ${stored.value.name} was not filed`,
+          'steps.signal_not_filed',
+          { ref: stored.value.name },
+        )
     }
   }
   return ok(true as const)

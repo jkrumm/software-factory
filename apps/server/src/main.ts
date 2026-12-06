@@ -69,7 +69,7 @@ import { otelSink } from './adapters/otel/sink.ts'
 import { readCapacityGauges } from './read/capacity-gauges.ts'
 import { selfPaced } from './adapters/intake/schedule.ts'
 import { installStampedConsole } from './adapters/otel/console.ts'
-import { installTelemetry, logEvent } from './kernel/telemetry.ts'
+import { errorAttrs, installTelemetry, kindAttrs, reportLine } from './kernel/telemetry.ts'
 import type { SignalFiler } from './app/capacity-slots.ts'
 import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
@@ -226,7 +226,11 @@ async function serve(booted: Booted): Promise<void> {
   const clock: Clock =
     settings.clockOffsetMs === 0 ? systemClock : { now: () => new Date(Date.now() + settings.clockOffsetMs) }
   if (settings.clockOffsetMs !== 0)
-    console.warn(`TEST CLOCK: the write clock runs ${settings.clockOffsetMs} ms from real time (FACTORY_TEST_MODE=1)`)
+    reportLine(
+      'warn',
+      `TEST CLOCK: the write clock runs ${settings.clockOffsetMs} ms from real time (FACTORY_TEST_MODE=1)`,
+      'boot.test_clock',
+    )
   const writes = { uow, clock, ids: systemIds }
   // No call of an earlier process is running: an open call to agw is taken up again under its own key (agw hands back its run).
   const lapsed = await uow.run(async ({ loops }) => ok(await loops.lapseOpen(new Date())))
@@ -253,10 +257,18 @@ async function serve(booted: Booted): Promise<void> {
     (pass) => {
       if (pass.written + pass.mismatches.length + pass.unreplayable.length > 0)
         console.log(issueRowsLine(pass, performance.now() - rowsStarted))
-      for (const line of pass.unreplayable) console.error(`issue rows: ${line.id} does not replay: ${line.detail}`)
+      for (const line of pass.unreplayable)
+        reportLine('error', `issue rows: ${line.id} does not replay: ${line.detail}`, 'issue_rows.unreplayable', {
+          issue: line.id,
+        })
     },
     (error: unknown) =>
-      console.error(`issue rows: the pass failed: ${error instanceof Error ? error.message : String(error)}`),
+      reportLine(
+        'error',
+        `issue rows: the pass failed: ${error instanceof Error ? error.message : String(error)}`,
+        'issue_rows.pass_failed',
+        errorAttrs(error),
+      ),
   )
   const startedAt = new Date()
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
@@ -392,7 +404,7 @@ async function serve(booted: Booted): Promise<void> {
   const socket = await leads.listen()
   // The archive's first pass compresses what an older version left plain: minutes of work, so nothing waits for it.
   void leads.tidyArchive().then((tidied) => {
-    if (!tidied.ok) return console.error(tidied.error.detail)
+    if (!tidied.ok) return reportLine('error', tidied.error.detail, 'archive.tidy_failed', kindAttrs(tidied.error))
     if (!tidied.value) return
     const { expired, converted, projectsRemoved } = tidied.value
     if (expired + converted.files + projectsRemoved > 0)
@@ -624,7 +636,7 @@ async function serve(booted: Booted): Promise<void> {
       },
     },
     routes,
-    refusals: postgresRefusalSink(sql, (message) => console.error(message)),
+    refusals: postgresRefusalSink(sql, (message) => reportLine('error', message, 'refusals.not_counted')),
     planning: planning.planning,
     issues: composeIssues({
       writes,
@@ -797,10 +809,12 @@ async function serve(booted: Booted): Promise<void> {
       deploying: () => deployingSince(dataDir) !== null,
       // The normal stop, then exit 0: launchd's KeepAlive starts the server again, and the heartbeat excuses a marked exit 0.
       onHang: (hung) => {
-        console.error(
+        reportLine(
+          'error',
           `watchdog: a ${hung.loop} pass has been in flight since ${hung.since}: ending the process, launchd starts it again`,
+          'loop.pass_hung',
+          { loop: hung.loop },
         )
-        logEvent('error', 'loop.pass_hung', { loop: hung.loop })
         leaveWatchdogExit({ dataDir, home: leadSettings.home }, hung)
         hungExit = true
         // the lifecycle drains on a signal only, so the watchdog sends the server its own

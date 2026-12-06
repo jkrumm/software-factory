@@ -195,10 +195,15 @@ export function quietly<T>(run: () => T): T {
 
 export const isQuiet = (): boolean => quiet > 0
 
+/** A local line whose record is written on its own (`logEvent`): the console tap skips it, so it is not a second record. */
+export function localLine(level: LogRecord['level'], line: string): void {
+  quietly(() => (level === 'error' ? console.error(line) : console.warn(line)))
+}
+
 /** A line for the local log and a structured record for the same event: the words stay local, the record has none. */
 export function reportLine(level: LogRecord['level'], line: string, event: string, attrs: Attrs = {}): void {
   logEvent(level, event, attrs)
-  quietly(() => (level === 'error' ? console.error(line) : console.warn(line)))
+  localLine(level, line)
 }
 
 /** Opens a span, or null: off, or a sink that failed (telemetry never reaches a pass). */

@@ -11,7 +11,7 @@ import { helperEnv, runHelper } from '../../src/adapters/intake/process.ts'
 import { runProcess } from '../../src/adapters/process.ts'
 import { createApp } from '../../src/api/app.ts'
 import { requestTelemetry } from '../../src/api/telemetry.ts'
-import { createLoopRunner, declareLoop, passLoop } from '../../src/app/loops/runner.ts'
+import { createLoopRunner, createSaid, declareLoop, passLoop } from '../../src/app/loops/runner.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { PassStopped } from '../../src/kernel/pass-stop.ts'
@@ -606,4 +606,49 @@ test("a pass the server's stop ended is no failed pass: no error log, no failed 
   expect(recording.spans).toHaveLength(1)
   expect(recording.spans[0]).toMatchObject({ name: 'loop.hygiene', attributes: { result: 'stopped' } })
   expect(isFailed(recording.spans[0])).toBe(false)
+})
+
+describe("the server's own console sites are named events", () => {
+  /** each site: the file that writes it and the fixed event name its record carries */
+  const SITES: [file: string, event: string][] = [
+    ['main.ts', 'boot.test_clock'],
+    ['main.ts', 'issue_rows.unreplayable'],
+    ['main.ts', 'issue_rows.pass_failed'],
+    ['main.ts', 'archive.tidy_failed'],
+    ['main.ts', 'refusals.not_counted'],
+    ['main.ts', 'loop.pass_hung'],
+    ['compose-leads.ts', 'leads.token_missing'],
+    ['compose-planning.ts', 'steps.probe_failed'],
+    ['compose-planning.ts', 'steps.state'],
+    ['app/loops/runner.ts', 'loops.problem'],
+    ['app/capacity-slots.ts', 'steps.signal_not_filed'],
+  ]
+
+  for (const [file, event] of SITES) {
+    test(`${event} is a fixed name that ${file} reports through reportLine`, async () => {
+      expect(event).toMatch(FIXED_EVENT_NAME)
+      const source = await readFile(join(import.meta.dir, '../../src', file), 'utf8')
+      expect(source).toContain('reportLine(')
+      expect(source).toContain(`'${event}'`)
+    })
+  }
+
+  test('a problem a loop says is one error log named loops.problem with the loop, and no text', () => {
+    const said = createSaid()
+    said('triage', [`${TITLE}: ${NOTE}`])
+    said('triage', [`${TITLE}: ${NOTE}`])
+    expect(recording.logs).toHaveLength(1)
+    const [log] = recording.logs
+    expect(log?.body).toBe('loops.problem')
+    expect(log?.severityText).toBe('ERROR')
+    expect(log?.attributes).toMatchObject({ loop: 'triage' })
+    expect(JSON.stringify(recording.logs)).not.toContain('friday')
+  })
+
+  test('a said problem with its own log function writes no record', () => {
+    const lines: string[] = []
+    createSaid((line) => lines.push(line))('triage', ['broken'])
+    expect(lines).toEqual(['triage loop: broken'])
+    expect(recording.logs).toHaveLength(0)
+  })
 })
