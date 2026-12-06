@@ -2,6 +2,7 @@ import { CI_AFTER_PUSH, PLAN_SHIPPED_OUTCOMES, PRODUCT_HEALTH, REASON_COUNT_WORD
 import type {
   ArtifactList,
   ChainModel,
+  DecidedModel,
   FollowUpsModel,
   PlanContext,
   PlanContextRoot,
@@ -70,6 +71,25 @@ export function staleWaitsPlain(data: unknown): string {
   const model = data as StaleWaitsModel
   const head = `${model.count} stale waits (${model.thresholdHours} h or more, no act)${model.queueRead ? '' : ': held Issues unread'}`
   return [head, ...model.groups.map((group) => group.words)].join('\n')
+}
+
+/**
+ * `read decided --format plain`: one line per stored line, `<ship time>\t<kind>\t<Issue>\t<plan row or ->\t<choice or text>\t<revert or ->`,
+ * newest ship first; a trailing line says how many more matched past the cap.
+ */
+export function decidedPlain(data: unknown): string {
+  const model = data as DecidedModel
+  const lines = model.entries.map((entry) =>
+    [
+      entry.shippedAt.slice(0, 16).replace('T', ' '),
+      entry.kind,
+      entry.issue,
+      entry.planRow ?? '-',
+      entry.choice ?? entry.text,
+      entry.revert ?? '-',
+    ].join('\t'),
+  )
+  return (model.hidden > 0 ? [...lines, `(${model.hidden} more not shown)`] : lines).join('\n')
 }
 
 const minutes = (value: number | null): string => (value === null ? '-' : `${value.toFixed(1)}m`)
