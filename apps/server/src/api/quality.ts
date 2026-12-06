@@ -18,7 +18,6 @@ import { err, portError, type PortError, type Result } from '../kernel/result.ts
 import { ownerActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
-import { noteFields } from './refusals.ts'
 
 /** The quality use cases the routes call, bound in `main.ts`. */
 export interface QualityWrites {
@@ -98,15 +97,10 @@ export const qualityRoutes = (writes: QualityWrites) =>
   new Elysia({ prefix: '/issues' })
     .post(
       '/:id/ship',
-      async ({ params, body, request, status }) => {
+      async ({ params, body, status }) => {
         const issueId = issueRef(params.id)
         if (!issueId) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
         const acceptance = parseAcceptance(body.acceptance ?? [])
-        if (!acceptance.ok) {
-          // the friction count names the field, so a 422 of the ship's acceptance reads as that and not as a bare refusal
-          noteFields(request, ['acceptance'])
-          return status(422, failure(acceptance.error, 'invalid', { fields: ['acceptance'] }))
-        }
         const shipped = await writes.ship({
           issueId,
           attempt: body.attempt,
@@ -114,7 +108,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
           commits: [...(body.commits ?? []), ...(body.commit ?? [])],
           ...(body.base ? { base: body.base } : {}),
           ...(body.repo ? { repo: body.repo } : {}),
-          acceptance: acceptance.evidence,
+          acceptance,
           ...(body.decided ? { decided: body.decided } : {}),
           ...(body.idea ? { idea: body.idea } : {}),
         })

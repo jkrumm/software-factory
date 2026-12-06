@@ -123,6 +123,8 @@ export interface AcceptanceStatement {
  */
 export interface AcceptanceEvidence {
   statements: AcceptanceStatement[]
+  /** the 1-based lines that stated neither met nor not met and were stored as not met; absent when there were none */
+  unstated?: number[]
 }
 
 /** The most characters of one statement kept; a longer line is cut, never refused. */
@@ -135,29 +137,26 @@ const LEAD_IN =
 const STATEMENT = /^(not[\s_-]*met|met)[*_`]*(?:\s*\([^)]*\))?\s*(?::|[-\u2013\u2014]+|=)\s*[*_`]*\s*(\S[\s\S]*)$/i
 
 /**
- * The lead's lines as statements, or the first line that is neither a `met` nor a `not met` statement. The natural
- * forms (a list marker, a dash for the colon, bold) are normalised, a line over the cap is cut, and a refusal prints
- * the corrected lines, so the first refusal is the last.
+ * The lead's lines as statements, never refused. The natural forms (a list marker, a dash for the colon, bold) are
+ * normalised and a line over the cap is cut. A line that starts with neither `met` nor `not met` has no stated
+ * status: it is kept whole as `not_met` and its 1-based number is named in `unstated`, so the ship answer can say so.
  */
-export function parseAcceptance(
-  lines: readonly string[],
-): { ok: true; evidence: AcceptanceEvidence } | { ok: false; error: string } {
+export function parseAcceptance(lines: readonly string[]): AcceptanceEvidence {
   const statements: AcceptanceStatement[] = []
-  for (const line of lines) {
+  const unstated: number[] = []
+  lines.forEach((line, index) => {
     const found = STATEMENT.exec(line.replace(LEAD_IN, ''))
     if (!found?.[1] || !found[2]) {
-      const said = line.trim().slice(0, MAX_STATEMENT_CHARS - 'not met: '.length)
-      return {
-        ok: false,
-        error: `acceptance line "${line.trim().slice(0, 80)}" must start with "met: " or "not met: " (a line over ${MAX_STATEMENT_CHARS} characters is cut): send --acceptance "met: ${said}" if it holds, or --acceptance "not met: ${said}" if it does not`,
-      }
+      unstated.push(index + 1)
+      statements.push({ status: 'not_met', text: line.trim().slice(0, MAX_STATEMENT_CHARS) })
+      return
     }
     statements.push({
       status: /^met$/i.test(found[1]) ? 'met' : 'not_met',
       text: found[2].trim().slice(0, MAX_STATEMENT_CHARS),
     })
-  }
-  return { ok: true, evidence: { statements } }
+  })
+  return unstated.length > 0 ? { statements, unstated } : { statements }
 }
 
 /** One check of a run of verify, as data, whatever it printed. */

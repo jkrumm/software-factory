@@ -518,6 +518,13 @@ describe('the ship gate', () => {
     const replay = value(await ship(stated, 'call-1'))
     expect(replay.result).toBe('replayed')
     expect(replay.evidence[2]).toEqual(one.evidence[2])
+    const unstated = value(
+      await ship(await working(), 'call-3', 1, [SHA], {
+        statements: [{ status: 'not_met', text: 'x' }],
+        unstated: [1],
+      }),
+    )
+    expect(unstated.evidence[2]).toMatchObject({ kind: 'acceptance', payload: { unstated: [1] } })
     const silent = value(await ship(await working(), 'call-2'))
     expect(silent.evidence[2]).toMatchObject({ kind: 'acceptance', payload: { statements: [] } })
   })

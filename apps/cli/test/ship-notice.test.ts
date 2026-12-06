@@ -49,6 +49,33 @@ describe('shipNotice', () => {
   })
 })
 
+describe('shipNotice of the acceptance', () => {
+  const stated = (unstated?: number[]): ShipAnswer => ({
+    ...shipped(review({})),
+    evidence: [
+      ...shipped(review({})).evidence,
+      { kind: 'acceptance', statements: [{ status: 'not_met', text: 'x' }], ...(unstated ? { unstated } : {}) },
+    ],
+  })
+
+  test('a line that stated neither status is named by number', () => {
+    expect(shipNotice(stated([2]))).toBe('line 2 stated neither met nor not met: stored as not met')
+    expect(shipNotice(stated([2, 3]))).toBe('lines 2, 3 stated neither met nor not met: stored as not met')
+    expect(shipNotice(stated())).toBe('')
+  })
+
+  test('it comes before the review notice', () => {
+    const answer = stated([1])
+    const notice = shipNotice({
+      ...answer,
+      evidence: answer.evidence.map((line) =>
+        line.kind === 'review' ? { ...line, status: 'unknown' as const, tier: null, reason: 'x' } : line,
+      ),
+    })
+    expect(notice).toBe('line 1 stated neither met nor not met: stored as not met\nreview: not read (x)')
+  })
+})
+
 describe('syncNotice', () => {
   const answer = (broken: { project: string; file: 'project.yaml' | 'docs/plan.yaml'; message: string }[]) => ({
     synced: 3,

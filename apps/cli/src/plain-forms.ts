@@ -146,11 +146,25 @@ const stateWords = (row: Pick<PlanRowView, 'state' | 'outcome'>): string =>
     : row.state
 
 /**
- * `issue ship`: a ship the review does not cover is recorded, never refused, so the answer is the only place the lead
- * hears it. One line per range: the command that reviews it. A review agw could not read is named with its reason.
+ * `issue ship`: an acceptance line that states neither status and a ship the review does not cover are recorded, never
+ * refused, so the answer is the only place the lead hears it. One line per range: the command that reviews it. A review agw could not read is named with its reason.
  */
 export function shipNotice(data: unknown): string {
-  const review = (data as ShipAnswer).evidence.find((line) => line.kind === 'review')
+  const { evidence } = data as ShipAnswer
+  const unstated = evidence.find((line) => line.kind === 'acceptance')?.unstated ?? []
+  return [
+    ...(unstated.length > 0
+      ? [
+          `${unstated.length === 1 ? 'line' : 'lines'} ${unstated.join(', ')} stated neither met nor not met: stored as not met`,
+        ]
+      : []),
+    reviewNotice(evidence.find((line) => line.kind === 'review')),
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function reviewNotice(review: Extract<ShipAnswer['evidence'][number], { kind: 'review' }> | undefined): string {
   if (!review || review.status === 'covered' || review.status === 'not_required') return ''
   if (review.status === 'unknown') return `review: not read (${review.reason ?? 'no reason given'})`
   const named = review.uncovered.map((c) => `${c.sha.slice(0, 12)} needs ${c.required}`).join(', ')

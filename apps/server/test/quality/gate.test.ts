@@ -155,24 +155,38 @@ test('a range agw routes to light owes no review (NL12); a standard or deep comm
   ).toBe('uncovered')
 })
 
-test('the lead’s acceptance lines are parsed: met, or not met with why; anything else is named', () => {
+test('the lead’s acceptance lines are parsed: met, or not met with why', () => {
   expect(parseAcceptance(['met: the page shows it', 'NOT MET: no time', 'not_met:  later'])).toEqual({
-    ok: true,
-    evidence: {
-      statements: [
-        { status: 'met', text: 'the page shows it' },
-        { status: 'not_met', text: 'no time' },
-        { status: 'not_met', text: 'later' },
-      ],
-    },
+    statements: [
+      { status: 'met', text: 'the page shows it' },
+      { status: 'not_met', text: 'no time' },
+      { status: 'not_met', text: 'later' },
+    ],
   })
-  expect(parseAcceptance([])).toEqual({ ok: true, evidence: { statements: [] } })
-  for (const line of ['done', 'met:', 'unmet: x']) {
-    expect(parseAcceptance([line])).toMatchObject({
-      ok: false,
-      error: expect.stringContaining('must start with "met: "'),
-    })
-  }
+  expect(parseAcceptance([])).toEqual({ statements: [] })
+})
+
+test('a line that states neither met nor not met is stored as not met and named, never refused', () => {
+  const parsed = parseAcceptance([
+    'met: a',
+    'not met: b',
+    'not proven: key latency on real devices',
+    'met (tests), not shown live: x',
+    'done',
+    'met:',
+    'unmet: x',
+  ])
+  expect(parsed.statements.map((s) => [s.status, s.text])).toEqual([
+    ['met', 'a'],
+    ['not_met', 'b'],
+    ['not_met', 'not proven: key latency on real devices'],
+    ['not_met', 'met (tests), not shown live: x'],
+    ['not_met', 'done'],
+    ['not_met', 'met:'],
+    ['not_met', 'unmet: x'],
+  ])
+  expect(parsed.unstated).toEqual([3, 4, 5, 6, 7])
+  expect(parseAcceptance(['x'.repeat(900)]).statements[0]?.text).toHaveLength(500)
 })
 
 test('the natural forms of an acceptance line are accepted, a long one is cut', () => {
@@ -183,16 +197,15 @@ test('the natural forms of an acceptance line are accepted, a long one is cut', 
     'NOT_MET: later',
     `met: ${'x'.repeat(900)}`,
   ])
-  expect(parsed).toMatchObject({ ok: true })
-  if (!parsed.ok) return
-  expect(parsed.evidence.statements.map((s) => [s.status, s.text.slice(0, 12)])).toEqual([
+  expect(parsed.unstated).toBeUndefined()
+  expect(parsed.statements.map((s) => [s.status, s.text.slice(0, 12)])).toEqual([
     ['met', 'the page sho'],
     ['met', 'bold'],
     ['not_met', 'no time'],
     ['not_met', 'later'],
     ['met', 'xxxxxxxxxxxx'],
   ])
-  expect(parsed.evidence.statements[4]?.text).toHaveLength(500)
+  expect(parsed.statements[4]?.text).toHaveLength(500)
 })
 
 test('a checkbox, an emoji, an "Acceptance:" lead-in and a parenthetical qualifier are accepted', () => {
@@ -204,9 +217,8 @@ test('a checkbox, an emoji, an "Acceptance:" lead-in and a parenthetical qualifi
     'Met (verified live): qualifier',
     'not met (partly): why',
   ])
-  expect(parsed).toMatchObject({ ok: true })
-  if (!parsed.ok) return
-  expect(parsed.evidence.statements.map((s) => [s.status, s.text])).toEqual([
+  expect(parsed.unstated).toBeUndefined()
+  expect(parsed.statements.map((s) => [s.status, s.text])).toEqual([
     ['met', 'checked box'],
     ['met', 'emoji'],
     ['not_met', 'cross'],
@@ -214,18 +226,6 @@ test('a checkbox, an emoji, an "Acceptance:" lead-in and a parenthetical qualifi
     ['met', 'qualifier'],
     ['not_met', 'why'],
   ])
-})
-
-test('a malformed acceptance line is refused with the corrected line, built from what was sent', () => {
-  const refused = parseAcceptance(['the route answers 200 on the mini'])
-  expect(refused).toEqual({
-    ok: false,
-    error: expect.stringContaining('--acceptance "met: the route answers 200 on the mini"'),
-  })
-  expect(refused).toEqual({
-    ok: false,
-    error: expect.stringContaining('--acceptance "not met: the route answers 200 on the mini"'),
-  })
 })
 
 test('the ship records the pull request CI, and a CI that could not be read is `unknown`, never a refusal (NL23)', () => {

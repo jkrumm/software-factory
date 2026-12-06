@@ -82,8 +82,26 @@ export interface Operation {
   agent?: boolean
 }
 
+/**
+ * A flag the contract does not know, mapped into a body field the contract does: each use stands for one value of that
+ * repeatable string field (`--met "x"` is the line `met: x`). The values of the flags and of the field's own flag keep
+ * the order they were given in on the command line.
+ */
+export interface ExtensionFlag {
+  /** the flag, without the dashes */
+  name: string
+  /** the body field it feeds (a repeatable string property) */
+  field: string
+  /** the value one use of the flag adds to the field */
+  value: (text: string) => string
+  /** what `--help` says after `--<name> <text>` */
+  help: string
+}
+
 /** What one command says beyond its generated contract (the table is `OPERATION_EXTENSIONS`). */
 export interface OperationExtension {
+  /** flags that feed a body field, which the contract has no flag for */
+  flags?: readonly ExtensionFlag[]
   /** appended to `<command> --help` */
   help?: string
   /** json body fields that must be an object, by name, with the hint a value that is not one gets */
@@ -137,6 +155,8 @@ export type FlagValue = string | boolean | string[] | undefined
 export interface Invocation {
   args: readonly string[]
   flags: Readonly<Record<string, FlagValue>>
+  /** every flag given with its text, in command-line order: what keeps two repeatable flags of one field in order */
+  order?: readonly { flag: string; value: string }[]
   format: Format
 }
 
@@ -257,6 +277,41 @@ const queryValue = (op: Operation, flag: QueryFlag, text: string): string => {
   throw usage(`${commandOf(op)}: --${flag.name} takes ${allowed.map((a) => `"${a}"`).join(' or ')}, got: ${text}`)
 }
 
+/**
+ * The values of the body fields that extension flags feed: the field's own flag and the extension flags together, in the
+ * order given (declaration order where the invocation carries none). Empty when no extension flag was used.
+ */
+async function extensionFields(op: Operation, invocation: Invocation, io: Io): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {}
+  const flags = extensionOf(op)?.flags ?? []
+  for (const fieldName of new Set(flags.map((flag) => flag.field))) {
+    const field = op.bodyFields.find((f) => f.name === fieldName)
+    if (field?.kind !== 'string' || !field.repeatable) {
+      throw new FactoryError('general', `${commandOf(op)}: ${fieldName} is not a repeatable string body property`)
+    }
+    const mine = flags.filter((flag) => flag.field === fieldName)
+    const uses = (name: string): string[] => {
+      const given = invocation.flags[name]
+      return Array.isArray(given) ? given : typeof given === 'string' ? [given] : []
+    }
+    if (!mine.some((flag) => uses(flag.name).length > 0)) continue
+    const known = new Set([field.flag, ...mine.map((flag) => flag.name)])
+    const ordered = invocation.order?.filter((one) => known.has(one.flag)) ?? [
+      ...uses(field.flag).map((value) => ({ flag: field.flag, value })),
+      ...mine.flatMap((flag) => uses(flag.name).map((value) => ({ flag: flag.name, value }))),
+    ]
+    const values: string[] = []
+    for (const { flag, value } of ordered) {
+      const label = `--${flag}`
+      const text = await sourceOf(op, field, label, value, io)
+      if (text.trim() === '') throw usage(`${commandOf(op)}: ${label} needs the line's text`)
+      values.push(mine.find((one) => one.name === flag)?.value(text) ?? text)
+    }
+    out[fieldName] = values
+  }
+  return out
+}
+
 async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   const want = op.pathParams.length + op.args.length
   if (invocation.args.length !== want) {
@@ -310,13 +365,15 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
     const given = invocation.flags[field.flag]
     if (given !== undefined) entries.push([field, `--${field.flag}`, given])
   }
-  if (entries.length) {
+  const extended = await extensionFields(op, invocation, io)
+  if (entries.length || Object.keys(extended).length) {
     if (body !== undefined && !isObject(body))
       throw usage(`${commandOf(op)}: --body must be a JSON object to take flags`)
     const fields: Record<string, unknown> = {}
     for (const [field, label, given] of entries) {
       fields[field.name] = await fieldValue(op, field, label, given, io)
     }
+    Object.assign(fields, extended)
     // The flags and positionals win over the keys of --body.
     body = { ...(isObject(body) ? body : {}), ...fields }
   }
