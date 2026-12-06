@@ -1,0 +1,101 @@
+{
+  "id": 5248,
+  "ref": "issue_5248",
+  "filedTitle": "Hygiene: stale document docs/property-simulator.md",
+  "title": "Hygiene: stale document docs/property-simulator.md",
+  "summary": "Not started (the host): the lead aim: the host takes 16 leads by its test line, load and memory (one more after two minutes with all clear, none while the test….",
+  "about": "Swept: finances @ 4269756 Seat: light (the probe turning green proves the fix) One finding.",
+  "state": "queued",
+  "stands": {
+    "count": "notStarted",
+    "reason": "the host"
+  },
+  "reason": null,
+  "outcome": null,
+  "repo": "finances",
+  "repoName": "finances",
+  "visible": false,
+  "kind": "docs",
+  "size": "small",
+  "gate": false,
+  "lead": null,
+  "account": null,
+  "quota": null,
+  "insights": {
+    "startedAt": "2026-12-06T15:36:59.893Z",
+    "endedAt": null,
+    "elapsedMs": 966007,
+    "workingMs": 0,
+    "turns": 0,
+    "toolCalls": null,
+    "subagents": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "models": [],
+    "cost": 0,
+    "windowPoints": null,
+    "attempts": 1,
+    "partial": false
+  },
+  "createdAt": "2026-12-06T15:36:59.893Z",
+  "updatedAt": "2026-12-06T15:37:12.257Z",
+  "closedAt": null,
+  "heldBy": null,
+  "waitingOnOwner": false,
+  "seat": null,
+  "leadSeat": {
+    "tier": "haiku",
+    "effort": "high",
+    "role": "light",
+    "planned": true,
+    "rule": "hygiene:stale",
+    "sizeKnown": true
+  },
+  "lane": null,
+  "filer": {
+    "source": "agent:finances"
+  },
+  "ranOn": null,
+  "triage": [
+    {
+      "at": "2026-12-06T15:36:59.895Z",
+      "outcome": "filed",
+      "title": "Hygiene: stale document docs/property-simulator.md",
+      "text": "Swept: finances @ 4269756 Seat: light (the probe turning green proves the fix) One finding. ## 1 of 1: judgment:stale:docs/property-simulator.md Judgment: stale document docs/property-simulator.md Finding: Scenario variant limit documented as six; validator allows eight Evidence: docs/property-simulator.md:35 says \"`variants[0]` is the default baseline; the report can switch the baseline. At most six variants.\" The validator at src/property/report-input.ts:532 reads `if (input.variants.length < 1 || input.variants.length > 8) errors.push(\"variants: 1..8 entries\")`, and the same doc at docs/property-simulator.md:308 says \"up to 8 variants, 6 shown by default\". The limit line contradicts both the code and the doc's own later statement. Fix: In docs/property-simulator.md line 35, change \"At most six variants.\" to \"At most eight variants (six shown by default).\" so it matches src/property/report-input.ts:532 and line 308. Reproduce: read docs/property-simulator.md at 4269756 against the code it describes",
+      "origin": "factory",
+      "trust": "agent",
+      "source": "agent:finances",
+      "kind": "request",
+      "link": null
+    }
+  ],
+  "notes": [],
+  "timeline": [
+    {
+      "at": "2026-12-06T15:36:59.893Z",
+      "kind": "filed",
+      "text": "Filed.",
+      "session": null
+    },
+    {
+      "at": "2026-12-06T15:37:12.257Z",
+      "kind": "settled",
+      "text": "Settled; not started yet.",
+      "session": null
+    }
+  ],
+  "evidence": [],
+  "asks": [],
+  "artifacts": [],
+  "shipping": [],
+  "errands": [],
+  "sessions": [],
+  "edges": {
+    "after": [],
+    "before": []
+  }
+}

@@ -1,0 +1,261 @@
+{
+  "id": 5153,
+  "ref": "issue_5153",
+  "filedTitle": "Pass the pass's traceparent to agw's child process, so one trace holds the factory pass and agw's run",
+  "title": "Pass the pass's traceparent to agw's child process, so one trace holds the…",
+  "summary": "Closed as done.",
+  "about": "Pass the pass's traceparent to agw's child process, so one trace holds the factory pass and agw's run",
+  "state": "closed",
+  "stands": null,
+  "reason": null,
+  "outcome": "done",
+  "repo": "software-factory",
+  "repoName": "software-factory",
+  "visible": false,
+  "kind": "feature",
+  "size": "small",
+  "gate": false,
+  "lead": null,
+  "account": "me",
+  "quota": {
+    "account": "me",
+    "fiveHourUsed": 55,
+    "weeklyUsed": 20,
+    "fiveHourResetsAt": "2026-12-06T16:30:00.000Z",
+    "weeklyResetsAt": "2026-12-10T06:00:00.000Z",
+    "exhaustedUntil": null,
+    "fresh": true,
+    "rank": 2,
+    "rankReason": "home"
+  },
+  "insights": {
+    "startedAt": "2026-12-06T10:33:05.488Z",
+    "endedAt": "2026-12-06T15:33:23.052Z",
+    "elapsedMs": 18017564,
+    "workingMs": 5442257,
+    "turns": 5,
+    "toolCalls": null,
+    "subagents": 3,
+    "tokens": {
+      "input": 118,
+      "output": 76644,
+      "cacheRead": 3566151,
+      "cacheWrite": 243537
+    },
+    "models": ["claude-haiku-5-5"],
+    "cost": 0.25787989,
+    "windowPoints": 0.17225216692297562,
+    "attempts": 1,
+    "partial": false
+  },
+  "createdAt": "2026-12-06T10:33:05.488Z",
+  "updatedAt": "2026-12-06T15:33:23.052Z",
+  "closedAt": "2026-12-06T15:33:23.052Z",
+  "heldBy": null,
+  "waitingOnOwner": false,
+  "seat": null,
+  "leadSeat": {
+    "tier": "haiku",
+    "effort": "high",
+    "role": "light",
+    "planned": false,
+    "rule": "triage:small",
+    "sizeKnown": true
+  },
+  "lane": null,
+  "filer": {
+    "plan": "software-factory:fx-trace-factory"
+  },
+  "ranOn": {
+    "tier": "haiku",
+    "effort": "high",
+    "role": "light",
+    "program": "claude-code"
+  },
+  "triage": [],
+  "notes": [],
+  "timeline": [
+    {
+      "at": "2026-12-06T10:33:05.488Z",
+      "kind": "filed",
+      "text": "Filed.",
+      "session": null
+    },
+    {
+      "at": "2026-12-06T10:33:05.489Z",
+      "kind": "noted",
+      "text": "A note reached the lead: Plan row fx-trace-factory. not: agw's side (fx-trace-agw); lead sessions' traces; the Elysia 2 request span. why: The factory sends no…",
+      "session": null
+    },
+    {
+      "at": "2026-12-06T10:33:31.229Z",
+      "kind": "settled",
+      "text": "Settled; not started yet.",
+      "session": null
+    },
+    {
+      "at": "2026-12-06T14:00:49.241Z",
+      "kind": "admitted",
+      "text": "A lead was admitted.",
+      "session": null
+    },
+    {
+      "at": "2026-12-06T14:01:03.089Z",
+      "kind": "lead_started",
+      "text": "A lead started on haiku at high effort (the light seat).",
+      "session": "lead-5153-1"
+    },
+    {
+      "at": "2026-12-06T15:31:41.515Z",
+      "kind": "shipped",
+      "text": "Shipped; the watch began.",
+      "session": "lead-5153-1"
+    },
+    {
+      "at": "2026-12-06T15:33:23.052Z",
+      "kind": "watch_passed",
+      "text": "The watch passed.",
+      "session": null
+    }
+  ],
+  "evidence": [
+    {
+      "kind": "commits",
+      "link": null,
+      "note": null,
+      "at": "2026-12-06T15:31:41.515Z"
+    },
+    {
+      "kind": "review",
+      "link": null,
+      "note": null,
+      "at": "2026-12-06T15:31:41.515Z"
+    },
+    {
+      "kind": "acceptance",
+      "link": null,
+      "note": null,
+      "at": "2026-12-06T15:31:41.515Z"
+    },
+    {
+      "kind": "ci",
+      "link": null,
+      "note": null,
+      "at": "2026-12-06T15:31:41.515Z"
+    }
+  ],
+  "asks": [],
+  "artifacts": [],
+  "shipping": [
+    {
+      "at": "2026-12-06T15:31:41.515Z",
+      "attempt": 1,
+      "result": "accepted",
+      "detail": null,
+      "commits": ["cd2895771d4551449817925de951d96a77e8f917", "7d113cb3e1ba1939270edf2747ea699dca6968f9"],
+      "review": {
+        "present": true,
+        "note": "covered"
+      },
+      "acceptance": [
+        {
+          "status": "met",
+          "text": "bun test apps/server/test/otel/telemetry.test.ts apps/server/test/route-timer.test.ts: 34 pass, 0 fail. Includes the pass-span traceparent test: value matches ^00-[0-9a-f]{32}-[0-9a-f]{16}-01$, trace id and span id equal the recorded loop.leads span."
+        },
+        {
+          "status": "met",
+          "text": "Outside a pass, and with telemetry off, the agw child's TRACEPARENT file is empty (inherited TRACEPARENT removed); same test file."
+        },
+        {
+          "status": "met",
+          "text": "make check-fast passes on the amended head f5c2c421b (rc=0, 2171 pass, 0 fail); merged as cd2895771 via factory land (#1235), CI green."
+        },
+        {
+          "status": "not_met",
+          "text": "The joined trace in ClickStack is read by row fx-telemetry-read, not this Issue. Not yet joined in practice: agw's CLI reader of TRACEPARENT is plan row fx-trace-agw (agw repo), so until it lands the factory sets the value and agw does not parent its run to it."
+        }
+      ],
+      "watch": {
+        "startedAt": "2026-12-06T15:31:45.321Z",
+        "windowMs": 0,
+        "answer": "passed",
+        "answeredAt": "2026-12-06T15:33:23.049Z"
+      },
+      "checks": [
+        {
+          "at": "2026-12-06T15:33:23.049Z",
+          "result": "green",
+          "summary": "All 3 checks passed."
+        }
+      ]
+    }
+  ],
+  "errands": [],
+  "sessions": [
+    {
+      "id": "lead-5153-1",
+      "issue": 5153,
+      "issueRef": "issue_5153",
+      "parent": null,
+      "role": "lead",
+      "title": "Issue lead: Pass the pass's traceparent to agw's child process, so one trace holds the…",
+      "summary": "Ended.",
+      "state": "dead",
+      "status": "dead",
+      "wait": null,
+      "account": "me",
+      "quota": {
+        "account": "me",
+        "fiveHourUsed": 55,
+        "weeklyUsed": 20,
+        "fiveHourResetsAt": "2026-12-06T16:30:00.000Z",
+        "weeklyResetsAt": "2026-12-10T06:00:00.000Z",
+        "exhaustedUntil": null,
+        "fresh": true,
+        "rank": 2,
+        "rankReason": "home"
+      },
+      "model": null,
+      "program": "claude-code",
+      "turn": 5,
+      "terminal": {
+        "id": "t80p",
+        "name": "lead-5153-1",
+        "space": "spb176520e68c95340266198abe642c157",
+        "tab": "tb-7d31fea0af63",
+        "workspace": null
+      },
+      "address": "t80p",
+      "tab": "tb-7d31fea0af63",
+      "transcriptPath": "<home>/.local/share/factory/archive/5153/1/4b01f531-3edb-4efd-9c99-5fd37612fe5f.jsonl.zst",
+      "repo": "software-factory",
+      "visible": false,
+      "since": "2026-12-06T14:01:03.084Z",
+      "lastActivityAt": "2026-12-06T15:33:23.500Z",
+      "insights": {
+        "startedAt": "2026-12-06T14:01:03.084Z",
+        "endedAt": "2026-12-06T15:33:23.500Z",
+        "elapsedMs": 5540416,
+        "workingMs": 5442257,
+        "turns": 5,
+        "toolCalls": null,
+        "subagents": 3,
+        "tokens": {
+          "input": 118,
+          "output": 76644,
+          "cacheRead": 3566151,
+          "cacheWrite": 243537
+        },
+        "models": ["claude-haiku-5-5"],
+        "cost": 0.25787989,
+        "windowPoints": 0.17225216692297562,
+        "attempts": 1,
+        "partial": false
+      }
+    }
+  ],
+  "edges": {
+    "after": [],
+    "before": []
+  }
+}
