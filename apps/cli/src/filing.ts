@@ -7,6 +7,7 @@ import {
   chainOverlapsPlain,
   issueListPlain,
   issueShowPlain,
+  needsPlain,
   planContextPlain,
   projectPlanPlain,
   projectShowPlain,
@@ -207,8 +208,12 @@ const signalKindHint =
 
 /** What a command says beyond its generated contract: help text, hints for a rejected field, hints per status. */
 export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> = {
-  'project.show': { help: planLimitsHelp, plain: projectShowPlain },
-  'plan.show': { plain: projectPlanPlain },
+  'project.show': {
+    help: planLimitsHelp,
+    plain: projectShowPlain,
+    narrow: '`factory issue list --repo <repo>` for its Issues',
+  },
+  'plan.show': { plain: projectPlanPlain, narrow: '`factory issue show <n>` for one row' },
   'plan.context': {
     help: "One packet for a planning sitting, from what the factory knows (library pins, consumers, users and telemetry are the sitting's own reads): the project's setup, its merge price (CI runs per merge over 14 days), open Issues by state with the oldest wait, filable and waiting plan rows with the root of each wait, and the holds with their setter and what ends them (a drain nobody set reads `no setter`). Lists are capped at 10 with the cut counted. --repo takes a project name.",
     plain: planContextPlain,
@@ -227,10 +232,13 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'errand.check': {
     help: "Runs the Errand's own check now (the shell command given to `errand raise --check`) instead of waiting for the desk pass. Exit 1..125 closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a check that could not run says why (`unrunnable`), and one whose command was not found is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with no check answers `no_check`; one closed already answers `already_closed`.",
   },
-  'issue.list': { plain: issueListPlain },
+  'issue.list': { plain: issueListPlain, narrow: '--repo or --limit' },
+  'read.flow': { narrow: '--repo' },
+  'read.needs': { plain: needsPlain },
   'read.chain': {
     help: "--paths true adds the file paths each open node's facts name, `overlaps` (per repo, each path two or more open Issues or unfiled plan rows name, the most shared first) and `hot` (a path more than 5 % of a repo's open nodes name, three or more of them, kept apart); docs/plan.yaml and lockfiles are in neither; --format plain then prints one line per overlap (repo, path, nodes). What it is worth: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found 70 of the 673 pairs that changed a common file. A planner's hint, never a reason for an edge.",
     plain: (data) => chainOverlapsPlain(data) ?? plain(data),
+    narrow: '--issue, --plan or --repo',
   },
   'read.throughput': {
     help: '--format plain prints one line per project: closed Issues, one lead check (p50, p90) and the CI of one head commit (p50, p90), each with the window before. The rest of the model (--format json) has up to three windows back in project[].history.',

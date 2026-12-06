@@ -10,7 +10,7 @@ import { FactoryError, kindForStatus, noticeLine, usage } from './exit.ts'
 import { OPERATION_EXTENSIONS } from './filing.ts'
 import { issueIdOf, normalizeBody, validateBody } from './body-schema.ts'
 import { commandLine } from './fix.ts'
-import { type Format, plain, render } from './output.ts'
+import { capPlain, type Format, plain, render } from './output.ts'
 
 export type FieldKind = 'string' | 'number' | 'integer' | 'boolean' | 'json'
 
@@ -120,6 +120,8 @@ export interface OperationExtension {
   flagAliases?: Readonly<Record<string, string>>
   /** the plain rendering of a 2xx answer, instead of the generic `key<TAB>value` lines; empty prints nothing */
   plain?: (data: unknown) => string
+  /** what narrows the answer, after "narrow with" in the line that ends plain output cut at 8 KB (`--all` prints it in full) */
+  narrow?: string
   /** a line on stderr after a 2xx answer, in either format; empty says nothing. Data stays on stdout */
   notice?: (data: unknown) => string
 }
@@ -517,10 +519,26 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
         hint: 'the server and the CLI are from different releases',
       })
     }
-    const text = (extensionOf(op)?.plain ?? plain)(parsed.data)
+    const written = (extensionOf(op)?.plain ?? plain)(parsed.data)
+    const text =
+      invocation.format === 'plain' && invocation.flags.all !== true
+        ? capPlain(written, { narrow: extensionOf(op)?.narrow })
+        : written
     if (!(invocation.format === 'plain' && text === '')) io.out(render(invocation.format, parsed.data, text))
     const notice = extensionOf(op)?.notice?.(parsed.data)
     if (notice) io.err(`${notice}\n`)
+    // `--all` lifts the plain cap and nothing else: a list that keeps its own `--state all` is told so.
+    const stateAll = op.queryBounds?.some((bound) => bound.name === 'state' && bound.values?.includes('all'))
+    if (invocation.flags.all === true && stateAll && invocation.flags.state === undefined) {
+      const given = (invocation.order ?? []).flatMap((one) => [`--${one.flag}`, one.value])
+      io.err(
+        `${noticeLine({
+          kind: 'correction',
+          message: `--all lifts the plain cap only: this list holds the open Issues; --state all lists every state`,
+          fix: commandLine(BIN, [...op.command, ...given, '--state', 'all', '--all']),
+        })}\n`,
+      )
+    }
     return
   }
   const kind = kindForStatus(answer.status)

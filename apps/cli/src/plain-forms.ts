@@ -4,6 +4,7 @@ import type {
   ChainModel,
   DecidedModel,
   FollowUpsModel,
+  NeedsModel,
   PlanContext,
   PlanContextRoot,
   PlanRowView,
@@ -395,4 +396,40 @@ export function syncNotice(data: unknown): string {
   return (data as ProjectSyncAnswer).broken
     .map((file) => `broken: ${file.project} ${file.file}: ${file.message}`)
     .join('\n')
+}
+
+const ageOf = (ms: number): string => {
+  const hours = Math.floor(ms / 3_600_000)
+  return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`
+}
+
+/**
+ * `read needs --format plain`, a digest: the counts line, the load line, then one line per item and per thing he set
+ * himself, each cut to what tells them apart. The rest (command, Judge, seat, holds) is in `--format json`.
+ */
+export function needsPlain(data: unknown): string {
+  const needs = data as NeedsModel
+  const { counts, load } = needs
+  const lines = [
+    `yours\t${counts.yours}\tdecision ${counts.decision}, review ${counts.review}, errand ${counts.errand}\tintake ${counts.intake}\tquarantined ${counts.held_signal}, long wait ${counts.long_wait}`,
+    `load\t${load.days}d\t${load.ownerActs.acts} acts on ${load.ownerActs.shipped} shipped\t${load.errandsReached.perDay.toFixed(1)} errands a day`,
+  ]
+  for (const item of needs.items) {
+    lines.push(
+      [
+        item.kind,
+        item.id,
+        item.issue ?? '-',
+        item.repo ?? '-',
+        ageOf(item.ageMs) + (item.stale ? ' stale' : ''),
+        item.need ?? '-',
+        cut(item.title, 90),
+      ].join('\t'),
+    )
+  }
+  for (const set of needs.setByYou) {
+    lines.push(['set', set.id, set.issue ?? '-', set.repo ?? '-', cut(set.title, 90)].join('\t'))
+  }
+  lines.push('more:\tsummary, command, Judge, seat and holds of each item: --format json')
+  return lines.join('\n')
 }

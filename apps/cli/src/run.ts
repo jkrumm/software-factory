@@ -313,6 +313,7 @@ function commandHelp(op: Operation): string {
     ...(op.body ? ['--body <json>  the whole body as JSON (- is stdin, @file a file); a flag overrides its key'] : []),
     ...(op.body && op.bodySchema ? ["--schema  print the body's JSON Schema and exit"] : []),
     '--format json|plain',
+    '--all  --format plain prints in full, not cut at 8 KB',
   ]
   const extra = extensionOf(op)?.help
   const notes = op.bodyFields.some((field) => field.kind === 'string' || field.kind === 'json')
@@ -338,6 +339,7 @@ function optionsOf(op: Operation): ParseArgsOptionsConfig {
     help: { type: 'boolean', short: 'h' },
     body: { type: 'string' },
     schema: { type: 'boolean' },
+    all: { type: 'boolean' },
     ...Object.fromEntries(op.queryParams.map((name) => [name, { type: 'string' }])),
     ...Object.fromEntries(Object.keys(extensionOf(op)?.flagAliases ?? {}).map((name) => [name, { type: 'string' }])),
     // A boolean takes `--flag`, `--flag true` and `--flag false`, which parseArgs' boolean type cannot: see `bareFlagsIn`.
