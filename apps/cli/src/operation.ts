@@ -5,9 +5,11 @@ import type * as z from 'zod'
 import { namedBody, replayableOf } from './ask-again.ts'
 import { authHint, type Credential, credentialOf, tokenFromEnv } from './credentials.ts'
 import { restartPatience } from './restart-wait.ts'
-import { FactoryError, kindForStatus, usage } from './exit.ts'
+import { repoNameOfCheckout } from './checkout.ts'
+import { FactoryError, kindForStatus, noticeLine, usage } from './exit.ts'
 import { OPERATION_EXTENSIONS } from './filing.ts'
 import { issueIdOf, normalizeBody, validateBody } from './body-schema.ts'
+import { commandLine } from './fix.ts'
 import { type Format, plain, render } from './output.ts'
 
 export type FieldKind = 'string' | 'number' | 'integer' | 'boolean' | 'json'
@@ -415,6 +417,22 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   const lead = /^lead-([1-9][0-9]*)-([1-9][0-9]*)$/.exec(io.env.FACTORY_SESSION ?? '')
   if (op.operationId === 'signal.file' && lead && isObject(body) && body.filer === undefined) {
     body = { ...body, filer: `issue_${lead[1]}` }
+  }
+  // A lead's signal without --from is its repo's: the main checkout of the working directory names it (an explicit --from wins).
+  if (op.operationId === 'signal.file' && lead && isObject(body) && body.from === undefined) {
+    const cwd = io.cwd?.()
+    const repo = cwd ? repoNameOfCheckout(cwd) : null
+    if (repo) {
+      body = { ...body, from: `agent:${repo}` }
+      const given = (invocation.order ?? []).flatMap((one) => [`--${one.flag}`, one.value])
+      io.err(
+        `${noticeLine({
+          kind: 'correction',
+          message: `signal file without --from: read as --from agent:${repo}, the repo of this checkout`,
+          fix: commandLine(BIN, ['signal', 'file', '--from', `agent:${repo}`, ...given]),
+        })}\n`,
+      )
+    }
   }
   // A lead's attempt is its session's: the name says which, so a lead need not repeat it with --attempt (a flag wins).
   if (lead && isObject(body) && body.attempt === undefined && op.bodyFields.some((f) => f.name === 'attempt')) {

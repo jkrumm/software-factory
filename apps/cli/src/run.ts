@@ -5,7 +5,8 @@ import { bodyJsonSchema, fieldNotes, KIND_HINT } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
 import { doorTokenVerb } from './door.ts'
-import { EXIT, FactoryError, usage } from './exit.ts'
+import { EXIT, FactoryError, noticeLine, usage } from './exit.ts'
+import { correctFlags, positionalAsFlag } from './corrections.ts'
 import { commandLine, nearest } from './fix.ts'
 import { filingContract, filingGuide } from './filing.ts'
 import { followVerb } from './follow.ts'
@@ -475,7 +476,18 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     const found = positionals.map((word) => word.value)
     const op = operations.find((o) => o.command[0] === found[0] && o.command[1] === found[1])
     if (op) {
-      const parsed = parseOperation(op, argv)
+      // Clear intent is answered, not refused: each correction says what it read and the command it ran (stderr, one line).
+      const flags = correctFlags(op, argv)
+      let parsed = parseOperation(op, flags.argv)
+      const moved = positionalAsFlag(
+        op,
+        flags.argv,
+        parsed.tokens.flatMap((token) =>
+          token.kind === 'positional' ? [{ value: token.value, index: token.index }] : [],
+        ),
+      )
+      if (moved) parsed = parseOperation(op, moved.argv)
+      for (const notice of [...flags.notices, ...(moved?.notices ?? [])]) io.err(`${noticeLine(notice)}\n`)
       if (parsed.values.help) {
         io.out(commandHelp(op))
         return EXIT.ok

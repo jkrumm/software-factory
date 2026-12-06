@@ -47,6 +47,13 @@ function signalFixOf({ invocation, env, status }: FixContext): string {
   ])
 }
 
+/** What gets past `signal file` refused for want of `--from`: the same command naming the source, `agent:<repo>` for the one to fill in. */
+function signalFromFixOf({ invocation, status, message }: FixContext): string {
+  if (status !== undefined || invocation.flags.from !== undefined || !message.includes('from: required')) return ''
+  const given = (invocation.order ?? []).flatMap((one) => [`--${one.flag}`, one.value])
+  return commandLine('factory', ['signal', 'file', '--from', 'agent:<repo>', ...given])
+}
+
 /** What a lead runs when `issue ask` refuses its --options: the contract of the whole body. */
 function askFixOf({ invocation, status, message }: FixContext): string {
   if (status !== undefined || !message.includes('--options')) return ''
@@ -302,7 +309,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
       htmlHelp,
     ].join(' '),
   },
-  'signal.file': { fieldHints: { kind: signalKindHint } },
+  'signal.file': { fieldHints: { kind: signalKindHint }, fix: signalFromFixOf },
   'issue.amend': { help: amendHelp, jsonObjectFields: { facts: factsHint } },
   'issue.seat': { notice: seatNotice },
   'issue.new': {
