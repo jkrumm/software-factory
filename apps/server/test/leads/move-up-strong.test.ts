@@ -6,6 +6,7 @@ import { startLead } from '../../src/app/leads-start.ts'
 import type { LeadDeps } from '../../src/app/leads.ts'
 import type { Recorded } from '../../src/app/issues.ts'
 import { moveUpIfDue } from '../../src/app/move-up.ts'
+import { replay } from '../../src/domains/work/machine.ts'
 import { HANDOVER_WAIT_MS } from '../../src/domains/leads/light.ts'
 import {
   type Effect,
@@ -265,6 +266,62 @@ describe('a filed lead-row seat with moveUp', () => {
     const moved2 = await w.deps.uow.run(({ work }) => moveUpIfDue({ work }, w.deps, { issueId: issue }))
     expect(moved2.ok && moved2.value).toBeNull()
     expect(await moved(issue)).toHaveLength(1)
+  })
+})
+
+describe('a light lead that stalls before its start is recorded (Issue 5249)', () => {
+  const lateStart = async () => {
+    const issue = await w.admitted([], undefined, 'docs')
+    return issue
+  }
+  const storedHistory = async (issue: IssueId) => {
+    const read = await w.deps.uow.run(async ({ work }) => ok(await work.history(issue)))
+    if (!read.ok || !read.value) throw new Error('no history')
+    return read.value
+  }
+  const wakeBySteward = async (issue: IssueId) => {
+    const history = await storedHistory(issue)
+    const since = history.findLast((record) => record.kind === 'stalled')?.version ?? 0
+    await w.event(issue, `wake:${since}`, {
+      kind: 'woken',
+      payload: { since, detail: 'Steward: the lead stopped on size alone' },
+      actor: 'steward',
+    })
+  }
+
+  test('the start lands on the waiting Issue and keeps its wait and its seat', async () => {
+    const issue = await lateStart()
+    await blockIssue(w.deps, issue, { attempt: 1, reason: 'more than a few files', call: 'b1' })
+    expect((await start(issue, 1)).ok).toBe(true)
+    const shown = replay(issue, await storedHistory(issue))
+    expect(shown).toMatchObject({
+      state: 'waiting',
+      wait: { reason: 'blocked' },
+      ranOn: { role: 'light', rule: 'kind:docs' },
+    })
+  })
+
+  test('its second stall moves it up, with a steward wake between', async () => {
+    const issue = await lateStart()
+    await blockIssue(w.deps, issue, { attempt: 1, reason: 'more than a few files', call: 'b1' })
+    expect((await start(issue, 1)).ok).toBe(true)
+    await wakeBySteward(issue)
+    await blockIssue(w.deps, issue, { attempt: 1, reason: 'the note cannot override', call: 'b2' })
+    expect(await moved(issue)).toEqual([{ attempt: 1, why: 'the light lead stalled 2 times' }])
+  })
+
+  test('an out-of-depth block that came first moves it up as the start lands', async () => {
+    const issue = await lateStart()
+    await blockIssue(w.deps, issue, { attempt: 1, reason: 'beyond a light seat', call: 'b1', outOfDepth: true })
+    expect(await moved(issue)).toEqual([])
+    expect((await start(issue, 1)).ok).toBe(true)
+    expect(await moved(issue)).toEqual([{ attempt: 1, why: 'the light lead said the work is beyond its seat' }])
+  })
+
+  test('a start that lands on a working Issue moves nothing', async () => {
+    const issue = await lateStart()
+    expect((await start(issue, 1)).ok).toBe(true)
+    expect(await moved(issue)).toEqual([])
   })
 })
 
