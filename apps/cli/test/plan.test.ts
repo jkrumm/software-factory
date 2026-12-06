@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { PLAN_LIMITS } from '@software-factory/contract'
 import { artifactListPlain, issueListPlain, projectPlanPlain, projectShowPlain } from '../src/plain-forms.ts'
 import { run } from '../src/run.ts'
@@ -17,7 +17,7 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-async function cli(argv: string[], env: Record<string, string> = {}) {
+async function cli(argv: string[], env: Record<string, string> = {}, cwd?: string) {
   let out = ''
   let err = ''
   const code = await run(argv, {
@@ -30,6 +30,7 @@ async function cli(argv: string[], env: Record<string, string> = {}) {
     },
     stdin: () => Promise.resolve(stdinText),
     readFile: (path) => Bun.file(path).text(),
+    cwd: () => cwd,
   })
   return { code, out, err }
 }
@@ -531,5 +532,92 @@ describe('rebasing the plan file', () => {
     })
     expect(rebase(repo).code).not.toBe(0)
     expect(await Bun.file(path).text()).toContain('<<<<<<<')
+  })
+})
+
+describe('factory plan check on a folder', () => {
+  const rowFile = (extra: string[] = []) => ['title: A row', ...extra, 'facts:', '  why: because', ''].join('\n')
+  const doneFile = (extra: string[] = []) => rowFile(['issue: 7', 'outcome: done', ...extra])
+  const planMd = '---\nproduct: p\ntitle: t\n---\nbody\n'
+
+  async function repo(name: string, files: Record<string, string>) {
+    const root = join(dir, name)
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, path)), { recursive: true })
+      await writeFile(join(root, path), text)
+    }
+    return { root, folder: join(root, 'docs', 'plan') }
+  }
+
+  test('a bad key, a duplicate in done/ and a cycle each print with their file and line and exit 2', async () => {
+    const { folder } = await repo('broken', {
+      'docs/plan/one/Bad_Key.yaml': rowFile(),
+      'docs/plan/one/twice.yaml': rowFile(),
+      'docs/plan/one/done/twice.yaml': doneFile(),
+      'docs/plan/one/a.yaml': rowFile(['after:', '  - b']),
+      'docs/plan/two/b.yaml': rowFile(['needs: [a]']),
+      'docs/plan/two/plan.md': '---\nproduct: p\nbogus: 1\n---\n',
+      'docs/plan/one/plan.md': planMd,
+    })
+    const result = await cli(['plan', 'check', folder])
+    expect(result.code).toBe(2)
+    expect(result.out).toContain(`${folder}/one/Bad_Key.yaml:1:1: file name Bad_Key.yaml is not a key`)
+    expect(result.out).toContain(`${folder}/one/twice.yaml:1:1: key twice is also in ${folder}/one/done/twice.yaml`)
+    expect(result.out).toContain(`${folder}/one/a.yaml:3:5: after and needs form a cycle: a -> b -> a`)
+    expect(linesOf(result.out, `${folder}/two/plan.md`)).toContain(3)
+    expect(result.out).not.toContain('a second plan.md')
+  })
+
+  test('a row that does not fit its schema or its YAML is named at its line', async () => {
+    const { folder } = await repo('unread', {
+      'docs/plan/one/a.yaml': rowFile(['bogus: 1']),
+      'docs/plan/one/b.yaml': 'title: B\nfacts:\n  why: Fix it: now\n',
+      'docs/plan/one/done/c.yaml': rowFile(['issue: 7', 'outcome: nope']),
+    })
+    const result = await cli(['plan', 'check', folder])
+    expect(result.code).toBe(2)
+    expect(result.out).toContain(`${folder}/one/a.yaml:2:1: unknown key bogus`)
+    expect(linesOf(result.out, `${folder}/one/b.yaml`)).toContain(3)
+    expect(linesOf(result.out, `${folder}/one/done/c.yaml`)).toEqual([3])
+  })
+
+  test('a key in both layouts is an error, and the legacy file beside the folder is checked too', async () => {
+    const { folder, root } = await repo('both', {
+      'docs/plan.yaml': file(row('a'), row('b', ['    bogus: 1'])),
+      'docs/plan/one/a.yaml': rowFile(),
+    })
+    const broken = await cli(['plan', 'check', folder])
+    expect(broken.code).toBe(2)
+    expect(broken.out).toContain('unknown key bogus')
+    await writeFile(join(root, 'docs', 'plan.yaml'), file(row('a')))
+    const both = await cli(['plan', 'check', folder])
+    expect(both.out).toContain(`${folder}/one/a.yaml:1:1: key a is also in ${root}/docs/plan.yaml`)
+  })
+
+  test('a clean folder prints ok with the open and done counts; one plan and one row file check their plan', async () => {
+    const { folder, root } = await repo('clean', {
+      'docs/plan.yaml': file(row('old')),
+      'docs/plan/one/plan.md': planMd,
+      'docs/plan/one/a.yaml': rowFile(['needs: [old, ghost]']),
+      'docs/plan/one/done/z.yaml': doneFile(),
+      'docs/plan/two/plan.md': planMd,
+      'docs/plan/two/b.yaml': rowFile(['after: [a]']),
+    })
+    const all = await cli(['plan', 'check', folder])
+    expect(all.err).toBe('')
+    expect(all.code).toBe(0)
+    expect(all.out).toContain(`ok: ${folder}, 2 rows, 1 done`)
+    expect(all.out).toContain(`${folder}/one/a.yaml:2:14: warning: row a names unknown key ghost`)
+    const one = await cli(['plan', 'check', join(folder, 'two')])
+    expect(one.out).toContain(`ok: ${folder}/two, 1 rows, 0 done`)
+    expect(one.out).not.toContain('ghost')
+    const rowPath = join(folder, 'two', 'b.yaml')
+    expect((await cli(['plan', 'check', rowPath])).out).toContain(`ok: ${rowPath}, 1 rows, 0 done`)
+    const json = JSON.parse((await cli(['plan', 'check', folder, '--format', 'json'])).out)
+    expect(json).toMatchObject({ ok: true, rows: 2, done: 1, errors: [], seats: [] })
+    // no path: the folder when there is one, named relative to the caller
+    const bare = await cli(['plan', 'check'], {}, root)
+    expect(bare.out).toContain('ok: docs/plan.yaml, 1 rows')
+    expect(bare.out).toContain('ok: docs/plan, 2 rows, 1 done')
   })
 })

@@ -87,8 +87,8 @@ const HAND_WRITTEN: readonly [string, string][] = [
   ['issue schema', 'the Issue-filing contract: facts keys, example, flags, which path to use (offline)'],
   ['plan schema', "the plan file's format page, docs/plan.md (offline)"],
   [
-    'plan check [file]',
-    'check a plan file (default docs/plan.yaml, - is stdin) with line numbers; exit 2 on a problem (offline)',
+    'plan check [path]',
+    'check a plan file or folder (docs/plan, one plan docs/plan/<plan>; default docs/plan when it exists, else docs/plan.yaml; - is stdin) with line numbers; exit 2 on a problem (offline)',
   ],
   ['project schema', "the project file's author page, docs/project.md, with the generated key reference (offline)"],
   [

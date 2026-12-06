@@ -137,7 +137,15 @@ export function parsePlanMd(text: string): PlanMdParse {
   return { ok: true, front: parsed.data, body: match[2] ?? '' }
 }
 
-export type PlanProblem = { file: string; level: 'error' | 'warning'; message: string }
+export type PlanProblem = {
+  file: string
+  level: 'error' | 'warning'
+  message: string
+  /** where in the file's YAML it sits (`['after', 1]`); absent: the file as a whole (its name is the key) */
+  at?: (string | number)[]
+  /** the file's text did not read as YAML or did not fit its schema: a reader with the document can place each issue */
+  unread?: true
+}
 
 export type FolderRow = { key: string; file: string; done: boolean; row: PlanRowFile | PlanDoneFile }
 
@@ -163,10 +171,17 @@ const sizeOf = (text: string): number => new TextEncoder().encode(text).length
 /** A reference to a row of this plan: not another project's (`a:b`) and not an Issue (`#5`). */
 const ownRef = (ref: string): boolean => !ref.includes(':') && !ref.startsWith('#')
 
-const refsOf = (row: PlanRowFile | PlanDoneFile): { orders: string[]; needs: string[] } => ({
-  orders: row.after ?? [],
-  needs: (row.needs ?? []).map((need) => (typeof need === 'string' ? need : need.row)),
-})
+type Ref = { ref: string; at: (string | number)[] }
+
+const listRefs = (field: string, refs: readonly string[] = []): Ref[] => refs.map((ref, i) => ({ ref, at: [field, i] }))
+
+/** What a row waits for, each with its place in the file. */
+const waitsOf = (row: PlanRowFile | PlanDoneFile): Ref[] => [
+  ...listRefs('after', row.after),
+  ...(row.needs ?? []).map((need, i) =>
+    typeof need === 'string' ? { ref: need, at: ['needs', i] } : { ref: need.row, at: ['needs', i, 'row'] },
+  ),
+]
 
 /**
  * The folder as rows and problems. Pure; never throws. An error problem means the folder is broken (the server keeps the last
@@ -175,8 +190,11 @@ const refsOf = (row: PlanRowFile | PlanDoneFile): { orders: string[]; needs: str
 export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   const entries = input.files instanceof Map ? [...input.files] : Object.entries(input.files)
   const problems: PlanProblem[] = []
-  const error = (file: string, message: string) => problems.push({ file, level: 'error', message })
-  const warn = (file: string, message: string) => problems.push({ file, level: 'warning', message })
+  const error = (file: string, message: string, at?: PlanProblem['at']) =>
+    problems.push({ file, level: 'error', message, ...(at ? { at } : {}) })
+  const warn = (file: string, message: string, at: PlanProblem['at']) =>
+    problems.push({ file, level: 'warning', message, ...(at ? { at } : {}) })
+  const unread = (file: string, message: string) => problems.push({ file, level: 'error', message, unread: true })
   const rows: FolderRow[] = []
   let plan: PlanFolder['plan'] = null
   let planFile = ''
@@ -192,7 +210,7 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
     }
     if (name === 'plan.md') {
       const parsed = parsePlanMd(text)
-      if (!parsed.ok) error(path, parsed.message)
+      if (!parsed.ok) unread(path, parsed.message)
       else if (planFile) error(path, `a second plan.md: ${planFile} is the plan's`)
       else {
         plan = { front: parsed.front, body: parsed.body }
@@ -213,12 +231,12 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
     }
     const read = parseYamlText(text)
     if (!read.ok) {
-      error(path, read.message)
+      unread(path, read.message)
       continue
     }
     const parsed = (done ? PlanDoneFile : PlanRowFile).safeParse(read.value)
     if (!parsed.success) {
-      error(path, issuesMessage(parsed.error))
+      unread(path, issuesMessage(parsed.error))
       continue
     }
     const seen = byKey.get(key)
@@ -240,25 +258,33 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   const edges = new Map<string, string[]>()
   for (const [key, refs] of input.legacyEdges ?? []) if (!byKey.has(key)) edges.set(key, refs.filter(ownRef))
   for (const { key, file, done, row } of rows) {
-    const { orders, needs } = refsOf(row)
-    const own = [...orders, ...needs].filter(ownRef)
-    if (own.includes(key)) error(file, `row ${key} waits for itself`)
-    if (!done && orders.length + needs.length > PLAN_LIMITS.maxAfter)
+    const waits = waitsOf(row).filter(({ ref }) => ownRef(ref))
+    const self = waits.find(({ ref }) => ref === key)
+    if (self) error(file, `row ${key} waits for itself`, self.at)
+    const count = (row.after?.length ?? 0) + (row.needs?.length ?? 0)
+    if (!done && count > PLAN_LIMITS.maxAfter)
       error(
         file,
-        `${orders.length + needs.length} after and needs keys, at most ${PLAN_LIMITS.maxAfter}; remove edges already implied through other rows`,
+        `${count} after and needs keys, at most ${PLAN_LIMITS.maxAfter}; remove edges already implied through other rows`,
+        [row.after ? 'after' : 'needs'],
       )
-    for (const ref of [...own, ...(row.follows ?? []), ...(row.supersedes ?? [])].filter(ownRef))
-      if (ref !== key && !known(ref)) warn(file, `row ${key} names unknown key ${ref}`)
+    for (const { ref, at } of [
+      ...waits,
+      ...listRefs('follows', row.follows),
+      ...listRefs('supersedes', row.supersedes),
+    ])
+      if (ownRef(ref) && ref !== key && !known(ref)) warn(file, `row ${key} names unknown key ${ref}`, at)
     edges.set(
       key,
-      own.filter((ref) => ref !== key),
+      waits.map(({ ref }) => ref).filter((ref) => ref !== key),
     )
   }
   const cycle = findCycle(edges)
   if (cycle) {
-    const first = cycle.map((key) => byKey.get(key)).find((row) => row !== undefined)
-    error(first?.file ?? legacyFile, `after and needs form a cycle: ${cycle.join(' -> ')}`)
+    const at = cycle.findIndex((key) => byKey.has(key))
+    const first = byKey.get(cycle[at] ?? '')
+    const next = first && waitsOf(first.row).find(({ ref }) => ref === cycle[at + 1])
+    error(first?.file ?? legacyFile, `after and needs form a cycle: ${cycle.join(' -> ')}`, next?.at)
   }
   return { rows, plan, problems }
 }

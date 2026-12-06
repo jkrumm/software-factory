@@ -74,7 +74,7 @@ describe('the filing contract', () => {
   test('every hand-written verb answers --help with its usage line, exit 0', async () => {
     for (const [argv, usage] of [
       [['plan', 'schema', '--help'], 'usage: factory plan schema'],
-      [['plan', 'check', '--help'], 'usage: factory plan check [file]'],
+      [['plan', 'check', '--help'], 'usage: factory plan check [path]'],
       [['deploy-lock', '--help'], 'usage: factory deploy-lock --project <name> -- <cmd>'],
       [['merge-lock', '--help'], 'usage: factory merge-lock --project <name> -- <cmd>'],
       [['role', 'get', '--help'], 'usage: factory role get <role>'],

@@ -86,6 +86,44 @@ a broken plan.
 | `issue` | Adopts an Issue you filed by hand: its number (`149`). See below |
 | `stable_days` | Retired. Read so an old file parses, flagged as a warning, never evaluated. Do not write it |
 
+## The plan folder
+
+A plan may also be written as a folder, one file per row:
+
+```text
+docs/plan/<plan>/plan.md              the plan: frontmatter and free text
+docs/plan/<plan>/<key>.yaml           one open row
+docs/plan/<plan>/done/<key>.yaml      one done row
+```
+
+Both layouts are valid until `docs/plan.yaml` is removed. `factory plan check` reads both; the server files rows from
+`docs/plan.yaml` only, so a row that must run today goes there. The schemas are in `packages/contract/src/plan-folder.ts`;
+unknown fields are refused, and a file is at most 64 KiB.
+
+`plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `concept` (where the
+concept lives), `appetite` (`{usd, days}`) and `decided` (a list of `{date, words}`). The body is free text.
+
+The key of a row is its file name, never a field. A key is used once: across open and done files, every plan of the folder
+and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and optionally `kind`, `group`, `seat`, `repo`,
+`lane`, `prio`, `checkpoint`, `paths` (the parts of the repo the row owns), `after`, `needs`, `gates`, `follows`,
+`supersedes` and `template`. Fields it shares with a row of the file mean the same.
+
+| Field | The row waits for |
+|-|-|
+| `after` | Rows that close first, in any outcome |
+| `needs` | What must have shipped (closed `done` or `healed`): a row (`export-paging`, `other-project:schema-change`), an Issue (`'#5156'`), or `{row, days}`: shipped, then `days` whole days after its close. `closed: true` beside `days` releases it on any close |
+| `gates` | Something outside the plan: `{date}`, `{release}`, `{owner, default, by}` (`default` and `by` optional) or `{pr}` |
+
+`after` and `needs` together are at most 20 entries on an open row.
+
+`done/` holds closed rows, so that a key is never used again: the row as filed plus `issue`, `outcome` and, where known,
+`closed` (a date or datetime). No command moves a row there yet: move the file with `git mv` and add the fields.
+
+`factory plan check` takes the folder (`docs/plan`), one plan (`docs/plan/<plan>`) or a file inside one; with no path it
+takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too, and ends
+with `ok: <path>, <n> rows, <m> done`. Every error of the folder prints, in whatever plan it sits; a reference to a row it
+cannot find is a warning, since the row's plan may not be merged yet.
+
 ## When a row is filed
 
 A row is in one of four states, derived on every read and never stored:
