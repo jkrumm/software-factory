@@ -34,6 +34,7 @@ const stall = (over: Partial<StallFacts> = {}): StallFacts => ({
   restarts: 0,
   regressions: 0,
   stewardWakes: 0,
+  requeues: 0,
   episode: 0,
   backoffs: 0,
   ladderSpent: false,
@@ -78,6 +79,36 @@ test('an unreported stop is woken twice per attempt, then asked about', () => {
   expect(decideStall(stall({ cause: 'unreported', stewardWakes: 0 }), NOW, rules)).toMatchObject({ kind: 'wake' })
   expect(decideStall(stall({ cause: 'unreported', stewardWakes: 1 }), NOW, rules)).toMatchObject({ kind: 'wake' })
   expect(decideStall(stall({ cause: 'unreported', stewardWakes: 2 }), NOW, rules)).toEqual({ kind: 'ask' })
+})
+
+test('a lost lead is requeued three times in all, then the steward stops: no requeue by rule, no ask', () => {
+  const lost = (minutes: number, over: Partial<StallFacts> = {}) =>
+    stall({
+      cause: 'lead_gone',
+      detail: 'the lead was gone 3 times: git fetch failed\nstack',
+      stalledAt: new Date(NOW.getTime() - minutes * 60_000),
+      ...over,
+    })
+  expect(decideStall(lost(61, { restarts: 2, requeues: 0 }), NOW, rules)).toMatchObject({ kind: 'requeue' })
+  for (const minutes of [30, 61, 600]) {
+    expect(decideStall(lost(minutes, { restarts: 2, requeues: 1 }), NOW, rules)).toEqual({
+      kind: 'stop',
+      detail: 'git fetch failed',
+    })
+  }
+  expect(decideStall(lost(61, { restarts: 0, requeues: 3 }), NOW, rules)).toMatchObject({ kind: 'stop' })
+})
+
+test('an owner note at the cap requeues once, and the next loss stops again', () => {
+  const notes = ['the fix landed']
+  const capped = { cause: 'lead_gone', restarts: 2, requeues: 1 } as const
+  expect(decideStall(stall({ ...capped, notes }), NOW, rules)).toMatchObject({ kind: 'requeue' })
+  // that requeue counts: the next loss, with no new note, is at the cap again
+  expect(decideStall(stall({ ...capped, requeues: 2 }), NOW, rules)).toMatchObject({ kind: 'stop' })
+})
+
+test('the cap is for a lost lead only: a stall of another cause is not stopped by it', () => {
+  expect(decideStall(stall({ cause: 'blocked', restarts: 2, requeues: 3 }), NOW, rules)).toEqual({ kind: 'ask' })
 })
 
 test('the stalls the rules cannot read are asked: blocked, lead_gone with no news, regressed', () => {

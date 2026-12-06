@@ -188,11 +188,20 @@ function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | 
         record.version > lastAdmitted &&
         field(record.payload, 'detail').startsWith(STEWARD_DETAIL),
     ).length,
+    requeues: history.filter(
+      (record) => record.kind === 'woken' && record.actor === 'steward' && record.transition.to === 'queued',
+    ).length,
     episode: 0,
     backoffs: backoffsIn(history),
     ladderSpent: ladderSpent(history, cause),
     notes: history
-      .filter((record) => (record.kind === 'noted' || record.kind === 'amended') && record.version > wait.told)
+      // the steward's own notes (its stop note among them) are not news to the lead
+      .filter(
+        (record) =>
+          (record.kind === 'noted' || record.kind === 'amended') &&
+          record.version > wait.told &&
+          record.actor !== 'steward',
+      )
       .map((record) =>
         record.kind === 'amended'
           ? `the facts were amended: ${field(record.payload, 'reason')}`
@@ -356,6 +365,42 @@ async function keepWork(deps: StewardDeps, facts: StallFacts, account: string): 
   const { issue, reason, detail } = filed.value
   if (!issue) return ok({ kept: false, reason: `intake dropped the signal (${reason ?? detail})` })
   return ok({ kept: true, note: `The work is kept as ${issue}.` })
+}
+
+/**
+ * A lost lead past the restart cap: one signal for the repo, keyed by the cause (six Issues lost to one cause file one), then
+ * one note on the Issue. The Issue stays a `lead_gone` stall; a person or the Queue Manager decides next. Both writes are keyed,
+ * so every later pass replays them. Returns whether the note was new.
+ */
+async function stop(deps: StewardDeps, facts: StallFacts, cause: string): Out<boolean> {
+  const lost = facts.restarts + facts.requeues
+  const filed = await deps.file(
+    {
+      from: `agent:${facts.repo}`,
+      repo: facts.repo,
+      kind: 'request',
+      title: scrub(`Leads are lost to one cause: ${cause}`).slice(0, MAX_TITLE_CHARS),
+      text: scrub(
+        `The stall steward stopped requeuing Issue ${issueNumber(facts.issue)} (${facts.title}): its lead was lost ${lost} times, ` +
+          `\`${cause}\`. Other Issues of this repo lost to the same cause are noted, not filed again.\n\n` +
+          `Fix the cause, then wake each stopped Issue: \`factory issue note <id> --wake "<text>"\`.`,
+      ),
+      probe: false,
+      filer: facts.issue,
+    },
+    { loop: 'steward', class: 'lead-lost', subject: `${facts.repo}:${cause}` },
+  )
+  if (!filed.ok) {
+    const detail = 'detail' in filed.error ? filed.error.detail : filed.error.kind
+    return err(portError('refused', `the signal for the lost lead was not filed: ${detail}`))
+  }
+  return noteIdle(
+    deps,
+    facts,
+    `steward: the lead was lost ${lost} times, so the steward requeues no more. Cause: ${cause}. ` +
+      `Once the cause is fixed: factory issue note ${facts.issue} --wake "<what changed>".`,
+    key('noted', 'steward-stop', facts.issue, facts.since),
+  )
 }
 
 /**
@@ -615,6 +660,12 @@ export async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass)
         checked: null,
       })
       break
+    case 'stop': {
+      const stopped = await stop(deps, facts, action.detail)
+      if (!stopped.ok) pass.problems.push(`${id}: ${stopped.error.detail}`)
+      else if (stopped.value) pass.noted++
+      return
+    }
     case 'ask': {
       const asking = await ask(deps, facts)
       if (!asking.ok) {
@@ -735,6 +786,7 @@ export async function loadIdle(
         restarts: issue.restarts,
         regressions: issue.regressions,
         stewardWakes: wakes.length,
+        requeues: 0,
         episode: view.turns,
         backoffs: 0,
         ladderSpent: false,
