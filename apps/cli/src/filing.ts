@@ -13,6 +13,7 @@ import {
   roadmapPlain,
   seatsPlain,
   shipNotice,
+  staleWaitsPlain,
   syncNotice,
   throughputPlain,
 } from './plain-forms.ts'
@@ -226,6 +227,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.roadmap': {
     help: "One row per product in the owner's Herdr groups. --format plain prints one line per product (group, product, health, rows done of the plan, horizon in days, planned of shipped in 7 days) and one folded line per group for the products with no open row, with their names last. --format json has the plan strip (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon and the 7 UTC days of ships. Work repos are never on it.",
     plain: roadmapPlain,
+  },
+  'read.stale-waits': {
+    help: 'An Issue counts when its wait or hold has run 72 hours or more and no act touched it in that time (an act is any applied event of an actor that is not one of the factory\'s own loops: the owner, his delegate, a lead, a team member). Kinds: drain (a queue switch), timer, gate (a Decision, Errand, Spec or artifact review), dependency, review (a reviewer outside), paused, stalled. --format plain prints the count and one line per project, kind and setter ("weatherorb drain x25 since 22 Nov, setter none"); --format json lists each Issue with its root, setter, hours and last act. queueRead false: the capacity read failed and held Issues (drains, dates, chains, Specs) are not in the count.',
+    plain: staleWaitsPlain,
   },
   'read.follow-ups': {
     help: "--repo is the project's name; --days 1 to 90, default 30. A follow-up is an Issue the owner filed by hand (origin you) or a note or amendment of his, that came within 14 days after the shipped event of another Issue of the repo; it is attributed to the latest such ship. --format plain prints one line per follow-up (time, act, Issue, kind, hours since the ship, followed Issue, its plan row, title); the summary (ships, follow-ups, per 100 ships, those on plan rows) is in --format json.",

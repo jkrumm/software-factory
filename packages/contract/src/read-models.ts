@@ -2868,3 +2868,64 @@ export const PulseModel = z
   })
   .meta({ id: 'PulseModel' })
 export type PulseModel = z.infer<typeof PulseModel>
+
+// -- stale waits ---------------------------------------------------------------------------------------------------------
+
+/** A wait or hold counts as stale once it has run this long and no act touched the Issue in that time. */
+export const STALE_WAIT_HOURS = 72
+
+/** What a stale wait waits on: a queue switch or drain, a clock, an owner gate (Decision, Errand, Spec, artifact review), another Issue, a reviewer, a pause, a stall. */
+export const STALE_WAIT_KINDS = ['drain', 'timer', 'gate', 'dependency', 'review', 'paused', 'stalled'] as const
+export type StaleWaitKind = (typeof STALE_WAIT_KINDS)[number]
+
+/** Whose act last touched an Issue: any applied event of an actor that is not one of the factory's own loops. */
+export const StaleWaitAct = z.strictObject({ at, actor: z.string(), kind: z.string() }).meta({ id: 'StaleWaitAct' })
+
+/** One Issue whose wait has run `hours` with no act. A work repo (read token) has its repo, project and root left out. */
+export const StaleWaitEntry = z
+  .strictObject({
+    issue: IssueRef,
+    repo: z.string(),
+    project: z.string(),
+    kind: z.enum(STALE_WAIT_KINDS),
+    /** what the wait names: the blocking Issue(s), the gate's id, the switch (`switch <project>` or `switch queue`), the time it waits for; null when it names none and for a work repo */
+    root: z.string().nullable(),
+    /** who set the wait or switch, as the log or the switch records it; `none` when nobody is recorded */
+    setter: z.string(),
+    since: at,
+    hours: z.number().int().min(0),
+    /** the newest act on the Issue; null when none is recorded */
+    lastAct: StaleWaitAct.nullable(),
+  })
+  .meta({ id: 'StaleWaitEntry' })
+export type StaleWaitEntry = z.infer<typeof StaleWaitEntry>
+
+/** The entries of one project, kind and setter: "weatherorb drain x25 since 22 Nov, setter none". */
+export const StaleWaitGroup = z
+  .strictObject({
+    project: z.string(),
+    kind: z.enum(STALE_WAIT_KINDS),
+    setter: z.string(),
+    count: z.number().int().min(1),
+    /** the oldest wait of the group */
+    since: at,
+    words: z.string(),
+  })
+  .meta({ id: 'StaleWaitGroup' })
+export type StaleWaitGroup = z.infer<typeof StaleWaitGroup>
+
+/** The Issues held or waiting for `thresholdHours` or more with no act touching them in that time (`GET /v1/stale-waits`). */
+export const StaleWaitsModel = z
+  .strictObject({
+    at,
+    thresholdHours: z.number().int(),
+    /** false: the capacity use case gave no queue reasons, so held Issues are unknown and `count` is short of them */
+    queueRead: z.boolean(),
+    count: z.number().int().min(0),
+    /** largest first */
+    groups: z.array(StaleWaitGroup),
+    /** the oldest wait first */
+    entries: z.array(StaleWaitEntry),
+  })
+  .meta({ id: 'StaleWaitsModel' })
+export type StaleWaitsModel = z.infer<typeof StaleWaitsModel>

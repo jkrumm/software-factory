@@ -121,14 +121,17 @@ const wordOf = (issue: PulseIssue): string =>
   'unknown'
 
 /** The drain that holds an Issue: its project's own, else the whole queue's. */
-function drainOf(issue: PulseIssue, facts: PulseFacts) {
+function drainOf(issue: Pick<PulseIssue, 'repo'>, facts: Pick<PulseFacts, 'projectOf' | 'switches'>) {
   const project = facts.projectOf(issue.repo)
   const own = facts.switches.projects[project]
   if (own?.state === 'drain') return { project: project as string | null, switch: own }
   return facts.switches.queue?.state === 'drain' ? { project: null, switch: facts.switches.queue } : null
 }
 
-function holdOf(issue: PulseIssue, facts: PulseFacts): PulseHold {
+export function holdOf(
+  issue: PulseIssue,
+  facts: Pick<PulseFacts, 'projectOf' | 'switches' | 'blockers' | 'hidden' | 'nameOf'>,
+): PulseHold {
   const kind = (issue.queue?.kind ?? 'spec') as HoldKind
   const base: PulseHold = {
     issue: issue.id,
