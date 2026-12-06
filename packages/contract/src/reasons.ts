@@ -53,7 +53,7 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   memory: row('notStarted', 'the host', 'machine'),
   boot: row('notStarted', 'the host', 'machine'),
   disk: row('notStarted', 'the host', 'machine'),
-  tests: row('notStarted', 'the host', 'machine'),
+  tests: row('notStarted', 'the test line', 'machine'),
   aim: row('notStarted', 'the host', 'machine'),
   claim: row('notStarted', 'the repo', 'machine'),
   lane: row('notStarted', 'the repo', 'machine'),

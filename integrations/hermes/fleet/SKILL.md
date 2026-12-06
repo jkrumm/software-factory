@@ -70,7 +70,8 @@ The table is generated from the factory's contract (`packages/contract/src/reaso
 | your switch | `drain` | you |
 | on another Issue | `chain` | the machine |
 | red line | `line` | the machine |
-| the host | `load`, `memory`, `boot`, `disk`, `tests`, `aim` | the machine |
+| the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |
+| the test line | `tests` | the machine |
 | the repo | `claim`, `lane` | the machine |
 | the accounts | `window`, no queue reason, `cap` | the machine or the clock |
 | not before a date | `date` | the clock |

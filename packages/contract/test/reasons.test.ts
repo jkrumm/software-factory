@@ -27,7 +27,7 @@ describe('the reason table', () => {
   })
 
   test('the words the screens showed under a wrong one now read true', () => {
-    expect(reasonOf({ state: 'queued', queueKind: 'tests' })?.word).toBe('the host')
+    expect(reasonOf({ state: 'queued', queueKind: 'tests' })?.word).toBe('the test line')
     expect(reasonOf({ state: 'queued', queueKind: 'disk' })?.word).toBe('the host')
     expect(reasonOf({ state: 'queued', queueKind: 'cap' })?.word).toBe('the accounts')
     expect(reasonOf({ state: 'queued', queueKind: 'doctor' })?.word).toBe('cannot run here')

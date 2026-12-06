@@ -139,7 +139,7 @@ export const LANGUAGE = {
   'not measured':
     'A KPI with no figure: nothing was counted in the window, fewer samples than the floor of three stand under a share or a duration, or the source is not there (the usage schema). It never reads as zero, and its card says which. A friction count is read against the window of the same length just before it',
   'not started':
-    "The Issues no lead has begun. Its reasons: the host (load, memory, disk, the test line, the lead aim, boot), the repo (its claims or its lane), the accounts (their window, or only its turn), on another Issue, a red line, your switch (the queue or its project is draining; an incident passes a project's drain), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line",
+    "The Issues no lead has begun. Its reasons: the host (load, memory, disk, the lead aim, boot), the test line, the repo (its claims or its lane), the accounts (their window, or only its turn), on another Issue, a red line, your switch (the queue or its project is draining; an incident passes a project's drain), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line",
   origin: 'Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory',
   outcome:
     "How a closed Issue ended: done, dropped (its lead gave it up, with a reason), healed (an incident that went away before a lead started), cancelled (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it)",

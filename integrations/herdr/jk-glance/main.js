@@ -177,7 +177,7 @@ const REASONS = {
   memory: ['notStarted', 'the host'],
   boot: ['notStarted', 'the host'],
   disk: ['notStarted', 'the host'],
-  tests: ['notStarted', 'the host'],
+  tests: ['notStarted', 'the test line'],
   aim: ['notStarted', 'the host'],
   claim: ['notStarted', 'the repo'],
   lane: ['notStarted', 'the repo'],

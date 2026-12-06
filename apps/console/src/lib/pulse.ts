@@ -15,7 +15,8 @@ const capital = (words: string): string => words.charAt(0).toUpperCase() + words
 
 const PACE = { above: 'Above recent pace', under: 'Under recent pace', level: 'At recent pace' } as const
 
-function shortOf(flow: PulseModel['flow']): string {
+/** The pace in a few words: "Under recent pace", or how long nothing has shipped. */
+export function paceWord(flow: PulseModel['flow']): string {
   if (flow.pace !== 'idle') return PACE[flow.pace]
   return flow.hoursSinceShip === null ? 'Nothing shipped in 7 d' : `Nothing shipped for ${flow.hoursSinceShip} h`
 }
@@ -31,7 +32,7 @@ export function flowWords(pulse: PulseModel, clock: (at: string) => string): Flo
   const line = capital(rise ? `${flow.line} · ${rise}` : flow.line)
   return {
     line,
-    short: shortOf(flow),
+    short: paceWord(flow),
     full: capital(flow.trend ? `${flow.line}. ${capital(flow.trend.words)}` : flow.line),
   }
 }

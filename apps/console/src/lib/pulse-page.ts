@@ -1,6 +1,7 @@
 // The Pulse screen's figures and words, as pure functions over the reads (`GET /v1/pulse`, `/v1/flow`, `/v1/machines`,
 // `/v1/accounts`, `/v1/endeavours`, `/v1/flow/trend`). Nothing here fetches or draws.
 import {
+  type AccountHealthRow,
   type AccountsView,
   type EndeavoursModel,
   type FlowModel,
@@ -16,7 +17,8 @@ import {
   reasonOf,
 } from '@software-factory/contract'
 import { createFormat } from 'basalt-ui'
-import { fullRange, limitName } from './capacity.ts'
+import { busyPct, fullRange, limitName } from './capacity.ts'
+import { paceWord } from './pulse.ts'
 import { numberOf } from './flow.ts'
 import { accountMeter, resetWords } from './strip.ts'
 
@@ -517,6 +519,166 @@ export function stepWords(machine: Pick<MachineEntry, 'steps'>): string {
   const { running, waiting, slots } = machine.steps
   const busy = slots === null ? `${plural(running.length, 'step')} running` : `${running.length} of ${slots} slots busy`
   return waiting.length ? `${busy}, ${waiting.length} waiting` : busy
+}
+
+// -- the engine card ---------------------------------------------------------------------------------------------------------
+
+/** A login that ends within this many days is marked: the owner has to log it in again by hand. */
+const LOGIN_WARN_DAYS = 14
+
+export interface EngineLogin {
+  id: string
+  /** days left, one decimal; 0 once ended; null where the package gave no date (logged out, expiry unreadable) */
+  days: number | null
+  ended: boolean
+  /** the package grades it warn or fail, or it ends within the warning days */
+  soon: boolean
+  /** the middle of its row: "ends Sun 29 Nov", "ended Sat 5 Dec" or the package's own words */
+  text: string
+  /** the end of its row: "6.5 d", "ended" or "login" */
+  status: string
+  tone: 'neutral' | 'warn' | 'bad'
+}
+
+export interface EngineHost {
+  name: string
+  cpu: number | null
+  memory: number | null
+  pressure: 'normal' | 'warning' | 'critical' | null
+}
+
+export interface EngineWords {
+  pace: {
+    word: string
+    tone: 'good' | 'warn' | 'neutral'
+    /** shipped in the last hour */
+    hour: number
+    /** the median hour of the last 7 days */
+    median: number
+    /** "3 shipped in the last hour, median hour 7" */
+    line: string
+  }
+  limit: {
+    /** "the test line", or "no limit" */
+    word: string
+    /** the ready Issues it holds; the same sentence with no limit */
+    holds: string
+  }
+  /** the machine that runs the work; null before the machines are read */
+  host: EngineHost | null
+  /** each login's end, the soonest first; empty before the accounts are read */
+  logins: EngineLogin[]
+  /** "All logins valid 14 d or more", or the soonest that is not */
+  loginNote: string
+}
+
+const loginDate = (at: string): string => format.date(new Date(at), 'day', { weekday: 'short' })
+
+/**
+ * Each enabled account's login as one line: the one the package grades warn or fail with no date (logged out, expiry
+ * unreadable) before any date, else the earliest end over the machines that hold it. Soonest first.
+ */
+function engineLogins(view: Pick<AccountsView, 'accounts' | 'health'>, now: Date): EngineLogin[] {
+  const enabled = new Set(view.accounts.filter((a) => a.enabled).map((a) => a.id))
+  const chosen = new Map<string, AccountHealthRow>()
+  const needsHim = (row: AccountHealthRow): boolean => row.ends_at === undefined && row.state !== 'ok'
+  for (const row of view.health?.rows ?? []) {
+    if (row.check !== 'login' || row.id === '-' || !enabled.has(row.id)) continue
+    const known = chosen.get(row.id)
+    if (known === undefined) chosen.set(row.id, row)
+    else if (needsHim(known)) continue
+    else if (
+      needsHim(row) ||
+      (row.ends_at !== undefined && (known.ends_at === undefined || row.ends_at < known.ends_at))
+    )
+      chosen.set(row.id, row)
+  }
+  return [...chosen.values()]
+    .map((row): EngineLogin => {
+      const tone = row.state === 'fail' ? 'bad' : 'warn'
+      if (row.ends_at === undefined)
+        return {
+          id: row.id,
+          days: null,
+          ended: false,
+          soon: row.state !== 'ok',
+          text: capital(row.detail || 'no end date read'),
+          status: 'login',
+          tone: row.state === 'ok' ? 'neutral' : tone,
+        }
+      const left = (new Date(row.ends_at).getTime() - now.getTime()) / 86_400_000
+      const ended = left <= 0
+      const days = ended ? 0 : round1(left)
+      const soon = ended || left < LOGIN_WARN_DAYS || row.state !== 'ok'
+      return {
+        id: row.id,
+        days,
+        ended,
+        soon,
+        text: `${ended ? 'ended' : 'ends'} ${loginDate(row.ends_at)}`,
+        status: ended ? 'ended' : `${days} d`,
+        tone: ended || row.state === 'fail' ? 'bad' : soon ? 'warn' : 'neutral',
+      }
+    })
+    .sort((a, b) => (a.days ?? -1) - (b.days ?? -1) || a.id.localeCompare(b.id))
+}
+
+/** The machine that runs the work: the factory host, else the first one read. */
+function engineHost(view: Pick<MachinesModel, 'machines'>): EngineHost | null {
+  const machine = view.machines.find((m) => m.role === 'factory') ?? view.machines[0]
+  if (!machine) return null
+  return {
+    name: machine.name,
+    cpu: busyPct(machine.usage.cpuBusyPct),
+    memory: machine.usage.memoryUsedPct,
+    pressure: machine.usage.memoryPressure,
+  }
+}
+
+/** What the engine card says: the pace against the median hour, the limit, the host's CPU and memory, the logins' ends. */
+export function engineLine(input: {
+  pulse: Pick<PulseModel, 'flow' | 'limit' | 'notLimits' | 'states'>
+  machines?: Pick<MachinesModel, 'machines'> | undefined
+  accounts?: Pick<AccountsView, 'accounts' | 'health'> | undefined
+  now: Date
+}): EngineWords {
+  const { pulse, now } = input
+  const { flow } = pulse
+  const word = paceWord(flow)
+  const tone = flow.pace === 'idle' ? 'warn' : flow.pace === 'under' ? 'neutral' : 'good'
+  const median = round1(flow.medianHour)
+  const pace = {
+    word,
+    tone,
+    hour: flow.shippedLastHour,
+    median,
+    line: `${flow.shippedLastHour} shipped in the last hour, median ${median} an hour`,
+  } as const
+  const limits = limitWords(pulse)
+  const limit = {
+    word: pulse.limit ? pulse.limit.reasons.map(named).join(' and ') : 'no limit',
+    holds: limits.sentence,
+  }
+  const logins = input.accounts ? engineLogins(input.accounts, now) : []
+  const soonest = logins[0]
+  const loginNote = !input.accounts
+    ? 'Logins not read'
+    : !soonest
+      ? 'No login reading'
+      : soonest.days === null
+        ? `Login of ${soonest.id}: ${soonest.text.toLowerCase()}`
+        : soonest.ended
+          ? `Login of ${soonest.id} ended`
+          : soonest.soon
+            ? `Login of ${soonest.id} ends in ${soonest.days} d`
+            : `All logins valid ${LOGIN_WARN_DAYS} d or more`
+  return {
+    pace,
+    limit,
+    host: input.machines ? engineHost(input.machines) : null,
+    logins,
+    loginNote,
+  }
 }
 
 // -- the night -------------------------------------------------------------------------------------------------------------
