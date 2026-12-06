@@ -1,0 +1,281 @@
+import { describe, expect, test } from 'bun:test'
+import { pinOf, pinsOf, waiversOf } from '../../src/adapters/basalt/sources.ts'
+import { basaltDriftPass, type BasaltDriftDeps, type DriftProject } from '../../src/app/loops/basalt-drift.ts'
+import {
+  dayOf,
+  diffOf,
+  type DriftRecord,
+  driftDue,
+  hashOf,
+  type LibraryState,
+  WAITING_MS,
+} from '../../src/domains/basalt/drift.ts'
+import type { ConsumerRead } from '../../src/domains/basalt/ports.ts'
+import { fixedClock } from '../../src/kernel/clock.ts'
+import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
+import type { OpenBasaltIssue } from '../../src/read/basalt-issues.ts'
+
+/** The state of 5 December 2026: basalt-ui 3.13.0 (the seventh release that day), basalt-server 1.7.0, consumers pinned at 1.5.0, 1.5.1 and 1.6.0, 73 untagged of 78 waivers. */
+const AT = new Date('2026-12-06T08:00:00')
+
+const projects: DriftProject[] = [
+  { name: 'basalt-ui', repo: 'basalt-ui', work: false },
+  { name: 'basalt-server', repo: 'basalt-server', work: false },
+  { name: 'basalt-config', repo: 'basalt-config', work: false },
+  { name: 'argo', repo: 'argo', work: false },
+  { name: 'iris', repo: 'iris', work: false },
+  { name: 'finances', repo: 'finances', work: false },
+  { name: 'plain', repo: 'plain', work: false },
+  { name: 'work-repo-1', repo: '/WorkRoot/work-repo-1', work: true },
+]
+
+const consumers: Record<string, ConsumerRead> = {
+  argo: {
+    pins: { 'basalt-ui': '3.12.0', 'basalt-server': '1.5.0' },
+    basaltHead: 'a'.repeat(40),
+    waivers: { total: 30, withUpstream: 2 },
+  },
+  iris: {
+    pins: { 'basalt-ui': '3.13.0', 'basalt-server': '1.5.1' },
+    basaltHead: 'b'.repeat(40),
+    waivers: { total: 40, withUpstream: 3 },
+  },
+  finances: { pins: { 'basalt-server': '1.6.0' }, basaltHead: 'c'.repeat(40), waivers: { total: 8, withUpstream: 0 } },
+  plain: { pins: {}, basaltHead: null, waivers: { total: 0, withUpstream: 0 } },
+}
+
+const libraries: Record<string, LibraryState> = {
+  'basalt-ui': { tag: 'v3.13.0', commitsPast: 0, fragments: 0 },
+  'basalt-server': { tag: 'v1.7.0', commitsPast: 2, fragments: 1 },
+  'basalt-config': { tag: 'v1.1.1', commitsPast: 0, fragments: 0 },
+}
+
+interface Lab {
+  deps: BasaltDriftDeps
+  stored: DriftRecord[]
+  opened: string[]
+  npm: Record<string, string>
+  consumers: Record<string, ConsumerRead>
+  issues: OpenBasaltIssue[]
+  handoffs: string[]
+  failNpm: Set<string>
+  clock: ReturnType<typeof fixedClock>
+}
+
+function lab(): Lab {
+  const stored: DriftRecord[] = []
+  const state: Lab = {
+    stored,
+    opened: [],
+    npm: { 'basalt-ui': '3.13.0', 'basalt-server': '1.7.0', 'basalt-config': '1.1.1' },
+    consumers: structuredClone(consumers),
+    issues: [],
+    handoffs: [],
+    failNpm: new Set(),
+    clock: fixedClock(AT),
+    deps: undefined as unknown as BasaltDriftDeps,
+  }
+  state.deps = {
+    clock: state.clock,
+    projects: async () => projects,
+    issues: async (names) => state.issues.filter((i) => names.includes(i.project)),
+    handoffs: async () => state.handoffs,
+    latest: async () => ok(stored.at(-1) ?? null),
+    record: async (run) => {
+      stored.push(run)
+      return ok(undefined)
+    },
+    sources: {
+      newest: async (library): Promise<Result<string>> =>
+        state.failNpm.has(library) ? err(portError('gone', 'npm is down')) : ok(state.npm[library] ?? ''),
+      consumer: async (repo) => {
+        state.opened.push(repo)
+        return ok(state.consumers[repo] ?? { pins: {}, basaltHead: null, waivers: { total: 0, withUpstream: 0 } })
+      },
+      library: async (repo) => {
+        state.opened.push(repo)
+        return ok(libraries[repo] ?? { tag: null, commitsPast: 0, fragments: 0 })
+      },
+    },
+  }
+  return state
+}
+
+const pass = async (l: Lab) => {
+  const out = await basaltDriftPass(l.deps)
+  if (!out.ok) throw new Error(out.error.detail)
+  return out.value
+}
+
+describe('the drift hash', () => {
+  test('the first run stores the hash, the parts and the diff, and wakes nobody', async () => {
+    const l = lab()
+    const first = await pass(l)
+    expect(first).toMatchObject({ changed: true, first: true, reasons: 0 })
+    expect(l.stored).toHaveLength(1)
+    const run = l.stored[0] as DriftRecord
+    expect(run.hash).toBe(hashOf(run.parts))
+    expect(run.parts.npm).toEqual(l.npm)
+    expect(run.parts.pins.argo).toEqual({ 'basalt-ui': '3.12.0', 'basalt-server': '1.5.0' })
+    expect(Object.keys(run.parts.pins).sort()).toEqual(['argo', 'finances', 'iris'])
+    const total = Object.values(run.parts.waivers).reduce((n, w) => n + w.total, 0)
+    const untagged = total - Object.values(run.parts.waivers).reduce((n, w) => n + w.withUpstream, 0)
+    expect([total, untagged]).toEqual([78, 73])
+    expect(run.diff.first).toBe(true)
+    expect(run.diff.changes.length).toBeGreaterThan(0)
+  })
+
+  test('a second run with nothing changed writes nothing', async () => {
+    const l = lab()
+    await pass(l)
+    const second = await pass(l)
+    expect(second).toMatchObject({ changed: false, changes: 0, reasons: 0 })
+    expect(l.stored).toHaveLength(1)
+  })
+
+  test('a new release changes the hash and wakes the Maintainer with the release', async () => {
+    const l = lab()
+    await pass(l)
+    l.npm['basalt-ui'] = '3.14.0'
+    const next = await pass(l)
+    expect(next).toMatchObject({ changed: true, first: false })
+    expect(l.stored).toHaveLength(2)
+    expect(l.stored[1]?.diff.reasons).toEqual([
+      { kind: 'library_release', subject: 'basalt-ui', line: 'basalt-ui 3.13.0 -> 3.14.0 on npm' },
+    ])
+  })
+
+  test('a changed pin changes the hash and says which consumer moved to which version', async () => {
+    const l = lab()
+    await pass(l)
+    l.consumers.argo = {
+      ...(l.consumers.argo as ConsumerRead),
+      pins: { 'basalt-ui': '3.13.0', 'basalt-server': '1.5.0' },
+    }
+    await pass(l)
+    expect(l.stored[1]?.diff.reasons.map((r) => [r.kind, r.line])).toEqual([
+      ['pin_changed', 'argo pins basalt-ui: 3.12.0 -> 3.13.0'],
+    ])
+  })
+
+  test("a consumer's new basalt commit and a waiver count are part of the diff", async () => {
+    const l = lab()
+    await pass(l)
+    l.consumers.iris = {
+      ...(l.consumers.iris as ConsumerRead),
+      basaltHead: 'd'.repeat(40),
+      waivers: { total: 41, withUpstream: 3 },
+    }
+    await pass(l)
+    const diff = l.stored[1]?.diff
+    expect(diff?.reasons.map((r) => r.kind)).toEqual(['consumer_basalt_diff'])
+    expect(diff?.changes.map((c) => c.at)).toContain('waivers/iris')
+  })
+
+  test('a library Issue waiting two hours wakes once; an adoption Issue of a consumer is a part, not a wake', async () => {
+    const l = lab()
+    const since = new Date(AT.getTime() - WAITING_MS - 60_000)
+    l.issues = [
+      { id: 'issue_10', project: 'basalt-ui', state: 'queued', title: 'A fix', since: new Date(AT.getTime() - 60_000) },
+      { id: 'issue_11', project: 'argo', state: 'queued', title: 'Bump basalt-ui to 3.13.0', since },
+      { id: 'issue_12', project: 'argo', state: 'queued', title: 'Unrelated change', since },
+    ]
+    await pass(l)
+    expect(l.stored[0]?.parts.issues.map((i) => [i.id, i.waiting, i.adoption])).toEqual([
+      ['issue_10', false, false],
+      ['issue_11', true, true],
+    ])
+    l.clock.advance(WAITING_MS)
+    await pass(l)
+    expect(l.stored[1]?.diff.reasons.map((r) => [r.kind, r.subject])).toEqual([['library_issue_waiting', 'issue_10']])
+  })
+
+  test('an open referral to the Maintainer is a hand-off wake', async () => {
+    const l = lab()
+    await pass(l)
+    l.handoffs = ['referral-1']
+    await pass(l)
+    expect(l.stored[1]?.diff.reasons.map((r) => r.kind)).toEqual(['hand_off'])
+  })
+
+  test('a source that cannot be read keeps its last value: a failed day moves nothing, and nothing moves back the day after', async () => {
+    const l = lab()
+    await pass(l)
+    l.failNpm.add('basalt-ui')
+    const down = await pass(l)
+    expect(down).toMatchObject({ changed: false })
+    expect(down.problems).toHaveLength(1)
+    expect(l.stored).toHaveLength(1)
+    l.failNpm.clear()
+    expect((await pass(l)).changed).toBe(false)
+  })
+
+  test('no work repo is opened', async () => {
+    const l = lab()
+    await pass(l)
+    expect(l.opened).not.toContain('/WorkRoot/work-repo-1')
+    // the libraries are read twice: as consumers of each other and for their own tag
+    expect([...new Set(l.opened)].sort()).toEqual(
+      ['argo', 'basalt-config', 'basalt-server', 'basalt-ui', 'finances', 'iris', 'plain'].sort(),
+    )
+  })
+
+  test('the same parts in another key order are the same hash', () => {
+    const a = {
+      npm: { a: '1', b: '2' },
+      pins: {},
+      basaltHead: {},
+      waivers: {},
+      libraries: {},
+      issues: [],
+      handoffs: [],
+    }
+    const b = {
+      npm: { b: '2', a: '1' },
+      pins: {},
+      basaltHead: {},
+      waivers: {},
+      libraries: {},
+      issues: [],
+      handoffs: [],
+    }
+    expect(hashOf(a)).toBe(hashOf(b))
+    expect(diffOf(a, b).changes).toEqual([])
+  })
+})
+
+describe('the daily window', () => {
+  test('acts from 07:00 host time, once a day', () => {
+    const at = (h: number, day = 6) => new Date(2026, 11, day, h, 0, 0)
+    expect(driftDue(at(6), null)).toBe(false)
+    expect(driftDue(at(7), null)).toBe(true)
+    expect(driftDue(at(9), dayOf(at(7)))).toBe(false)
+    expect(driftDue(at(7, 7), dayOf(at(7)))).toBe(true)
+  })
+})
+
+describe('the reads of a consumer', () => {
+  test('pins are the versions the package.json files name, ranges stripped, several joined', () => {
+    expect(pinOf('^1.5.0')).toBe('1.5.0')
+    expect(pinOf('1.6.0')).toBe('1.6.0')
+    expect(
+      pinsOf([
+        { dependencies: { 'basalt-ui': '3.13.0' }, devDependencies: { 'basalt-server': '1.5.0', other: '1.0.0' } },
+        { dependencies: { 'basalt-ui': '3.12.0' } },
+        'not a basaltFile',
+        null,
+      ]),
+    ).toEqual({ 'basalt-ui': '3.12.0,3.13.0', 'basalt-server': '1.5.0' })
+    expect(pinsOf([{ dependencies: { react: '19.0.0' } }])).toEqual({})
+  })
+
+  test('waivers count directives and ejected reasons, and the upstream mark', () => {
+    const lines = [
+      'ref:a.tsx:3:// oxlint-disable-next-line basalt/x -- upstream:4586',
+      'ref:b.tsx:9:// oxlint-disable-next-line basalt/y -- no basalt gap',
+      'ref:c.css:1:/* stylelint-disable-next-line a -- upstream:issue_4625 */',
+      '',
+    ]
+    expect(waiversOf(lines, ['Console palette', 'upstream:4700'])).toEqual({ total: 5, withUpstream: 3 })
+  })
+})

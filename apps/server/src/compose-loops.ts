@@ -29,6 +29,8 @@ import { endRequest, tellCheckBroken } from './app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './app/checkpoints-loop.ts'
 import type { checkpointUses } from './app/checkpoints-uses.ts'
 import { resumeRulesOf } from './app/leads-api-errors.ts'
+import { createBasaltSources } from './adapters/basalt/sources.ts'
+import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
@@ -363,6 +365,7 @@ export function composeLoops(ctx: LoopContext) {
       fates: (ids) => readIssueFates(sql, ids),
       file,
     }),
+    basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), { uow, clock: ctx.clock, sources: createBasaltSources({ repos }) }),
     screenLoop(wiring(SCREEN_LOOP), {
       ...writes,
       agw: ctx.agw,

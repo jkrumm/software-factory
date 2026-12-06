@@ -88,6 +88,7 @@
   <text class="name" data-loop="friction" x="219" y="357" text-anchor="middle">friction</text>
   <text class="name" data-loop="fix-causes" x="219" y="374" text-anchor="middle">fix-causes</text>
   <text class="name" data-loop="throughput" x="219" y="391" text-anchor="middle">throughput</text>
+  <text class="name" data-loop="basalt-drift" x="349" y="357" text-anchor="middle">basalt-drift</text>
   </a>
   </g>
 

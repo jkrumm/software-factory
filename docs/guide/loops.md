@@ -48,6 +48,7 @@ Loops that read outcomes, find waste and file it as work.
 
 - `friction` counts a week of refusals, avoidable touches and undelivered notes against a table of thresholds. A pattern over its rule goes on the reading list of the weekly **retro**.
 - `fix-causes` follows ships whose lines a later fix rewrote.
+- `basalt-drift` reads npm, the consumers' pins and basalt changes and the libraries' Issues once a day and stores a diff only when something moved.
 - `throughput` reads where the host's memory and the leads' hours go, once a day, and looks again after its own ships.
 
 The **retro** is a review written by a lead: it reads the numbers and lead transcripts, writes a Report, files what the list calls for and states what each earlier finding did. A preference you showed twice becomes a rule in the repo's `AGENTS.md`.

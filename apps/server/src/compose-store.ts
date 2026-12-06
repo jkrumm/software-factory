@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import { postgresCheckpointStore } from './adapters/postgres/checkpoint-store.ts'
 import { postgresCollectionStore } from './adapters/postgres/collection-store.ts'
+import { postgresDriftStore } from './adapters/postgres/basalt-store.ts'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { postgresDeskStore } from './adapters/postgres/desk-store.ts'
 import { postgresEndeavourWordsStore } from './adapters/postgres/endeavour-words-store.ts'
@@ -15,6 +16,7 @@ import { postgresWorkStore } from './adapters/postgres/work-store.ts'
 import { postgresIntakeStore } from './adapters/intake/store.ts'
 import { postgresLeadStore } from './adapters/leads/store.ts'
 import { postgresQualityStore } from './adapters/quality/store.ts'
+import { basaltIssuesReader } from './read/basalt-issues.ts'
 import { loopReads } from './read/loops.ts'
 import { readIssues } from './read/planning.ts'
 
@@ -38,6 +40,8 @@ export const composeUow = (sql: SQL) =>
     desk: postgresDeskStore(tx),
     endeavourWords: postgresEndeavourWordsStore(tx),
     team: postgresTeamStore(tx),
+    basalt: postgresDriftStore(tx),
+    basaltIssues: basaltIssuesReader(tx),
   }))
 
 export type ServerUow = ReturnType<typeof composeUow>

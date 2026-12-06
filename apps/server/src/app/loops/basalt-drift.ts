@@ -1,0 +1,227 @@
+import {
+  aboutBasalt,
+  dayOf,
+  diffOf,
+  type DriftParts,
+  type DriftRecord,
+  driftDue,
+  driftIssue,
+  driftSummary,
+  hashOf,
+  LIBRARIES,
+  MAINTAINER,
+  normalized,
+  type Waivers,
+  type LibraryState,
+} from '../../domains/basalt/drift.ts'
+import type { DriftSources, DriftStore } from '../../domains/basalt/ports.ts'
+import type { PlanningStore } from '../../domains/planning/ports.ts'
+import { repoTextOf } from '../../domains/planning/sync.ts'
+import { openReferrals } from '../../domains/team/record.ts'
+import type { TeamStore } from '../../domains/team/ports.ts'
+import type { UnitOfWork } from '../unit-of-work.ts'
+import type { Clock } from '../../kernel/clock.ts'
+import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import type { OpenBasaltIssue } from '../../read/basalt-issues.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+
+/** A project of the factory: its name, the repo text intake files on, and whether it is a work repo (no `project.yaml` of its own, or `work: true`). */
+export interface DriftProject {
+  name: string
+  repo: string
+  work: boolean
+}
+
+export interface BasaltDriftDeps {
+  clock: Clock
+  sources: DriftSources
+  projects(): Promise<DriftProject[]>
+  /** the open Issues of these projects */
+  issues(projects: readonly string[]): Promise<OpenBasaltIssue[]>
+  /** the keys of the open referrals to the Basalt Maintainer */
+  handoffs(now: Date): Promise<string[]>
+  latest(): Promise<Result<DriftRecord | null, PortError>>
+  record(run: DriftRecord): Promise<Result<void, PortError>>
+}
+
+/** The loop's stores: the project list, the Issues, the team record and its own table, each read in a transaction of its own. */
+export interface BasaltDriftWiring {
+  uow: UnitOfWork<{
+    planning: PlanningStore
+    basalt: DriftStore
+    basaltIssues: (projects: readonly string[]) => Promise<OpenBasaltIssue[]>
+    team: TeamStore
+  }>
+  clock: Clock
+  sources: DriftSources
+}
+
+const read = async <T>(what: string, result: Promise<Result<T, PortError>>): Promise<T> => {
+  const out = await result
+  if (!out.ok) throw new Error(`${what} not read: ${out.error.kind}`)
+  return out.value
+}
+
+/** The passes' deps over the unit of work. A work repo (no `project.yaml` of its own, or `work: true`) is marked so the pass never reads it. */
+const driftDepsOf = ({ uow, clock, sources }: BasaltDriftWiring): BasaltDriftDeps => ({
+  clock,
+  sources,
+  projects: async () =>
+    (
+      await read(
+        'projects',
+        uow.run(async ({ planning }) => ok(await planning.projects())),
+      )
+    ).map((p) => ({
+      name: p.name,
+      repo: repoTextOf(p),
+      work: p.source !== 'file' || p.project.work,
+    })),
+  issues: (names) =>
+    read(
+      'issues',
+      uow.run(async ({ basaltIssues }) => ok(await basaltIssues(names))),
+    ),
+  handoffs: async (now) =>
+    openReferrals(
+      await read(
+        'team record',
+        uow.run(async ({ team }) => ok(await team.events())),
+      ),
+      now,
+      MAINTAINER,
+    ).map((referral) => referral.key),
+  latest: () => uow.run(async ({ basalt }) => ok(await basalt.latest())),
+  record: (run) =>
+    uow.run(async ({ basalt }) => {
+      await basalt.record(run)
+      return ok(undefined)
+    }),
+})
+
+export interface DriftPass {
+  changed: boolean
+  first: boolean
+  changes: number
+  reasons: number
+  /** a source that could not be read: its last stored value stood in */
+  problems: string[]
+}
+
+/** At most this many repos are read at once. */
+const READ_AT_ONCE = 4
+
+async function inBatches<T, R>(items: readonly T[], each: (item: T) => Promise<R>): Promise<R[]> {
+  const done: R[] = []
+  for (let i = 0; i < items.length; i += READ_AT_ONCE) {
+    done.push(...(await Promise.all(items.slice(i, i + READ_AT_ONCE).map(each))))
+  }
+  return done
+}
+
+const reason = (what: string, error: PortError): string => `${what}: ${error.kind}: ${error.detail}`.slice(0, 300)
+
+/**
+ * One read of the whole picture and its comparison with the newest stored run (`diffOf`). An unchanged hash writes nothing;
+ * a changed one stores the hash, the parts and the diff (the wake reasons are in it until the wake queue, row tm-wake-queue,
+ * takes them). A source that cannot be read keeps the value of the last run, so a failed day neither moves the hash nor
+ * moves it back the day after. Only projects that are not work repos are read.
+ */
+export async function basaltDriftPass(deps: BasaltDriftDeps): Promise<Result<DriftPass, PortError>> {
+  const now = deps.clock.now()
+  const projects = (await deps.projects()).filter((p) => !p.work)
+  const stored = await deps.latest()
+  if (!stored.ok) return stored
+  const prev = stored.value?.parts ?? null
+  const problems: string[] = []
+
+  const npm: Record<string, string> = {}
+  for (const lib of LIBRARIES) {
+    const newest = await deps.sources.newest(lib)
+    const version = newest.ok ? newest.value : prev?.npm[lib]
+    if (!newest.ok) problems.push(reason(`npm ${lib}`, newest.error))
+    if (version) npm[lib] = version
+  }
+
+  const pins: DriftParts['pins'] = {}
+  const basaltHead: DriftParts['basaltHead'] = {}
+  const waivers: Record<string, Waivers> = {}
+  await inBatches(projects, async (project) => {
+    const read = await deps.sources.consumer(project.repo)
+    if (!read.ok) {
+      problems.push(reason(project.name, read.error))
+      const kept = prev?.pins[project.name]
+      if (kept) {
+        pins[project.name] = kept
+        basaltHead[project.name] = prev?.basaltHead[project.name] ?? null
+        const keptWaivers = prev?.waivers[project.name]
+        if (keptWaivers) waivers[project.name] = keptWaivers
+      }
+      return
+    }
+    if (Object.keys(read.value.pins).length === 0) return
+    pins[project.name] = read.value.pins
+    basaltHead[project.name] = read.value.basaltHead
+    waivers[project.name] = read.value.waivers
+  })
+
+  const libraries: Record<string, LibraryState> = {}
+  const libraryProjects = projects.filter((p) => (LIBRARIES as readonly string[]).includes(p.name))
+  await inBatches(libraryProjects, async (project) => {
+    const read = await deps.sources.library(project.repo)
+    const state = read.ok ? read.value : prev?.libraries[project.name]
+    if (!read.ok) problems.push(reason(project.name, read.error))
+    if (state) libraries[project.name] = state
+  })
+
+  const libraryNames = new Set(libraryProjects.map((p) => p.name))
+  const consumers = new Set(Object.keys(pins))
+  const open = await deps.issues([...new Set([...libraryNames, ...consumers])])
+  const issues = open.flatMap((issue) => {
+    if (libraryNames.has(issue.project)) return [driftIssue(issue, now, false)]
+    return aboutBasalt(issue.title) ? [driftIssue(issue, now, true)] : []
+  })
+
+  const parts = normalized({ npm, pins, basaltHead, waivers, libraries, issues, handoffs: await deps.handoffs(now) })
+  const hash = hashOf(parts)
+  if (stored.value?.hash === hash) {
+    return ok({ changed: false, first: false, changes: 0, reasons: 0, problems })
+  }
+  const diff = diffOf(prev, parts)
+  const recorded = await deps.record({ at: now, hash, parts, diff })
+  if (!recorded.ok) return recorded
+  return ok({ changed: true, first: diff.first, changes: diff.changes.length, reasons: diff.reasons.length, problems })
+}
+
+/** The Basalt Maintainer's drift loop: an hourly tick that acts once a day, from 07:00 host time (the page window's rule). */
+export const BASALT_DRIFT_LOOP = declareLoop({
+  name: 'basalt-drift',
+  fixedMs: 3_600_000,
+  // a fetch and a few reads per repo, in batches of four
+  hangMs: 30 * 60_000,
+})
+
+/**
+ * Once a day after 07:00 host time, without a model: the npm versions, the consumers' pins, their basalt changes, the
+ * libraries' unreleased work and Issues folded into one hash; a changed hash is stored with its diff. The day is marked only
+ * after a read that finished, so a restart reads again at most once more and an unchanged day still writes nothing.
+ */
+export const basaltDriftLoop = (wiring: LoopWiring, stores: BasaltDriftWiring): LoopSpec => {
+  const deps = driftDepsOf(stores)
+  let checkedDay: string | null = null
+  return passLoop(wiring, {
+    loop: BASALT_DRIFT_LOOP,
+    pass: async () => {
+      const now = deps.clock.now()
+      if (!driftDue(now, checkedDay)) {
+        return ok<DriftPass | null>(null)
+      }
+      const pass = await basaltDriftPass(deps)
+      if (pass.ok) checkedDay = dayOf(now)
+      return pass
+    },
+    active: (pass) => pass?.changed === true,
+    problems: (pass) => pass?.problems ?? null,
+    summary: (pass) => (pass ? driftSummary(pass) : 'not due: from 07:00 host time, once a day'),
+  })
+}
