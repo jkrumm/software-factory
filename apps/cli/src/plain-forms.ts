@@ -3,6 +3,8 @@ import type {
   ArtifactList,
   ChainModel,
   FollowUpsModel,
+  PlanContext,
+  PlanContextRoot,
   PlanRowView,
   RoadmapModel,
   ProjectPlanModel,
@@ -266,6 +268,72 @@ export function projectPlanPlain(data: unknown): string {
   for (const warning of plan.warnings) lines.push(`warning: ${warning}`)
   for (const row of plan.rows)
     lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-'].join('\t'))
+  return lines.join('\n')
+}
+
+const rootsWords = (roots: readonly PlanContextRoot[]): string =>
+  roots.length === 0 ? '-' : roots.map((root) => `${root.id} (${root.why})`).join(', ')
+
+/**
+ * `plan context --format plain`: compact lines of the packet. `project`, `merge` and `ci` lines state the setup and the merge price;
+ * `issues` counts the open Issues by state, `oldest` names the longest wait; then one tab-separated line per entry:
+ * `issue	<id>	<state>	<word>	<since>	<roots>	<title>`, `row	<key>	<state>	<reason>	<roots>	<title>` and
+ * `hold	<kind>	<subject>	<setter or "no setter">	<since>	<what ends it>	<Issues under it>	<issues behind>	<rows behind>`. A line
+ * `cut` says how many entries each list left out.
+ */
+export function planContextPlain(data: unknown): string {
+  const c = data as PlanContext
+  const { project, mergePrice, work } = c
+  const pairs = (record: Record<string, number>): string =>
+    Object.entries(record)
+      .map(([key, n]) => `${key}=${n}`)
+      .join(' ') || '-'
+  const checks = project.checks
+    ? `fast=${JSON.stringify(project.checks.fast)} full=${JSON.stringify(project.checks.full)} ci=${project.checks.ci}`
+    : '-'
+  const lines = [
+    `project ${project.name} source=${project.source} leads=${project.leads} ship=${project.ship.join('+') || '-'} deploy=${project.deploy.mode} targets=${project.deploy.targets.map((t) => t.name).join(',') || '-'} checks: ${checks}`,
+    ...(project.projectError ? [`projectError: ${project.projectError}`] : []),
+    ...(project.planError ? [`planError: ${project.planError}`] : []),
+    `merge via=${mergePrice.shipVia} fast=${mergePrice.fastCheck} budget=${mergePrice.fastBudgetMs === null ? '-' : `${mergePrice.fastBudgetMs}ms`} slot=${mergePrice.slotRunMinutes}m lanes: ${pairs(mergePrice.lanes)}`,
+    `ci ${mergePrice.ci.days}d runs=${mergePrice.ci.runs} failed=${mergePrice.ci.failedRuns} merges=${mergePrice.ci.merges} perMerge=${mergePrice.ci.runsPerMerge ?? '-'}`,
+    `issues open=${work.issues.open}: ${pairs(work.issues.byState)}`,
+    `rows: ${pairs(work.rows.byState)}`,
+  ]
+  const oldest = work.issues.oldestWait
+  if (oldest)
+    lines.push(
+      `oldest ${oldest.issue} ${oldest.state} ${oldest.word} since ${oldest.since ?? '-'} roots: ${rootsWords(oldest.roots)}`,
+    )
+  for (const issue of work.issues.list.items)
+    lines.push(
+      ['issue', issue.issue, issue.state, issue.word, issue.since ?? '-', rootsWords(issue.roots), issue.title].join(
+        '\t',
+      ),
+    )
+  for (const row of [...work.rows.filable.items, ...work.rows.waiting.items])
+    lines.push(['row', row.key, row.state, row.reason ?? '-', rootsWords(row.roots), row.title ?? '-'].join('\t'))
+  for (const hold of c.holds.items)
+    lines.push(
+      [
+        'hold',
+        hold.kind,
+        hold.subject,
+        hold.kind === 'drain' ? (hold.setBy ?? 'no setter') : '-',
+        hold.since,
+        hold.endsBy,
+        `${hold.held.total} under it`,
+        `${hold.behind.issues} issues behind`,
+        `${hold.behind.rows} rows behind`,
+      ].join('\t'),
+    )
+  const cuts = [
+    ['issues', work.issues.list.cut],
+    ['filable', work.rows.filable.cut],
+    ['waiting', work.rows.waiting.cut],
+    ['holds', c.holds.cut],
+  ].filter(([, n]) => n !== 0)
+  if (cuts.length > 0) lines.push(`cut: ${cuts.map(([name, n]) => `${name}=${n}`).join(' ')}`)
   return lines.join('\n')
 }
 

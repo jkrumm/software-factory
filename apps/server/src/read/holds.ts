@@ -43,3 +43,29 @@ export function holdsOf(chain: Pick<ChainModel, 'edges'>): (head: string) => Hel
     }
   }
 }
+
+/**
+ * The root of each wait: for a node, the nodes it waits behind (directly or through others) that wait for nothing open
+ * themselves. A node that waits for nothing has no root. Pure; the chain is read once and asked per node.
+ */
+export function rootsOf(chain: Pick<ChainModel, 'edges'>): (node: string) => string[] {
+  const blockers = new Map<string, Set<string>>()
+  for (const edge of chain.edges) {
+    if (edge.closed) continue
+    blockers.set(edge.from, (blockers.get(edge.from) ?? new Set()).add(edge.to))
+  }
+  return (node) => {
+    const seen = new Set<string>([node])
+    const roots: string[] = []
+    const queue = [node]
+    for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+      for (const blocker of blockers.get(next) ?? []) {
+        if (seen.has(blocker)) continue
+        seen.add(blocker)
+        if (blockers.has(blocker)) queue.push(blocker)
+        else roots.push(blocker)
+      }
+    }
+    return roots.sort(byId)
+  }
+}

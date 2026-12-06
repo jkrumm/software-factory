@@ -1,0 +1,314 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import {
+  PLAN_CONTEXT_BYTES,
+  PLAN_CONTEXT_ROWS,
+  PlanContext,
+  ProjectPlanModel,
+  type ChainNode,
+  type PulseHold,
+} from '@software-factory/contract'
+import type { TestCluster } from '@software-factory/tests/pg'
+import { createApp } from '../../src/api/app.ts'
+import type { PlanningApi } from '../../src/api/planning.ts'
+import { bytesOf, planContextOf, readPlanContext, type PlanContextFacts } from '../../src/read/plan-context.ts'
+import { rootsOf } from '../../src/read/holds.ts'
+import type { Project } from '../../src/read/project-page.ts'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+
+/**
+ * `GET /v1/planning/context`'s packet: a repo with a drained hold, a waiting row and three open Issues gets each in it, a
+ * hold nobody set says so, and a 200-row repo stays inside its entries and bytes. The facts are seeded in a real Postgres.
+ */
+const NOW = new Date('2026-12-06T12:00:00Z')
+const ago = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000)
+
+const stored: Project['stored'] = {
+  work: false,
+  leads: 3,
+  lanes: { apple: { leads: 1 } },
+  slots: { run: '45m' },
+  checks: { fast: 'make check-fast', full: 'make check', ci: true },
+  ship: [{ via: 'pr' }],
+  doctor: null,
+  signals: { github: {} },
+  deploy: { mode: 'make', hold: '30m', targets: [{ name: 'prod', verify: 'make verify' }], probes: [] },
+  hygiene: { check: true, skip: [], probes: [] },
+}
+const projectOf = (name: string): Project => ({
+  name,
+  repo: `/src/${name}`,
+  source: 'file',
+  stored,
+  raw: { ...stored, budgets: { fast: '4m' } },
+  error: null,
+  branch: 'master',
+  syncedAt: ago(1),
+  work: false,
+})
+
+const rowOf = (
+  key: string,
+  state: 'filable' | 'waiting' | 'open',
+  extra: Partial<ProjectPlanModel['rows'][number]> = {},
+) => ({
+  key,
+  title: `Row ${key}`,
+  kind: 'feature',
+  state,
+  issue: null,
+  reason: state === 'waiting' ? 'waits for an Issue' : null,
+  outcome: null,
+  target: 'app',
+  after: [],
+  what: `the part ${key} owns`,
+  ...extra,
+})
+const planOf = (name: string, rows: ProjectPlanModel['rows']): ProjectPlanModel =>
+  ProjectPlanModel.parse({ project: name, sha: 'abc', error: null, warnings: [], pruned: 0, rows })
+
+describe('over the database', () => {
+  let db: TestCluster
+  beforeAll(async () => {
+    db = await startMigratedCluster()
+  })
+  beforeEach(() => resetMigrated(db.sql))
+  afterAll(() => db.stop())
+
+  let keys = 0
+  async function issue(id: string, repo: string, state: string, at: Date, title = id) {
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, ${repo}, ${state}, 1)`
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+      VALUES (${`ev_${++keys}`}, ${id}, ${`k_${keys}`}, 'filed', ${JSON.stringify({ repo, title, kind: 'feature', origin: 'you' })}::text::jsonb,
+        'factory', ${at}, 'applied', 1, NULL, ${state})`
+  }
+
+  /** The repo of the issue: a drain by `setBy` on `app`, a held Issue with an Issue and two rows behind it, a date row and a due row. */
+  async function seed(setBy: 'owner' | null) {
+    const { sql } = db
+    const plan = {
+      version: 1,
+      rows: [
+        { key: 'held', title: 'Held row' },
+        { key: 'next', title: 'Next row', after: ['held'] },
+        { key: 'later', title: 'Later row', after: ['next'] },
+        { key: 'dated', title: 'Dated row', not_before: '2027-01-01' },
+        { key: 'due', title: 'Due row' },
+      ],
+    }
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan, branch, synced_at)
+      VALUES ('app', '/src/app', 'file', ${JSON.stringify({ ...stored, budgets: { fast: '4m' } })}::text::jsonb, ${JSON.stringify(plan)}::text::jsonb, 'master', ${ago(1)})`
+    await issue('issue_1', 'app', 'queued', ago(30), 'Held by the drain')
+    await issue('issue_2', 'app', 'queued', ago(20), 'Runs after the held one')
+    await issue('issue_3', 'app', 'working', ago(2), 'In work')
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'held', 'issue_1', ${ago(30)})`
+    await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at) VALUES ('issue_2', 'issue_1', ${ago(20)})`
+    await sql`INSERT INTO factory.capacity_queue_states (project, state, prio, set_at, set_by, reason)
+      VALUES ('app', 'drain', 0, ${ago(24 * 14)}, ${setBy}, ${setBy === null ? null : 'migration'})`
+    // CI: run 1 green; run 2 red on its first attempt and green on its second (two runs, one failure); another repo's run is not counted
+    const run = (repo: string, id: number, attempt: number, conclusion: string) =>
+      sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
+        VALUES (${repo}, ${id}, 'ci', 'pull_request', 'b', ${`sha${id}`}, ${attempt}, ${ago(30)}, ${ago(30)}, ${ago(29)}, ${conclusion})`
+    await run('app', 1, 1, 'success')
+    await run('app', 2, 1, 'failure')
+    await run('app', 2, 2, 'success')
+    await run('other', 9, 1, 'success')
+    const window = (exitCode: number) =>
+      sql`INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code)
+        VALUES ('app', ${ago(30)}, ${ago(29.9)}, ${ago(29.8)}, ${exitCode})`
+    await window(0)
+    await window(1)
+    return planOf('app', [
+      rowOf('held', 'open', { issue: 'issue_1' }),
+      rowOf('next', 'waiting', { after: ['held'], reason: 'waits for issue_1' }),
+      rowOf('later', 'waiting', { after: ['next'], reason: 'waits for next' }),
+      rowOf('dated', 'waiting', { reason: 'not before 2027-01-01' }),
+      rowOf('due', 'filable'),
+    ])
+  }
+
+  const queue = new Map([
+    ['issue_1', { kind: 'drain' as const, message: 'draining', opensAt: null }],
+    ['issue_2', { kind: 'chain' as const, message: 'waits for an Issue', opensAt: null }],
+  ])
+  const read = async (plan: ProjectPlanModel, name = 'app') =>
+    readPlanContext(db.sql, { now: NOW, name, queue, plan: () => plan })
+
+  test('a drained hold, a waiting row and three open Issues are each in the packet', async () => {
+    const context = PlanContext.parse(await read(await seed('owner')))
+    expect(context.project).toMatchObject({ name: 'app', leads: 3, ship: ['pr'], deploy: { mode: 'make' } })
+    expect(context.mergePrice).toMatchObject({
+      shipVia: 'pr',
+      fastCheck: 'check-fast',
+      fastBudgetMs: 240_000,
+      slotRunMinutes: 45,
+      lanes: { apple: 1 },
+      // two runs counted once each, the failed first attempt of one of them; one merge of the two windows
+      ci: { days: 14, runs: 2, failedRuns: 1, merges: 1, runsPerMerge: 2 },
+    })
+    expect(context.work.issues).toMatchObject({ open: 3, byState: { queued: 2, working: 1 } })
+    expect(context.work.issues.oldestWait).toMatchObject({ issue: 'issue_1' })
+    expect(context.work.issues.list.items.map((i) => i.issue)).toEqual(['issue_1', 'issue_2', 'issue_3'])
+    // the root of issue_2's wait and of the row two steps behind it is the drained Issue
+    expect(context.work.issues.list.items[1]?.roots).toMatchObject([{ id: 'issue_1', kind: 'issue' }])
+    const rows = Object.fromEntries(context.work.rows.waiting.items.map((row) => [row.key, row]))
+    expect(rows.later?.roots).toMatchObject([{ id: 'issue_1', kind: 'issue' }])
+    expect(rows.dated?.roots).toMatchObject([{ id: 'app:dated', kind: 'row', why: 'date' }])
+    expect(context.work.rows.filable.items.map((row) => row.key)).toEqual(['due'])
+    expect(context.work.rows.byState).toEqual({ open: 1, waiting: 3, filable: 1 })
+    expect(context.holds.items).toHaveLength(1)
+    expect(context.holds.items[0]).toMatchObject({
+      kind: 'drain',
+      subject: 'project app',
+      setBy: 'owner',
+      reason: 'migration',
+      until: null,
+      held: { total: 1, items: ['issue_1'] },
+      // issue_2 and the rows next and later wait behind issue_1
+      behind: { issues: 1, rows: 2, roots: [{ id: 'issue_1', issues: 1, rows: 2 }] },
+    })
+    expect(context.holds.items[0]?.endsBy).toContain('factory queue set run --project app')
+  })
+
+  test('a drain nobody is recorded as having set says so', async () => {
+    const context = await read(await seed(null))
+    expect(context?.holds.items[0]).toMatchObject({ kind: 'drain', setBy: null, until: null })
+  })
+
+  test('no project of that name, and a work project for the read token, are not found', async () => {
+    const plan = await seed('owner')
+    expect(await read(plan, 'nobody')).toBeNull()
+    await db.sql`UPDATE factory.planning_projects SET project = '{"work":true}'::jsonb`
+    expect(await readPlanContext(db.sql, { now: NOW, name: 'app', queue, plan: () => plan, redact: true })).toBeNull()
+  })
+
+  test('the route: the owner reads a project, the read token finds no work project, a missing repo is refused', async () => {
+    await seed('owner')
+    await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan, branch, synced_at)
+      VALUES ('work-app', '/src/work-app', 'file', '{"work":true}'::jsonb, NULL, 'main', ${ago(1)})`
+    const state = (name: string, work: boolean) => ({
+      project: { name, source: 'file', project: { work }, plan: { rows: [] } },
+      plan: { sha: 'abc', error: null, warnings: [], pruned: 0, rows: [] },
+    })
+    const planning = {
+      projects: async () => ({ ok: true, value: [state('app', false), state('work-app', true)] }),
+    } as unknown as PlanningApi
+    const tokens = { owner: 'owner-token-0123456789', read: 'read-token-0123456789' }
+    const app = createApp({
+      tokens,
+      health: { read: () => Promise.reject(new Error('unused')) },
+      log: () => {},
+      planning,
+      readModels: { sql: db.sql, now: () => NOW, queueReasons: async () => queue },
+    })
+    const get = (path: string, token: string) =>
+      app.handle(new Request(`http://localhost${path}`, { headers: { authorization: `Bearer ${token}` } }))
+    const owner = await get('/v1/planning/context?repo=app', tokens.owner)
+    expect(owner.status).toBe(200)
+    expect(PlanContext.parse(await owner.json())).toMatchObject({
+      project: { name: 'app' },
+      work: { issues: { open: 3 } },
+    })
+    expect((await get('/v1/planning/context?repo=app', tokens.read)).status).toBe(200)
+    expect((await get('/v1/planning/context?repo=work-app', tokens.owner)).status).toBe(200)
+    expect((await get('/v1/planning/context?repo=work-app', tokens.read)).status).toBe(404)
+    expect((await get('/v1/planning/context?repo=nobody', tokens.owner)).status).toBe(404)
+    expect((await get('/v1/planning/context', tokens.owner)).status).toBe(422)
+  })
+
+  test('the repo by its path is the project', async () => {
+    const context = await read(await seed('owner'), '/src/app')
+    expect(context?.project.name).toBe('app')
+  })
+})
+
+describe('the size of a packet', () => {
+  const node = (id: string, over: Partial<ChainNode> = {}): ChainNode => ({
+    id,
+    kind: 'issue',
+    repo: 'app',
+    title: `An Issue with a long title ${'x'.repeat(300)}`,
+    state: 'queued',
+    planned: null,
+    stands: { count: 'notStarted', reason: 'drain' },
+    issueKind: 'feature',
+    since: ago(48).toISOString(),
+    waitReason: null,
+    notBefore: null,
+    seat: null,
+    ...over,
+  })
+  const long = 'a very long reason '.repeat(60)
+
+  test('200 rows over 100 Issues and 40 holds stay under the bytes and the entries, with the cut counted', () => {
+    const issues = Array.from({ length: 100 }, (_, i) => node(`issue_${i + 1}`))
+    const rowNodes = Array.from({ length: 200 }, (_, i) =>
+      node(`row:app:r${i}`, { kind: 'row', planned: 'issue', state: 'waiting', stands: null, repo: 'app' }),
+    )
+    // every row waits behind issue_1 and every Issue after the first behind the one before it
+    const edges = [
+      ...rowNodes.map((n) => ({ from: n.id, to: 'issue_1', closed: false })),
+      ...issues.slice(1).map((n, i) => ({ from: n.id, to: `issue_${i + 1}`, closed: false })),
+    ]
+    const holds: PulseHold[] = Array.from({ length: 40 }, (_, i) => ({
+      issue: `issue_${i + 1}`,
+      kind: 'drain' as const,
+      since: ago(24 * 20).toISOString(),
+      setBy: 'owner' as const,
+      reason: long,
+      project: 'app',
+      release: 'factory queue set run --project app',
+      // distinct ends make distinct holds
+      until: new Date(NOW.getTime() + (i + 1) * 3_600_000).toISOString(),
+      after: null,
+    }))
+    const rows = rowNodes.map((n, i) =>
+      rowOf(`r${i}`, i % 2 === 0 ? 'filable' : 'waiting', {
+        reason: long,
+        title: n.title,
+        what: long,
+        after: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+      }),
+    )
+    const facts: PlanContextFacts = {
+      now: NOW,
+      project: projectOf('app'),
+      plan: planOf('app', rows),
+      chain: { nodes: [...issues, ...rowNodes], edges },
+      holds,
+      projects: [{ name: 'app', repo: '/src/app' }],
+      ci: { runs: 0, failedRuns: 0 },
+      window: null,
+    }
+    const context = planContextOf(facts)
+    expect(PlanContext.parse(context)).toEqual(context)
+    expect(bytesOf(context)).toBeLessThanOrEqual(PLAN_CONTEXT_BYTES)
+    const entries =
+      context.work.issues.list.items.length +
+      context.work.rows.filable.items.length +
+      context.work.rows.waiting.items.length +
+      context.holds.items.length +
+      context.holds.items.reduce((sum, hold) => sum + hold.held.items.length, 0)
+    expect(entries).toBeLessThanOrEqual(PLAN_CONTEXT_ROWS)
+    // what was left out is counted, per list
+    expect(context.work.issues.list).toMatchObject({ total: 100 })
+    expect(context.work.issues.list.cut).toBe(100 - context.work.issues.list.items.length)
+    expect(context.work.rows.filable.total).toBe(100)
+    expect(context.work.rows.waiting.cut).toBe(100 - context.work.rows.waiting.items.length)
+    expect(context.holds.total).toBe(40)
+    expect(context.holds.cut).toBe(40 - context.holds.items.length)
+    expect(context.work.issues.list.items.length).toBeGreaterThan(0)
+  })
+
+  test('rootsOf stops at the nodes that wait for nothing open', () => {
+    const roots = rootsOf({
+      edges: [
+        { from: 'c', to: 'b', closed: false },
+        { from: 'b', to: 'a', closed: false },
+        { from: 'b', to: 'z', closed: true },
+        { from: 'c', to: 'y', closed: false },
+      ],
+    })
+    expect(roots('c')).toEqual(['a', 'y'])
+    expect(roots('a')).toEqual([])
+  })
+})
