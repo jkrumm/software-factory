@@ -72,6 +72,10 @@ export interface ShipInput {
   repo?: string
   /** what the lead states against each acceptance line; empty when it states nothing */
   acceptance: AcceptanceEvidence
+  /** the choices the lead states, stored as given on the shipped event; unset or empty: none */
+  decided?: readonly string[]
+  /** the ideas the lead states, stored as given on the shipped event; unset or empty: none */
+  idea?: readonly string[]
 }
 
 export interface ShipAnswer {
@@ -97,7 +101,15 @@ export function annotationsOwed(owed: readonly UndisposedAnnotation[], verb: 'sh
   return `${verb} refused: ${owed.length} annotation(s) of the owner on this Issue's Spec or Concept have no disposition: ${list.join('; ')}. Answer each with \`factory artifact annotation-reply <artifact-id> <annotation-id> --attempt <n> --disposition applied|deferred|declined --note <text>\` (a deferral names the Issue or signal it filed, a decline its reason)`
 }
 
-const shipped = (attempt: number): AnyIssueEvent => ({ kind: 'shipped', payload: { attempt }, actor: 'lead' })
+const shipped = (input: Pick<ShipInput, 'attempt' | 'decided' | 'idea'>): AnyIssueEvent => ({
+  kind: 'shipped',
+  payload: {
+    attempt: input.attempt,
+    ...(input.decided?.length ? { decided: [...input.decided] } : {}),
+    ...(input.idea?.length ? { idea: [...input.idea] } : {}),
+  },
+  actor: 'lead',
+})
 
 /** What recording the event came to, for the answer: a replay of a refusal is a refusal. */
 function resultOf(recorded: Recorded): ShipAnswer['result'] {
@@ -362,7 +374,7 @@ export async function shipIssue(
   deps: ShipDeps,
   input: ShipInput,
 ): Promise<Result<ShipAnswer, IssueWriteError | PortError>> {
-  const event = shipped(input.attempt)
+  const event = shipped(input)
   const loaded = await deps.uow.run(async ({ work, quality }) => {
     const history = await work.history(input.issueId)
     if (!history) return err<IssueWriteError>({ kind: 'unknown_issue', issueId: input.issueId })

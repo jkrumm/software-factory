@@ -246,6 +246,19 @@ const ship = (
   base?: string,
 ) => shipIssue(deps(), { issueId, attempt, call, commits: named, acceptance, ...(base ? { base } : {}) })
 
+const shipStating = (issueId: IssueId, call: string, stated: { decided?: string[]; idea?: string[] }) =>
+  shipIssue(deps(), {
+    issueId,
+    attempt: 1,
+    call,
+    commits: [SHA],
+    acceptance: { statements: [] },
+    ...stated,
+  })
+
+const shippedPayloads = (issueId: IssueId) =>
+  db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'shipped'`
+
 const stateOf = async (issueId: IssueId) => {
   const [row] = await db.sql`SELECT state, wait_reason, outcome, version FROM factory.issues WHERE id = ${issueId}`
   return row as { state: string; wait_reason: string | null; outcome: string | null; version: number }
@@ -507,6 +520,29 @@ describe('the ship gate', () => {
     expect(replay.evidence[2]).toEqual(one.evidence[2])
     const silent = value(await ship(await working(), 'call-2'))
     expect(silent.evidence[2]).toMatchObject({ kind: 'acceptance', payload: { statements: [] } })
+  })
+
+  test('what the ship decided and the ideas it states are stored on the shipped event, as given', async () => {
+    const stated = await working()
+    const lines = {
+      decided: ['kept the flag. Revert: drop it', 'no revert clause here'],
+      idea: ['read them back. Why: 218 lines'],
+    }
+    expect(value(await shipStating(stated, 'call-1', lines)).result).toBe('applied')
+    expect(await shippedPayloads(stated)).toEqual([{ payload: { attempt: 1, ...lines } }])
+    const again = value(await shipStating(stated, 'call-1', { decided: ['another answer. Revert: none'] }))
+    expect(again.result).toBe('replayed')
+    expect(await shippedPayloads(stated)).toEqual([{ payload: { attempt: 1, ...lines } }])
+  })
+
+  test('a ship that states nothing stores the payload it always had', async () => {
+    const silent = await working()
+    value(await shipStating(silent, 'call-1', {}))
+    value(await shipStating(await working(), 'call-2', { decided: [], idea: [] }))
+    expect(await shippedPayloads(silent)).toEqual([{ payload: { attempt: 1 } }])
+    const [empty] =
+      await db.sql`SELECT payload FROM factory.issue_events WHERE kind = 'shipped' AND issue_id <> ${silent}`
+    expect(empty).toEqual({ payload: { attempt: 1 } })
   })
 
   test('a ship that names no commit and has no branch on record is refused with its error named, and the refusal is stored', async () => {

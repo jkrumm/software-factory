@@ -591,6 +591,8 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'base', flag: 'base', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'repo', flag: 'repo', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'acceptance', flag: 'acceptance', kind: 'string', repeatable: true, required: false, untyped: false },
+      { name: 'decided', flag: 'decided', kind: 'string', repeatable: true, required: false, untyped: false },
+      { name: 'idea', flag: 'idea', kind: 'string', repeatable: true, required: false, untyped: false },
     ],
     args: [],
     agent: true,

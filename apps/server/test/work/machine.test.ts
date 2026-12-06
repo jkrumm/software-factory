@@ -422,6 +422,15 @@ test('parseIssueEvent checks the kind and the payload', () => {
     payload: { attempt: 1 },
     actor: 'lead',
   })
+  const stated = { attempt: 1, decided: ['a choice. Revert: undo it'], idea: ['an idea. Why: seen twice'] }
+  expect(parseIssueEvent({ kind: 'shipped', payload: stated, actor: 'lead' })).toEqual({
+    kind: 'shipped',
+    payload: stated,
+    actor: 'lead',
+  })
+  expect(parseIssueEvent({ kind: 'shipped', payload: { attempt: 1, decided: [''] }, actor: 'lead' })).toContain(
+    'shipped: decided',
+  )
 })
 
 describe('settled refines the kind', () => {
