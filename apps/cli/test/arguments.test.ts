@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Health } from '@software-factory/contract'
 import { operationsOf } from '../scripts/generate.ts'
+import { editDistance, nearest, shellWord } from '../src/fix.ts'
 import { run } from '../src/run.ts'
 import type { Operation } from '../src/operation.ts'
 
@@ -410,5 +411,31 @@ describe('door token new', () => {
     expect((await cli(['door', 'token', 'new'], env)).code).toBe(2)
     expect((await cli(['door', 'token', 'new', 'Bad Name'], env)).code).toBe(1)
     expect((await cli(['door', 'token', 'list'], env)).code).toBe(2)
+  })
+})
+
+describe('the words of a fix', () => {
+  test('nearest names one flag within two edits, else none', () => {
+    const flags = ['format', 'limit', 'state', 'stage']
+    expect(nearest('formt', flags)).toBe('format')
+    expect(nearest('limt', flags)).toBe('limit')
+    expect(nearest('josn', flags)).toBeUndefined()
+    expect(nearest('stat', flags)).toBe('state')
+    // two flags are one edit away: no single answer
+    expect(nearest('stae', flags)).toBeUndefined()
+    expect(nearest('i', ['is'])).toBeUndefined()
+  })
+
+  test('a swap of two neighbours is one edit', () => {
+    expect(editDistance('sate', 'state')).toBe(1)
+    expect(editDistance('stae', 'state')).toBe(1)
+    expect(editDistance('abc', 'cba')).toBe(2)
+  })
+
+  test('a shell word reads back to the same text', () => {
+    expect(shellWord('--repo')).toBe('--repo')
+    expect(shellWord('Fix the thing')).toBe('"Fix the thing"')
+    expect(shellWord("It's $HOME")).toBe("'It'\\''s $HOME'")
+    expect(shellWord('')).toBe('""')
   })
 })

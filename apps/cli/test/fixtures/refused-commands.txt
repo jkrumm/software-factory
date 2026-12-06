@@ -1,0 +1,13 @@
+# One refused command per line: <class> | <command>. The class says what the stub server answers:
+#   flag     nothing is sent: the command line itself is refused (an unknown flag)
+#   403      the server answers 403 (an agent token on a verb it may not call)
+#   options  nothing is sent: --options of issue ask is not an array
+# A leading NAME=value is an environment variable of the call; $DIR is a directory holding facts.json.
+flag    | factory issue show 5128 --josn
+flag    | factory issue list --stat open
+flag    | factory issue list --limt=5
+flag    | factory issue show 5128 --zzzzzz
+403     | FACTORY_SESSION=lead-5159-1 factory issue new --repo software-factory --title "Fix the thing" --facts @$DIR/facts.json
+403     | FACTORY_SESSION=lead-5159-1 factory issue new --repo software-factory --title 'It'"'"'s $HOME' --facts '{"why":"x"}'
+options | FACTORY_SESSION=lead-5159-1 factory issue ask 5159 --class spend --question "Which one?" --options '{"label":"a"}'
+options | FACTORY_SESSION=lead-5159-1 factory issue ask 5159 --options 'not json'

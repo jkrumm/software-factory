@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Health } from '@software-factory/contract'
 import * as z from 'zod'
-import { FactoryError } from '../src/exit.ts'
+import { FactoryError, noticeLine } from '../src/exit.ts'
 import { type BodyField, LONG_OPERATION_TIMEOUT_MS, type Operation, runOperation, timeoutOf } from '../src/operation.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { run } from '../src/run.ts'
@@ -173,6 +174,7 @@ describe('a generated command', () => {
         code: 'missing_field',
         message: 'a Decision needs: recommendation',
         hint: '',
+        fix: '',
         details: { status: 422, fields: ['recommendation'] },
       },
     })
@@ -592,5 +594,114 @@ describe('the command line of a generated command', () => {
     const out = (await cli(['--help'])).out
     expect(out).toContain('close <id>')
     expect(out).not.toContain('--attempt <')
+  })
+})
+
+/** A command line as the shell reads it: words split on spaces, single and double quotes joined into one word. */
+function shellSplit(line: string): string[] {
+  const words: string[] = []
+  let word: string | undefined
+  let quote: string | undefined
+  for (const char of line) {
+    if (quote) {
+      if (char === quote) quote = undefined
+      else word += char
+    } else if (char === "'" || char === '"') {
+      quote = char
+      word ??= ''
+    } else if (char === ' ') {
+      if (word !== undefined) words.push(word)
+      word = undefined
+    } else {
+      word = (word ?? '') + char
+    }
+  }
+  if (word !== undefined) words.push(word)
+  return words
+}
+
+const fixOf = (text: string) => z.object({ error: z.object({ fix: z.string() }) }).parse(JSON.parse(text)).error.fix
+
+describe('an error line carries a fix', () => {
+  const refused = readFileSync(join(import.meta.dir, 'fixtures/refused-commands.txt'), 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !line.startsWith('#'))
+    .map((line) => {
+      const [kind = '', command = ''] = line.split('|').map((part) => part.trim())
+      return { kind, command }
+    })
+
+  test('every refused command of the fixture ends in a fix that itself parses', async () => {
+    await writeFile(join(dir, 'facts.json'), '{"why":"x"}')
+    expect(refused.length).toBeGreaterThan(5)
+    for (const { kind, command } of refused) {
+      const words = shellSplit(command.replaceAll('$DIR', dir))
+      const env: Record<string, string> = { FACTORY_TOKEN: 'agent-t' }
+      while (/^[A-Z_]+=/.test(words[0] ?? '')) {
+        const [name = '', ...value] = (words.shift() ?? '').split('=')
+        env[name] = value.join('=')
+      }
+      expect(words.shift()).toBe('factory')
+      answer =
+        kind === '403' ? { status: 403, body: { error: 'agent tokens cannot do that', code: 'forbidden' } } : answer
+      const result = await cli(words, env)
+      expect(result.code, command).not.toBe(0)
+      expect(result.out).toBe('')
+      const fix = fixOf(result.err)
+      expect(fix, command).not.toBe('')
+      const fixWords = shellSplit(fix)
+      expect(fixWords.shift()).toBe('factory')
+      // --help parses the command's flags (stage 2) and stops before anything is read or sent
+      expect((await cli([...fixWords, '--help'], env)).code, fix).toBe(0)
+    }
+  })
+
+  test('an unknown flag names the nearest flag and the fix replaces it', async () => {
+    const result = await cli(['issue', 'list', '--stat=open', '--limt', '5'])
+    const error = JSON.parse(result.err).error
+    expect(result.code).toBe(2)
+    // two flags are equally near --stat? only --state is: one edit
+    expect(error.hint).toContain('did you mean --state?')
+    expect(error.fix).toBe('factory issue list --state=open --limt 5')
+  })
+
+  test('a flag with nothing near it says so and points at --help', async () => {
+    const result = await cli(['issue', 'show', '5128', '--josn'])
+    const error = JSON.parse(result.err).error
+    expect(error.hint).toContain('no flag of issue show is near --josn')
+    expect(error.fix).toBe('factory issue show --help')
+  })
+
+  test('a lead-session issue new ends in a signal file command holding the title it was given', async () => {
+    answer = { status: 403, body: { error: 'forbidden', code: 'forbidden' } }
+    const result = await cli(
+      ['issue', 'new', '--repo', 'software-factory', '--title', 'Fix the thing', '--facts', '{"why":"x"}'],
+      { FACTORY_TOKEN: 'agent-t', FACTORY_SESSION: 'lead-5159-1' },
+    )
+    expect(result.code).toBe(3)
+    expect(fixOf(result.err)).toBe(
+      'factory signal file --from agent:software-factory --repo software-factory --title "Fix the thing" --text "@<your facts>"',
+    )
+  })
+
+  test('outside a lead session the same 403 has no signal fix', async () => {
+    answer = { status: 403, body: { error: 'forbidden', code: 'forbidden' } }
+    const result = await cli(['issue', 'new', '--repo', 'software-factory', '--title', 't', '--facts', '{}'], {
+      FACTORY_TOKEN: 'owner-t',
+    })
+    expect(fixOf(result.err)).toBe('')
+  })
+
+  test('an issue ask whose --options is an object states the shape and fixes to --schema', async () => {
+    const result = await cli(['issue', 'ask', '5159', '--attempt', '1', '--options', '{"a":1}'])
+    const error = JSON.parse(result.err).error
+    expect(error.message).toContain('a JSON array of 2 to 4 {label, leadsTo, cost, reversible}')
+    expect(error.fix).toBe('factory issue ask 5159 --schema')
+  })
+
+  test('a notice is one JSON line', () => {
+    expect(JSON.parse(noticeLine({ kind: 'correction', message: 'm', fix: 'f' }))).toEqual({
+      notice: { kind: 'correction', message: 'm', fix: 'f' },
+    })
   })
 })

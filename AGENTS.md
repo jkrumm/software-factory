@@ -27,7 +27,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   `Result` from every port that can fail into its caller), then records the outcome in a new transaction. `git` and
   `make verify` never run in a lead's pass.
 - **CLI contract = agw's:** `--format json|plain`, data on stdout, messages on stderr, exit codes of `apps/cli/src/exit.ts`,
-  never prompts. `apps/cli/src/generated/operations.ts` is generated. `rd --role` depends on
+  never prompts. An error line is `{error:{kind,code,message,hint,fix,details}}`: `fix` is a command line to run as it is (or empty), built by the CLI; `noticeLine` is the stderr line `{notice:{kind,message,fix}}` for an answer given despite a flaw. `apps/cli/src/generated/operations.ts` is generated. `rd --role` depends on
   `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier, never a model id (`docs/operations.md` "Rules behind AGENTS.md").
 - **Tooling:** Bun, TypeScript strict, zod at boundaries, exact pins (no `^`/`~`; a 3-day release-age cooldown). Lint, format and tsconfig extend `basalt-config`
   at its exact tool versions (`make check` runs the pin compare). oxlint and oxfmt, no Biome. No Effect (NL11).
