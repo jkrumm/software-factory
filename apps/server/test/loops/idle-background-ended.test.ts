@@ -72,7 +72,10 @@ describe('background work that ended without waking the lead (Issue 5258)', () =
     expect(read).toBe(0)
   })
 
-  test('a CI run of its branch is still a wait the lead owes nothing for', async () => {
-    expect((await judged(quiet(12), async () => ok(true), true)).kind).toBe('wait')
+  test('a CI run of its branch is still a wait, and the lead is not told its shell is gone', async () => {
+    const idle = quiet(12)
+    expect((await judged(idle, async () => ok(true), true)).kind).toBe('wait')
+    expect(idle.idle.backgroundLost).toBeUndefined()
+    expect(idle.idle.background).toBe(true)
   })
 })

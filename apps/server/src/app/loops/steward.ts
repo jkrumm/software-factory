@@ -896,11 +896,12 @@ export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<voi
       return
     }
   }
+  let lost = false
   if (idle.idle.background) {
     const gone = await deps.backgroundEnded?.(leadKey(idle.facts.issue, idle.facts.attempt))
     if (!gone?.ok || !gone.value) return
     idle.idle.background = false
-    idle.idle.backgroundLost = true
+    lost = true
   }
   if (work.worktree) {
     const rows = await deps.slots()
@@ -910,7 +911,12 @@ export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<voi
     }
   }
   const ci = await deps.ciLive.running(work.repo, work.branch)
-  if (ci.ok && ci.value) idle.idle.background = true
+  if (ci.ok && ci.value) {
+    idle.idle.background = true
+    return
+  }
+  // Said only when nothing else the lead waits on is live: a CI run or a slot of its branch makes the note untrue.
+  idle.idle.backgroundLost = lost
 }
 
 /** One working Issue: the lead gets a nudge naming the Issue's last event, `maxWakes` times; after that the workflow is asked. */
