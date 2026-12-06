@@ -108,10 +108,10 @@ function runIdOf(finished: Finished): string | null {
 
 /**
  * What a workflow answers when its model failed: a valid neutral answer whose reason starts "<what> unavailable:" (judge,
- * triage, steward, hygiene). Until agw lets those runs fail, the factory reads that reason itself: such an answer is
+ * triage, steward, hygiene, telemetry). Until agw lets those runs fail, the factory reads that reason itself: such an answer is
  * not an answer.
  */
-const UNAVAILABLE = /^\s*(judge|triage|steward|hygiene) unavailable\b/i
+const UNAVAILABLE = /^\s*(judge|triage|steward|hygiene|telemetry) unavailable\b/i
 
 /** True when the answer is the neutral one a failed model run leaves, not a judgment. */
 export const isUnavailable = (answer: { reason: string }): boolean => UNAVAILABLE.test(answer.reason)

@@ -43,6 +43,7 @@ test('the reasons the workflows give when their model failed are unavailable; a 
     'triage unavailable: timeout',
     'steward unavailable: error',
     'hygiene unavailable: a link leaves the checkout',
+    'telemetry unavailable: model_error',
   ])
     expect(isUnavailable({ reason })).toBe(true)
   for (const reason of [
@@ -54,9 +55,9 @@ test('the reasons the workflows give when their model failed are unavailable; a 
     expect(isUnavailable({ reason })).toBe(false)
 })
 
-test('the table marks the steward, settle and hygiene as failing on an unavailable answer', () => {
+test('the table marks the steward, settle, hygiene and telemetry review as failing on an unavailable answer', () => {
   const failing = (Object.keys(WORKFLOWS) as WorkflowName[]).filter((name) => WORKFLOWS[name].failsWhenUnavailable)
-  expect(failing).toEqual(['steward', 'settle', 'hygiene'])
+  expect(failing).toEqual(['steward', 'settle', 'hygiene', 'telemetryReview'])
 })
 
 test('an unavailable answer is a failed call (gone) for each of them, carrying the reason; amend takes it as an answer', async () => {

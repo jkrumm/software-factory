@@ -290,6 +290,94 @@ export const HygieneAnswer = z.object({
 })
 export type HygieneAnswer = z.infer<typeof HygieneAnswer>
 
+// ---- telemetry-review ----------------------------------------------------------------------------------------------------
+
+export const TELEMETRY_TRIGGERS = ['weekly', 'probe'] as const
+export const TELEMETRY_FINDING_TYPES = ['capture', 'alert', 'kpi', 'query', 'fix'] as const
+export const TELEMETRY_SEVERITIES = ['info', 'warn', 'error'] as const
+export const TELEMETRY_STATUSES = ['quiet', 'findings', 'unavailable'] as const
+
+const Instant = z.iso.datetime({ offset: true })
+
+/**
+ * One product's telemetry for a window, read against its code. `cwd` is a read-only checkout of `ref`. `ship` is the commit
+ * a probe run follows (null for the weekly run). `services` is a `service.name` list; empty means every service whose
+ * `service.namespace` equals the product. `open` are the product's open Issues, so a fault already filed is not found again.
+ */
+export const TelemetryReviewRequest = z.object({
+  /** the project name */
+  product: z.string().min(1).max(200),
+  repo: z
+    .string()
+    .regex(/^[A-Za-z0-9._/-]+$/)
+    .min(1)
+    .max(200),
+  cwd: z.string().min(1).max(1_000),
+  ref: z.string().min(7).max(64),
+  window: z.object({ from: Instant, to: Instant }),
+  trigger: z.enum(TELEMETRY_TRIGGERS),
+  ship: z.object({ commit: z.string().min(7).max(64), at: Instant }).nullable(),
+  services: z.array(z.string().min(1).max(200)).max(20),
+  open: z.array(z.object({ id: IssueId, title: z.string().min(1).max(500) })).max(40),
+  /** the most findings the factory will file; the workflow returns its best, no more */
+  max: z.number().int().min(1).max(10),
+  /** the per-run spend cap in US dollars */
+  maxCostUsd: z.number().positive(),
+  /** path prefixes or areas the product's upkeep plan excludes; no finding touches one */
+  noGos: z.array(z.string().min(1).max(300)).max(20),
+})
+
+/** A ClickStack tool call that shows the finding again. */
+export const TelemetryQuery = z.object({
+  tool: z.string().min(1).max(200),
+  arguments: z.record(z.string(), z.unknown()),
+})
+
+export const TelemetryFigure = z.object({
+  name: Line,
+  before: z.number(),
+  after: z.number(),
+  unit: z.string().min(1).max(40),
+  window: Line,
+})
+
+export const TelemetryFinding = z
+  .object({
+    type: z.enum(TELEMETRY_FINDING_TYPES),
+    title: Line,
+    /** the query ids cited and what they returned */
+    evidence: Text,
+    query: TelemetryQuery.nullable(),
+    figure: TelemetryFigure.nullable(),
+    onset: z.object({ at: Instant, commit: z.string().min(7).max(64).nullable() }).nullable(),
+    /** files or areas a fix touches; at least one for a fix */
+    paths: z.array(z.string().min(1).max(300)).max(20),
+    /** what to change */
+    ask: Text,
+    severity: z.enum(TELEMETRY_SEVERITIES),
+  })
+  .refine((finding) => finding.type !== 'fix' || finding.paths.length > 0, {
+    message: 'a fix names at least one path',
+    path: ['paths'],
+  })
+
+export const TelemetryReviewAnswer = z
+  .object({
+    status: z.enum(TELEMETRY_STATUSES),
+    findings: z.array(TelemetryFinding).max(10),
+    /** what was read */
+    read: z.object({
+      services: z.array(z.string().min(1).max(200)).max(20),
+      queries: z.number().int().min(0).max(1_000),
+    }),
+    /** one line; "telemetry unavailable: ..." when the model run failed */
+    reason: Line,
+  })
+  .refine((answer) => (answer.status === 'findings') === answer.findings.length > 0, {
+    message: 'status findings holds findings, quiet and unavailable hold none',
+    path: ['findings'],
+  })
+
 // ---- the loops, as the routes show them ----------------------------------------------------------------------------------
 
 export const LOOP_NAMES = [

@@ -43,6 +43,7 @@ const EXAMPLES = {
   amend: { request: fixture.triage.amendInput, answer: fixture.triage.amendOutput },
   plan: { request: fixture.plan.input, answer: fixture.plan.output },
   hygiene: { request: fixture.hygiene.input, answer: fixture.hygiene.output },
+  telemetryReview: { request: fixture.telemetryReview.input, answer: fixture.telemetryReview.output },
   screen: { request: fixture.screen.input, answer: fixture.screen.output },
   endeavourWords: { request: fixture.endeavourWords.input, answer: fixture.endeavourWords.output },
 } satisfies Record<WorkflowName, { request: unknown; answer: unknown }>
@@ -59,6 +60,29 @@ test('every entry’s example request and answer parse with its schemas, and par
   // an older workflow's Decision form is dropped unread, and its action still parses
   const older = { ...fixture.steward.output, action: 'raise_decision' }
   expect(WORKFLOWS.steward.answer.parse({ ...older, decision: { question: 'Drop it?' } })).toEqual(older)
+})
+
+test('the telemetry review answer refuses an eleventh finding, a type outside the five and a fix with no paths', () => {
+  const { answer } = EXAMPLES.telemetryReview
+  const parse = (next: unknown) => WORKFLOWS.telemetryReview.answer.safeParse(next).success
+  const [first] = answer.findings
+  const ten = Array.from({ length: 10 }, () => first)
+  expect(parse({ ...answer, findings: ten })).toBe(true)
+  expect(parse({ ...answer, findings: [...ten, first] })).toBe(false)
+  expect(parse({ ...answer, findings: [{ ...first, type: 'dashboard' }] })).toBe(false)
+  expect(parse({ ...answer, findings: [{ ...first, type: 'fix', paths: [] }] })).toBe(false)
+  expect(parse({ ...answer, findings: [{ ...first, type: 'capture', paths: [] }] })).toBe(true)
+  // status and findings agree
+  expect(parse({ ...answer, status: 'quiet' })).toBe(false)
+  expect(parse({ ...answer, status: 'quiet', findings: [], reason: 'nothing to file' })).toBe(true)
+  expect(parse({ ...answer, status: 'findings', findings: [] })).toBe(false)
+  const request = EXAMPLES.telemetryReview.request
+  const parseRequest = (next: unknown) => WORKFLOWS.telemetryReview.request.safeParse(next).success
+  expect(parseRequest({ ...request, maxCostUsd: 0 })).toBe(false)
+  expect(parseRequest({ ...request, services: Array.from({ length: 21 }, (_, n) => `svc-${n}`) })).toBe(false)
+  expect(
+    parseRequest({ ...request, trigger: 'probe', ship: { commit: '978e0fb', at: '2026-12-02T08:10:00.000Z' } }),
+  ).toBe(true)
 })
 
 test.skipIf(!existsSync(AGW_FIXTURE))(
@@ -89,6 +113,7 @@ test('the table sends agw the names it always has, and every key starts with its
     amend: 'factory-triage',
     plan: 'factory-plan',
     hygiene: 'factory-hygiene',
+    telemetryReview: 'telemetry-review',
     screen: 'factory-screen',
     endeavourWords: 'digest',
   })
