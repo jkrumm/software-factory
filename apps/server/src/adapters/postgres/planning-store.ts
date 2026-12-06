@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
+import { GATE_KINDS, PLAN_EVENT_KINDS, type PlanningGate } from '../../domains/planning/plan-tables.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { StoredProjectFile } from '@software-factory/contract/project'
 import type { FileError, StoredProject } from '../../domains/planning/sync.ts'
@@ -84,6 +85,55 @@ const ReplanRow = z.object({ issue_id: z.string() })
 const ReplanProjectRow = z.object({ project: z.string() })
 const VerdictRow = z.object({ verdict: z.string().nullable() })
 const FiledRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
+
+const PlanRow = z.object({
+  id: z.string(),
+  project: z.string(),
+  plan: z.string(),
+  product: z.string().nullable(),
+  appetite: z.unknown(),
+  decided: z.unknown(),
+  blob: z.string(),
+  commit: z.string(),
+  synced_at: z.date(),
+})
+const PlanEventRow = z.object({
+  id: z.string().transform(BigInt),
+  plan_id: z.string(),
+  kind: z.enum(PLAN_EVENT_KINDS),
+  above: z.string().nullable(),
+  actor: z.string(),
+  reason: z.string().nullable(),
+  at: z.date(),
+})
+const PlanRowsRow = z.object({
+  project: z.string(),
+  key: z.string(),
+  plan: z.string(),
+  path: z.string(),
+  open: z.boolean(),
+  blob: z.string(),
+  commit: z.string(),
+  head: z.unknown(),
+  facts: z.unknown(),
+  paths: z.array(z.string()),
+  parse_error: z.string().nullable(),
+  synced_at: z.date(),
+})
+const GateRow = z.object({
+  issue_id: z.string(),
+  kind: z.enum(GATE_KINDS),
+  ref: z.string(),
+  default_answer: z.string().nullable(),
+  due: z.date().nullable(),
+  source: z.string(),
+  created_at: z.date(),
+  checked_at: z.date().nullable(),
+  passed_at: z.date().nullable(),
+  defaulted_at: z.date().nullable(),
+})
+
+const jsonOf = (value: unknown): string | null => (value == null ? null : JSON.stringify(value))
 
 const idOf = (text: string): IssueId => {
   const n = Number(text.slice('issue_'.length))
@@ -270,10 +320,120 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       )
     },
 
-    async recordFiledRow({ project, key, issue, at }) {
+    async recordFiledRow({ project, key, issue, at, plan }) {
       await tx`
-        INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES (${project}, ${key}, ${issue}, ${at})
+        INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan)
+        VALUES (${project}, ${key}, ${issue}, ${at}, ${plan ?? null})
         ON CONFLICT (project, row_key) DO NOTHING`
+    },
+
+    async plans(project) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.plans WHERE ${project === undefined ? tx`true` : tx`project = ${project}`} ORDER BY id`
+      return rows.map((raw) => {
+        const { synced_at, ...row } = PlanRow.parse(raw)
+        return { ...row, syncedAt: synced_at }
+      })
+    },
+
+    async savePlan(plan) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.plans (id, project, plan, product, appetite, decided, blob, commit, synced_at)
+        VALUES (${plan.id}, ${plan.project}, ${plan.plan}, ${plan.product}, ${jsonOf(plan.appetite)}::text::jsonb, ${jsonOf(plan.decided)}::text::jsonb,
+          ${plan.blob}, ${plan.commit}, ${plan.syncedAt})
+        ON CONFLICT (id) DO UPDATE SET
+          product = EXCLUDED.product, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided,
+          blob = EXCLUDED.blob, commit = EXCLUDED.commit, synced_at = EXCLUDED.synced_at
+        WHERE factory.plans.blob IS DISTINCT FROM EXCLUDED.blob
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async removePlan(id) {
+      await tx`DELETE FROM factory.plans WHERE id = ${id}`
+    },
+
+    async planEvents(plan) {
+      const rows: unknown[] = await tx`
+        SELECT id::text, plan_id, kind, above, actor, reason, at FROM factory.plan_events
+        WHERE ${plan === undefined ? tx`true` : tx`plan_id = ${plan}`} ORDER BY id`
+      return rows.map((raw) => {
+        const { plan_id, ...row } = PlanEventRow.parse(raw)
+        return { ...row, plan: plan_id }
+      })
+    },
+
+    async appendPlanEvent({ plan, kind, above, actor, reason, at }) {
+      await tx`
+        INSERT INTO factory.plan_events (plan_id, kind, above, actor, reason, at)
+        VALUES (${plan}, ${kind}, ${above}, ${actor}, ${reason}, ${at})`
+    },
+
+    async planRows(project, plan) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.plan_rows
+        WHERE project = ${project} AND ${plan === undefined ? tx`true` : tx`plan = ${plan}`} ORDER BY key`
+      return rows.map((raw) => {
+        const { parse_error, synced_at, ...row } = PlanRowsRow.parse(raw)
+        return { ...row, parseError: parse_error, syncedAt: synced_at }
+      })
+    },
+
+    async savePlanRow(row) {
+      const written: unknown[] = await tx`
+        INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, paths, parse_error, synced_at)
+        VALUES (${row.project}, ${row.key}, ${row.plan}, ${row.path}, ${row.open}, ${row.blob}, ${row.commit},
+          ${jsonOf(row.head)}::text::jsonb, ${jsonOf(row.facts)}::text::jsonb, ${tx.array(row.paths, 'TEXT')}, ${row.parseError}, ${row.syncedAt})
+        ON CONFLICT (project, key) DO UPDATE SET
+          plan = EXCLUDED.plan, path = EXCLUDED.path, open = EXCLUDED.open, blob = EXCLUDED.blob, commit = EXCLUDED.commit,
+          head = EXCLUDED.head, facts = EXCLUDED.facts, paths = EXCLUDED.paths, parse_error = EXCLUDED.parse_error,
+          synced_at = EXCLUDED.synced_at
+        WHERE (factory.plan_rows.blob, factory.plan_rows.open, factory.plan_rows.plan, factory.plan_rows.path, factory.plan_rows.parse_error)
+          IS DISTINCT FROM (EXCLUDED.blob, EXCLUDED.open, EXCLUDED.plan, EXCLUDED.path, EXCLUDED.parse_error)
+        RETURNING key`
+      return written.length === 1
+    },
+
+    async removePlanRow({ project, key }) {
+      await tx`DELETE FROM factory.plan_rows WHERE project = ${project} AND key = ${key}`
+    },
+
+    async gates(issue) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.planning_gates
+        WHERE ${issue === undefined ? tx`true` : tx`issue_id = ${issue}`} ORDER BY issue_id, kind, ref`
+      return rows.map((raw): PlanningGate => {
+        const row = GateRow.parse(raw)
+        return {
+          issue: row.issue_id,
+          kind: row.kind,
+          ref: row.ref,
+          defaultAnswer: row.default_answer,
+          due: row.due,
+          source: row.source,
+          createdAt: row.created_at,
+          checkedAt: row.checked_at,
+          passedAt: row.passed_at,
+          defaultedAt: row.defaulted_at,
+        }
+      })
+    },
+
+    async saveGate({ issue, kind, ref, defaultAnswer, due, source, createdAt }) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.planning_gates (issue_id, kind, ref, default_answer, due, source, created_at)
+        VALUES (${issue}, ${kind}, ${ref}, ${defaultAnswer}, ${due}, ${source}, ${createdAt})
+        ON CONFLICT DO NOTHING RETURNING issue_id`
+      return rows.length === 1
+    },
+
+    async markGate({ issue, kind, ref, checkedAt, passedAt, defaultedAt }) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.planning_gates SET
+          checked_at = COALESCE(${checkedAt ?? null}, checked_at), passed_at = COALESCE(${passedAt ?? null}, passed_at),
+          defaulted_at = COALESCE(${defaultedAt ?? null}, defaulted_at)
+        WHERE issue_id = ${issue} AND kind = ${kind} AND ref = ${ref} RETURNING issue_id`
+      return rows.length === 1
     },
 
     async openReplan(project) {

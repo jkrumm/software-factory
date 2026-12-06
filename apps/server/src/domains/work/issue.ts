@@ -108,6 +108,8 @@ export interface Issue {
   title: string
   kind: IssueKind
   origin: IssueOrigin
+  /** the plan it was filed from, as `<project>/<plan>`; absent for an Issue filed outside a plan */
+  plan?: string
   /** the seat asked for at filing, resolved; absent: the lead row of the role table */
   seat?: { tier: Tier; effort: Effort; role?: string; moveUp?: true; why?: string }
   /** `spec`: the lead owes a one-page Spec before it builds, and cannot ship without one; `gate`: the same, and only the owner's own verdict ends the wait */

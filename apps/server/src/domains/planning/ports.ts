@@ -9,6 +9,7 @@ import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
 import type { IssueKind, TriageCandidate } from '@software-factory/contract'
 import type { HeldEdge } from './edge-need.ts'
 import type { EdgeNeed } from '../../kernel/edge-need.ts'
+import type { GateKind, PlanEvent, PlanRecord, PlanRowRecord, PlanningGate } from './plan-tables.ts'
 
 /** A repo the factory may read as a project. */
 export interface RepoRef {
@@ -86,7 +87,35 @@ export interface PlanningStore {
 
   /** `project:row key` → the Issue it was filed as */
   filedRows(): Promise<Map<string, IssueId>>
-  recordFiledRow(row: { project: string; key: string; issue: IssueId; at: Date }): Promise<void>
+  recordFiledRow(row: { project: string; key: string; issue: IssueId; at: Date; plan?: string }): Promise<void>
+
+  plans(project?: string): Promise<PlanRecord[]>
+  /** false when the stored plan has this blob already: an unchanged sync writes nothing */
+  savePlan(plan: PlanRecord): Promise<boolean>
+  removePlan(id: string): Promise<void>
+  /** a plan's events oldest first, every plan's when `plan` is left out */
+  planEvents(plan?: string): Promise<PlanEvent[]>
+  /** appends one event; the log is never changed */
+  appendPlanEvent(event: Omit<PlanEvent, 'id'>): Promise<void>
+  planRows(project: string, plan?: string): Promise<PlanRowRecord[]>
+  /** false when the stored row has this blob already */
+  savePlanRow(row: PlanRowRecord): Promise<boolean>
+  removePlanRow(row: { project: string; key: string }): Promise<void>
+  /** the gates of one Issue, or of every Issue */
+  gates(issue?: IssueId): Promise<PlanningGate[]>
+  /** false when the gate is stored already */
+  saveGate(
+    gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'due' | 'source' | 'createdAt'> & { issue: IssueId },
+  ): Promise<boolean>
+  /** sets the times it names, never clears one; false when no such gate */
+  markGate(gate: {
+    issue: IssueId
+    kind: GateKind
+    ref: string
+    checkedAt?: Date
+    passedAt?: Date
+    defaultedAt?: Date
+  }): Promise<boolean>
 
   /** the project's Replan whose Issue is not closed, if any */
   openReplan(project: string): Promise<IssueId | null>

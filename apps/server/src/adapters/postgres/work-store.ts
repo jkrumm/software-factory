@@ -68,6 +68,7 @@ export function issueColumnsOf(issue: Issue) {
     updated_at: issue.updatedAt,
     closed_at: issue.closedAt,
     wait: issue.wait,
+    plan: issue.plan ?? null,
   }
 }
 export type IssueColumns = ReturnType<typeof issueColumnsOf>
@@ -86,6 +87,7 @@ export const FOLDED_COLUMNS = [
   'updated_at',
   'closed_at',
   'wait',
+  'plan',
 ] as const satisfies readonly (keyof IssueColumns)[]
 
 /** The folded columns as an UPDATE sets them; the version guard is the caller's. */
@@ -94,7 +96,7 @@ export const foldedSet = (tx: SQL, issue: Issue) => {
   return tx`
     title = ${c.title}, kind = ${c.kind}, origin = ${c.origin}, seat = ${c.seat}, size = ${c.size},
     checkpoint = ${c.checkpoint}, attempt = ${c.attempt}, watch = ${c.watch}, filed_at = ${c.filed_at},
-    updated_at = ${c.updated_at}, closed_at = ${c.closed_at}, wait = ${c.wait}`
+    updated_at = ${c.updated_at}, closed_at = ${c.closed_at}, wait = ${c.wait}, plan = ${c.plan}`
 }
 
 const transitionOf = (row: EventRow): Transition | null =>
@@ -158,10 +160,10 @@ export function postgresWorkStore(tx: SQL): WorkStore {
       const c = issueColumnsOf(issue)
       await tx`
         INSERT INTO factory.issues (id, repo, state, wait_reason, outcome, version, title, kind, origin, seat, size,
-          checkpoint, attempt, watch, filed_at, updated_at, closed_at, wait)
+          checkpoint, attempt, watch, filed_at, updated_at, closed_at, wait, plan)
         VALUES (${issue.id}, ${c.repo}, ${c.state}, ${c.wait_reason}, ${c.outcome}, ${c.version}, ${c.title}, ${c.kind},
           ${c.origin}, ${c.seat}, ${c.size}, ${c.checkpoint}, ${c.attempt}, ${c.watch}, ${c.filed_at}, ${c.updated_at},
-          ${c.closed_at}, ${c.wait})`
+          ${c.closed_at}, ${c.wait}, ${c.plan})`
     },
 
     // every column, an unchanged one too: a row an earlier release wrote, or left behind after a rollback, is whole again
