@@ -1,0 +1,315 @@
+import { expect, test } from 'bun:test'
+import type { SignalRequest } from '@software-factory/contract'
+import {
+  telemetryReviewPass,
+  type TelemetryReviewDeps,
+  type TelemetryReviewPass,
+} from '../../src/app/loops/telemetry-review.ts'
+import type { LoopFinding, Triaged } from '../../src/domains/intake/model.ts'
+import type { FinderIssue } from '../../src/domains/improve/finders.ts'
+import { findingKey, isoWeekOf, signalText } from '../../src/domains/improve/telemetry-review.ts'
+import type { CallRow } from '../../src/domains/planning/calls.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
+import { WORKFLOWS, type WorkflowAnswer, type WorkflowRequest } from '../../src/kernel/workflows.ts'
+import { fakeAgw } from '../support/agw.ts'
+
+/**
+ * The telemetry-review loop with a fake agw port, a fake checkout, an in-memory call ledger and a clock: a product is asked once
+ * per ISO week, its findings go through the finder gate and intake as signals, and an answer that is unavailable files nothing.
+ */
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const MONDAY = new Date('2026-12-07T05:00:00Z') // 2026-W50
+
+type Answer = WorkflowAnswer<'telemetryReview'>
+type Finding = Answer['findings'][number]
+
+const finding = (n: number, over: Partial<Finding> = {}): Finding => ({
+  type: 'alert',
+  title: `Error rows rise on service ${n}`,
+  evidence: `q1 returned ${n * 10} rows`,
+  query: { tool: 'hyperdx_query', arguments: { service: `svc-${n}` } },
+  figure: { name: 'error rows per day', before: 2, after: 90, unit: 'rows/day', window: 'a week' },
+  onset: { at: '2026-12-02T08:10:00.000Z', commit: '978e0fb' },
+  paths: [],
+  ask: 'Alert on it.',
+  severity: 'warn',
+  ...over,
+})
+
+const answerOf = (findings: Finding[]): Answer => ({
+  status: findings.length > 0 ? 'findings' : 'quiet',
+  findings,
+  read: { services: ['svc'], queries: 3 },
+  reason: 'read three queries',
+})
+
+const closed = (outcome: FinderIssue['outcome'], n: number): FinderIssue => ({
+  issue: `issue_${900 + n}`,
+  filedAt: new Date(MONDAY.getTime() - (60 - n) * DAY),
+  closedAt: new Date(MONDAY.getTime() - (50 - n) * DAY),
+  outcome,
+  verdict: outcome === 'done' ? 'moved' : null,
+  repo: 'argo',
+  keys: [],
+})
+/** a finder whose Issues were acted on: it files freely */
+const proven = [closed('done', 1), closed('done', 2), closed('done', 3)]
+/** a finder whose Issues were mostly dropped: muted until two weeks after the last close */
+const noisy = [1, 2, 3, 4].map((n) => ({ ...closed('dropped', n), closedAt: new Date(MONDAY.getTime() - n * DAY) }))
+
+function world(
+  options: { findings?: Finding[]; classes?: FinderIssue[]; projects?: string[]; openTitle?: string } = {},
+) {
+  let now = MONDAY
+  const calls: CallRow[] = []
+  const asked: { request: WorkflowRequest<'telemetryReview'>; key: string }[] = []
+  const filed: { body: SignalRequest; finding: LoopFinding }[] = []
+  const recorded: { issue: string | null; key: string; repo: string; filed: Record<string, unknown> }[] = []
+  const checkouts: string[] = []
+  let handler: () => ReturnType<NonNullable<Parameters<typeof fakeAgw>[0]['telemetryReview']>> = () =>
+    ok(answerOf(options.findings ?? [finding(1)]))
+  const stores = {
+    loops: {
+      calls: async (loop: string, scope: string, subject?: string) =>
+        calls.filter((c) => c.loop === loop && c.scope === scope && (subject === undefined || c.subject === subject)),
+      claimCall: async (row: Omit<CallRow, 'outcome' | 'answer' | 'detail' | 'finishedAt' | 'applied'>) => {
+        if (calls.some((c) => c.key === row.key)) return false
+        calls.push({ ...row, outcome: null, answer: null, detail: null, finishedAt: null, applied: null })
+        return true
+      },
+      retakeCall: async () => false,
+      finishCall: async (
+        key: string,
+        result: { outcome: CallRow['outcome']; answer: unknown; detail: string | null; at: Date },
+      ) => {
+        const row = calls.find((c) => c.key === key)
+        if (row)
+          Object.assign(row, {
+            outcome: result.outcome,
+            answer: result.answer,
+            detail: result.detail,
+            finishedAt: result.at,
+          })
+      },
+      recordFinding: async (row: { issue: string; key: string; repo: string; class: string }) => {
+        recorded.push({ issue: row.issue, key: row.key, repo: row.repo, filed: row })
+      },
+    },
+    loopReads: {
+      classIssues: async () => ({ telemetry: options.classes ?? proven }),
+      openIssues: async () => [
+        { id: 'issue_31', title: options.openTitle ?? 'Checkout fails', state: 'working', kind: 'bug' },
+      ],
+    },
+  }
+  let issueNo = 100
+  const deps: TelemetryReviewDeps = {
+    uow: { run: (work: (s: never) => unknown) => work(stores as never), inTransaction: () => false } as never,
+    clock: { now: () => now },
+    agw: fakeAgw({
+      telemetryReview: (request, key) => {
+        asked.push({ request, key })
+        return handler()
+      },
+    }),
+    checker: {
+      withCheckout: async (repo, _ref, use) => {
+        checkouts.push(repo)
+        return ok(await use({ path: '/tmp/checkout', ref: '0123456789abcdef', source: '/src' }))
+      },
+    },
+    projects: async () =>
+      (options.projects ?? ['free-planning-poker', 'argo', 'email-gateway']).map((p) => ({ project: p, repo: p })),
+    file: async (body, finding) => {
+      filed.push({ body, finding })
+      issueNo++
+      const value: Triaged = {
+        outcome: 'filed',
+        detail: 'new',
+        issue: `issue_${issueNo}` as never,
+        signal: `signal_${issueNo}`,
+        reason: null,
+      }
+      return ok(value)
+    },
+    retryMs: 6 * HOUR,
+  }
+  return {
+    deps,
+    calls,
+    asked,
+    filed,
+    recorded,
+    checkouts,
+    at: (next: Date) => {
+      now = next
+    },
+    answer: (next: typeof handler) => {
+      handler = next
+    },
+  }
+}
+
+const run = async (w: ReturnType<typeof world>): Promise<TelemetryReviewPass> => {
+  const pass = await telemetryReviewPass(w.deps)
+  if (!pass.ok) throw new Error(`pass failed: ${pass.error.detail}`)
+  return pass.value
+}
+
+test('the ISO week of a day: Monday starts it, a year boundary follows the Thursday', () => {
+  expect(isoWeekOf(new Date('2026-12-06T23:59:00Z'))).toBe('2026-W49')
+  expect(isoWeekOf(new Date('2026-12-07T00:00:00Z'))).toBe('2026-W50')
+  expect(isoWeekOf(new Date('2027-01-01T12:00:00Z'))).toBe('2026-W53')
+  expect(isoWeekOf(new Date('2024-12-30T12:00:00Z'))).toBe('2025-W01')
+})
+
+test('a first pass of the week asks each product once and files one signal per allowed finding, at most the max', async () => {
+  const w = world({ findings: [1, 2, 3, 4, 5, 6, 7].map((n) => finding(n)), projects: ['argo'] })
+  const pass = await run(w)
+  expect(w.asked).toHaveLength(1)
+  const request = w.asked[0]?.request
+  expect(request).toMatchObject({
+    product: 'argo',
+    repo: 'argo',
+    cwd: '/tmp/checkout',
+    ref: '0123456789abcdef',
+    trigger: 'weekly',
+    ship: null,
+    max: 5,
+    maxCostUsd: 2,
+    open: [{ id: 'issue_31', title: 'Checkout fails' }],
+  })
+  expect(request?.window).toEqual({ from: '2026-11-30T05:00:00.000Z', to: '2026-12-07T05:00:00.000Z' })
+  expect(w.filed).toHaveLength(5)
+  expect(pass.filed.map((f) => f.key)).toEqual(w.filed.map((f) => f.finding.subject))
+  expect(w.filed[0]?.body).toMatchObject({
+    from: 'agent:argo',
+    kind: 'request',
+    title: 'Error rows rise on service 1',
+    repo: 'argo',
+    probe: false,
+  })
+  expect(w.filed[0]?.body.text).toContain('q1 returned 10 rows')
+  expect(w.filed[0]?.finding).toEqual({
+    loop: 'telemetry',
+    class: 'telemetry',
+    subject: 'telemetry:alert:svc-1:error-rows-rise-on-service-1',
+  })
+  // the ledger row carries the figure it was filed against and the way it should go
+  expect(w.recorded[0]).toMatchObject({
+    issue: 'issue_101',
+    repo: 'argo',
+    key: 'telemetry:alert:svc-1:error-rows-rise-on-service-1',
+  })
+  expect(w.recorded[0]?.filed).toMatchObject({
+    loop: 'telemetry',
+    class: 'telemetry',
+    figure: 90,
+    direction: 'down',
+    signal: 'signal_101',
+  })
+  expect(w.calls.map((c) => [c.loop, c.scope, c.subject, c.outcome])).toEqual([
+    ['telemetry-review', 'argo', '2026-W50', 'answered'],
+  ])
+})
+
+test('an open Issue title longer than the contract allows is cut to 500 characters before the call', async () => {
+  const w = world({ projects: ['argo'], openTitle: 'checkout fails '.repeat(40) })
+  await run(w)
+  expect(w.asked[0]?.request.open[0]?.title).toHaveLength(500)
+  expect(WORKFLOWS.telemetryReview.request.safeParse(w.asked[0]?.request).success).toBe(true)
+})
+
+test('a second pass of the same week calls agw zero times and files nothing; the next week asks again', async () => {
+  const w = world({ projects: ['argo', 'email-gateway'] })
+  await run(w)
+  expect(w.asked).toHaveLength(2)
+  expect(w.filed).toHaveLength(2)
+  w.at(new Date(MONDAY.getTime() + 3 * DAY))
+  const again = await run(w)
+  expect(w.asked).toHaveLength(2)
+  expect(w.filed).toHaveLength(2)
+  expect(again.asked).toEqual([])
+  w.at(new Date(MONDAY.getTime() + 7 * DAY))
+  await run(w)
+  expect(w.asked).toHaveLength(4)
+  expect(w.calls.map((c) => c.subject)).toEqual(['2026-W50', '2026-W50', '2026-W51', '2026-W51'])
+})
+
+test('an unavailable answer files nothing and is a failed note; the product is asked again after the backoff, not before', async () => {
+  const w = world({ projects: ['argo'] })
+  w.answer(() => err(portError('gone', 'telemetry unavailable: model_error')))
+  const pass = await run(w)
+  expect(pass.failed).toHaveLength(1)
+  expect(pass.failed[0]?.reason).toContain('telemetry unavailable')
+  expect(w.filed).toEqual([])
+  expect(w.calls.map((c) => c.outcome)).toEqual(['failed'])
+  w.at(new Date(MONDAY.getTime() + 2 * HOUR))
+  await run(w)
+  expect(w.asked).toHaveLength(1)
+  w.answer(() => ok(answerOf([finding(1)])))
+  w.at(new Date(MONDAY.getTime() + 7 * HOUR))
+  const retried = await run(w)
+  expect(w.asked).toHaveLength(2)
+  expect(w.asked[1]?.key).not.toBe(w.asked[0]?.key)
+  expect(retried.filed).toHaveLength(1)
+})
+
+test('an answer that says unavailable is a failed note too, even if the port let it through', async () => {
+  const w = world({ projects: ['argo'] })
+  w.answer(() => ok({ ...answerOf([]), status: 'unavailable', reason: 'telemetry unavailable: no session' }))
+  const pass = await run(w)
+  expect(pass.failed).toHaveLength(1)
+  expect(w.filed).toEqual([])
+  expect(w.calls.map((c) => c.outcome)).toEqual(['failed'])
+})
+
+test('a quiet answer files nothing and closes the week for that product', async () => {
+  const w = world({ findings: [], projects: ['argo'] })
+  const pass = await run(w)
+  expect(pass.failed).toEqual([])
+  expect(w.filed).toEqual([])
+  await run(w)
+  expect(w.asked).toHaveLength(1)
+})
+
+test('a muted finder files none and the findings are named as held', async () => {
+  const w = world({ classes: noisy, projects: ['argo'] })
+  const pass = await run(w)
+  expect(w.asked).toHaveLength(1)
+  expect(w.filed).toEqual([])
+  expect(pass.held).toHaveLength(1)
+  expect(w.calls.map((c) => c.outcome)).toEqual(['answered'])
+})
+
+test('a finder with no closed Issue is on probation: one signal in the pass, whatever the product count', async () => {
+  const w = world({ classes: [], findings: [finding(1), finding(2)], projects: ['argo', 'email-gateway'] })
+  const pass = await run(w)
+  expect(w.filed).toHaveLength(1)
+  expect(pass.held).toHaveLength(3)
+})
+
+test('a project that is not followed is a note, never a call', async () => {
+  const w = world({ projects: ['argo'] })
+  const pass = await run(w)
+  expect(pass.notes).toEqual([
+    'free-planning-poker is not a followed project',
+    'email-gateway is not a followed project',
+  ])
+  expect(w.checkouts).toEqual(['argo'])
+})
+
+test('the finding key is the type, the service its query names (else the product) and a slug of the title', () => {
+  expect(findingKey(finding(3, { type: 'fix', paths: ['a.ts'] }), 'argo')).toBe(
+    'telemetry:fix:svc-3:error-rows-rise-on-service-3',
+  )
+  expect(findingKey(finding(1, { query: null, title: 'Most error rows carry no event name!' }), 'argo')).toBe(
+    'telemetry:alert:argo:most-error-rows-carry-no-event-name',
+  )
+  const text = signalText({ finding: finding(1), product: 'argo', week: '2026-W50' })
+  expect(text).toStartWith('Alert on it.')
+  expect(text).toContain('Figure: error rows per day, 2 before and 90 now (rows/day, a week).')
+  expect(text).toContain('Onset: 2026-12-02T08:10:00.000Z, commit 978e0fb.')
+})

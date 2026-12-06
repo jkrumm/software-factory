@@ -1859,7 +1859,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/finders',
     summary:
-      'the kinds of finding the friction, hygiene, self-watch and throughput loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues',
+      'the kinds of finding the friction, hygiene, self-watch, throughput and telemetry-review loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues',
     pathParams: [],
     queryParams: [],
     body: false,
@@ -2430,7 +2430,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/loops/{name}/run',
     summary:
-      'one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift); a pass already running is waited for, not started again',
+      'one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review); a pass already running is waited for, not started again',
     pathParams: ['name'],
     queryParams: [],
     body: false,

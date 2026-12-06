@@ -1,4 +1,4 @@
-export type CallLoop = 'steward' | 'triage' | 'plan-steward'
+export type CallLoop = 'steward' | 'triage' | 'plan-steward' | 'telemetry-review'
 export type CallOutcome = 'answered' | 'rejected' | 'failed'
 
 /** One ask of an agw workflow about one subject, as stored: the claim, then how it ended. A round is the nth try. */

@@ -14,6 +14,7 @@ import type { LoopDeclaration } from './runner.ts'
 import { SCREEN_LOOP } from './screen.ts'
 import { SELFWATCH_LOOP } from './selfwatch.ts'
 import { STEWARD_LOOP } from './steward.ts'
+import { TELEMETRY_REVIEW_LOOP } from './telemetry-review.ts'
 import { THROUGHPUT_LOOP } from './throughput.ts'
 import { TRIAGE_LOOP } from './triage.ts'
 
@@ -43,4 +44,5 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   DESK_LOOP,
   THROUGHPUT_LOOP,
   BASALT_DRIFT_LOOP,
+  TELEMETRY_REVIEW_LOOP,
 ]

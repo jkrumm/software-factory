@@ -57,6 +57,7 @@ import { SCREEN_LOOP, screenLoop } from './app/loops/screen.ts'
 import { SELFWATCH_LOOP, selfwatchLoop } from './app/loops/selfwatch.ts'
 import { DEFAULT_STEWARD_RULES, type LoopSettings } from './app/loops/settings.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
+import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
 import { THROUGHPUT_LOOP, projectBudgets as readProjectBudgets, throughputLoop } from './app/loops/throughput.ts'
 import { TRIAGE_LOOP, triageLoop } from './app/loops/triage.ts'
 import type { planningSettings } from './app/planning-settings.ts'
@@ -79,6 +80,7 @@ import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { pause } from './kernel/pass-stop.ts'
 import { err, ok, portError } from './kernel/result.ts'
+import { WORKFLOWS } from './kernel/workflows.ts'
 import { alreadyOwned } from './read/lines.ts'
 import { readReachedErrands } from './read/errand-repeats.ts'
 import { readFriction, readFrictionRefusalNewest } from './read/friction.ts'
@@ -163,6 +165,7 @@ export function composeLoops(ctx: LoopContext) {
   const github = { token: ctx.github.token, apiUrl: ctx.github.apiUrl }
   const locate = (repo: string) => repos.locate(repo)
   const projectBudgets = () => readProjectBudgets(uow)
+  const hygieneChecker = createHygieneChecker({ repos, workDir: ctx.dataDir })
   const passOf = async (run: () => Promise<{ ok: boolean; error?: unknown }>, what: string) => {
     const result = await run()
     return result.ok ? ok(`${what} ran`) : err(portError('refused', JSON.stringify(result.error)))
@@ -303,7 +306,7 @@ export function composeLoops(ctx: LoopContext) {
     }),
     hygieneLoop(wiring(HYGIENE_LOOP), {
       ...writes,
-      checker: createHygieneChecker({ repos, workDir: ctx.dataDir }),
+      checker: hygieneChecker,
       doctor: ctx.doctor,
       agw: ctx.agw,
       file,
@@ -366,6 +369,14 @@ export function composeLoops(ctx: LoopContext) {
       file,
     }),
     basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), { uow, clock: ctx.clock, sources: createBasaltSources({ repos }) }),
+    telemetryReviewLoop(wiring(TELEMETRY_REVIEW_LOOP), {
+      ...writes,
+      agw: ctx.agw,
+      checker: hygieneChecker,
+      projects: async () => (await projectBudgets()).map((b) => ({ project: b.project, repo: b.repo })),
+      file,
+      retryMs: WORKFLOWS.telemetryReview.retry.backoffMs,
+    }),
     screenLoop(wiring(SCREEN_LOOP), {
       ...writes,
       agw: ctx.agw,

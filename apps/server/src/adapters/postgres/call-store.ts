@@ -5,7 +5,7 @@ import type { CallStore } from '../../domains/planning/ports.ts'
 
 const Row = z.object({
   key: z.string(),
-  loop: z.enum(['steward', 'triage', 'plan-steward']),
+  loop: z.enum(['steward', 'triage', 'plan-steward', 'telemetry-review']),
   scope: z.string(),
   subject: z.string(),
   round: z.number().int(),
@@ -45,8 +45,8 @@ const callOf = (raw: unknown): CallRow => {
 export const callAnswer = (sql: SQL) =>
   sql`(CASE WHEN jsonb_typeof(c.answer) = 'string' THEN (c.answer #>> '{}')::jsonb ELSE c.answer END)`
 
-/** The loops whose scope is not an Issue: the plan steward's project, kept in `repo`. */
-const onRepo = (loop: CallLoop): boolean => loop === 'plan-steward'
+/** The loops whose scope is not an Issue: the plan steward's and the telemetry review's project, kept in `repo`. */
+const onRepo = (loop: CallLoop): boolean => loop === 'plan-steward' || loop === 'telemetry-review'
 
 /** The loops' agw calls (`migrations/0700_loops.sql`), on the transaction's connection. */
 export function postgresCallStore(tx: SQL): CallStore {
