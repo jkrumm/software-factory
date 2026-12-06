@@ -1,0 +1,143 @@
+import * as z from 'zod'
+import { localDay } from '../../kernel/clock.ts'
+import { key } from '../../kernel/keys.ts'
+import { pausedBy, pauseState, type TeamEvent } from './record.ts'
+
+/**
+ * The wake queue of a team member (row tm-wake-queue), as rules over the team record: nothing is stored beside the
+ * events, and no model is called. A wake is a key and a reason; the key makes it idempotent. Every wake that arrives is
+ * pending until a shift takes it (`shift_started.wakes`), and a shift takes all that are pending, so reasons that arrive
+ * while a shift runs, while the owner types or past the day's cap are listed together in the next shift's packet.
+ */
+
+/** `config/team.json`. */
+const TeamFile = z.strictObject({
+  /** shifts a member may begin in one host-local day; further wakes wait for the next day's first shift */
+  wakesPerDay: z.number().int().min(1),
+})
+export type TeamConfig = z.infer<typeof TeamFile>
+
+/** Parses the team config's text; throws with zod's message when it is not one. */
+export const parseTeamConfig = (text: string): TeamConfig => TeamFile.parse(JSON.parse(text))
+
+/** herdr-core holds a send this long after the owner's last key in a tab: a wake that arrives within it folds. */
+export const OWNER_TYPING_MS = 60_000
+
+/** A wake that is waiting for a shift. */
+export interface Wake {
+  key: string
+  reason: string
+  /** how it arrived */
+  kind: 'queued' | 'folded' | 'capped'
+  at: Date
+}
+
+/** The key of the wake's event: one per member and wake key, so the same wake sent twice is one row. */
+const wakeEventKey = (member: string, wake: string) => key('wake', member, wake)
+
+interface MemberWakes {
+  /** a shift was started and has no closing line */
+  running: boolean
+  /** shifts begun on the host-local day of `now` */
+  startedToday: number
+  /** wakes no shift has taken, oldest first */
+  pending: Wake[]
+}
+
+const WAKE_KINDS = { wake_queued: 'queued', wake_folded: 'folded', wake_capped: 'capped' } as const
+
+/** What a member's record says about its wakes. Order-free except for the pending list, so a tie in time cannot change a count. */
+function memberWakes(events: readonly TeamEvent[], member: string, now: Date): MemberWakes {
+  const day = localDay(now)
+  const started = new Set<string>()
+  const logged = new Set<string>()
+  const taken = new Set<string>()
+  const arrived: Wake[] = []
+  let startedToday = 0
+  for (const event of events) {
+    if (event.member !== member) continue
+    if (event.kind === 'shift_started') {
+      started.add(event.payload.shift)
+      for (const wake of event.payload.wakes ?? []) taken.add(wake)
+      if (localDay(event.at) === day) startedToday += 1
+    } else if (event.kind === 'shift_logged') logged.add(event.payload.shift)
+    else if (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') {
+      arrived.push({
+        key: event.payload.wake ?? event.key,
+        reason: event.payload.reason,
+        kind: WAKE_KINDS[event.kind],
+        at: event.at,
+      })
+    }
+  }
+  const pending = arrived
+    .filter((wake) => !taken.has(wake.key))
+    .sort((a, b) => a.at.getTime() - b.at.getTime() || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  return { running: [...started].some((shift) => !logged.has(shift)), startedToday, pending }
+}
+
+export type WakeDecision =
+  | { outcome: 'duplicate' }
+  /** a paused or budget-parked member queues nothing */
+  | { outcome: 'refused'; why: 'paused' | 'parked' }
+  | { outcome: 'queued' | 'folded' | 'capped'; event: TeamEvent }
+
+export interface EnqueueInput {
+  member: string
+  /** the idempotency key: the same wake sent twice is one wake (`errand:5110:raised-2`, `referral:<id>`, `sweep:stale-72h:<day>`) */
+  wake: string
+  reason: string
+  now: Date
+  /** shifts a member may begin in a host-local day */
+  cap: number
+  /** the owner pressed a key in the member's tab within `OWNER_TYPING_MS` */
+  ownerTyping: boolean
+  /** the member's weekly budget is spent (row tm-member-budget) */
+  parked: boolean
+}
+
+/** Whether a wake is taken, and as which kind: past the cap it is capped, while a shift runs or the owner types it folds, else it is queued. */
+export function decideWake(events: readonly TeamEvent[], input: EnqueueInput): WakeDecision {
+  const eventKey = wakeEventKey(input.member, input.wake)
+  if (events.some((event) => event.key === eventKey)) return { outcome: 'duplicate' }
+  if (pausedBy(pauseState(events), input.member)) return { outcome: 'refused', why: 'paused' }
+  if (input.parked) return { outcome: 'refused', why: 'parked' }
+  const state = memberWakes(events, input.member, input.now)
+  const outcome = state.startedToday >= input.cap ? 'capped' : state.running || input.ownerTyping ? 'folded' : 'queued'
+  const payload = { wake: input.wake, reason: input.reason }
+  return {
+    outcome,
+    event: { key: eventKey, member: input.member, at: input.now, kind: `wake_${outcome}`, payload } as TeamEvent,
+  }
+}
+
+/**
+ * The reasons of the member's next shift, oldest first; null when none is due: nothing pending, a shift still running, the
+ * day's cap reached (the pending ones wait for the next day's first shift) or the member paused.
+ */
+export function nextShift(
+  events: readonly TeamEvent[],
+  input: { member: string; now: Date; cap: number },
+): Wake[] | null {
+  if (pausedBy(pauseState(events), input.member)) return null
+  const state = memberWakes(events, input.member, input.now)
+  if (state.running || state.startedToday >= input.cap || state.pending.length === 0) return null
+  return state.pending
+}
+
+/** The event that starts shift `shift` with the wakes it takes; null when `nextShift` says none is due. */
+export function beginShift(
+  events: readonly TeamEvent[],
+  input: { member: string; shift: string; now: Date; cap: number },
+): { event: TeamEvent; wakes: Wake[] } | null {
+  const wakes = nextShift(events, input)
+  if (!wakes) return null
+  const event: TeamEvent = {
+    key: key('shift', input.member, input.shift, 'started'),
+    member: input.member,
+    at: input.now,
+    kind: 'shift_started',
+    payload: { shift: input.shift, wakes: wakes.map((wake) => wake.key) },
+  }
+  return { event, wakes }
+}

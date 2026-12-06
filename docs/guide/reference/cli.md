@@ -272,7 +272,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory team log` | a member's closing line of a shift: its end state (acted, nothing, handed, needs-owner, failed), one line of at most 280 characters, the Issues touched |
 | `factory team note` | free words in the team record, from anyone; a note wakes no one |
 | `factory team pause` | stop a member (member) or the whole team (all) with a reason; the member's token is refused 403 naming it until resume |
-| `factory team refer` | ask a member for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; wakes the receiver and no one else |
+| `factory team refer` | ask a member for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; wakes the receiver and no one else, and a paused receiver not at all |
 | `factory team resume` | lift a member's stop (member), or every stop (all: the whole team's and each member's) |
 | `factory team take` | the receiver takes a referral (its key from refer) |
 

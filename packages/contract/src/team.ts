@@ -52,8 +52,8 @@ export const TeamReferAnswer = z
     from: z.string(),
     to: z.string(),
     by: z.string(),
-    /** the receiver was added to the wake queue; no one else is */
-    woke: z.string(),
+    /** the receiver whose wake queue took it (no one else's does); null: it is paused and nothing was queued */
+    woke: z.string().nullable(),
   })
   .meta({ id: 'TeamReferAnswer' })
 

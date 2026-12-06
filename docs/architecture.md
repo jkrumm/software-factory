@@ -25,7 +25,7 @@ tests/
   scenarios/  use cases against a real server and Postgres with fake hc and agw: the acceptance suite
   e2e/        Playwright against a seeded server: every Console screen
 integrations/ client pieces other machines install: the Claude Code hook entries, the Herdr glance mod, rd's contract
-config/       roles.json (tier and effort per role), infra.json (host to repo), throughput.json (the counting epoch), products.json (the products the board groups repos into)
+config/       roles.json (tier and effort per role), team.json (the team's wake cap), infra.json (host to repo), throughput.json (the counting epoch), products.json (the products the board groups repos into)
 scripts/      deploy, verify, launch, env-file, merge-guard, and the build's checks (boundaries, vocabulary, README)
 deploy/       LaunchAgent templates
 docs/         product, language, architecture, operations, decisions, plan format, research, evidence
@@ -353,8 +353,9 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 
 - One append-only table, `factory.team_events`: what members, planning sessions and the owner did and said to each other. Its `key` is unique, so an event sent twice is one row.
 - Every figure is a pure fold of the events (`foldTeam`): a member's last line, the referrals nobody answered (only the receiver closes one; past its by-date it stays open, flagged), the pause state, shifts and end states per UTC day, wakes today. Nothing derived is stored. Shifts are not Issue attempts, so they stay out of flow, cycle and the KPIs.
+- **The wake queue** (`domains/team/wakes.ts`, `app/team-wakes.ts`, `config/team.json`): a wake is a key and a reason, one event per member and key (`wake_queued`, `wake_folded` while a shift runs or the owner typed within 60 s, `wake_capped` past `wakesPerDay` shifts begun in the host-local day). Every wake is pending until a shift takes it (`shift_started.wakes`), and a shift takes all that are pending, so folded and capped reasons arrive together in the next shift's packet. `next` is null while a shift runs (a lost shift must be closed with a `failed` line), past the cap, or while the member is paused; a paused or budget-parked member records no wake. No model call.
 - `resumed all` lifts the stop of the whole team and every member's own pause; `resumed <member>` lifts only that member's. The store is one port (`domains/team/ports.ts`) with a Postgres adapter; tests use `test/support/team-memory-store.ts`.
-- The verbs (`api/team.ts`, `app/team.ts`) are `factory team log|refer|take|decline|note|pause|resume`: collab rows, a member writes and answers only as itself, `resume` and `pause --all` are the owner's and the orchestrator's. A referral also queues one `wake_queued` (reason `referral`) for its receiver. While a member or the whole team is paused, `auth.ts` answers that member's token 403 `paused` on every route, naming the setter and reason; a record that cannot be read refuses (500), never admits. A planning session on the orchestrator token is written as `planner`.
+- The verbs (`api/team.ts`, `app/team.ts`) are `factory team log|refer|take|decline|note|pause|resume`: collab rows, a member writes and answers only as itself, `resume` and `pause --all` are the owner's and the orchestrator's. A referral also queues one wake (key: the referral, reason `referral`) for its receiver; a paused receiver gets none and the answer says `woke: null`. While a member or the whole team is paused, `auth.ts` answers that member's token 403 `paused` on every route, naming the setter and reason; a record that cannot be read refuses (500), never admits. A planning session on the orchestrator token is written as `planner`.
 
 **Specs and Concepts** (`domains/checkpoints/spec-path.ts`, `app/checkpoints-specs.ts`)
 

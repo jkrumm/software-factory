@@ -22,7 +22,8 @@ const referralKey = z.custom<Key>((value) => typeof value === 'string' && value 
 
 /** The payload of every kind of event; a kind that is not here is not a fact of the record. */
 const PAYLOADS = {
-  shift_started: z.object({ shift: text }),
+  /** `wakes`: the keys of the wakes this shift took (`wakes.ts`); absent on a shift no wake started */
+  shift_started: z.object({ shift: text, wakes: z.array(text).optional() }),
   shift_logged: z.object({
     shift: text,
     endState: z.enum(END_STATES),
@@ -36,9 +37,13 @@ const PAYLOADS = {
   noted: z.object({ text }),
   paused: z.object({ target, reason: text, by: text }),
   resumed: z.object({ target, by: text }),
-  wake_queued: z.object({ reason: text }),
-  wake_folded: z.object({ reason: text }),
-  wake_capped: z.object({ reason: text }),
+  /**
+   * A wake is its `wake` key and a reason; the three kinds say how it arrived (`wakes.ts`). Referral wakes stored before
+   * the queue carry no `wake`: the event's own key stands for it.
+   */
+  wake_queued: z.object({ wake: text.optional(), reason: text }),
+  wake_folded: z.object({ wake: text.optional(), reason: text }),
+  wake_capped: z.object({ wake: text.optional(), reason: text }),
 } as const
 type TeamEventKind = keyof typeof PAYLOADS
 

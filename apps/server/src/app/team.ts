@@ -4,12 +4,15 @@ import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import { type EndState, type Pause, pausedBy, type PauseState, pauseState } from '../domains/team/record.ts'
+import { queueWake } from './team-wakes.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 export interface TeamDeps {
   uow: UnitOfWork<{ team: TeamStore }>
   clock: Clock
   ids: IdSource
+  /** `config/team.json`: shifts a member may begin in a host-local day */
+  wakesPerDay: number
 }
 
 /** What the record refuses; the route turns each into its status. */
@@ -21,7 +24,7 @@ export type TeamError =
   /** the receiver answered it the other way already */
   | { kind: 'answered'; referral: string; answer: 'taken' | 'declined' }
 
-/** The reason a referral wakes its receiver; the wake queue (`wake_queued`) folds on it. */
+/** The reason a referral wakes its receiver; the referral's own key is the wake key (`wakes.ts`). */
 const REFERRAL_WAKE = 'referral'
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
@@ -37,7 +40,7 @@ function parseBy(text: string): Date | null {
 
 /** The team record's use cases: each one a transaction over the one event table. */
 export function teamUses(deps: TeamDeps) {
-  const { uow, clock, ids } = deps
+  const { uow, clock, ids, wakesPerDay } = deps
   const run = <T>(work: (team: TeamStore) => Promise<Result<T, TeamError>>) =>
     uow.run<T, TeamError>(({ team }) => work(team))
 
@@ -56,7 +59,7 @@ export function teamUses(deps: TeamDeps) {
         return ok({ member: input.member, shift, endState: input.endState, replayed: !stored })
       }),
 
-    /** A referral to one member; it adds a wake of the receiver and no one else's. */
+    /** A referral to one member; it queues a wake of the receiver and no one else's, unless the receiver is paused. */
     refer: (input: {
       from: string
       to: string
@@ -93,14 +96,17 @@ export function teamUses(deps: TeamDeps) {
             ...(input.evidence ? { evidence: input.evidence } : {}),
           },
         })
-        await team.append({
-          key: key('wake', referral),
+        const wake = await queueWake(team, {
           member: input.to,
-          at: now,
-          kind: 'wake_queued',
-          payload: { reason: REFERRAL_WAKE },
+          wake: referral,
+          reason: REFERRAL_WAKE,
+          now,
+          cap: wakesPerDay,
+          ownerTyping: false,
+          parked: false,
         })
-        return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke: input.to })
+        const woke = wake === 'refused' ? null : input.to
+        return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke })
       }),
 
     /** The receiver answers a referral; the same answer twice is one, the other answer is refused. */

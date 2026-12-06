@@ -30,7 +30,7 @@ beforeEach(() => {
   app = createApp({
     tokens: { owner: OWNER, orchestrator: ORCHESTRATOR, agent: AGENT },
     health: { read: () => Promise.reject(new Error('unused')) },
-    team: teamUses({ uow, clock, ids: sequentialIds() }),
+    team: teamUses({ uow, clock, ids: sequentialIds(), wakesPerDay: 12 }),
     log: () => {},
   })
 })
@@ -99,7 +99,17 @@ describe('team refer, take, decline', () => {
     expect(sent.status).toBe(200)
     expect(sent.body).toMatchObject({ from: 'queue-manager', to: 'basalt-maintainer', woke: 'basalt-maintainer' })
     const wakes = store.rows.filter((row) => row.kind === 'wake_queued')
-    expect(wakes.map((row) => [row.member, row.payload])).toEqual([['basalt-maintainer', { reason: 'referral' }]])
+    expect(wakes.map((row) => [row.member, row.payload])).toEqual([
+      ['basalt-maintainer', { wake: sent.body.referral as string, reason: 'referral' }],
+    ])
+  })
+
+  test('a referral to a paused member is recorded and queues no wake', async () => {
+    await call(OWNER, 'pause', { member: 'basalt-maintainer', reason: 'noisy' })
+    const sent = await call(QM, 'refer', refer)
+    expect(sent.body.woke).toBeNull()
+    expect(store.rows.filter((row) => row.kind === 'referred')).toHaveLength(1)
+    expect(store.rows.filter((row) => row.kind === 'wake_queued')).toHaveLength(0)
   })
 
   test('only the receiver takes; a take twice is one, the other answer is 409', async () => {
@@ -207,6 +217,7 @@ describe('team pause and resume', () => {
           uow: { inTransaction: () => false, run: async (work) => work({ team: store }) },
           clock,
           ids: sequentialIds(),
+          wakesPerDay: 12,
         }),
         pausedFor: async () => ({ ok: false, error: { kind: 'gone', detail: 'down' } }),
       },

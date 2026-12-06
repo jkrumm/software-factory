@@ -76,6 +76,7 @@ import { composePlanning } from './compose-planning.ts'
 import { teamUses } from './app/team.ts'
 import { prGatePort } from './app/planning-gates.ts'
 import { prReview } from './adapters/reviews/pr.ts'
+import { loadTeamConfig } from './adapters/team/config.ts'
 import { leadCheckoutOf } from './app/quality-checkout.ts'
 import { showQuality } from './app/quality-read.ts'
 import { reopenIssue } from './app/quality-reopen.ts'
@@ -277,6 +278,7 @@ async function serve(booted: Booted): Promise<void> {
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
   const routes = routeTimer()
   const leadSettings = loadLeadSettings(env, { agentToken: settings.tokens.agent, port: settings.port })
+  const { wakesPerDay } = await loadTeamConfig()
   const loopSettings = loadLoopSettings(env)
   // The one way to ask agw for a judgment: every workflow in `WORKFLOWS` goes through it.
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
@@ -646,7 +648,7 @@ async function serve(booted: Booted): Promise<void> {
     routes,
     refusals: postgresRefusalSink(sql, (message) => reportLine('error', message, 'refusals.not_counted')),
     planning: planning.planning,
-    team: teamUses({ uow, clock, ids: systemIds }),
+    team: teamUses({ uow, clock, ids: systemIds, wakesPerDay }),
     issues: composeIssues({
       writes,
       filing: {

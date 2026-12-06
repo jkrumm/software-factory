@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
+import { localDay } from '../../kernel/clock.ts'
 
 /**
  * The Basalt Maintainer's drift job, as rules (row tm-basalt-drift). A daily read of what the three libraries and their
@@ -21,8 +22,7 @@ const DRIFT_FROM_HOUR = 7
 export const WAITING_MS = 2 * 3_600_000
 
 /** What the host's day is: the local calendar date, as the page window reads it. */
-export const dayOf = (at: Date): string =>
-  `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+export const dayOf = localDay
 
 /** Whether the job acts at `now`: from 07:00 host time, and not twice on one day. */
 export const driftDue = (now: Date, checkedDay: string | null): boolean =>
