@@ -253,7 +253,8 @@ describe('the filing contract', () => {
     expect(await help('issue', 'new')).toContain('Nothing waits on it')
     expect(await help('artifact', 'annotation-reply')).toContain('refused while one is unanswered')
     expect(await help('issue', 'defer')).toContain('every 15 minutes')
-    expect(await help('issue', 'ship')).toContain('`met: ` or `not met: `')
+    expect(await help('issue', 'ship')).toContain('--met "<what shows it>" or --not-met "<why>"')
+    expect(await help('issue', 'ship')).toContain('the older form')
     expect(await help('decision', 'take-default')).toContain('default taken')
   })
 

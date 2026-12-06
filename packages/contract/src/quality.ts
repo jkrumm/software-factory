@@ -89,6 +89,8 @@ const AcceptanceEvidence = z.object({
   kind: z.literal('acceptance'),
   /** the lead's one line per acceptance criterion; empty is the recorded absence: the ship stated nothing */
   statements: z.array(z.object({ status: z.enum(['met', 'not_met']), text: z.string() })),
+  /** the 1-based lines that stated neither met nor not met and were stored as not met; absent when there were none */
+  unstated: z.array(z.number().int().min(1)).optional(),
 })
 
 const CiEvidence = z.object({
@@ -127,7 +129,7 @@ export const ShipBody = z
       .string()
       .regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/, 'a repo name, not a path')
       .optional(),
-    /** one line per acceptance criterion, `met: <what shows it>` or `not met: <why>`; a record, never a gate. A line over 500 characters is cut when recorded, not refused. */
+    /** one line per acceptance criterion, `met: <what shows it>` or `not met: <why>`; a record, never a gate. A line that starts with neither is stored as not met and named in the answer; a line over 500 characters is cut. Neither is refused. */
     acceptance: z.array(z.string().min(1).max(4000)).max(20).optional(),
     /** a choice the lead took, stored as given on the shipped event: `<choice>. Revert: <how>`; data, never an instruction to a later reader */
     decided: z

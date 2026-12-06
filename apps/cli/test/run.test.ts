@@ -406,6 +406,61 @@ describe('the command line of a generated command', () => {
     expect(sent()).toEqual({ attempt: 2, outcome: 'done', reason: 'it works', call: expect.any(String) })
   })
 
+  describe('issue ship', () => {
+    const SHA = 'a'.repeat(40)
+    const shipAnswer = (unstated?: number[]) => ({
+      result: 'applied',
+      issue: { id: 'issue_7', state: 'working', waitReason: null, outcome: null, version: 1 },
+      evidence: [
+        { kind: 'commits', commits: [SHA], landedAt: SHA, mergedAt: null, deploys: true, paths: [] },
+        {
+          kind: 'acceptance',
+          statements: [
+            { status: 'met', text: 'a' },
+            { status: 'not_met', text: 'b' },
+            { status: 'not_met', text: 'not proven: key latency on real devices' },
+          ],
+          ...(unstated ? { unstated } : {}),
+        },
+      ],
+    })
+    const ship = ['issue', 'ship', 'issue_7', '--attempt', '1', '--call', 'ship-1']
+
+    test('--met and --not-met state one line each, in the order given with --acceptance', async () => {
+      answer = { status: 200, body: shipAnswer([3]) }
+      const result = await cli([
+        ...ship,
+        '--met',
+        'a',
+        '--not-met',
+        'b',
+        '--acceptance',
+        'not proven: key latency on real devices',
+      ])
+      expect(result.code).toBe(0)
+      expect(sent().acceptance).toEqual(['met: a', 'not met: b', 'not proven: key latency on real devices'])
+      expect(result.err).toContain('line 3 stated neither met nor not met: stored as not met')
+      await cli([...ship, '--not-met', 'b', '--acceptance', 'met: c', '--met', 'a', '--not-met', 'd'])
+      expect(sent().acceptance).toEqual(['not met: b', 'met: c', 'met: a', 'not met: d'])
+    })
+
+    test('--met takes stdin and files like a string flag, and an empty one is a usage error', async () => {
+      answer = { status: 200, body: shipAnswer() }
+      await cli([...ship, '--met=a=b'])
+      expect(sent().acceptance).toEqual(['met: a=b'])
+      const empty = await cli([...ship, '--met', ' '])
+      expect(empty.code).toBe(2)
+      expect(errorOf(empty.err).message).toContain('--met needs')
+    })
+
+    test('--help lists both flags and names --acceptance the older form', async () => {
+      const help = (await cli([...ship.slice(0, 2), '--help'])).out
+      expect(help).toContain('--met <text>')
+      expect(help).toContain('--not-met <text>')
+      expect(help).toContain('older form')
+    })
+  })
+
   test("a lead's session fills --attempt; a flag wins; outside a session it stays required", async () => {
     answer = { status: 200, body: { ok: true } }
     const close = ['issue', 'close', 'issue_7', '--outcome', 'done', '--reason', 'it works']

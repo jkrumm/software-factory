@@ -191,7 +191,21 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: artifactListPlain,
   },
   'issue.ship': {
-    help: 'One --acceptance per acceptance line of the Issue, each starting `met: ` or `not met: ` followed by its why (an Issue that states none takes one `met:` line saying what you verified; a bare `met` or a plain sentence is refused); over 500 characters is cut, and a refusal prints the line it wants. A `not met` with its why is allowed and honest; a ship stating nothing is counted as friction, like one without a /review at standard or deep (the factory never refuses a ship for a review). The factory finds what your branch, or an earlier attempt\'s, landed on the default branch: you type no commit. Work that landed in another repo than the Issue\'s ships with `--repo <name>` and `--commit <sha>`. A ship is refused (409) until the work is on the default branch (`factory land`) and, in a project that deploys, the deployed version holds that commit (deploy from the main checkout, then ship). A refused call leaves its `--call` name free: ship again with the same name. `--call` names this ship (`ship-<attempt>`, then `ship-<attempt>-2` after a regression): the same name twice is one ship. `--decided "<choice>. Revert: <how>"` and `--idea "<idea>. Why: <evidence>"` (each repeatable, up to 20 lines of 1-500 characters) store what you decided and what you noticed on the ship as facts for the planner and the owner; a line is stored as given, never parsed and never refused.',
+    flags: [
+      {
+        name: 'met',
+        field: 'acceptance',
+        value: (text) => `met: ${text}`,
+        help: 'one acceptance line that holds, with what shows it',
+      },
+      {
+        name: 'not-met',
+        field: 'acceptance',
+        value: (text) => `not met: ${text}`,
+        help: 'one acceptance line that does not hold, with why',
+      },
+    ],
+    help: 'State each acceptance line of the Issue with one flag: --met "<what shows it>" or --not-met "<why>", repeatable, stored in the order given (an Issue that states none takes one --met line saying what you verified). --acceptance "met: <why>" / "not met: <why>" is the older form and mixes with them in the order given; a line that starts with neither status is stored as not met and the answer names its line number (nothing is refused for it); over 500 characters is cut. A `not met` with its why is allowed and honest; a ship stating nothing is counted as friction, like one without a /review at standard or deep (the factory never refuses a ship for a review). The factory finds what your branch, or an earlier attempt\'s, landed on the default branch: you type no commit. Work that landed in another repo than the Issue\'s ships with `--repo <name>` and `--commit <sha>`. A ship is refused (409) until the work is on the default branch (`factory land`) and, in a project that deploys, the deployed version holds that commit (deploy from the main checkout, then ship). A refused call leaves its `--call` name free: ship again with the same name. `--call` names this ship (`ship-<attempt>`, then `ship-<attempt>-2` after a regression): the same name twice is one ship. `--decided "<choice>. Revert: <how>"` and `--idea "<idea>. Why: <evidence>"` (each repeatable, up to 20 lines of 1-500 characters) store what you decided and what you noticed on the ship as facts for the planner and the owner; a line is stored as given, never parsed and never refused.',
     notice: shipNotice,
   },
   'issue.close': {

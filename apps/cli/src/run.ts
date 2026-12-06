@@ -307,6 +307,7 @@ function commandHelp(op: Operation): string {
       return bare?.boolean ? `--${name} [true|false]` : bare ? `--${name}` : `--${name} <text>`
     }),
     ...op.bodyFields.filter((field) => !op.args.includes(field.name)).map((field) => flagHelp(op, field)),
+    ...(extensionOf(op)?.flags ?? []).map((flag) => `--${flag.name} <text>  repeatable  ${flag.help}`),
     ...(op.body ? ['--body <json>  the whole body as JSON (- is stdin, @file a file); a flag overrides its key'] : []),
     ...(op.body && op.bodySchema ? ["--schema  print the body's JSON Schema and exit"] : []),
     '--format json|plain',
@@ -339,6 +340,9 @@ function optionsOf(op: Operation): ParseArgsOptionsConfig {
     // A boolean takes `--flag`, `--flag true` and `--flag false`, which parseArgs' boolean type cannot: see `bareFlagsIn`.
     ...Object.fromEntries(
       op.bodyFields.map((field) => [field.flag, { type: 'string', ...(field.repeatable ? { multiple: true } : {}) }]),
+    ),
+    ...Object.fromEntries(
+      (extensionOf(op)?.flags ?? []).map((flag) => [flag.name, { type: 'string', multiple: true }]),
     ),
   }
 }
@@ -383,7 +387,13 @@ function bareFlagsIn(op: Operation, argv: readonly string[]): string[] {
 /** Stage 2: this operation's own flags, strictly. An unknown flag is a usage error naming the command. */
 function parseOperation(op: Operation, argv: readonly string[]) {
   try {
-    return parseArgs({ args: bareFlagsIn(op, argv), options: optionsOf(op), allowPositionals: true, strict: true })
+    return parseArgs({
+      args: bareFlagsIn(op, argv),
+      options: optionsOf(op),
+      allowPositionals: true,
+      strict: true,
+      tokens: true,
+    })
   } catch (error) {
     throw usage(
       `${op.command.join(' ')}: ${error instanceof Error ? error.message : String(error)}`,
@@ -465,7 +475,14 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
       const format = formatOf(typeof given === 'string' ? given : undefined)
       await runOperation(
         op,
-        { args: parsed.positionals.slice(2), flags: parsed.values as Record<string, FlagValue>, format },
+        {
+          args: parsed.positionals.slice(2),
+          flags: parsed.values as Record<string, FlagValue>,
+          order: parsed.tokens.flatMap((token) =>
+            token.kind === 'option' && token.value !== undefined ? [{ flag: token.name, value: token.value }] : [],
+          ),
+          format,
+        },
         io,
       )
       return EXIT.ok

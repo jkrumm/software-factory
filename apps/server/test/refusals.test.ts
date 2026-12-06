@@ -59,19 +59,6 @@ test('a 422, a 403, a 404 and a 401 are counted by operation, caller and status,
   }
 })
 
-test('a ship whose acceptance line is refused is counted under the field acceptance, in the body too', async () => {
-  const { call, settled } = counted()
-  const answer = await call('/issues/issue_1/ship', 'agent-secret', {
-    method: 'POST',
-    body: JSON.stringify({ attempt: 1, call: 'ship-1', acceptance: ['the route answers 200'] }),
-  })
-  expect(answer.status).toBe(422)
-  expect(await answer.json()).toMatchObject({ details: { fields: ['acceptance'] } })
-  expect(await settled()).toMatchObject([
-    { operation: 'issue.ship', caller: 'agent', status: 422, fields: ['acceptance'] },
-  ])
-})
-
 test('a request that carries the probe header is refused as any, and counted as none', async () => {
   const { call, settled } = counted()
   const probe = { headers: { 'x-factory-probe': '1' } }
