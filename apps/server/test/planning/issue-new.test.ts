@@ -250,15 +250,17 @@ describe('POST /issues advises on what the lead will miss', () => {
   test('facts with no acceptance file the Issue and answer advice naming acceptance', async () => {
     const { status, body } = await answered({ title: 'Page it', facts: { what: 'src/export/stream.ts' } })
     expect(status).toBe(200)
-    expect(body.advice).toEqual([expect.stringContaining('acceptance is missing')])
+    expect(body.advice?.filter((line) => !line.startsWith('one edit from the light seat'))).toEqual([
+      expect.stringContaining('acceptance is missing'),
+    ])
     expect(await kindOf(body.id)).toBeDefined()
   })
 
   test('keys in the text count, and a whole filing gets no advice', async () => {
     const { body } = await answered({
       title: 'Whole',
-      text: 'what: src/export/stream.ts',
-      facts: { acceptance: 'make check passes' },
+      text: 'what: src/export/stream.ts\nnot: The import path.',
+      facts: { acceptance: '`make check` passes' },
     })
     expect(body.advice).toBeUndefined()
   })

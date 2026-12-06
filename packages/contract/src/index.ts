@@ -32,6 +32,7 @@ export {
 export { NotBefore, notBeforeMs } from './not-before.ts'
 export * from './filer.ts'
 export * from './filing.ts'
+export * from './light-checklist.ts'
 export { namedPaths } from './paths.ts'
 export {
   ImageAnchor,

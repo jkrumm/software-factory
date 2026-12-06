@@ -22,7 +22,7 @@ rows:
       change: |-
         Write the export in pages of 500 rows in src/export/stream.ts instead of one query.
       acceptance: |-
-        Exporting a 100k-row fixture in test/export.test.ts finishes in under 5 s and make check passes.
+        Exporting a 100k-row fixture in test/export.test.ts finishes in under 5 s and `make check` passes.
       decided: |-
         Pages of 500 rows, no background job: the filer's.
       not: |-

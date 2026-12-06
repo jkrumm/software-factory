@@ -1,6 +1,6 @@
-import { hygieneFinder, type OpenWhen, STRONG_ROLE } from '@software-factory/contract'
+import { hygieneFinder, type OpenWhen, outOfScope, STRONG_ROLE } from '@software-factory/contract'
 
-export { hygieneFinder, STRONG_ROLE }
+export { hygieneFinder, outOfScope, STRONG_ROLE }
 // The light seat: mechanical, well-specified work with a check that proves it (every hygiene finding, whatever its size)
 // starts on the cheap seat (the role table's
 // `light` row) instead of the `lead` row. modelpick's table of 2026-11-16 put haiku at high effort level with sonnet at
@@ -47,17 +47,6 @@ export interface LightFacts {
   /** the tripwire is met (`judgeLightGate` in the contract package): triage's `small` may start light; false while it is not met or not measured */
   triageSmall: boolean
 }
-
-/**
- * Work whose words say it touches a migration, security or a public surface stays on the lead row even when triage called
- * it `small`: the words are read from the filing, a deterministic net a lead's text cannot talk its way past. A false
- * hit costs a cheap seat, a miss costs a regression.
- */
-const OUT_OF_SCOPE =
-  /\b(?:migrat\w*|secur\w*|auth(?:n|z|entication|orization|orisation)?|permissions?|credentials?|secrets?|passwords?|vulnerab\w*|cve-\d+|policy\.ts|breaking change|public (?:api|surface)|new (?:route|endpoint|verb|command|api|screen))\b|\.sql\b/i
-
-/** Whether the filing's words keep the Issue off the light seat. */
-export const outOfScope = (text: string): boolean => OUT_OF_SCOPE.test(text)
 
 /** Why the Issue starts light (the rule's name, shown on the Issue), or null when it starts on the lead row. */
 export function lightRule(facts: LightFacts): string | null {
