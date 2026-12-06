@@ -120,7 +120,7 @@ and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and o
 `closed` (a date or datetime). No command moves a row there yet: move the file with `git mv` and add the fields.
 
 `factory plan check` takes the folder (`docs/plan`), one plan (`docs/plan/<plan>`) or a file inside one; with no path it
-takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too, and ends
+takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
 with `ok: <path>, <n> rows, <m> done`. Every error of the folder prints, in whatever plan it sits; a reference to a row it
 cannot find is a warning, since the row's plan may not be merged yet.
 

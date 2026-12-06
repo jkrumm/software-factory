@@ -29,8 +29,8 @@ export function planTarget(path: string): PlanTarget | null {
   const parts = path.split(sep)
   const at = parts.findLastIndex((part, i) => part === 'plan' && parts[i - 1] === 'docs')
   const inside = at >= 0 && parts.length > at + 1
-  if (!isDirectory(path) && !(inside && existsSync(path))) return null
-  const root = at >= 0 ? parts.slice(0, at + 1).join(sep) : path
+  if (at < 0 || !existsSync(path) || (!inside && !isDirectory(path))) return null
+  const root = parts.slice(0, at + 1).join(sep)
   const name = inside ? parts[at + 1] : undefined
   const plan = name !== undefined && isDirectory(join(root, name)) ? join(root, name) : null
   return { root, plan, legacy: join(dirname(root), 'plan.yaml') }
@@ -88,15 +88,22 @@ async function folderFiles(
   root: string,
   show: (path: string) => string,
   read: (path: string) => Promise<string>,
-): Promise<Map<string, string>> {
+): Promise<{ files: Map<string, string>; unreadable: FolderProblem[] }> {
   const names = isDirectory(root) ? readdirSync(root, { recursive: true, encoding: 'utf8' }) : []
   const files = new Map<string, string>()
+  const unreadable: FolderProblem[] = []
   for (const name of names.sort()) {
     if (!/(\.ya?ml|(^|\/)plan\.md)$/.test(name)) continue
     const path = join(root, name)
-    if (!isDirectory(path)) files.set(show(path), await read(path))
+    if (isDirectory(path)) continue
+    try {
+      files.set(show(path), await read(path))
+    } catch (error) {
+      const message = `cannot read the file: ${error instanceof Error ? error.message : String(error)}`
+      unreadable.push({ file: show(path), line: 1, column: 1, path: [], message })
+    }
   }
-  return files
+  return { files, unreadable }
 }
 
 /**
@@ -112,7 +119,7 @@ export async function checkFolder(input: {
   legacyRows: readonly PlanRow[]
 }): Promise<FolderCheck> {
   const { target, show, read, legacyRows } = input
-  const files = await folderFiles(target.root, show, read)
+  const { files, unreadable } = await folderFiles(target.root, show, read)
   const isPlanMd = (path: string) => basename(path) === 'plan.md'
   const folder = parsePlanFolder({
     files: new Map([...files].filter(([path]) => !isPlanMd(path))),
@@ -136,7 +143,7 @@ export async function checkFolder(input: {
   return {
     rows: own.filter((row) => !row.done).length,
     done: own.filter((row) => row.done).length,
-    problems: place('error'),
+    problems: [...unreadable, ...place('error')],
     warnings: place('warning'),
   }
 }

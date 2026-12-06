@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { PLAN_LIMITS } from '@software-factory/contract'
 import { artifactListPlain, issueListPlain, projectPlanPlain, projectShowPlain } from '../src/plain-forms.ts'
@@ -592,6 +592,17 @@ describe('factory plan check on a folder', () => {
     await writeFile(join(root, 'docs', 'plan.yaml'), file(row('a')))
     const both = await cli(['plan', 'check', folder])
     expect(both.out).toContain(`${folder}/one/a.yaml:1:1: key a is also in ${root}/docs/plan.yaml`)
+  })
+
+  test('a directory outside docs/plan is not read as a folder; a file that cannot be read is named', async () => {
+    const { folder, root } = await repo('edges', { 'docs/plan/one/a.yaml': rowFile() })
+    const outside = await cli(['plan', 'check', root])
+    expect(outside.code).toBe(2)
+    expect(outside.err).toContain(`cannot read ${root}`)
+    await symlink(join(root, 'gone'), join(folder, 'one', 'b.yaml'))
+    const dangling = await cli(['plan', 'check', folder])
+    expect(dangling.code).toBe(2)
+    expect(dangling.out).toContain(`${folder}/one/b.yaml:1:1: cannot read the file`)
   })
 
   test('a clean folder prints ok with the open and done counts; one plan and one row file check their plan', async () => {

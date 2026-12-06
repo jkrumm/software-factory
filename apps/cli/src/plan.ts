@@ -146,7 +146,9 @@ async function checkFolderVerb(input: {
     : null
   const folder = await checkFolder({ target, show, read, legacyRows: legacy?.plan?.rows ?? [] })
   const problems = [...(legacy?.problems ?? []).map((p) => ({ file: legacyLabel, ...p })), ...folder.problems]
-  const legacyWarnings = (legacy?.warnings ?? []).map((w) => `${legacyLabel}: warning: ${w}`)
+  // the legacy file's warnings are no plan's, so a check of one plan leaves them out
+  const legacyWarnings =
+    target.plan === null ? (legacy?.warnings ?? []).map((w) => `${legacyLabel}: warning: ${w}`) : []
   const ok = problems.length === 0
   const lines = [
     ...problems.flatMap((p) => problemLines(p.file, [p])),
