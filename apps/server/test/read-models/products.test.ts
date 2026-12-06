@@ -50,6 +50,18 @@ test('a work repo is flagged, an open one is not', () => {
   expect(products.isWork('basalt-ui')).toBe(false)
 })
 
+test('a product named twice keeps the repos of both entries', () => {
+  const twice = {
+    products: [
+      { name: 'basalt', repos: ['basalt-ui'] },
+      { name: 'basalt', repos: ['basalt-server'] },
+    ],
+  }
+  const products = productsOf(twice, groups, projects)
+  expect(products.reposOf('basalt')).toEqual(['basalt-ui', 'basalt-server'])
+  expect(products.productOf('basalt-server')).toBe('basalt')
+})
+
 test('a repo the file names that is no project is ignored with one warning', () => {
   const withGhost = { products: [{ name: 'basalt', repos: ['basalt-ui', 'ghost-repo', 'basalt-server'] }] }
   const products = productsOf(withGhost, groups, projects)

@@ -25,7 +25,7 @@ tests/
   scenarios/  use cases against a real server and Postgres with fake hc and agw: the acceptance suite
   e2e/        Playwright against a seeded server: every Console screen
 integrations/ client pieces other machines install: the Claude Code hook entries, the Herdr glance mod, rd's contract
-config/       roles.json (tier and effort per role), infra.json (host to repo), throughput.json (the counting epoch)
+config/       roles.json (tier and effort per role), infra.json (host to repo), throughput.json (the counting epoch), products.json (the products the board groups repos into)
 scripts/      deploy, verify, launch, env-file, merge-guard, and the build's checks (boundaries, vocabulary, README)
 deploy/       LaunchAgent templates
 docs/         product, language, architecture, operations, decisions, plan format, research, evidence

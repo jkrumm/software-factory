@@ -22,7 +22,7 @@ export interface ProductProject {
 export interface Products {
   /** The product a project belongs to; a project in no product is its own product. */
   productOf(project: string): string
-  /** The known repos of a product, in the file's order; a lone project is its own only repo. */
+  /** The known repos of a product, in the file's order; a lone project is its own only repo. Work repos are included: every caller filters with isWork before a name leaves the server. */
   reposOf(product: string): string[]
   /** The Herdr group label of the product's first repo. */
   groupOf(product: string): string
@@ -49,7 +49,7 @@ export function productsOf(file: unknown, groups: ProjectGroups, projects: reado
         repos.push(repo)
       }
     }
-    if (repos.length > 0) reposOfProduct.set(product.name, repos)
+    if (repos.length > 0) reposOfProduct.set(product.name, [...(reposOfProduct.get(product.name) ?? []), ...repos])
   }
   const reposOf = (product: string): string[] => reposOfProduct.get(product) ?? (byName.has(product) ? [product] : [])
   return {
