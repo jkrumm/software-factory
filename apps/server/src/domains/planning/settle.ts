@@ -43,7 +43,7 @@ export const MAX_CANDIDATES = 40
  * row, a GitHub issue) needs its size (and kind): the light seat's rule reads the size, and an Issue settled with none
  * never reached it (NL51). It is `size`: `factory-triage` is asked with no candidates, so it can name no edge, and its
  * kind and size are taken. Triage adds no edge: an edge between Issues is the filer's (`--after`, a plan row)
- * or the plan steward's, which reads an Issue that still waits (`app/loops/plan-steward.ts`).
+ * or a planning session's.
  */
 export function settleRule(facts: SettlingFacts, candidates: readonly TriageCandidate[]): 'now' | 'size' {
   if (facts.kind === 'incident' || facts.fromAlert) return 'now'

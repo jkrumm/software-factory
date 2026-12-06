@@ -88,11 +88,10 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <text class="name" data-loop="screen" x="219" y="245" text-anchor="middle">screen</text>
   <text class="name" data-loop="hygiene" x="219" y="262" text-anchor="middle">hygiene</text>
   <text class="name" data-loop="triage" x="349" y="245" text-anchor="middle">triage</text>
-  <text class="name" data-loop="plan-steward" x="479" y="245" text-anchor="middle">plan-steward</text>
-  <text class="name" data-loop="steward" x="609" y="245" text-anchor="middle">steward</text>
-  <text class="name" data-loop="checkpoints" x="609" y="262" text-anchor="middle">checkpoints</text>
-  <text class="name" data-loop="errands" x="609" y="279" text-anchor="middle">errands</text>
-  <text class="name" data-loop="desk" x="609" y="296" text-anchor="middle">desk</text>
+  <text class="name" data-loop="steward" x="479" y="245" text-anchor="middle">steward</text>
+  <text class="name" data-loop="checkpoints" x="479" y="262" text-anchor="middle">checkpoints</text>
+  <text class="name" data-loop="errands" x="479" y="279" text-anchor="middle">errands</text>
+  <text class="name" data-loop="desk" x="479" y="296" text-anchor="middle">desk</text>
   </a>
   </g>
 

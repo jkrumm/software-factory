@@ -156,7 +156,6 @@ export const PlanProof = z.object({
   line: z.number().int().min(1).max(10_000_000).nullable().default(null),
   quote: z.string().max(1_000).default(''),
 })
-export type PlanProof = z.infer<typeof PlanProof>
 
 const OpId = z.string().regex(/^op_[0-9a-f]{16}$/)
 
@@ -195,7 +194,6 @@ export const PlanOp = z.discriminatedUnion('kind', [
     why: z.string().min(1).max(1_000),
   }),
 ])
-export type PlanOp = z.infer<typeof PlanOp>
 
 export const PlanRequest = z.object({
   project: z
@@ -229,7 +227,6 @@ export const PlanRequest = z.object({
     .max(100)
     .default([]),
 })
-export type PlanRequest = z.infer<typeof PlanRequest>
 
 export const PlanAnswer = z.object({
   ops: z.array(PlanOp).max(12),
@@ -237,7 +234,6 @@ export const PlanAnswer = z.object({
   /** ops the workflow's own guard removed, and why */
   removed: z.array(z.object({ kind: z.string(), target: z.string(), why: z.string() })),
 })
-export type PlanAnswer = z.infer<typeof PlanAnswer>
 
 // ---- factory-hygiene -----------------------------------------------------------------------------------------------------
 
@@ -388,7 +384,6 @@ export const LOOP_NAMES = [
   'send',
   'steward',
   'triage',
-  'plan-steward',
   'friction',
   'hygiene',
   'screen',

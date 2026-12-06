@@ -39,7 +39,6 @@ import { FIX_CAUSES_LOOP, fixCausesLoop } from './app/loops/fix-causes.ts'
 import { FRICTION_LOOP, frictionLoop, RETRO_SUBJECT } from './app/loops/friction.ts'
 import { HOST_LOOP, freshHostMemory, hostLoop } from './app/loops/host.ts'
 import { HYGIENE_LOOP, hygieneLoop } from './app/loops/hygiene.ts'
-import { PLAN_STEWARD_LOOP, planStewardLoop } from './app/loops/plan-steward.ts'
 import { REAPER_LOOP, reaperLoop } from './app/loops/reaper.ts'
 import { REVIEWS_LOOP, reviewsLoop } from './app/loops/reviews.ts'
 import {
@@ -284,15 +283,6 @@ export function composeLoops(ctx: LoopContext) {
       planning: writes,
       retryMs: loopSettings.triageRetryMs,
       changed: changedBy(TRIAGE_LOOP),
-    }),
-    planStewardLoop(wiring(PLAN_STEWARD_LOOP), {
-      uow,
-      clock: writes.clock,
-      agw: ctx.agw,
-      planning: writes,
-      roles: ctx.roles,
-      retryMs: loopSettings.planStewardRetryMs,
-      changed: changedBy(PLAN_STEWARD_LOOP),
     }),
     frictionLoop(wiring(FRICTION_LOOP), {
       ...writes,
