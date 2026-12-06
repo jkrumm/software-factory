@@ -182,6 +182,12 @@ test('a dated incident stops no line, and a dated Issue is not started, not befo
   expect(lib.workFromColumns(states)).toMatchObject({ notStarted: 1, reasons: { 'not before a date': 1 } })
 })
 
+test('an incident held by a gate stops no line, and its word is on a gate', () => {
+  const states = { queued: { issues: [{ id: 'issue_5', kind: 'incident', repo: 'app', queue: { kind: 'gate' } }] } }
+  expect(lib.queueReasons(states)).toEqual({ red: [] })
+  expect(lib.workFromColumns(states)).toMatchObject({ notStarted: 1, reasons: { 'on a gate': 1 } })
+})
+
 test('one set of figures: the overview and the flow count the same Issues to the same words', () => {
   const board = {
     states: {

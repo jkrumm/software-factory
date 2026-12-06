@@ -46,9 +46,10 @@ export async function queuedHours(sql: SQL, w: QueueSpan): Promise<QueuedHours[]
 
 /**
  * Whether queued time is a wait: an Issue held for its filed date (`issue new --not-before`, kind `date`) is queued for as
- * long as its filer asked, so the KPI's parts and the retro's waste leave it out.
+ * long as its filer asked, and one held by a gate (kind `gate`: a date or a pull request outside the chain) waits for the
+ * world outside the factory, so the KPI's parts and the retro's waste leave both out.
  */
-export const isWait = (span: QueuedHours): boolean => span.kind !== 'date'
+export const isWait = (span: QueuedHours): boolean => span.kind !== 'date' && span.kind !== 'gate'
 
 const Admission = z.object({ repo: z.string(), at: z.date(), ms: z.coerce.number() })
 

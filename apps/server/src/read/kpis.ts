@@ -592,7 +592,7 @@ function withReason(k: Omit<Kpi, 'history'>): Omit<Kpi, 'history'> {
 /**
  * Queued time that fell in the window, in ms, by the group of its reason. The groups are the owner's four (capacity, an
  * after edge, a draining queue, production red); everything else (a Spec at the owner, another Issue finalizing, no reason
- * recorded) is `other`; a filed date is no wait. Empty when nothing waited.
+ * recorded) is `other`; a filed date or a gate is no wait. Empty when nothing waited.
  */
 async function queueWaitParts(sql: SQL, w: Window): Promise<Kpi['parts']> {
   const byKind = hoursByKind((await queuedHours(sql, w)).filter(isWait))
