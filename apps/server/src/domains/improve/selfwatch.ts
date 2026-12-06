@@ -64,7 +64,7 @@ export function waitFindings(waits: readonly WaitFact[], now: Date, graceMs: num
         `the wait should have ended at ${iso(exit)}`,
       ],
       context: [`Now: ${iso(now)}`, `Grace: ${Math.round(graceMs / 60_000)} min with no waking event`],
-      reproduce: `factory issue show ${wait.issue}; factory read loops (planning)`,
+      reproduce: `factory issue show ${wait.issue}; factory loop list (planning)`,
     })
   }
   return found
@@ -208,7 +208,7 @@ export function heartbeatFindings(heartbeat: HeartbeatFact, now: Date): Finding[
         `Reason: ${oneLine(heartbeat.reason ?? 'none')}`,
         `Now: ${iso(now)}`,
       ],
-      reproduce: 'curl the server GET /health; factory read loops',
+      reproduce: 'curl the server GET /health; factory loop list',
     },
   ]
 }

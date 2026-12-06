@@ -129,7 +129,7 @@ test('a batch is one signal: what was swept once, then a section per finding, ea
   for (const heading of ['## 1 of 3: links:docs/a.md', '## 2 of 3: check', '## 3 of 3: judgment:stale:docs/a.md']) {
     expect(text).toContain(heading)
   }
-  for (const part of ['a line', 'Sweep: factory read loops', 'Reproduce: make check', 'Evidence: ev', 'Fix: fx']) {
+  for (const part of ['a line', 'Sweep: factory loop list', 'Reproduce: make check', 'Evidence: ev', 'Fix: fx']) {
     expect(text).toContain(part)
   }
   // one finding keeps its own title; several name the kinds and the repo, with no counts in it
