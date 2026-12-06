@@ -37,10 +37,13 @@ const PAYLOADS = {
   noted: z.object({ text }),
   paused: z.object({ target, reason: text, by: text }),
   resumed: z.object({ target, by: text }),
-  /** a wake is its `wake` key and a reason; the three kinds say how it arrived (`wakes.ts`) */
-  wake_queued: z.object({ wake: text, reason: text }),
-  wake_folded: z.object({ wake: text, reason: text }),
-  wake_capped: z.object({ wake: text, reason: text }),
+  /**
+   * A wake is its `wake` key and a reason; the three kinds say how it arrived (`wakes.ts`). Referral wakes stored before
+   * the queue carry no `wake`: the event's own key stands for it.
+   */
+  wake_queued: z.object({ wake: text.optional(), reason: text }),
+  wake_folded: z.object({ wake: text.optional(), reason: text }),
+  wake_capped: z.object({ wake: text.optional(), reason: text }),
 } as const
 type TeamEventKind = keyof typeof PAYLOADS
 

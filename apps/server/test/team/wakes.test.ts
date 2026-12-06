@@ -108,6 +108,24 @@ describe('enqueue', () => {
   })
 })
 
+describe('a wake stored without its key', () => {
+  test('is pending under its event key, and a shift takes it once', async () => {
+    const w = world()
+    await w.store.append({
+      key: key('wake', key('referral', 1)),
+      member: MEMBER,
+      at: w.clock.now(),
+      kind: 'wake_queued',
+      payload: { reason: 'referral' },
+    })
+    expect((await w.must(w.wakes.begin({ member: MEMBER, shift: 's1' })))?.map((wake) => wake.reason)).toEqual([
+      'referral',
+    ])
+    await w.log('s1')
+    expect(await w.must(w.wakes.next(MEMBER))).toBeNull()
+  })
+})
+
 describe('folding', () => {
   test('wakes during a running shift fold, and the next shift lists them together', async () => {
     const w = world()

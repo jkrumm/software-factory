@@ -12,6 +12,13 @@ import type { Clock } from '../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
+/** Writes a wake's event, inside the caller's transaction: what `enqueue` does, for a use case that wakes with its own write. */
+export async function queueWake(team: TeamStore, input: EnqueueInput): Promise<WakeDecision['outcome']> {
+  const decision = decideWake(await team.events(), input)
+  if (decision.outcome === 'duplicate' || decision.outcome === 'refused') return decision.outcome
+  return (await team.append(decision.event)) ? decision.outcome : 'duplicate'
+}
+
 export interface TeamWakeDeps {
   uow: UnitOfWork<{ team: TeamStore }>
   clock: Clock
@@ -48,11 +55,7 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
         ownerTyping: keyAt !== null && now.getTime() - keyAt.getTime() < OWNER_TYPING_MS,
         parked: (await deps.parked?.(member)) ?? false,
       }
-      return deps.uow.run(async ({ team }) => {
-        const decision = decideWake(await team.events(), input)
-        if (decision.outcome === 'duplicate' || decision.outcome === 'refused') return ok(decision.outcome)
-        return ok((await team.append(decision.event)) ? decision.outcome : 'duplicate')
-      })
+      return deps.uow.run(async ({ team }) => ok(await queueWake(team, input)))
     },
 
     next: (member) =>

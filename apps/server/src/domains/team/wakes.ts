@@ -63,7 +63,7 @@ function memberWakes(events: readonly TeamEvent[], member: string, now: Date): M
     } else if (event.kind === 'shift_logged') logged.add(event.payload.shift)
     else if (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') {
       arrived.push({
-        key: event.payload.wake,
+        key: event.payload.wake ?? event.key,
         reason: event.payload.reason,
         kind: WAKE_KINDS[event.kind],
         at: event.at,

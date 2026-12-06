@@ -87,7 +87,7 @@ function seededWeek(): TeamEvent[] {
       member: 'queue-manager',
       at: hours(today, n),
       kind: 'wake_queued',
-      payload: { wake: `referral:${n}`, reason: 'referral' },
+      payload: { reason: 'referral' },
     })
   }
   events.push({
@@ -95,14 +95,14 @@ function seededWeek(): TeamEvent[] {
     member: 'queue-manager',
     at: hours(today, 4),
     kind: 'wake_folded',
-    payload: { wake: 'folded', reason: 'shift running' },
+    payload: { reason: 'shift running' },
   })
   events.push({
     key: key('wake', 'capped'),
     member: 'basalt-maintainer',
     at: hours(today, 5),
     kind: 'wake_capped',
-    payload: { wake: 'capped', reason: 'cap' },
+    payload: { reason: 'cap' },
   })
   return events
 }
