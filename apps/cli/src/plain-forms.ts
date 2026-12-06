@@ -1,9 +1,10 @@
-import { CI_AFTER_PUSH, PLAN_SHIPPED_OUTCOMES, REASON_COUNT_WORDS } from '@software-factory/contract'
+import { CI_AFTER_PUSH, PLAN_SHIPPED_OUTCOMES, PRODUCT_HEALTH, REASON_COUNT_WORDS } from '@software-factory/contract'
 import type {
   ArtifactList,
   ChainModel,
   FollowUpsModel,
   PlanRowView,
+  RoadmapModel,
   ProjectPlanModel,
   ProjectSyncAnswer,
   ProjectView,
@@ -148,6 +149,40 @@ export function projectShowPlain(data: unknown): string {
   for (const row of project.plan.rows)
     lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-'].join('\t'))
   return lines.join('\n')
+}
+
+/**
+ * `read roadmap --format plain`: one line per product, `<group>\t<product>\t<health>\t<done/total>\t<horizon days>\t<planned of shipped in 7 days>`,
+ * in the groups' order, then one folded line per group, `<group>\tfolded <count>\t-\t-\t-\t<planned of shipped>\t<names>`.
+ */
+export function roadmapPlain(data: unknown): string {
+  return (data as RoadmapModel).groups
+    .flatMap((group) => [
+      ...group.products.map((product) =>
+        [
+          group.group,
+          product.name,
+          PRODUCT_HEALTH[product.health].word,
+          product.plan.label,
+          product.horizon.days === null ? '-' : `${product.horizon.days}d`,
+          `${product.planned7d}/${product.shipped7d}`,
+        ].join('\t'),
+      ),
+      ...(group.folded
+        ? [
+            [
+              group.group,
+              `folded ${group.folded.count}`,
+              '-',
+              '-',
+              '-',
+              `${group.folded.planned7d}/${group.folded.shipped7d}`,
+              group.folded.names.join(', '),
+            ].join('\t'),
+          ]
+        : []),
+    ])
+    .join('\n')
 }
 
 /** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */

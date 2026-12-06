@@ -19,6 +19,7 @@ import { readRoutes } from './read.ts'
 import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
+import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { errorAttrs, logEvent, quietly } from '../kernel/telemetry.ts'
 import { requestTelemetry } from './telemetry.ts'
@@ -53,6 +54,8 @@ export interface ApiDeps {
   read?: ReadApi
   /** the computed screens (needs, flow, chain, kpis, friction); unbound, the routes answer 503 */
   readModels?: ReadModelDeps
+  /** the roadmap, one row per product; unbound, the route answers 503 */
+  roadmap?: RoadmapDeps
   /** aborted when the server stops: the change streams end at once */
   draining?: AbortSignal
   /** where an unexpected error is reported; the answer itself never carries its detail */
@@ -151,6 +154,7 @@ export function createApp(deps: ApiDeps) {
     .use(loopRoutes(deps.loops))
     .use(readRoutes(deps.read, deps.draining))
     .use(readModelRoutes(deps.readModels))
+    .use(roadmapRoutes(deps.roadmap))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId
     if (typeof id === 'string') operations.set(`${route.method} ${route.path}`, id)
