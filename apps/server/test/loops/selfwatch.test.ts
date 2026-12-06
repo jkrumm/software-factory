@@ -120,6 +120,18 @@ test('heartbeat_stale: a class per reason, never while ok', () => {
   expect(evidenceHash(restarted[0] as Finding)).toBe(evidenceHash(tick[0] as Finding))
   const database = heartbeatFindings({ ok: false, reason: 'connection refused', tickAt: null, queueMovedAt: null }, NOW)
   expect(database.map((f) => f.subject)).toEqual(['database'])
+  // the dead-man is its own class: never filed as a database that does not answer
+  const idle = heartbeatFindings(
+    {
+      ok: false,
+      reason: 'no lead has started and nothing has shipped for 3 h while 3 Issues are ready',
+      tickAt: null,
+      queueMovedAt: null,
+    },
+    NOW,
+  )
+  expect(idle.map((f) => f.subject)).toEqual(['idle'])
+  expect(idle[0]?.title).toContain('ready work waits')
 })
 
 const beat = (reason: string | null): HeartbeatFact => ({
@@ -155,7 +167,12 @@ test('confirmedHeartbeat: a database that misses every read stays stale, after a
 })
 
 test('confirmedHeartbeat: a tick problem or a healthy beat is read once', async () => {
-  for (const reason of ['no tick has succeeded yet', 'the last successful tick was 400 s ago', null]) {
+  for (const reason of [
+    'no tick has succeeded yet',
+    'the last successful tick was 400 s ago',
+    'no lead has started and nothing has shipped for 3 h while 3 Issues are ready',
+    null,
+  ]) {
     let reads = 0
     await confirmedHeartbeat(
       async () => {
