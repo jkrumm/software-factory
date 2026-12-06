@@ -10,6 +10,7 @@ export * from './hygiene-catalogue.ts'
 export * from './reasons.ts'
 export * from './product-health.ts'
 export * from './work-words.ts'
+export * from './ship-split.ts'
 export * from './vocab.ts'
 export {
   AmendBody,

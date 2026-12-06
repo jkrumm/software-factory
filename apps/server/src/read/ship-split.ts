@@ -1,0 +1,129 @@
+import {
+  emptyUpkeep,
+  FINDER_LOOPS,
+  type FinderLoop,
+  type ShipSplitDay,
+  type ShipSplitModel,
+  type UpkeepClass,
+} from '@software-factory/contract'
+import type { SQL } from 'bun'
+import * as z from 'zod'
+import { shipped, type DigestProject } from '../kernel/digest-scope.ts'
+import { issueId, type IssueId } from '../kernel/ids.ts'
+import { projectOf } from '../kernel/project-of.ts'
+import { loopReads } from './loops.ts'
+
+/**
+ * What shipped, planned or upkeep, per project and UTC day. The Issues are the digest's (`digestIssues`, so a project's
+ * count equals `done7d` of the project index over the same 7 days); an Issue of no project is left out as that read leaves it.
+ * Read-only SQL; the classes are the contract's (`UPKEEP_CLASSES`).
+ */
+
+const DAY_MS = 24 * 3_600_000
+
+const Row = z.object({ issue_id: z.string() })
+const Finder = z.object({ issue_id: z.string(), loop: z.enum(FINDER_LOOPS) })
+const Origin = z.object({ issue_id: z.string(), origin: z.string().nullable() })
+const PlanRow = z.object({ plan: z.unknown() })
+const Plan = z.object({ rows: z.array(z.object({ issue: z.number().int().min(1).optional() })) })
+
+const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
+
+/** The class of an Issue that is no plan row's: its finder's loop first, then its origin. */
+function upkeepClass(input: { origin: string | null; loop: FinderLoop | undefined }): UpkeepClass {
+  if (input.loop) return input.loop
+  switch (input.origin) {
+    case 'you':
+      return 'you'
+    case 'application':
+    case 'infrastructure':
+      return 'alerts'
+    case 'github':
+    case 'feedback':
+      return 'outside'
+    case 'factory':
+      return 'leads'
+    default:
+      return 'other'
+  }
+}
+
+/** The Issues plan rows made: the Issue each filed (kept after a row leaves the plan) and the Issue each adopts. */
+async function plannedIssues(sql: SQL): Promise<Set<string>> {
+  const filed = ((await sql`SELECT issue_id FROM factory.planning_filed_rows`) as unknown[]).map(
+    (raw) => Row.parse(raw).issue_id,
+  )
+  const plans = (await sql`SELECT plan FROM factory.planning_projects WHERE plan IS NOT NULL`) as unknown[]
+  const adopted = plans.flatMap((raw) => {
+    const parsed = Plan.safeParse(json(PlanRow.parse(raw).plan))
+    return parsed.success
+      ? parsed.data.rows.flatMap((row) => (row.issue === undefined ? [] : [issueId(row.issue)]))
+      : []
+  })
+  return new Set<string>([...filed, ...adopted])
+}
+
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10)
+
+/** The UTC days from the one of `from` to the one of `to`, oldest first. */
+function daysBetween(from: Date, to: Date): string[] {
+  const days: string[] = []
+  const end = Date.parse(utcDay(to))
+  for (let at = Date.parse(utcDay(from)); at <= end; at += DAY_MS) days.push(utcDay(new Date(at)))
+  return days
+}
+
+/** For every project of `projects` and every UTC day the last `days` times 24 hours touch: the shipped Issues, planned or upkeep by class. */
+export async function readShipSplit(
+  sql: SQL,
+  input: { now: Date; days: number; projects: readonly DigestProject[] },
+): Promise<ShipSplitModel> {
+  const { now, days, projects } = input
+  const from = new Date(now.getTime() - days * DAY_MS)
+  const window = daysBetween(from, now)
+  const closed = (await loopReads(sql).digestIssues(from)).filter(shipped)
+  const ids: IssueId[] = closed.map((issue) => issue.id)
+
+  const [planned, finders, origins] = await Promise.all([
+    plannedIssues(sql),
+    sql`SELECT issue_id, loop FROM factory.loop_findings WHERE loop IN ${sql([...FINDER_LOOPS])}`.then(
+      (rows: unknown[]) => new Map(rows.map((raw) => Finder.parse(raw)).map((row) => [row.issue_id, row.loop])),
+    ),
+    ids.length === 0
+      ? Promise.resolve(new Map<string, string | null>())
+      : sql`SELECT issue_id, payload->>'origin' AS origin FROM factory.issue_events
+          WHERE kind = 'filed' AND version = 1 AND issue_id IN ${sql(ids)}`.then(
+          (rows: unknown[]) => new Map(rows.map((raw) => Origin.parse(raw)).map((row) => [row.issue_id, row.origin])),
+        ),
+  ])
+
+  const perProject = new Map(
+    projects.map((p) => [
+      p.name,
+      new Map<string, ShipSplitDay>(window.map((day) => [day, { day, planned: 0, upkeep: emptyUpkeep() }])),
+    ]),
+  )
+  for (const issue of closed) {
+    const owner = projectOf(projects, issue.repo)
+    const table = owner && perProject.get(owner.name)
+    if (!table) continue
+    // an Issue stamped after `now` (clock skew) counts to the last day rather than vanish from the sum
+    const cell = table.get(utcDay(issue.at)) ?? table.get(window.at(-1) ?? '')
+    if (!cell) continue
+    if (planned.has(issue.id)) cell.planned++
+    else cell.upkeep[upkeepClass({ origin: origins.get(issue.id) ?? null, loop: finders.get(issue.id) })]++
+  }
+
+  return {
+    from: from.toISOString(),
+    to: now.toISOString(),
+    days: window,
+    projects: projects.map((p) => {
+      const cells = [...(perProject.get(p.name)?.values() ?? [])]
+      const upkeep = emptyUpkeep()
+      for (const cell of cells)
+        for (const [name, count] of Object.entries(cell.upkeep)) upkeep[name as UpkeepClass] += count
+      return { project: p.name, planned: cells.reduce((sum, cell) => sum + cell.planned, 0), upkeep, days: cells }
+    }),
+  }
+}
