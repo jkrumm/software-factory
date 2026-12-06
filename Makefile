@@ -103,6 +103,8 @@ check-quick:
 	@bun scripts/boundaries.ts
 	@echo "==> retired words (scripts/retired-words.ts)"
 	@bun scripts/retired-words.ts
+	@echo "==> no bare console.warn or console.error in the server (scripts/console-sites.ts)"
+	@bun scripts/console-sites.ts
 	@echo "==> public hygiene (scripts/public-scan.ts)"
 	@bun scripts/public-scan.ts
 

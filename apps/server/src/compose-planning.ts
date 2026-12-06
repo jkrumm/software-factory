@@ -35,6 +35,7 @@ import { applyReplan, fileReplan } from './app/planning-replan.ts'
 import { projectOf } from './domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from './kernel/ids.ts'
 import { throwIfStopping } from './kernel/pass-stop.ts'
+import { reportLine } from './kernel/telemetry.ts'
 import { key } from './kernel/keys.ts'
 import { err, ok, type PortError, type Result } from './kernel/result.ts'
 
@@ -137,8 +138,8 @@ export function composePlanning(input: {
         target: entry.target,
         docker: entry.docker,
         kind: entry.kind,
-        log: (line) => console.error(`steps: ${line}`),
-        state: (line) => console.warn(`steps: ${line}`),
+        log: (line) => reportLine('error', `steps: ${line}`, 'steps.probe_failed', { ref: entry.name }),
+        state: (line) => reportLine('warn', `steps: ${line}`, 'steps.state', { ref: entry.name }),
         closedOf: closedIssues,
       }),
     })),

@@ -26,6 +26,7 @@ import type { EffectPorts } from './domains/work/ports.ts'
 import { typePacer } from './app/type-pace.ts'
 import type { Clock } from './kernel/clock.ts'
 import { freshFor } from './kernel/fresh-for.ts'
+import { reportLine } from './kernel/telemetry.ts'
 import { costOfIssues } from './read/kpis.ts'
 import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
@@ -113,8 +114,10 @@ export function composeLeads(input: {
   const { settings: s } = input
   const programs = leadPrograms(s)
   if (!s.agentToken)
-    console.error(
+    reportLine(
+      'error',
       'leads: FACTORY_AGENT_TOKEN is not set; a lead starts without a token and its factory calls answer 401',
+      'leads.token_missing',
     )
   const deps: LeadDeps = {
     reviewerTakesAll: () => reviewerTakesAll(input.sql, input.clock.now()).catch(() => false),

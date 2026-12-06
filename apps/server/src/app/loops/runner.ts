@@ -4,7 +4,7 @@ import type { Clock } from '../../kernel/clock.ts'
 import { PassStopped, withPassStop } from '../../kernel/pass-stop.ts'
 import { countedMs, passTime, type PassTime, withPassTime } from '../../kernel/pass-time.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
-import { errorAttrs, logEvent, markActive, quietly, tracePass } from '../../kernel/telemetry.ts'
+import { errorAttrs, localLine, logEvent, markActive, reportLine, tracePass } from '../../kernel/telemetry.ts'
 
 /**
  * A loop (`docs/language.md`): a named tick with a trigger (an interval, or a kick when something changed), a budget (the
@@ -48,11 +48,15 @@ const WATCHDOG_EVERY_MS = 30_000
 /** Says a problem that stands once, not on every pass: `said(loop, problems)` logs the lines when they differ from the last time. */
 export type Said = (loop: string, problems: readonly string[]) => void
 
-export function createSaid(log: (message: string) => void = (message) => console.error(message)): Said {
+export function createSaid(log?: (message: string) => void): Said {
   const lines = new Map<string, string>()
   return (loop, problems) => {
     const text = problems.join('\n')
-    if (text !== (lines.get(loop) ?? '') && text) log(`${loop} loop: ${text}`)
+    if (text && text !== (lines.get(loop) ?? '')) {
+      const line = `${loop} loop: ${text}`
+      if (log) log(line)
+      else reportLine('error', line, 'loops.problem', { loop })
+    }
     lines.set(loop, text)
   }
 }
@@ -192,7 +196,7 @@ export function createLoopRunner(input: {
   draining?: AbortSignal
   log?: (message: string) => void
 }): LoopRunner {
-  const log = input.log ?? ((message: string) => quietly(() => console.error(message)))
+  const log = input.log ?? ((message: string) => localLine('error', message))
   const states = new Map<LoopName, State>(
     input.loops.map((spec) => [
       spec.name,

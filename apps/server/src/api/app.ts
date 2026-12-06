@@ -21,7 +21,7 @@ import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import type { ReadApi } from '../read/reader.ts'
-import { errorAttrs, logEvent, quietly } from '../kernel/telemetry.ts'
+import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
 import { requestTelemetry } from './telemetry.ts'
 
 export interface ApiDeps {
@@ -84,7 +84,7 @@ const fieldsOf = (all: readonly unknown[]): string[] => [
  * groups. Built without a port, so tests and the CLI generator use it through `app.handle`.
  */
 export function createApp(deps: ApiDeps) {
-  const log = deps.log ?? ((message: string) => quietly(() => console.error(message)))
+  const log = deps.log ?? ((message: string) => localLine('error', message))
   /** `<METHOD> <route>` to the operation id, read from the routes once they are registered (below) */
   const operations = new Map<string, string>()
   const app = new Elysia()

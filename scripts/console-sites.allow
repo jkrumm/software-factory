@@ -1,0 +1,13 @@
+# <path> <count>  # <reason>. One line per adapter file that still writes a bare console.warn or console.error: its record is `console.<level>`
+# with a `site` until a read says which of them fire and they are named through reportLine. The file may only shrink: a count above the
+# real one, or a file that has none, fails the check.
+apps/server/src/adapters/leads/spool.ts 3  # site only
+apps/server/src/adapters/leads/transcripts.ts 3  # site only
+apps/server/src/adapters/socket/listener.ts 1  # site only
+apps/server/src/adapters/quality/ci.ts 1  # site only
+apps/server/src/adapters/uptime/poller.ts 1  # site only
+apps/server/src/adapters/intake/launchd.ts 1  # site only
+apps/server/src/adapters/intake/schedule.ts 1  # site only
+apps/server/src/adapters/intake/github.ts 1  # site only
+apps/server/src/adapters/loops/watchdog-exit.ts 1  # site only
+apps/server/src/adapters/loops/stall-switch.ts 1  # site only
