@@ -3,6 +3,13 @@ import { patient } from '../scenarios/patience.ts'
 import { PROXIED } from '../tailnet-proxy.ts'
 import { defineConfig, devices } from '@playwright/test'
 
+// A worker's own world (tests/e2e/global-setup.ts boots one per worker and lists them in E2E_WORLDS): the config is loaded in
+// every worker with TEST_PARALLEL_INDEX set, and the `E2E_*` variables the tests read become that world's.
+const worlds = process.env.E2E_WORLDS
+const slot = process.env.TEST_PARALLEL_INDEX
+if (worlds && slot !== undefined)
+  Object.assign(process.env, (JSON.parse(worlds) as Record<string, string>[])[Number(slot)])
+
 /**
  * Run as `bunx --bun playwright test -c tests/e2e/playwright.config.ts` (`make e2e`). The global setup boots the server and
  * seeds it; the tests reach it through `E2E_CONSOLE_URL` (see fixtures.ts). `*.e2e.ts` keeps `bun test ./tests` away.
@@ -12,7 +19,9 @@ export default defineConfig({
   testMatch: '**/*.e2e.ts',
   outputDir: join(import.meta.dir, 'out', 'results'),
   globalSetup: './global-setup.ts',
-  workers: 1,
+  // A local run spreads the files over three workers, each with a world of its own (global-setup.ts); CI runs one per shard
+  // (`E2E_WORKERS=<n>` sets it, `--workers=<n>` wins). `make e2e E2E_FILES` passes `--workers` as the files named when fewer than three.
+  workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : process.env.CI ? 1 : 3,
   fullyParallel: false,
   retries: 0,
   // In a test slot (FACTORY_JUNIT_DIR is set) the run stops at the first failing test: one broken screen used to fail the rest

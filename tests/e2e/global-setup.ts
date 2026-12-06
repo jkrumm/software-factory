@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { FullConfig } from '@playwright/test'
 import { freePort, startServer, startWorld, type ServerProcess } from '../scenarios/harness.ts'
 import { makeEstate } from '../scenarios/intake/support.ts'
 import { startLab } from '../scenarios/planning/lab.ts'
@@ -18,14 +19,36 @@ import { HISTORY_REPOS, seedHistory } from './seed-history.ts'
 
 const DIST = join(import.meta.dir, '..', '..', 'apps', 'console', 'dist')
 
+/** What a world hands the tests: its URLs, its directory and the seeded ids, as the `E2E_*` variables the tests read. */
+type WorldEnv = Record<string, string>
+
 /**
- * A private Postgres and the real server with its Console listener on the built `apps/console/dist` (the Makefile builds
- * it first), seeded through the API with real leads (a repo with an origin, the fake `hc`: tests/e2e/seed.ts). The URLs
- * and the world's directory reach the tests as environment variables; the teardown stops it all.
+ * One world per worker: a private Postgres and the real server with its Console listener on the built
+ * `apps/console/dist` (the Makefile builds it first), seeded through the API with real leads (a repo with an origin, the
+ * fake `hc`: tests/e2e/seed.ts). The global setup boots as many as the config has workers, in parallel, and hands them to
+ * the workers as `E2E_WORLDS`; `playwright.config.ts`, which each worker loads, copies its own world's variables into its
+ * environment (by `TEST_PARALLEL_INDEX`), so a test reads `E2E_*` as ever and never meets another worker's server.
+ * The teardown stops them all.
  */
-export default async function globalSetup(): Promise<() => Promise<void>> {
+export default async function globalSetup(config: FullConfig): Promise<() => Promise<void>> {
   if (!existsSync(join(DIST, 'index.html')))
     throw new Error('apps/console/dist is not built: `make e2e` builds it first')
+  const worlds = await Promise.allSettled(Array.from({ length: Math.max(1, config.workers) }, () => bootWorld()))
+  const booted = worlds.flatMap((outcome) => (outcome.status === 'fulfilled' ? [outcome.value] : []))
+  const failed = worlds.find((outcome) => outcome.status === 'rejected')
+  if (failed) {
+    await Promise.allSettled(booted.map((one) => one.stop()))
+    throw failed.reason
+  }
+  process.env.E2E_WORLDS = JSON.stringify(booted.map((one) => one.env))
+  // the main process (and a bare read before any worker exists) sees the first world
+  Object.assign(process.env, ...booted.slice(0, 1).map((one) => one.env))
+  return async () => {
+    await Promise.all(booted.map((one) => one.stop()))
+  }
+}
+
+async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }> {
   const world = await startWorld()
   const estate = await makeEstate(world, [{ repo: 'argo' }, { repo: 'chat', work: true }, { repo: 'orion' }])
   const consolePort = await freePort()
@@ -66,15 +89,16 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     env: labEnv,
   })
   // before `seed`, which leaves a project row the planning of a new Issue cannot read
-  process.env.E2E_ARTIFACTS = JSON.stringify(await seedArtifacts(lab))
-  process.env.E2E_HISTORY = JSON.stringify(await seedHistory(lab))
-  process.env.E2E_CHAIN = JSON.stringify(await seedChain(lab))
+  const env: WorldEnv = {}
+  env.E2E_ARTIFACTS = JSON.stringify(await seedArtifacts(lab))
+  env.E2E_HISTORY = JSON.stringify(await seedHistory(lab))
+  env.E2E_CHAIN = JSON.stringify(await seedChain(lab))
   await seedHost(world.db.sql)
   await seedThroughput(world.db.sql)
   await seedCapacity(world.db.sql)
   await seedKpiHistory(world.db.sql, 'argo')
   await seed(lab)
-  process.env.E2E_DIGESTS = JSON.stringify(await seedDigests(lab.server.url, world.db.sql))
+  env.E2E_DIGESTS = JSON.stringify(await seedDigests(lab.server.url, world.db.sql))
   await seedLeadTime(world.db.sql)
   await seedProjectPage(world.db.sql)
   const consoleUrl = `http://127.0.0.1:${consolePort}`
@@ -93,17 +117,20 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       return new Response(current.url)
     },
   })
-  process.env.E2E_CONTROL_URL = `http://127.0.0.1:${control.port}`
-  process.env.E2E_API_URL = lab.server.url
-  process.env.E2E_DATABASE_URL = world.db.url
-  process.env.E2E_CONSOLE_URL = consoleUrl
-  process.env.E2E_WORLD_BIN = world.bin
-  return async () => {
-    await control.stop(true)
-    await current.stop()
-    await lab.stop()
-    await ntfy.stop(true)
-    await estate.stop()
-    await rm(dataDir, { recursive: true, force: true })
+  env.E2E_CONTROL_URL = `http://127.0.0.1:${control.port}`
+  env.E2E_API_URL = lab.server.url
+  env.E2E_DATABASE_URL = world.db.url
+  env.E2E_CONSOLE_URL = consoleUrl
+  env.E2E_WORLD_BIN = world.bin
+  return {
+    env,
+    stop: async () => {
+      await control.stop(true)
+      await current.stop()
+      await lab.stop()
+      await ntfy.stop(true)
+      await estate.stop()
+      await rm(dataDir, { recursive: true, force: true })
+    },
   }
 }

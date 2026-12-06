@@ -197,12 +197,13 @@ test-scenarios:
 # E2E_SHARD=2/3 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json). A lead names the
 # files of what it touched, E2E_FILES="work phone-fit": CI runs them all. Neither set, all of them. The names are anchored at
 # tests/e2e/, as Playwright matches a filter against the absolute path and a bare "work" matches every file under .claude/worktrees.
+# Outside CI the run has three workers, each with a world of its own (tests/e2e/global-setup.ts): E2E_FILES passes --workers as the files named when fewer than three.
 e2e:
 	@echo "==> console build (apps/console/dist)"
 	@bun run --cwd apps/console build
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
-	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
+	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word 3,$(E2E_FILES)),3,$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
 
 # The demo (scripts/demo.ts) is the scenario suite's world, not the host: a private Postgres, the fake hc and agw, a scratch repo. It reads no setting of the host.
 demo:

@@ -55,6 +55,8 @@ const card = (page: Page, text: string) =>
 const badgeOn = (frame: Frame, id: string) =>
   frame.evaluate<string>(`new Promise((resolve) => {
     const img = document.getElementById(${JSON.stringify(id)})
+    // the frame can be replaced under a poll (a new comment re-renders the page): no picture yet reads as no badge
+    if (!img) return resolve('')
     img.scrollIntoView({ block: 'center' })
     setTimeout(() => {
       const r = img.getBoundingClientRect()
