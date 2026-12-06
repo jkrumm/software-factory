@@ -21,7 +21,7 @@ Fifteen words to learn first; every other word in this file builds on them. Each
 | [Errand](#where-the-owner-comes-in) | Something only the owner's hands can do |
 | [Ship](#shipping) | Land and deploy; the **watch** follows, and **Verify** ends it |
 | [Loop](#who-works) | A named recurring job; one run of it is a pass |
-| [Plan steward](#who-works) | The agent that keeps one project's plan in shape (planned) |
+| [Sitting](#december-words) | One planning session with the owner, run by the `/plan` skill |
 | [Not started](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, a red line, your switch, and more) |
 | [In work](#where-work-stands) | The Issues a lead began and has not shipped: Running, or waiting on a named wait |
 | [Checking](#where-work-stands) | Shipped and deployed, the watch on |
@@ -31,6 +31,41 @@ resource (a claim, a slot, a lock), **settle** is an Issue leaving `settling`, *
 works for (a Decision's `class` field is that word's only other use; no screen says it). Their other senses have words of their own (the count of leads, backoff, bench, quarantined signal, muted finder,
 answer, the checkpoints loop, the heal pass, finder, exclusive step, kind, resource), and the old phrases
 fail the build.
+
+## December words
+
+The December design (lens D5, Words) fixes one word per thing. A word in a **Retires** cell is retired.
+
+| Word | Means | Retires |
+|-|-|-|
+| **Sitting** | One planning session with the owner, run by the `/plan` skill: he decides before the work, not inside it | planning mode, `rd plan` |
+| **Beyond** | The look past the ask a sitting takes, and where its answers are kept: gap, extension, cut, Later, Declined | |
+| **Gate** | A wait outside the chain: a date, a release, a pull request or the owner. An **owner gate** is one kind | |
+| **Broken edge** | A `needs` edge whose blocker closed without shipping | |
+| **Mend** | The verbs that repair a broken edge | hold, heal (as edge repairs) |
+| **Slate** | The one ordered list of active plans | |
+| **Rank** | A plan's place on the slate | |
+| **Horizon** | Days of planned supply per product | runway |
+| **Product** | The name that groups plans and repos on the board | |
+| **Upkeep plan** | A product's standing plan: a figure's bound, a weekly budget, no-gos | mandate |
+| **Stale waits** | Issues held or waiting 72 hours with no act | stale holds |
+| **Packet** | The summary in code that a sitting or a shift starts from | |
+| **Referral** | One member asking another to act with a verb it owns (`team refer`, `take`, `decline`) | hand-off |
+| **Idea** | An `Idea:` line or a member's finding outside an upkeep plan, read by the next sitting | proposal |
+| **Letter** | The one daily text, built in code | daily line, weekly page, 07:00 push |
+| **Park** | The factory pauses an Issue at the end of a stop's budget, naming what releases it | |
+
+## Retiring
+
+Retired by the December design; code still uses these, so the retired-word check does not list them yet. Each joins it when the rows that remove them land.
+
+| Word | Say instead | Status |
+|-|-|-|
+| ring | team | code still uses it |
+| Plan steward | the Queue Manager, a member | code still uses it |
+| Endeavour | none named in lens D5 | code still uses it |
+| Replan | none named in lens D5 | code still uses it |
+| runway | horizon | code still uses it |
 
 ## Work
 
@@ -61,9 +96,8 @@ fail the build.
 | **Origin** | Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory | Tool names on screen (never "HyperDX") |
 | **Project** | A repo the factory knows, described by its `project.yaml` (every key: `docs/project.md`). `signals:` says which automatic sources it listens to; a work repo listens to the owner and to the lead of an Issue, who speaks for him. `host:` names the host its alerts sit on (a key of `config/infra.json`'s hosts), so its Kuma and HyperDX alerts join that host's incident. `doctor: make doctor` is the project saying whether this host can run it: a read-only command of seconds that exits non-zero with one line per missing prerequisite and its fix; while it is red the project's Issues stay queued (kind `doctor`, with those lines; not the Issue self-watch filed to fix it) and hygiene skips its `check` probe | Manifest |
 | **Plan row** | One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed | |
-| **Plan** | A project's `docs/plan.yaml`: rows not yet filed (the format: `docs/plan.md`). A row may target another repo | Wave, track, initiative |
+| **Plan** | A project's `docs/plan.yaml`: rows not yet filed (the format: `docs/plan.md`). A row may target another repo | Wave, track, initiative, tranche |
 | **Chain** | The dependency graph of Issues and plan rows, across projects. What decides what can run at once | Linked Issues |
-| **Replan** | An Issue whose lead proposes changes to a project's plan as a Spec with Decisions, and applies them on its Looks good, the factory's by rule or the owner's where an owner gate's row changes (`factory issue replan`, gated on the approved Spec and the project's own Issues). Filed by the owner (`factory plan replan <project>`); one open per project. What waits behind a stopped head is the plan steward loop's, which needs no Replan | |
 | **Queue state** | `run` (admission decides), `drain` (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when, optionally, why, and, for a drain, the date it ends (`--until`, at most a year ahead). A drain with no end stays until somebody turns it; one whose end has passed holds nothing, and only that date its setter gave ends it, never an age | |
 | **Project priority** | The owner's integer for a project, -1000 to 1000, default 0, set with `factory queue prio <n> --project <name>` and stored beside the project's queue state. Among queued Issues that may start, the Issue's own `prio` decides first and the project's priority next: of equal Issue `prio`, the Issues of the higher project start first. A fix of a stopped line and an owed lead stay ahead of it. `factory queue order` says when it decided a place | Share, weight |
 | **Queue reason** | Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the generated table under "Where work stands" | Hold (the memory and load hold) |
@@ -137,7 +171,6 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Session state** | What a lead's session is, derived from its hook events: `starting` (no hook yet), `working` (a turn is running), `idle` (its last turn ended), `compacted` (its context was just compacted, no turn since), `walled` (its account hit a limit), `gone` (its session ended or its terminal is gone) | |
 | **Delivery** | What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice | |
 | **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close, or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). An `--until` more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's `not_before`; `--dated` with a `--reason` naming the event, for a filed Issue that waits on it, allows 30 days), and `--reason` says why, shown as the wait's words. The event is `deferred` | The old verb `wait` |
-| **Plan steward** | Planned: the agent that keeps one project's plan in shape: it frees what waits behind a blocked, stalled or waiting head, and adds what it can prove to an Issue that still waits. It never holds an Issue. Said alone, "the steward" is the loop below | |
 | **Program** | The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles | |
 | **Steward** | The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision | "Never a model" |
 | **Judge** | The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of `judge` are from when one did | Ask judge |
@@ -172,7 +205,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Taste pass** | The weekly retro's reading of the owner's verdict notes, comments and Decision answers in his own words: a preference seen twice becomes a rule in the repo's `AGENTS.md` or `DESIGN.md` | |
 | **Owner act** | One thing the owner did that the KPI `owner_acts` counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts and a member's are not his. Counted per 100 Issues closed done or healed; its part `needed_him` is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act | Owner load |
 | **Actor** | Who caused an event in the log: `owner`, `orchestrator` (his delegate), `lead`, `factory`, the loops `steward`, `judge` and `plan-steward`, and one actor per member of a team: `team:queue-manager`, `team:basalt-maintainer` (the member's name in kebab case behind `team:`). A member has one actor for all its shifts, not one per shift. Which events each may send is the `Sent by` column below; a member sends filing, notes, amends, seats, a duplicate's cancel, an Errand turned back and one closed on evidence, and never a wake, a pause, an answer or a verdict. A member calls the API with a token derived from the owner's for its name (the caller `member`), on the collab rows of `apps/server/src/api/policy.ts` | |
-| **Member** | One standing role of a team (the Queue Manager, the Basalt maintainer) with its own token and its own actor. Its acts are neither the owner's nor the orchestrator's: `owner_acts` does not count them, and the friction read shows them apart as the group `team_act` | |
+| **Member** | One standing role of a team (the Queue Manager, the Basalt maintainer) with its own token and its own actor. Its acts are neither the owner's nor the orchestrator's: `owner_acts` does not count them, and the friction read shows them apart as the group `team_act` | supervision, Unblocker, Tuner, Upstreamer, Scout |
 | **Shift** | One run of a member: it starts, works the member's verbs under the member's actor and ends in an end state. Every shift of a member writes the same actor | |
 | **End state** | How a shift ended, as the member records it: what it left done and what it left open. The record is the row `tm-record-schema`'s | |
 | **Ask** | The lead's verb that raises a Decision (`factory issue ask`) | |
@@ -190,14 +223,14 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 
 | Word | Means | Retires |
 |-|-|-|
-| **Gate** | A machine check a lead cannot talk past. **Evidence** is what a gate reads | |
+| **Guard** | A machine check a lead cannot talk past (the deploy lock, a ship refusal). **Evidence** is what a guard reads | gate, in its machine-check sense |
 | **Ship** | Land and deploy | |
 | **Ship refused** | The gate's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence | |
 | **Watch** | The window after a ship (its length is the `project.yaml` key `deploy.hold`, a name kept) | Hold, for the watch |
 | **Review status** | Of a ship's review: `covered`, `not_required`, `uncovered`, `unknown`. Recorded with its reason, never a refusal | |
 | **Verify** | The check that ends the watch: `make verify`, probes, and for an Issue an alert filed the `alert` check: red while one of its subjects is down (retried, then a regression), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up | |
 | **Wait** | A pause with a named exit | |
-| **Stall** | A wait with a machine cause, the steward's to end | Park |
+| **Stall** | A wait with a machine cause, the steward's to end | |
 | **Pause** | The owner's verb for a started Issue that is to wait: the `paused` wait, which only his word (`factory issue note <id> --wake`) or the time he gave (`factory issue pause <id> --reason "..." [--until <iso>]`) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person's wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is `paused` | A note that says "keep paused" |
 | **Dormant** | A lead whose Issue waits for a person, a timer or another Issue and whose `claude` the factory **quiesced** (ended); its attempt, worktree and session stay, and the wake **revives** the session. Not a stall: nothing is wrong | |
 | **Touch** | The owner acting on an Issue | Zero-touch |

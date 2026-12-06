@@ -27,9 +27,31 @@ export interface Retired {
  */
 export const RETIRED: Retired[] = [
   { term: 'mother', pattern: 'mothers?', use: 'lead' },
+  { term: 'supervision', pattern: 'supervisions?', use: 'member' },
+  { term: 'tranche', pattern: 'tranch(e|es)', use: 'plan row' },
+  { term: 'mandate', pattern: 'mandates?', use: 'upkeep plan' },
+  {
+    term: 'unblocker',
+    pattern: 'unblockers?',
+    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+  },
+  {
+    term: 'tuner',
+    pattern: 'tuners?',
+    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+  },
+  {
+    term: 'upstreamer',
+    pattern: 'upstreamers?',
+    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+  },
+  {
+    term: 'scout',
+    pattern: 'scouts?',
+    use: 'one of the four members (Queue Manager, Basalt Maintainer, Production Analyst, Throughput Engineer)',
+  },
   { term: 'wave', pattern: 'waves?', use: 'plan (rows of docs/plan.yaml)' },
   { term: 'initiative', pattern: 'initiatives?', use: 'plan' },
-  { term: 'park', pattern: 'park(s|ed|ing)?', use: 'stall' },
   { term: 'manifest', pattern: 'manifests?', use: 'project (project.yaml)' },
   { term: 'ticket', pattern: 'tickets?', use: 'Issue' },
   { term: 'linked issue', pattern: 'linked\\s+issues?', use: 'chain' },
