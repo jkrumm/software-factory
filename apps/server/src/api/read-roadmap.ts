@@ -8,7 +8,7 @@ import { readProductsFile, readRoadmap, type RoadmapPlans } from '../read/roadma
 import { errorResponses } from './errors.ts'
 
 /** The tracked file of this checkout or release: `config/products.json`. */
-const DEFAULT_PRODUCTS_FILE = fileURLToPath(new URL('../../../../config/products.json', import.meta.url))
+export const DEFAULT_PRODUCTS_FILE = fileURLToPath(new URL('../../../../config/products.json', import.meta.url))
 
 /** What the roadmap reads from: the database, the plans the planning use case derived, the owner's groups and the products file. */
 export interface RoadmapDeps {

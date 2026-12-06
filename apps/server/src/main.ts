@@ -689,6 +689,7 @@ async function serve(booted: Booted): Promise<void> {
         return states.ok ? roadmapPlans(states.value) : []
       },
     },
+    done: { sql, projectGroupsFile: settings.projectGroupsFile },
     readModels: {
       sql,
       dataDir,
