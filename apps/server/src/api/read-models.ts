@@ -8,6 +8,8 @@ import {
   FindersModel,
   JudgmentsModel,
   FixFollowModel,
+  FollowUpsModel,
+  FollowUpsQuery,
   FlowModel,
   FLOW_TREND_DEFAULT_WINDOW,
   flowTrendBucketOf,
@@ -61,6 +63,7 @@ import { readProjectSetup } from '../read/project-setup.ts'
 import { type QueueReasons, readFlow } from '../read/flow.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
 import { readFixFollow } from '../read/fix-follow.ts'
+import { readFollowUps } from '../read/follow-ups.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
@@ -190,6 +193,8 @@ const noHost = () =>
  */
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
+/** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
+const FOLLOW_UPS_DAYS = 30
 
 export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (request: Request) => Caller = callerOf) => {
   const now = () => (deps?.now ?? (() => new Date()))()
@@ -831,6 +836,28 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.fix-follow',
           summary:
             "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart",
+        },
+      },
+    )
+    .get(
+      '/follow-ups',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const model = await readFollowUps(deps.sql, {
+          now: now(),
+          repo: projectParam(query.repo),
+          days: query.days === undefined ? FOLLOW_UPS_DAYS : Number(query.days),
+          redact: caller(request) === 'read',
+        })
+        return model ? Response.json(FollowUpsModel.parse(model)) : noProject(projectParam(query.repo))
+      },
+      {
+        query: FollowUpsQuery,
+        response: { 200: FollowUpsModel, ...errorResponses(400, 404, 422, 503) },
+        detail: {
+          operationId: 'read.follow-ups',
+          summary:
+            'what the owner added after a ship in one repo, over the last days (1 to 90, default 30): the Issues he filed by hand and the notes and amendments he added that came within 14 days after the shipped event of another Issue of the repo, each attributed to the latest such ship, with the followed Issue, the hours since its ship and its plan row key; the summary has the follow-ups per 100 ships and how many followed a plan row. The read token gets 404 for a work project',
         },
       },
     )

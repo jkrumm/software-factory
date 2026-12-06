@@ -8,6 +8,7 @@ import {
   issueListPlain,
   projectPlanPlain,
   projectShowPlain,
+  followUpsPlain,
   seatsPlain,
   shipNotice,
   syncNotice,
@@ -219,6 +220,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: throughputPlain,
   },
   'read.seats': { plain: seatsPlain },
+  'read.follow-ups': {
+    help: "--repo is the project's name; --days 1 to 90, default 30. A follow-up is an Issue the owner filed by hand (origin you) or a note or amendment of his, that came within 14 days after the shipped event of another Issue of the repo; it is attributed to the latest such ship. --format plain prints one line per follow-up (time, act, Issue, kind, hours since the ship, followed Issue, its plan row, title); the summary (ships, follow-ups, per 100 ships, those on plan rows) is in --format json.",
+    plain: followUpsPlain,
+  },
   'artifact.list': {
     help: 'Narrow it with --kind concept|spec|decision|report and --issue <id>; --format plain prints one line per artifact (id, issue, kind, date, title).',
     plain: artifactListPlain,
