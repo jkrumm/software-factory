@@ -23,6 +23,21 @@ export type Actor = (typeof ACTORS)[number]
 export type OwnerActor = Extract<Actor, 'owner' | 'orchestrator'>
 
 /**
+ * The members of the teams, by name. Each acts as `team:<name>` and calls the API with a token derived for it
+ * (`kernel/member-token.ts`); a name not in ACTORS fails `memberActor` at compile time.
+ */
+export const MEMBER_NAMES = ['queue-manager', 'basalt-maintainer'] as const
+export type MemberName = (typeof MEMBER_NAMES)[number]
+export type MemberActor = Extract<Actor, `team:${MemberName}`>
+export const memberActor = (name: MemberName): MemberActor => `team:${name}` as const
+const isMemberName = (name: string): name is MemberName => (MEMBER_NAMES as readonly string[]).includes(name)
+export const isMemberActor = (actor: string): actor is MemberActor =>
+  actor.startsWith('team:') && isMemberName(actor.slice('team:'.length))
+
+/** Who a collaborative verb is recorded as: the owner, his delegate, or a member under its own actor. */
+export type CollabActor = OwnerActor | MemberActor
+
+/**
  * One fact about an Issue, as it is stored. Facts are stored, state is derived: the Issue is what its events made it.
  * Every domain records its facts on an Issue in this shape.
  */

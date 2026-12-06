@@ -1,4 +1,4 @@
-import type { ErrandStore, ErrandRecord } from '../../domains/errands/ports.ts'
+import { DECLINERS, type ErrandStore, type ErrandRecord } from '../../domains/errands/ports.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
@@ -32,7 +32,19 @@ const ErrandRow = z.object({
   expires_at: z.date().nullable(),
   request_key: z.string().nullable(),
   closed_kind: z.enum(['done', 'not_needed', 'expired', 'superseded', 'turned_away', 'turned_back']).nullable(),
-  closed_by: z.enum(['owner', 'orchestrator', 'lead', 'check', 'judge', 'loop', 'request']).nullable(),
+  closed_by: z
+    .enum([
+      'owner',
+      'orchestrator',
+      'lead',
+      'check',
+      'judge',
+      'loop',
+      'request',
+      'team:queue-manager',
+      'team:basalt-maintainer',
+    ])
+    .nullable(),
   check_at: z.date().nullable(),
   check_note: z.string().nullable(),
   check_fails: z.number().int(),
@@ -282,7 +294,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async declinedMatch(matchKey, since) {
       const [row] = await tx`
         SELECT done_at, done_note FROM factory.errands
-        WHERE match_key = ${matchKey} AND closed_kind = 'turned_back' AND closed_by IN ('owner', 'orchestrator')
+        WHERE match_key = ${matchKey} AND closed_kind = 'turned_back' AND closed_by IN ${tx([...DECLINERS])}
           AND done_at >= ${since}
         ORDER BY done_at DESC LIMIT 1`
       if (!row) return null

@@ -1,6 +1,7 @@
 import type { Host } from '../../kernel/hands.ts'
 import { normalizeAsk, normalizeCommand } from './match.ts'
 import type { Need } from './need.ts'
+import { DECLINERS } from './ports.ts'
 import { type Declined, DECLINE_HOLD_MS, type Triage, triage, type StatedNeed } from './triage.ts'
 
 /**
@@ -87,7 +88,7 @@ export function replayErrands(rows: readonly ReplayRow[]): Replayed[] {
     if (
       key !== null &&
       row.closedKind === 'turned_back' &&
-      (row.closedBy === 'owner' || row.closedBy === 'orchestrator')
+      (DECLINERS as readonly (string | null)[]).includes(row.closedBy)
     )
       turnedBack.set(key, { at: new Date(row.doneAt ?? row.raisedAt), note: row.doneNote ?? '' })
   }

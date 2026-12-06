@@ -27,6 +27,8 @@ export type IssueWriteError =
   | { kind: 'key_taken'; key: Key; detail: string }
   /** a filed event the machine refuses makes no Issue; also a lead's close refused for owner annotations still unanswered (409 `refused`) */
   | { kind: 'filing_refused'; detail: string }
+  /** the caller may use the route but not on this Issue (a member's cancel of a plan row's Issue): 403 `forbidden` */
+  | { kind: 'forbidden'; detail: string }
 
 export interface WriteDeps {
   clock: Clock

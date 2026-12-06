@@ -1614,6 +1614,40 @@ describe('errands', () => {
     expect(await effectsOf(issueId, 'note_lead')).toBe(1)
   })
 
+  test('a member closes an Errand only as done and with evidence, recorded as itself; its turn-back is its own too', async () => {
+    const issueId = await workingIssue()
+    const raised = await raise(issueId)
+    expect(value(await screenErrands(deps))).toEqual([{ errand: raised.errand.id, outcome: 'reached_owner' }])
+    const bare = await finishErrand(deps, { errandId: raised.errand.id, note: 'did it', by: 'team:queue-manager' })
+    expect(bare).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+    const done = value(
+      await finishErrand(deps, {
+        errandId: raised.errand.id,
+        note: null,
+        by: 'team:queue-manager',
+        confirmedBy: 'the merged pull request',
+      }),
+    )
+    expect(done).toMatchObject({
+      result: 'applied',
+      errand: { closedBy: 'team:queue-manager', closedKind: 'done', doneNote: 'confirmed by the merged pull request' },
+    })
+    const events = await db.sql`
+      SELECT kind, actor FROM factory.issue_events WHERE issue_id = ${issueId} AND kind IN ('errand_done', 'noted') ORDER BY id`
+    expect(events.filter((e: { kind: string }) => e.kind === 'errand_done')).toMatchObject([
+      { actor: 'team:queue-manager' },
+    ])
+    expect(events.some((e: { actor: string }) => e.actor === 'owner')).toBe(false)
+
+    const other = await workingIssue()
+    const second = await raise(other)
+    value(await screenErrands(deps))
+    const turned = value(
+      await turnBackErrand(deps, { errandId: second.errand.id, note: 'run it yourself', by: 'team:basalt-maintainer' }),
+    )
+    expect(turned).toMatchObject({ errand: { closedBy: 'team:basalt-maintainer', closedKind: 'turned_back' } })
+  })
+
   test("a lead closes its own Issue's Errand as not_needed with a note, recorded as the lead's; another Issue's is refused", async () => {
     const issueId = await workingIssue()
     const other = await workingIssue()

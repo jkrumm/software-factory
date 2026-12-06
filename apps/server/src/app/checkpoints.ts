@@ -83,6 +83,7 @@ import type { IssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
+import { type CollabActor, isMemberActor, type MemberActor } from '../kernel/events.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
@@ -1586,6 +1587,13 @@ export interface ErrandRun {
   output?: string | undefined
 }
 
+/** Who closes an Errand by a verb: the owner, his delegate, a member (as itself) or a lead. */
+export type ErrandCloser = 'owner' | 'orchestrator' | 'lead' | MemberActor
+
+/** The orchestrator and a member close only on evidence, as `done`, recorded as themselves. */
+const isDelegate = (by: ErrandCloser | undefined): boolean =>
+  by === 'orchestrator' || (by !== undefined && isMemberActor(by))
+
 /**
  * Marks an Errand done, unless it is not: a run that came back unsuccessful (a non-zero exit, a timeout, still running)
  * leaves it open with the run recorded, and a request whose check still says it is needed is reopened. Only then does
@@ -1601,14 +1609,16 @@ export async function finishErrand(
     note: string | null
     outcome?: ErrandOutcome
     run?: ErrandRun
-    /** who closes it: the owner (default), his delegate, which must say who confirmed the work, or a lead, for its own Issue's Errand */
-    by?: 'owner' | 'orchestrator' | 'lead'
+    /** who closes it: the owner (default), his delegate or a member, which must say who confirmed the work, or a lead, for its own Issue's Errand */
+    by?: ErrandCloser
     confirmedBy?: string
     /** the lead's Issue: with `by: 'lead'` the Errand must be one it raised or joined */
     issue?: IssueId
   },
 ): Promise<CheckpointResult<ErrandWritten>> {
   const outcome = input.outcome ?? 'done'
+  const delegate = isDelegate(input.by)
+  const who = input.by === 'orchestrator' ? 'the orchestrator' : input.by
   if (input.by === 'lead') {
     if (outcome !== 'not_needed')
       return err({
@@ -1627,21 +1637,19 @@ export async function finishErrand(
         detail: 'a lead names its Issue to close its Errand: --issue <id> (the CLI fills it in a lead session)',
       })
   }
-  if (input.by === 'orchestrator') {
+  if (delegate) {
     if (outcome !== 'done')
       return err({
         kind: 'invalid',
-        detail:
-          "the orchestrator closes an Errand as done only: a not_needed is the owner's call (or turn it back with a note)",
+        detail: `${who} closes an Errand as done only: a not_needed is the owner's call (or turn it back with a note)`,
       })
     if (!input.confirmedBy?.trim())
       return err({
         kind: 'invalid',
-        detail:
-          "the orchestrator closes an Errand with evidence: pass confirmedBy, who confirmed the work and how (the operator's report, what was looked at)",
+        detail: `${who} closes an Errand with evidence: pass confirmedBy, who confirmed the work and how (the operator's report, what was looked at)`,
       })
   }
-  if (input.by === 'orchestrator') {
+  if (delegate) {
     // an `approval` Errand is the owner's yes (Approve): his delegate does not give it
     const held = await deps.uow.run(async ({ errands }) => ok(await errands.errand(input.errandId)))
     if (!held.ok) return held
@@ -1781,8 +1789,8 @@ function closeErrand(
     errandId: ErrandId
     note: string | null
     outcome: ErrandOutcome | 'turned_back'
-    /** who closes it: the owner, his delegate (a turn-back, or a done with evidence), or a lead (a not_needed for its own Issue's Errand) */
-    by?: 'owner' | 'orchestrator' | 'lead'
+    /** who closes it: the owner, his delegate or a member (a turn-back, or a done with evidence), or a lead (a not_needed for its own Issue's Errand) */
+    by?: ErrandCloser
     /** the delegate's evidence for a done */
     confirmedBy?: string | undefined
     /** the lead's Issue */
@@ -1813,7 +1821,7 @@ function closeErrand(
     const said0 = input.note?.trim() || null
     const evidence = input.confirmedBy?.trim() || null
     // the delegate's evidence is part of the stored note, so the Errand shows who confirmed it
-    const note = by === 'orchestrator' && evidence ? `confirmed by ${evidence}${said0 ? ` · ${said0}` : ''}` : said0
+    const note = isDelegate(by) && evidence ? `confirmed by ${evidence}${said0 ? ` · ${said0}` : ''}` : said0
     let move: IssueMove | null = null
     // a turn-back carries its note in `errand_done` itself, which the lead reads as one item
     const said =
@@ -1821,8 +1829,8 @@ function closeErrand(
         ? null
         : outcome === 'not_needed'
           ? `${by === 'lead' ? `The lead of ${input.issue} says` : 'The owner says'} the Errand "${errand.summary}" is not needed${note ? `: ${note}` : ''}. Go on without it.`
-          : by === 'orchestrator'
-            ? `The owner's delegate (the orchestrator) closed the Errand "${errand.summary}" on ${evidence ?? 'evidence'}${said0 ? `: ${said0}` : ''}.`
+          : isDelegate(by)
+            ? `${by === 'orchestrator' ? "The owner's delegate (the orchestrator)" : `The team member ${by}`} closed the Errand "${errand.summary}" on ${evidence ?? 'evidence'}${said0 ? `: ${said0}` : ''}.`
             : note
               ? `The owner did the Errand "${errand.summary}": ${note}`
               : null
@@ -1870,12 +1878,12 @@ function closeErrand(
 }
 
 /**
- * The owner or the orchestrator turns an Errand back: it is not done, and the lead hears the note as its next turn
+ * The owner, the orchestrator or a member turns an Errand back: it is not done, and the lead hears the note as its next turn
  * ("do this yourself"). The Errand closes `turned_back`; a request no Issue raised closes the same way with no one to tell.
  */
 export function turnBackErrand(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId; note: string; by: 'owner' | 'orchestrator' },
+  input: { errandId: ErrandId; note: string; by: CollabActor },
 ): Promise<CheckpointResult<ErrandWritten>> {
   return closeErrand(deps, { errandId: input.errandId, note: input.note, outcome: 'turned_back', by: input.by })
 }

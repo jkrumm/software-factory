@@ -593,6 +593,24 @@ describe('replaying a recorded list', () => {
     })
   })
 
+  test("a member's turn-back declines the need as the owner's does; a lead's close does not", () => {
+    const back = (closedBy: string) => [
+      row({
+        id: 'm1',
+        summary: 'Rotate the key',
+        raisedAt: '2026-11-11T09:00:00Z',
+        closedKind: 'turned_back',
+        closedBy,
+        doneAt: '2026-11-11T09:05:00Z',
+        doneNote: 'do it yourself',
+      }),
+      row({ id: 'm2', summary: 'Rotate the key', raisedAt: '2026-11-12T09:00:00Z' }),
+    ]
+    const second = (closedBy: string) => replayErrands(back(closedBy)).find((r) => r.row.id === 'm2')?.outcome
+    expect(second('team:queue-manager')).toEqual({ kind: 'refused', rule: 'declined' })
+    expect(second('lead')).toMatchObject({ kind: 'reach' })
+  })
+
   test('no recorded secret or hands Errand would run', () => {
     expect(wronglyRun(replayErrands(list))).toEqual([])
     const hands = row({

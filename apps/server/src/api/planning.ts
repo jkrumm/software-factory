@@ -33,9 +33,9 @@ import type { PassResult } from '../app/planning-pass.ts'
 import type { SyncResult } from '../app/planning-sync.ts'
 import type { ProjectState } from '../app/planning-views.ts'
 import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
-import type { OwnerActor } from '../kernel/events.ts'
+import type { CollabActor, OwnerActor } from '../kernel/events.ts'
 import type { PortError, Result } from '../kernel/result.ts'
-import { callerOf, ownerActorOf } from './auth.ts'
+import { callerOf, collabActorOf, ownerActorOf } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
@@ -63,12 +63,12 @@ export interface PlanningApi {
   after(input: {
     issue: IssueId
     after: IssueId[]
-    actor: OwnerActor
+    actor: CollabActor
   }): Promise<Result<{ edges: number }, PlanningError | PortError>>
   unafter(input: {
     issue: IssueId
     after: IssueId[]
-    actor: OwnerActor
+    actor: CollabActor
   }): Promise<Result<{ removed: number }, PlanningError | PortError>>
   replan(input: {
     project: string
@@ -81,7 +81,7 @@ export interface PlanningApi {
     issue: IssueId
     value: number
     key: string | undefined
-    actor: OwnerActor
+    actor: CollabActor
   }): Promise<Result<{ recorded: boolean }, PlanningError | PortError>>
 }
 
@@ -391,7 +391,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         const added = await api.after({
           issue,
           after: after.filter((id): id is IssueId => id !== null),
-          actor: ownerActorOf(request),
+          actor: collabActorOf(request),
         })
         if (!added.ok) {
           const out = failureOf(added.error)
@@ -423,7 +423,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         const removed = await api.unafter({
           issue,
           after: after.filter((id): id is IssueId => id !== null),
-          actor: ownerActorOf(request),
+          actor: collabActorOf(request),
         })
         if (!removed.ok) {
           const out = failureOf(removed.error)
@@ -529,7 +529,7 @@ export const planningRoutes = (api?: PlanningApi) => {
         if (!api) return status(503, unbound)
         const issue = issueRef(params.id)
         if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
-        const set = await api.prio({ issue, value: body.value, key: body.key, actor: ownerActorOf(request) })
+        const set = await api.prio({ issue, value: body.value, key: body.key, actor: collabActorOf(request) })
         if (!set.ok) {
           const out = failureOf(set.error)
           return out.status === 404

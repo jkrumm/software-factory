@@ -5,6 +5,7 @@ import type { IssueApi } from '../../src/api/issues.ts'
 import { ALERT_NOTICE, fileNewIssue, filedAs, type NewIssueDeps, type NewIssueInput } from '../../src/app/issue-new.ts'
 import { cancelIssue, noteIssue, seatIssue } from '../../src/app/issue-owner.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
+import { memberToken } from '../../src/kernel/member-token.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { createReader } from '../../src/read/reader.ts'
 import { startWorld, type World } from './support.ts'
@@ -70,7 +71,7 @@ function filing() {
       }),
     )
   const file = (token: string, body: object, headers?: Record<string, string>) => call('/issues', token, body, headers)
-  return Object.assign(file, { call })
+  return Object.assign(file, { call, deps })
 }
 
 const kindOf = async (id: string) =>
@@ -278,4 +279,68 @@ test('filedAs: only the owner turns an alert into an incident', () => {
   expect(filedAs({ source: 'alert', actor: 'owner' }).kind).toBe('incident')
   expect(filedAs({ source: 'alert', actor: 'orchestrator' }).kind).toBe('bug')
   expect(filedAs({ source: 'request', actor: 'orchestrator' })).toEqual({ kind: 'feature', origin: 'you' })
+})
+
+describe('a member files, notes and cancels as itself (row tm-member-policy)', () => {
+  const MEMBER = memberToken(TOKENS.owner, 'queue-manager')
+  const actorsOf = async (id: string) =>
+    (await world.db.sql`SELECT kind, actor FROM factory.issue_events WHERE issue_id = ${id} ORDER BY version`).map(
+      (row: { kind: string; actor: string }) => [row.kind, row.actor],
+    )
+  const idOf = async (answer: Response) => ((await answer.json()) as { id: string }).id
+
+  test('its filing, note and cancel are recorded as team:queue-manager, never the owner, and its note is fenced as data', async () => {
+    const api = filing()
+    const answer = await api(MEMBER, { repo: 'app', title: 'Fold the drain' })
+    expect(answer.status).toBe(200)
+    const id = await idOf(answer)
+    expect((await api.call(`/issues/${id}/note`, MEMBER, { text: 'see the drain' })).status).toBe(200)
+    expect((await api.call(`/issues/${id}/cancel`, MEMBER, { reason: 'a duplicate' })).status).toBe(200)
+    expect(await actorsOf(id)).toEqual([
+      ['filed', 'team:queue-manager'],
+      ['noted', 'team:queue-manager'],
+      ['cancelled', 'team:queue-manager'],
+    ])
+    const [note] = await world.db
+      .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'noted'`
+    expect(note).toEqual({ text: '> see the drain' })
+  })
+
+  test("a member's note with a wake is 403 and records nothing", async () => {
+    const api = filing()
+    const id = await idOf(await api(TOKENS.owner, { repo: 'app', title: 'Waits' }))
+    const woken = await api.call(`/issues/${id}/note`, MEMBER, { text: 'go', wake: true })
+    expect(woken.status).toBe(403)
+    expect(await actorsOf(id)).toEqual([['filed', 'owner']])
+  })
+
+  test('a member cancels an Issue a plan row filed only as shipped elsewhere: the rest is 403 naming the row', async () => {
+    const api = filing()
+    const fromRow = async (row: string) => {
+      const filed = await fileNewIssue(api.deps, {
+        repo: 'app',
+        title: `Row ${row}`,
+        source: 'request',
+        after: [],
+        actor: 'owner',
+        filer: { plan: `software-factory:${row}` },
+      })
+      if (!filed.ok) throw new Error(JSON.stringify(filed.error))
+      return filed.value.issue.id
+    }
+    const unshipped = await fromRow('tm-row')
+    const refused = await api.call(`/issues/${unshipped}/cancel`, MEMBER, { reason: 'not needed' })
+    expect(refused.status).toBe(403)
+    const body = (await refused.json()) as { code: string; error: string }
+    expect(body.code).toBe('forbidden')
+    expect(body.error).toContain('plan row software-factory:tm-row')
+    expect(await actorsOf(unshipped)).toEqual([['filed', 'owner']])
+    expect(
+      (await api.call(`/issues/${unshipped}/cancel`, MEMBER, { reason: 'shipped by issue_9', shippedElsewhere: true }))
+        .status,
+    ).toBe(200)
+    // the owner and his delegate cancel a plan row's Issue as before
+    const owners = await fromRow('tm-other')
+    expect((await api.call(`/issues/${owners}/cancel`, TOKENS.orchestrator, { reason: 'dropped' })).status).toBe(200)
+  })
 })

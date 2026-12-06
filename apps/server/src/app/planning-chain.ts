@@ -6,7 +6,7 @@ import {
   UNSTARTED_ISSUE_STATES,
 } from '@software-factory/contract'
 import { cycleThrough, type Edge, type EdgeSource } from '../domains/planning/chain.ts'
-import type { Actor, OwnerActor } from '../kernel/events.ts'
+import type { Actor, CollabActor, OwnerActor } from '../kernel/events.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type Result, type PortError } from '../kernel/result.ts'
@@ -14,7 +14,7 @@ import { type IssueWriteError, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
 
 /** Who removes an edge or sets a priority: the owner, his delegate, or the plan steward loop (which only frees and only raises). */
-export type RemovingActor = OwnerActor | 'plan-steward'
+export type RemovingActor = CollabActor | 'plan-steward'
 
 const lift = (error: IssueWriteError): PlanningError => {
   switch (error.kind) {
@@ -145,7 +145,7 @@ export async function addAfter(
     after: readonly IssueId[]
     running?: boolean
     inferredBy?: string | undefined
-    actor?: OwnerActor
+    actor?: CollabActor
   },
 ): Promise<Result<{ edges: number }, PlanningError | PortError>> {
   return deps.uow.run(async (stores) => {
@@ -287,7 +287,7 @@ export interface PrioInput {
   value: number
   /** a repeated key records nothing again */
   key: Key
-  /** who set it, recorded as free text: the owner (the default), the orchestrator or the plan steward */
+  /** who set it, recorded as free text: the owner (the default), the orchestrator, a member or the plan steward */
   actor?: RemovingActor | undefined
 }
 

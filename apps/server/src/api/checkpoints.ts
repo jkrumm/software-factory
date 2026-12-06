@@ -47,7 +47,7 @@ import {
 } from '../domains/checkpoints/ports.ts'
 import { idOf } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
-import { callerOf, ownerActorOf } from './auth.ts'
+import { callerOf, collabActorOf, ownerActorOf } from './auth.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 
@@ -726,14 +726,14 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
       async ({ params, body, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
-        // a lead (the agent token) closes for the Issue it names, as the lead's close
+        // a lead (the agent token) closes for the Issue it names, as the lead's close; a member closes on evidence, as itself
         const lead = callerOf(request) === 'agent'
         const leadIssue = lead && body.issue ? issueRef(body.issue) : undefined
         if (lead && body.issue && !leadIssue) return unknownId('Issue', body.issue)
         const result = await uses.finishErrand({
           errandId: id,
           note: body.note ?? null,
-          by: lead ? 'lead' : ownerActorOf(request),
+          by: lead ? 'lead' : collabActorOf(request),
           ...(leadIssue ? { issue: leadIssue } : {}),
           ...(body.confirmedBy ? { confirmedBy: body.confirmedBy } : {}),
           ...(body.outcome ? { outcome: body.outcome } : {}),
@@ -764,7 +764,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
       async ({ params, body, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
-        const result = await uses.turnBackErrand({ errandId: id, note: body.note, by: ownerActorOf(request) })
+        const result = await uses.turnBackErrand({ errandId: id, note: body.note, by: collabActorOf(request) })
         if (!result.ok) return failed(result.error)
         return Response.json(
           ErrandReply.parse({

@@ -20,11 +20,12 @@ export function envelopeOfRequest(body: SignalRequest, caller: RequestCaller): R
   }
   const [kind, who] = body.from.split(':') as [string, string | undefined]
   const claimed = kind === 'owner' ? 'owner' : kind === 'agent' ? 'agent' : 'outside'
-  // The orchestrator files with the owner's ceiling: it is his delegate, and the trust column is not widened for it.
+  // The orchestrator files with the owner's ceiling: it is his delegate, and the trust column is not widened for it. A member
+  // is an agent: it files with an agent's ceiling.
   const ceiling =
     caller === 'owner' || caller === 'orchestrator' || caller === 'signal'
       ? 'owner'
-      : caller === 'agent'
+      : caller === 'agent' || caller === 'member'
         ? 'agent'
         : 'outside'
   if (TRUST_RANK[claimed] > TRUST_RANK[ceiling]) {
