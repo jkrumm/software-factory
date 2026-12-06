@@ -1,8 +1,8 @@
-import { leadKey } from '../domains/leads/names.ts'
+import { leadKey, parseLeadKey } from '../domains/leads/names.ts'
 import { DEFAULT_PROGRAM } from '../domains/leads/ports.ts'
 import { runsAChild } from '../domains/leads/quiesce.ts'
 import { deriveSession } from '../domains/leads/session.ts'
-import { ok } from '../kernel/result.ts'
+import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordHook } from './leads-hooks.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 
@@ -114,4 +114,23 @@ export async function endSilentTurns(deps: LeadDeps): Promise<number> {
     if (recorded.ok && recorded.value.recorded) ended++
   }
   return ended
+}
+
+/**
+ * Whether the background work a lead's last turn listed has ended without waking it: its program lists shells only
+ * (`LeadProgram.backgroundIsProcess`), its process is on the table, and nothing runs below it or its helpers. An OpenCode
+ * shell that is lost (killed with its group, its record dropped) reports no exit, so the plugin keeps listing it and the
+ * steward would wait out the background threshold for work that is gone (Issue 5258). False for any program that may run
+ * a task inside itself, a session that is not running, and a table that cannot be read: nothing is cleared on a guess.
+ */
+export async function backgroundEnded(deps: LeadDeps, lead: string): Promise<Result<boolean, PortError>> {
+  const parsed = parseLeadKey(lead)
+  if (!parsed || !deps.processTable) return ok(false)
+  const row = await deps.uow.run(async ({ leads }) => ok(await leads.attempt(parsed.issue, parsed.attempt)))
+  if (!row.ok) return row
+  const traits = deps.programTraits?.(row.value?.program ?? DEFAULT_PROGRAM)
+  if (!traits?.backgroundIsProcess) return ok(false)
+  const processes = await deps.processTable().catch(() => null)
+  if (!processes || !processes.some((proc) => proc.session === lead)) return ok(false)
+  return ok(!runsAChild(processes, lead, traits.helpers))
 }

@@ -15,6 +15,7 @@ import type { LeadSettings } from './adapters/leads/settings.ts'
 import { fileTranscripts, fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { listenOnSocket, type SocketListener } from './adapters/socket/listener.ts'
 import type { LeadRoutes } from './api/leads.ts'
+import { backgroundEnded } from './app/leads-held.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
 import { leadSession } from './app/leads-session.ts'
@@ -76,6 +77,8 @@ export interface LeadsComposition {
   tick(signal?: AbortSignal): Promise<Result<TickAnswer, PortError>>
   /** whether a lead's terminal holds text in its input box that was never submitted (the steward's idle rule) */
   holdsDraft(lead: string): Promise<Result<boolean, PortError>>
+  /** whether the background work a lead's last turn listed is gone without waking it (the steward's idle rule) */
+  backgroundEnded(lead: string): Promise<Result<boolean, PortError>>
   /** one pass over the transcript archive (retention, compression, finished projects); null: one was already running */
   tidyArchive(): Promise<Result<ArchiveTidy | null, PortError>>
   /** the hook socket, bound; stopping it removes the file */
@@ -204,6 +207,7 @@ export function composeLeads(input: {
     },
     tick,
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
+    backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: finalize runs its own. */
     tidyArchive: () => deps.transcripts.tidy(),
     listen: () =>

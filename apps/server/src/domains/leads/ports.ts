@@ -108,6 +108,12 @@ export interface LeadProgram {
    * no sign of a tool at work (`runsAChild`). Absent: none.
    */
   helpers?: readonly string[]
+  /**
+   * Every background task its hooks list is a process below the program's own (OpenCode's plugin lists shells only), so a
+   * session that runs nothing below it waits on nothing: the work its last turn listed ended without waking it. Absent: a
+   * task may run inside the program (Claude Code's subagents), and the process tree says nothing.
+   */
+  backgroundIsProcess?: boolean
   /** the event kinds its hooks report */
   events: readonly EventKind[]
   /** the directories its transcripts lie in */

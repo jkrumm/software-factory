@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { SpoolLine } from '@software-factory/contract/spool'
-import { endSilentTurns, HELD_AFTER_MS, holdWalledLeads, SILENT_TURN_MS } from '../../src/app/leads-held.ts'
+import {
+  backgroundEnded,
+  endSilentTurns,
+  HELD_AFTER_MS,
+  holdWalledLeads,
+  SILENT_TURN_MS,
+} from '../../src/app/leads-held.ts'
 import { apiErrorMemory } from '../../src/app/leads-api-errors.ts'
 import { leadPorts, leadTick } from '../../src/app/leads-tick.ts'
 import type { QuiesceProcess } from '../../src/domains/leads/ports.ts'
@@ -193,5 +199,41 @@ describe('a turn whose end was lost', () => {
     })
     const [row] = await w.db.sql`SELECT kind FROM factory.lead_hook_events WHERE key = 'lead-1-1:turn_ended:1:silent'`
     expect(row).toEqual({ kind: 'turn_ended' })
+  })
+})
+
+describe('background work that ended without waking the lead', () => {
+  const opencode = {
+    events: ['turn_started', 'turn_ended'],
+    helpers: ['opencode.exe'],
+    backgroundIsProcess: true,
+  } as const
+
+  test('an OpenCode lead with nothing below its process and its helper waits on nothing', async () => {
+    const issue = await running()
+    await w.db.sql`UPDATE factory.lead_attempts SET program = 'opencode' WHERE issue_id = ${issue}`
+    w.deps.programTraits = (id) => (id === 'opencode' ? opencode : undefined)
+    table = [
+      { pid: 10, ppid: 1, comm: 'opencode', session: 'lead-1-1' },
+      { pid: 11, ppid: 10, comm: 'opencode.exe', session: 'lead-1-1' },
+    ]
+    expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(true))
+    // a shell below it, or below the helper, is the background work still running
+    table = [...table, { pid: 12, ppid: 11, comm: 'bun', session: 'lead-1-1' }]
+    expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(false))
+    w.deps.programTraits = undefined
+  })
+
+  test('a program that may run a task inside itself, an unreadable table and a lead that is not running clear nothing', async () => {
+    const issue = await running()
+    // Claude Code: its subagents run in-process, so no child says nothing
+    expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(false))
+    await w.db.sql`UPDATE factory.lead_attempts SET program = 'opencode' WHERE issue_id = ${issue}`
+    w.deps.programTraits = (id) => (id === 'opencode' ? opencode : undefined)
+    table = null
+    expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(false))
+    table = [{ pid: 20, ppid: 1, comm: 'opencode', session: 'lead-9-1' }]
+    expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(false))
+    w.deps.programTraits = undefined
   })
 })
