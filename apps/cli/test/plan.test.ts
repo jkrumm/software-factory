@@ -36,10 +36,10 @@ async function cli(argv: string[]) {
 
 const facts = [
   '    facts:',
-  '      why: |-',
-  '        because',
+  '      why: because',
   '      what: src/a.ts',
-  '      acceptance: make check passes',
+  "      acceptance: '`make check` passes'",
+  '      not: nothing',
 ]
 const row = (key: string, extra: string[] = []) => [`  - key: ${key}`, `    title: ${key}`, ...facts, ...extra]
 const file = (...rows: string[][]) => ['version: 1', 'rows:', ...rows.flat(), ''].join('\n')
@@ -193,7 +193,8 @@ describe('factory plan check', () => {
     const said = await checkText(file(row('a')).replace('what: src/a.ts', 'what: the export button'), 'thin.yaml')
     expect(said.code).toBe(0)
     expect(said.out).toContain(`${said.path}: warning: row a: what names no path`)
-    expect(said.out.match(/warning/g)).toHaveLength(1)
+    expect(said.out).toContain('row a: one edit from the light seat: name one to five files')
+    expect(said.out.match(/warning/g)).toHaveLength(2)
   })
 
   test('a missing file is exit 2 and never throws', async () => {
