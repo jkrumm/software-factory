@@ -41,12 +41,6 @@
   --color-warn: var(--basalt-warn);
 
   --radius-2xl: var(--basalt-radius-inset);
-
-  /* The Console keeps Nunito Sans for headings too; the faces ship with basalt-ui/fonts.css (inside tailwind.css). */
-  --font-sans:
-    'Nunito Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-heading: var(--font-sans);
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 /* A collapsed pane's rail writes its name upright; Tailwind has no writing-mode utility. */
