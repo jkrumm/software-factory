@@ -25,7 +25,10 @@ import {
   attemptOfBranch,
   ciWorkflowAmong,
   ciRunsReadById,
+  isPlanOnly,
   issueOfBranch,
+  planFilesOf,
+  proseFilesOf,
   reviewDecisionOf,
   makefileIn,
   nextGreens,
@@ -96,6 +99,8 @@ interface Repo {
   merger: Merger
   /** the file states `merge` itself (see Project) */
   mergeStated: boolean
+  /** the range holds plan files and Markdown docs only (`isPlanOnly`): the repo takes a pull request, this land pushes (`mode` is `push`) */
+  planOnly?: boolean
   /** the project file whose `ship:` chose the mode; absent when none states one */
   shipFile?: string
   /** the file is the default branch's (origin/<base>), never the lead's own branch: a branch cannot change it */
@@ -421,6 +426,12 @@ async function modeFromRules(sh: Shell, base: string): Promise<'pr' | 'push'> {
 const notGitHub = (url: string): boolean =>
   /^(?:[a-z+]+:\/\/|[^/@\s]+@[^:/\s]+:)/i.test(url) && !/github\.com[:/]/i.test(url)
 
+/** The paths a range changes against `ref` (renames as a delete and an add): what the work tree would put on it. */
+async function rangePaths(sh: Shell, ref: string): Promise<string[]> {
+  const ran = await sh.read(['git', 'diff', '--name-only', '--no-renames', `${ref}...HEAD`])
+  return ran?.split('\n').filter(Boolean) ?? []
+}
+
 async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const root = sh.cwd
   const repoName = await repoNameOf(sh)
@@ -471,7 +482,11 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     merger === 'person'
       ? 'pr'
       : (ship?.mode ?? (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push'))
-  if (mode === 'pr' && branch === base)
+  // plan files and prose need no pull request and no CI wait where the factory merges (a person's approval needs one);
+  // `--pr` names a pull request, so it keeps that route
+  const planOnly =
+    mode === 'pr' && merger === 'factory' && !options.pr && isPlanOnly(await rangePaths(sh, `origin/${base}`))
+  if (mode === 'pr' && !planOnly && branch === base)
     throw new Refused(
       'setup',
       `this repo lands by pull request and HEAD is ${base} itself`,
@@ -488,8 +503,9 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   return {
     root,
     project: options.project ?? project.name ?? basename(url).replace(/\.git$/, ''),
-    mode,
+    mode: planOnly ? 'push' : mode,
     merger,
+    ...(planOnly ? { planOnly } : {}),
     mergeStated: stated !== undefined && !onBase.stale,
     ...(ship ? { shipFile: ship.file, shipOnBase: onBase.file } : {}),
     ciWorkflow: project.ciWorkflow,
@@ -1328,6 +1344,54 @@ class Lander {
       )
   }
 
+  /** the head whose plan files and Markdown the plan-only checks passed on */
+  private planChecked = ''
+
+  /**
+   * A plan-only land (the range is plan files and Markdown docs, `isPlanOnly`) skips the pull request and CI, so what CI
+   * would have said of it is asked here, before the push: `factory plan check` on each plan file of the range and
+   * `make docs-check` where the Makefile has it and the range holds Markdown. A problem refuses, naming file and line.
+   */
+  async planChecks(head: string): Promise<void> {
+    if (!this.repo.planOnly || this.planChecked === head) return
+    const paths = await rangePaths(this.sh, this.origin)
+    if (!isPlanOnly(paths))
+      throw new Refused(
+        'plan-only',
+        `the range is no longer plan files and Markdown only (${paths.join(', ')})`,
+        'factory land again (it takes the pull-request route)',
+      )
+    if (this.planChecked === '')
+      this.out(
+        `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
+      )
+    for (const file of planFilesOf(paths)) {
+      if (!existsSync(join(this.repo.root, file))) continue
+      const ran = await this.sh.run(['factory', 'plan', 'check', file])
+      if (ran.code !== 0)
+        throw new Refused(
+          'plan-only',
+          `factory plan check ${file} failed: ${lastLines(ran.out + ran.err)}`,
+          'fix the plan file, commit, then factory land again',
+        )
+    }
+    const makefile = makefileIn((name) => existsSync(join(this.repo.root, name)))
+    if (
+      proseFilesOf(paths).length > 0 &&
+      makefile &&
+      /^docs-check:/m.test(readFileSync(join(this.repo.root, makefile), 'utf8'))
+    ) {
+      const ran = await this.sh.run(['make', '-C', this.repo.root, 'docs-check'])
+      if (ran.code !== 0)
+        throw new Refused(
+          'plan-only',
+          `make docs-check exited ${ran.code}: ${lastLines(ran.out + ran.err)}`,
+          'fix the docs, commit, then factory land again',
+        )
+    }
+    this.planChecked = head
+  }
+
   private async push(head: string): Promise<void> {
     const target = this.repo.mode === 'pr' ? this.repo.branch : this.repo.base
     const listed = await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${target}`])
@@ -1356,6 +1420,11 @@ class Lander {
     if (this.repo.mode === 'pr' || !NEEDS_PULL_REQUEST.test(ran.err + ran.out))
       return 'factory land again (it rebases and pushes again)'
     const { shipFile: file, shipOnBase } = this.repo
+    if (this.repo.planOnly) {
+      const { base, branch } = this.repo
+      const open = `git push -u origin HEAD && gh pr create --fill --base ${base} --head ${branch}, then factory land --pr <n>`
+      return `${base} refuses a direct push of this plan-only change: ${branch === base ? `git switch -c <branch> && ${open}` : open}`
+    }
     if (file && shipOnBase)
       return `the branch takes pull requests only, and ${file} states ship: [{ via: push }]: a change to ship: lands on ${this.repo.base} first, then factory land again`
     if (file)
@@ -1896,6 +1965,7 @@ class Lander {
       )
     }
     await this.review(base)
+    await this.planChecks(head)
     if (this.options.noCi && this.proven !== head) await this.check()
     await this.push(head)
     if (this.repo.mode === 'push' || !pr) {
@@ -2017,7 +2087,10 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
       const ready = await lander.beforeLock(pr, rebased.base, rebased.head)
       if (typeof ready === 'number') return ready
       pr = ready
-    } else await lander.review(rebased.base)
+    } else {
+      await lander.review(rebased.base)
+      await lander.planChecks(rebased.head)
+    }
     return withLock(
       {
         project: repo.project,

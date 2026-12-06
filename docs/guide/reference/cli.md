@@ -129,7 +129,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
-| `factory land [--pr <n>] [--base <branch>] [--method squash\|rebase\|merge] [--allow-red] [--no-ci] [--project <name>]` | land the worktree's branch: rebase, review check, push, the pull request (opened when missing), CI and the repo's merge guard before the merge window, then inside it a rebase, one confirming CI read, the guard (a disjoint rebase the repo's `make merge-disjoint` clears takes neither), the merge and the landed commits; a refusal names the step and the next command, a rerun resumes (exit 1: refused, 75: no window in time) |
+| `factory land [--pr <n>] [--base <branch>] [--method squash\|rebase\|merge] [--allow-red] [--no-ci] [--project <name>]` | land the worktree's branch: rebase, review check, push, the pull request (opened when missing), CI and the repo's merge guard before the merge window, then inside it a rebase, one confirming CI read, the guard (a disjoint rebase the repo's `make merge-disjoint` clears takes neither), the merge and the landed commits; a range of plan files and Markdown docs only (no agent instruction) skips the pull request and CI where the factory merges: `factory plan check` and `make docs-check` run, then it pushes to the default branch inside the merge window; a refusal names the step and the next command, a rerun resumes (exit 1: refused, 75: no window in time) |
 
 ## lead
 
