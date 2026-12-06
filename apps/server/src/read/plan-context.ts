@@ -175,7 +175,9 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
           : `project ${first.project}`
         : first.kind === 'date'
           ? `not before ${first.until ?? 'a filed date'}`
-          : "a Spec's verdict"
+          : first.kind === 'gate'
+            ? `a gate outside the chain, read next at ${first.until ?? 'the next pass'}`
+            : "a Spec's verdict"
     const endsBy =
       first.kind === 'drain'
         ? first.until !== null
@@ -185,7 +187,9 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
             : 'only a word'
         : first.kind === 'date'
           ? `the clock at ${first.until ?? 'its date'}`
-          : "the owner's verdict on its Spec"
+          : first.kind === 'gate'
+            ? 'the planning pass reading the gate'
+            : "the owner's verdict on its Spec"
     return {
       kind: first.kind,
       subject,
