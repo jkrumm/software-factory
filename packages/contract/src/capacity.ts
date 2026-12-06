@@ -119,25 +119,42 @@ export type AccountView = z.infer<typeof AccountView>
 /** The longest reason a switch takes. */
 export const QUEUE_REASON_MAX = 500
 
-/** Who last set one scope's switch, when and why; `setBy` null: set before the factory recorded it. */
+/**
+ * Who last set one scope's switch, when, why and until when; `setBy` null: set before the factory recorded it. `until`
+ * null: no end was given. `lapsed`: a drain whose `until` has passed; it holds nothing and `state` says `run`.
+ */
 export const QueueSwitch = z
   .object({
     state: z.enum(['run', 'drain']),
     setAt: z.string(),
     setBy: z.enum(['owner', 'orchestrator']).nullable(),
     reason: z.string().nullable(),
+    until: z.string().nullable().default(null),
+    lapsed: z.boolean().default(false),
   })
   .meta({ id: 'QueueSwitch' })
 export type QueueSwitch = z.infer<typeof QueueSwitch>
 
 /**
- * A switch in words, wherever one is shown: "since <date>, set by <who>: <reason>". The date is the UTC day. A reason's own
- * closing punctuation goes, so a sentence can run on.
+ * A switch in words, wherever one is shown: "since <date>, set by <who>, until <date>: <reason>". The dates are the UTC day;
+ * the end is left out when none was given and says `(passed)` once it has. A reason's own closing punctuation goes, so a
+ * sentence can run on.
  */
-export const queueSwitchWords = ({ setAt, setBy, reason }: Pick<QueueSwitch, 'setAt' | 'setBy' | 'reason'>): string => {
+export const queueSwitchWords = ({
+  setAt,
+  setBy,
+  reason,
+  until,
+  lapsed,
+}: Pick<QueueSwitch, 'setAt' | 'setBy' | 'reason'> & Partial<Pick<QueueSwitch, 'until' | 'lapsed'>>): string => {
   const who = setBy ? `set by the ${setBy}` : 'setter not recorded'
-  return `since ${setAt.slice(0, 10)}, ${who}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
+  const end = until ? `, until ${until.slice(0, 10)}${lapsed ? ' (passed)' : ''}` : ''
+  return `since ${setAt.slice(0, 10)}, ${who}${end}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
 }
+
+/** Whether a stored drain's end has passed at `now`: it holds nothing, and nothing is written for that. */
+export const drainLapsed = (row: { state: 'run' | 'drain'; until: Date | null }, now: Date): boolean =>
+  row.state === 'drain' && row.until !== null && row.until.getTime() <= now.getTime()
 
 export const QueueStatesView = z
   .object({
@@ -149,6 +166,8 @@ export const QueueStatesView = z
     switches: z
       .object({ queue: QueueSwitch.nullable(), projects: z.record(z.string(), QueueSwitch) })
       .default({ queue: null, projects: {} }),
+    /** one line the answer of a set carries when the switch has no reason or no end; null otherwise */
+    notice: z.string().nullable().optional(),
   })
   .meta({ id: 'QueueStatesView' })
 export type QueueStatesView = z.infer<typeof QueueStatesView>
@@ -160,6 +179,8 @@ export const QueueSetBody = z
     state: z.enum(['run', 'drain']),
     /** why, shown wherever the switch is; absent or blank: "no reason given" */
     reason: z.string().max(QUEUE_REASON_MAX).nullable().default(null),
+    /** when a drain ends: an ISO time after now and at most a year ahead; absent: no end, only `run` ends it */
+    until: z.string().max(40).nullable().default(null),
   })
   .meta({ id: 'QueueSetBody' })
 

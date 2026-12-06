@@ -114,6 +114,8 @@ export interface OperationExtension {
   fieldHints?: Readonly<Record<string, string>>
   /** the hint of a failing answer, by status; wins over the default */
   statusHints?: Readonly<Record<number, string>>
+  /** body flags with a second name: `{ why: 'reason' }` takes `--why` as `--reason`; giving both with different values is a usage error */
+  flagAliases?: Readonly<Record<string, string>>
   /** the plain rendering of a 2xx answer, instead of the generic `key<TAB>value` lines; empty prints nothing */
   plain?: (data: unknown) => string
   /** a line on stderr after a 2xx answer, in either format; empty says nothing. Data stays on stdout */
@@ -386,9 +388,15 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
     }
     entries.push([field, `<${name}>`, invocation.args[op.pathParams.length + i]])
   })
+  const aliases = Object.entries(extensionOf(op)?.flagAliases ?? {})
   for (const field of op.bodyFields) {
-    const given = invocation.flags[field.flag]
-    if (given !== undefined) entries.push([field, `--${field.flag}`, given])
+    const main = invocation.flags[field.flag]
+    const alias = aliases.find(([, flag]) => flag === field.flag)?.[0]
+    const second = alias === undefined ? undefined : invocation.flags[alias]
+    if (main !== undefined && second !== undefined && main !== second)
+      throw usage(`${commandOf(op)}: --${field.flag} and --${alias} are one flag: give one`)
+    if (main !== undefined) entries.push([field, `--${field.flag}`, main])
+    else if (second !== undefined) entries.push([field, `--${alias}`, second])
   }
   const extended = await extensionFields(op, invocation, io)
   if (entries.length || Object.keys(extended).length) {

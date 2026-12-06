@@ -136,7 +136,9 @@ const no = (kind: RefusalKind, message: string, opensAt: Date | null = null): Ad
  * queue's names the whole queue.
  */
 const drainMessage = (project: string | null, set: QueueSwitch | null): string => {
-  const since = set ? ` ${queueSwitchWords({ ...set, setAt: set.setAt.toISOString() })}` : ''
+  const since = set
+    ? ` ${queueSwitchWords({ ...set, setAt: set.setAt.toISOString(), until: set.until?.toISOString() ?? null })}`
+    : ''
   return project
     ? `${project} is draining${since}; nothing new of it starts until factory queue set run --project ${project}`
     : `the whole queue is draining${since}; nothing new starts until factory queue set run`

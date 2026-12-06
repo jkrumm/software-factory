@@ -293,7 +293,7 @@ describe('the fixture', () => {
   test("a project's drain names the incident exception, unless the whole queue is drained too", async () => {
     await sql`DELETE FROM factory.capacity_queue_states WHERE project = ''`
     try {
-      const lab = (await readSetByYou(sql, [])).find((s) => s.id === 'switch:lab')
+      const lab = (await readSetByYou(sql, [], NOW)).find((s) => s.id === 'switch:lab')
       expect(lab?.summary).toContain('No new lead starts here, except an incident, until you set it to run.')
     } finally {
       await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason) VALUES ('', 'drain', ${ago(1)}, 'owner', 'the host moves')`
@@ -405,10 +405,10 @@ describe('the fixture', () => {
       projects: { app: 'drain', lab: 'drain' },
       prios: {},
       switches: {
-        queue: { state: 'drain', setAt, setBy: 'owner', reason: 'the host moves' },
+        queue: { state: 'drain', setAt, setBy: 'owner', reason: 'the host moves', until: null, lapsed: false },
         projects: {
-          app: { state: 'drain', setAt, setBy: null, reason: null },
-          lab: { state: 'drain', setAt, setBy: 'orchestrator', reason: null },
+          app: { state: 'drain', setAt, setBy: null, reason: null, until: null, lapsed: false },
+          lab: { state: 'drain', setAt, setBy: 'orchestrator', reason: null, until: null, lapsed: false },
         },
       },
     })

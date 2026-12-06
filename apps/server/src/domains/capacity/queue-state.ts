@@ -13,13 +13,20 @@ export const PROJECT_PRIO_MAX = 1000
 /** The key of the whole queue's switch among `switches`; no project is named so. */
 export const WHOLE_QUEUE = ''
 
-/** Who last set a scope's state, when and why. `setBy` null: set before the factory recorded it. */
+/** The longest a drain may be given to run: a year. */
+export const DRAIN_UNTIL_MAX_MS = 366 * 24 * 3_600_000
+
+/**
+ * Who last set a scope's state, when, why and until when. `setBy` null: set before the factory recorded it. `until` null:
+ * no end was given. `lapsed`: a drain whose `until` has passed; the state it reads as is `run`.
+ */
 export interface QueueSwitch {
   setAt: Date
   setBy: OwnerActor | null
   reason: string | null
+  until: Date | null
+  lapsed: boolean
 }
-
 /**
  * The scopes with a state set: global, and per project. No row is `run`. `prios`: the project priorities set (absent: 0).
  * `switches`: of each scope somebody set (`WHOLE_QUEUE` or the project), who, when and why.

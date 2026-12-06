@@ -126,7 +126,7 @@ export const SetByYou = z
     /** what the switch does, or the reason of the pause */
     summary: z.string(),
     since: at,
-    /** when a pause ends by itself; null: only his word ends it */
+    /** when a pause ends by itself, or the end a drain's setter gave it (it holds nothing once passed); null: only his word ends it */
     until: at.nullable(),
     /** the title and summary were replaced: work-repo text the caller may not read */
     redacted: z.boolean(),
@@ -2696,7 +2696,7 @@ export const PulseHold = z
     project: z.string().nullable(),
     /** a drain's release command; null for every other kind */
     release: z.string().nullable(),
-    /** a date hold's date: the clock ends it; null for every other kind */
+    /** a date hold's date, or the date a drain's setter gave for its end: the clock ends it; null for every other kind and for a drain with no end */
     until: at.nullable(),
     /** a chain hold's blocker: the Issue it waits for; null for every other kind and when the blocker is not named */
     after: IssueRef.nullable(),

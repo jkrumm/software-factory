@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
   addIssue,
+  drainLapsed,
   emptyWorkCounts,
   ISSUE_KINDS,
   ISSUE_ORIGINS,
@@ -61,19 +62,36 @@ export const QueueRow = z.object({
   set_at: z.date(),
   set_by: z.enum(['owner', 'orchestrator']).nullable(),
   reason: z.string().nullable(),
+  until: z.date().nullable(),
 })
+
+/** A queue row as read at `now`: a drain past its end reads as `run` and is `lapsed` (nothing is written). */
+export const liveQueueRows = (rows: readonly z.infer<typeof QueueRow>[], now: Date) =>
+  rows.map((row) => {
+    const lapsed = drainLapsed(row, now)
+    return { ...row, state: lapsed ? ('run' as const) : row.state, lapsed }
+  })
 
 const RECENT_MS = 24 * 3_600_000
 
 /** The switches somebody set, as `QueueStatesView` has them: a `run` row with no setter exists for a priority alone. */
-export const switchesOf = (rows: readonly z.infer<typeof QueueRow>[]): FlowModel['queueStates']['switches'] => {
+export const switchesOf = (
+  rows: readonly (z.infer<typeof QueueRow> & { lapsed: boolean })[],
+): FlowModel['queueStates']['switches'] => {
   const set = rows
     .filter((row) => row.state !== 'run' || row.set_by !== null)
     .map(
       (row) =>
         [
           row.project,
-          { state: row.state, setAt: row.set_at.toISOString(), setBy: row.set_by, reason: row.reason },
+          {
+            state: row.state,
+            setAt: row.set_at.toISOString(),
+            setBy: row.set_by,
+            reason: row.reason,
+            until: row.until?.toISOString() ?? null,
+            lapsed: row.lapsed,
+          },
         ] as const,
     )
   return {
@@ -191,7 +209,7 @@ export async function readFlow(
       AND c.at > ${now}::timestamptz - interval '30 days' AND c.at <= ${now}
     GROUP BY bucket`
   const scopes: unknown[] = await sql`
-    SELECT project, state, prio, set_at, set_by, reason FROM factory.capacity_queue_states`
+    SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
 
   const seats = await readLeadSeats(
     sql,
@@ -260,7 +278,10 @@ export async function readFlow(
     if (row.bucket >= 0 && row.bucket < 30) trend.shippedDaily30[row.bucket] = row.count
   }
 
-  const states = scopes.map((raw) => QueueRow.parse(raw))
+  const states = liveQueueRows(
+    scopes.map((raw) => QueueRow.parse(raw)),
+    now,
+  )
   return {
     at: now.toISOString(),
     states: columns,

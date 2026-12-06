@@ -1,4 +1,4 @@
-import type { ProjectQueue } from '@software-factory/contract'
+import { drainLapsed, type ProjectQueue } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 
@@ -13,12 +13,16 @@ const QueueScope = z.object({
   set_at: z.date(),
   set_by: z.enum(['owner', 'orchestrator']).nullable(),
   reason: z.string().nullable(),
+  until: z.date().nullable(),
 })
 /** Each project's queue state with the switch that applies to it (`ProjectQueue`); the whole queue's wins a tie. */
-export async function readProjectQueues(sql: SQL): Promise<(name: string) => ProjectQueue> {
+export async function readProjectQueues(sql: SQL, now: Date): Promise<(name: string) => ProjectQueue> {
   const rows: unknown[] = await sql`
-    SELECT project, state, prio, set_at, set_by, reason FROM factory.capacity_queue_states`
-  const scopes = rows.map((raw) => QueueScope.parse(raw))
+    SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
+  // a drain past its end holds nothing: it reads as run
+  const scopes = rows
+    .map((raw) => QueueScope.parse(raw))
+    .map((row) => (drainLapsed(row, now) ? { ...row, state: 'run' as const } : row))
   const whole = scopes.find((row) => row.project === '')
   return (name) => {
     const own = scopes.find((row) => row.project === name)
@@ -32,6 +36,7 @@ export async function readProjectQueues(sql: SQL): Promise<(name: string) => Pro
       setAt: set ? set.set_at.toISOString() : null,
       setBy: set?.set_by ?? null,
       reason: set?.reason ?? null,
+      until: set?.until?.toISOString() ?? null,
     }
   }
 }

@@ -55,8 +55,9 @@ export interface CapacityStore {
   /** the newest assignment of each of these Issues, however old (`recentAssignments` is the newest rows only) */
   latestAssignments(issues: readonly IssueId[]): Promise<Assignment[]>
 
-  queueStates(): Promise<QueueStates>
-  setQueueState(project: string | null, state: QueueState, set: QueueSwitch): Promise<void>
+  /** a drain whose `until` has passed at `now` reads as `run`, its switch kept and `lapsed`; nothing is written */
+  queueStates(now: Date): Promise<QueueStates>
+  setQueueState(project: string | null, state: QueueState, set: Omit<QueueSwitch, 'lapsed'>): Promise<void>
   /** sets a project's priority, leaving its state as it is */
   setProjectPrio(project: string, prio: number, at: Date): Promise<void>
   /** drops a project's state and priority; the global one stays */
