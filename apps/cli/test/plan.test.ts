@@ -17,11 +17,11 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-async function cli(argv: string[]) {
+async function cli(argv: string[], env: Record<string, string> = {}) {
   let out = ''
   let err = ''
   const code = await run(argv, {
-    env: {},
+    env,
     out: (text) => {
       out += text
     },
@@ -260,6 +260,75 @@ describe('factory plan check', () => {
     expect(said.out).toContain(`${said.path}: warning: row a: what names no path`)
     expect(said.out).toContain('row a: one edit from the light seat: name one to five files')
     expect(said.out.match(/warning/g)).toHaveLength(2)
+  })
+
+  describe('rows aimed at the wrong repo', () => {
+    let root: string
+    const where = (path: string) => join(root, path)
+    const planAt = async (rows: string[][]) => {
+      const path = where('own/docs/plan.yaml')
+      await writeFile(path, file(...rows))
+      return { path, ...(await cli(['plan', 'check', path], { FACTORY_REPO_ROOTS: root })) }
+    }
+    const named = (key: string, what: string, extra: string[] = []) =>
+      row(key, extra).map((line) => (line.startsWith('      what:') ? `      what: ${what}` : line))
+
+    beforeAll(async () => {
+      root = await mkdtemp(join(dir, 'roots-'))
+      for (const repo of ['own', 'other', 'third']) await mkdir(where(`${repo}/.git`), { recursive: true })
+      await mkdir(where('own/docs'), { recursive: true })
+      await mkdir(where('own/src'), { recursive: true })
+      await mkdir(where('other/src'), { recursive: true })
+      await mkdir(where('third/src'), { recursive: true })
+      await mkdir(where('notes/src'), { recursive: true })
+      await Promise.all([
+        writeFile(where('own/src/mine.ts'), ''),
+        writeFile(where('own/docs/plan.yaml'), ''),
+        writeFile(where('other/src/theirs.ts'), ''),
+        writeFile(where('other/src/more.ts'), ''),
+        writeFile(where('third/src/theirs.ts'), ''),
+        writeFile(where('third/docs.md'), ''),
+        writeFile(where('notes/src/lonely.ts'), ''),
+      ])
+    })
+
+    test('a row whose paths are only in another repo is a warning that names it, exit 0', async () => {
+      const said = await planAt([named('a', 'src/theirs.ts and src/more.ts, src/new.ts (new)')])
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(
+        `${said.path}: warning: row a: what and change name no path that exists in the plan's repo, but 2 of 3 exist in other (src/theirs.ts, src/more.ts): add repo: other`,
+      )
+    })
+
+    test('a repo key, a path of its own, a shared path, an adopted row or a non-checkout is not warned about', async () => {
+      const said = await planAt([
+        named('keyed', 'src/theirs.ts', ['    repo: other']),
+        named('mixed', 'src/mine.ts and src/theirs.ts'),
+        named('shared', 'docs/plan.yaml'),
+        named('fresh', 'src/brand-new.ts (new)'),
+        named('plain', 'src/lonely.ts'),
+        ['  - key: adopted', '    issue: 12'],
+      ])
+      expect(said.code).toBe(0)
+      expect(said.out).not.toContain('exist in')
+    })
+
+    test('a repo key that holds none of the paths names the one that does', async () => {
+      const said = await planAt([named('wrong', 'src/more.ts', ['    repo: third'])])
+      expect(said.out).toContain(
+        'row wrong: what and change name no path that exists in third, but 1 of 1 exist in other',
+      )
+      expect(said.out).toContain('repo: third may be wrong, or name other')
+    })
+
+    test('without repo roots in the environment, or on stdin, the check stays silent', async () => {
+      const text = file(named('a', 'src/theirs.ts'))
+      const path = where('own/docs/plan.yaml')
+      await writeFile(path, text)
+      expect((await cli(['plan', 'check', path])).out).not.toContain('exist in')
+      stdinText = text
+      expect((await cli(['plan', 'check', '-'], { FACTORY_REPO_ROOTS: root })).out).not.toContain('exist in')
+    })
   })
 
   test('a missing file is exit 2 and never throws', async () => {

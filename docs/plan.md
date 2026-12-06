@@ -225,7 +225,7 @@ factory plan check docs/plan.yaml
 
 reads the file offline (no server, no token) and prints every problem with its line and column
 (`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data. It
-applies the same schema the server does, plus warnings (a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why, facts that leave their lead short); a warning never fails the check.
+applies the same schema the server does, plus warnings (a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why, facts that leave their lead short, a row whose `what` and `change` name paths that exist in another repo under `FACTORY_REPO_ROOTS` and none that only its own repo holds: add its `repo:`); a warning never fails the check.
 After the `ok` line it prints the offline seat estimate and the free width, for example:
 
 ```
