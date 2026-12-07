@@ -336,5 +336,10 @@ export interface BlobStore {
 
 /** The owner's line. One call, never inside a transaction. */
 export interface Notifier {
+  send(page: Page): Promise<Result<void>>
+}
+
+/** The same line for any message, the daily letter among them: every `Line` is a `Notifier`. */
+export interface Line {
   send(message: Message): Promise<Result<void>>
 }

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { PageAction } from '../../domains/checkpoints/page.ts'
-import type { Notifier } from '../../domains/checkpoints/ports.ts'
+import type { Line } from '../../domains/checkpoints/ports.ts'
 import { loadConsoleSettings } from '../../console-settings.ts'
 import { parseEnv } from '../../kernel/env.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
@@ -85,7 +85,7 @@ const actionsHeader = (actions: PageAction[]): string =>
  * Publishes a page to `<url>/<topic>` with a bearer token; the `Click` header is the deep link and `Actions` its buttons. The token never appears
  * in an error. At-least-once: the outbox may send a page again after a crash between the send and its record.
  */
-function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeoutMs = SEND_TIMEOUT_MS): Notifier {
+function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeoutMs = SEND_TIMEOUT_MS): Line {
   return {
     async send(page) {
       try {
@@ -116,11 +116,11 @@ function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeout
 }
 
 /** Honest about being one: with no URL or token the page waits in the outbox and the error says why. */
-const stubNotifier = (reason: string): Notifier => ({
+const stubNotifier = (reason: string): Line => ({
   send: () => Promise.resolve(err(portError('refused', reason))),
 })
 
-export function makeNotifier(line: OwnersLine): Notifier {
+export function makeNotifier(line: OwnersLine): Line {
   if (!line.url) return stubNotifier('FACTORY_NTFY_URL is not set')
   if (!line.token) return stubNotifier('NTFY_TOKEN is not set')
   return ntfyNotifier({ ...line, url: line.url, token: line.token })

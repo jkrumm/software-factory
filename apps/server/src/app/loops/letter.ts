@@ -1,5 +1,5 @@
 import { isQuiet, redact } from '../../domains/checkpoints/page.ts'
-import type { Notifier } from '../../domains/checkpoints/ports.ts'
+import type { Line } from '../../domains/checkpoints/ports.ts'
 import { letterOf, type QueuePause } from '../../domains/team/letter.ts'
 import type { Letter, LetterStore, TeamStore } from '../../domains/team/ports.ts'
 import { type Clock, localDay } from '../../kernel/clock.ts'
@@ -11,7 +11,7 @@ export interface LetterDeps {
   uow: UnitOfWork<{ letters: LetterStore; team: Pick<TeamStore, 'events'> }>
   clock: Clock
   /** the owner's line */
-  notifier: Notifier
+  notifier: Line
   /** where a tap on the message goes: the Console */
   link: string
   /** the Pulse's headline line (`read/pulse-headline.ts`) */

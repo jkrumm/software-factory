@@ -12,7 +12,7 @@ type PulseOptions = Parameters<typeof readPulse>[1]
 export interface PulseSources {
   sql: SQL
   queueReasons?: () => Promise<QueueReasons | null>
-  machine?: () => Promise<NonNullable<PulseOptions['host']>>
+  machine?: () => Promise<PulseOptions['host']>
   slots?: () => Promise<PulseOptions['slots']>
   /** the plans with each row's state, for the headline's supply; absent, no plan is open */
   roadmapPlans?: RoadmapPlans
