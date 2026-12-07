@@ -4,10 +4,10 @@ import { teamShifts } from '../../src/app/team-shifts.ts'
 import { teamWakes } from '../../src/app/team-wakes.ts'
 import { teamUses } from '../../src/app/team.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import { nextWeekStart, weekStart } from '../../src/domains/team/budget.ts'
+import { nextWeekStart } from '../../src/domains/team/budget.ts'
 import type { TeamStore } from '../../src/domains/team/ports.ts'
 import { pausedBy, pauseState } from '../../src/domains/team/record.ts'
-import { fixedClock } from '../../src/kernel/clock.ts'
+import { fixedClock, weekStart } from '../../src/kernel/clock.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { ok } from '../../src/kernel/result.ts'
@@ -129,8 +129,9 @@ describe('the weekly budget', () => {
         key: key(kind, n),
         member: 'planner',
         at: w.clock.now(),
-        kind,
-        payload: { target: MEMBER, by: 'owner', reason: 'noisy' },
+        ...(kind === 'paused'
+          ? { kind, payload: { target: MEMBER, by: 'owner', reason: 'noisy' } }
+          : { kind, payload: { target: MEMBER, by: 'owner' } }),
       })
     await set('resumed', 1)
     expect(await w.wake()).toBe('queued')

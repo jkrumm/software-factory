@@ -32,6 +32,7 @@ test('one line per member', () => {
     'nothing 3/4 (over half)',
     'referrals 0 (0 overdue)',
     'reversed 0/5',
+    'list $- this week, $- today',
     'acted: folded 3 issues',
   ])
   expect(lines[1]).toContain('no shift yet\tfigure -')

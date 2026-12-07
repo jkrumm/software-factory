@@ -1,19 +1,11 @@
 import type { Effort, Tier } from '@software-factory/contract'
 import type { TerminalInfo, Terminals } from '../domains/leads/ports.ts'
-import {
-  clearDue,
-  lastHookAt,
-  memberAccount,
-  memberKey,
-  memberRole,
-  memberWall,
-  restartsOf,
-} from '../domains/team/keep.ts'
+import { clearDue, lastHookAt, memberAccount, memberWall, restartsOf } from '../domains/team/keep.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import { type Pause, pausedBy, pauseState, type TeamEvent } from '../domains/team/record.ts'
 import { type RunningShift, shiftWakes, type Wake } from '../domains/team/wakes.ts'
 import type { Clock } from '../kernel/clock.ts'
-import type { MemberName } from '../kernel/events.ts'
+import { memberKey, memberRole, type MemberName } from '../kernel/events.ts'
 import { key as eventKey } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { TeamWakes } from './team-wakes.ts'

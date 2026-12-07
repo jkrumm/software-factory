@@ -1,4 +1,4 @@
-import { localDay } from '../../kernel/clock.ts'
+import { localDay, weekStart } from '../../kernel/clock.ts'
 import { key } from '../../kernel/keys.ts'
 import type { MemberName } from '../../kernel/events.ts'
 import type { TeamEvent } from './record.ts'
@@ -19,18 +19,11 @@ export interface Spend {
   week: number
 }
 
-/** Monday 00:00 host time of the week of `at`. */
-export const weekStart = (at: Date): Date =>
-  new Date(at.getFullYear(), at.getMonth(), at.getDate() - ((at.getDay() + 6) % 7))
-
 /** Monday 00:00 host time after `at`. */
 export function nextWeekStart(at: Date): Date {
   const from = weekStart(at)
   return new Date(from.getFullYear(), from.getMonth(), from.getDate() + 7)
 }
-
-/** Midnight host time of the day of `at`. */
-export const dayStart = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate())
 
 /** The budget events a week's spend owes that the record does not hold yet: none, the warning, the park, or both. */
 export function budgetDue(

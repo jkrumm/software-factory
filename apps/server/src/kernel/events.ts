@@ -30,6 +30,10 @@ export const MEMBER_NAMES = ['queue-manager', 'basalt-maintainer'] as const
 export type MemberName = (typeof MEMBER_NAMES)[number]
 export type MemberActor = Extract<Actor, `team:${MemberName}`>
 export const memberActor = (name: MemberName): MemberActor => `team:${name}` as const
+/** The terminal key of a member's tab: its label `factory.key`, its `FACTORY_SESSION` and its `USAGE_LANE`. */
+export const memberKey = (member: MemberName): string => `team-${member}`
+/** The role row a member runs on (`config/roles.json`), its session's `FACTORY_ROLE`. */
+export const memberRole = (member: MemberName): string => `member-${member}`
 const isMemberName = (name: string): name is MemberName => (MEMBER_NAMES as readonly string[]).includes(name)
 export const isMemberActor = (actor: string): actor is MemberActor =>
   actor.startsWith('team:') && isMemberName(actor.slice('team:'.length))
