@@ -437,14 +437,16 @@ export function donePlain(data: unknown): string {
   ].join('\n')
 }
 
-/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */
+/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`, then for a plan folder's row `\t<plan>\t<path>` and, where its file is broken, `\terror: <why>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */
 export function projectPlanPlain(data: unknown): string {
   const plan = data as ProjectPlanModel
   const lines: string[] = []
   if (plan.error) lines.push(`planError: ${plan.error}`)
   for (const warning of plan.warnings) lines.push(`warning: ${warning}`)
-  for (const row of plan.rows)
-    lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-'].join('\t'))
+  for (const row of plan.rows) {
+    const folder = row.plan === null ? [] : [row.plan, row.path, ...(row.error ? [`error: ${row.error}`] : [])]
+    lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-', ...folder].join('\t'))
+  }
   return lines.join('\n')
 }
 

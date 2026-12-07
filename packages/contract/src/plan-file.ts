@@ -211,6 +211,28 @@ export const issuesMessage = (error: z.ZodError): string =>
     600,
   )
 
+/** What a row is warned about whichever layout wrote it: an undeclared lane, a seat above the lead row with no why. */
+export function rowWarnings(rows: readonly PlanRow[], lanes: readonly string[] | null): string[] {
+  const unknown =
+    lanes === null
+      ? []
+      : rows
+          .filter((row) => row.lane !== undefined && row.repo === undefined && !lanes.includes(row.lane))
+          .map(
+            (row) =>
+              `row ${row.key}: lane ${row.lane} is not declared in project.yaml lanes (${lanes.length > 0 ? lanes.join(', ') : 'none declared'}): it is unlimited within leads`,
+          )
+  // A plan row is never refused for a missing `seat.why` (a refused row holds its whole plan at the last valid version): it
+  // files on the lead row (`resolveSeat`) and warns.
+  const unsaid = rows
+    .filter((row) => row.seat !== undefined && !row.seat.why && aboveLeadRow(row.seat))
+    .map(
+      (row) =>
+        `row ${row.key}: a seat above the lead row has no seat.why, so the row files on the lead row with move-up ({role: lead, moveUp: true}: the strong row only if its lead struggles); to start it on the seat it names, add seat.why (one sentence on what the work needs)`,
+    )
+  return [...unknown, ...unsaid]
+}
+
 /**
  * A parsed YAML document as a plan. Never throws. `lanes` are the lanes the plan's project declares: a row naming
  * another lane is a warning (the lane is then unlimited within `leads`), never a broken plan; `null` means the
@@ -236,24 +258,11 @@ export function parsePlan(
     unread.length > 0
       ? [`checkpoint: spec is read as none (rows ${unread.join(', ')}); gate is the one checkpoint`]
       : []
-  const unknown =
-    lanes === null
-      ? []
-      : parsed.data.rows
-          .filter((row) => row.lane !== undefined && row.repo === undefined && !lanes.includes(row.lane))
-          .map(
-            (row) =>
-              `row ${row.key}: lane ${row.lane} is not declared in project.yaml lanes (${lanes.length > 0 ? lanes.join(', ') : 'none declared'}): it is unlimited within leads`,
-          )
-  // A plan row is never refused for a missing `seat.why` (a refused row holds its whole plan at the last valid version): it
-  // files on the lead row (`resolveSeat`) and warns.
-  const unsaid = parsed.data.rows
-    .filter((row) => row.seat !== undefined && !row.seat.why && aboveLeadRow(row.seat))
-    .map(
-      (row) =>
-        `row ${row.key}: a seat above the lead row has no seat.why, so the row files on the lead row with move-up ({role: lead, moveUp: true}: the strong row only if its lead struggles); to start it on the seat it names, add seat.why (one sentence on what the work needs)`,
-    )
-  return { ok: true, plan: parsed.data, warnings: [...retired, ...noCheckpoint, ...unknown, ...unsaid] }
+  return {
+    ok: true,
+    plan: parsed.data,
+    warnings: [...retired, ...noCheckpoint, ...rowWarnings(parsed.data.rows, lanes)],
+  }
 }
 
 /**

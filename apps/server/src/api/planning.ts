@@ -40,6 +40,7 @@ import {
 import { projectJsonSchema } from '@software-factory/contract/project'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
+import { LEGACY_PLAN_PATH } from '@software-factory/contract/plan-folder'
 import type { RowState } from '../domains/planning/plan.ts'
 import type { EdgeTargets, SupersedeInput } from '../app/planning-chain.ts'
 import type { PlanningError } from '../app/planning-deps.ts'
@@ -308,7 +309,7 @@ function maskerFor(
 }
 
 const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel => {
-  const written = new Map((state.project.plan?.rows ?? []).map((row) => [row.key, row]))
+  const written = new Map((state.plan?.written ?? []).map((served) => [served.row.key, served]))
   const words = scope ? maskerFor(scope, []).reason : (text: string) => text
   return ProjectPlanModel.parse({
     project: state.project.name,
@@ -317,7 +318,9 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
     warnings: (state.plan?.warnings ?? []).map(words),
     pruned: state.plan?.pruned ?? 0,
     rows: (state.plan?.rows ?? []).map((row) => {
-      const source = written.get(row.key)
+      const served = written.get(row.key)
+      const source = served?.row
+      const error = served?.error ?? null
       const what = source?.facts?.what
       const mask = scope ? maskerFor(scope, source?.after ?? []) : null
       return {
@@ -332,6 +335,9 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
         target: scope && row.target !== null && scope.work.has(row.target) ? 'private' : row.target,
         after: mask ? (source?.after ?? []).map(mask.key) : (source?.after ?? []),
         what: typeof what === 'string' ? what : null,
+        plan: served?.plan ?? null,
+        path: served?.path ?? LEGACY_PLAN_PATH,
+        error: error === null || !mask ? error : mask.reason(error),
       }
     }),
   })

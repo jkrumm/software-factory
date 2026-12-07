@@ -426,7 +426,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   The project sync writes `plans` and `plan_rows` from `docs/plan/` of the default branch (`domains/planning/folder.ts`): the folder is listed each
   time and a file is read only when the blob stored for its path differs. A broken file keeps the last good copy under the new blob with a `parse_error`
   (`plans.parse_error` for a `plan.md`) and is read again at each sync, so a newer release can take it, a deleted row file stays with `open` false, and a key that is also in `docs/plan.yaml` is the project's plan
-  error. Nothing reads these tables to file yet; `planning_projects.plan` stays until the contract migration.
+  error. The planning pass, the plan views, `read chain` and `read project-index` read these rows beside `planning_projects.plan` as legacy rows (`servedFolderRows`, `packages/contract/src/plan-folder.ts`), and `planning_projects.plan` stays until the contract migration.
 - **The slate** (`domains/planning/slate.ts`, `app/planning-slate.ts`): `factory plan rank|pause|resume|shelve|close <project>/<plan> --reason`
   (owner and orchestrator) appends to `plan_events` under the capacity lock, nothing when the plan stands so already; status and
   rank are the fold. A queued Issue of a paused or shelved plan is no candidate (reasons `plan_paused`, `plan_shelved`) and a

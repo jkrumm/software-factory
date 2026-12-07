@@ -455,7 +455,8 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
     async planRows(project, plan) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.plan_rows
-        WHERE project = ${project} AND ${plan === undefined ? tx`true` : tx`plan = ${plan}`} ORDER BY key`
+        WHERE ${project === undefined ? tx`true` : tx`project = ${project}`}
+          AND ${plan === undefined ? tx`true` : tx`plan = ${plan}`} ORDER BY project, key`
       return rows.map((raw) => {
         const { parse_error, synced_at, ...row } = PlanRowsRow.parse(raw)
         return { ...row, parseError: parse_error, syncedAt: synced_at }

@@ -63,6 +63,9 @@ const rowOf = (
   target: 'app',
   after: [],
   what: `the part ${key} owns`,
+  plan: null,
+  path: 'docs/plan.yaml',
+  error: null,
   ...extra,
 })
 const planOf = (name: string, rows: ProjectPlanModel['rows']): ProjectPlanModel =>

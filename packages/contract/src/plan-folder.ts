@@ -443,3 +443,79 @@ export function toLegacyRow(input: { key: string; file: PlanRowFile }): RowConve
   )
   return { ok: true, value: legacy }
 }
+
+/** A row's `after` and `needs` refs rewritten, e.g. between `'#<issue>'` and the key of the done row that adopts it. */
+export function mapRefs(file: PlanRowFile, map: (ref: string) => string): PlanRowFile {
+  const need = (entry: Need): Need => (typeof entry === 'string' ? map(entry) : { ...entry, row: map(entry.row) })
+  return {
+    ...file,
+    ...(file.after ? { after: file.after.map(map) } : {}),
+    ...(file.needs ? { needs: file.needs.map(need) } : {}),
+  }
+}
+
+/** A row file as the server stores it (`factory.plan_rows`). */
+export interface StoredRowFile {
+  key: string
+  plan: string
+  path: string
+  /** false: the file is in `done/`, or gone from the branch */
+  open: boolean
+  /** the file's fields but `facts`; null when it never parsed */
+  head: unknown
+  facts: unknown
+  parseError: string | null
+}
+
+/** One row as the plan holds it, whichever layout wrote it. */
+export interface ServedRow {
+  row: PlanRow
+  /** the plan folder's name; null for a row of `docs/plan.yaml` */
+  plan: string | null
+  path: string
+  /** why the row's file was not taken over, or has no legacy form: the row is listed and never filed */
+  error: string | null
+}
+
+export const LEGACY_PLAN_PATH = 'docs/plan.yaml'
+
+export const legacyServed = <R>(rows: readonly R[]) =>
+  rows.map((row) => ({ row, plan: null, path: LEGACY_PLAN_PATH, error: null }))
+
+type StoredHead = Partial<PlanRowFile> & { issue?: number }
+
+const headOf = (stored: StoredRowFile): StoredHead | null =>
+  stored.head !== null && typeof stored.head === 'object' ? (stored.head as StoredHead) : null
+
+/** In the branch's folder: an open file, or one in `done/`. A removed open row is not a row any more (a pruned one). */
+const listed = (stored: StoredRowFile): boolean => stored.open || /\/done\/[^/]+$/.test(stored.path)
+
+/**
+ * The stored folder rows of one project as legacy rows, by plan then key (a folder has no row order). A key
+ * `docs/plan.yaml` holds is that file's. A done row that names its Issue is an adopted row; a `'#<issue>'` wait on it
+ * is a wait on its key. A file that does not parse keeps its last good row and says why; one that never parsed is its
+ * key alone.
+ */
+export function servedFolderRows(rows: readonly StoredRowFile[], legacyKeys: ReadonlySet<string>): ServedRow[] {
+  const own = rows
+    .filter((stored) => listed(stored) && !legacyKeys.has(stored.key))
+    .sort((a, b) => a.plan.localeCompare(b.plan) || a.key.localeCompare(b.key))
+  const adopted = new Map<string, string>()
+  for (const stored of own) {
+    const issue = headOf(stored)?.issue
+    if (issue !== undefined && !adopted.has(`#${issue}`)) adopted.set(`#${issue}`, stored.key)
+  }
+  return own.map((stored) => {
+    const { key, plan, path, parseError } = stored
+    const served = (row: PlanRow, error = parseError): ServedRow => ({ row, plan, path, error })
+    const head = headOf(stored)
+    if (!head) return served({ key }, parseError ?? 'not a row file')
+    const facts = (stored.facts ?? undefined) as PlanRowFile['facts'] | undefined
+    const named = set<PlanRow>({ key }, { title: head.title, facts, kind: head.kind })
+    if (head.issue !== undefined) return served({ ...named, issue: head.issue })
+    const file = { ...head, facts } as PlanRowFile
+    const legacy = toLegacyRow({ key, file: mapRefs(file, (ref) => adopted.get(ref) ?? ref) })
+    if (legacy.ok) return served(legacy.value)
+    return served(set<PlanRow>(named, { repo: head.repo }), parseError ?? legacy.message)
+  })
+}

@@ -6,9 +6,9 @@ import type { ProjectState } from './planning-views.ts'
  * title (a row that only adopts an Issue has none: its key stands in) and the time that releases it, where a time does.
  */
 export function endeavourPlans(states: readonly ProjectState[]): EndeavourPlan[] {
-  return states.flatMap(({ project, plan }) => {
+  return states.flatMap(({ plan }) => {
     if (!plan) return []
-    const titles = new Map((project.plan?.rows ?? []).map((row) => [row.key, row.title ?? row.key]))
+    const titles = new Map(plan.written.map(({ row }) => [row.key, row.title ?? row.key]))
     return [
       {
         project: plan.project,

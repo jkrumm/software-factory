@@ -155,6 +155,11 @@ takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/pla
 with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's open rows (`seats (plan <plan>)`, the lines below). Every error of the folder prints, in whatever plan it sits; a reference to a row it
 cannot find is a warning, since the row's plan may not be merged yet.
 
+The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
+has no row order, so folder rows file by plan, then key, after the file's own rows. A row is not filed, and `plan show` says why
+on it, while its file does not parse or says what a legacy row cannot (a gate other than a date, `after` beside `needs`, an
+Issue wait that no done row of the folder adopts), or while its plan is shelved or closed. Its Issue is filed into its plan.
+
 ## When a row is filed
 
 A row is in one of four states, derived on every read and never stored:
