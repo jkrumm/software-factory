@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { shiftsLoop } from '../../src/app/loops/shifts.ts'
+import { SHIFTS_LOOP, shiftsLoop } from '../../src/app/loops/shifts.ts'
 import type { ShiftPass } from '../../src/app/team-shifts.ts'
 import type { MemberName } from '../../src/kernel/events.ts'
 import { ok, type PortError, type Result } from '../../src/kernel/result.ts'
 
 describe('the shifts loop', () => {
+  test('its declaration lets the next beat start beside a held one', () => {
+    expect(SHIFTS_LOOP.maxPasses).toBeGreaterThan(1)
+  })
+
   test('a member held in its pass is not run twice and does not delay the other', async () => {
     const ran: MemberName[] = []
     const held = Promise.withResolvers<Result<ShiftPass, PortError>>()

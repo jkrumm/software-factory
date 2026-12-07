@@ -474,8 +474,8 @@ for more members); `make deploy` restarts the server when that file changed. Its
 
 - **Read the tab:** it is `Queue Manager` in the factory's space of the Herdr app; `hc ls` names the terminal `team-queue-manager`, and `hc attach <address>` with that row's address opens it.
 - **Wake it:** `factory team note --text "..."` as the owner. A wake is picked up within a minute; a killed or closed tab is started fresh by the next wake.
-- **Stop it:** `factory team pause --member queue-manager --reason "..."`, or `factory team pause --all --reason "..."` for the whole team. The running shift is
-  interrupted within about 10 s and the member's token is refused until `factory team resume --member queue-manager` or `--all`.
+- **Stop it:** `factory team pause --member queue-manager --reason "..."`, or `factory team pause --all --reason "..."` for the whole team. The member's token is refused at once and the running shift is
+  interrupted within about 10 s (while its line waits for the owner's draft in the tab, once that hold ends, at most 75 s), until `factory team resume --member queue-manager` or `--all`.
 - **The record:** `factory read team` (state, last line, shifts, spend), `factory read packet queue-manager` (what a shift reads); every event is a row of
   `factory.team_events`. `factory loop list` shows the `team` and `shifts` loops.
 - **Off:** pause the member first and let its running shift close (`factory read team`): without the loops nothing ends a shift or interrupts the session.
