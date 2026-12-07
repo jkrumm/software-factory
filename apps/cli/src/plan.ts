@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { lightChecklist, PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
 import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
+import type { FolderRow } from '@software-factory/contract/plan-folder'
 import { LineCounter, parse, parseDocument } from 'yaml'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
@@ -42,9 +43,47 @@ async function projectOf(file: string, io: Io): Promise<{ name: string; lanes: s
   }
 }
 
-function seatReport(plan: PlanFile, project: string) {
-  const seats = plan.rows.map((row) => {
-    const misses = lightChecklist(row.facts ?? {})
+/** One row as the seat report reads it: a legacy row and a folder row are asked the same questions. */
+interface SeatInput {
+  key: string
+  seat?: PlanFile['rows'][number]['seat']
+  kind?: string
+  issue?: unknown
+  repo?: string
+  facts?: Record<string, unknown>
+  paths?: readonly string[]
+  /** no wait and no date gate: the row can file at landing */
+  free: boolean
+}
+
+const legacySeatInput = (row: PlanFile['rows'][number]): SeatInput => ({
+  key: row.key,
+  seat: row.seat,
+  kind: row.kind,
+  issue: row.issue,
+  repo: row.repo,
+  facts: row.facts,
+  free: (row.after?.length ?? 0) === 0 && row.after_days === undefined && row.not_before === undefined,
+})
+
+/** A folder's open row: `needs` and a date gate hold it back, as `after_days` and `not_before` hold a legacy row. */
+const folderSeatInput = ({ key, row }: FolderRow): SeatInput => ({
+  key,
+  seat: row.seat,
+  kind: row.kind,
+  repo: row.repo,
+  facts: row.facts,
+  paths: row.paths,
+  free:
+    (row.after?.length ?? 0) === 0 &&
+    (row.needs?.length ?? 0) === 0 &&
+    !(row.gates ?? []).some((gate) => 'date' in gate),
+})
+
+/** The seat each row starts on by the checklist, and the width: the rows free at landing, per repo. */
+function seatReport(rows: readonly SeatInput[], project: string) {
+  const seats = rows.map((row) => {
+    const misses = lightChecklist(row.facts ?? {}, row.paths)
     const filed = row.seat === undefined ? null : 'role' in row.seat ? row.seat.role : row.seat.tier
     const seat =
       row.seat !== undefined
@@ -59,19 +98,57 @@ function seatReport(plan: PlanFile, project: string) {
     return { key: row.key, seat, misses, filed }
   })
   const byRepo = new Map<string, number>()
-  for (const row of plan.rows) {
-    if ((row.after?.length ?? 0) > 0 || row.after_days !== undefined || row.not_before !== undefined) continue
+  for (const row of rows) {
+    if (!row.free) continue
     const repo = row.repo ?? project
     byRepo.set(repo, (byRepo.get(repo) ?? 0) + 1)
   }
   const summary = {
-    rows: plan.rows.length,
+    rows: rows.length,
     light: seats.filter((row) => row.seat === 'light').length,
     lead: seats.filter((row) => row.seat === 'lead').length,
     opus: seats.filter((row) => row.seat === 'opus').length,
     width: { free: [...byRepo.values()].reduce((sum, count) => sum + count, 0), byRepo: Object.fromEntries(byRepo) },
   }
   return { seats, summary }
+}
+
+type SeatSummary = ReturnType<typeof seatReport>['summary']
+type SeatRows = ReturnType<typeof seatReport>['seats']
+
+/** The one-in-ten limit on opus rows: a warning, never a problem. */
+const opusWarning = (summary: SeatSummary): string | null =>
+  summary.opus * 10 > summary.rows
+    ? `opus ${summary.opus} of ${summary.rows} rows: one in ten is the plan's limit; say why in each seat.why`
+    : null
+
+/** The summary line of a seat report; `label` names the plan of a folder. */
+const seatLine = (summary: SeatSummary, label = 'seats'): string => {
+  const free = Object.entries(summary.width.byRepo)
+    .map(([repo, count]) => `${repo} ${count}`)
+    .join(', ')
+  return `${label}: ${summary.rows} rows: light ${summary.light}, lead ${summary.lead}, opus ${summary.opus}; width at landing: ${summary.width.free} free (${free}) (by the checklist)`
+}
+
+/** One line per row filed on a seat, and one per row that starts on the lead row. */
+const seatRowLines = (seats: SeatRows): string[] =>
+  seats.flatMap((row) => {
+    if (row.filed !== null) return [`row ${row.key}: seat ${row.filed} as filed`]
+    if (row.seat !== 'lead') return []
+    const why = row.misses.length > 0 ? `misses ${row.misses.join(', ')}` : 'kind incident'
+    return [`row ${row.key}: starts on the lead row, ${why}`]
+  })
+
+/** The open rows of a folder by plan (the directory under `docs/plan`), each plan with its own seat report. */
+function folderPlans(rows: readonly FolderRow[], root: string, project: string) {
+  const plans = new Map<string, FolderRow[]>()
+  for (const row of rows) {
+    const inside = root === '' ? row.file : row.file.slice(root.length + 1)
+    // a row file with no plan directory is no plan's: it reads under a name of its own
+    const plan = inside.includes(sep) ? (inside.split(sep)[0] ?? '(root)') : '(root)'
+    plans.set(plan, [...(plans.get(plan) ?? []), row])
+  }
+  return [...plans].map(([plan, group]) => ({ plan, report: seatReport(group.map(folderSeatInput), project) }))
 }
 
 /** Every problem of a plan file's text, each with the line and column it sits at, and the warnings. Never throws. */
@@ -108,13 +185,11 @@ async function check(
     const { name, lanes } = await project()
     const result = parsePlan(raw, lanes)
     const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
-    const report = seatReport(parsed.data, name)
+    const report = seatReport(parsed.data.rows.map(legacySeatInput), name)
     const host = repos(name)
     if (host !== null && result.ok) warnings.push(...misplacedRows(result.plan, host))
-    if (report.summary.opus * 10 > report.summary.rows)
-      warnings.push(
-        `opus ${report.summary.opus} of ${report.summary.rows} rows: one in ten is the plan's limit; say why in each seat.why`,
-      )
+    const opus = opusWarning(report.summary)
+    if (opus !== null) warnings.push(opus)
     return { rows: parsed.data.rows.length, problems: [], warnings, report, plan: parsed.data }
   }
   const problems = schemaProblems(doc, lineCounter, parsed.error)
@@ -150,21 +225,44 @@ async function checkFolderVerb(input: {
   const legacyWarnings =
     target.plan === null ? (legacy?.warnings ?? []).map((w) => `${legacyLabel}: warning: ${w}`) : []
   const ok = problems.length === 0
+  // the seats of the open rows, one report per plan; only a folder that reads gets one
+  const project = (await projectOf(target.legacy, io)).name
+  const plans = ok ? folderPlans(folder.open, show(target.root), project) : []
+  const opus = plans.flatMap(({ plan, report }) => {
+    const message = opusWarning(report.summary)
+    const label = plan === '(root)' ? show(target.root) : show(join(target.root, plan))
+    return message === null ? [] : [{ label, message }]
+  })
   const lines = [
     ...problems.flatMap((p) => problemLines(p.file, [p])),
     ...legacyWarnings,
     ...folder.warnings.flatMap((p) => problemLines(p.file, [p], 'warning')),
+    ...opus.map(({ label, message }) => `${label}: warning: ${message}`),
     ...(ok && legacy ? [`ok: ${legacyLabel}, ${legacy.rows} rows`] : []),
     ...(ok ? [`ok: ${arg}, ${folder.rows} rows, ${folder.done} done`] : []),
+    ...plans.flatMap(({ plan, report }) => [
+      seatLine(report.summary, plan === '(root)' ? 'seats (root rows)' : `seats (plan ${plan})`),
+      ...seatRowLines(report.seats),
+    ]),
   ]
   const warnings = [
     ...legacyWarnings,
     ...folder.warnings.map((p) => `${p.file}:${p.line}:${p.column}: warning: ${p.message}`),
+    ...opus.map(({ message }) => message),
   ]
   io.out(
     render(
       format,
-      { ok, file: arg, rows: folder.rows, done: folder.done, errors: problems, warnings, seats: [] },
+      {
+        ok,
+        file: arg,
+        rows: folder.rows,
+        done: folder.done,
+        errors: problems,
+        warnings,
+        seats: plans.flatMap(({ report }) => report.seats),
+        plans: plans.map(({ plan, report }) => ({ plan, summary: report.summary, seats: report.seats })),
+      },
       lines.join('\n'),
     ),
   )
@@ -206,24 +304,7 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
     ...problemLines(label, problems),
     ...warnings.map((w) => `${label}: warning: ${w}`),
     ...(ok ? [`ok: ${label}, ${rows} rows`] : []),
-    ...(report
-      ? [
-          `seats: ${rows} rows: light ${report.summary.light}, lead ${report.summary.lead}, opus ${report.summary.opus}; width at landing: ${report.summary.width.free} free (${Object.entries(
-            report.summary.width.byRepo,
-          )
-            .map(([repo, count]) => `${repo} ${count}`)
-            .join(', ')}) (by the checklist)`,
-          ...report.seats.flatMap((row) =>
-            row.filed !== null
-              ? [`row ${row.key}: seat ${row.filed} as filed`]
-              : row.seat === 'lead'
-                ? [
-                    `row ${row.key}: starts on the lead row, ${row.misses.length > 0 ? `misses ${row.misses.join(', ')}` : 'kind incident'}`,
-                  ]
-                : [],
-          ),
-        ]
-      : []),
+    ...(report ? [seatLine(report.summary), ...seatRowLines(report.seats)] : []),
   ]
   const errors = problems.map(({ line, column, path, message, hint }) => ({
     line,

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { PLAN_LIMITS } from '@software-factory/contract'
 import { artifactListPlain, issueListPlain, projectPlanPlain, projectShowPlain } from '../src/plain-forms.ts'
+import { parse } from 'yaml'
 import { run } from '../src/run.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
@@ -625,10 +626,80 @@ describe('factory plan check on a folder', () => {
     const rowPath = join(folder, 'two', 'b.yaml')
     expect((await cli(['plan', 'check', rowPath])).out).toContain(`ok: ${rowPath}, 1 rows, 0 done`)
     const json = JSON.parse((await cli(['plan', 'check', folder, '--format', 'json'])).out)
-    expect(json).toMatchObject({ ok: true, rows: 2, done: 1, errors: [], seats: [] })
+    expect(json).toMatchObject({ ok: true, rows: 2, done: 1, errors: [] })
+    expect(json.seats.map((seat: { key: string }) => seat.key).sort()).toEqual(['a', 'b'])
     // no path: the folder when there is one, named relative to the caller
     const bare = await cli(['plan', 'check'], {}, root)
     expect(bare.out).toContain('ok: docs/plan.yaml, 1 rows')
     expect(bare.out).toContain('ok: docs/plan, 2 rows, 1 done')
+  })
+})
+
+describe('factory plan check on a folder: the seats of its open rows', () => {
+  const folderFacts = { why: 'because', what: 'src/a.ts', acceptance: '`make check` passes', not: 'nothing' }
+
+  /** A folder plan under `root`: `plan.md` and one `<key>.yaml` per row, the key its file name. */
+  async function folderPlan(root: string, name: string, rows: { key: string; [field: string]: unknown }[]) {
+    const plan = join(root, 'docs', 'plan', name)
+    await mkdir(plan, { recursive: true })
+    await writeFile(join(plan, 'plan.md'), `---\nproduct: ${name}\ntitle: ${name}\n---\n`)
+    for (const { key, ...body } of rows) await writeFile(join(plan, `${key}.yaml`), JSON.stringify(body, null, 2))
+    return plan
+  }
+
+  test('the Elysia rehearsal as a folder prints the seats and the three free rows of the legacy file', async () => {
+    const legacyPath = join(ROOT, 'apps/cli/test/fixtures/elysia-plan.yaml')
+    const legacy = parse(await Bun.file(legacyPath).text()) as { rows: { key: string; not_before?: unknown }[] }
+    const rows = legacy.rows.map(({ not_before, ...row }) => ({
+      ...row,
+      ...(not_before === undefined ? {} : { gates: [{ date: String(not_before) }] }),
+    }))
+    const plan = await folderPlan(join(dir, 'elysia'), 'elysia', rows)
+    const plain = await cli(['plan', 'check', plan])
+    expect(plain.code).toBe(0)
+    // the repos come in file order, which a folder reads by name: the counts are the contract
+    expect(plain.out).toContain('seats (plan elysia): 12 rows: light 5, lead 7, opus 0; width at landing: 3 free (')
+    expect(plain.out).toMatch(/basalt-server 1/)
+    expect(plain.out).toMatch(/home 1/)
+    expect(plain.out).toMatch(/free-planning-poker 1/)
+    expect(plain.out).toContain('row es2-pilot: seat lead as filed')
+    const json = JSON.parse((await cli(['plan', 'check', plan, '--format', 'json'])).out)
+    const legacyJson = JSON.parse((await cli(['plan', 'check', legacyPath, '--format', 'json'])).out)
+    // a folder reads its rows by file name, the legacy file in its own order: the same seats, sorted by key
+    const byKey = (seats: { key: string }[]) => [...seats].sort((a, b) => a.key.localeCompare(b.key))
+    expect(json.plans).toHaveLength(1)
+    expect(json.plans[0].summary).toEqual(legacyJson.summary)
+    expect(byKey(json.plans[0].seats)).toEqual(byKey(legacyJson.seats))
+  })
+
+  test('opus above one in ten warns on its plan and fails nothing', async () => {
+    const opus = { seat: { tier: 'opus', effort: 'high', why: 'difficult design' } }
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      key: `r${i}`,
+      title: `r${i}`,
+      facts: folderFacts,
+      ...(i < 2 ? opus : {}),
+    }))
+    const plan = await folderPlan(join(dir, 'opus'), 'opus', rows)
+    const said = await cli(['plan', 'check', plan])
+    expect(said.code).toBe(0)
+    expect(said.out).toContain(
+      `${plan}: warning: opus 2 of 10 rows: one in ten is the plan's limit; say why in each seat.why`,
+    )
+    const json = JSON.parse((await cli(['plan', 'check', plan, '--format', 'json'])).out)
+    expect(json.plans[0].summary).toMatchObject({ rows: 10, light: 8, lead: 0, opus: 2 })
+    expect(json.warnings).toContain("opus 2 of 10 rows: one in ten is the plan's limit; say why in each seat.why")
+  })
+
+  test('six paths miss the path item; a needs or a date gate holds a row back from landing', async () => {
+    const plan = await folderPlan(join(dir, 'holds'), 'holds', [
+      { key: 'wide', title: 'wide', paths: ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts'], facts: folderFacts },
+      { key: 'waits', title: 'waits', needs: ['wide'], facts: folderFacts },
+      { key: 'dated', title: 'dated', gates: [{ date: '2099-01-01' }], facts: folderFacts },
+      { key: 'plain', title: 'plain', facts: folderFacts },
+    ])
+    const json = JSON.parse((await cli(['plan', 'check', plan, '--format', 'json'])).out)
+    expect(json.plans[0].summary).toMatchObject({ rows: 4, width: { free: 2 } })
+    expect(json.seats.find((seat: { key: string }) => seat.key === 'wide')).toMatchObject({ misses: ['paths'] })
   })
 })

@@ -121,7 +121,7 @@ and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and o
 
 `factory plan check` takes the folder (`docs/plan`), one plan (`docs/plan/<plan>`) or a file inside one; with no path it
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
-with `ok: <path>, <n> rows, <m> done`. Every error of the folder prints, in whatever plan it sits; a reference to a row it
+with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's open rows (`seats (plan <plan>)`, the lines below). Every error of the folder prints, in whatever plan it sits; a reference to a row it
 cannot find is a warning, since the row's plan may not be merged yet.
 
 ## When a row is filed
@@ -281,7 +281,7 @@ counts lead because the role table is not read. More than one opus row per ten i
 Width counts rows with no `after` entries, `after_days` or `not_before`, grouped by the row's `repo` or the plan project's
 `project.yaml` name. When that name is unavailable, including stdin, the group is `<plan>`. JSON keeps `rows` as a number;
 the per-row array is `seats` (`key`, `seat`, `misses`, `filed`), and `summary` carries the seat counts and width. An error
-has `seats: []` and no `summary`.
+has `seats: []` and no `summary`. A folder check prints the same lines once per plan, `seats (plan <plan>)`, over that plan's open rows: a row with `after`, `needs` or a `gates` date is not free, and a row's `paths` field counts for the path item when it has one. Its JSON carries `plans`, one `{plan, summary, seats}` per plan, and `seats` holds every plan's rows.
 `factory plan schema` prints this page. After pushing, `factory project sync --fetch true` reads the remote now and
 `factory project show <name> --format plain` prints one line per row (`factory issue list --repo <name> --state open
 --format plain` lists the open Issues of the repo).
