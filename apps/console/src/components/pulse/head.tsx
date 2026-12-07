@@ -1,9 +1,10 @@
-import type { NeedItem, PulseModel } from '@software-factory/contract'
+import type { HeadlineTarget, NeedItem, PulseModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useFormat } from 'basalt-ui'
 import type { QueryStateLike } from 'basalt-ui/cards'
 import { Card, CardPhase } from 'basalt-ui/ui/card'
 import { Status } from 'basalt-ui/ui/status'
+import { Fragment } from 'react'
 import { flowWords } from '@/lib/pulse'
 import { ageShort, EXCEPTION_KINDS, type ExceptionCounts, exceptionCounts, exceptionWords } from '@/lib/pulse-page'
 
@@ -34,7 +35,47 @@ function ExceptionLink({ kind, count }: { kind: keyof ExceptionCounts; count: nu
   )
 }
 
+/** Where a part of the headline is looked at: the board on this page, what waits on him, or Capacity. */
+const HEADLINE_LINK: Record<HeadlineTarget, { to: '/' | '/needs-you' | '/capacity'; hash?: string }> = {
+  board: { to: '/', hash: 'pulse-board' },
+  needs: { to: '/needs-you' },
+  capacity: { to: '/capacity' },
+}
+
+/** The factory in one sentence, as the server words it; every part that has a place is a link to it. */
+export function Headline({ pulse, query }: { pulse?: PulseModel; query: QueryStateLike }) {
+  if (!pulse)
+    return (
+      <Card flush data-testid="pulse-head-phase">
+        <CardPhase phase={query} className="flex flex-col" skeleton={{ height: 28 }}>
+          {null}
+        </CardPhase>
+      </Card>
+    )
+  return (
+    <p data-testid="pulse-head" className="min-w-0 text-lg font-semibold text-balance">
+      {pulse.headline.parts.map((part, at) => {
+        const words = at === 0 ? part.text.charAt(0).toUpperCase() + part.text.slice(1) : part.text
+        return (
+          <Fragment key={part.text}>
+            {part.target ? (
+              <Link {...HEADLINE_LINK[part.target]} className={`${LINK} underline decoration-border`}>
+                {words}
+              </Link>
+            ) : (
+              words
+            )}
+            {/* the separator stays with the part before it, so no line starts with one */}
+            {at < pulse.headline.parts.length - 1 ? <span className="text-muted-foreground">{'\u00a0· '}</span> : null}
+          </Fragment>
+        )
+      })}
+    </p>
+  )
+}
+
 /** The flow line, which describes and does not judge, and its exceptions under it. */
+// fallow-ignore-next-line unused-export -- deleted by row wv-pulse-clean
 export function PulseHead({ pulse, query }: { pulse?: PulseModel; query: QueryStateLike }) {
   const format = useFormat()
   // the phone has no card of its own for this read before it answers, so its loading and its failure show here
@@ -68,6 +109,7 @@ export function PulseHead({ pulse, query }: { pulse?: PulseModel; query: QuerySt
 }
 
 /** Needs you, only while something waits for him: the oldest item and how many more. */
+// fallow-ignore-next-line unused-export -- deleted by row wv-pulse-clean
 export function NeedsBanner({ count, oldest, now }: { count: number; oldest?: NeedItem; now: number }) {
   if (count === 0) return null
   return (

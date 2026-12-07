@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file -- unmounted from the Pulse; row wv-pulse-clean deletes it
 import type { AccountsView, MachinesModel } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 import type { QueryStateLike } from 'basalt-ui/cards'

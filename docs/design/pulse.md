@@ -1,32 +1,34 @@
 # Pulse
 
-The owner opens the home screen to see whether the factory runs well and what to do if it does not: find stuck work,
-explain the limit, judge whether to plan, pick what to change.
+The owner opens the home screen to see what is done, where each product stands and what is next for him. It is a
+condensed view he keeps open on a landscape tablet, and the desk screen at 1800 by 1200.
 
-- Surface: `/`, the Console's home. Desk at 1800 by 1200 (every answer without scrolling), rows of equal cards that
-  take their columns from the page's width, one screen of sentences at 390.
-- Row: one open Issue in the work bar and the oldest waits; one reading per hour or day in the time chart.
-- Measures: Issues by Pulse state (they add up to the open Issues), hours of runway, shipped per day (additive), peak and
-  average of a count per bucket (not additive), CPU and memory shares.
-- Reference: the median hour for the flow line, the 7 days before for shipped, filed per day beside shipped per day.
+- Surface: `/`, the Console's home. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
+- Row: one product on the board (`board.md`); one act or hold in "Next for you"; one shipped plan row in Done.
+- Measures: the headline's four figures (shipped in 24 h and the planned part, what waits on him, days of planned supply,
+  the limit); per product the plan strip, the horizon and the week's ships; the engine's pace, limit, host and logins.
+- Reference: the horizon target, the plan total, the median hour.
 
-Order of the answers: what needs him (only when something waits), the flow line with its exceptions, one bar of all open
-work with a line per state, the three oldest waits and holds, the likely limit with its figures and what would help, the
-runway, what shipped, the subscriptions, the machines, then one time chart whose series the counted tabs choose.
+| Region | Desk | Tablet | Phone |
+|-|-|-|-|
+| Headline, each part a link | one line | one line | wraps |
+| Board | six columns, the wait in two lines | five columns, the wait under them, the next row where nothing waits | names and health words |
+| Next for you | right column | right column | under the headline |
+| To plan, Open for you | right column | right column | left out |
+| Done | under the board, one column | under the board, two columns | left out |
+| Engine | beside Done | left out: the header's flow line keeps the pace | left out |
 
-Form: `Meter` parts for the work (the lines under it are the links until a part takes one), `RowList` for the oldest
-waits, the kit `StatCard` with `Sparkline` and `MiniBars` for runway and shipped, hand-built card frames with bare
-`Meter`s for the limit and the capacity, `ChartCard` with `TimeChart` and `Bars` for the time chart. On the phone each
-answer is a card with a sentence and at most one mark, and a tap opens its card in a `Sheet`.
+The desk shows every answer without scrolling; the tablet's page stays within 1.25 viewports at 1180 by 820, because
+the right column runs beside the board and Done. The team's lines go beside the engine (desk) or under Done (tablet),
+row `wv-team-lines`. To plan shows three products and Open for you three, so the right column holds the screen.
 
-States: every card keeps its slots while it reads; a figure nobody counted is a dash with its reason; an estate with
-nothing in flight is one empty state. The night's digest and the running endeavours show above the bar on the first visit
-between 05:00 and noon, for half an hour.
+Refresh: "Next for you" and "Open for you" follow the live stream, as does the headline with the pulse query; the board
+and To plan refetch at most once a minute; Done every 5 minutes. The shell's stale line names a block whose data is older
+than its interval. The page writes nothing and reads no visit marker.
 
-Done since 07:00 yesterday sits above the time chart: the totals shipped, dropped and failed, eight planned
-completions as rows under their product (the products take turns, each with its newest), and the upkeep as one line with its classes. Its window is the server's
-(`GET /v1/done`), fixed rather than a visit, read every 5 minutes; the title's hover says where it starts. Its
-completions flow into two columns where the block is wide, and at 390 it keeps its rows rather than folding to a sentence.
+States: every block holds its frame while it reads and says its own failure; a failed pulse read also says so under the
+title. The Pulse lists no Issues but Done's, and has no page filters: an old `?show=`, `?state=`, `?project=` or
+`?origin=` address on `/` redirects to Work.
 
-The Pulse lists no Issues but the planned completions of that block, and has no page filters: a state's line, an exception and an oldest-wait row open Work
-filtered, and an old `?show=`, `?state=`, `?project=` or `?origin=` address on `/` redirects there.
+Pass criteria: the headline, every product's health and what is next for him read without hover or scroll at 1800 by
+1200 and at 1180 by 820; no element ends past the viewport at 390, 1180 or 1800.

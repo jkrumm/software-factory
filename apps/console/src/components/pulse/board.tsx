@@ -2,12 +2,12 @@ import type { RoadmapModel } from '@software-factory/contract'
 import { shotState } from 'basalt-ui/data'
 import { useSizeClass } from 'basalt-ui/page'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
-import { BoardRow, COLUMNS, Segments, SPAN } from '@/components/pulse/board-row'
-import { busiestDay, fleetWords, foldedLine, STRIP_PARTS } from '@/lib/roadmap-page'
+import { BoardRow, COLUMNS, NameRow, Segments, SPAN } from '@/components/pulse/board-row'
+import { busiestDay, foldedLine, STRIP_PARTS } from '@/lib/roadmap-page'
 import { useRoadmap } from '@/queries/roadmap'
 
 const INFO =
-  'The head counts the rows the factory can build without you and the days they last at the planned pace. One row per product, in your Herdr groups. Plan: its rows by where they stand, done of all. Horizon: the days its supply lasts at the planned pace of the last 7 days, with the target tick; the bands behind end at 1 and 2 days. 7 days: ships by day, planned under upkeep. Last, the wait that holds the most of it and the row that starts next. A row opens Work for that product.'
+  'One row per product, in your Herdr groups. Plan: its rows by where they stand, done of all. Horizon: the days its supply lasts at the planned pace of the last 7 days, with the target tick; the bands behind end at 1 and 2 days. 7 days: ships by day, planned under upkeep. Last, the wait that holds the most of it and the row that starts next. A row opens Work for that product.'
 
 const HEADS = [
   [SPAN.product, 'Product'],
@@ -15,7 +15,8 @@ const HEADS = [
   [SPAN.plan, 'Plan rows done'],
   [SPAN.horizon, 'Horizon, 0 to 5 d'],
   [SPAN.week, 'Shipped, 7 d'],
-  [SPAN.holds, 'What holds it, then next'],
+  // the tablet puts it under each row, where its own words name it
+  [`${SPAN.holds} hidden @wide:block`, 'What holds it, then next'],
 ] as const
 
 function Swatch({ fill, opacity = 1, tick = false }: { fill: string; opacity?: number; tick?: boolean }) {
@@ -51,54 +52,63 @@ function Key({ target }: { target: number }) {
         <Swatch fill="var(--basalt-ink-faint)" opacity={0.45} />
         Upkeep
       </li>
-      <li className="basis-full @wide:hidden">
+      <li className="basis-full @regular:hidden">
         Each row: plan rows done of all, days of supply, ships in 7 days and how many of them were planned.
       </li>
     </ul>
   )
 }
 
-function Folded({ group }: { group: RoadmapModel['groups'][number] }) {
-  if (!group.folded) return null
-  const [who, shipped] = foldedLine(group.folded, group.products.length > 0)
+/** A group's name and, beside it, its products with no open row in one line, whole on hover. */
+function Head({ group }: { group: RoadmapModel['groups'][number] }) {
+  const folded = group.folded ? foldedLine(group.folded, group.products.length > 0) : null
   return (
-    <p
-      className="flex flex-wrap gap-x-1 px-2 py-1 text-xs text-muted-foreground tabular-nums"
-      title={group.folded.names.join(', ')}
-    >
-      {/* a name never breaks at its hyphen */}
-      <span>{who.replaceAll('-', '\u2011')}</span>
-      <span className="basis-full @wide:basis-auto">
-        <span className="hidden @wide:inline">· </span>
-        {shipped}
-      </span>
-    </p>
+    <div className="flex min-w-0 flex-col gap-x-3 px-2 text-xs text-muted-foreground @regular:flex-row">
+      <p className="shrink-0 font-semibold">{group.group}</p>
+      {folded && group.folded ? (
+        <p className="hidden min-w-0 truncate tabular-nums @regular:block" title={group.folded.names.join(', ')}>
+          {/* a name never breaks at its hyphen */}
+          {folded[0].replaceAll('-', '\u2011')} · {folded[1]}
+        </p>
+      ) : null}
+    </div>
   )
 }
 
-function Groups({ model }: { model: RoadmapModel }) {
+/** `names`: the phone's board, a product's name and health word per row and nothing to explain. */
+function Groups({ model, names }: { model: RoadmapModel; names: boolean }) {
   const most = busiestDay(model)
   return (
-    <div className="@container flex flex-col gap-3 py-3 pr-3">
-      <Key target={model.target.home} />
-      <div aria-hidden="true" className={`${COLUMNS} hidden px-2 text-xs text-muted-foreground @wide:grid`}>
-        {HEADS.map(([span, word]) => (
-          <p key={word} className={`${span} truncate`}>
-            {word}
-          </p>
-        ))}
-      </div>
-      {model.groups.map((group) => (
-        <section key={group.group} aria-label={group.group} className="flex min-w-0 flex-col">
-          <p className="px-2 text-xs font-semibold text-muted-foreground">{group.group}</p>
-          <ul className="flex flex-col">
-            {group.products.map((product) => (
-              <BoardRow key={product.name} product={product} target={model.target} most={most} />
+    <div className="@container flex flex-col gap-1.5 py-2 pr-3">
+      {names ? null : (
+        <>
+          <Key target={model.target.home} />
+          <div aria-hidden="true" className={`${COLUMNS} hidden px-2 text-xs text-muted-foreground @regular:grid`}>
+            {HEADS.map(([span, word]) => (
+              <p key={word} className={`${span} truncate`}>
+                {word}
+              </p>
             ))}
-          </ul>
-          {group.folded ? <Folded group={group} /> : null}
-        </section>
-      ))}
+          </div>
+        </>
+      )}
+      {/* the phone lists the products with a health word: a group with none has nothing to show */}
+      {model.groups
+        .filter((group) => !names || group.products.length > 0)
+        .map((group) => (
+          <section key={group.group} aria-label={group.group} className="flex min-w-0 flex-col">
+            <Head group={group} />
+            <ul className="flex flex-col">
+              {group.products.map((product) =>
+                names ? (
+                  <NameRow key={product.name} product={product} />
+                ) : (
+                  <BoardRow key={product.name} product={product} target={model.target} most={most} />
+                ),
+              )}
+            </ul>
+          </section>
+        ))}
     </div>
   )
 }
@@ -110,14 +120,8 @@ export function Board() {
   const model = query.data
   const empty = model?.groups.length === 0
   return (
-    <Card flush data-testid="pulse-board" data-shot="pulse-board" className="min-w-0">
-      <CardBand
-        title="Products"
-        headingLevel={2}
-        wrap
-        info={INFO}
-        {...(model && !empty ? { subtitle: fleetWords(model) } : {})}
-      />
+    <Card flush id="pulse-board" data-testid="pulse-board" data-shot="pulse-board" className="min-w-0">
+      <CardBand title="Products" headingLevel={2} wrap info={INFO} />
       <CardPhase
         phase={query}
         empty={{
@@ -125,9 +129,9 @@ export function Board() {
           cause: 'No products yet. A product shows here once the factory has read its project.',
         }}
         className="flex flex-col"
-        skeleton={{ height: compact ? 1600 : 840 }}
+        skeleton={{ height: compact ? 480 : 640 }}
       >
-        <Inset className="grow">{model ? <Groups model={model} /> : null}</Inset>
+        <Inset className="grow">{model ? <Groups model={model} names={compact} /> : null}</Inset>
       </CardPhase>
     </Card>
   )

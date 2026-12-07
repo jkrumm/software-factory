@@ -7,7 +7,11 @@ import { useOpenForYou } from '@/queries/needs'
 
 /** A Report opens in the peek (the shell takes the click); a collection opens in Reading. */
 function Title({ line }: { line: OpenLine }) {
-  const body = <span className="line-clamp-2 break-words">{line.title}</span>
+  const body = (
+    <span className="line-clamp-2 break-words" title={line.title}>
+      {line.title}
+    </span>
+  )
   if (line.kind === 'collection')
     return (
       <Link to="/artifacts/collections/$id" params={{ id: line.id }} className={ROW_LINK}>

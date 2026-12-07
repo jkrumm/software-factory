@@ -1,5 +1,6 @@
 import { PRODUCT_HEALTH, type RoadmapModel, type RoadmapProduct } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
+import { cn } from 'basalt-ui/core/cn'
 import { Badge } from 'basalt-ui/ui/badge'
 import { InfoHint } from 'basalt-ui/ui/info-hint'
 import {
@@ -16,15 +17,19 @@ import {
   workSearch,
 } from '@/lib/roadmap-page'
 
-/** The six columns from the wide container; below it a row's parts stack in two. */
-export const COLUMNS = 'grid grid-cols-2 gap-x-4 gap-y-1 @wide:grid-cols-24 @wide:items-center @wide:gap-x-3'
+/**
+ * Six columns from the wide container. A regular one (the tablet) keeps five on a line and puts what holds the product
+ * under them; below it a row's parts stack in two.
+ */
+export const COLUMNS =
+  'grid grid-cols-2 gap-x-4 gap-y-1 @regular:grid-cols-24 @regular:items-center @regular:gap-x-2 @regular:gap-y-0 @wide:gap-x-3'
 export const SPAN = {
-  product: 'min-w-0 @wide:col-span-4',
-  health: 'min-w-0 justify-self-end @wide:col-span-3 @wide:justify-self-start',
-  plan: 'col-span-2 min-w-0 @wide:col-span-4',
-  horizon: 'min-w-0 @wide:col-span-3',
-  week: 'min-w-0 @wide:col-span-4',
-  holds: 'col-span-2 min-w-0 @wide:col-span-6',
+  product: 'min-w-0 @regular:col-span-5 @wide:col-span-4',
+  health: 'min-w-0 justify-self-end @regular:col-span-5 @regular:justify-self-start @wide:col-span-3',
+  plan: 'col-span-2 min-w-0 @regular:col-span-5 @wide:col-span-3',
+  horizon: 'min-w-0 @regular:col-span-4 @wide:col-span-3',
+  week: 'min-w-0 @regular:col-span-5 @wide:col-span-4',
+  holds: 'col-span-2 min-w-0 @regular:col-span-24 @wide:col-span-7',
 } as const
 
 /** Done is faint, in work the brand, ready its outline, a wait on the factory a faint warn, yours warn, held bad. */
@@ -179,14 +184,71 @@ function Week({ product, most }: { product: RoadmapProduct; most: number }) {
 function Holds({ product }: { product: RoadmapProduct }) {
   const { wait, next } = holdsLines(product)
   return (
-    <div className="text-xs">
-      {wait ? <p>{wait}</p> : null}
-      <p className="text-muted-foreground">{next}</p>
+    // whole on hover: the desk gives what holds it two lines, the tablet one line under the row, the wait before the next
+    <div className="min-w-0 text-xs">
+      {wait ? (
+        <p className="min-w-0 truncate @wide:line-clamp-2 @wide:whitespace-normal" title={wait}>
+          {wait}
+        </p>
+      ) : null}
+      <p
+        className={cn(
+          'min-w-0 truncate text-muted-foreground',
+          wait ? '@regular:@max-wide:hidden' : '@wide:line-clamp-2 @wide:whitespace-normal',
+        )}
+        title={next}
+      >
+        {next}
+      </p>
     </div>
   )
 }
 
-/** One product. The name's link is stretched over the whole row; the hint beside the chip sits above it. */
+const ROW =
+  'relative rounded-md px-2 py-1 hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50 @regular:@max-wide:py-0.5'
+
+/** The product's name; its link is stretched over the whole row. */
+function Name({ product }: { product: RoadmapProduct }) {
+  return (
+    <Link
+      to="/work"
+      search={workSearch(product) as never}
+      data-keynav=""
+      className="flex min-h-6 items-center text-sm font-semibold outline-none after:absolute after:inset-0"
+    >
+      <span className="truncate">{product.name}</span>
+    </Link>
+  )
+}
+
+/** The health word; the hint beside it sits above the row's link. */
+function Health({ product }: { product: RoadmapProduct }) {
+  const health = PRODUCT_HEALTH[product.health]
+  return (
+    <>
+      <Badge tone={healthTone(product.health)}>{health.word}</Badge>
+      <span className="relative z-1">
+        <InfoHint label={health.word}>{health.meaning}</InfoHint>
+      </span>
+    </>
+  )
+}
+
+/** The phone's row: the name and its health word. */
+export function NameRow({ product }: { product: RoadmapProduct }) {
+  return (
+    <li data-testid="board-row" className={`${ROW} flex min-w-0 items-center justify-between gap-2`}>
+      <div className="min-w-0">
+        <Name product={product} />
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <Health product={product} />
+      </div>
+    </li>
+  )
+}
+
+/** One product. */
 export function BoardRow({
   product,
   target,
@@ -197,28 +259,16 @@ export function BoardRow({
   /** the board's busiest day */
   most: number
 }) {
-  const health = PRODUCT_HEALTH[product.health]
   const repos = reposLine(product)
   return (
-    <li
-      data-testid="board-row"
-      className={`${COLUMNS} relative rounded-md px-2 py-1.5 hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50`}
-    >
+    <li data-testid="board-row" className={`${COLUMNS} ${ROW}`}>
       <div className={SPAN.product}>
-        <Link
-          to="/work"
-          search={workSearch(product) as never}
-          className="flex min-h-6 items-center text-sm font-semibold outline-none after:absolute after:inset-0"
-        >
-          <span className="truncate">{product.name}</span>
-        </Link>
-        {repos ? <p className="truncate text-xs text-muted-foreground">{repos}</p> : null}
+        <Name product={product} />
+        {/* the tablet has no room for a second line under the name */}
+        {repos ? <p className="truncate text-xs text-muted-foreground @regular:@max-wide:hidden">{repos}</p> : null}
       </div>
       <div className={`${SPAN.health} flex items-center gap-1`}>
-        <Badge tone={healthTone(product.health)}>{health.word}</Badge>
-        <span className="relative z-1">
-          <InfoHint label={health.word}>{health.meaning}</InfoHint>
-        </span>
+        <Health product={product} />
       </div>
       <div className={SPAN.plan}>
         <Strip product={product} />

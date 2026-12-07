@@ -166,10 +166,3 @@ export function reposLine(product: RoadmapProduct): string | null {
 export const workSearch = (product: RoadmapProduct): { project: string } => ({
   project: (product.homeProjects.length > 0 ? product.homeProjects : [product.name]).join(','),
 })
-
-/** The supply of every product with an open row, for the board's head. */
-export function fleetWords(model: RoadmapModel): string {
-  const { days, supplyRows } = model.fleet
-  if (days === null) return 'No supply row to count'
-  return `${supplyRows} buildable rows last ${days} d, target ${model.target.home} d`
-}

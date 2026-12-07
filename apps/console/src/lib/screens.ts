@@ -11,7 +11,7 @@ export const SCREENS = [
     label: 'Pulse',
     key: 'O',
     nav: true,
-    purpose: 'Where does the factory stand right now, and what needs me first?',
+    purpose: 'What is done, where does each product stand, and what is next for me?',
   },
   {
     to: '/needs-you',

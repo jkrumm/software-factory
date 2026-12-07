@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { SCREENS as NAV } from '../../apps/console/src/lib/screens.ts'
 import { SHORTCUT_GROUPS } from '../../apps/console/src/lib/shortcuts.ts'
 import { expect, test } from './fixtures.ts'
-import { api, needsCount } from './seed.ts'
+import { api } from './seed.ts'
 
 /**
  * The Console by keyboard (Issue 1805): the Overview at home, the navigation in the owner's order, the purpose of each
@@ -18,8 +18,6 @@ const overlay = (page: Page) => page.getByTestId('shortcuts')
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
 const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
 const keynav = (page: Page) => page.locator('main [data-keynav], main [data-activatable][tabindex]')
-const windowButton = (page: Page, name: string) =>
-  page.getByTestId('flow-trend').getByRole('group', { name: 'Window' }).getByRole('button', { name, exact: true })
 
 const LISTED = SHORTCUT_GROUPS.flatMap((group) =>
   group.items.map((item) => (typeof item.keys === 'string' ? item.keys : item.keys.join(' '))),
@@ -45,20 +43,15 @@ function keys(page: Page, exercised: Set<string>) {
   }
 }
 
-test('the root is the Pulse: what needs the owner first, then the flow line, the answers and the time chart', async ({
-  page,
-  apiUrl,
-}) => {
-  const count = await needsCount(apiUrl)
+test('the root is the Pulse: the headline, then the board left of what is next', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByTestId('pulse-needs')).toContainText(count === 1 ? '1 needs you' : `${count} need you`)
-  await expect(page.getByTestId('flow-trend')).toBeVisible()
-  // top to bottom: needs, the flow line, the answers, the time chart
-  const top = async (id: string) => (await page.getByTestId(id).boundingBox())?.y ?? -1
-  expect(await top('pulse-needs')).toBeLessThan(await top('pulse-head'))
-  expect(await top('pulse-head')).toBeLessThan(await top('pulse-answers'))
-  expect(await top('pulse-answers')).toBeLessThan(await top('flow-trend'))
+  const box = async (id: string) => {
+    await expect(page.getByTestId(id)).toBeVisible()
+    return (await page.getByTestId(id).boundingBox()) ?? { x: -1, y: -1 }
+  }
+  expect((await box('pulse-head')).y).toBeLessThan((await box('pulse-board')).y)
+  expect((await box('pulse-board')).x).toBeLessThan((await box('pulse-next')).x)
   // the old address keeps its search
   await page.goto('/flow?state=checking')
   await expect(page).toHaveURL(/\/work\?.*reason=watching/)
@@ -137,15 +130,7 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await press('Escape')
   await expect(palette(page)).toBeHidden()
 
-  // [ and ] step the trend window on the Overview and the days of Targets
-  await page.goto('/')
-  await expect(page.getByTestId('flow-trend')).toBeVisible()
-  await expect(windowButton(page, '7 d')).toHaveAttribute('aria-pressed', 'true')
-  await press('[')
-  await expect(windowButton(page, '24 h')).toHaveAttribute('aria-pressed', 'true')
-  await press(']')
-  await press(']')
-  await expect(windowButton(page, '30 d')).toHaveAttribute('aria-pressed', 'true')
+  // [ and ] step the days of Targets
   await page.goto('/targets?days=30')
   await expect(page.getByTestId('page-purpose')).toBeVisible()
   await press(']')

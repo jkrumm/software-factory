@@ -7,7 +7,7 @@ import { flowWords } from '@/lib/pulse'
 import { usePulse } from '@/queries/pulse'
 
 /** The room the line takes beside the breadcrumb at each window class; the rest of it is in the hover. */
-const WIDTH = { compact: 'max-w-40', medium: 'max-w-96', expanded: 'max-w-160' } as const satisfies Record<
+const WIDTH = { compact: 'max-w-40', medium: 'max-w-120', expanded: 'max-w-160' } as const satisfies Record<
   SizeClass,
   string
 >

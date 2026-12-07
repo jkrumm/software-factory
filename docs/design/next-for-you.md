@@ -2,8 +2,8 @@
 
 The owner, on the home screen: what do I act on next, which product do I plan, and what is written for me to read?
 
-- Surface: three short cards beside the board on `/` from a wide page, under it below that (until the Pulse is composed
-  anew). Each answers one question, so they stay three.
+- Surface: three short cards in the right column of `/` from 840 px; the phone keeps Next for you alone (`pulse.md`).
+  Each answers one question, so they stay three.
 - Rows: one act or hold (`GET /v1/needs`, `next`), one product to plan (`GET /v1/roadmap`, `toPlan`), one Report or
   collection (`GET /v1/open-for-you`).
 - Measures: what an act holds (plan rows, Issues), its age, its default's date; a product's days of supply; pages read and

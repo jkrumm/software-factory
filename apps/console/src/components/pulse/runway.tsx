@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file -- unmounted from the Pulse; row wv-pulse-clean deletes it
 import type { PulseModel } from '@software-factory/contract'
 import { HourglassIcon } from '@phosphor-icons/react'
 import type { QueryStateLike } from 'basalt-ui/cards'

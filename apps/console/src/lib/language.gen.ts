@@ -90,7 +90,7 @@ export const LANGUAGE = {
     'A commit on a project\'s default branch whose subject is a conventional fix, stored by the fix-causes loop and blamed for what it repaired (docs/product.md "Fix commits")',
   'fix-follow':
     "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
-  flow: 'The read model of Issues by state over time (GET /v1/flow), shown on the Pulse; Chain is its graph',
+  flow: 'The read model of Issues by state over time (GET /v1/flow), read by Work and the projects; Chain is its graph',
   friction: 'Any counted waste: an avoidable touch, a refusal, an undelivered note',
   gate: 'A wait outside the chain: a date, a release, a pull request or the owner. A gate on the owner holds an Issue on one question and may name a default with the date the factory takes it for the owner; factory gate answer ends it, and without a default nothing else does. Not the owner gate checkpoint, where the lead owes a Spec',
   gone: 'Session state: its session ended or its terminal is gone',
@@ -171,7 +171,7 @@ export const LANGUAGE = {
   promote:
     "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call",
   pulse:
-    "The Console's home screen (/): whether work flows, all open work in four states with the oldest waits, the likely limit, the runway, what shipped, the subscriptions and machines, and one time chart. It was the Flow screen",
+    "The Console's home screen (/): the headline, one row per product, what is next for the owner, what was done and the engine. It was the Flow screen",
   'quarantined signal':
     "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there",
   'queue reason':
