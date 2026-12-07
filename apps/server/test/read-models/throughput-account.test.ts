@@ -360,7 +360,24 @@ describe('the project scorecard', () => {
         runnerWaitP90Minutes: null,
       },
       localToCi: { localMinutes: 15, ciMinutes: 20, localShare: 0.4286 },
-      mergeLock: { windows: 1, waitMinutes: 3, waitP90Minutes: 3, waitMaxMinutes: 3, holdMinutes: 12 },
+      mergeLock: {
+        windows: 1,
+        waitMinutes: 3,
+        waitP90Minutes: 3,
+        waitMaxMinutes: 3,
+        holdMinutes: 12,
+        merged: 1,
+        burned: 0,
+        burnedMinutes: 0,
+        enteredGreen: null,
+        overtaken: 0,
+        gaveUp: 0,
+        holdMedianMinutes: 12,
+        headMoved: 0,
+        headMovedHoldMinutes: 0,
+        ciRunsPerMerge: 1,
+        refusedBy: {},
+      },
       leadTime: {
         closed: 3,
         wallSeconds: 9000,
@@ -403,6 +420,17 @@ describe('the project scorecard', () => {
       waitP90Minutes: null,
       waitMaxMinutes: null,
       holdMinutes: 0,
+      merged: 0,
+      burned: 0,
+      burnedMinutes: 0,
+      enteredGreen: null,
+      overtaken: 0,
+      gaveUp: 0,
+      holdMedianMinutes: null,
+      headMoved: 0,
+      headMovedHoldMinutes: 0,
+      ciRunsPerMerge: null,
+      refusedBy: {},
     })
     expect(lib?.localToCi).toEqual({ localMinutes: 4, ciMinutes: 0, localShare: 1 })
     expect(lib?.slot.minutesPerClosedIssue).toBe(4)
@@ -411,6 +439,53 @@ describe('the project scorecard', () => {
 
   test('the projects are listed by slot minutes, then name', async () => {
     expect((await read()).project.map((p) => p.repo)).toEqual(['app', 'lib', 'rig'])
+  })
+})
+
+describe('the merge window', () => {
+  afterAll(async () => {
+    await sql`DELETE FROM factory.merge_windows WHERE project = 'win'`
+    await sql`DELETE FROM factory.ci_runs WHERE repo = 'win'`
+  })
+
+  const call = (
+    asked: string,
+    got: string | null,
+    left: string,
+    exit: number,
+    extra: { step?: string; green?: boolean; noCi?: boolean; cwd?: string } = {},
+  ) =>
+    sql`INSERT INTO factory.merge_windows (project, cwd, requested_at, acquired_at, released_at, exit_code, step, entered_green, no_ci)
+      VALUES ('win', ${extra.cwd ?? null}, ${t(asked)}, ${got === null ? null : t(got)}, ${t(left)}, ${exit},
+        ${extra.step ?? null}, ${extra.green ?? null}, ${extra.noCi ?? false})`
+
+  test('counts merged, burned, green on entry, overtaken, given up, moved heads, refusals and runs per merge', async () => {
+    // entered green and merged after 4 minutes, from the worktree of Issue 1's lead
+    await call('06:00', '06:00', '06:04', 0, { green: true, cwd: '/w/factory-1-1' })
+    // asked at 06:01, passed by the request of 06:02, merged on a moved head after 10 minutes
+    await call('06:01', '06:20', '06:30', 0, { green: false })
+    // burned: held 6 minutes and refused by CI
+    await call('06:02', '06:05', '06:11', 1, { green: false, step: 'ci' })
+    // never got the window: a conflict ended the wait
+    await call('06:03', null, '06:08', 1, { step: 'rebase' })
+    await ciRun(901, 'win', 'factory/1-1', t('05:00'), t('05:00'), t('05:10'), 'failure')
+    await ciRun(902, 'win', 'factory/1-1', t('05:20'), t('05:20'), t('05:30'), 'success')
+    await sql`UPDATE factory.ci_runs SET event = 'pull_request' WHERE repo = 'win'`
+    const win = (await read()).project.find((p) => p.repo === 'win')
+    expect(win?.mergeLock).toMatchObject({
+      windows: 4,
+      merged: 2,
+      burned: 1,
+      burnedMinutes: 6,
+      enteredGreen: 0.3333,
+      overtaken: 1,
+      gaveUp: 1,
+      holdMedianMinutes: 7,
+      headMoved: 2,
+      headMovedHoldMinutes: 16,
+      ciRunsPerMerge: 2,
+      refusedBy: { ci: 1, rebase: 1 },
+    })
   })
 })
 

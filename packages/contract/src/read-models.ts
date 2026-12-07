@@ -2490,6 +2490,29 @@ export const ThroughputModel = z
           waitP90Minutes: nullableNumber,
           waitMaxMinutes: nullableNumber,
           holdMinutes: z.number(),
+          /** calls that got the window and exited 0 */
+          merged: z.number().int(),
+          /** got the window, held it 20 s or longer and did not merge, and the minutes they held it */
+          burned: z.number().int(),
+          burnedMinutes: z.number(),
+          /** the share of acquired windows whose head had green CI on entry, over those that said; null when none did */
+          enteredGreen: nullableNumber,
+          /** calls during whose wait a later request got the window first */
+          overtaken: z.number().int(),
+          /** calls that never got the window */
+          gaveUp: z.number().int(),
+          /** the median hold of the merged windows, null when none merged */
+          holdMedianMinutes: nullableNumber,
+          /**
+           * Acquired windows whose head was not one proven green before the wait, and their hold: a rebase moved it, or none
+           * was proven (a plan-only or push land). `--no-ci` calls and calls that said nothing are not counted.
+           */
+          headMoved: z.number().int(),
+          headMovedHoldMinutes: z.number(),
+          /** pull request CI runs per merged lead branch, null when no merged window is a lead's with a run */
+          ciRunsPerMerge: nullableNumber,
+          /** the calls a `factory land` step refused, by step */
+          refusedBy: z.record(z.string(), z.number().int()),
         }),
         /** the lead time of the project's Issues in `lead` */
         leadTime: z.strictObject({
