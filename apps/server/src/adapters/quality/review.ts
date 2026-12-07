@@ -171,11 +171,14 @@ export class AgwReview implements Review {
         const held = new Set(listed.out.split('\n'))
         const here = open.filter((commit) => held.has(commit.sha) && !shas.has(commit.sha))
         if (here.length === 0) continue
-        if ((await git.run(['git', '-C', repo, 'merge-base', '--is-ancestor', base, head])).code !== 0) continue
+        const below = async (a: string, b: string) =>
+          (await git.run(['git', '-C', repo, 'merge-base', '--is-ancestor', a, b])).code === 0
+        // an empty `from..tip` is covered by nobody, whatever agw answers for it
+        if (from === tip || !(await below(base, head)) || !(await below(from, tip))) continue
         const reviewed = CoveredAnswer.safeParse(
           valueOf(await this.ask('covered', ['--cwd', repo, '--range', `${from}..${tip}`], left())),
         )
-        if (!reviewed.success || owes(reviewed.data)) continue
+        if (!reviewed.success || reviewed.data.commits.length === 0 || owes(reviewed.data)) continue
         if (!(await differsByGeneratedOnly(git, repo, base, record))) continue
         for (const commit of here) shas.add(commit.sha)
         jobs.push(...reviewed.data.commits.flatMap((commit) => (commit.coveredBy ? [commit.coveredBy] : [])))
