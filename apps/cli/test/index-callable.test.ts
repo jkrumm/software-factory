@@ -13,6 +13,7 @@ import { parseProjectCheck, parseProjectSchema } from '../src/project.ts'
 import { parseRetro } from '../src/retro.ts'
 import { parseIssueSchema, parseOperation, parseOwnVerb } from '../src/run.ts'
 import { slotArgs } from '../src/slot.ts'
+import { words } from './words.ts'
 
 // The raw `index` of an entry is read here, not `listedVerbs`: that drops what policy refuses, which hides the mistake.
 const indexOf = (caller: string, docs: readonly VerbDoc[] = VERB_DOCS): VerbDoc[] =>
@@ -49,10 +50,6 @@ function policyAllows(command: string | undefined, caller: Caller): boolean | un
   const callers = ruleFor(op.method, op.path.replace(/\{([^}]+)\}/g, ':$1'))?.callers
   return callers === 'public' || callers?.includes(caller) === true
 }
-
-/** The words of a command line, honouring single and double quotes. */
-const words = (line: string): string[] =>
-  [...line.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? '')
 
 function parseProblem(doc: VerbDoc): string | null {
   const given = words(doc.example).slice(1)

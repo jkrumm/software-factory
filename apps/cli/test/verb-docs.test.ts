@@ -13,6 +13,7 @@ import {
 import { CALLERS } from '@software-factory/server/policy'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { HAND_WRITTEN, parseOperation } from '../src/run.ts'
+import { words } from './words.ts'
 
 /** The command words of a hand-written verb's usage line: the words before its first flag or placeholder. */
 const handWrittenCommand = (usage: string): string => {
@@ -31,11 +32,6 @@ const ALL = [...GENERATED, ...HAND]
  * while those rows were pending; once the rows land a new verb gets its entry, never a line here, and the cap below falls.
  */
 const UNDOCUMENTED: readonly string[] = ['hook', 'plan merge']
-
-/** The words of a command line, honouring single and double quotes. */
-function words(line: string): string[] {
-  return [...line.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? '')
-}
 
 /** What is wrong with a table against the verbs that exist; one sentence per problem, naming the verb. */
 function problemsOf(input: {
