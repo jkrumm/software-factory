@@ -2841,7 +2841,7 @@ export const PulseHold = z
     issue: IssueRef,
     kind: z.enum(HOLD_KINDS),
     since: at,
-    /** a drain's setter; null for a drain set before the factory recorded it, and for every other kind (nobody sets those) */
+    /** a drain's or a plan hold's setter; null for a drain set before the factory recorded it, and for every other kind (nobody sets those) */
     setBy: z.enum(['owner', 'orchestrator']).nullable(),
     /** a drain's reason; null otherwise */
     reason: z.string().nullable(),

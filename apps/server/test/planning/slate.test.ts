@@ -128,7 +128,12 @@ describe('a held plan', () => {
   test('pause holds its queued Issue with the reason and resume releases it', async () => {
     const issue = await planned('sample/a')
     value(await set('pause', 'sample/a'))
-    expect((await entryOf(issue))?.reason).toMatchObject({ kind: 'plan_paused', message: 'plan sample/a is paused' })
+    expect((await entryOf(issue))?.reason).toMatchObject({
+      kind: 'plan_paused',
+      message: 'plan sample/a is paused',
+      by: 'owner',
+      since: world.clock.now().toISOString(),
+    })
     expect(value(await admissionPass(world.deps)).admitted).toEqual([])
     expect(value(await capacityFacts(world.deps)).queued).toBe(1)
     value(await set('resume', 'sample/a'))

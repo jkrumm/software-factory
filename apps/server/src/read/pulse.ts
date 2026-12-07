@@ -152,10 +152,16 @@ export function holdOf(
   if (kind === 'date' || kind === 'gate') return { ...base, until: issue.queue?.opensAt ?? null }
   if (kind === 'chain') return { ...base, after: facts.blockers.get(issue.id) ?? null }
   if (kind === 'plan_paused' || kind === 'plan_shelved') {
+    // the plan hold's own fields beside the reason (`ChainReason`)
+    const held = (issue.queue ?? {}) as { ref?: string; by?: string; since?: string }
     // a plan is `<project>/<plan>`: a hidden project's is never named
-    const plan = issue.queue && 'ref' in issue.queue ? String(issue.queue.ref) : null
-    const named = plan !== null && !facts.hidden(plan.split('/')[0] ?? '') && !facts.hidden(facts.projectOf(issue.repo))
-    return { ...base, release: named ? `factory plan resume ${plan} --reason "..."` : null }
+    const named = held.ref && !facts.hidden(held.ref.split('/')[0] ?? '') && !facts.hidden(facts.projectOf(issue.repo))
+    return {
+      ...base,
+      since: held.since ?? base.since,
+      setBy: held.by === 'owner' || held.by === 'orchestrator' ? held.by : null,
+      release: named ? `factory plan resume ${held.ref} --reason "..."` : null,
+    }
   }
   if (kind !== 'drain') return base
   const drain = drainOf(issue, facts)

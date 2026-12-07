@@ -46,8 +46,15 @@ export type ChainReason =
   | { kind: 'chain'; message: string; waitsFor: IssueId[] }
   | { kind: 'line'; message: string }
   /** the owner paused or shelved its plan (`factory plan resume` ends either) */
-  /** `ref`: the plan */
-  | { kind: 'plan_paused' | 'plan_shelved'; message: string; ref: string }
+  | {
+      kind: 'plan_paused' | 'plan_shelved'
+      message: string
+      /** the plan */
+      ref: string
+      /** who set the hold, and since when (ISO) */
+      by: string
+      since: string
+    }
   | { kind: 'finalizing'; message: string }
   /** `opensAt`: the clock ends this one, nobody acts */
   | { kind: 'date'; message: string; opensAt: Date }
@@ -203,8 +210,11 @@ function reasonOf(
   now: Date | undefined,
 ): ChainReason | null {
   const held = issue.planHold
-  if (held?.status === 'paused') return { kind: 'plan_paused', message: `plan ${held.plan} is paused`, ref: held.plan }
-  if (held) return { kind: 'plan_shelved', message: `plan ${held.plan} is shelved`, ref: held.plan }
+  if (held) {
+    const hold = { ref: held.plan, by: held.by, since: held.since.toISOString() }
+    if (held.status === 'paused') return { kind: 'plan_paused', message: `plan ${held.plan} is paused`, ...hold }
+    return { kind: 'plan_shelved', message: `plan ${held.plan} is shelved`, ...hold }
+  }
   const blockers = openBlockers(edges, issue.id)
   if (blockers.length > 0) {
     const mine = edges.filter((e) => e.issue === issue.id && !e.satisfied && holds(e))

@@ -79,17 +79,25 @@ export function slateOf(
 export interface PlanHold {
   plan: string
   status: Extract<PlanStatus, 'paused' | 'shelved'>
+  /** who paused or shelved it, and when: the plan event that set the status */
+  by: string
+  since: Date
 }
 
 /** The hold of each Issue whose plan is paused or shelved. */
 export function planHolds<Id>(
   planOf: ReadonlyMap<Id, string>,
-  events: readonly Pick<PlanEvent, 'kind' | 'plan'>[],
+  events: readonly Pick<PlanEvent, 'kind' | 'plan' | 'actor' | 'at'>[],
 ): Map<Id, PlanHold> {
   const holds = new Map<Id, PlanHold>()
   for (const [issue, plan] of planOf) {
-    const status = planStatus(events.filter((event) => event.plan === plan))
-    if (status === 'paused' || status === 'shelved') holds.set(issue, { plan, status })
+    const own = events.filter((event) => event.plan === plan)
+    const status = planStatus(own)
+    // the newest event that set a status: `ranked` sets none
+    const set = own.findLast((event) => STATUS_AFTER[event.kind] !== null)
+    if (set && (status === 'paused' || status === 'shelved')) {
+      holds.set(issue, { plan, status, by: set.actor, since: set.at })
+    }
   }
   return holds
 }
