@@ -752,6 +752,8 @@ class Lander {
   private refusedStep: string | null = null
   /** the merge that was made went without CI of its own on the head (`make merge-disjoint`) */
   private skippedMerge = false
+  /** a rebase of this run moved the head: a push repo has no CI before its push, so the repo's check runs on the moved head */
+  private rebaseMoved = false
 
   constructor(
     private readonly sh: Shell,
@@ -796,7 +798,7 @@ class Lander {
         'nothing to land: close the pull request, or commit the change',
       )
     await this.review(base)
-    if (this.options.noCi) await this.check()
+    if (this.options.noCi) await this.check('--no-ci')
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
     if (this.options.noCi) {
@@ -1012,6 +1014,7 @@ class Lander {
           )
       }
       this.out(`rebase: onto ${this.origin} (${short(base)})`)
+      this.rebaseMoved = true
       const renamedBefore = this.renamed
       await this.renumber(range)
       if (regenerates && from && old) {
@@ -1429,8 +1432,8 @@ class Lander {
   }
 
   /** `--no-ci`: the repo's full gate on the rebased head, before it is pushed. */
-  private async check(): Promise<void> {
-    this.out('check: make check on the rebased head (--no-ci)')
+  private async check(why: string): Promise<void> {
+    this.out(`check: make check on the rebased head (${why})`)
     const ran = await this.sh.run(['make', '-C', this.repo.root, 'check'], { inherit: true })
     if (ran.code !== 0)
       throw new Refused(
@@ -1731,35 +1734,55 @@ class Lander {
     await this.fetch('guard')
     if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code !== 0)
       throw new Refused('guard', `${this.origin} moved under the window`, 'factory land again')
-    if (!this.options.allowRed) {
-      const ran = await this.sh.run([
-        'gh',
-        'run',
-        'list',
-        '--branch',
-        this.repo.base,
-        '--limit',
-        '10',
-        '--json',
-        'status,conclusion,url',
-      ])
-      const runs = ran.code === 0 ? json<{ status: string; conclusion: string; url: string }[]>(ran.out) : null
-      if (runs === null)
-        throw await ghRefused(
-          this.sh,
-          'guard',
-          `${this.repo.base}'s CI runs cannot be read: ${lastLines(ran.err)}`,
-          'factory land again',
-        )
-      const red = redRun(runs)
-      if (red)
-        throw new Refused(
-          'guard',
-          `${this.repo.base}'s last finished CI run is ${red.conclusion} (${red.url})`,
-          `fix ${this.repo.base} first; only the change that fixes it lands with factory land --allow-red`,
-        )
-    }
+    await this.defaultBranchNotRed()
     this.out('guard: contains the default branch, which is not red')
+  }
+
+  /** The default branch's last finished CI run is not red, unless `--allow-red`: the one change that fixes it lands with that flag. */
+  private async defaultBranchNotRed(): Promise<void> {
+    if (this.options.allowRed) return
+    const ran = await this.sh.run([
+      'gh',
+      'run',
+      'list',
+      '--branch',
+      this.repo.base,
+      '--limit',
+      '10',
+      '--json',
+      'status,conclusion,url',
+    ])
+    const runs = ran.code === 0 ? json<{ status: string; conclusion: string; url: string }[]>(ran.out) : null
+    if (runs === null)
+      throw await ghRefused(
+        this.sh,
+        'guard',
+        `${this.repo.base}'s CI runs cannot be read: ${lastLines(ran.err)}`,
+        'factory land again',
+      )
+    const red = redRun(runs)
+    if (red)
+      throw new Refused(
+        'guard',
+        `${this.repo.base}'s last finished CI run is ${red.conclusion} (${red.url})`,
+        `fix ${this.repo.base} first; only the change that fixes it lands with factory land --allow-red`,
+      )
+  }
+
+  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci` or a rebase moved it. */
+  private async gatePush(): Promise<void> {
+    // a remote that is a local path has no CI runs to read (setup refuses the other non-GitHub forges)
+    const url = await this.sh.read(['git', 'remote', 'get-url', 'origin'])
+    if (url === null)
+      throw new Refused(
+        'guard',
+        'origin cannot be read, so the default branch cannot be told apart from a local path',
+        'factory land again',
+      )
+    if (/github\.com[:/]/i.test(url)) await this.defaultBranchNotRed()
+    else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
+    if (this.options.noCi || this.rebaseMoved)
+      await this.check(this.options.noCi ? '--no-ci' : 'a rebase moved the head')
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
@@ -2063,7 +2086,8 @@ class Lander {
     }
     await this.review(base)
     await this.planChecks(head)
-    if (this.options.noCi && this.proven !== head) await this.check()
+    if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gatePush()
+    else if (this.options.noCi && this.proven !== head) await this.check('--no-ci')
     await this.push(head)
     if (this.repo.mode === 'push' || !pr) {
       this.landed(head)

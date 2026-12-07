@@ -1,13 +1,15 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   BRANCH,
+  FAKE_SSH,
   calls,
   dir,
   git,
   land,
   locks,
+  masterMoves,
   masterOf,
   onMaster,
   sleepers,
@@ -19,6 +21,15 @@ import {
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
 setDefaultTimeout(60_000)
 useLandWorld()
+
+/** origin as GitHub spells it, served from the scratch repo: the land's env carries the fake ssh that serves it. */
+async function onGitHubOrigin(): Promise<Record<string, string>> {
+  const ssh = join(dir, 'bin', 'fake-ssh')
+  await writeFile(ssh, FAKE_SSH)
+  await chmod(ssh, 0o755)
+  await git(work, 'remote', 'set-url', 'origin', 'git@github.com:o/app.git')
+  return { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' }
+}
 
 describe('factory land', () => {
   test('a repo whose project file is host-local lands by pull request, as the file in FACTORY_PROJECTS_DIR says', async () => {
@@ -178,6 +189,58 @@ describe('factory land', () => {
     const result = await land().done
     expect(result.code).toBe(1)
     expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2,/)
+  })
+
+  test('a push repo whose rebase moved the head refuses it when the rebased head fails its check, before the push', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await masterMoves('.fail-check', 'broken\n')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('make check exited')
+    expect(result.err).not.toContain('land: push:')
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a push repo whose rebase moved the head lands it when the rebased head passes its check', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await masterMoves('other2.txt', 'two\n')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('check: make check on the rebased head')
+    expect(result.err).toContain('land: push:')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a push repo refuses to push onto a default branch whose last CI run is red, and --allow-red lands it', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    const env = await onGitHubOrigin()
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://ci/red"}]',
+    )
+    const before = await masterOf()
+    const refused = await land([], env).done
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('last finished CI run is failure (https://ci/red)')
+    expect(refused.err).not.toContain('land: push:')
+    expect(await masterOf()).toBe(before)
+    const allowed = await land(['--allow-red'], env).done
+    expect(allowed.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a push repo whose origin is a local path pushes without reading the default branch CI runs', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://ci/red"}]',
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('origin is a local path')
+    expect(await calls()).not.toContain('gh run list')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
   test('a merged pull request counts once, however often the land is run again', async () => {
