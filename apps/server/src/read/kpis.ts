@@ -66,7 +66,7 @@ export const orchestratorSteer = (sql: SQL, kinds: readonly string[]) => sql`
  */
 export const teamAct = (sql: SQL, kinds: readonly string[]) => sql`
   result = 'applied' AND kind IN ${sql([...kinds])} AND actor LIKE 'team:%'
-  AND (kind <> 'noted' OR key ~ '^noted:issue_[0-9]+:team:')`
+  AND (kind <> 'noted' OR key ~ '^noted:issue_[0-9]+:team%3A')`
 
 const Count = z.object({ n: z.coerce.number().int() })
 const Duration = z.object({ ms: z.coerce.number() })
