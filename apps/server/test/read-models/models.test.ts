@@ -18,6 +18,7 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
 import { readChain } from '../../src/read/chain.ts'
+import { narrowChain } from '../../src/read/chain-narrow.ts'
 import { DIGEST_WINDOW_MS, countsOf } from '../../src/kernel/digest-scope.ts'
 import { readFlow } from '../../src/read/flow.ts'
 import { readFlowTrend } from '../../src/read/flow-trend.ts'
@@ -465,6 +466,18 @@ describe('the fixture', () => {
     expect(byId('issue_2')).toMatchObject({ waitReason: 'decision', notBefore: null, since: expect.any(String) })
     expect(byId('issue_5')).toMatchObject({ issueKind: 'bug', since: ago(3.9).toISOString(), waitReason: null })
     expect(byId('issue_1')?.issueKind).toBe('feature')
+  })
+
+  test('chain narrowed: one Issue answers its connected nodes, one repo its own', async () => {
+    const chain = await readChain(sql, NOW)
+    const ids = (by: Parameters<typeof narrowChain>[1]) =>
+      ChainModel.parse(narrowChain(chain, by))
+        .nodes.map((n) => n.id)
+        .sort()
+    expect(ids({ issue: 'issue_2' })).toEqual(['issue_2', 'issue_5'])
+    expect(ids({ repo: 'work-app' })).toEqual(['issue_3', 'issue_4', 'issue_8'])
+    // the read token sees no work repo, so it cannot ask for one by name
+    expect(narrowChain(await readChain(sql, NOW, { redact: true }), { repo: 'work-app' }).nodes).toEqual([])
   })
 
   test('seat: Flow, the Chain and Needs carry the lead seat, planned before a lead started and real after', async () => {

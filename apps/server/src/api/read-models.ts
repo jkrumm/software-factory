@@ -22,6 +22,7 @@ import {
   type HostProcess,
   HostHistoryModel,
   HoursQuery,
+  ISSUE_ID_META,
   KpiModel,
   SeatsModel,
   TestFailuresModel,
@@ -94,6 +95,8 @@ import type { SeatTable } from '../read/seats.ts'
 import { endeavoursModel, type EndeavourPlans, type EndeavourReading, readEndeavourFacts } from '../read/endeavours.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
+import { narrowChain } from '../read/chain-narrow.ts'
+import { issueRefOf } from '../read/sessions.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { Caller } from './policy.ts'
@@ -654,25 +657,33 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       '/chain',
       async ({ request, query }) => {
         if (!deps) return unavailable
+        const issue = query.issue === undefined ? undefined : issueRefOf(query.issue)
+        if (issue === null) {
+          return Response.json(
+            ErrorBody.parse({ error: `${query.issue} is not an Issue (issue_12 or 12)`, code: 'invalid_request' }),
+            { status: 400 },
+          )
+        }
         const queue = await deps.queueReasons?.().catch(() => null)
-        return Response.json(
-          ChainModel.parse(
-            await readChain(deps.sql, now(), {
-              redact: caller(request) === 'read',
-              queue: queue ?? undefined,
-              seatTable: deps.seatTable,
-              paths: query.paths === 'true',
-            }),
-          ),
-        )
+        const chain = await readChain(deps.sql, now(), {
+          redact: caller(request) === 'read',
+          queue: queue ?? undefined,
+          seatTable: deps.seatTable,
+          paths: query.paths === 'true',
+        })
+        return Response.json(ChainModel.parse(narrowChain(chain, { issue, repo: query.repo })))
       },
       {
-        query: z.object({ paths: z.enum(['true', 'false']).optional() }),
+        query: z.object({
+          paths: z.enum(['true', 'false']).optional(),
+          issue: z.string().meta(ISSUE_ID_META).optional(),
+          repo: z.string().min(1).max(256).optional(),
+        }),
         response: { 200: ChainModel, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'read.chain',
           summary:
-            'the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now',
+            'the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo',
         },
       },
     )

@@ -642,6 +642,8 @@ describe('an error line carries a fix', () => {
     if (verb === 'issue list') return { status: 200, body: { issues: [] } }
     if (verb === 'signal list') return { status: 200, body: { signals: [] } }
     if (verb === 'read sessions') return { status: 200, body: { sessions: [], next: null } }
+    if (verb === 'read chain')
+      return { status: 200, body: { at: '2026-12-07T00:00:00.000Z', nodes: [], edges: [], blocking: {} } }
     if (verb === 'signal file')
       return { status: 200, body: { outcome: 'filed', detail: 'new', issue: null, signal: null, reason: null } }
     return answer
@@ -839,12 +841,19 @@ describe('clear intent is corrected, not refused', () => {
     }
   })
 
+  test('an Issue id after read chain is --issue', async () => {
+    answer = { status: 200, body: { at: '2026-12-07T00:00:00.000Z', nodes: [], edges: [], blocking: {} } }
+    const result = await cli(['read', 'chain', 'issue_4904'], { FACTORY_TOKEN: 'agent-t' })
+    expect(result.code).toBe(0)
+    expect(seen?.url).toContain('issue=issue_4904')
+    expect(noticesOf(result.err)[0].fix).toBe('factory read chain --issue issue_4904')
+  })
+
   test('a positional that is not an Issue id, a second one, or an --issue given stay refused', async () => {
     for (const argv of [
       ['read', 'sessions', 'lead-4552-1'],
       ['read', 'sessions', '4552', '4553'],
       ['read', 'sessions', '4552', '--issue', '7'],
-      ['read', 'chain', 'issue_4904'],
     ]) {
       const result = await cli(argv)
       expect(result.code, argv.join(' ')).toBe(2)

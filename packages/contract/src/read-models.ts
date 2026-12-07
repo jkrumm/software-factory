@@ -377,6 +377,8 @@ export const ChainModel = z
     overlaps: z.array(ChainOverlap).optional(),
     /** with `paths=true`: the shared paths more than 5 % of a repo's open nodes name (three or more of them), kept out of `overlaps` */
     hot: z.array(ChainOverlap).optional(),
+    /** with `issue`: how many connected nodes are left out over the limit of 200; absent when none are */
+    hidden: z.number().int().optional(),
   })
   .meta({ id: 'ChainModel' })
 export type ChainModel = z.infer<typeof ChainModel>

@@ -121,7 +121,7 @@ export interface OperationExtension {
   /** body flags with a second name: `{ why: 'reason' }` takes `--why` as `--reason`; giving both with different values is a usage error */
   flagAliases?: Readonly<Record<string, string>>
   /** the plain rendering of a 2xx answer, instead of the generic `key<TAB>value` lines; empty prints nothing */
-  plain?: (data: unknown) => string
+  plain?: (data: unknown, flags: Invocation['flags']) => string
   /** what narrows the answer, after "narrow with" in the line that ends plain output cut at 8 KB (`--all` prints it in full) */
   narrow?: string
   /** a line on stderr after a 2xx answer, in either format; empty says nothing. Data stays on stdout */
@@ -521,7 +521,7 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
         hint: 'the server and the CLI are from different releases',
       })
     }
-    const written = (extensionOf(op)?.plain ?? plain)(parsed.data)
+    const written = extensionOf(op)?.plain?.(parsed.data, invocation.flags) ?? plain(parsed.data)
     const text =
       invocation.format === 'plain' && invocation.flags.all !== true
         ? capPlain(written, { narrow: extensionOf(op)?.narrow })

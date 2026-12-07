@@ -9,6 +9,7 @@ const OPEN_WORDS: readonly string[] = ['queued', 'running', 'waiting', 'active']
 
 /** A read that takes an Issue as a flag, typed with the Issue as a positional: the command's words and the flag it is. */
 const POSITIONAL_AS_FLAG: Readonly<Record<string, string>> = {
+  'read chain': 'issue',
   'read sessions': 'issue',
 }
 
