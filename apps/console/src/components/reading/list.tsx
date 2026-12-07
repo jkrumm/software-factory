@@ -4,7 +4,6 @@ import { Button } from 'basalt-ui/ui/button'
 import { EmptyState } from '@/components/page'
 import { useState } from 'react'
 import { subjectLink } from '@/components/reading/links'
-import { Endeavours } from '@/components/reading/endeavours'
 import { ageWords } from '@/lib/age'
 import { type CollectionEntry, HIDDEN_WORDS } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
@@ -12,7 +11,6 @@ import {
   type Changed,
   collectionKey,
   type Dated,
-  type Endeavour,
   type Period,
   PERIODS,
   periodOf,
@@ -67,8 +65,6 @@ export interface ReadingListProps {
   now: number
   loading: boolean
   changed: readonly ChangedRow[]
-  endeavours: readonly Endeavour[] | undefined
-  endeavoursFailed: boolean
   shelves: readonly CollectionEntry[]
   dated: readonly Dated[]
   /** how many artifacts the default view leaves out; 0 with Show all */
@@ -81,14 +77,12 @@ export interface ReadingListProps {
   onPin: (id: string, pinned: boolean) => void
 }
 
-/** The left column of Reading: what changed, the endeavours, the pinned shelves, then everything else by date. */
+/** The left column of Reading: what changed, the pinned shelves, then everything else by date. */
 export function ReadingList({
   filtersWords,
   now,
   loading,
   changed,
-  endeavours,
-  endeavoursFailed,
   shelves,
   dated,
   left,
@@ -126,8 +120,8 @@ export function ReadingList({
       What changed since you looked, and what is there to read?
     </p>
   )
-  // the filters hide everything: one statement, not the same cause in four cards
-  if (onClearFilters && !loading && changed.length + shelves.length + dated.length + (endeavours?.length ?? 0) === 0)
+  // the filters hide everything: one statement, not the same cause in every card
+  if (onClearFilters && !loading && changed.length + shelves.length + dated.length === 0)
     return (
       <div className="flex flex-col gap-3">
         {purpose}
@@ -147,7 +141,7 @@ export function ReadingList({
           title="Changed since you looked"
           lines={2}
           phase={phase}
-          empty={none('Nothing changed. New and revised artifacts show here.')}
+          empty={none('Nothing changed. New and revised Reports addressed to you show here.')}
           bodyRows={loading ? CHANGED_FIRST : Math.max(1, shownChanged.length)}
           items={shownChanged.map((row) => changedRowItem(row, now))}
           actions={[markRead]}
@@ -159,7 +153,6 @@ export function ReadingList({
           </Button>
         ) : null}
       </div>
-      <Endeavours items={endeavours} failed={endeavoursFailed} filtered={onClearFilters !== undefined} />
       <RowList
         title="Shelves"
         lines={2}
@@ -206,8 +199,8 @@ export function ReadingList({
       })}
       {left > 0 ? (
         <p className="px-1 text-xs text-muted-foreground">
-          {left} {left === 1 ? 'artifact' : 'artifacts'} of finished or replaced work left out. Show all brings them
-          back.
+          {left} {left === 1 ? 'artifact' : 'artifacts'} of lead evidence or finished work left out. Show all brings
+          them back.
         </p>
       ) : null}
     </div>

@@ -27,7 +27,6 @@ seam hand-frame apps/console/src/components/pulse/limit.tsx
 seam hand-frame apps/console/src/components/pulse/list-card.tsx
 seam hand-frame apps/console/src/components/pulse/night.tsx
 seam hand-frame apps/console/src/components/pulse/work.tsx
-seam hand-frame apps/console/src/components/reading/endeavours.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx

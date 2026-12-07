@@ -19,18 +19,8 @@ import { useScreen, useScreenNote } from '@/lib/screen'
 import { peekOf } from '@/lib/peek'
 import { pick } from '@/lib/pick-control'
 import { queryClient } from '@/queries/client'
-import {
-  changedItems,
-  datedItems,
-  endeavoursOf,
-  firstKey,
-  idOfKey,
-  keyOfPath,
-  shelves,
-  subjectShown,
-} from '@/lib/reading-list'
+import { changedItems, datedItems, firstKey, idOfKey, keyOfPath, shelves, subjectShown } from '@/lib/reading-list'
 import { stepIndex } from '@/lib/shortcuts'
-import { useEndeavours } from '@/queries/pulse'
 
 export const Route = createFileRoute('/_reading')({
   /** `kind` shows one kind, `project` one project and `all` the pages the default view leaves out: `/reading?kind=report` is a linkable view. */
@@ -46,7 +36,7 @@ const refreshMarks = () =>
     ),
   )
 
-/** Reading: what changed since the owner looked, the endeavours, the shelves and everything by date, beside the open document. */
+/** Reading: what changed since the owner looked, the shelves and everything by date, beside the open document. */
 function Reading() {
   const navigate = useNavigate()
   const { pathname, search } = useRouterState({ select: (state) => state.location })
@@ -60,7 +50,6 @@ function Reading() {
   const collectionScreen = useScreen(data.collections)
   const failed = listScreen === 'failed' ? data.list : collectionScreen === 'failed' ? data.collections : null
   const note = useScreenNote(failed ? 'failed' : listScreen, (failed ?? data.list).error)
-  const endeavours = useEndeavours(true)
   const now = useNow(30_000)
   const [rawKind] = useControl(readingFilters.field.kind)
   const kind = rawKind === '' ? undefined : rawKind
@@ -92,16 +81,12 @@ function Reading() {
 
   const pinned = useMemo(() => shelves(data.entries, filters), [data.entries, filters])
   const dated = useMemo(() => datedItems(listed, data.entries, data.hidden, filters), [listed, data, filters])
-  const running = useMemo(
-    () => (endeavours.data ? endeavoursOf(endeavours.data.endeavours, project) : undefined),
-    [endeavours.data, project],
-  )
   // the open item's row is in view, wherever the address came from (a click, a key, a link)
   useEffect(() => {
     if (chosen !== null && !data.loading)
       document.querySelector('[data-reading-list] [aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
   }, [chosen, data.loading])
-  const first = data.loading ? undefined : firstKey(changed, running ?? [], pinned, dated)
+  const first = data.loading ? undefined : firstKey(changed, pinned, dated)
 
   const [failure, setFailure] = useState<string | null>(null)
   const write = (action: Promise<unknown>) => {
@@ -193,8 +178,6 @@ function Reading() {
                 now={now}
                 loading={data.loading}
                 changed={changed}
-                endeavours={running}
-                endeavoursFailed={endeavours.isError}
                 shelves={pinned}
                 dated={dated}
                 left={all ? 0 : data.hidden.size}
@@ -218,7 +201,6 @@ function Reading() {
               key={`${kind ?? ''}|${project ?? ''}`}
               first={first}
               data={data}
-              endeavours={running ?? []}
               now={now}
               filtered={Boolean(kind || project)}
             />

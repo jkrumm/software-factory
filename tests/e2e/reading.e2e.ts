@@ -104,52 +104,6 @@ test('the pinned collection is a shelf: it opens beside the list with its pages,
   await expect(shelf.getByRole('link', { name: new RegExp(pinned.title) })).toBeVisible()
 })
 
-test('quiet endeavours leave Shelves on the first screen', async ({ page }) => {
-  await page.setViewportSize({ width: 1800, height: 1200 })
-  await page.route('**/v1/endeavours', async (route) => {
-    const response = await route.fetch()
-    const model = await response.json()
-    const figures = { shipped: 0, open: 0, waiting: 0, waitingWhy: null, nextRelease: null, lastChange: null }
-    const entry = (id: string, counts = figures) => ({
-      id: `collection:${id}`,
-      kind: 'collection',
-      title: id,
-      repo: 'ember',
-      figures: counts,
-      summary: `Summary of ${id}: the work has a long living description that wraps across several lines in the list.`,
-      summaryAt: null,
-    })
-    await route.fulfill({
-      response,
-      json: {
-        ...model,
-        endeavours: [
-          ...Array.from({ length: 5 }, (_, i) => entry(`Quiet ${i + 1}`)),
-          entry('Shipped and held', { ...figures, shipped: 1, waiting: 1 }),
-          entry('Open work', { ...figures, open: 2 }),
-        ],
-      },
-    })
-  })
-  await page.goto('/reading')
-  const endeavours = page.getByRole('region', { name: 'Endeavours' })
-  for (let i = 1; i <= 5; i++) {
-    const row = endeavours.getByRole('link', { name: `Quiet ${i} Collection` })
-    await expect(row).toBeVisible()
-    await expect(row).not.toContainText('Summary')
-    await expect(row).not.toContainText('open')
-  }
-  await expect(endeavours.getByRole('link', { name: /Shipped and held/ })).toContainText('1 shipped since you looked')
-  await expect(endeavours.getByRole('link', { name: /Shipped and held/ })).toContainText('1 on hold')
-  await expect(endeavours.getByRole('link', { name: /Open work/ })).toContainText('2 open')
-  await expect(endeavours.getByRole('link', { name: /Open work/ })).toContainText('Summary of Open work')
-  const heading = card(page, 'Shelves').getByText('Shelves', { exact: true })
-  const bounds = await heading.boundingBox()
-  if (!bounds) throw new Error('Shelves heading has no bounds')
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(1200)
-  await expect(heading).toBeInViewport({ ratio: 1 })
-})
-
 test('a revision after the reader looked is listed with its note', async ({ page, apiUrl }) => {
   // its own Report: the seeded ones are marked read by other tests, and the same words twice are the same artifact
   const title = `Retention notes ${Date.now()}`

@@ -24,6 +24,10 @@ export interface CollectionAddress {
 const isCollection = (subject: ArtifactAddress | CollectionAddress): subject is CollectionAddress =>
   'members' in subject
 
+/** A lead's evidence: a Report an Issue owns. It is read on its Issue, never addressed to the owner. */
+export const isLeadEvidence = (artifact: Pick<ArtifactAddress, 'issueId' | 'kind'>): boolean =>
+  artifact.issueId !== null && artifact.kind === 'report'
+
 /**
  * Whether a subject is addressed to the owner. An artifact is when it is a Report no Issue owns (made by `artifact new`)
  * and not retired; a collection is when one of its pages is. A lead's evidence (an Issue owns it), a Spec or Concept

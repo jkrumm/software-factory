@@ -3,11 +3,11 @@ import type { ProjectIndexRow } from '@software-factory/contract'
 import { Facts } from 'basalt-ui/page'
 import { Card, CardBand, Inset } from 'basalt-ui/ui/card'
 import { prefetchProject } from '@/queries/projects'
-import { HygieneCell, NowCell, PlanCell, ProductionCell, ShippedCell } from './cells'
+import { HygieneCell, NowCell, ProductionCell, ShippedCell } from './cells'
 
 /**
  * One project on a phone: the table's row as a card, with the same cells (the state bar, the shipped line and count,
- * the production lamp, the plan meter, the hygiene figure). The whole card opens the project's page.
+ * the production lamp, the hygiene figure). The whole card opens the project's page.
  */
 export function ProjectCard({
   project,
@@ -45,7 +45,6 @@ export function ProjectCard({
             { label: 'Production', value: <ProductionCell row={project} now={now} /> },
             { label: 'Now', value: <NowCell row={project} scale={scale} /> },
             { label: 'Shipped 7 d', value: <ShippedCell row={project} labels={labels} /> },
-            { label: 'Plan', value: <PlanCell row={project} /> },
             { label: 'Hygiene', value: <HygieneCell row={project} now={now} /> },
           ]}
         />

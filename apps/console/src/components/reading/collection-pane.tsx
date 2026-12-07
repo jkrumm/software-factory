@@ -12,27 +12,23 @@ import { markCollectionRead } from '@/lib/api'
 import { type CollectionEntry, type Hidden, HIDDEN_WORDS } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
 import { queryClient } from '@/queries/client'
-import type { Endeavour } from '@/lib/reading-list'
-import { figureWords } from '@/lib/reading-list'
 
 type RowListItem = RowListProps['items'][number]
 
 /**
- * A collection beside the list: what it holds, what changed in it, and its running summary. Opening it (not a `glance`)
+ * A collection beside the list: what it holds, and what changed in it. Opening it (not a `glance`)
  * marks it read; the changes shown are the ones from before that mark.
  */
 export function CollectionPane({
   entry,
   loading,
   hidden,
-  endeavour,
   now,
   glance,
 }: {
   entry: CollectionEntry | undefined
   loading: boolean
   hidden: ReadonlyMap<string, Hidden>
-  endeavour: Endeavour | undefined
   now: number
   glance?: boolean
 }) {
@@ -97,12 +93,6 @@ export function CollectionPane({
               </p>
               <PinButton collection={collection} />
             </div>
-            {endeavour ? (
-              <section aria-label="Where it stands" className="flex max-w-prose flex-col gap-1 text-sm">
-                <p className="text-xs text-muted-foreground tabular-nums">{figureWords(endeavour)}</p>
-                {endeavour.summary ? <p>{endeavour.summary}</p> : null}
-              </section>
-            ) : null}
           </div>
         </header>
         {changes.length > 0 && !glance ? (

@@ -193,27 +193,6 @@ export function HygieneCell({ row, now }: { row: ProjectIndexRow; now: number })
   )
 }
 
-/** Plan rows done of all as a graphite meter: progress, not a ceiling, so it never takes a warn tone. */
-export function PlanCell({ row }: { row: ProjectIndexRow }) {
-  const { done, total } = row.plan
-  if (total === 0)
-    return (
-      <span className="flex justify-end">
-        <Dash why="No plan" />
-      </span>
-    )
-  return (
-    <div className="flex min-w-0 items-center gap-2" title={`${done} of ${total} plan rows done`}>
-      <div className="flex-1">
-        <MeterBar value={done / total} tone="neutral" />
-      </div>
-      <Figure className="w-12">
-        {done}/{total}
-      </Figure>
-    </div>
-  )
-}
-
 /**
  * The queue state that applies to the project and its priority; a state other than run reads in the warn tone, and the
  * cell says since when, who set it and why.
