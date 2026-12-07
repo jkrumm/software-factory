@@ -426,7 +426,7 @@ export interface ApiErrorPorts {
   probeEveryMs: number
 }
 
-/** One process of the host as quiescing reads it: a lead's tree is the processes that carry its `FACTORY_SESSION`. */
+/** One process of the host as quiescing reads it: a lead's tree is the processes that carry its `FACTORY_SESSION` and what runs below them. */
 export interface QuiesceProcess {
   pid: number
   ppid: number
