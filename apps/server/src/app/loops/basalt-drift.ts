@@ -8,6 +8,7 @@ import {
   driftIssue,
   driftSummary,
   hashOf,
+  isLibrary,
   LIBRARIES,
   MAINTAINER,
   normalized,
@@ -241,9 +242,9 @@ export async function basaltDriftPass(deps: BasaltDriftDeps): Promise<Result<Dri
   })
 
   const libraries: Record<string, LibraryState> = {}
-  const libraryProjects = projects.filter((p) => (LIBRARIES as readonly string[]).includes(p.name))
+  const libraryProjects = projects.flatMap((p) => (isLibrary(p.name) ? [{ ...p, library: p.name }] : []))
   await inBatches(libraryProjects, async (project) => {
-    const read = await deps.sources.library(project.repo)
+    const read = await deps.sources.library(project.repo, project.library)
     const state = read.ok ? read.value : prev?.libraries[project.name]
     if (!read.ok) problems.push(reason(project.name, read.error))
     if (state) libraries[project.name] = state

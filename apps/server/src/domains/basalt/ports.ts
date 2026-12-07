@@ -32,5 +32,6 @@ export interface DriftSources {
   newest(library: Library): Promise<Result<string>>
   /** one project's repo (the text intake files on); never a work repo */
   consumer(repo: string): Promise<Result<ConsumerRead>>
-  library(repo: string): Promise<Result<LibraryState>>
+  /** the library's own newest release tag and the commits past it; a repo may publish two libraries */
+  library(repo: string, library: Library): Promise<Result<LibraryState>>
 }
