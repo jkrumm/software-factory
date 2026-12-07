@@ -35,8 +35,11 @@ test('the session is the lead key and the brief lists the standing orders', () =
 test('every verb the brief names is a command of the CLI', async () => {
   const pairs = new Set<string>()
   for (const match of brief.matchAll(/`factory ([a-z][a-z-]*) ([a-z][a-z-]*)/g)) pairs.add(`${match[1]} ${match[2]}`)
+  // the verb index leaves "factory" out: its lines are the calls themselves
+  const index = brief.slice(brief.indexOf('# Verbs'), brief.indexOf('# This Issue'))
+  for (const match of index.matchAll(/^ {2}([a-z][a-z-]*) ([a-z][a-z-]*)/gm)) pairs.add(`${match[1]} ${match[2]}`)
   const names = [...pairs]
-  // the verbs the standing orders must teach
+  // the verbs the brief must teach
   for (const verb of [
     'issue show',
     'issue close',
