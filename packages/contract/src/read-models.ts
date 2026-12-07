@@ -3,6 +3,7 @@ import { QueueReason, QueueStatesView } from './capacity.ts'
 import { Headline } from './headline.ts'
 import { IssueRef } from './planning.ts'
 import { EFFORTS, LeadSeat, OPEN_WHEN, TIERS } from './roles.ts'
+import { TEAM_END_STATES } from './team.ts'
 import {
   ISSUE_KINDS,
   ISSUE_ORIGINS,
@@ -2988,3 +2989,131 @@ export const StaleWaitsModel = z
   })
   .meta({ id: 'StaleWaitsModel' })
 export type StaleWaitsModel = z.infer<typeof StaleWaitsModel>
+
+// -- team ----------------------------------------------------------------------------------------------------------------
+
+/** `warm`: it has logged a shift and none runs; `restarting` is the runtime's word, which no fact of the record gives yet. */
+export const TEAM_MEMBER_STATES = ['warm', 'in_shift', 'restarting', 'paused', 'parked'] as const
+export type TeamMemberState = (typeof TEAM_MEMBER_STATES)[number]
+
+/** The share of shifts that ended `nothing` above which a member's wake rule is too loose. */
+export const TEAM_IDLE_SHARE_MAX = 0.5
+
+export const TeamLine = z
+  .strictObject({
+    at,
+    /** the writer's own words, as `line` is: null for the read token */
+    shift: z.string().nullable(),
+    endState: z.enum(TEAM_END_STATES),
+    line: z.string().nullable(),
+    /** the read token gets the entries that are Issue ids */
+    issues: z.array(z.string()),
+  })
+  .meta({ id: 'TeamLine' })
+
+export const TeamOpenReferral = z
+  .strictObject({
+    referral: z.string(),
+    from: z.string(),
+    /** `about` and `ask` are null for the read token */
+    about: z.string().nullable(),
+    ask: z.string().nullable(),
+    at,
+    by: at,
+    overdue: z.boolean(),
+  })
+  .meta({ id: 'TeamOpenReferral' })
+
+/** How far back a member's acts are counted, and so how long after one it can show as undone. */
+export const TEAM_ACT_WINDOW_MS = 86_400_000
+
+export const TEAM_ACT_WORDS = ['note', 'amend', 'seat', 'prio'] as const
+
+export const TeamReversedAct = z
+  .strictObject({
+    issue: z.string(),
+    act: z.enum(TEAM_ACT_WORDS),
+    at,
+    /** the actor of the later event that undid it */
+    by: z.string(),
+    reversedAt: at,
+  })
+  .meta({ id: 'TeamReversedAct' })
+
+export const TeamLibraryLag = z
+  .strictObject({
+    library: z.string(),
+    npm: z.string().nullable(),
+    tag: z.string().nullable(),
+    commitsPast: z.number().int().min(0),
+    /** changes waiting for a release */
+    fragments: z.number().int().min(0),
+    /** whole days a change has waited for a release; 0 with none waiting */
+    lagDays: z.number().int().min(0),
+  })
+  .meta({ id: 'TeamLibraryLag' })
+
+/** The one figure a member's charter names. */
+export const TeamFigure = z
+  .discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('stale_waits'),
+      count: z.number().int().min(0),
+      /** false: held Issues are unread, so `count` is short of them */
+      queueRead: z.boolean(),
+    }),
+    z.strictObject({
+      kind: z.literal('basalt_drift'),
+      /** the stored run the figures are of */
+      at,
+      libraries: z.array(TeamLibraryLag),
+      waiversWithoutUpstream: z.number().int().min(0),
+    }),
+  ])
+  .meta({ id: 'TeamFigure' })
+export type TeamFigure = z.infer<typeof TeamFigure>
+
+export const TeamMemberView = z
+  .strictObject({
+    member: z.string(),
+    /** null: it has never had a shift */
+    state: z.enum(TEAM_MEMBER_STATES).nullable(),
+    /** the stop that holds it, its own or the whole team's; `reason` is null for the read token */
+    pause: z.strictObject({ by: z.string(), at, reason: z.string().nullable() }).nullable(),
+    lastLine: TeamLine.nullable(),
+    shiftsToday: z.number().int().min(0),
+    wakesToday: z.strictObject({
+      queued: z.number().int().min(0),
+      folded: z.number().int().min(0),
+      capped: z.number().int().min(0),
+    }),
+    /** closed shifts of the last 7 days and those that ended `nothing` */
+    idle: z.strictObject({
+      shifts: z.number().int().min(0),
+      nothing: z.number().int().min(0),
+      /** null with no closed shift */
+      share: z.number().min(0).max(1).nullable(),
+      tooLoose: z.boolean(),
+    }),
+    /** the referrals open to it, oldest first */
+    referrals: z.array(TeamOpenReferral),
+    /** its notes, amends, seats and priorities of the last 24 hours, and those someone else undid since */
+    acts: z.strictObject({ total: z.number().int().min(0), reversed: z.array(TeamReversedAct) }),
+    /** null: nothing stores it yet */
+    figure: TeamFigure.nullable(),
+    /** list dollars; null until a weekly budget prices shifts */
+    listDollars: z.strictObject({ today: z.number().nullable(), week: z.number().nullable() }),
+  })
+  .meta({ id: 'TeamMemberView' })
+export type TeamMemberView = z.infer<typeof TeamMemberView>
+
+/** Every member of the team as the record and the log show it (`GET /v1/team`): facts, never a score. */
+export const TeamModel = z
+  .strictObject({
+    at,
+    /** shifts a member may begin in one host-local day; null when the server has none */
+    cap: z.number().int().min(1).nullable(),
+    members: z.array(TeamMemberView),
+  })
+  .meta({ id: 'TeamModel' })
+export type TeamModel = z.infer<typeof TeamModel>

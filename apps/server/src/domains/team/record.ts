@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { localDay } from '../../kernel/clock.ts'
 import type { Key } from '../../kernel/keys.ts'
 
 /** How a shift ended: the five end states of the team's charter. */
@@ -60,9 +61,6 @@ export type TeamEvent = { key: Key; member: string; at: Date } & Body
 export const TeamEventSchema = z
   .object({ key: text, member: MemberName, at: z.date() })
   .and(z.discriminatedUnion('kind', kinds)) as unknown as z.ZodType<TeamEvent>
-
-/** UTC calendar day of an instant: the one place a later row moves the day's edge. */
-const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
 
 /** Oldest first; one event per key (the store keeps one, a fold of a merged list must too). */
 function ordered(events: readonly TeamEvent[]): TeamEvent[] {
@@ -175,12 +173,12 @@ export interface MemberDay {
 
 const noEndStates = (): Record<EndState, number> => ({ acted: 0, nothing: 0, handed: 0, 'needs-owner': 0, failed: 0 })
 
-/** Per UTC day, per member: shifts begun and closed, and how the closed ones ended. A day or member with none is absent. */
+/** Per host-local day, per member: shifts begun and closed, and how the closed ones ended. A day or member with none is absent. */
 export function shiftsByDay(events: readonly TeamEvent[]): Record<string, Record<string, MemberDay>> {
   const days: Record<string, Record<string, MemberDay>> = {}
   for (const event of ordered(events)) {
     if (event.kind !== 'shift_started' && event.kind !== 'shift_logged') continue
-    const day = (days[dayOf(event.at)] ??= {})
+    const day = (days[localDay(event.at)] ??= {})
     const member = (day[event.member] ??= { started: 0, logged: 0, endStates: noEndStates() })
     if (event.kind === 'shift_started') member.started += 1
     else {
@@ -191,18 +189,24 @@ export function shiftsByDay(events: readonly TeamEvent[]): Record<string, Record
   return days
 }
 
+/** Whether a shift among one member's events was started and has no closing line: what holds its wakes and what a read shows. */
+export function shiftRunning(own: readonly TeamEvent[]): boolean {
+  const logged = new Set(own.flatMap((event) => (event.kind === 'shift_logged' ? [event.payload.shift] : [])))
+  return own.some((event) => event.kind === 'shift_started' && !logged.has(event.payload.shift))
+}
+
 export interface Wakes {
   queued: number
   folded: number
   capped: number
 }
 
-/** Per member, the wakes of the UTC day of `now`. */
+/** Per member, the wakes of the host-local day of `now`. */
 export function wakesToday(events: readonly TeamEvent[], now: Date): Record<string, Wakes> {
-  const today = dayOf(now)
+  const today = localDay(now)
   const wakes: Record<string, Wakes> = {}
   for (const event of ordered(events)) {
-    if (dayOf(event.at) !== today) continue
+    if (localDay(event.at) !== today) continue
     const counter =
       event.kind === 'wake_queued'
         ? 'queued'
