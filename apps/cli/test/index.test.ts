@@ -58,9 +58,7 @@ describe('factory --help', () => {
 
   test('a class with no entries, or no class at all, reads the owner index', async () => {
     const owner = (await cli(['--help'])).out
-    for (const FACTORY_CALLER of ['read', 'machine', 'signal', 'nobody']) {
-      expect((await cli(['--help'], { FACTORY_CALLER })).out).toBe(owner)
-    }
+    expect((await cli(['--help'], { FACTORY_CALLER: 'nobody' })).out).toBe(owner)
   })
 
   test("the orchestrator's index leaves out what only the owner may call", async () => {

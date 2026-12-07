@@ -15,16 +15,24 @@ const formatOf = (value: string | undefined): Format => {
   return format
 }
 
+/** The flags of `project check`. */
+export function parseProjectCheck(argv: readonly string[]) {
+  return parseArgs({
+    args: [...argv],
+    options: { format: { type: 'string' }, repo: { type: 'string' } },
+    allowPositionals: true,
+  })
+}
+
+/** The flags of `project schema`, which takes no argument. */
+export function parseProjectSchema(argv: readonly string[]) {
+  return parseArgs({ args: [...argv], options: { format: { type: 'string' } }, allowPositionals: false })
+}
+
 async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
-  let parsed: ReturnType<
-    typeof parseArgs<{ options: { format: { type: 'string' }; repo: { type: 'string' } }; allowPositionals: true }>
-  >
+  let parsed: ReturnType<typeof parseProjectCheck>
   try {
-    parsed = parseArgs({
-      args: [...argv],
-      options: { format: { type: 'string' }, repo: { type: 'string' } },
-      allowPositionals: true,
-    })
+    parsed = parseProjectCheck(argv)
   } catch (error) {
     throw usage(
       error instanceof Error ? error.message : String(error),
@@ -59,7 +67,7 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
 function schemaVerb(argv: readonly string[], io: Io): number {
   let values: { format?: string }
   try {
-    values = parseArgs({ args: [...argv], options: { format: { type: 'string' } }, allowPositionals: false }).values
+    values = parseProjectSchema(argv).values
   } catch (error) {
     throw usage(error instanceof Error ? error.message : String(error), 'factory project schema [--format json|plain]')
   }

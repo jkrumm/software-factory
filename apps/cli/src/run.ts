@@ -559,15 +559,25 @@ function expandAlias(
   return { argv: [...argv] }
 }
 
+/** The flags of `issue schema`, which takes no argument. */
+export function parseIssueSchema(argv: readonly string[]) {
+  return parseArgs({
+    args: [...argv],
+    options: { format: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    allowPositionals: false,
+  })
+}
+
+/** The flags of the verbs `run` answers itself (`version`, `role list|get`). */
+export function parseOwnVerb(argv: readonly string[]) {
+  return parseArgs({ args: [...argv], options: FIRST_STAGE, allowPositionals: true, strict: true })
+}
+
 /** `factory issue schema`: the filing contract, plain by default (it is read by people), JSON with `--format json`. */
 function issueSchemaVerb(argv: readonly string[], io: Io): number {
   let values: { format?: string }
   try {
-    values = parseArgs({
-      args: [...argv],
-      options: { format: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
-      allowPositionals: false,
-    }).values
+    values = parseIssueSchema(argv).values
   } catch (error) {
     throw usage(error instanceof Error ? error.message : String(error), `${BIN} issue schema [--format json|plain]`)
   }
@@ -656,9 +666,9 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     }
     const replacement = retiredHint(found)
     if (replacement) throw usage(`${BIN} ${found.slice(0, 3).join(' ')} is retired`, `use: ${replacement}`)
-    let parsed: ReturnType<typeof parseArgs<{ options: typeof FIRST_STAGE; allowPositionals: true }>>
+    let parsed: ReturnType<typeof parseOwnVerb>
     try {
-      parsed = parseArgs({ args: argv, options: FIRST_STAGE, allowPositionals: true, strict: true })
+      parsed = parseOwnVerb(argv)
     } catch (error) {
       throw usage(error instanceof Error ? error.message : String(error), `${BIN} --help lists the flags`)
     }

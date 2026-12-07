@@ -123,7 +123,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
   return EXIT.ok
 }
 
-function parseRetro(argv: readonly string[]) {
+export function parseRetro(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
     options: {

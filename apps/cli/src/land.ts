@@ -242,7 +242,7 @@ class Shell {
   }
 }
 
-function parseOptions(words: readonly string[]): Options {
+export function parseOptions(words: readonly string[]): Options {
   const options: Options = { allowRed: false, noCi: false }
   for (let i = 0; i < words.length; i++) {
     const word = words[i] as string
