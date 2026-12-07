@@ -206,12 +206,13 @@ Each screen of the navigation answers one question, shown under its title (`purp
   when something waits; the flow line, which describes and does not judge, with its three exception counts; one bar of all
   open work in four states (Running, Waiting, Ready, Held) with a line per state that lists its Issues; the three oldest
   waits and holds; the likely limit with its figures and what would help; the runway with filed and shipped per day;
-  shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; then one
+  shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; Done since
+  07:00 yesterday (the planned completions by product, the upkeep as one line); then one
   time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. The
   answers are three rows of cards (work and waits; limit, runway and shipped; subscriptions and machines), each a
   `CardGrid` that follows the page's own width and ends its cards on one line; a page under 480 px wide (the phone) shows
-  each answer as a sentence with at most one mark, and a tap opens its sheet. The first visit of a morning shows the night's digest and the running endeavours above the bar. It lists
-  no Issues: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
+  each answer as a sentence with at most one mark, and a tap opens its sheet (Done keeps its rows). The first visit of a morning shows the night's digest and the running endeavours above the bar. It lists
+  no Issues but Done's completions: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
   `?project=` or `?origin=` link redirects there.
 - **Needs you**: a "Since you were here" band on top, and under it one line of the owner's own load (the last 7 days: acts per 100 shipped Issues with the share that needed him, Errands per day, each beside its target; text, no cards, so the list stays near the top). Its head says since when, in words; each category that has something shows a
   figure, its label with an InfoHint, and one plain sentence of what happened and whether it wants anything from the owner;

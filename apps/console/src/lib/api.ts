@@ -12,6 +12,7 @@ import {
   EndeavoursModel,
   DecisionReply,
   DecisionView,
+  DoneModel,
   ErrandList,
   DeskPushReply,
   ErrandApproveReply,
@@ -141,6 +142,8 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
 export const fetchEndeavours = (signal?: AbortSignal) => getJson('/v1/endeavours', EndeavoursModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
+/** What was done since 07:00 yesterday (the server's default window); reads and moves no visit marker. */
+export const fetchDone = (signal?: AbortSignal) => getJson('/v1/done', DoneModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) => getJson('/v1/projects', ProjectIndexModel, signal)
 /** One project's page; an unknown project (404) is an `ApiError`. */

@@ -9,7 +9,7 @@ import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, w
 
 /**
  * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
- * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse lists no Issues: its only fields are the chart's.
+ * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse has no list of open Issues: its only fields are the chart's.
  */
 export const pulseFilters = defineControls({
   id: 'pulse',

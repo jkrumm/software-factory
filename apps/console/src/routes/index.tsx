@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { MachinesCard, SubscriptionsCard } from '@/components/pulse/capacity'
+import { DoneCard } from '@/components/pulse/done'
 import { NeedsBanner, PulseHead } from '@/components/pulse/head'
 import { LimitCard } from '@/components/pulse/limit'
 import { Night } from '@/components/pulse/night'
@@ -27,7 +28,7 @@ import { workSearchOf } from '@/lib/work'
 const PulseChart = lazy(() => import('@/components/pulse/time-chart'))
 
 export const Route = createFileRoute('/')({
-  /** The Pulse lists no Issues: an old `show`, `state`, `project` or `origin` address is a view of Work. */
+  /** The Pulse has no list of open Issues: an old `show`, `state`, `project` or `origin` address is a view of Work. */
   validateSearch: pulseSearch,
   search: { middlewares: pulseFilters.middlewares },
   beforeLoad: ({ search }) => {
@@ -108,6 +109,7 @@ function Pulse() {
             <MachinesCard view={machinesQuery.data} query={machinesQuery} />
           </CardGrid>
         </div>
+        <DoneCard now={now} />
         <Suspense fallback={<Skeleton height={304} />}>
           <PulseChart flow={data} query={flowQuery} />
         </Suspense>
