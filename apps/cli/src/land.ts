@@ -873,18 +873,10 @@ class Lander {
     await this.guard(true)
   }
 
-  /** `gh pr create --fill` for the pushed branch, named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
+  /** `gh pr create` for the pushed branch, titled by `pullRequestText` (`--fill` unless one authored commit sits beside the regenerate commit), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
   private async openPullRequest(): Promise<PullRequest> {
-    const ran = await this.sh.run([
-      'gh',
-      'pr',
-      'create',
-      '--fill',
-      '--base',
-      this.repo.base,
-      '--head',
-      this.repo.branch,
-    ])
+    const text = await this.pullRequestText()
+    const ran = await this.sh.run(['gh', 'pr', 'create', ...text, '--base', this.repo.base, '--head', this.repo.branch])
     const made = await pullRequest(this.sh, this.repo.branch)
     // gh answers with the branch's earlier, merged pull request until it reads a new one
     if (!made || made.state === 'MERGED')
@@ -893,7 +885,7 @@ class Lander {
         'pr',
         ran.code === 0
           ? 'gh pr create succeeded but the pull request cannot be read yet'
-          : `gh pr create --fill --base ${this.repo.base} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+          : `gh pr create ${text[0] === '--fill' ? '--fill' : '--title/--body'} --base ${this.repo.base} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
         ran.code === 0 ? 'factory land again' : 'fix what it names, then factory land again',
       )
     if (made.state !== 'OPEN')
@@ -904,6 +896,26 @@ class Lander {
       )
     this.out(`pr: opened #${made.number}`)
     return made
+  }
+
+  /**
+   * The title and body of the pull request. gh's `--fill` names a branch of several commits by the branch and lists their subjects,
+   * so when the one authored commit has only land's regenerate commit beside it, that commit's title and body are given instead.
+   */
+  private async pullRequestText(): Promise<string[]> {
+    const listed = await this.sh.read(['git', 'log', '--reverse', '--format=%s%x1f%b%x1e', `${this.origin}..HEAD`])
+    const commits = (listed ?? '')
+      .split('\x1e')
+      .map((record) => record.trim())
+      .filter((record) => record !== '')
+      .map((record) => {
+        const [subject = '', body = ''] = record.split('\x1f')
+        return { subject, body: body.trim() }
+      })
+    const authored = commits.filter((commit) => commit.subject !== REGENERATE_SUBJECT)
+    const only = authored.length === 1 && commits.length > authored.length ? authored[0] : undefined
+    if (!only) return ['--fill']
+    return ['--title', only.subject, '--body', only.body]
   }
 
   /** What the window report says about this land, read after the body ended. */

@@ -155,6 +155,21 @@ exec "$LAND_REAL_GIT" "$@"
     expect(log).toContain('gh pr merge 7 --squash')
   })
 
+  test("one authored commit beside the regenerate commit opens the pull request with that commit's title and body", async () => {
+    await git(work, 'commit', '--quiet', '--amend', '-m', 'feat: the feature\n\nThe body says why.')
+    await writeFile(join(work, 'table.txt'), 'generated\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'chore: regenerate after rebase')
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(await calls()).toContain(
+      `gh pr create --title feat: the feature --body The body says why. --base master --head ${BRANCH}`,
+    )
+  })
+
   test('--pr naming no pull request is refused, and none is opened', async () => {
     await writeFile(join(state, 'no-pr'), '')
     const result = await land(['--pr', '9']).done
