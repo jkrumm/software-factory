@@ -124,7 +124,7 @@ export function alsoWaiting(item: Pick<NeedItem, 'joined' | 'joinedIssues'>): st
   return `Issue${numbers.length === 1 ? '' : 's'} ${list}`
 }
 
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+export const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 const both = (issues: number, rows: number): string =>
   [

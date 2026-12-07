@@ -1,6 +1,7 @@
 import { shotState } from 'basalt-ui/data'
 import { CopyButton } from 'basalt-ui/ui/copy-button'
 import { ListCard } from '@/components/pulse/list-card'
+import { EMPTY_CAUSE } from '@/lib/next-page'
 import { useToPlan } from '@/queries/roadmap'
 
 /** The products to plan, each with the figure that says why and the line that starts a planning session, to copy. */
@@ -14,7 +15,7 @@ export function ToPlan() {
       info="The products that run dry or have no open plan row. Copy the line into your own session: the Console starts none."
       query={query}
       empty={entries.length === 0}
-      cause="No product runs dry or lacks a plan."
+      cause={EMPTY_CAUSE.toPlan}
       height={92}
     >
       <ul className="flex flex-col">

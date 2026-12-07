@@ -1,9 +1,15 @@
 import { type NeedNext, type NeedsModel, type OpenForYouItem, type OpenForYouState } from '@software-factory/contract'
 import { format } from './format.ts'
+import { count } from './needs.ts'
 
 /** The words of the three lists the owner acts on: what is next for him, what to plan, and what is open for him to read. */
 
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+/** Why each list is empty. */
+export const EMPTY_CAUSE = {
+  next: 'Nothing waits on you.',
+  toPlan: 'No product runs dry or lacks a plan.',
+  open: 'No Report is unread, waits on a reply or changed.',
+} as const
 
 /** "holds 17 rows", "holds 3 Issues", both when both; null when the act frees nothing. */
 export function holdsShort({ rows, issues }: NeedNext['holds']): string | null {

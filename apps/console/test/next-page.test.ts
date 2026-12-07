@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test'
 import type { NeedNext, NeedsModel, OpenForYouItem } from '@software-factory/contract'
-import { holdsShort, nextLines, OPEN_SHOWN, openLines } from '../src/lib/next-page.ts'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ListCard } from '../src/components/pulse/list-card.tsx'
+import { EMPTY_CAUSE, holdsShort, nextLines, OPEN_SHOWN, openLines } from '../src/lib/next-page.ts'
 
 const line = (over: Partial<NeedNext>): NeedNext => ({
   kind: 'decision',
@@ -89,11 +92,23 @@ test('an open item says its project, state and counts', () => {
   expect(openLines(Array.from({ length: OPEN_SHOWN + 2 }, (_, n) => item({ id: `art_${n}` }))).more).toBe(2)
 })
 
-// each list says why it is empty: the cause is the card's own line, so the source is where it is held
-test('empty lists say why', async () => {
-  const causes = { next: 'Nothing waits on you.', 'to-plan': 'lacks a plan.', 'open-for-you': 'No Report is unread' }
-  for (const [file, cause] of Object.entries(causes)) {
-    expect(needs([])).toEqual([])
-    expect(await Bun.file(new URL(`../src/components/pulse/${file}.tsx`, import.meta.url)).text()).toContain(cause)
+// the card every list is drawn in, over an empty read: it shows the line that says why, and no list
+test('empty lists say why', () => {
+  for (const cause of Object.values(EMPTY_CAUSE)) {
+    const html = renderToStaticMarkup(
+      createElement(ListCard, {
+        name: 'list',
+        title: 'List',
+        info: 'info',
+        query: { data: [], isPending: false, isError: false, error: null, isFetching: false } as never,
+        empty: true,
+        cause,
+        height: 72,
+        children: createElement('ul'),
+      }),
+    )
+    expect(html).toContain(cause)
+    expect(html).not.toContain('<ul')
   }
+  expect(EMPTY_CAUSE.next).toBe('Nothing waits on you.')
 })

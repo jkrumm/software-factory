@@ -12,7 +12,7 @@ import { shotState } from 'basalt-ui/data'
 import { Badge } from 'basalt-ui/ui/badge'
 import type { MouseEvent, ReactNode } from 'react'
 import { ListCard, ROW_LINK } from '@/components/pulse/list-card'
-import { type NextLine, nextLines } from '@/lib/next-page'
+import { EMPTY_CAUSE, type NextLine, nextLines } from '@/lib/next-page'
 import { isPlainClick, openPeek } from '@/lib/peek'
 import { ageShort } from '@/lib/pulse-page'
 import { needsFilters } from '@/lib/filters'
@@ -98,7 +98,7 @@ export function NextForYou({ now }: { now: number }) {
       info="Your Errands, Decisions and reviews and the holds you set, the one that holds the most first, then the product that runs dry first. At most five."
       query={query}
       empty={lines.length === 0}
-      cause="Nothing waits on you."
+      cause={EMPTY_CAUSE.next}
       height={252}
     >
       <ol className="flex flex-col">

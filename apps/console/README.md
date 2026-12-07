@@ -49,12 +49,15 @@ screen of the navigation shows the question it answers under its title (`purpose
 `DESIGN.md`). The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
 `src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/endeavours` in
 `src/queries/pulse.ts`; `GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
-`src/lib/done-page.ts`); the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
+`src/lib/done-page.ts`); `GET /v1/open-for-you` (`useOpenForYou` in `src/queries/needs.ts`); the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with Capacity, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 The Products card above Done is the roadmap (`components/pulse/board.tsx`, screen plan `docs/design/board.md`): one row
 per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/roadmap-page.ts`; a row
 opens Work filtered to the product's projects.
+Beside it from a wide page are three short lists (`next.tsx`, `to-plan.tsx`, `open-for-you.tsx`, their words in
+`src/lib/next-page.ts`, screen plan `docs/design/next-for-you.md`): Next for you (`needs.next`), To plan (the roadmap's
+`toPlan`, so it follows the board's 60 s pace) and Open for you.
 It lists no Issues but the planned completions of its Done block: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
 `?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 

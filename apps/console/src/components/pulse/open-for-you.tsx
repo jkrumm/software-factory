@@ -2,7 +2,7 @@ import { BooksIcon, FileTextIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { shotState } from 'basalt-ui/data'
 import { LINK, ListCard, ROW_LINK } from '@/components/pulse/list-card'
-import { type OpenLine, openLines } from '@/lib/next-page'
+import { EMPTY_CAUSE, type OpenLine, openLines } from '@/lib/next-page'
 import { useOpenForYou } from '@/queries/needs'
 
 /** A Report opens in the peek (the shell takes the click); a collection opens in Reading. */
@@ -32,7 +32,7 @@ export function OpenForYou() {
       info="Reports written for you, and collections of them: unread first, then those with comments of yours not yet answered, then those changed since you looked."
       query={query}
       empty={lines.length === 0}
-      cause="No Report is unread, waits on a reply or changed."
+      cause={EMPTY_CAUSE.open}
       height={216}
     >
       <ul className="flex flex-col">
