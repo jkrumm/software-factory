@@ -57,13 +57,14 @@ describe('restart_until_healthy', () => {
 /**
  * A real process tree in the shape launchd runs: a wrapper, the server below it in a process group of its own, and a child
  * of the server. launchctl is a stub: the job is the wrapper's pid, and `bootout` unloads it and sends the server TERM,
- * which a `stubborn` server ignores. Runs `stop_service` with `max` seconds and ends the tree afterwards.
+ * which a `stubborn` server ignores and a `late` one answers by starting one more child before it ends. Runs `stop_service` with `max` seconds and ends the tree afterwards.
  */
-async function stop(max: number, stubborn: boolean): Promise<{ code: number; out: string; log: string }> {
+async function stop(max: number, server?: 'stubborn' | 'late'): Promise<{ code: number; out: string; log: string }> {
   const dir = await mkdtemp(join(tmpdir(), 'deploy-stop-'))
   await Bun.write(
     join(dir, 'server.sh'),
-    `${stubborn ? "trap '' TERM" : ''}
+    `${server === 'stubborn' ? "trap '' TERM" : ''}
+${server === 'late' ? `trap 'sleep 30 & echo $! > "$1/late"; sleep 1; exit' TERM` : ''}
 sleep 30 & echo $! > "$1/child"
 wait`,
   )
@@ -90,7 +91,7 @@ wait`,
     stop_service ${max}; rc=$?
     echo "child=$(<"$dir/child")"
     (release_lock)
-    kill -9 "$(<"$dir/child")" "$(<"$dir/server")" "$(<"$dir/wrapper")" 2>/dev/null
+    kill -9 $(cat "$dir/late" 2>/dev/null) "$(<"$dir/child")" "$(<"$dir/server")" "$(<"$dir/wrapper")" 2>/dev/null
     exit $rc`
   try {
     const proc = Bun.spawn(['bash', '-c', script], {
@@ -110,7 +111,7 @@ wait`,
 
 describe('stop_service', () => {
   test('a child that outlives the server is not waited for: it is named and counted', async () => {
-    const { code, out, log } = await stop(10, false)
+    const { code, out, log } = await stop(10)
     const child = /child=(\d+)/.exec(out)?.[1]
     expect(code).toBe(0)
     expect(out).toContain(`left running: pid ${child} (sleep)`)
@@ -118,9 +119,15 @@ describe('stop_service', () => {
   })
 
   test('a server that is still alive is waited for, until the limit', async () => {
-    const { code, out } = await stop(1, true)
+    const { code, out } = await stop(1, 'stubborn')
     expect(code).toBe(1)
     expect(out).not.toContain('left running')
+  })
+
+  test('a child the server starts while it ends is counted too', async () => {
+    const { code, log } = await stop(10, 'late')
+    expect(code).toBe(0)
+    expect(log).toContain('left_running=2')
   })
 })
 

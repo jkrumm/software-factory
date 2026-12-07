@@ -195,8 +195,7 @@ LEFT_RUNNING=0
 # One line for each that is still alive: its pid and program name, never its arguments (they can carry a host or a value).
 name_left_running() { # $@ pids
   local p state
-  for p in "$@"; do
-    [[ -n "$p" ]] || continue
+  for p in $(printf '%s\n' "$@" | sort -un); do
     state=$(ps -o stat= -p "$p" 2>/dev/null | tr -d ' ')
     # Gone, or ended and not yet reaped.
     [[ -n "$state" && "$state" != Z* ]] || continue
@@ -223,6 +222,8 @@ stop_service() { # $1 max seconds to wait
   # Polled every POLL_SECS: the seconds between the process ending and the next start are the factory's outage.
   while (( i < $1 * POLLS_PER_SEC )); do
     if ! loaded && ! any_alive "${pids[@]:-}"; then name_left_running "${below[@]:-}"; return 0; fi
+    # A drain can start a process too: what the server (every awaited pid but the wrapper, the first) has below it now.
+    while read -r role pid; do below+=("$pid"); done < <(for pid in ${pids[@]+"${pids[@]:1}"}; do pids_below "$pid"; done)
     sleep "$POLL_SECS"; i=$((i + 1))
   done
   return 1
