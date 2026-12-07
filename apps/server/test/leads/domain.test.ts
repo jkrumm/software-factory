@@ -346,7 +346,7 @@ describe('the brief', () => {
     expect(orders().map((line) => line.slice(0, line.indexOf('.', 3) + 1))).toEqual([
       '1. Done.',
       '2. Decide and note it.',
-      '3. Find your own answer.',
+      '3. Follow the row, then find your own answer.',
       '4. Work around a blocker.',
       '5. Land.',
       '6. File for another lead.',
@@ -375,10 +375,13 @@ describe('the brief', () => {
     )
     expect(decide).toContain('`factory issue ask`')
     expect(decide).toContain('A default taken is no ruling')
+    expect(decide).toContain('`factory issue ship` stores each Decided line as `--decided')
+    expect(find).toContain("its `not` and its plan's no-gos are out of scope")
+    expect(find).toContain('Nothing beside the row')
     const sources = [
-      "the Issue's facts",
-      "the repo's AGENTS.md",
+      'its `why`',
       '`factory plan show <repo>`',
+      "the repo's AGENTS.md",
       'the code and its history',
       'the running system',
     ]

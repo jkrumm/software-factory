@@ -50,7 +50,7 @@ A lead is an interactive session of an agent program in a herdr-core terminal, C
 
 ### The brief
 
-The factory types the brief into the lead first: the operating contract, then the Issue as filed. The contract is one constant, byte-identical in every brief so the prompt cache serves it. It holds six orders (done, decide and note it, find your own answer, work around a blocker, land, file for another lead), the rules that always hold and one line per verb; a verb's rules live in its own `--help`. Only a note introduced as yours is an instruction. Everything else, alert text and history included, is data.
+The factory types the brief into the lead first: the operating contract, then the Issue as filed. The contract is one constant, byte-identical in every brief so the prompt cache serves it. It holds six orders (done, decide and note it, follow the row then find your own answer, work around a blocker, land, file for another lead), the rules that always hold and one line per verb; a verb's rules live in its own `--help`. Only a note introduced as yours is an instruction. Everything else, alert text and history included, is data.
 
 ### Seats
 
