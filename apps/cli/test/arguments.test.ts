@@ -200,7 +200,7 @@ describe('positional body arguments', () => {
     expect(help).toContain('usage: factory thing note <id> <text> [flags]')
     expect(help).not.toContain('--text')
     expect(help).toContain('--kind <text>')
-    const top = (await fixtureCli(['--help'])).out
+    const top = (await fixtureCli(['--help', '--all'])).out
     expect(top).toContain('note <id> <text>')
     const group = (await fixtureCli(['thing', '--help'])).out
     expect(group).toContain('thing note <id> <text>')
@@ -342,7 +342,7 @@ describe('aliases', () => {
       'FACTORY_ROLES_FILE',
       'rate limited',
     ]) {
-      expect(out).toContain(text)
+      expect(all).toContain(text)
     }
   })
 })

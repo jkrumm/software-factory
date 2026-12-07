@@ -56,29 +56,33 @@ const assemble = (...tables: readonly Readonly<Record<string, VerbEntry>>[]): re
 
 export const VERB_DOCS: readonly VerbDoc[] = assemble(VERB_DOCS_LEAD, VERB_DOCS_OWNER, VERB_DOCS_EDGES)
 
-/**
- * The lines of one caller's index. A verb is listed when its entry names the caller and the server's policy lets the caller
- * in: its own `callers`, or those of `VERB_CALLERS` under its command or the one its `callersLike` names; a verb with no
- * such source is listed to nobody.
- * An agent's index is grouped by task, the others' by noun; both sorted, one line per verb.
- */
-export function verbIndex(input: {
+/** A verb's callers: its own `callers`, or those of `VERB_CALLERS` under its command or the one `callersLike` names. */
+export const callersOfVerb = (doc: VerbDoc, callers: Readonly<Record<string, readonly string[]>>): readonly string[] =>
+  doc.callers ?? callers[doc.callersLike ?? doc.command] ?? []
+
+interface IndexInput {
   caller: CallerClass
   docs: readonly VerbDoc[]
   callers: Readonly<Record<string, readonly string[]>>
-}): string[] {
-  const { caller, docs, callers } = input
-  const listed = docs.filter((doc) => {
-    if (!doc.index?.includes(caller)) return false
-    const allowed = doc.callers ?? callers[doc.callersLike ?? doc.command]
-    return allowed?.includes(caller) === true
-  })
-  const byAgent = caller === 'agent'
-  const heads = byAgent ? [...VERB_TASKS] : [...new Set(listed.map((doc) => doc.command.split(' ')[0] ?? ''))].sort()
-  return heads.flatMap((head) => {
-    const own = listed
-      .filter((doc) => (byAgent ? doc.task === head : doc.command.split(' ')[0] === head))
-      .sort((a, b) => a.command.localeCompare(b.command))
-    return own.length ? [`${head}:`, ...own.map((doc) => `  ${doc.command}: ${doc.line}`)] : []
+}
+
+/**
+ * The verbs of one caller's index. A verb is listed when its entry names the caller and the server's policy lets the caller
+ * in; a verb with no source of callers is listed to nobody.
+ */
+export const listedVerbs = ({ caller, docs, callers }: IndexInput): VerbDoc[] =>
+  docs.filter((doc) => doc.index?.includes(caller) === true && callersOfVerb(doc, callers).includes(caller))
+
+/**
+ * One caller's index by task, one line per verb: its example call without the leading `factory` (which shows the usage with
+ * real values), then `# ` and its line.
+ */
+export function verbIndex(input: IndexInput): string[] {
+  const listed = listedVerbs(input)
+  return VERB_TASKS.flatMap((task) => {
+    const own = listed.filter((doc) => doc.task === task).sort((a, b) => a.command.localeCompare(b.command))
+    return own.length
+      ? [`${task}:`, ...own.map((doc) => `  ${doc.example.slice('factory '.length)}  # ${doc.line}`)]
+      : []
   })
 }

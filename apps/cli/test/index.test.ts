@@ -1,0 +1,113 @@
+import { describe, expect, test } from 'bun:test'
+import { listedVerbs, VERB_CALLERS, VERB_DOCS } from '@software-factory/contract'
+import * as z from 'zod'
+import { OPERATIONS } from '../src/generated/operations.ts'
+import { commandList, run } from '../src/run.ts'
+
+/** One offline invocation: nothing here may reach a server. */
+async function cli(argv: string[], env: Record<string, string> = {}) {
+  let out = ''
+  let err = ''
+  const code = await run(argv, {
+    env: { FACTORY_URL: 'http://127.0.0.1:1', ...env },
+    out: (text) => {
+      out += text
+    },
+    err: (text) => {
+      err += text
+    },
+    stdin: () => Promise.resolve(''),
+    readFile: (path) => Bun.file(path).text(),
+  })
+  return { code, out, err }
+}
+
+const LEAD = { FACTORY_SESSION: 'lead-1-1' }
+
+const commandsFor = (caller: 'agent' | 'owner' | 'member') =>
+  listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
+
+const callsIn = (help: string): string[] => help.split('\n').filter((line) => /^ {2}\S.* {2}# /.test(line))
+
+describe('factory --help', () => {
+  test("a lead's index is its verbs by task, each an example call, in at most 4,000 bytes", async () => {
+    const { code, out } = await cli(['--help'], LEAD)
+    expect(code).toBe(0)
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    const calls = callsIn(out)
+    expect(calls.length).toBeGreaterThanOrEqual(25)
+    expect(calls.length).toBe(commandsFor('agent').length)
+    expect(out).toContain('\nstop:\n')
+    expect(out).toContain('\n  issue show 5128 --format plain  # ')
+    expect(out).not.toContain('issue new')
+  })
+
+  test('a session is an agent whatever FACTORY_CALLER says', async () => {
+    const lead = (await cli(['--help'], LEAD)).out
+    expect((await cli(['--help'], { ...LEAD, FACTORY_CALLER: 'owner' })).out).toBe(lead)
+    expect((await cli(['--help'], { FACTORY_CALLER: 'agent' })).out).toBe(lead)
+  })
+
+  test('with no caller the index is the owner by noun, in at most 4,000 bytes', async () => {
+    const { out } = await cli(['--help'])
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    expect(out).toMatch(/^ {2}issue +.*cancel <id>.* new,/m)
+    expect(out).not.toContain('ship <id>')
+    expect(callsIn(out)).toEqual([])
+  })
+
+  test('a class with no entries, or no class at all, reads the owner index', async () => {
+    const owner = (await cli(['--help'])).out
+    for (const FACTORY_CALLER of ['read', 'machine', 'signal', 'nobody']) {
+      expect((await cli(['--help'], { FACTORY_CALLER })).out).toBe(owner)
+    }
+  })
+
+  test("the orchestrator's index leaves out what only the owner may call", async () => {
+    const { out } = await cli(['--help'], { FACTORY_CALLER: 'orchestrator' })
+    expect(out).toContain('verdict <id>')
+    expect(out).not.toContain('annotate <id>')
+  })
+
+  test('an index with no one-word verb has no empty row for them', async () => {
+    expect((await cli(['--help'], { FACTORY_CALLER: 'member' })).out).not.toMatch(/^ {2}also/m)
+  })
+
+  test('--all lists every verb, in a session too', async () => {
+    const all = (await cli(['--help', '--all'], LEAD)).out
+    expect(all).toBe((await cli(['--help', '--all'])).out)
+    for (const op of OPERATIONS) expect(all).toContain(op.command[1])
+    expect(all).toContain('aliases')
+  })
+})
+
+describe('factory schema --index', () => {
+  const Line = z.strictObject({
+    command: z.string().min(1),
+    summary: z.string().min(1),
+    usage: z.string().startsWith('factory '),
+    example: z.string(),
+    task: z.string(),
+    callers: z.array(z.string()),
+  })
+
+  test('one JSON line per verb', async () => {
+    const { code, out } = await cli(['schema', '--index'])
+    expect(code).toBe(0)
+    const lines = out
+      .trimEnd()
+      .split('\n')
+      .map((line) => Line.parse(JSON.parse(line)))
+    expect(lines.length).toBe(commandList().length)
+    expect(new Set(lines.map((line) => line.command)).size).toBe(lines.length)
+    expect(lines.find((line) => line.command === 'issue show')).toMatchObject({
+      usage: 'factory issue show <id>',
+      task: 'read',
+      callers: VERB_CALLERS['issue show'],
+    })
+  })
+
+  test('takes nothing else', async () => {
+    expect((await cli(['schema', '--index', 'x'])).code).toBe(2)
+  })
+})

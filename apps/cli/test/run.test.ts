@@ -127,7 +127,7 @@ describe('hand-written verbs', () => {
   })
 
   test('--help lists the generated commands', async () => {
-    expect((await cli(['--help'])).out).toMatch(/health\s+get/)
+    expect((await cli(['--help', '--all'])).out).toMatch(/health\s+get/)
   })
 })
 
@@ -553,33 +553,6 @@ describe('the command line of a generated command', () => {
     expect(seen).toBeUndefined()
   })
 
-  test('in a session the help lists only the verbs the agent caller may call, in under 6 KB; --all and no session list every verb', async () => {
-    const verbsOf = (text: string) => {
-      const lines = text.split('\n')
-      const rows = lines.slice(3, lines.indexOf('', 3))
-      const pairs: string[] = []
-      let group = ''
-      for (const row of rows) {
-        const head = /^ {2}(\S+) {2,}(.*)$/.exec(row)
-        if (head) group = head[1] ?? ''
-        const verbs = (head ? (head[2] ?? '') : row.trim()).replace(/,$/, '')
-        for (const item of verbs.split(', ')) pairs.push(`${group} ${item.trim().split(' ')[0]}`)
-      }
-      return pairs
-    }
-    const session = (await cli(['--help'], { FACTORY_SESSION: 'lead-12-1' })).out
-    expect(Buffer.byteLength(session)).toBeLessThan(6000)
-    const listed = verbsOf(session)
-    for (const op of OPERATIONS) {
-      expect(listed.includes(op.command.join(' '))).toBe(op.agent === true)
-    }
-    expect(listed).toContain('issue ship')
-    expect(listed).not.toContain('issue new')
-    const full = verbsOf((await cli(['--help'])).out)
-    expect(full).toEqual(verbsOf((await cli(['--help', '--all'], { FACTORY_SESSION: 'lead-12-1' })).out))
-    for (const op of OPERATIONS) expect(full).toContain(op.command.join(' '))
-  })
-
   test('the read group says its verbs need a token, so a tokenless caller reads it before it sends', async () => {
     const out = (await cli(['read', '--help'])).out
     expect(out).toContain('FACTORY_READ_TOKEN')
@@ -594,7 +567,7 @@ describe('the command line of a generated command', () => {
   })
 
   test('the top-level help lists commands, not their flags', async () => {
-    const out = (await cli(['--help'])).out
+    const out = (await cli(['--help', '--all'])).out
     expect(out).toContain('close <id>')
     expect(out).not.toContain('--attempt <')
   })
