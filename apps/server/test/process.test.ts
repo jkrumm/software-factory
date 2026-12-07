@@ -54,16 +54,28 @@ test('a group kill reaches what the program started', async () => {
   try {
     const pidFile = join(dir, 'pid')
     const controller = new AbortController()
-    const pending = runProcess(['sh', '-c', `sleep 30 & echo $! > "${pidFile}"; wait`], 30_000, {
-      group: true,
-      signal: controller.signal,
-    })
-    for (let waited = 0; !existsSync(pidFile) && waited < 5_000; waited += 20) await Bun.sleep(20)
-    controller.abort()
-    await pending
-    const grandchild = Number(readFileSync(pidFile, 'utf8').trim())
-    for (let waited = 0; alive(grandchild) && waited < 5_000; waited += 20) await Bun.sleep(20)
-    expect(alive(grandchild)).toBe(false)
+    const pending = runProcess(
+      ['sh', '-c', `sleep 30 & echo $! > "${pidFile}.tmp"; mv "${pidFile}.tmp" "${pidFile}"; wait`],
+      30_000,
+      {
+        group: true,
+        signal: controller.signal,
+      },
+    )
+    try {
+      for (let waited = 0; !existsSync(pidFile) && waited < 5_000; waited += 20) await Bun.sleep(20)
+      expect(existsSync(pidFile)).toBe(true)
+      const pid = readFileSync(pidFile, 'utf8').trim()
+      expect(pid).toMatch(/^[1-9]\d*$/)
+      const grandchild = Number(pid)
+      controller.abort()
+      expect(await pending).toMatchObject({ exitCode: EXIT_STOPPED })
+      for (let waited = 0; alive(grandchild) && waited < 5_000; waited += 20) await Bun.sleep(20)
+      expect(alive(grandchild)).toBe(false)
+    } finally {
+      controller.abort()
+      await pending
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
