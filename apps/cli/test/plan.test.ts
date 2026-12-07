@@ -730,6 +730,15 @@ describe('factory plan check on a folder: the seats of its open rows', () => {
     expect(json.warnings).toContain("opus 2 of 10 rows: one in ten is the plan's limit; say why in each seat.why")
   })
 
+  test('the opus warning is labelled when checked from inside its plan', async () => {
+    const seat = { tier: 'opus', effort: 'high', why: 'hard' }
+    const plan = await folderPlan(join(dir, 'opus-here'), 'one', [
+      { key: 'big', title: 'big', seat, facts: folderFacts },
+    ])
+    const said = await cli(['plan', 'check', '.'], {}, plan)
+    expect(said.out).toMatch(/^\.: warning: opus 1 of 1 rows/m)
+  })
+
   test('six paths miss the path item; a needs or a date gate holds a row back from landing', async () => {
     const plan = await folderPlan(join(dir, 'holds'), 'holds', [
       { key: 'wide', title: 'wide', paths: ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts'], facts: folderFacts },
