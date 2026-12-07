@@ -141,6 +141,29 @@ describe('the weekly budget', () => {
     expect(pausedBy(pauseState(w.store.rows, local(14)), MEMBER)?.by).toBe('owner')
   })
 
+  test('a referral to a member over its budget parks it and wakes no one', async () => {
+    const w = await fresh()
+    await spent(41)
+    const uses = teamUses({
+      uow: w.uow,
+      clock: w.clock,
+      ids: sequentialIds(),
+      wakesPerDay: 12,
+      checkBudget: (member) => w.wakes.checkBudget(member),
+    })
+    const referred = await uses.refer({
+      from: 'planner',
+      to: MEMBER,
+      about: 'issue_1',
+      ask: 'note',
+      by: '2026-12-31',
+      evidence: undefined,
+    })
+    expect(referred).toMatchObject({ ok: true, value: { woke: null } })
+    expect(w.written()).toEqual(['budget_warned', 'budget_parked'])
+    expect(w.store.rows.filter((row) => row.kind === 'wake_queued')).toEqual([])
+  })
+
   test('a running shift past the budget is closed by the next pass', async () => {
     const w = await fresh()
     const uses = teamUses({ uow: w.uow, clock: w.clock, ids: sequentialIds(), wakesPerDay: 12 })

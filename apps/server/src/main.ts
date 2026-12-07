@@ -290,11 +290,21 @@ async function serve(booted: Booted): Promise<void> {
     projectsDirs: () =>
       claudeCode({ accountsFile: leadSettings.accountsFile, home: leadSettings.home }).transcriptDirs(),
   })
+  const wakes = teamWakes({
+    uow,
+    clock,
+    wakesPerDay,
+    budget: {
+      weeklyUsd: weeklyBudgetUsd,
+      spend: async (member, now) => (await readTeamSpend(sql, now))?.[member] ?? null,
+    },
+  })
   const team = teamUses({
     uow,
     clock,
     ids: systemIds,
     wakesPerDay,
+    checkBudget: (member) => wakes.checkBudget(member),
     contextTokens: async (transcript) => {
       const read = await tails.contextTokens(transcript)
       return read.ok ? read.value : null
@@ -433,15 +443,7 @@ async function serve(booted: Booted): Promise<void> {
     loginErrands: loginErrands(checkpoints),
     team: {
       uses: team,
-      wakes: teamWakes({
-        uow,
-        clock,
-        wakesPerDay,
-        budget: {
-          weeklyUsd: weeklyBudgetUsd,
-          spend: async (member, now) => (await readTeamSpend(sql, now))?.[member] ?? null,
-        },
-      }),
+      wakes,
       uow,
       clearAboveTokens,
       ownerToken: settings.tokens.owner,

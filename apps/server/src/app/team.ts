@@ -15,6 +15,8 @@ export interface TeamDeps {
   ids: IdSource
   /** `config/team.json`: shifts a member may begin in a host-local day */
   wakesPerDay: number
+  /** the wake queue's budget check (`team-wakes.ts`): run before a referral wakes its receiver, outside the transaction */
+  checkBudget?: (member: string) => Promise<unknown>
   /** the context size a transcript's last model call held; null when it does not read */
   contextTokens?: (transcript: string) => Promise<number | null>
 }
@@ -90,16 +92,17 @@ export function teamUses(deps: TeamDeps) {
       })
     },
 
-    /** A referral to one member; it queues a wake of the receiver and no one else's, unless the receiver is paused. */
-    refer: (input: {
+    /** A referral to one member; it queues a wake of the receiver and no one else's, unless the receiver is paused or parked. */
+    refer: async (input: {
       from: string
       to: string
       about: string
       ask: string
       by: string
       evidence: string | undefined
-    }) =>
-      run(async (team) => {
+    }) => {
+      await deps.checkBudget?.(input.to)
+      return run(async (team) => {
         const now = clock.now()
         const by = parseBy(input.by)
         if (!by)
@@ -137,7 +140,8 @@ export function teamUses(deps: TeamDeps) {
         })
         const woke = wake === 'refused' ? null : input.to
         return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke })
-      }),
+      })
+    },
 
     /** The receiver answers a referral; the same answer twice is one, the other answer is refused. */
     answer: (
