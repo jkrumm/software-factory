@@ -143,7 +143,11 @@ export function oldestRows(
           ? 'Filed with a date'
           : hold.kind === 'gate'
             ? 'Waits for a gate'
-            : 'Held by a Spec'
+            : hold.kind === 'plan_paused'
+              ? 'Its plan is paused'
+              : hold.kind === 'plan_shelved'
+                ? 'Its plan is shelved'
+                : 'Held by a Spec'
     rows.push({
       key: hold.issue,
       number: numberOf(hold.issue),

@@ -148,6 +148,18 @@ describe('a held plan', () => {
     expect(await stateOf(issue)).toBe('queued')
   })
 
+  test('a held plan whose folder is gone is still resumed', async () => {
+    const issue = await planned('sample/a')
+    value(await set('pause', 'sample/a'))
+    await store().removePlan('sample/a')
+    expect(value(await set('resume', 'sample/a'))).toMatchObject({ status: 'active', rank: null, changed: true })
+    expect((await entryOf(issue))?.reason).toBeNull()
+    expect(await rankPlan(world.deps, { plan: 'sample/a', to: { kind: 'top' }, reason: 'r', actor: 'owner' })).toEqual({
+      ok: false,
+      error: { kind: 'unknown_plan', plan: 'sample/a' },
+    })
+  })
+
   test("a held incident does not stop its repo's line", async () => {
     const held = await planned('sample/a')
     await world.db.sql`UPDATE factory.issues SET kind = 'incident' WHERE id = ${held}`

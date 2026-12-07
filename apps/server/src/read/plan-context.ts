@@ -271,7 +271,9 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
               ? `a gate outside the chain, read next at ${first.until ?? 'the next pass'}`
               : "a Spec's verdict")
     const endsBy = heldPlan
-      ? 'only a word: factory plan resume <plan>'
+      ? first.release
+        ? `only a word: ${first.release}`
+        : 'only a word'
       : first.kind === 'drain'
         ? first.until !== null
           ? `its end at ${first.until}`

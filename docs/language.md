@@ -44,7 +44,6 @@ The December design (lens D5, Words) fixes one word per thing. A word in a **Ret
 | **Slate** | Every synced plan with its status (active, paused, shelved, closed) and one rank order across all repos, both the fold of the plan events the owner writes (`factory plan rank, pause, resume, shelve, close`); a plan never ranked is last and unranked | |
 | **Broken edge** | A `needs` edge whose blocker closed without shipping | |
 | **Mend** | The verbs that repair a broken edge | hold, heal (as edge repairs) |
-| **Slate** | The one ordered list of active plans | |
 | **Rank** | A plan's place on the slate | |
 | **Horizon** | Days of planned supply per product | runway |
 | **Product** | The name that groups plans and repos on the board | |

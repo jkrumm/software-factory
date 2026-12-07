@@ -412,7 +412,16 @@ function shippedProjectsOf(closed) {
     .map(([project, count]) => ({ project, count }))
 }
 
-const NOT_A_FIX_LINE = new Set(['chain', 'spec', 'date', 'gate', 'finalizing', 'unknown_project'])
+const NOT_A_FIX_LINE = new Set([
+  'chain',
+  'spec',
+  'date',
+  'gate',
+  'finalizing',
+  'unknown_project',
+  'plan_paused',
+  'plan_shelved',
+])
 const LINE_MESSAGE = /^production of (\S+) is red \(Issue (\d+)\)/
 
 // From the board's columns: the projects whose production is red (`red`: the incident that stops the line). Words of an

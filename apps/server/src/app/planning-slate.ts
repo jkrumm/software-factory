@@ -49,10 +49,19 @@ const STATUS_OF = { pause: 'paused', resume: 'active', shelve: 'shelved', close:
 
 type Stores = Pick<PlanningStores, 'work' | 'planning' | 'capacity'>
 
-/** The synced plan's status, or why no verb takes it: unknown, or closed (final). */
-async function statusOf(stores: Stores, ids: readonly string[], plan: string): Promise<Result<PlanStatus, SlateError>> {
-  if (!ids.includes(plan)) return err({ kind: 'unknown_plan', plan })
-  return ok(planStatus(await stores.planning.planEvents(plan)))
+/**
+ * The plan's status, or unknown. A plan whose folder is gone is still known by its events for a status verb: its hold
+ * outlives the folder, so `resume` and `close` must still reach it. `rank` takes a synced plan only.
+ */
+async function statusOf(
+  stores: Stores,
+  ids: readonly string[],
+  plan: string,
+  { gone = false } = {},
+): Promise<Result<PlanStatus, SlateError>> {
+  const events = await stores.planning.planEvents(plan)
+  if (!ids.includes(plan) && !(gone && events.length > 0)) return err({ kind: 'unknown_plan', plan })
+  return ok(planStatus(events))
 }
 
 const closed = (plan: string): SlateError => ({ kind: 'plan_closed', detail: `plan ${plan} is closed: that is final` })
@@ -63,10 +72,11 @@ async function answer(
   plan: string,
   done: { changed: boolean; cancelled?: IssueId[] },
 ): Promise<Slated> {
-  const entry = slateOf(ids, await stores.planning.planEvents()).find((e) => e.plan === plan)
+  const events = await stores.planning.planEvents()
+  const entry = slateOf(ids, events).find((e) => e.plan === plan)
   return {
     plan,
-    status: entry?.status ?? 'active',
+    status: entry?.status ?? planStatus(events.filter((e) => e.plan === plan)),
     rank: entry?.rank ?? null,
     changed: done.changed,
     cancelled: done.cancelled ?? [],
@@ -111,7 +121,7 @@ export function setPlanStatus(
     await stores.capacity.lock()
     const { plan, verb } = input
     const ids = (await stores.planning.plans()).map((p) => p.id)
-    const status = await statusOf(stores, ids, plan)
+    const status = await statusOf(stores, ids, plan, { gone: true })
     if (!status.ok) return status
     if (status.value === STATUS_OF[verb]) return ok(await answer(stores, ids, plan, { changed: false }))
     if (status.value === 'closed') return err(closed(plan))

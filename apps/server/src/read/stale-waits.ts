@@ -79,7 +79,9 @@ const kindOfHold = (kind: string): StaleWaitKind =>
         ? 'dependency'
         : kind === 'gate'
           ? 'review'
-          : 'gate'
+          : kind === 'plan_paused'
+            ? 'paused'
+            : 'gate'
 
 const dayOf = (iso: string): string => {
   const date = new Date(iso)
@@ -92,7 +94,8 @@ const setterOf = (actor: string | null): string => (actor === null || actor === 
 /**
  * The Issues whose wait or hold has run `STALE_WAIT_HOURS` or more with no act touching them in that time, grouped by
  * project, kind and setter. Pure over its facts, so a fixture answers it. A wait is a `waiting` Issue; a hold is a queued
- * one the Pulse counts as held (a drain, a date, a gate, a chain or a Spec), read with the Pulse's own `holdOf`.
+ * one the Pulse counts as held (a drain, a date, a gate, a chain, a Spec or a paused plan), read with the Pulse's own
+ * `holdOf`. A shelved plan's Issues are counted out.
  */
 export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   const limit = STALE_WAIT_HOURS * HOUR_MS
@@ -101,6 +104,7 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   for (const issue of facts.issues) {
     const waiting = issue.state === 'waiting'
     if (!waiting && pulseStateOf({ state: issue.state, queueKind: issue.queue?.kind ?? null }) !== 'held') continue
+    if (!waiting && issue.queue?.kind === 'plan_shelved') continue
     let kind: StaleWaitKind
     let since: Date
     let setter: string
@@ -134,8 +138,8 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
             ? hold.until
             : hold.kind === 'chain'
               ? hold.after
-              : hold.kind === 'gate'
-                ? (issue.queue?.message ?? 'gate')
+              : hold.kind === 'gate' || hold.kind === 'plan_paused'
+                ? (issue.queue?.message ?? hold.kind)
                 : 'spec'
     }
     if (nowMs - since.getTime() < limit) continue
