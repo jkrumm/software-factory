@@ -24,6 +24,8 @@ export interface PacketDeps {
   now: () => Date
   /** shifts a member may begin in a day (`config/team.json`) */
   cap: number
+  /** `config/team.json` `weeklyBudgetUsd` */
+  weeklyBudgetUsd?: Partial<Record<MemberName, number>>
   queueReasons?: () => Promise<QueueReasons | null>
   machine?: () => Promise<PulseHost | null>
   slots?: () => Promise<SlotsReading | null>
@@ -89,7 +91,10 @@ export function packetReader(deps: PacketDeps): PacketRead {
       deps.stepHostReadings?.().catch(() => []),
     ])
     const record = await readTeamFacts(deps.sql, { now, queue, redact: true })
+    const week = record.spend?.[BUILT].week
+    const of = deps.weeklyBudgetUsd?.[BUILT]
     const team = packetTeamFacts({
+      budget: week === undefined || of === undefined ? null : { week, of },
       events: record.events,
       writes: record.writes,
       member: BUILT,

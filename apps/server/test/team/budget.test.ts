@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
+import { packetReader } from '../../src/compose-packet.ts'
 import { teamShifts } from '../../src/app/team-shifts.ts'
 import { teamWakes } from '../../src/app/team-wakes.ts'
 import { teamUses } from '../../src/app/team.ts'
@@ -202,6 +203,18 @@ describe('the weekly budget', () => {
       'queue-manager': { week: 7, today: 6 },
       'basalt-maintainer': { week: 0.5, today: 0 },
     })
+  })
+
+  test("the Queue Manager's packet says what of the budget the week used", async () => {
+    await db.sql`TRUNCATE usage.records_unique`
+    await spent(12)
+    const packet = await packetReader({
+      sql: db.sql,
+      now: () => NOW,
+      cap: 12,
+      weeklyBudgetUsd: { [MEMBER]: BUDGET_USD },
+    })({ member: MEMBER })
+    expect(packet.ok && packet.value.text).toContain('budget used: 12.00 of 40 list dollars this week')
   })
 
   test('the week starts on Monday 00:00, a Sunday included', () => {

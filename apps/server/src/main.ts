@@ -415,6 +415,7 @@ async function serve(booted: Booted): Promise<void> {
     sql,
     now: () => clock.now(),
     cap: wakesPerDay,
+    weeklyBudgetUsd,
     queueReasons: () => queueReasons(),
     machine: () => machine(),
     slots: () => slots(),

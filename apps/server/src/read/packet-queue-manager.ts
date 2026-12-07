@@ -57,6 +57,8 @@ export interface PacketTeamFacts {
   /** shifts a member may begin in a day */
   cap: number
   wakesToday: { queued: number; folded: number; capped: number }
+  /** list dollars of the week against the member's weekly budget; null: unread, or no budget */
+  budget: { week: number; of: number } | null
   /** open referrals to the member */
   referrals: readonly { key: string; from: string; about: string; ask: string; by: Date; overdue: boolean }[]
   /** each other member's last closing line */
@@ -124,8 +126,11 @@ interface Repos {
 
 function wakeSection(team: PacketTeamFacts): string[] {
   const { queued, folded, capped } = team.wakesToday
+  const budget = team.budget
+    ? `${team.budget.week.toFixed(2)} of ${team.budget.of} list dollars this week`
+    : 'not measured'
   return [
-    `- shift ${team.shift}; shifts today ${team.shiftsToday} of ${team.cap}; wakes today ${queued} queued, ${folded} folded, ${capped} capped; budget used: not measured`,
+    `- shift ${team.shift}; shifts today ${team.shiftsToday} of ${team.cap}; wakes today ${queued} queued, ${folded} folded, ${capped} capped; budget used: ${budget}`,
     ...team.wakes.map((wake) => `- ${oneLine(wake.reason)} (\`${wake.key}\`, ${wake.kind} ${stamp(wake.at)})`),
   ]
 }
