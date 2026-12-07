@@ -26,8 +26,8 @@ import type { UnitOfWork } from './unit-of-work.ts'
  * 30 seconds. A session is never resumed and never compacted: the record is its memory. No model is called here.
  */
 
-/** The tab each member gets in the factory's space. */
-const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
+/** Each member's display name: its tab in the factory's space and its packet's heading. */
+export const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
   'queue-manager': 'Queue Manager',
   'basalt-maintainer': 'Basalt Maintainer',
 }

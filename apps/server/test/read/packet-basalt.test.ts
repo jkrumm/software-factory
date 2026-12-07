@@ -4,6 +4,7 @@ import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresDriftStore } from '../../src/adapters/postgres/basalt-store.ts'
 import { postgresTeamStore } from '../../src/adapters/postgres/team-store.ts'
 import { packetReader, shiftPacket } from '../../src/compose-packet.ts'
+import { pinTable } from '../../src/domains/basalt/bumps.ts'
 import { diffOf, type DriftParts, hashOf, normalized } from '../../src/domains/basalt/drift.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { moduleOf } from '../../src/read/packet-basalt-maintainer.ts'
@@ -209,6 +210,14 @@ describe("the Basalt Maintainer's packet of 5 December", () => {
     expect(sent.ok && sent.value).toContain('# Basalt Maintainer packet: shift 2')
     expect(sent.ok && sent.value).toContain('basalt-ui released')
   })
+})
+
+test('a pin or an npm version that cannot be compared reads as unknown, not current', () => {
+  const [row] = pinTable({
+    npm: { 'basalt-ui': '3.13.0' },
+    pins: { app: { 'basalt-ui': 'catalog:', 'basalt-config': '1.1.1' } },
+  })
+  expect(row?.pins.map((pin) => pin.lag)).toEqual(['lag unknown', 'lag unknown'])
 })
 
 test('a path names the module under src, and a document or a test names none', () => {

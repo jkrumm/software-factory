@@ -6,6 +6,7 @@ import type { Pin } from '../domains/basalt/bumps.ts'
 import type { Change, Diff, DriftParts } from '../domains/basalt/drift.ts'
 import { meaningfulPaths } from '../kernel/edge-need.ts'
 import { countedFrom } from '../kernel/epoch.ts'
+import { readWaitingEdges } from './open-edges.ts'
 import type { PacketSection } from './packet.ts'
 import {
   namedIssues,
@@ -99,8 +100,7 @@ const pinSection = (drift: BasaltDriftFacts | null, repos: Repos): string[] => {
   const consumers = drift.pins.filter((row) => repos.open(row.project))
   return [
     ...consumers.map(
-      (row) =>
-        `- ${row.project}: ${row.pins.map((p) => `${p.library} ${p.pin} (${p.behind ? `${p.behind} behind` : 'current'})`).join(', ')}`,
+      (row) => `- ${row.project}: ${row.pins.map((p) => `${p.library} ${p.pin} (${p.lag})`).join(', ')}`,
     ),
     ...drift.majors.filter((major) => repos.open(major.project)).map((major) => `- major: ${major.line}`),
   ]
@@ -149,14 +149,7 @@ const IssueRow = z.object({
   prio: z.number().nullable(),
   source: z.string().nullable(),
 })
-const EdgeRow = z.object({
-  issue_id: z.string(),
-  after_issue: z.string(),
-  repo: z.string(),
-  state: z.string(),
-  after_repo: z.string(),
-  after_state: z.string(),
-})
+const NodeRow = z.object({ id: z.string(), repo: z.string(), state: z.string() })
 const TextRow = z.object({ issue_id: z.string(), text: z.unknown() })
 
 /** The driver hands jsonb back as text; a parsed value passes. */
@@ -196,28 +189,25 @@ async function issueSection(
   const issues = raw.map((row) => IssueRow.parse(row))
   if (issues.length === 0) return []
   const ids = issues.map((issue) => issue.id)
-  const edgeRows: unknown[] = await sql`
-    SELECT e.issue_id, e.after_issue, i.repo, i.state, a.repo AS after_repo, a.state AS after_state
-    FROM (
-      SELECT issue_id, after_issue FROM factory.planning_edges WHERE satisfied_at IS NULL AND kind IN ('after', 'needs')
-      UNION
-      SELECT w.id, jsonb_array_elements_text(x.wait->'after') FROM factory.issues w
-      JOIN LATERAL (
-        SELECT v.wait FROM factory.issue_events v WHERE v.issue_id = w.id AND v.result = 'applied'
-        ORDER BY v.version DESC LIMIT 1
-      ) x ON true
-      WHERE w.state = 'waiting' AND w.wait_reason = 'dependency'
-    ) e
-    JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
-    JOIN factory.issues a ON a.id = e.after_issue AND a.state <> 'closed'
-    WHERE e.issue_id IN ${sql(ids)} OR e.after_issue IN ${sql(ids)}
-    ORDER BY e.issue_id, e.after_issue`
-  const edges = edgeRows.map((row) => EdgeRow.parse(row))
+  const all = await readWaitingEdges(sql)
+  const near = all.filter((edge) => ids.includes(edge.issue) || ids.includes(edge.after))
+  const ends = [...new Set(near.flatMap((edge) => [edge.issue, edge.after]))]
+  const nodeRows: unknown[] =
+    ends.length === 0
+      ? []
+      : await sql`SELECT id, repo, state FROM factory.issues WHERE id IN ${sql(ends)} AND state <> 'closed'`
+  const nodes = new Map(nodeRows.map((raw) => NodeRow.parse(raw)).map((node) => [node.id, node] as const))
+  const edges = near.filter((edge) => nodes.has(edge.issue) && nodes.has(edge.after))
+  // in one order: `namedPaths` keeps the first paths it meets, so the hints must not depend on the rows' order
   const textRows: unknown[] = await sql`
-    SELECT issue_id, jsonb_build_object('payload', payload) AS text FROM factory.issue_events
-    WHERE issue_id IN ${sql(ids)} AND result = 'applied' AND kind IN ('filed', 'noted', 'amended')
-    UNION ALL
-    SELECT issue_id, jsonb_build_object('signal', title || chr(10) || text) FROM factory.intake_signals WHERE issue_id IN ${sql(ids)}`
+    SELECT issue_id, text FROM (
+      SELECT issue_id, 0 AS part, version AS n, '' AS key, jsonb_build_object('payload', payload) AS text
+      FROM factory.issue_events
+      WHERE issue_id IN ${sql(ids)} AND result = 'applied' AND kind IN ('filed', 'noted', 'amended')
+      UNION ALL
+      SELECT issue_id, 1, 0, id, jsonb_build_object('signal', title || chr(10) || text)
+      FROM factory.intake_signals WHERE issue_id IN ${sql(ids)}
+    ) t ORDER BY issue_id, part, n, key`
   const texts = textRows.map((row) => TextRow.parse(row))
   const seats = await readLeadSeats(sql, ids, input.seatTable)
 
@@ -245,10 +235,10 @@ async function issueSection(
     ...clusters,
     ...issues.map((issue) => {
       const seat = seats.get(issue.id)
-      const after = edges.filter((e) => e.issue_id === issue.id).map((e) => e.after_issue)
+      const after = edges.filter((e) => e.issue === issue.id).map((e) => e.after)
       const blocks = edges
-        .filter((e) => e.after_issue === issue.id)
-        .map((e) => `${e.issue_id} (${repos.name(e.repo)}, ${e.state})`)
+        .filter((e) => e.after === issue.id)
+        .map((e) => `${e.issue} (${repos.name(nodes.get(e.issue)?.repo ?? null)}, ${nodes.get(e.issue)?.state})`)
       const facts = [
         `${issue.state}${issue.wait_reason ? ` on ${issue.wait_reason}` : ''}`,
         `${age(issue.filed_at, now)} old`,

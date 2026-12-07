@@ -4,7 +4,7 @@ import { driftRunAt } from './adapters/postgres/basalt-store.ts'
 import { basaltPacketFacts, LIBRARIES, MAINTAINER } from './app/basalt-packet.ts'
 import type { CapacityState } from './app/capacity-view.ts'
 import { packetTeamFacts } from './app/team-packet.ts'
-import type { ShiftPacket } from './app/team-shifts.ts'
+import { MEMBER_TABS, type ShiftPacket } from './app/team-shifts.ts'
 import { groupKeyOf } from './domains/errands/match.ts'
 import { MEMBER_NAMES, type MemberName } from './kernel/events.ts'
 import { err, ok, portError, type Result } from './kernel/result.ts'
@@ -51,10 +51,6 @@ export type PacketRead = (input: {
   shift?: Parameters<ShiftPacket>[0]
 }) => Promise<Result<PacketModel, PacketError>>
 
-const TITLES: Record<MemberName, string> = {
-  'queue-manager': 'Queue Manager',
-  'basalt-maintainer': 'Basalt Maintainer',
-}
 const isMember = (name: string): name is MemberName => (MEMBER_NAMES as readonly string[]).includes(name)
 
 function capacityOf(state: CapacityState): PacketCapacity {
@@ -150,7 +146,7 @@ export function packetReader(deps: PacketDeps): PacketRead {
           ]
         : [PACKET_TOKEN_CAP, await queueManager(now, record, team.value, queue)]
     const rendered = renderPacket({
-      head: `# ${TITLES[member]} packet: shift ${team.value.shift}\n\nAs of ${now.toISOString()}, since ${team.value.since.toISOString()}. Facts only.`,
+      head: `# ${MEMBER_TABS[member]} packet: shift ${team.value.shift}\n\nAs of ${now.toISOString()}, since ${team.value.since.toISOString()}. Facts only.`,
       cap,
       sections,
     })

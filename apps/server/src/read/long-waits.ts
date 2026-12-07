@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { readWaitingEdges } from './open-edges.ts'
 import { issueNumberOf } from './sessions.ts'
 
 /** A timed wait with other open Issues held behind it, for as long as it lasts. */
@@ -28,9 +29,6 @@ const TimerRow = z.object({
 })
 const byIssueNumber = (a: string, b: string): number => issueNumberOf(a) - issueNumberOf(b)
 
-const EdgeRow = z.object({ issue_id: z.string(), after_issue: z.string() })
-const WaitRow = z.object({ id: z.string(), after: z.array(z.string()) })
-
 /**
  * The Issues in a timed wait of at least `thresholdMs` (from the moment it began to the time it ends) that other open Issues
  * wait on. A wait is harmless on a leaf and costs a day on a chain head, so a leaf is not listed. The entry is the wait
@@ -54,19 +52,6 @@ export async function readLongWaits(sql: SQL, thresholdMs: number): Promise<Long
     .filter((row) => Date.parse(row.until) - row.began.getTime() >= thresholdMs)
   if (long.length === 0) return []
 
-  const stored: unknown[] = await sql`
-    SELECT e.issue_id, e.after_issue
-    FROM factory.planning_edges e JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
-    WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')`
-  const waits: unknown[] = await sql`
-    SELECT i.id, e.wait->'after' AS after
-    FROM factory.issues i
-    JOIN LATERAL (
-      SELECT x.wait FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
-    ) e ON true
-    WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'`
-
   // blocker -> the open Issues that wait directly on it; Issue -> what it waits on directly
   const dependents = new Map<string, Set<string>>()
   const blockers = new Map<string, Set<string>>()
@@ -74,14 +59,7 @@ export async function readLongWaits(sql: SQL, thresholdMs: number): Promise<Long
     dependents.set(after, (dependents.get(after) ?? new Set()).add(issue))
     blockers.set(issue, (blockers.get(issue) ?? new Set()).add(after))
   }
-  for (const raw of stored) {
-    const edge = EdgeRow.parse(raw)
-    link(edge.issue_id, edge.after_issue)
-  }
-  for (const raw of waits) {
-    const wait = WaitRow.parse(raw)
-    for (const after of wait.after) link(wait.id, after)
-  }
+  for (const edge of await readWaitingEdges(sql)) link(edge.issue, edge.after)
 
   const heldBehind = (head: string): Set<string> => {
     const seen = new Set<string>()
