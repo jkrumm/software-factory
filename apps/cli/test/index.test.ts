@@ -69,6 +69,10 @@ describe('factory --help', () => {
     expect(out).not.toContain('annotate <id>')
   })
 
+  test('an index with no one-word verb has no empty row for them', async () => {
+    expect((await cli(['--help'], { FACTORY_CALLER: 'member' })).out).not.toMatch(/^ {2}also/m)
+  })
+
   test('--all lists every verb, in a session too', async () => {
     const all = (await cli(['--help', '--all'], LEAD)).out
     expect(all).toBe((await cli(['--help', '--all'])).out)

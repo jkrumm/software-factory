@@ -259,7 +259,7 @@ function verbList(entries: readonly Entry[]): string[] {
         2 + width,
       ),
     ),
-    ...wrapList(alone.sort(), `  ${'also'.padEnd(width)}`, 2 + width),
+    ...(alone.length ? wrapList(alone.sort(), `  ${'also'.padEnd(width)}`, 2 + width) : []),
   ]
 }
 
