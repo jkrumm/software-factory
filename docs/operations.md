@@ -261,7 +261,7 @@ What it says: the test slots are a twentieth of the CPU, the lead's own commands
 ## Merging
 
 Parallel leads share one master, so a lead lands its branch with `factory land` in its worktree
-(`apps/cli/src/land.ts`), started in the background with its exit code written out. `make check` runs locally before the
+(`apps/cli/src/land.ts`), started with `--log <file>`, which ends the file with `rc=<exit code>`. `make check` runs locally before the
 first push and after every change the lead authors; a rebase that only brings in master's commits or only resolves conflicts is not re-run locally;
 CI on the rebased head is that check (NL28), except a rebase in the merge window that `make merge-disjoint` clears, which master's own run judges (NL66). A new migration takes the next free number, past master's newest (`make check` prints it;
 `scripts/merge-guard.ts --next-migration` too); one master takes first needs no hand rename: `land` renumbers it after its rebase (the rebase row).

@@ -37,7 +37,7 @@ Rules:
 
 \`--attempt\` is filled from your session; a value \`-\` is read from stdin, \`@file\` from the file.
 Decision answers, verdicts, owner notes and Watch or Verify failures arrive as notes typed into your session.
-Each line below is a call, \`factory\` left out:`
+Each line below is a call, \`factory\` left out, with example values:`
 
 /** A note recorded on the Issue, as the brief quotes it. */
 export interface BriefNote {

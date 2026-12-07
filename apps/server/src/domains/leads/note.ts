@@ -71,7 +71,7 @@ function item(record: HistoryRecord): string | null {
     case 'woken':
       return `your wait is over: ${oneLine(field(record, 'detail'))}`
     case 'regressed':
-      return `the change regressed in the Watch: ${oneLine(field(record, 'detail'))}. Fix forward, then ship again under a new \`--call\` name (\`ship-<attempt>-2\`): the same name twice is one ship`
+      return `the change regressed in the Watch: ${oneLine(field(record, 'detail'))}. Fix forward, then ship again under a \`--call\` name no earlier ship used (\`ship-<attempt>-2\`, then \`-3\`): the same name twice is one ship`
     case 'reopened':
       return `the Issue was reopened: ${oneLine(field(record, 'reason'))}`
     default:
