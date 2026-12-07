@@ -6,6 +6,7 @@ import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
 import { readKpis } from '../../src/read/kpis.ts'
+import { key } from '../../src/kernel/keys.ts'
 
 /** A member of a team acts on Issues: the owner's counts do not grow, and the friction read shows the work apart. */
 let db: TestCluster
@@ -48,7 +49,10 @@ test('a member of a team acting on Issues leaves owner_acts and the owner and or
   const countsBefore = await friction()
   expect(before).toMatchObject({ n: 2, count: 1, measured: true })
 
-  await event('issue_1', 'noted', ago(17), { actor: 'team:queue-manager', key: 'noted:issue_1:team:queue-manager:c1' })
+  await event('issue_1', 'noted', ago(17), {
+    actor: 'team:queue-manager',
+    key: key('noted', 'issue_1', 'team:queue-manager', 'c1'),
+  })
   await event('issue_2', 'cancelled', ago(16), { actor: 'team:queue-manager' })
   await event('issue_2', 'amended', ago(15), { actor: 'team:basalt-maintainer' })
   await event('issue_2', 'seated', ago(14), { actor: 'team:basalt-maintainer' })
