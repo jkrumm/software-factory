@@ -1,4 +1,13 @@
-import { type Effort, isOpenTier, REVIEWER_CHEAP_ROLE, STRONG_ROLE, type Tier } from '@software-factory/contract'
+import {
+  type Effort,
+  isOpenTier,
+  REVIEWER_CHEAP_ROLE,
+  STRONG_ROLE,
+  type Tier,
+  VERB_CALLERS,
+  VERB_DOCS,
+  verbIndex,
+} from '@software-factory/contract'
 import { type BriefInput, buildBrief, fitNotes, MAX_BRIEF_SIGNALS } from '../domains/leads/brief.ts'
 import {
   HANDOVER_TURN_GRACE_MS,
@@ -268,6 +277,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       },
       attempt,
       worktree: { path: worktree, branch },
+      verbs: verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n'),
       amended: amended?.shown ?? null,
       reopened,
       notes: notes.shown,

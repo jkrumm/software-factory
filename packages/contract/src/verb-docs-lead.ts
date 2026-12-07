@@ -14,8 +14,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'decide',
     line: "answer an owner's annotation",
     index: ['agent'],
-    example:
-      'factory artifact annotation-reply artifact_01a2 annotation_01a2 --disposition applied --note "Updated the spec"',
+    example: 'factory artifact annotation-reply artifact_01a2 annotation_01a2 --disposition applied --note "Done"',
   },
   'artifact collection-edit': {
     task: 'steer',
@@ -30,7 +29,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'artifact collection-new': {
     task: 'file',
     line: 'make a collection of artifacts',
-    example: 'factory artifact collection-new --title "Release evidence" --repo software-factory --add artifact_01a2',
+    example: 'factory artifact collection-new --title "Evidence" --repo software-factory --add artifact_01a2',
     index: ['agent'],
   },
   'artifact collection-pin': {
@@ -131,7 +130,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'errand done': {
     task: 'stop',
     line: 'close an unneeded Errand of your Issue',
-    example: 'factory errand done errand_0199 --outcome not_needed --note "Already done" --issue 5128',
+    example: 'factory errand done errand_0199 --outcome not_needed --note "Done" --issue 5128',
     index: ['agent'],
   },
   'errand list': {
@@ -173,7 +172,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'issue block': {
     task: 'stop',
     line: 'report a stall that nobody can answer',
-    example: 'factory issue block 5128 --reason "The caller contract is broken"',
+    example: 'factory issue block 5128 --reason "Contract broken"',
     index: ['agent'],
   },
   'issue close': {
@@ -219,7 +218,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'issue ship': {
     task: 'land',
     line: 'ship with one line per acceptance',
-    example: 'factory issue ship 5128 --call ship-1 --met "The check passed"',
+    example: 'factory issue ship 5128 --call ship-1 --met "Check passed" --not-met "Not live"',
     index: ['agent'],
   },
   'issue show': {
@@ -501,7 +500,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'slot run': {
     task: 'land',
     line: 'run a check in a host test slot',
-    example: 'factory slot run --name "software-factory static" -- bunx tsc',
+    example: 'factory slot run --name "repo tsc" -- bunx tsc',
     callers: ['agent', 'owner', 'orchestrator'],
     index: ['agent'],
   },

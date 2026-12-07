@@ -300,6 +300,11 @@ describe('the note a lead is typed', () => {
     expect(good).not.toContain('revise')
   })
 
+  test('a regression names the new --call a second ship needs', () => {
+    const text = noteText(issueId(12), [{ kind: 'regressed', payload: { detail: 'a probe failed' }, at, version: 1 }])
+    expect(text).toContain('ship-<attempt>-2')
+  })
+
   test('an empty range still says there is news; a long one is cut', () => {
     expect(noteText(issueId(12), [])).toContain('there is news')
     const long = noteText(issueId(12), [{ kind: 'noted', payload: { text: 'x'.repeat(10_000) }, at, version: 1 }])
@@ -321,6 +326,7 @@ describe('the brief', () => {
     worktree: { path: '/w/factory-7-2', branch: 'factory/7-2' },
     notes: [{ at: new Date(T0), text: 'a note with ```` fences' }],
     notesMore: 3,
+    verbs: 'read:\n  issue show 5128  # one Issue',
   }
 
   test('the standing orders open every brief byte for byte, whatever the Issue', () => {
@@ -404,26 +410,17 @@ describe('the brief', () => {
 
   test('the standing orders name the commands a lead runs, and none that are gone', () => {
     for (const command of [
-      'factory issue show <id>',
-      'factory issue close <id>',
-      'factory issue defer <id>',
-      'factory issue block <id>',
-      'factory issue ship <id>',
-      'factory issue ask <id>',
-      'factory decision take-default <decision id>',
-      'factory artifact submit <id>',
-      'factory artifact show <artifact-id>',
-      'factory artifact revise <artifact-id>',
-      'factory artifact annotation-reply <artifact-id> <annotation-id>',
-      'factory errand raise <id>',
-      'factory door route-set',
-      'factory signal file --from agent:<repo>',
+      'factory issue close',
+      'factory issue defer <id> --until',
+      'factory issue block',
+      'factory issue ask',
+      'factory errand raise',
+      'factory signal file',
       '--repo software-factory',
       '/review <merge-base>..HEAD --thread factory-<issue number>',
-      'factory land',
+      'factory land --log .land.log',
       'factory slot run',
       'factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy',
-      'factory issue ship <id> --call ship-<attempt>',
       'make check',
       // The HerdrCore constraint: its source and the commands it forbids or reserves.
       'dotfiles/docs/incident-2026-11-13-mini-panic.md',

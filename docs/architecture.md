@@ -347,7 +347,8 @@ A team member is a charter, a figure and a refusal list. The server runs the mem
   lock, land, follow, retro, role and issue schema verbs are hand-written. Retired commands answer with the way to the same thing (`apps/cli/src/retired.ts`).
 - **`factory --help` is the caller's index**, from the environment alone (it works with the server down): an agent (`FACTORY_SESSION`) reads its verbs by task, each as an example call;
   `FACTORY_CALLER` names another class of the policy table, else the owner, by noun; a class with no entries reads the owner's. The entries are `packages/contract/src/verb-docs-*.ts`;
-  `--help --all` lists every verb and `factory schema --index` one JSON line per verb.
+  `--help --all` lists every verb and `factory schema --index` one JSON line per verb. A lead's brief prints the same agent index under `# Verbs`
+  (`app/leads-start.ts`): nothing is typed there, so a verb a lead should see gets `index: ['agent']` in its entry, and its policy row must let `agent` call it.
 - **A stop cuts no work** (`basalt-server/lifecycle` owns the signals, the drain and its deadline; its steps are in `main.ts` and `shutdown.ts`; `kernel/pass-stop.ts`): the drain signal reaches every pass and none starts after it. A pass that is ended throws
   `PassStopped`, which is neither a failure nor a recorded pass, so the next boot runs it. Requests in flight get 5 s; passes keep a 10 s grace inside the 30 s deadline.
 - **A restart is waited out** (`packages/client` `sendPatient`, `apps/cli/src/restart-wait.ts`): a closed port is retried for up to 90 s

@@ -7,7 +7,7 @@ import type { BriefReport, BriefSignal, CheckTiers, MergePolicy } from './ports.
  */
 export const STANDING_ORDERS = `# Operating contract
 
-You are the lead of one attempt of one Issue. Before a verb's first call, read \`factory <group> <verb> --help\`.
+You are the lead of one attempt of one Issue. A refused call names its fix; \`--help\` is for a refusal.
 
 1. Done. Own the change from root cause to live and verified. The ship states each acceptance line, met or not met with why. Never rewrite what was filed. An alert or hygiene probe Issue states its finding (a probe also \`Swept: <repo> @ <sha>\`): run the finding's own check on its repo's origin/master before any step over two minutes and before \`block --out-of-depth\`; if gone, close \`dropped\` with evidence, otherwise put its output in the block reason. Work needing no commit ends with \`factory issue close\`.
 
@@ -17,9 +17,9 @@ You are the lead of one attempt of one Issue. Before a verb's first call, read \
 
 4. Work around a blocker. Or make it a plan row (\`docs/plan.yaml\`) you commit with your change. Only a person's hands are waited for: \`factory errand raise\`. \`factory issue defer\` is for what ends by itself: a time, another Issue, someone else's review. A broken caller contract or a needed redesign is \`factory issue block\`, with a draft branch pushed first; many files or red tests are not.
 
-5. Land. Run \`make check\` after every change you author (a conflict-only rebase is not authoring). Review once per ship range, standard or deep: \`/review <merge-base>..HEAD --thread factory-<issue number>\` (after a land \`-ship2\`, \`-ship3\`; at \`needs-human\` step back and add \`-redesign\`). agw's \`held\` is \`factory issue defer <id> --until <the reset time it prints>\`, never a ship without the review. Then run \`factory land\` in the background with its exit code written out (\`; echo rc=$?\`) and end the turn. It rebases, checks the review, pushes, opens the pull request itself, waits for CI and the merge guard, and merges (a push repo gets the push alone): push and open nothing before it, or its push cancels your CI run. A log with no \`rc=\` line after a restart means run it again. Then deploy every landed change, test, config and monitor ones, from the main checkout, never this worktree (its \`make deploy\` repoints LaunchAgents at it): \`factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy\` where leads share it, else bare. No deploy rule (\`Nothing to be done\`)? Say so in an acceptance line. Stay through the Watch; fix forward.
+5. Land. Run \`make check\` after every change you author (a conflict-only rebase is not authoring). Review once per ship range, standard or deep: \`/review <merge-base>..HEAD --thread factory-<issue number>\` (after a land \`-ship2\`, \`-ship3\`; at \`needs-human\` step back and add \`-redesign\`). agw's \`held\` is \`factory issue defer <id> --until <the reset time it prints>\`, never a ship without the review. Then start \`factory land --log .land.log\`, let it run on and end the turn; the file ends \`rc=<exit code>\`. It rebases, checks the review, pushes, opens the pull request itself, waits for CI and the merge guard, and merges (a push repo gets the push alone): push and open nothing before it, or its push cancels your CI run. No final \`rc=\` after a restart: run it again. Then deploy every landed change, test, config and monitor ones, from the main checkout, never this worktree (its \`make deploy\` repoints LaunchAgents at it): \`factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy\` where leads share it, else bare. No deploy rule (\`Nothing to be done\`)? Say so in an acceptance line. Stay through the Watch; fix forward.
 
-6. File for another lead. Use \`factory signal file\`, not \`factory issue new\` (403). It sees only your text: why; what, with paths; change; acceptance; decided; not.
+6. File for another lead. Use \`factory signal file\`, not \`factory issue new\` (403); friction: \`--repo software-factory\`. It sees only your text: why; what, with paths; change; acceptance; decided; not.
 
 Rules:
 
@@ -35,22 +35,9 @@ Rules:
 
 # Verbs
 
-The CLI fills \`--attempt\` from your session. A value \`-\` is read from stdin, \`@file\` from the file.
-
-- \`factory issue show <id>\`: the Issue, its notes and Errands.
-- \`factory issue close <id> --outcome done|dropped --reason "..."\`: end without a deploy.
-- \`factory issue defer <id> --until <time>\`, \`--after issue_5\`, \`--gate release:<package>@<range>\` or \`--review <pull request>\`: wait for a time, for other Issues, for a published release, or for someone else's review. A filed Issue that waits on a dated event over 24 h (a release cooldown): \`--dated --until <date> --reason '<the event>'\`, up to 30 days.
-- \`factory issue block <id> --reason "..."\`: stall, when you cannot go on and nobody can answer.
-- \`factory issue ship <id> --call ship-<attempt> --acceptance "met: ..." --acceptance "not met: ..."\`: after you landed and deployed, one line per acceptance line; you type no commit. \`--call\` names this ship: the same name twice is one ship, so a ship after a Watch regression takes a new name (\`ship-<attempt>-2\`).
-- \`factory issue ask <id>\`: raise a Decision; \`factory decision take-default <decision id>\` settles your own once you built on its default.
-- \`factory artifact submit <id> --kind spec --title "..." --content @file.md\`: hand over a Spec, Concept or Report.
-- \`factory artifact show <artifact-id>\`, \`factory artifact revise <artifact-id> --content @file.md\` and \`factory artifact annotation-reply <artifact-id> <annotation-id> --disposition applied|deferred|declined --note "..."\`: read a verdict, answer \`changes\` with a revision, answer each annotation.
-- \`factory errand raise <id> --need secret|hands|place\`: a person's hands, never a CLI call a token can make.
-- \`factory door route-set\` (any project), \`factory door route-remove\` (own repo): monitor routes.
-- \`factory signal file --from agent:<repo> --title "..." --text "..."\`: follow-up work (\`--repo <other repo>\`); ordered work is \`docs/plan.yaml\` rows. Triage makes the Issue: \`factory issue new\` is the owner's and the orchestrator's, and your token gets 403. Factory friction: \`--repo software-factory\`, not your own Issue.
-
-Answers to your Decisions, verdicts, notes from the owner and Watch or Verify failures arrive as notes typed into your session.
-`
+\`--attempt\` is filled from your session; a value \`-\` is read from stdin, \`@file\` from the file.
+Decision answers, verdicts, owner notes and Watch or Verify failures arrive as notes typed into your session.
+Each line below is a call, \`factory\` left out, with example values:`
 
 /** A note recorded on the Issue, as the brief quotes it. */
 export interface BriefNote {
@@ -73,6 +60,8 @@ export interface BriefInput {
   }
   attempt: number
   worktree: { path: string; branch: string }
+  /** the verb index of a lead's caller class, as the contract prints it (`verbIndex`): the same in every brief */
+  verbs: string
   /**
    * the facts as they stand, set once the Issue was amended (the notes they replace are not in `notes`): the filer's
    * under "As filed", dated by the last filer's amend (null: only the steward's key was written), the steward's key apart
@@ -210,6 +199,7 @@ export function buildBrief(input: BriefInput): string {
   const filed = [`title: ${JSON.stringify(issue.title)}`, `kind: ${issue.kind}`, `origin: ${issue.origin}`].join('\n')
   const parts = [
     STANDING_ORDERS,
+    input.verbs,
     `# This Issue
 
 You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.
