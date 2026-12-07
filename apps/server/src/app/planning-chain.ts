@@ -504,11 +504,28 @@ async function supersedeIn(
     })
   }
   const open = new Set((await stores.reads.open()).map((row) => row.id))
+  // A lead's own wait names the Issue it deferred behind and ends with that close: its edge stays, and it hears of `by`.
+  const waiting = (await stores.reads.dependencyWaits()).filter((w) => w.after.includes(issue)).map((w) => w.issue)
   const dependents = (await stores.planning.edges()).filter(
-    (edge) => edge.after === issue && !edge.satisfied && holds(edge) && open.has(edge.issue),
+    (edge) =>
+      edge.after === issue &&
+      !edge.satisfied &&
+      holds(edge) &&
+      open.has(edge.issue) &&
+      !(waiting.includes(edge.issue) && !edge.kind),
   )
   const reason = input.reason ?? `Issue ${issueNumber(issue)} is superseded by Issue ${issueNumber(by)}`
   const at = deps.clock.now()
+  for (const dependent of waiting) {
+    const told = await noteEdges(
+      stores,
+      deps,
+      dependent,
+      actor,
+      `Issue ${issueNumber(issue)}, which this Issue waits for, is superseded by Issue ${issueNumber(by)}: ${reason}`,
+    )
+    if (!told.ok) return err(lift(told.error))
+  }
   // All removals first: the cycle check must not walk an edge that is about to leave.
   for (const edge of dependents) {
     await stores.planning.removeEdge({ issue: edge.issue, after: issue, kind: edge.kind ?? 'after', at, actor, reason })

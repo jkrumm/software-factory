@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
+import { fileIssue } from '../flow.ts'
 import { type LeadsWorld, startLeadsWorld } from './support.ts'
 
 let w: LeadsWorld
@@ -91,6 +92,9 @@ test("defer and block are the lead's; a verb of another attempt is refused with 
   expect(JSON.parse(result.out)).toMatchObject({ issue: { state: 'waiting', waitReason: 'blocked' } })
 })
 
+/** an open Issue no lead works, so it takes none of the project's places */
+const filed = () => fileIssue({ world: w.world, server: w.server }, { repo: 'example', title: 'something waited for' })
+
 const stateOf = async (issue: string) => {
   const [row] = await w.world.db.sql`SELECT state, wait_reason FROM factory.issues WHERE id = ${issue}`
   return [row?.state, row?.wait_reason]
@@ -150,16 +154,14 @@ test('a wait the owner ends by waking the lead leaves no edge and no gate behind
   const issue = await w.admitted()
   await w.tick()
   const gate = 'release:basalt-ui@>=9.0.0'
-  const stated = await w.admitted()
-  await w.tick()
+  const stated = await filed()
   // the owner's own edge on the working Issue: the lead's defer behind the same Issue does not make it the wait's
   expect((await w.cli(['plan', 'after', '--body', body({ issue, after: [stated] })])).code).toBe(0)
   await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', blocker, '--after', stated, '--gate', gate])
   await w.note(issue, 'go on without it', { wake: true })
   expect(await stateOf(issue)).toEqual(['working', null])
   // deferred again before a pass ran: the new wait keeps what it names, the rest of the old one goes
-  const other = await w.admitted()
-  await w.tick()
+  const other = await filed()
   await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', other])
   expect((await w.cli(['plan', 'pass'])).code).toBe(0)
   const kept = await w.world.db.sql`
@@ -171,6 +173,20 @@ test('a wait the owner ends by waking the lead leaves no edge and no gate behind
   expect([...edges]).toEqual([{ after_issue: stated }])
   const [gates] = await w.world.db.sql`SELECT count(*)::int AS n FROM factory.planning_gates WHERE issue_id = ${issue}`
   expect(gates?.n).toBe(0)
+})
+
+test('a superseded blocker keeps the wait of its lead: it wakes on that close, with no edge to the successor', async () => {
+  const blocker = await filed()
+  const successor = await filed()
+  const issue = await w.admitted()
+  await w.tick()
+  await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', blocker])
+  const cancelled = await w.cli(['issue', 'cancel', blocker, '--reason', 'a duplicate', '--by', successor])
+  expect(cancelled.code).toBe(0)
+  expect((await w.cli(['plan', 'pass'])).code).toBe(0)
+  expect(await stateOf(issue)).toEqual(['working', null])
+  const edges = await w.world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue}`
+  expect([...edges]).toEqual([{ after_issue: blocker }])
 })
 
 test('a defer until a time waits and wakes as before, with no edge and no gate', async () => {
