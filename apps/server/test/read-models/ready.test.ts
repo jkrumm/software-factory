@@ -36,7 +36,8 @@ const facts = (extra: Partial<ReadyFacts>): ReadyFacts => ({
   closedWaits: [],
   keys: new Map(),
   stoppedPlans: new Map(),
-  rowPlans: new Map(),
+  plans: new Map(),
+  hiddenPlan: () => false,
   drained: () => false,
   inScope: () => true,
   ...extra,
@@ -96,6 +97,26 @@ describe('readyOf', () => {
     expect(model.criticalPath).toHaveLength(4)
   })
 
+  test('a wait on the way holds beside the edge: an owner gate behind running work, a drained dependent', () => {
+    const model = readyOf(
+      facts({
+        chain: {
+          nodes: [node('issue_1', 'working'), node('issue_2', 'queued'), node('issue_3', 'queued', { repo: 'orb' })],
+          edges: [edge('issue_2', 'issue_1'), edge('issue_3', 'issue_1')],
+        },
+        queue: new Map([
+          ['issue_2', queued('chain')],
+          ['issue_3', queued('chain')],
+        ]),
+        gates: [{ issue: 'issue_2', kind: 'owner', ref: 'which one', due: null, createdAt: NOW }],
+        drained: (n) => n.repo === 'orb',
+      }),
+      true,
+    )
+    expect(model.counts.classes).toEqual({ work: 0, gate: 0, owner: 1, held: 0, stranded: 1 })
+    expect(model.roots?.map((r) => r.ref)).toEqual(['issue_2', 'issue_3'])
+  })
+
   test('the ready Issues come in queue order, and without explain no roots', () => {
     const model = readyOf(
       facts({
@@ -145,7 +166,7 @@ describe('GET /v1/ready', () => {
     await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at, held_at) VALUES
       ('issue_2', 'issue_1', 'after', ${NOW}, NULL), ('issue_3', 'issue_2', 'after', ${NOW}, NULL),
       ('issue_5', 'issue_4', 'needs', ${NOW}, ${NOW})`
-    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'table-pick', 'issue_1', ${NOW})`
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan) VALUES ('app', 'table-pick', 'issue_1', ${NOW}, 'app/tables')`
     await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at) VALUES ('orb', 'drain', ${NOW})`
     const reasons = new Map(
       (
@@ -195,6 +216,12 @@ describe('GET /v1/ready', () => {
       issues: ['issue_5'],
     })
     expect(by.get('issue_6')).toMatchObject({ class: 'stranded', why: 'project orb is drained' })
+  })
+
+  test('--plan takes an Issue filed from a row of the plan', async () => {
+    const model = await read('ready?plan=app%2Ftables&explain=true')
+    expect(model.counts.waiting).toBe(1)
+    expect(model.roots?.[0]?.issues).toEqual(['issue_1'])
   })
 
   test('plan ready answers the same, narrowed to a repo', async () => {

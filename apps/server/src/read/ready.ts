@@ -16,6 +16,7 @@ import { readChain } from './chain.ts'
 import { liveQueueRows, QueueRow, type QueueReasons, switchesOf } from './flow.ts'
 import { nodeName, rootsOf } from './holds.ts'
 import { productsOf, type ProductProject } from './products.ts'
+import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO } from './work.ts'
 
@@ -56,9 +57,11 @@ export interface ReadyFacts {
   keys: ReadonlyMap<string, string>
   /** the plans paused or shelved, by `<project>/<plan>` */
   stoppedPlans: ReadonlyMap<string, 'paused' | 'shelved'>
-  /** the plan of a plan row not yet filed, by chain node id */
-  rowPlans: ReadonlyMap<string, string>
-  drained: (repo: string) => boolean
+  /** the plan `<project>/<plan>` of an Issue or a plan row, by chain node id */
+  plans: ReadonlyMap<string, string>
+  /** a plan whose name the reader may not see */
+  hiddenPlan: (plan: string) => boolean
+  drained: (node: ChainNode) => boolean
   /** whether a node is among those asked for */
   inScope: (node: ChainNode) => boolean
 }
@@ -147,6 +150,17 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     return found(node, 'held', `broken edge: ${ref(node.id)} closed ${outcome}`)
   }
 
+  const planWords = (plan: string | undefined, stopped: string): string =>
+    `${plan && !facts.hiddenPlan(plan) ? `plan ${plan}` : 'its plan'} is ${stopped}`
+
+  /** The stop of a node not started: its plan is paused or shelved, or its project drains. */
+  const strandedRoot = (node: ChainNode): Found | null => {
+    const plan = facts.plans.get(node.id)
+    const stopped = plan === undefined ? undefined : facts.stoppedPlans.get(plan)
+    if (stopped) return found(node, 'stranded', planWords(plan, stopped))
+    return facts.drained(node) ? found(node, 'stranded', `project ${node.repo} is drained`) : null
+  }
+
   const rowRoot = (node: ChainNode): Found => {
     if (node.planned === 'date' && node.notBefore) {
       const until = new Date(node.notBefore)
@@ -156,13 +170,9 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
         nextCheck: node.notBefore,
       })
     }
-    if (node.planned === 'issue') return found(node, 'held', 'row held: a blocker closed without shipping')
-    const plan = facts.rowPlans.get(node.id)
-    const stopped = plan === undefined ? undefined : facts.stoppedPlans.get(plan)
-    if (stopped) return found(node, 'stranded', `plan ${plan} is ${stopped}`)
-    if (node.repo !== null && facts.drained(node.repo))
-      return found(node, 'stranded', `project ${node.repo} is drained`)
-    return found(node, 'work', 'row to be filed')
+    if (node.planned === 'issue')
+      return found(node, 'held', 'row held: a blocker closed without shipping, or its key was used before')
+    return strandedRoot(node) ?? found(node, 'work', 'row to be filed')
   }
 
   const issueRoot = (node: ChainNode): Found => {
@@ -200,10 +210,21 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     if (queued === 'drain') return found(node, 'stranded', `project ${node.repo} is drained`)
     if (queued === 'plan_paused' || queued === 'plan_shelved') {
       const plan = (facts.queue?.get(node.id) as { ref?: string } | undefined)?.ref
-      const named = plan && !hidden ? `plan ${plan}` : 'its plan'
-      return found(node, 'stranded', `${named} is ${queued === 'plan_paused' ? 'paused' : 'shelved'}`)
+      return found(node, 'stranded', planWords(plan, queued === 'plan_paused' ? 'paused' : 'shelved'))
     }
     return found(node, 'work', 'nothing it waits on is open')
+  }
+
+  /** What a node on the way waits for beside its edges; null when it waits for them alone. */
+  const ownWait = (node: ChainNode): Found | null => {
+    if (node.kind === 'row')
+      return node.notBefore && Date.parse(node.notBefore) > facts.now.getTime()
+        ? rowRoot({ ...node, planned: 'date' })
+        : null
+    if (!isOpenIssue(node)) return null
+    const own = issueRoot(node)
+    if (own.class !== 'work') return own
+    return node.state === 'queued' ? strandedRoot(node) : null
   }
 
   const cycleRoot = (cycle: readonly string[]): Found => ({
@@ -224,24 +245,30 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     return [...seen]
   }
 
-  /** The one root of a node: a cycle it runs into, else the most stuck of the nodes it walks to. */
+  /** The one root of a node: a cycle it runs into, else the most stuck of what it walks to and of the waits on the way. */
   const rootOf = (node: ChainNode): Found => {
     const walked = reach(node.id)
     const looped = walked.find((id) => cycleOf.has(id))
     if (looped) return cycleRoot(cycleOf.get(looped) ?? [looped])
     const heads = blockers.has(node.id) ? roots(node.id) : [node.id]
-    const classed = heads.flatMap((id) => {
-      const head = nodes.get(id)
-      if (!head) return []
-      if (head.kind === 'row') return [rowRoot(head)]
-      return [head.state === 'closed' ? closedRoot(head, walked) : issueRoot(head)]
-    })
-    const [worst] = classed.sort(
-      (a, b) =>
-        STUCK.indexOf(a.class) - STUCK.indexOf(b.class) ||
-        (a.since ?? '').localeCompare(b.since ?? '') ||
-        byId(a.ref, b.ref),
-    )
+    const ends = heads
+      .flatMap((id) => {
+        const head = nodes.get(id)
+        if (!head) return []
+        if (head.kind === 'row') return [rowRoot(head)]
+        return [head.state === 'closed' ? closedRoot(head, walked) : issueRoot(head)]
+      })
+      .sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '') || byId(a.ref, b.ref))
+    // the nodes on the way, the deepest first, so that of two equal waits the one nearer the root names it
+    const between = walked
+      .filter((id) => !heads.includes(id))
+      .reverse()
+      .flatMap((id) => {
+        const on = nodes.get(id)
+        const own = on ? ownWait(on) : null
+        return own ? [own] : []
+      })
+    const [worst] = [...ends, ...between].sort((a, b) => STUCK.indexOf(a.class) - STUCK.indexOf(b.class))
     return worst ?? issueRoot(node)
   }
 
@@ -352,7 +379,7 @@ const ClosedWaitRow = z.object({
   outcome: z.string().nullable(),
 })
 const KeyRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
-const PlanOfIssue = z.object({ id: z.string(), plan: z.string() })
+const IssuePlanRow = z.object({ id: z.string(), repo: z.string(), plan: z.string().nullable() })
 const PlanOfRow = z.object({ project: z.string(), key: z.string(), plan: z.string() })
 const PlanEventRow = z.object({ plan_id: z.string(), kind: z.string() })
 const ProjectRow = z.object({ name: z.string(), repo: z.string() })
@@ -383,15 +410,20 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
     sql`SELECT g.issue_id, g.kind, g.ref, g.due, g.created_at FROM factory.planning_gates g
       JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
       WHERE g.passed_at IS NULL ORDER BY g.issue_id, g.created_at, g.id`,
-    sql`SELECT e.issue_id, e.after_issue, e.held_at, e.days, b.outcome,
-        (SELECT max(x.at) FROM factory.issue_events x WHERE x.issue_id = b.id AND x.result = 'applied' AND x.to_state = 'closed') AS closed_at
+    sql`SELECT e.issue_id, e.after_issue, e.held_at, e.days, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome,
+        (SELECT max(x.at) FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed') AS closed_at
       FROM factory.planning_edges e
-      JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
-      JOIN factory.issues b ON b.id = e.after_issue AND b.state = 'closed'
+      JOIN factory.issues d ON d.id = e.issue_id AND d.state <> 'closed'
+      JOIN factory.issues i ON i.id = e.after_issue AND i.state = 'closed'
       WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')
       ORDER BY e.held_at NULLS LAST`,
     sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`,
-    sql`SELECT id, plan FROM factory.issues WHERE state <> 'closed' AND plan IS NOT NULL`,
+    // an Issue's plan as the planning store reads it: filed into it, or filed from a row of it
+    sql`SELECT i.id, i.repo, coalesce(i.plan, f.plan, r.project || '/' || r.plan) AS plan
+      FROM factory.issues i
+      LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
+      LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
+      WHERE i.state <> 'closed'`,
     sql`SELECT project, key, plan FROM factory.plan_rows`,
     sql`SELECT DISTINCT ON (plan_id) plan_id, kind FROM factory.plan_events WHERE kind <> 'ranked' ORDER BY plan_id, id DESC`,
     sql`SELECT name, repo FROM factory.planning_projects`,
@@ -399,14 +431,18 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
   ])
 
   const switches = switchesOf(liveQueueRows(parse(QueueRow, states), now))
-  const drained = (repo: string): boolean =>
-    switches.queue?.state === 'drain' || switches.projects[repo]?.state === 'drain'
+  const open = parse(IssuePlanRow, issuePlans)
+  // the stored repo, not the node's: the switch of a hidden repo holds for every caller
+  const repos = new Map(open.map((row) => [row.id, row.repo]))
+  const drained = (node: ChainNode): boolean =>
+    switches.queue?.state === 'drain' || switches.projects[repos.get(node.id) ?? node.repo ?? '']?.state === 'drain'
   const plans = new Map<string, string>([
-    ...parse(PlanOfIssue, issuePlans).map((row) => [row.id, row.plan] as const),
+    ...open.flatMap((row) => (row.plan === null ? [] : [[row.id, row.plan] as const])),
     ...parse(PlanOfRow, rowPlans).map(
       (row) => [`row:${row.project}:${row.key}`, `${row.project}/${row.plan}`] as const,
     ),
   ])
+  const hiddenPlan = (plan: string): boolean => hidden(plan.slice(0, plan.indexOf('/')))
   const known = parse(ProjectRow, projects).map((row): ProductProject => ({
     ...row,
     work: isWorkRepo(row.name, openProjects),
@@ -418,9 +454,9 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
     if (repo !== undefined && node.repo !== repo) return false
     if (product !== undefined && (node.repo === null || products.productOf(node.repo) !== product)) return false
     if (plan === undefined) return true
-    // a hidden node's plan is never matched: the filter would tell its name
+    // a hidden node's plan, and a work project's, is never matched: the filter would tell its name
     const own = node.repo === REDACTED_REPO ? undefined : plans.get(node.id)
-    return own !== undefined && (own === plan || own.slice(own.indexOf('/') + 1) === plan)
+    return own !== undefined && !hiddenPlan(own) && (own === plan || own.slice(own.indexOf('/') + 1) === plan)
   }
 
   return readyOf(
@@ -454,7 +490,8 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
           row.kind === 'paused' || row.kind === 'shelved' ? [[row.plan_id, row.kind] as const] : [],
         ),
       ),
-      rowPlans: plans,
+      plans,
+      hiddenPlan,
       drained,
       inScope,
     },
