@@ -12,6 +12,9 @@ let lab: Lab
 beforeAll(async () => {
   lab = await startLab({
     leads: true,
+    // A rate is the counter's change since the last reading, by whoever read it. The health probe reads the queue, and so
+    // the memory, every 10 s: run once at boot only, the readings here are the ones this file's commands take.
+    env: { FACTORY_HEALTH_PROBE_MS: '3600000' },
     repos: {
       duo: { project: 'apiVersion: factory/v2\nname: duo\nleads: 2\n' },
       mem: { project: 'apiVersion: factory/v2\nname: mem\nleads: 1\n' },
@@ -125,9 +128,8 @@ test('a memory ceiling keeps a queued Issue out; the reason says memory and the 
 
 test('a swapout rate over its ceiling keeps it out too, from two readings of the counter', async () => {
   await lab.memory({ swapUsedMb: 1024, swapouts: 1000 })
-  await admit() // the first reading has no rate
-  await Bun.sleep(1200)
-  // 1,000,000 pages of 16 KiB in about a second: far over 2 GiB per 300 s
+  await admit() // the reading the rate counts from
+  // 1,000,000 pages of 16 KiB since then: over 2 GiB per 300 s for any gap under half an hour
   await lab.memory({ swapUsedMb: 1024, swapouts: 1_001_000 })
   const issue = await lab.file('swap', 'swapping')
   await settle(issue)
@@ -135,7 +137,6 @@ test('a swapout rate over its ceiling keeps it out too, from two readings of the
   expect(reason?.kind).toBe('memory')
   expect(reason?.message).toMatch(/^the host is short of memory: swapouts \d+ MiB\/300s \(ceiling 2048\)/)
   // the counter stands still: no new swapouts, the rate drops back to zero
-  await Bun.sleep(1200)
   const last = await admit()
   expect(last.admitted.map((a) => a.issue)).toEqual([issue])
 })
