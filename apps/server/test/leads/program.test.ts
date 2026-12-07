@@ -2,9 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { VERB_CALLERS, VERB_DOCS, verbIndex } from '@software-factory/contract'
 import { HcTerminals } from '../../src/adapters/hc/terminals.ts'
 import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
+import { openCode } from '../../src/adapters/programs/opencode.ts'
+import { buildBrief } from '../../src/domains/leads/brief.ts'
 import type { LeadProgram, StartTerminal } from '../../src/domains/leads/ports.ts'
+import { issueId } from '../../src/kernel/ids.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { readState, statePathOf, withState, type FakeTerminal } from '../../../../tests/scenarios/fakes/hc-state.ts'
 
@@ -77,6 +81,23 @@ beforeEach(() => {
 })
 
 describe('a lead program', () => {
+  test('an OpenCode lead is briefed with the same verb index and no order to read help first', () => {
+    const verbs = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n')
+    const opencode = openCode({ bin: '/opt/oc-lead', pluginDir: '/plugin', dbDir: '/db' })
+    const brief = buildBrief({
+      issue: { id: issueId(7), number: 7, repo: 'example', title: 'a fixed Issue', kind: 'bug', origin: 'you' },
+      attempt: 1,
+      worktree: { path: '/w/factory-7-1', branch: 'factory/7-1' },
+      notes: [],
+      notesMore: 0,
+      verbs,
+      program: opencode.brief?.({ issue: 7, worktree: '/w/factory-7-1' }) ?? null,
+    })
+    expect(brief).toContain('## Your program')
+    expect(brief).toContain(verbs)
+    expect(brief).not.toContain("Before a verb's first call")
+  })
+
   test('a stub profile gives the argv, the environment and the label; its step runs before the start', async () => {
     const started = await terminals().start(input('lead-7-1', { program: 'stub', env: { PROJECT_FLAG: '1' } }))
     expect(started.ok && started.value.agent).toBe(true)

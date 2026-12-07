@@ -1,0 +1,69 @@
+import { describe, expect, test } from 'bun:test'
+import { listedVerbs, VERB_CALLERS, VERB_DOCS, verbIndex } from '@software-factory/contract'
+import { buildBrief } from '../../src/domains/leads/brief.ts'
+import { reviewerBrief } from '../../src/domains/leads/reviewer.ts'
+import { issueId } from '../../src/kernel/ids.ts'
+
+// The brief's verbs are the contract's index of the lead's caller class: nothing typed, and no order to read help first.
+
+const agent = { caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS } as const
+const index = verbIndex(agent).join('\n')
+
+const fixed = {
+  issue: { id: issueId(7), number: 7, repo: 'example', title: 'a fixed Issue', kind: 'bug', origin: 'you' },
+  attempt: 1,
+  worktree: { path: '/w/factory-7-1', branch: 'factory/7-1' },
+  notes: [],
+  notesMore: 0,
+  verbs: index,
+}
+
+/** Every optional section that names a verb. */
+const full = buildBrief({
+  ...fixed,
+  issue: { ...fixed.issue, checkpoint: 'gate' },
+  checks: { fast: 'make check-fast', full: 'make check', ci: true },
+  mergeGuard: true,
+  merge: { merger: 'person', rules: [] },
+  reopened: { at: new Date(0), reason: 'red again' },
+  filedReport: { artifact: 'artifact_1', title: 'findings' },
+  light: 'mechanical',
+  reviewer: reviewerBrief('reviewer-cheap', { tier: 'haiku', effort: 'high' }),
+  notesMore: 2,
+  notes: [{ at: new Date(0), text: 'a note' }],
+})
+
+/** The bytes of the fixed Issue's brief before the index replaced the typed list. */
+const BYTES_WITH_THE_TYPED_LIST = 7936
+
+describe("the brief's verbs", () => {
+  test('the agent index stands under "# Verbs", before the Issue', () => {
+    const brief = buildBrief(fixed)
+    const section = brief.slice(brief.indexOf('# Verbs'), brief.indexOf('# This Issue'))
+    expect(section).toContain(index)
+    expect(section).toContain('--met "Check passed" --not-met')
+    expect(section).toContain('land --log ')
+    expect(section).toContain('arrive as notes')
+    expect(section).toContain('read from stdin')
+  })
+
+  test('no order to read help before a call, and no typed background wording for land', () => {
+    expect(full).not.toContain("Before a verb's first call")
+    expect(full).not.toMatch(/read `factory [^`]*--help/)
+    expect(full).toContain('`--help` is for a refusal')
+    expect(full).not.toContain('in the background with its exit code')
+  })
+
+  test("every factory verb the brief names is in the agent index, except where it says the verb is not the lead's", () => {
+    const listed = listedVerbs(agent).map((doc) => doc.command)
+    const notTheirs = 'not `factory issue new` (403)'
+    expect(full).toContain(notTheirs)
+    const named = [...full.replace(notTheirs, '').matchAll(/`factory ([^`]+)`/g)].map((match) => match[1] ?? '')
+    expect(named.length).toBeGreaterThan(5)
+    expect(named.filter((call) => !listed.some((verb) => call === verb || call.startsWith(`${verb} `)))).toEqual([])
+  })
+
+  test("the fixed Issue's brief is at most 1,500 bytes over the one with the typed list", () => {
+    expect(Buffer.byteLength(buildBrief(fixed))).toBeLessThanOrEqual(BYTES_WITH_THE_TYPED_LIST + 1_500)
+  })
+})
