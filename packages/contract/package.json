@@ -8,6 +8,7 @@
     "./spool": "./src/spool.ts",
     "./plan": "./src/plan-file.ts",
     "./plan-folder": "./src/plan-folder.ts",
+    "./plan-template": "./src/plan-template.ts",
     "./project": "./src/project-file.ts"
   },
   "dependencies": {

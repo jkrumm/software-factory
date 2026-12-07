@@ -1,0 +1,30 @@
+# A measurement a week after a build: the row waits for the build to ship, then reads what it did.
+# factory plan new <project>/<plan> --template read --var build=<row key> --var figure='<what is read>'
+vars:
+  - name: build
+    required: true
+    description: the key of the row whose effect is read
+  - name: figure
+    required: true
+    description: the figure to read, and the command or read that gives it
+steps:
+  - key: read
+    title: 'Read what {{build}} did'
+    kind: chore
+    needs:
+      - row: '{{build}}'
+        days: 7
+    facts:
+      why: |-
+        {{build}} was built to move a figure; a week after it shipped, the figure says whether it did.
+      what: |-
+        Figure: {{figure}}
+      change: |-
+        1. State the figure: what it counts and the command or read that gives it.
+        2. State the window: the 7 days after {{build}} shipped, with both dates.
+        3. State the baseline: the same figure by the same read over the 7 days before it shipped.
+        4. Say whether {{build}} did what its row claimed. A gap becomes a signal or a plan row of its own.
+      acceptance: |-
+        A Report names the figure, the window and the baseline, each with its value, and the verdict.
+      not: |-
+        No change to what {{build}} shipped.

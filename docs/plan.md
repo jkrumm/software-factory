@@ -129,6 +129,18 @@ file is left with `rows: []`. It compares every row read back with the file befo
 The file is left as it was when the folder does not pass `factory plan check` (what the run added
 is removed), and when `--out` names another folder than the one beside the file: a trial run.
 
+`factory plan new <project>/<plan> [--template <name> --var k=v ...]` writes into the checkout it runs in, offline:
+`docs/plan/<plan>/plan.md` (kept when it is there; `product` is the project, `appetite` and `decided` are commented prompts)
+and, with a template, its row files. A key already used in the folder, `done/` or `docs/plan.yaml` gets the next free
+`-2` suffix, and the answer says so. Each row carries `template: <name>@<sha7>`, the first seven hex characters of the
+sha256 of the template's text, so a later change to a template reaches only later rows.
+
+A template is `templates/<name>.yaml` in the factory repo, bundled into the CLI: `vars` (`name`, `required`,
+`description`) and `steps`, row skeletons. A step's `key` is relative (the row is `<plan>-<key>`), `{{var}}` is substituted in
+every string, `each: <var>` repeats the step once per value of a repeated `--var`, and an edge naming a step's `key` means
+its rows (of the same value where both repeat over one variable). Templates: `read` (`build`, `figure`), a measurement row
+that `needs` its build and 7 days. `factory plan check` warns when another row of the folder waits for a read row.
+
 `factory plan check` takes the folder (`docs/plan`), one plan (`docs/plan/<plan>`) or a file inside one; with no path it
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
 with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's open rows (`seats (plan <plan>)`, the lines below). Every error of the folder prints, in whatever plan it sits; a reference to a row it

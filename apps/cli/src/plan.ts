@@ -18,6 +18,7 @@ import {
   planTarget,
 } from './plan-folder-check.ts'
 import { freeAtLanding, planGraph, planSvg, rowSeat } from './plan-graph.ts'
+import { planNewVerb } from './plan-new.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import {
   type Problem,
@@ -400,13 +401,14 @@ function schemaVerb(argv: readonly string[], io: Io): number {
   return EXIT.ok
 }
 
-/** `factory plan schema | check [path] | graph [file]`: the format page, a check and a picture of a plan; no server, no token. */
+/** `factory plan schema | new | check [path] | graph [file]`: the format page, a new plan, a check and a picture; no server, no token. */
 export async function planVerb(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'schema') return schemaVerb(argv.slice(1), io)
+  if (argv[0] === 'new') return await planNewVerb(argv.slice(1), io)
   if (argv[0] === 'check') return await checkVerb(argv.slice(1), io)
   if (argv[0] === 'graph') return await graphVerb(argv.slice(1), io)
   throw usage(
-    'usage: plan schema | plan check [path] | plan graph [file]',
+    'usage: plan schema | plan new <project>/<plan> | plan check [path] | plan graph [file]',
     'factory plan schema; factory plan check docs/plan.yaml',
   )
 }
