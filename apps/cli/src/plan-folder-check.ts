@@ -5,6 +5,7 @@ import {
   PlanDoneFile,
   PlanMdFront,
   PlanRowFile,
+  type FolderRow,
   type PlanProblem,
   parsePlanFolder,
 } from '@software-factory/contract/plan-folder'
@@ -41,6 +42,8 @@ export type FolderProblem = Problem & { file: string }
 export interface FolderCheck {
   rows: number
   done: number
+  /** the open rows of the target: the seat report reads them */
+  open: FolderRow[]
   problems: FolderProblem[]
   warnings: FolderProblem[]
 }
@@ -140,9 +143,11 @@ export async function checkFolder(input: {
       .flatMap((problem) => placed(files.get(problem.file), problem))
       .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   const own = folder.rows.filter((row) => row.file.startsWith(scope))
+  const open = own.filter((row) => !row.done)
   return {
-    rows: own.filter((row) => !row.done).length,
+    rows: open.length,
     done: own.filter((row) => row.done).length,
+    open,
     problems: [...unreadable, ...place('error')],
     warnings: place('warning'),
   }

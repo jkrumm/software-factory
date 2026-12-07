@@ -52,13 +52,13 @@ const factText = (value: unknown): string => {
 
 /**
  * The items a filing misses for the light seat, in list order; empty: it reads as one edit. `paths`: `what` and `change`
- * name no file, or more than five. `check`: `acceptance` holds no code span. `choice`: `change` or `decided` leaves a choice
+ * name no file, or more than five; a folder row's own `paths` field, when given, is counted instead. `check`: `acceptance` holds no code span. `choice`: `change` or `decided` leaves a choice
  * open. `not`: the `not` key is empty. `scope`: a word that keeps a small off the light seat, anywhere in the facts.
  */
-export function lightChecklist(facts: Readonly<Record<string, unknown>>): LightItem[] {
+export function lightChecklist(facts: Readonly<Record<string, unknown>>, paths?: readonly string[]): LightItem[] {
   const missed: LightItem[] = []
-  const paths = namedPaths([facts.what, facts.change]).length
-  if (paths === 0 || paths > PATHS_ABOVE) missed.push('paths')
+  const named = paths ?? namedPaths([facts.what, facts.change])
+  if (named.length === 0 || named.length > PATHS_ABOVE) missed.push('paths')
   if (!CODE_SPAN.test(factText(facts.acceptance))) missed.push('check')
   if (OPEN_CHOICE.test(`${factText(facts.change)}\n${factText(facts.decided)}`)) missed.push('choice')
   if (!factText(facts.not)) missed.push('not')
