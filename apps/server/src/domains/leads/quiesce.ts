@@ -6,8 +6,24 @@ export const QUIESCE_AFTER_MS = 30 * 60_000
 /** Failed resumes of a dormant session after which the lead is called gone. */
 export const MAX_REVIVE_TRIES = 3
 
-const treeOf = (processes: readonly QuiesceProcess[], session: string): QuiesceProcess[] =>
-  processes.filter((proc) => proc.session === session)
+/**
+ * The processes of a session: those that carry its `FACTORY_SESSION`, and everything below them. macOS does not show the
+ * environment of a system binary, so the shell a tool runs in (`/bin/zsh -c 'factory land …; echo rc=$?'`) carries no
+ * session, and without its descent the `factory land` under it reads as no child at all (Issue 5388). What a tagged
+ * process reparented to launchd started is not followed: a server a test left behind is no work of the lead's.
+ */
+const treeOf = (processes: readonly QuiesceProcess[], session: string): QuiesceProcess[] => {
+  const below = Map.groupBy(processes, (proc) => proc.ppid)
+  const tagged = processes.filter((proc) => proc.session === session)
+  const tree = new Set(tagged)
+  // A Set yields what is added while it is walked, so this reaches every generation once.
+  const walked = new Set(tagged.filter((proc) => proc.ppid !== 1))
+  for (const proc of walked) {
+    tree.add(proc)
+    for (const child of below.get(proc.pid) ?? []) walked.add(child)
+  }
+  return [...tree]
+}
 
 /**
  * A process of the tree whose parent is in it too: a tool, a check or a lock the lead runs, which the hooks never report.
@@ -39,8 +55,8 @@ export type QuiesceVerdict = { quiesce: true } | { quiesce: false; why: string }
  *  - the wait and the session have both been quiet for `afterMs`;
  *  - the session is `idle` at its prompt (not mid-turn, no background work in flight, no API error to resume) and its
  *    session id is known, which is what the wake resumes by;
- *  - its tree holds nothing else but its program's own helpers: a process that carries the lead's `FACTORY_SESSION` and has a parent that does too is a
- *    child of the lead. A `factory merge-lock`, `deploy-lock` or `slot run`, a test, a build or a background shell is always
+ *  - its tree holds nothing else but its program's own helpers: a process that carries the lead's `FACTORY_SESSION`, or
+ *    descends from one that does (`treeOf`), and has its parent in that tree is a child of the lead. A `factory merge-lock`, `deploy-lock` or `slot run`, a test, a build or a background shell is always
  *    one, so this covers the locks. The lead's own root process must be seen, or the table says nothing about its tree;
  *  - no slot is granted to a directory inside its worktree.
  */

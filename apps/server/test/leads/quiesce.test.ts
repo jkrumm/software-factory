@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
 import { openCode } from '../../src/adapters/programs/opencode.ts'
 import { quiesceVerdict } from '../../src/domains/leads/quiesce.ts'
 import type { QuiesceProcess } from '../../src/domains/leads/ports.ts'
@@ -70,6 +71,33 @@ describe('quiescing a waiting lead', () => {
     expect(verdict({ processes: [root, child] })).toMatchObject({ quiesce: false, why: 'process 200 runs in its tree' })
     expect(verdict({ processes: [root, grandchild, child] }).quiesce).toBe(false)
     expect(verdict({ processes: [root, other] })).toEqual({ quiesce: true })
+  })
+
+  test('a shell whose environment macOS hides, and what it runs, is below the lead (Issue 5388)', () => {
+    const { helpers } = openCode({ bin: '/x/oc-lead', pluginDir: '/x/plugin', dbDir: '/x/db' })
+    // the lead's own process has the terminal's core above it, never launchd
+    const lead: QuiesceProcess = { pid: 100, ppid: 50, comm: 'opencode', session: NAME }
+    const serve: QuiesceProcess = { pid: 200, ppid: 100, comm: 'opencode.exe', session: NAME }
+    const shell: QuiesceProcess = { pid: 300, ppid: 200, comm: 'zsh', session: null }
+    const land: QuiesceProcess = { pid: 400, ppid: 300, comm: 'bun', session: NAME }
+    expect(verdict({ processes: [land, lead, serve, shell], helpers })).toMatchObject({ quiesce: false })
+    expect(verdict({ processes: [lead, serve, shell], helpers })).toMatchObject({
+      quiesce: false,
+      why: 'process 300 runs in its tree',
+    })
+  })
+
+  test('what a server a test left behind forked is not work of the lead', () => {
+    const lead: QuiesceProcess = { ...root, ppid: 50 }
+    const server: QuiesceProcess = { pid: 500, ppid: 1, comm: 'postgres', session: NAME }
+    const worker: QuiesceProcess = { pid: 501, ppid: 500, comm: 'postgres:', session: null }
+    expect(verdict({ processes: [lead, server, worker] })).toEqual({ quiesce: true })
+  })
+
+  test("Claude Code's caffeinate is no tool", () => {
+    const { helpers } = claudeCode({ bin: '/x/claude', accountsFile: '/x/accounts.json', home: '/x' })
+    const awake: QuiesceProcess = { pid: 600, ppid: 100, comm: 'caffeinate', session: null }
+    expect(verdict({ processes: [{ ...root, ppid: 50 }, awake], helpers })).toEqual({ quiesce: true })
   })
 
   test('a lead the table does not show is not dormant on a guess', () => {

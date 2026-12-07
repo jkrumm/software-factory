@@ -120,6 +120,8 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       return inputBoxText(screen) === '' ? 'empty' : 'draft'
     },
     submitKeys: ['enter'],
+    // Claude Code keeps `caffeinate` below itself while a turn runs, at the wall too: it is no tool at work.
+    helpers: ['caffeinate'],
     // A lead moved to another of the owner's accounts copies its session there and goes on.
     startAnswer: accountDialogKeys,
     // The hook (`apps/cli/src/hook.ts`) maps Claude Code's hook events onto these.

@@ -219,7 +219,15 @@ describe('background work that ended without waking the lead', () => {
     ]
     expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(true))
     // a shell below it, or below the helper, is the background work still running
-    table = [...table, { pid: 12, ppid: 11, comm: 'bun', session: 'lead-1-1' }]
+    const idle = table
+    table = [...idle, { pid: 12, ppid: 11, comm: 'bun', session: 'lead-1-1' }]
+    expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(false))
+    // a land under a shell whose environment `ps` does not show is running too
+    table = [
+      ...idle,
+      { pid: 13, ppid: 11, comm: 'zsh', session: null },
+      { pid: 14, ppid: 13, comm: 'bun', session: 'lead-1-1' },
+    ]
     expect(await backgroundEnded(w.deps, 'lead-1-1')).toEqual(ok(false))
     w.deps.programTraits = undefined
   })
