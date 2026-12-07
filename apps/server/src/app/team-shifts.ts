@@ -244,21 +244,26 @@ export function teamShifts(deps: TeamShiftDeps) {
 
   /**
    * How long the member has shown no output during `shift`: the same terminal, turn, status and screen, and no hook event.
-   * A change starts the count again; a missing session is one unchanging state.
+   * A change starts the count again; a missing session is one unchanging state. A restart forgets what the tab showed, so
+   * for a turn that has ended the count starts from the record (the shift's start or the last hook, `began`): deploys closer
+   * together than the limit would otherwise keep a silent shift open for good. A working turn is counted from now.
    */
-  async function quietFor(member: MemberName, shift: string): Promise<Result<number>> {
+  async function quietFor(member: MemberName, shift: string, began?: Date): Promise<Result<number>> {
     const [live, events] = await Promise.all([liveTab(member), record()])
     if (!live.ok) return live
     if (!events.ok) return events
     const screen = live.value ? await deps.terminals.screen(live.value.address) : ok('')
     if (!screen.ok) return screen
     const tab = live.value ? [live.value.address, live.value.turn, live.value.status] : []
-    const seen = JSON.stringify([...tab, screen.value, lastHookAt(events.value, member)])
+    const hookAt = lastHookAt(events.value, member)
+    const seen = JSON.stringify([...tab, screen.value, hookAt])
     const now = deps.clock.now().getTime()
     const last = quiet.get(member)
     if (!last || last.shift !== shift || last.seen !== seen) {
-      quiet.set(member, { shift, seen, since: now })
-      return ok(0)
+      const ended = live.value?.status === 'idle' || live.value?.status === 'done'
+      const since = !last && ended && began ? Math.max(began.getTime(), hookAt?.getTime() ?? 0) : now
+      quiet.set(member, { shift, seen, since })
+      return ok(now - since)
     }
     return ok(now - last.since)
   }
@@ -276,7 +281,7 @@ export function teamShifts(deps: TeamShiftDeps) {
       pending.set(member, owed)
       return deliverOrFail(member, owed)
     }
-    const quietMs = await quietFor(member, running.shift)
+    const quietMs = await quietFor(member, running.shift, running.at)
     if (!quietMs.ok) return quietMs
     if (quietMs.value < idleMs) return ok({ did: 'running', shift: running.shift })
     const silent = `Closed by the server: no closing line and no output for ${minutes} minutes`
