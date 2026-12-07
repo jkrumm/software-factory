@@ -1,7 +1,15 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
-import { fetchDecision, fetchErrands, fetchIssueCards, fetchNeeds, fetchSince, markVisit } from '@/lib/api'
+import {
+  fetchDecision,
+  fetchErrands,
+  fetchIssueCards,
+  fetchNeeds,
+  fetchOpenForYou,
+  fetchSince,
+  markVisit,
+} from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
 /** The first screen's list, shared by the hook and by the prefetch at boot. */
@@ -12,6 +20,16 @@ export const needsQuery = liveQuery(
 
 export function useNeeds() {
   return useQuery(needsQuery)
+}
+
+const openForYouQuery = liveQuery(
+  queryOptions({ queryKey: ['open-for-you'], queryFn: ({ signal }) => fetchOpenForYou(signal) }),
+  streamFed,
+)
+
+/** The Reports addressed to the owner that are open for him; a read moves no marker. */
+export function useOpenForYou() {
+  return useQuery(openForYouQuery)
 }
 
 /** Resolves when the tab is on screen (at once when it already is): a hidden tab that reloads must not read the band. */

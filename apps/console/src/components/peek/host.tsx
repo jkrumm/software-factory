@@ -17,7 +17,10 @@ const isField = (target: EventTarget | null): target is HTMLElement =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
-const labelOf = (peek: Peek): string => (peek.kind === 'issue' ? `Issue ${peek.id}` : 'Artifact')
+const labelOf = (peek: Peek): string => {
+  if (peek.kind === 'need') return 'Needs you'
+  return peek.kind === 'issue' ? `Issue ${peek.id}` : 'Artifact'
+}
 
 /**
  * Opens an Issue or an artifact in a right-side panel (`?peek=`, `lib/peek.ts`) over the page it was clicked on, which stays

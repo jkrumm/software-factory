@@ -34,6 +34,7 @@ import {
   MachineModel,
   MachinesModel,
   NeedsModel,
+  OpenForYouModel,
   PulseModel,
   ReadIssueCards,
   RoadmapModel,
@@ -141,6 +142,8 @@ export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsMo
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
 /** One row per product with its plan strip, horizon and health. */
 export const fetchRoadmap = (signal?: AbortSignal) => getJson('/v1/roadmap', RoadmapModel, signal)
+/** The Reports and collections addressed to the owner that are open for him; moves no marker. */
+export const fetchOpenForYou = (signal?: AbortSignal) => getJson('/v1/open-for-you', OpenForYouModel, signal)
 /** The running endeavours and the night since the visit marker; moves no marker. */
 export const fetchEndeavours = (signal?: AbortSignal) => getJson('/v1/endeavours', EndeavoursModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
