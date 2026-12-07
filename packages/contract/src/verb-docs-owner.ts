@@ -2,9 +2,9 @@ import type { VerbEntry } from './verb-docs.ts'
 
 /**
  * The verbs the owner's and the orchestrator's index lists, by command (`queue order`): the generated verbs whose policy row
- * leaves out the lead's agents, and the hand-written verbs. Each is indexed to the owner and the orchestrator; the index drops a
- * class its policy row refuses. A member may call some of them (`team`, `issue new`): the policy row is the caller's truth,
- * not this file. Filled by plan row cli-verb-docs-owner.
+ * leaves out the lead's agents, and the hand-written verbs. Each is indexed to the owner and the orchestrator; the index drops
+ * a class its policy row refuses. Exceptions: `read team` is indexed to a member too, and `read open-for-you` is callable by an
+ * agent. The policy row is the caller's truth, not this file. Filled by plan row cli-verb-docs-owner.
  */
 export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'plan graph': {
