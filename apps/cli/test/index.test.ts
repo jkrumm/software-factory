@@ -24,7 +24,7 @@ async function cli(argv: string[], env: Record<string, string> = {}) {
 
 const LEAD = { FACTORY_SESSION: 'lead-1-1' }
 
-const commandsFor = (caller: 'agent' | 'owner' | 'member') =>
+const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member') =>
   listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
 
 const callsIn = (help: string): string[] => help.split('\n').filter((line) => /^ {2}\S.* {2}# /.test(line))
@@ -65,8 +65,22 @@ describe('factory --help', () => {
 
   test("the orchestrator's index leaves out what only the owner may call", async () => {
     const { out } = await cli(['--help'], { FACTORY_CALLER: 'orchestrator' })
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
     expect(out).toContain('verdict <id>')
     expect(out).not.toContain('annotate <id>')
+  })
+
+  test('shared verbs appear in both owner and orchestrator indexes', async () => {
+    for (const caller of ['owner', 'orchestrator'] as const) {
+      const { out } = await cli(['--help'], caller === 'owner' ? {} : { FACTORY_CALLER: caller })
+      const commands = commandsFor(caller)
+      for (const command of ['issue list', 'issue show', 'queue get', 'read chain', 'signal file']) {
+        expect(commands).toContain(command)
+        const [group, verb] = command.split(' ')
+        const groupLines = out.match(new RegExp(`^  ${group} +[^\\n]*(?:\\n {12}[^\\n]*)*`, 'm'))?.[0] ?? ''
+        expect(groupLines).toMatch(new RegExp(`\\b${verb}\\b`))
+      }
+    }
   })
 
   test('an index with no one-word verb has no empty row for them', async () => {
