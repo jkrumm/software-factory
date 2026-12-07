@@ -18,6 +18,10 @@ derives the lead's state the same way.
 
 Inert without `FACTORY_SESSION`. A hook that fails, times out or is not installed never fails a turn. Calls go out one at a time, in order.
 
+## Long shells
+
+OpenCode 2.0.32 drops a directory's services after 60 minutes without a durable session event that names the directory (log line `location services evicted`) and kills their shells with them: no `shell.exited`, no completion message, and its output answers 404. A running command emits no such event, so a `factory land` that waited in the merge line died this way (Issues 5158, 5275). The 60 minutes cannot be configured. While any shell runs, the plugin therefore creates and removes an empty session every 10 minutes: it starts no turn. Updating the root session from the plugin does not count (OpenCode publishes it without the directory), so check this again, with a real run, when the pinned OpenCode version moves: a copy of the binary with its `60 minutes` strings changed to `02 minutes` and ad-hoc signed shows the result in minutes.
+
 ## The re-prompt
 
 The line of a sent-back stop, and the one after a compaction, go back with `ctx.session.prompt`. It runs the `prompt` hook before it resolves, so it is never awaited inside the reporter's queue (an await there left every later report unsent, Issue 4451).
