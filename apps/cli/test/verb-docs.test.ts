@@ -28,102 +28,7 @@ const ALL = [...GENERATED, ...HAND]
  * the names here, and a name that has an entry fails the test. The list holds the verbs that existed, or that master added
  * while those rows were pending; once the rows land a new verb gets its entry, never a line here, and the cap below falls.
  */
-const UNDOCUMENTED: readonly string[] = [
-  'accounts status',
-  'artifact annotation-reply',
-  'artifact collection-edit',
-  'artifact collection-list',
-  'artifact collection-new',
-  'artifact collection-pin',
-  'artifact collection-show',
-  'artifact link',
-  'artifact list',
-  'artifact new',
-  'artifact retire',
-  'artifact revise',
-  'artifact show',
-  'artifact submit',
-  'capacity get',
-  'decision list',
-  'decision show',
-  'decision take-default',
-  'deploy-lock',
-  'door route-remove',
-  'door route-set',
-  'door routes',
-  'errand check',
-  'errand done',
-  'errand list',
-  'errand raise',
-  'errand request',
-  'follow',
-  'health get',
-  'hook',
-  'issue ask',
-  'issue block',
-  'issue close',
-  'issue defer',
-  'issue list',
-  'issue note',
-  'issue quality',
-  'issue replan',
-  'issue schema',
-  'issue ship',
-  'issue show',
-  'issue withdraw',
-  'land',
-  'lead get',
-  'loop list',
-  'merge-lock',
-  'plan check',
-  'plan context',
-  'plan merge',
-  'plan show',
-  'project check',
-  'project list',
-  'project show',
-  'project sync',
-  'queue get',
-  'read capacity-loop',
-  'read chain',
-  'read decided',
-  'read done',
-  'read endeavours',
-  'read finders',
-  'read fix-follow',
-  'read flow',
-  'read flow-trend',
-  'read follow-ups',
-  'read friction',
-  'read health',
-  'read host',
-  'read judgments',
-  'read kpis',
-  'read machine',
-  'read machines',
-  'read needs',
-  'read overview',
-  'read project-digests',
-  'read project-hygiene',
-  'read project-index',
-  'read project-page',
-  'read project-setup',
-  'read pulse',
-  'read retro',
-  'read roadmap',
-  'read seats',
-  'read session',
-  'read sessions',
-  'read since',
-  'read stale-waits',
-  'read test-failures',
-  'read throughput',
-  'schema project',
-  'session note',
-  'signal file',
-  'signal list',
-  'slot run',
-]
+const UNDOCUMENTED: readonly string[] = ['hook', 'plan merge']
 
 /** The words of a command line, honouring single and double quotes. */
 function words(line: string): string[] {
@@ -192,11 +97,17 @@ describe('the verb table', () => {
   })
 
   test('the allowlist only shrinks', () => {
-    expect(UNDOCUMENTED.length).toBeLessThanOrEqual(94)
+    expect(UNDOCUMENTED.length).toBeLessThanOrEqual(2)
   })
 
   test('the allowlist is sorted and without duplicates', () => {
     expect([...UNDOCUMENTED]).toEqual([...new Set(UNDOCUMENTED)].sort())
+  })
+
+  test('no agent-callable verb remains undocumented', () => {
+    // a hand-written verb that borrows a generated verb's callers carries that verb's name: `retro` is `read retro`
+    const callersOf = (command: string) => VERB_CALLERS[command] ?? VERB_CALLERS[`read ${command}`]
+    expect(UNDOCUMENTED.filter((command) => callersOf(command)?.includes('agent'))).toEqual([])
   })
 
   test('a verb without an entry is named', () => {
@@ -263,6 +174,27 @@ describe('the verb table', () => {
 })
 
 describe('verbIndex', () => {
+  test('the agent index fits its budget and only lists allowed verbs', () => {
+    const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
+    expect(Buffer.byteLength(lines.join('\n'))).toBeLessThanOrEqual(4000)
+    for (const line of lines.filter((item) => item.startsWith('  '))) {
+      const command = line.slice(2).split(':')[0] ?? ''
+      const doc = VERB_DOCS.find((entry) => entry.command === command)
+      expect((doc?.callers ?? VERB_CALLERS[doc?.callersLike ?? command])?.includes('agent')).toBe(true)
+    }
+  })
+
+  test('every agent-callable stop, wait, decide and file verb is in the agent index', () => {
+    const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
+    const commands = lines.filter((line) => line.startsWith('  ')).map((line) => line.slice(2).split(':')[0])
+    const owed = VERB_DOCS.filter(
+      (doc) =>
+        ['stop', 'wait', 'decide', 'file'].includes(doc.task) &&
+        (doc.callers ?? VERB_CALLERS[doc.callersLike ?? doc.command])?.includes('agent'),
+    )
+    expect(owed.map((doc) => doc.command).filter((command) => !commands.includes(command))).toEqual([])
+  })
+
   const docs: VerbDoc[] = [
     entry('issue show', { index: ['agent', 'owner'] }),
     entry('issue ship', { task: 'land', index: ['agent'] }),
