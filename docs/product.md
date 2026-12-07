@@ -2,14 +2,114 @@
 
 **A software factory is a closed loop that turns signals into verified production changes. Agents do the work, code
 supervises them, and one person decides only what a person must.** Signed by the owner on 2026-11-07
-(`strategy/2026-11-next/definition.html` at commit `785a3a900`, decisions NL1 to NL21). Words are defined in `docs/language.md`, the
-build in `docs/architecture.md`.
+(`strategy/2026-11-next/definition.html` at commit `785a3a900`, decisions NL1 to NL21). Words are defined in
+`docs/language.md`, the build in `docs/architecture.md`.
 
-## The position
+The December model in one sentence: you decide before the work, the factory owns everything after a plan lands, code wakes
+and remembers, and a model judges from a packet in a fresh context. This page draws what is built. "You" is the owner.
 
-**Dark for code, lit for decisions.** The README states the position, what reaches the owner and why
-([README.md](../README.md#where-you-come-in)); this page does not repeat it. What this page adds is that the
-owner's taste is set once per project, in a Concept.
+## One map
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-map.dark.svg">
+  <img src="pictures/model-map.light.svg" alt="Five bands: you, planning, plans and the chain, the core with the three members of the team, and the libraries and apps. A sitting lands rows downwards; the letter, the Pulse and Errands come back up.">
+</picture>
+
+**Every part has one job, one store of truth and one way to act.** A sitting plans and does not build. Git holds what is
+meant, Postgres what happened. The core holds the state, admits work to the host and the accounts and gives each Issue one
+lead; it never calls a model, so a judgment is decided by code first, then by an agw workflow, then by you. A library is
+grown with its apps and is not a place to work around.
+
+## A piece of work
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-work.dark.svg">
+  <img src="pictures/model-work.light.svg" alt="Nine stations from idea to measured, each with its owner, the five roots a wait can have, and two ways back: what a lead finds, and what is measured after the ship.">
+</picture>
+
+**A piece of work has one owner at every step, and a wait names its root.** A row names the paths, the check, what is
+decided and what is out. Where it is silent the lead looks in a fixed order: the row's why, the plan, the repo's own
+documents, the code, the running system, then takes the smallest change. A fix it sees beside the row is a signal and a
+product idea is an `Idea:` line.
+
+## A plan, from sitting to read-back
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-plan.dark.svg">
+  <img src="pictures/model-plan.light.svg" alt="A sitting, a plan page, landed rows, an active plan that changes by verbs and events, and a closed plan read back into the next sitting. An upkeep plan never closes.">
+</picture>
+
+**A plan changes by verbs and events after it lands, and direction comes from a sitting.** Rows run from `docs/plan.yaml`
+(`docs/plan.md`). A row waits only for what it needs. A product's upkeep plan is its standing plan: a figure, a weekly
+budget and no-gos, into which members file.
+
+## Chain and waits
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-chain.dark.svg">
+  <img src="pictures/model-chain.light.svg" alt="Issues of three plans joined by after, needs, follows and supersedes edges and held by gates. A broken needs edge is mended, and a wait is walked back to its root.">
+</picture>
+
+**Walk a wait back until it reaches something that can act.** `after` is released by any close, `needs` only by a ship; a
+`needs` blocker that closes without shipping breaks its edge, and it is mended, never released silently. A gate is a wait
+outside the chain: a date, a release, a pull request or you, and a gate on you may name a default and a date.
+
+## Three members
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-team.dark.svg">
+  <img src="pictures/model-team.light.svg" alt="The Queue Manager, the Basalt Maintainer and the Production Analyst around the core, what wakes each, the figure it counts, and the limits code holds on them.">
+</picture>
+
+**A member is woken by evidence, and code holds its limits.** Some acts need judgment across Issues and no code takes
+them. A shift starts from a packet built in code, acts by its own verbs and ends in an end state; it does not start on a
+clock, and it has no persona. A charter in `team/` names its figure and the rule that ends the role.
+
+## Loops that close
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-loops.dark.svg">
+  <img src="pictures/model-loops.light.svg" alt="The queue, production, library and factory loops, each waking, acting, shipping and reading back, with ideas going up into planning.">
+</picture>
+
+**A loop has one figure and one read that closes it.** A finder whose Issues are mostly dropped or leave the figure flat
+is muted. One read is still missing: the production loop probes after a ship but does not yet judge a finding's figure
+again.
+
+## Your part
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-owner.dark.svg">
+  <img src="pictures/model-owner.light.svg" alt="A day at home and weeks away: the letter and your lists, a sitting, and between them only a Decision, an owner gate or an Errand.">
+</picture>
+
+**You come in before the work and after it.** Dark for code, lit for decisions: no diff to read, no merge to press, and
+your taste set before the work. What reaches you and why is in the README
+([where you come in](../README.md#where-you-come-in)).
+
+## Principles
+
+A principle that decides no real case is cut. Each case below is one the factory met up to 2026-12-05.
+
+1. **You decide before the work, not inside it.** A point a row would wait for gets an answer or a dated default in the
+   sitting. *Case:* an arena verdict re-armed a timer daily with 17 rows behind it.
+2. **Every wait names its root, its owner and its end.** *Case:* a project drain set with no setter and no end held 25
+   Issues for two weeks while every screen showed it.
+3. **One fact, one store; state is derived.** *Case:* edges lived in three places and the Pulse read one of them.
+4. **Code wakes and remembers; a session judges from a packet in a fresh context.** *Case:* a standing steward ran 135
+   passes in three days, 87 with nothing to do, on its own history.
+5. **One owner per verb, held by the server, not by a prompt.** *Case:* the same steward woke three leads into a full
+   queue; a policy row now answers 403.
+6. **Enable, never gate: correct clear intent, and give every refusal the command that works.** *Case:* 61 ships were
+   refused over the prefix of an acceptance line.
+7. **Plan for the cheapest seat that finishes; bundle only where the merge binds.** *Case:* rows that bundled several
+   features each failed their first CI run most.
+8. **A change counts when its figure moved.** *Case:* a speed fix closed, the slot minutes did not move, and nobody read
+   them.
+9. **Evidence makes work; spare capacity never does.** *Case:* with nothing ready, 34 passes started by a clock said "no
+   change".
+10. **Libraries grow with their apps; a gap is filed upstream, never worked around.** *Case:* 73 waivers of a basalt rule
+    in a week, none turned into an ask.
 
 ## For whom
 
@@ -27,24 +127,10 @@ owner's taste is set once per project, in a Concept.
 4. Mean it when it says shipped: deployed and verified in production.
 5. Find its own friction, fix it, and prove the fix worked.
 
-## Principles
-
-1. **Deterministic first, then an agw workflow, then the owner.** Every judgment takes that order. The factory never
-   calls a model itself.
-2. **Facts are stored, views are computed.** The event log is the truth; an Issue's state is its latest result.
-3. **One Issue, one lead.** The lead owns it from root cause through build, review, ship and verification in
-   production. The factory supervises and never redoes the lead's work.
-4. **Gates are code.** What an agent is told does not change what it can do.
-5. **Capacity is a first-class resource:** subscriptions, windows, memory, load, repo claims.
-6. **Everything enters as a signal.** Triage decides whether it becomes an Issue, amends one, joins an incident or is
-   dropped. Nobody files around the state machine.
-7. **Fix forward.** A bad change gets a new change; nothing is built to make changes restorable.
-8. **One language** across code, CLI, screens and docs.
-
 ## Not this
 
 A product for others, multi-tenancy, a tracker where people manage work, human merge approval, evals and benchmarks,
-rollback machinery, or personal analytics (Argo keeps those).
+rollback machinery (a bad change gets a new change), or personal analytics (Argo keeps those).
 
 ## Surfaces
 

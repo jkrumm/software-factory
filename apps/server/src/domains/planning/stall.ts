@@ -95,7 +95,7 @@ function lossCause(detail: string): string {
 export const STEWARD_DETAIL = 'steward: '
 
 /**
- * Deterministic first (`docs/product.md`, principle 1): wake when the cause is gone, deliver a note that arrived, requeue a
+ * Deterministic first (`docs/product.md` "One map"): wake when the cause is gone, deliver a note that arrived, requeue a
  * lead that is gone. Only a stall the rules cannot read reaches the workflow.
  */
 export function decideStall(facts: StallFacts, now: Date, rules: StewardRules): StallAction {

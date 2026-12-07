@@ -60,6 +60,9 @@ const RULES: Record<string, string> = {
   '.bar': 'fill: $brand',
   '.flow': 'fill: none; stroke: $line; stroke-width: 1.5',
   '.head': 'fill: $line',
+  '.heavy': 'fill: none; stroke: $line; stroke-width: 4',
+  '.dashed': 'fill: none; stroke: $line; stroke-width: 1.5; stroke-dasharray: 3 4',
+  '.path': 'fill: none; stroke: $brand-fill; stroke-width: 14; stroke-linejoin: round; opacity: 0.35',
   '.loop': 'fill: none; stroke: $brand; stroke-width: 1.5; stroke-dasharray: 6 4',
   '.loop-head': 'fill: $brand',
 }

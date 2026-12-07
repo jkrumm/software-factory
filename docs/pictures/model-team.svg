@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-labelledby="t d">
+  <title id="t">The team</title>
+  <desc id="d">The core in the middle and three members around it: the Queue Manager in a standing tab, woken by an event or a wait past 72 hours, counting stale waits; the Basalt Maintainer in a shift, woken by a changed night or a referral, counting waivers with no upstream Issue; the Production Analyst as an agw workflow, woken weekly and a day after a ship, counting faults with no fix. The two with a tab refer to each other and send a line to the 07:00 letter. Code holds an end state, a wake cap, a weekly budget and a policy row, and one command pauses the team.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <circle class="step" cx="480" cy="200" r="74"/>
+  <text class="title" x="480" y="196" text-anchor="middle">The core</text>
+  <text class="sub" x="480" y="216" text-anchor="middle">state and verbs</text>
+  <rect class="card" x="20" y="30" width="290" height="130" rx="8"/>
+  <rect class="bar" x="20" y="30" width="5" height="130" rx="2"/>
+  <text class="title" data-in="team/queue-manager.md" x="40" y="56">Queue Manager</text>
+  <text class="sub" x="40" y="78">a standing tab</text>
+  <text class="cap" x="40" y="104">Wakes on</text>
+  <text class="sub" x="40" y="122">an event, or a wait past 72 h</text>
+  <text class="name" x="40" y="146">Figure: stale waits</text>
+  <rect class="card" x="650" y="30" width="290" height="130" rx="8"/>
+  <rect class="bar" x="650" y="30" width="5" height="130" rx="2"/>
+  <text class="title" data-in="team/basalt-maintainer.md" x="670" y="56">Basalt Maintainer</text>
+  <text class="sub" x="670" y="78">a shift in a tab of its own</text>
+  <text class="cap" x="670" y="104">Wakes on</text>
+  <text class="sub" x="670" y="122">a changed night, or a referral</text>
+  <text class="name" x="670" y="146">Figure: waivers with no upstream</text>
+  <rect class="card" x="335" y="320" width="290" height="130" rx="8"/>
+  <rect class="bar" x="335" y="320" width="5" height="130" rx="2"/>
+  <text class="title" x="355" y="346">Production Analyst</text>
+  <text class="sub" x="355" y="368">an agw workflow, no tab</text>
+  <text class="cap" x="355" y="394">Wakes on</text>
+  <text class="sub" x="355" y="412">weekly; a day after a ship</text>
+  <text class="name" x="355" y="436">Figure: faults with no fix</text>
+  <path class="loop" d="M312 120 L406 172" marker-end="url(#loop-head)"/>
+  <path class="loop" d="M648 120 L554 172" marker-end="url(#loop-head)"/>
+  <path class="loop" d="M480 318 V278" marker-end="url(#loop-head)"/>
+  <path class="dashed" d="M312 66 H646" marker-end="url(#flow-head)"/>
+  <path class="dashed" d="M648 80 H314" marker-end="url(#flow-head)"/>
+  <text class="sub" x="480" y="56" text-anchor="middle">referrals: one asks, the other takes or declines</text>
+  <rect class="edge" x="40" y="200" width="230" height="56" rx="8"/>
+  <text class="name on-accent" x="155" y="223" text-anchor="middle">Letter, 07:00</text>
+  <text class="sub on-accent" x="155" y="241" text-anchor="middle">one line per member</text>
+  <path class="flow" d="M150 160 V198" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M700 160 V300 H210 V258" marker-end="url(#flow-head)"/>
+  <rect class="card" x="690" y="320" width="250" height="130" rx="8"/>
+  <text class="name" x="815" y="353" text-anchor="middle">Held in code</text>
+  <text class="sub" x="815" y="371" text-anchor="middle">an end state every shift</text>
+  <text class="sub" x="815" y="389" text-anchor="middle">12 shifts a day at most</text>
+  <text class="sub" x="815" y="407" text-anchor="middle">a weekly budget that pauses</text>
+  <text class="sub" x="815" y="425" text-anchor="middle">a policy row per token</text>
+  <rect class="step" x="40" y="360" width="230" height="56" rx="8"/>
+  <text class="name" x="155" y="383" text-anchor="middle">team pause --all</text>
+  <text class="sub" x="155" y="401" text-anchor="middle">stops the team at once</text>
+</svg>

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 386" width="960" height="386" role="img" aria-labelledby="t d">
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+.title { font-size: 0.9375rem; font-weight: 600; fill: #262629 }
+.sub { font-size: 0.8125rem; fill: #525255 }
+.name { font-size: 0.8125rem; font-weight: 600; fill: #262629 }
+.cap { font-size: 0.8125rem; font-weight: 600; fill: #656569 }
+.on-accent { fill: #ffffff }
+.step { fill: #f8f8fc; stroke: rgba(38, 38, 41, 0.09) }
+.card { fill: #f6f6fa; stroke: rgba(38, 38, 41, 0.09) }
+.zone { fill: #efeff3; stroke: #77777a; stroke-dasharray: 5 4 }
+.edge { fill: #4374a6 }
+.bar { fill: #306495 }
+.flow { fill: none; stroke: #77777a; stroke-width: 1.5 }
+.head { fill: #77777a }
+.heavy { fill: none; stroke: #77777a; stroke-width: 4 }
+.dashed { fill: none; stroke: #77777a; stroke-width: 1.5; stroke-dasharray: 3 4 }
+.path { fill: none; stroke: #4374a6; stroke-width: 14; stroke-linejoin: round; opacity: 0.35 }
+.loop { fill: none; stroke: #306495; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #306495 }
+</style>
+  <title id="t">A plan</title>
+  <desc id="d">A sitting writes a plan page you annotate, then the rows land. While active the plan changes only by verbs and events: amend, link, unlink, supersede, relax, refile, cascade, a gate that passes, and the Queue Manager moving edges and seats. Direction and scope come from a sitting. When the last row is done the plan is read back into the next sitting. An upkeep plan never closes.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <rect class="edge" x="20" y="70" width="130" height="66" rx="8"/>
+  <text class="name on-accent" x="85" y="98" text-anchor="middle">Sitting</text>
+  <text class="sub on-accent" x="85" y="116" text-anchor="middle">you decide</text>
+  <rect class="step" x="180" y="70" width="130" height="66" rx="8"/>
+  <text class="name" x="245" y="98" text-anchor="middle">Plan page</text>
+  <text class="sub" x="245" y="116" text-anchor="middle">you annotate it</text>
+  <rect class="step" x="340" y="70" width="130" height="66" rx="8"/>
+  <text class="name" x="405" y="98" text-anchor="middle">Landed</text>
+  <text class="sub" x="405" y="116" text-anchor="middle">rows merged</text>
+  <rect class="zone" x="500" y="40" width="300" height="270" rx="10"/>
+  <text class="title" x="650" y="64" text-anchor="middle">Active</text>
+  <text class="sub" x="650" y="84" text-anchor="middle">changes by verbs and events</text>
+  <rect class="step" x="525" y="100" width="250" height="32" rx="8"/>
+  <text class="sub" x="650" y="120" text-anchor="middle">amend a row or its Issue</text>
+  <rect class="step" x="525" y="140" width="250" height="32" rx="8"/>
+  <text class="sub" x="650" y="160" text-anchor="middle">link · unlink · supersede</text>
+  <rect class="step" x="525" y="180" width="250" height="32" rx="8"/>
+  <text class="sub" x="650" y="200" text-anchor="middle">relax · refile · cascade</text>
+  <rect class="step" x="525" y="220" width="250" height="32" rx="8"/>
+  <text class="sub" x="650" y="240" text-anchor="middle">a gate passes, or its default</text>
+  <rect class="step" x="525" y="260" width="250" height="32" rx="8"/>
+  <text class="sub" x="650" y="280" text-anchor="middle">Queue Manager: edges, seats</text>
+  <rect class="edge" x="830" y="70" width="110" height="66" rx="8"/>
+  <text class="name on-accent" x="885" y="98" text-anchor="middle">Closed</text>
+  <text class="sub on-accent" x="885" y="116" text-anchor="middle">last row done</text>
+  <path class="flow" d="M152 103 H178" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M312 103 H338" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M472 103 H498" marker-end="url(#flow-head)"/>
+  <path class="flow" d="M802 103 H828" marker-end="url(#flow-head)"/>
+  <rect class="card" x="300" y="220" width="170" height="56" rx="8"/>
+  <text class="name" x="385" y="243" text-anchor="middle">Direction and scope</text>
+  <text class="sub" x="385" y="261" text-anchor="middle">come from a sitting</text>
+  <path class="loop" d="M385 220 V138" marker-end="url(#loop-head)"/>
+  <rect class="card" x="800" y="220" width="140" height="70" rx="8"/>
+  <text class="name" x="870" y="241" text-anchor="middle">Read back</text>
+  <text class="sub" x="870" y="259" text-anchor="middle">follow-ups</text>
+  <text class="sub" x="870" y="277" text-anchor="middle">Decided · Idea</text>
+  <path class="flow" d="M885 136 V218" marker-end="url(#flow-head)"/>
+  <path class="loop" d="M870 290 V346 H20 V150 H85 V140" marker-end="url(#loop-head)"/>
+  <text class="sub" x="480" y="368" text-anchor="middle">what was left for later and what was declined open the next sitting</text>
+  <rect class="card" x="40" y="190" width="220" height="90" rx="8"/>
+  <text class="name" x="150" y="208" text-anchor="middle">Upkeep plan</text>
+  <text class="sub" x="150" y="226" text-anchor="middle">never closes: members file</text>
+  <text class="sub" x="150" y="244" text-anchor="middle">into it, inside its budget</text>
+  <text class="sub" x="150" y="262" text-anchor="middle">and its no-gos</text>
+</svg>
