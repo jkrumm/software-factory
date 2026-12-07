@@ -798,7 +798,7 @@ class Lander {
         'nothing to land: close the pull request, or commit the change',
       )
     await this.review(base)
-    if (this.options.noCi) await this.check()
+    if (this.options.noCi) await this.check('--no-ci')
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
     if (this.options.noCi) {
@@ -1432,8 +1432,8 @@ class Lander {
   }
 
   /** `--no-ci`: the repo's full gate on the rebased head, before it is pushed. */
-  private async check(): Promise<void> {
-    this.out('check: make check on the rebased head (--no-ci)')
+  private async check(why: string): Promise<void> {
+    this.out(`check: make check on the rebased head (${why})`)
     const ran = await this.sh.run(['make', '-C', this.repo.root, 'check'], { inherit: true })
     if (ran.code !== 0)
       throw new Refused(
@@ -1775,7 +1775,8 @@ class Lander {
     const url = (await this.sh.read(['git', 'remote', 'get-url', 'origin'])) ?? ''
     if (/github\.com[:/]/i.test(url)) await this.defaultBranchNotRed()
     else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
-    if (this.options.noCi || this.rebaseMoved) await this.check()
+    if (this.options.noCi || this.rebaseMoved)
+      await this.check(this.options.noCi ? '--no-ci' : 'a rebase moved the head')
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
@@ -2080,7 +2081,7 @@ class Lander {
     await this.review(base)
     await this.planChecks(head)
     if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gatePush()
-    else if (this.options.noCi && this.proven !== head) await this.check()
+    else if (this.options.noCi && this.proven !== head) await this.check('--no-ci')
     await this.push(head)
     if (this.repo.mode === 'push' || !pr) {
       this.landed(head)
