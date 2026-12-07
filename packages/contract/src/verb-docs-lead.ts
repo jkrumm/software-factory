@@ -192,7 +192,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'Issues by newest activity',
     example: 'factory issue list --repo software-factory --state open --format plain',
-    index: ['agent'],
+    index: ['agent', 'owner', 'orchestrator'],
   },
   'issue note': {
     task: 'steer',
@@ -226,7 +226,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'one Issue, its timeline, asks and Errands',
     example: 'factory issue show 5128 --format plain',
-    index: ['agent'],
+    index: ['agent', 'owner', 'orchestrator'],
   },
   'issue withdraw': {
     task: 'stop',
@@ -303,6 +303,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'queue switches and who set them',
     example: 'factory queue get --project software-factory --format plain',
+    index: ['owner', 'orchestrator'],
   },
   'read capacity-loop': {
     task: 'read',
@@ -314,7 +315,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'the dependency chain and what blocks work',
     example: 'factory read chain --format plain',
-    index: ['agent'],
+    index: ['agent', 'owner', 'orchestrator'],
   },
   'read decided': {
     task: 'read',
@@ -484,7 +485,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'file',
     line: 'file follow-up work for another lead',
     example: 'factory signal file --from agent:software-factory --title "Fix check" --text @facts.md',
-    index: ['agent'],
+    index: ['agent', 'owner', 'orchestrator'],
   },
   'signal list': {
     task: 'read',
