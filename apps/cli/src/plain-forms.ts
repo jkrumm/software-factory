@@ -444,7 +444,7 @@ export function projectPlanPlain(data: unknown): string {
   if (plan.error) lines.push(`planError: ${plan.error}`)
   for (const warning of plan.warnings) lines.push(`warning: ${warning}`)
   for (const row of plan.rows) {
-    const folder = row.plan === null ? [] : [row.plan, row.path, ...(row.error ? [`error: ${row.error}`] : [])]
+    const folder = !row.plan ? [] : [row.plan, row.path, ...(row.error ? [`error: ${row.error}`] : [])]
     lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-', ...folder].join('\t'))
   }
   return lines.join('\n')

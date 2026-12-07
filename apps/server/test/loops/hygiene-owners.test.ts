@@ -103,7 +103,12 @@ function world(input: {
         work({
           loops,
           loopReads,
-          planning: { projects: async () => projects, filedRows: async () => new Map() } as never,
+          planning: {
+            projects: async () => projects,
+            filedRows: async () => new Map(),
+            planRows: async () => [],
+            planEvents: async () => [],
+          } as never,
           work: {} as never,
           reads: {
             statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),

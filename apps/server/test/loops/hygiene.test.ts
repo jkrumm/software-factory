@@ -267,8 +267,9 @@ const project = (
   ({
     name,
     repo: `/src/${name}`,
+    planWarnings: [],
     source: 'file',
-    project: { hygiene, ship: [{ via: 'push' }], signals: signals ?? {} },
+    project: { hygiene, lanes: {}, ship: [{ via: 'push' }], signals: signals ?? {} },
   }) as unknown as StoredProject
 
 interface Extra {
@@ -364,7 +365,12 @@ function world(
         work({
           loops,
           loopReads,
-          planning: { projects: async () => projects, filedRows: async () => new Map() } as never,
+          planning: {
+            projects: async () => projects,
+            filedRows: async () => new Map(),
+            planRows: async () => [],
+            planEvents: async () => [],
+          } as never,
           work: {} as never,
           reads: {
             statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),

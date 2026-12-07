@@ -283,16 +283,17 @@ test('the planning states become the plans the view reads: the row title, its Is
   const releaseAt = new Date('2026-11-12T00:00:00Z')
   const states = [
     {
-      project: { plan: { rows: [{ key: 'timed', title: 'Timed row' }, { key: 'adopted' }] } },
+      project: {},
       plan: {
         project: 'open-app',
+        written: [{ row: { key: 'timed', title: 'Timed row' } }, { row: { key: 'adopted' } }],
         rows: [
           { key: 'timed', state: 'waiting', issue: null, reason: 'not before 2026-11-12', releaseAt },
           { key: 'adopted', state: 'open', issue: 'issue_7', reason: null },
         ],
       },
     },
-    { project: { plan: null }, plan: null },
+    { project: {}, plan: null },
   ] as unknown as ProjectState[]
   expect(endeavourPlans(states)).toEqual([
     {
