@@ -111,7 +111,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue block <id>` | the lead cannot go on and nobody can answer: a stall |
 | `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there |
 | `factory issue close <id>` | the lead ends its work without a watch: done or dropped |
-| `factory issue defer <id>` | the lead waits until a time, or until other Issues close |
+| `factory issue defer <id>` | the lead waits until a time, until other Issues close, or until a release or pull request |
 | `factory issue link <id>` | add edges of any kind to a queued or settling Issue (after, needs, follows, supersedes; refuses a cycle), or --relax a needs edge into after |
 | `factory issue list` | Issue cards, newest activity first; --filer-session &lt;id> lists what that session filed, closed ones too unless --state says otherwise |
 | `factory issue new` | the owner files an Issue: a repo, a title, optional text, facts, a lead seat and Issues it waits for |
