@@ -3139,6 +3139,7 @@ rows:
       decided: Same as the foundation replay. This plan's.
       not: The basalt-ui 3 ports (their own sitting). Any edit to basalt-server or a consumer.
   - key: pl-skill-final
+    repo: dotfiles
     kind: docs
     after:
       - pl-replay-foundation
