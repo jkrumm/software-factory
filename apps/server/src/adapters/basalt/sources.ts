@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { releaseTag, type ReleaseNotes } from '../../domains/basalt/bumps.ts'
+import { releaseTag, releaseTagGlob, type ReleaseNotes } from '../../domains/basalt/bumps.ts'
 import type { Waivers, Library, LibraryState } from '../../domains/basalt/drift.ts'
 import { LIBRARIES } from '../../domains/basalt/drift.ts'
 import type { BumpSources, ConsumerRead, DriftSources } from '../../domains/basalt/ports.ts'
@@ -55,6 +55,17 @@ export function waiversOf(grepLines: readonly string[], ejectedReasons: readonly
     total: lines.length + ejectedReasons.length,
     withUpstream:
       lines.filter((l) => UPSTREAM_MARK.test(l)).length + ejectedReasons.filter((r) => UPSTREAM_MARK.test(r)).length,
+  }
+}
+
+/** The newest tag of one library reachable from `ref`; git naming none (exit 128) is null, any other failure is the read's. */
+async function newestTagOf(tools: Tools, dir: string, library: Library, ref: string): Promise<string | null> {
+  try {
+    const out = await gitOut(tools, dir, ['describe', '--tags', '--abbrev=0', '--match', releaseTagGlob(library), ref])
+    return out.trim() || null
+  } catch (error) {
+    if (error instanceof ProcessFailed && error.message.endsWith('(exit 128)')) return null
+    throw error
   }
 }
 
@@ -189,10 +200,10 @@ export function createBasaltSources(options: {
       })
     },
 
-    library(repo) {
+    library(repo, library) {
       return inRepo<LibraryState>(options.repos, repo, async (dir) => {
         const ref = await branchOf(tools, dir)
-        const tag = (await gitTry(tools, dir, ['describe', '--tags', '--abbrev=0', ref]))?.trim() || null
+        const tag = await newestTagOf(tools, dir, library, ref)
         const past = tag ? (await gitOut(tools, dir, ['rev-list', '--count', `${tag}..${ref}`, '--'])).trim() : '0'
         const fragments = (await filesOf(tools, dir, ref)).filter((f) => /\.changes\/unreleased\/[^/]+\.ya?ml$/.test(f))
         return { tag, commitsPast: Number(past) || 0, fragments: fragments.length }

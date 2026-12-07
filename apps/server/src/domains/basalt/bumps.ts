@@ -28,6 +28,9 @@ export const libraryProject = (library: Library): string => (library === 'basalt
 export const releaseTag = (library: Library, version: string): string =>
   library === 'basalt-ui' ? `v${version}` : `${library}@${version}`
 
+/** The `git describe --match` glob of a library's release tags: its own tags only, never another package's in the same repo. */
+export const releaseTagGlob = (library: Library): string => releaseTag(library, '*')
+
 type Triple = readonly [number, number, number]
 
 /** One pinned version of a consumer and how far npm is past it, in words. */
