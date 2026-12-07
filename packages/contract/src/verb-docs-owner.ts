@@ -1,9 +1,10 @@
 import type { VerbEntry } from './verb-docs.ts'
 
 /**
- * The verbs only the owner and the orchestrator may call, by command (`queue order`): the generated verbs whose policy row
- * leaves out the lead's agents, and the hand-written verbs of those two callers. Each is indexed to both classes; the index
- * drops a class its policy row refuses. Filled by plan row cli-verb-docs-owner.
+ * The verbs the owner's and the orchestrator's index lists, by command (`queue order`): the generated verbs whose policy row
+ * leaves out the lead's agents, and the hand-written verbs. Each is indexed to the owner and the orchestrator; the index drops a
+ * class its policy row refuses. A member may call some of them (`team`, `issue new`): the policy row is the caller's truth,
+ * not this file. Filled by plan row cli-verb-docs-owner.
  */
 export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'plan graph': {
@@ -265,21 +266,21 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     line: 'a fresh door token for a source, printed once',
     example: 'factory door token new github --rotate',
     index: ['owner', 'orchestrator'],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
   'project schema': {
     task: 'read',
     line: "the project file's author page, docs/project.md",
     example: 'factory project schema',
     index: ['owner', 'orchestrator'],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
   'plan schema': {
     task: 'read',
     line: "the plan file's format page, docs/plan.md",
     example: 'factory plan schema',
     index: ['owner', 'orchestrator'],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
   retro: {
     task: 'read',
@@ -293,20 +294,20 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     line: 'the role table: role, tier, effort',
     example: 'factory role list',
     index: ['owner', 'orchestrator'],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
   'role get': {
     task: 'read',
     line: 'one role as JSON: role, tier, effort',
     example: 'factory role get lead',
     index: ['owner', 'orchestrator'],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
   version: {
     task: 'read',
     line: "the CLI's version",
     example: 'factory version',
     index: ['owner', 'orchestrator'],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
 }

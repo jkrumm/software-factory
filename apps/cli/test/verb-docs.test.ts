@@ -192,7 +192,7 @@ describe('the verb table', () => {
   })
 
   test('the allowlist only shrinks', () => {
-    expect(UNDOCUMENTED.length).toBeLessThanOrEqual(140)
+    expect(UNDOCUMENTED.length).toBeLessThanOrEqual(94)
   })
 
   test('the allowlist is sorted and without duplicates', () => {
