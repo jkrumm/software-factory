@@ -98,7 +98,7 @@ export type ShiftPacket = (input: {
   wakes: readonly Wake[]
 }) => Promise<Result<string>>
 
-/** The packet of a member that has none of its own: the shift's wakes, as facts. */
+/** The packet of a runner given no packet reader: the shift's wakes, as facts. */
 export function wakePacket(input: { member: MemberName; shift: string; wakes: readonly Wake[] }): string {
   const lines = input.wakes.map((wake) => `- ${wake.reason} (\`${wake.key}\`, ${wake.kind} ${wake.at.toISOString()})`)
   return [`# Shift ${input.shift} of ${input.member}`, '', '## Wake', '', ...lines, ''].join('\n')

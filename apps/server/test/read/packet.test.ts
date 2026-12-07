@@ -282,12 +282,10 @@ describe('the Queue Manager packet of a busy day', () => {
     expect((await build()).text).toBe(first)
   })
 
-  test("is the shift runner's packet, with the shift and wakes it sends; another member gets its wakes", async () => {
+  test("is the shift runner's packet, with the shift and wakes it sends", async () => {
     const wakes = [{ key: 'referral:x', reason: 'a given reason', kind: 'queued' as const, at: ago(1) }]
     const sent = await shiftPacket(reader())({ member: QM, shift: '15', wakes })
     expect(sent.ok && sent.value).toContain('a given reason')
-    const other = await shiftPacket(reader())({ member: 'basalt-maintainer', shift: '2', wakes })
-    expect(other.ok && other.value).toStartWith('# Shift 2 of basalt-maintainer')
   })
 
   test('GET /v1/packet/:member: the owner and a member read it, the read token does not', async () => {
@@ -306,7 +304,7 @@ describe('the Queue Manager packet of a busy day', () => {
     expect((await get('/v1/packet/queue-manager', tokens.owner)).status).toBe(200)
     expect((await get('/v1/packet/queue-manager?since=3', memberToken(tokens.owner, QM))).status).toBe(200)
     expect((await get('/v1/packet/queue-manager', tokens.read)).status).toBe(403)
-    expect((await get('/v1/packet/basalt-maintainer', tokens.owner)).status).toBe(404)
+    expect((await get('/v1/packet/nobody', tokens.owner)).status).toBe(404)
     expect((await get('/v1/packet/queue-manager?since=999', tokens.owner)).status).toBe(422)
   })
 })
