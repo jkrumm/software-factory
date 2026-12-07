@@ -497,16 +497,30 @@ export class GitCommits implements Commits {
     const tip = base ? await git(['rev-parse', '-q', '--verify', `${base}^{commit}`]) : undefined
     const landedAt = tip?.exitCode === 0 ? tip.stdout.trim() : null
 
-    const commits = [...new Set([...full, ...onBranch])]
-    const paths = await this.pathsOf(repo, full, onBranch)
     // Without a cut (no worktree on record) the ship's range starts at the parent of the oldest commit it names.
     const from = issueCut ?? (await this.parentOfOldest(repo, full))
-    const reviewRanges = landedAt && from ? await this.rangesOf(repo, from, landedAt, commits, onBranch) : []
     const mergedSha = landedAt && from ? await this.mergedCommit(repo, from, landedAt, full) : null
     const landedRange =
       mergedSha && from
         ? await this.rangeAdded(repo, { from, head: mergedSha, named: full, branch, cut }).catch(() => null)
         : null
+    // A worktree cut on the default branch can predate a divergent named base. Its old history is not this attempt's.
+    let ownBranch = onBranch
+    if (onto && landedRange && onBranch.length > 0) {
+      const own = await git(['rev-list', ...onBranch, '--not', landedRange.base])
+      if (own.exitCode !== 0) throw new Error(`git rev-list failed (exit ${own.exitCode})`)
+      const shas = new Set(lines(own.stdout))
+      ownBranch = onBranch.filter((sha) => shas.has(sha))
+    }
+    const reviewCommits = [...new Set([...full, ...ownBranch])]
+    let commits = reviewCommits
+    if (onto && landedRange) {
+      const landed = await git(['rev-list', '--first-parent', `${landedRange.base}..${landedRange.head}`])
+      if (landed.exitCode !== 0) throw new Error(`git rev-list failed (exit ${landed.exitCode})`)
+      commits = [...new Set([...full, ...lines(landed.stdout)])]
+    }
+    const paths = await this.pathsOf(repo, full, ownBranch)
+    const reviewRanges = landedAt && from ? await this.rangesOf(repo, from, landedAt, reviewCommits, ownBranch) : []
     return {
       landedAt,
       mergedSha,

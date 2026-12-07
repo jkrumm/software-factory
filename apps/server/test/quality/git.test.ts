@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { type GitRepo, startGitRepo } from '@software-factory/tests/git-repo'
 import { deployedHolds, GitCommits, readMainCheckout, syncCheckout } from '../../src/adapters/quality/git.ts'
+import { AgwReview } from '../../src/adapters/quality/review.ts'
 import type { CommitRead } from '../../src/domains/quality/evidence.ts'
+import { judgeShip } from '../../src/domains/quality/gate.ts'
 import type { Result } from '../../src/kernel/result.ts'
 
 const repos: GitRepo[] = []
@@ -767,6 +769,134 @@ test('a fix on another branch is evidence against that branch, and the evidence 
   const refused = await read(repo, [sha], { branch: 'fix/v1', cut })
   expect(refused.ok).toBe(false)
   expect(value(await read(repo, [await repo.git('rev-parse', 'master')])).base).toBeUndefined()
+})
+
+test('a non-default base excludes its old commits from the ship and its review range', async () => {
+  const repo = await fresh()
+  await repo.git('checkout', '-q', '-b', 'v1')
+  await Bun.write(`${repo.path}/old.ts`, 'old\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'old v1 work')
+  const before = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'v1')
+  await repo.git('checkout', '-q', 'master')
+  const cut = await repo.commit('master.ts', 'master\n')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1', 'v1')
+  await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'fix: v1')
+  const sha = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'factory/1-1:v1')
+
+  const got = value(await read(repo, [sha], { branch: 'factory/1-1', cut, base: 'v1' }))
+  expect(got.landedRange).toEqual({ base: before, head: sha })
+  expect(got.commits).toEqual([sha])
+  expect(got.paths).toEqual(['fix.ts'])
+  expect(got.reviewRanges).toEqual([{ base: before, head: sha }])
+  const review = new AgwReview({
+    bin: 'agw',
+    run: async (cmd) => ({
+      exitCode: 0,
+      stdout: JSON.stringify(
+        cmd[2] === 'route'
+          ? { tier: 'standard' }
+          : { covered: cmd.includes(`${before}..${sha}`), commits: [], uncovered: [] },
+      ),
+    }),
+  })
+  const reviewRead = value(await review.read({ repo: repo.path, ranges: got.reviewRanges }))
+  const ship = judgeShip({
+    reported: [sha],
+    commits: { ok: true, value: got },
+    review: { read: reviewRead, problem: null },
+    ci: null,
+    acceptance: { statements: [] },
+  })
+  expect(ship).toMatchObject({ accepted: true, commits: { commits: [sha] }, review: { status: 'covered' } })
+})
+
+test('a squash on a divergent base still reviews the original branch commit', async () => {
+  const repo = await fresh()
+  await repo.git('checkout', '-q', '-b', 'v1')
+  await Bun.write(`${repo.path}/old.ts`, 'old\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'old v1 work')
+  const before = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'v1')
+  await repo.git('checkout', '-q', 'master')
+  const cut = await repo.commit('master.ts', 'master\n')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1', 'v1')
+  await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'fix: v1')
+  const original = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', 'v1')
+  await repo.git('merge', '-q', '--squash', 'factory/1-1')
+  await repo.git('commit', '-q', '-m', 'fix: squashed')
+  const squashed = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'v1')
+
+  const got = value(await read(repo, [squashed], { branch: 'factory/1-1', cut, base: 'v1' }))
+  expect(got.landedRange).toEqual({ base: before, head: squashed })
+  expect(got.commits).toEqual([squashed])
+  expect(got.paths).toEqual(['fix.ts'])
+  expect(got.reviewRanges).toEqual([{ base: before, head: original }])
+})
+
+test('a merge on a divergent base records only the landed merge', async () => {
+  const repo = await fresh()
+  await repo.git('checkout', '-q', '-b', 'v1')
+  await Bun.write(`${repo.path}/old.ts`, 'old\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'old v1 work')
+  const before = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'v1')
+  await repo.git('checkout', '-q', 'master')
+  const cut = await repo.commit('master.ts', 'master\n')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1', 'v1')
+  await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'fix: v1')
+  await repo.git('checkout', '-q', 'v1')
+  await repo.git('merge', '-q', '--no-ff', '-m', 'merge fix', 'factory/1-1')
+  const merge = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'v1')
+
+  const got = value(await read(repo, [merge], { branch: 'factory/1-1', cut, base: 'v1' }))
+  expect(got.landedRange).toEqual({ base: before, head: merge })
+  expect(got.commits).toEqual([merge])
+  expect(got.paths).toEqual(['fix.ts'])
+  expect(got.reviewRanges).toEqual([{ base: before, head: merge }])
+})
+
+test('a push that merges a divergent base keeps the lead commits and excludes the base history', async () => {
+  const repo = await fresh()
+  await repo.git('checkout', '-q', '-b', 'v1')
+  await Bun.write(`${repo.path}/old.ts`, 'old\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'old v1 work')
+  await repo.git('push', '-q', 'origin', 'v1')
+  await repo.git('checkout', '-q', 'master')
+  const cut = await repo.commit('master.ts', 'master\n')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1', 'v1')
+  await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'fix: v1')
+  const fix = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', 'v1')
+  await Bun.write(`${repo.path}/theirs.ts`, 'theirs\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'other v1 work')
+  const before = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', 'factory/1-1')
+  await repo.git('merge', '-q', '--no-edit', 'v1')
+  const merge = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'factory/1-1:v1')
+
+  const got = value(await read(repo, [merge], { branch: 'factory/1-1', cut, base: 'v1' }))
+  expect(got.landedRange).toEqual({ base: before, head: merge })
+  expect(got.commits).toEqual([merge, fix])
+  expect(got.paths).toEqual(['fix.ts'])
 })
 
 test('a ship that names no commit finds the landing on the base it names', async () => {
