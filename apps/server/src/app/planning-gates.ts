@@ -4,8 +4,10 @@ import {
   type GatePorts,
   type GateKind,
   isOpen,
+  type PackageRegistry,
   passes,
   type Reading,
+  releaseRef,
 } from '../domains/planning/gates.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import { projectOf } from '../domains/planning/sync.ts'
@@ -13,7 +15,7 @@ import type { ReviewPort } from '../domains/work/reviews.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
-import { ok, type PortError, type Result } from '../kernel/result.ts'
+import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
 /** The `date` port: the clock. It reads nothing outside the process. */
@@ -32,6 +34,27 @@ export const prGatePort = (review: ReviewPort): GatePort => ({
     return ok({ kind: 'pr', state, approved: decision === 'approved' })
   },
 })
+
+/** The `release` port: the package registry, read once per package in a pass however many gates name it. Reads only. */
+export function releaseGatePort(registry: PackageRegistry, clock: Clock): GatePort {
+  const forPass = (): GatePort => {
+    const reads = new Map<string, ReturnType<PackageRegistry['versions']>>()
+    return {
+      async check({ gate }) {
+        const wanted = releaseRef(gate.ref)
+        if (!wanted) return err(portError('unreadable', 'not a <package>@<range> reference'))
+        let read = reads.get(wanted.name)
+        if (!read) {
+          read = registry.versions(wanted.name)
+          reads.set(wanted.name, read)
+        }
+        const versions = await read
+        return versions.ok ? ok({ kind: 'release', versions: versions.value, now: clock.now() }) : versions
+      },
+    }
+  }
+  return { check: (input) => forPass().check(input), forPass }
+}
 
 export interface GatesPass {
   /** gates looked at through a port */
@@ -62,9 +85,10 @@ export async function checkGates(deps: PlanningDeps & { gates?: GatePorts }): Pr
 
   const pass: GatesPass = { checked: 0, passed: [], errors: [] }
   const looks: Look[] = []
+  const opened: GatePorts = {}
   for (const gate of due) {
     throwIfStopping()
-    const port = ports[gate.kind]
+    const port = (opened[gate.kind] ??= ports[gate.kind]?.forPass?.() ?? ports[gate.kind])
     if (!port) continue
     const repo = repoOf.get(gate.issue) as string
     const project = projectOf(read.value.projects, repo)

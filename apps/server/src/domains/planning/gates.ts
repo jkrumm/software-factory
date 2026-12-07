@@ -1,4 +1,5 @@
 import { notBeforeMs } from '@software-factory/contract'
+import { COOLDOWN_DAYS, MAJOR_COOLDOWN_DAYS } from '../../kernel/release-cooldown.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { GateKind, PlanningGate } from './plan-tables.ts'
 
@@ -12,10 +13,64 @@ export type { GateKind } from './plan-tables.ts'
 /** What a gate is, as the queue reads it: its kind, what it names, and when the pass last looked. */
 export type OpenGate = Pick<PlanningGate, 'kind' | 'ref' | 'checkedAt' | 'passedAt'>
 
-/** What a port read of the world for one gate. Each kind has its own reading; `release` and `owner` join it with their rows. */
+/** One version a package registry lists, and when it was published. */
+export interface PublishedVersion {
+  version: string
+  publishedAt: Date
+}
+
+/** The public package registry. A read has a timeout of its own; a package it cannot read is an error, never an empty list. */
+export interface PackageRegistry {
+  versions(name: string): Promise<Result<readonly PublishedVersion[], PortError>>
+}
+
+/** What a port read of the world for one gate. Each kind has its own reading; `owner` joins it with its row. */
 export type Reading =
   | { kind: 'date'; now: Date }
   | { kind: 'pr'; state: 'open' | 'merged' | 'closed'; approved: boolean }
+  | { kind: 'release'; versions: readonly PublishedVersion[]; now: Date }
+
+/**
+ * The owner's own packages, published by the owner's own pipeline: no cooldown. The list is `minimumReleaseAgeExcludes` of
+ * `bunfig.toml` (a test holds the two together).
+ */
+export const OWN_PACKAGES: readonly string[] = ['basalt-config', 'basalt-server', 'basalt-ui']
+
+const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/i
+const PARTIAL = String.raw`v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?`
+const COMPARATOR = String.raw`(?:>=|<=|>|<|=|\^|~)?\s*${PARTIAL}`
+const COMPARATOR_SET = new RegExp(String.raw`^(?:${PARTIAL}\s+-\s+${PARTIAL}|${COMPARATOR}(?:\s+${COMPARATOR})*)$`)
+
+/**
+ * A `release` gate's reference, `<package>@<range>`; null when it is not one. The range is checked here because
+ * `Bun.semver` matches every version for a range it cannot read, which would pass a gate on a typo.
+ */
+export function releaseRef(ref: string): { name: string; range: string } | null {
+  const at = ref.lastIndexOf('@')
+  if (at <= 0) return null
+  const name = ref.slice(0, at)
+  const range = ref.slice(at + 1).trim()
+  if (!PACKAGE_NAME.test(name)) return null
+  return range.split('||').every((set) => COMPARATOR_SET.test(set.trim())) ? { name, range } : null
+}
+
+const DAY_MS = 86_400_000
+const majorOf = (version: string): string => version.slice(0, version.indexOf('.'))
+
+/** Whether the registry lists a version in the range that is old enough to take. */
+function released(ref: string, versions: readonly PublishedVersion[], now: Date): boolean {
+  const wanted = releaseRef(ref)
+  if (!wanted) return false
+  const matching = versions.filter((v) => Bun.semver.satisfies(v.version, wanted.range))
+  if (OWN_PACKAGES.includes(wanted.name)) return matching.length > 0
+  const age = (v: PublishedVersion) => now.getTime() - v.publishedAt.getTime()
+  return matching.some((candidate) => {
+    if (age(candidate) < COOLDOWN_DAYS * DAY_MS) return false
+    // a young major holds every version of its line, so a patch of it is never taken before the major itself
+    const stable = versions.filter((v) => !v.version.includes('-') && majorOf(v.version) === majorOf(candidate.version))
+    return Math.max(age(candidate), ...stable.map(age)) >= MAJOR_COOLDOWN_DAYS * DAY_MS
+  })
+}
 
 /** Where a gate's Issue lives, for a port that has to look in its repo. */
 export interface GateWhere {
@@ -31,9 +86,11 @@ export interface GateWhere {
  */
 export interface GatePort {
   check(input: { gate: PlanningGate; where: GateWhere }): Promise<Result<Reading, PortError>>
+  /** a port whose reads one pass shares: the pass asks once and uses the answer for all its gates */
+  forPass?(): GatePort
 }
 
-/** The ports by kind. A kind with no port is never checked: its gate stays closed (`release` and `owner` register theirs later). */
+/** The ports by kind. A kind with no port is never checked: its gate stays closed (`owner` registers its own later). */
 export type GatePorts = Partial<Record<GateKind, GatePort>>
 
 /** A gate that waits on the world outside the factory is looked at this often, never in every pass. */
@@ -49,6 +106,8 @@ export function passes(gate: Pick<PlanningGate, 'kind' | 'ref'>, reading: Readin
     }
     case 'pr':
       return reading.state !== 'open' || reading.approved
+    case 'release':
+      return released(gate.ref, reading.versions, reading.now)
   }
 }
 

@@ -1,12 +1,22 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
-import { prGatePort } from '../../src/app/planning-gates.ts'
+import { npmRegistry } from '../../src/adapters/npm/registry.ts'
+import { prGatePort, releaseGatePort } from '../../src/app/planning-gates.ts'
 import { planningPass } from '../../src/app/planning-pass.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
-import { GATE_CHECK_MS, checkDue, nextCheck, passes } from '../../src/domains/planning/gates.ts'
+import {
+  GATE_CHECK_MS,
+  OWN_PACKAGES,
+  type PublishedVersion,
+  checkDue,
+  nextCheck,
+  passes,
+  releaseRef,
+} from '../../src/domains/planning/gates.ts'
 import type { GateKind } from '../../src/domains/planning/plan-tables.ts'
 import type { PrLook, ReviewPort } from '../../src/domains/work/reviews.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from './support.ts'
 
@@ -46,6 +56,82 @@ describe('what passes a gate', () => {
     expect(nextCheck({ kind: 'date', ref: '2026-12-11', checkedAt: null }, T0)).toEqual(
       new Date('2026-12-11T00:00:00Z'),
     )
+  })
+})
+
+const DAY = 86_400_000
+const published = (version: string, daysAgo: number): PublishedVersion => ({
+  version,
+  publishedAt: new Date(T0.getTime() - daysAgo * DAY),
+})
+const releasePasses = (ref: string, ...versions: PublishedVersion[]) =>
+  passes({ kind: 'release', ref }, { kind: 'release', versions, now: T0 })
+
+describe('what passes a release gate', () => {
+  test('a third-party version waits 7 days, a major line 14 from its first release, a pre-release is outside', () => {
+    const old = published('4.0.0', 400)
+    expect(releasePasses('lib@^4.1', old, published('4.1.0', 6.9))).toBe(false)
+    expect(releasePasses('lib@^4.1', old, published('4.1.0', 7))).toBe(true)
+    expect(releasePasses('lib@>=5', published('5.0.0', 13))).toBe(false)
+    expect(releasePasses('lib@>=5', published('5.0.0', 14))).toBe(true)
+    expect(releasePasses('lib@>=5.0.1', published('5.0.0', 9), published('5.0.1', 8))).toBe(false)
+    expect(releasePasses('lib@>=5', published('5.0.0-rc.1', 40))).toBe(false)
+  })
+
+  test("the owner's own packages skip the cooldown, and they are the ones bunfig.toml lets skip it", async () => {
+    expect(releasePasses('basalt-server@^1', published('1.0.0', 0))).toBe(true)
+    const bunfig = await Bun.file(new URL('../../../../bunfig.toml', import.meta.url)).text()
+    const config = Bun.TOML.parse(bunfig) as { install: { minimumReleaseAgeExcludes: string[] } }
+    expect([...OWN_PACKAGES]).toEqual(config.install.minimumReleaseAgeExcludes)
+  })
+
+  test('a reference is a package and a range; a range semver cannot read never passes', () => {
+    expect(releaseRef('@scope/pkg@^1.2 || >= 3.0.0')).toEqual({ name: '@scope/pkg', range: '^1.2 || >= 3.0.0' })
+    expect(releaseRef('pkg@1.0.0 - 2.x')).toEqual({ name: 'pkg', range: '1.0.0 - 2.x' })
+    for (const ref of ['tag v1', 'pkg', '@scope/pkg', 'pkg@', 'pkg@latest', 'pkg@>= banana', '../x@1'])
+      expect(releaseRef(ref)).toBeNull()
+    expect(releasePasses('basalt-ui@latest', published('3.0.0', 1))).toBe(false)
+  })
+})
+
+describe('the npm registry port', () => {
+  const answering = (response: () => Promise<Response>) =>
+    npmRegistry({ fetch: (() => response()) as unknown as typeof fetch, timeoutMs: 20 })
+
+  test('reads the listed versions with their publish times; an unpublished one is not listed', async () => {
+    const time = { '1.0.0': '2026-12-01T00:00:00Z', '1.0.1': '2026-12-02T00:00:00Z' }
+    const registry = answering(async () => Response.json({ versions: { '1.0.0': {} }, time }))
+    expect(value(await registry.versions('lib'))).toEqual([
+      { version: '1.0.0', publishedAt: new Date('2026-12-01T00:00:00Z') },
+    ])
+  })
+
+  test('a missing package, a bad document and a timeout are errors', async () => {
+    const missing = await answering(async () => new Response('no', { status: 404 })).versions('lib')
+    expect(missing).toMatchObject({ ok: false, error: { kind: 'gone' } })
+    const bad = await answering(async () => Response.json({})).versions('lib')
+    expect(bad).toMatchObject({ ok: false, error: { kind: 'unreadable' } })
+    const hung = npmRegistry({
+      fetch: ((_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        )) as unknown as typeof fetch,
+      timeoutMs: 20,
+    })
+    expect(await hung.versions('lib')).toMatchObject({ ok: false, error: { kind: 'timeout' } })
+  })
+
+  test("the pass's stop ends a read that hangs", async () => {
+    const stop = new AbortController()
+    const registry = npmRegistry({
+      fetch: ((_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        )) as unknown as typeof fetch,
+    })
+    const read = withPassStop(stop.signal, () => registry.versions('lib'))
+    stop.abort()
+    await expect(read).rejects.toBeInstanceOf(PassStopped)
   })
 })
 
@@ -163,6 +249,67 @@ describe('the gates step of the planning pass', () => {
     expect(value(await planningPass(world.deps)).gatesPassed).toEqual([])
     expect(reviews.looks).toEqual(['#91'])
     expect((await gatesOf(issue))[0]).toMatchObject({ checkedAt: T0, passedAt: T0 })
+  })
+
+  const registry = (answers: Record<string, Result<PublishedVersion[]>>) => {
+    const reads: string[] = []
+    world.deps.gates = {
+      release: releaseGatePort(
+        {
+          async versions(name) {
+            reads.push(name)
+            return answers[name] ?? err(portError('gone', `no package ${name}`))
+          },
+        },
+        world.clock,
+      ),
+    }
+    return reads
+  }
+  const hourAgo = (version: string) => published(version, 1 / 24)
+
+  test("a release gate on the owner's package passes at once, a third-party one after its cooldown", async () => {
+    registry({ 'basalt-ui': ok([hourAgo('3.0.0')]), lib: ok([published('1.0.0', 400), hourAgo('1.1.0')]) })
+    const own = await gated('release', 'basalt-ui@>=3.0.0')
+    const third = await gated('release', 'lib@>=1.1.0')
+
+    expect(value(await planningPass(world.deps)).gatesPassed).toEqual([
+      { issue: own, kind: 'release', ref: 'basalt-ui@>=3.0.0' },
+    ])
+    expect((await gatesOf(third))[0]).toMatchObject({ checkedAt: T0, passedAt: null })
+
+    await later(7 * DAY)
+    expect(value(await planningPass(world.deps)).gatesPassed).toEqual([
+      { issue: third, kind: 'release', ref: 'lib@>=1.1.0' },
+    ])
+  })
+
+  test('a release gate whose range no version matches holds', async () => {
+    registry({ 'basalt-ui': ok([published('3.0.0', 30)]) })
+    const issue = await gated('release', 'basalt-ui@>=4')
+    expect(value(await planningPass(world.deps))).toMatchObject({ gatesPassed: [], errors: [] })
+    expect(value(await admissionPass(world.deps)).admitted).toEqual([])
+    expect((await gatesOf(issue))[0]).toMatchObject({ checkedAt: T0, passedAt: null })
+  })
+
+  test('a registry timeout leaves the gate closed and the pass reports why', async () => {
+    registry({ lib: err(portError('timeout', 'the npm registry did not answer for lib in 10 s')) })
+    const issue = await gated('release', 'lib@^1')
+    const pass = value(await planningPass(world.deps))
+    expect(pass.gatesPassed).toEqual([])
+    expect(pass.errors).toEqual([`gate ${issue} release lib@^1: the npm registry did not answer for lib in 10 s`])
+    expect((await gatesOf(issue))[0]).toMatchObject({ checkedAt: T0, passedAt: null })
+  })
+
+  test('two gates on one package cause one read in a pass, and the next pass reads again', async () => {
+    const reads = registry({ lib: ok([published('1.0.0', 30)]) })
+    await gated('release', 'lib@^2')
+    await gated('release', 'lib@^3')
+    value(await planningPass(world.deps))
+    expect(reads).toEqual(['lib'])
+    await later(GATE_CHECK_MS)
+    value(await planningPass(world.deps))
+    expect(reads).toEqual(['lib', 'lib'])
   })
 
   test('a kind with no port is never checked, and a gate of a closed Issue is not looked at', async () => {

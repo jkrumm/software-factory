@@ -28,7 +28,7 @@ const DOMAIN_FORBIDDEN_MODULES: RegExp[] = [
 ]
 
 /** `Bun.*` members a domain may use: pure helpers, no I/O. */
-const DOMAIN_BUN_ALLOWED = new Set(['hash', 'deepEquals', 'escapeHTML', 'stringWidth', 'CryptoHasher'])
+const DOMAIN_BUN_ALLOWED = new Set(['hash', 'deepEquals', 'escapeHTML', 'stringWidth', 'CryptoHasher', 'semver'])
 
 /** SQL that writes; `read/` holds only reads. */
 const WRITING_SQL =

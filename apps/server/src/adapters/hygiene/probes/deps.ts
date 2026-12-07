@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { passStop } from '../../../kernel/pass-stop.ts'
+import { npmRegistry } from '../../npm/registry.ts'
 import { EXIT_TIMEOUT } from '../../process.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
 import type { DependencyEcosystem, DependencyRow, ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
@@ -482,10 +483,10 @@ export const registryReleased: Released = async ({ ecosystem, name, version }) =
   switch (ecosystem) {
     case 'docker':
       return hubPushed(name, version)
-    case 'npm':
-      return asDate(
-        asRecord((await fetchJson(`https://registry.npmjs.org/${name.replace('/', '%2F')}`)).time)?.[version],
-      )
+    case 'npm': {
+      const read = await npmRegistry().versions(name)
+      return read.ok ? read.value.find((listed) => listed.version === version)?.publishedAt : undefined
+    }
     case 'cargo':
       return asDate(
         asRecord(

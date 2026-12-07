@@ -4,6 +4,7 @@
  * release dates and the pins are looked up by the probe and handed in.
  */
 import type { DependencyHold } from '@software-factory/contract/project'
+import { COOLDOWN_DAYS, MAJOR_COOLDOWN_DAYS } from '../../kernel/release-cooldown.ts'
 
 export type Bump = 'major' | 'minor' | 'patch'
 
@@ -31,8 +32,6 @@ export interface PeerPin {
   version: string
 }
 
-const COOLDOWN_DAYS = 7
-const MAJOR_COOLDOWN_DAYS = 14
 const DAY = 86_400_000
 /** The most packages a plan names; the rest are one line. */
 const MAX_PLAN_ROWS = 40
