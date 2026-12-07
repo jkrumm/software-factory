@@ -76,6 +76,7 @@ import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
 import { teamUses } from './app/team.ts'
 import { teamWakes } from './app/team-wakes.ts'
+import { readTeamSpend } from './read/team-spend.ts'
 import { prGatePort } from './app/planning-gates.ts'
 import { prReview } from './adapters/reviews/pr.ts'
 import { loadTeamConfig } from './adapters/team/config.ts'
@@ -280,7 +281,7 @@ async function serve(booted: Booted): Promise<void> {
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
   const routes = routeTimer()
   const leadSettings = loadLeadSettings(env, { agentToken: settings.tokens.agent, port: settings.port })
-  const { wakesPerDay, clearAboveTokens } = await loadTeamConfig()
+  const { wakesPerDay, clearAboveTokens, weeklyBudgetUsd } = await loadTeamConfig()
   const loopSettings = loadLoopSettings(env)
   // The one way to ask agw for a judgment: every workflow in `WORKFLOWS` goes through it.
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
@@ -289,11 +290,21 @@ async function serve(booted: Booted): Promise<void> {
     projectsDirs: () =>
       claudeCode({ accountsFile: leadSettings.accountsFile, home: leadSettings.home }).transcriptDirs(),
   })
+  const wakes = teamWakes({
+    uow,
+    clock,
+    wakesPerDay,
+    budget: {
+      weeklyUsd: weeklyBudgetUsd,
+      spend: async (member, now) => (await readTeamSpend(sql, now))?.[member] ?? null,
+    },
+  })
   const team = teamUses({
     uow,
     clock,
     ids: systemIds,
     wakesPerDay,
+    checkBudget: (member) => wakes.checkBudget(member),
     contextTokens: async (transcript) => {
       const read = await tails.contextTokens(transcript)
       return read.ok ? read.value : null
@@ -404,6 +415,7 @@ async function serve(booted: Booted): Promise<void> {
     sql,
     now: () => clock.now(),
     cap: wakesPerDay,
+    weeklyBudgetUsd,
     queueReasons: () => queueReasons(),
     machine: () => machine(),
     slots: () => slots(),
@@ -432,7 +444,7 @@ async function serve(booted: Booted): Promise<void> {
     loginErrands: loginErrands(checkpoints),
     team: {
       uses: team,
-      wakes: teamWakes({ uow, clock, wakesPerDay }),
+      wakes,
       uow,
       clearAboveTokens,
       ownerToken: settings.tokens.owner,

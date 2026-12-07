@@ -1,11 +1,11 @@
 import type { Effort, Tier } from '@software-factory/contract'
 import type { TerminalInfo, Terminals } from '../domains/leads/ports.ts'
-import { clearDue, lastHookAt, memberAccount, memberKey, memberWall, restartsOf } from '../domains/team/keep.ts'
+import { clearDue, lastHookAt, memberAccount, memberWall, restartsOf } from '../domains/team/keep.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import { type Pause, pausedBy, pauseState, type TeamEvent } from '../domains/team/record.ts'
 import { type RunningShift, shiftWakes, type Wake } from '../domains/team/wakes.ts'
 import type { Clock } from '../kernel/clock.ts'
-import type { MemberName } from '../kernel/events.ts'
+import { memberKey, memberRole, type MemberName } from '../kernel/events.ts'
 import { key as eventKey } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { TeamWakes } from './team-wakes.ts'
@@ -38,8 +38,6 @@ const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
  */
 const MEMBER_DISALLOWED_TOOLS = ['Edit', 'Write', 'NotebookEdit'] as const
 
-/** The role row a member runs on (`config/roles.json`), and its usage lane is its key. */
-const memberRole = (member: MemberName): string => `member-${member}`
 /** The member's charter in the factory's checkout. */
 const charterPath = (home: string, member: MemberName): string => `${home}/team/${member}.md`
 
@@ -51,10 +49,12 @@ const MAX_RESTARTS = 3
 const MEMBER_IDLE_MS = 20 * 60_000
 /** How long the core may hold a shift's line for the owner's draft in the tab (its `draft_wait` is 60 s), and its quiet pause. */
 const OWNER_DRAFT_HOLD_MS = 75_000
+/** How often a pass reads a member's spend again: the usage record is behind by more, and the read scans a week of it. */
+const BUDGET_EVERY_MS = 5 * 60_000
 
 export interface TeamShiftDeps {
   clock: Clock
-  wakes: Pick<TeamWakes, 'next' | 'open' | 'running'>
+  wakes: Pick<TeamWakes, 'next' | 'open' | 'running' | 'checkBudget'>
   /** `team log`: the watchdog closes a silent shift with it */
   log: TeamUses['log']
   terminals: Pick<Terminals, 'find' | 'start' | 'type' | 'put' | 'nameTab' | 'screen' | 'interrupt' | 'close'>
@@ -129,6 +129,15 @@ export function teamShifts(deps: TeamShiftDeps) {
   const minutes = Math.round(idleMs / 60_000)
   const pending = new Map<MemberName, Pending>()
   const quiet = new Map<MemberName, Quiet>()
+  const priced = new Map<MemberName, number>()
+
+  /** Writes the member's budget events when due, so a shift that runs past its budget is stopped by the pause below. */
+  async function price(member: MemberName): Promise<void> {
+    const now = deps.clock.now().getTime()
+    if (now - (priced.get(member) ?? Number.NEGATIVE_INFINITY) < BUDGET_EVERY_MS) return
+    // a failed write is tried again by the next pass; the budget never holds up a shift
+    if ((await deps.wakes.checkBudget(member)).ok) priced.set(member, now)
+  }
 
   const record = (): Promise<Result<TeamEvent[]>> => deps.uow.run(async ({ team }) => ok(await team.events()))
   const write = (event: TeamEvent): Promise<Result<boolean>> =>
@@ -383,9 +392,10 @@ export function teamShifts(deps: TeamShiftDeps) {
      * wake due, and its line typed. A member with no wake gets no tab.
      */
     async pass(member: MemberName): Promise<Result<ShiftPass, PortError>> {
+      await price(member)
       const events = await record()
       if (!events.ok) return events
-      const paused = pausedBy(pauseState(events.value), member)
+      const paused = pausedBy(pauseState(events.value, deps.clock.now()), member)
       const running = await deps.wakes.running(member)
       if (!running.ok) return running
       if (paused) {

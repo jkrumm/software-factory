@@ -1,4 +1,4 @@
-import { MEMBER_NAMES, type MemberName } from '../../kernel/events.ts'
+import { MEMBER_NAMES, memberKey, type MemberName } from '../../kernel/events.ts'
 import type { TeamEvent } from './record.ts'
 
 /**
@@ -6,9 +6,6 @@ import type { TeamEvent } from './record.ts'
  * its hooks last spoke, whether its account refused it, and whether its context is due to be cleared. The events come
  * oldest first, as the store lists them, and ties in time keep the order they were written in.
  */
-
-/** The terminal key of a member's tab: its label `factory.key` and its `FACTORY_SESSION`. */
-export const memberKey = (member: MemberName): string => `team-${member}`
 
 /** The member whose session a hook line names, or null when it is no member's. */
 export const memberOfKey = (session: string): MemberName | null =>

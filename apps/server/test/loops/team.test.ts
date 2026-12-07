@@ -81,6 +81,7 @@ function world() {
     },
     clock,
     wakesPerDay: 12,
+    checkBudget: async () => {},
     errands: async () => facts.errands,
     filedSince: async (since) => facts.filed.filter((issue) => issue.at > since),
     lastReadyAt: async (now) => (facts.lastReady === 'now' ? now : facts.lastReady),
@@ -249,6 +250,24 @@ describe('the sweep', () => {
     w.facts.room = false
     await w.run(3 * HOUR)
     expect(w.wakes()).toEqual([])
+  })
+
+  test('the budget check runs first: a member it parks gets no wake', async () => {
+    const w = world()
+    w.facts.stale = [{ issue: 'issue_9', hours: 80 }]
+    const parked: TeamLoopDeps = {
+      ...w.deps,
+      checkBudget: async (member) => {
+        await w.store.append({
+          key: key('budget', member),
+          member,
+          at: w.deps.clock.now(),
+          kind: 'budget_parked',
+          payload: { week: '2026-12-07', spent: 41, budget: 40, until: '2027-01-01T00:00:00.000Z' },
+        })
+      },
+    }
+    expect(await teamWakePass(parked, true)).toMatchObject({ ok: true, value: { woke: 0 } })
   })
 
   test('an events-only pass reads no stale wait', async () => {

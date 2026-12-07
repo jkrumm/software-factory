@@ -12,6 +12,7 @@ import {
   sweepWakes,
 } from '../../domains/team/queue-manager-wakes.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import type { MemberName } from '../../kernel/events.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { queueWake } from '../team-wakes.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -22,6 +23,8 @@ export interface TeamLoopDeps {
   clock: Clock
   /** `config/team.json`: shifts a member may begin in a host-local day */
   wakesPerDay: number
+  /** the wake queue's budget check (`team-wakes.ts`), run each pass before any wake is written: a spent budget parks first */
+  checkBudget(member: MemberName): Promise<unknown>
   /** the Errands that reached the owner lately (`read/errand-repeats.ts`) */
   errands(now: Date): Promise<ReachedErrand[]>
   /** `read/team-wake-facts.ts` */
@@ -45,6 +48,7 @@ const hasRoom = (reading: AccountReading, now: Date): boolean =>
  * `sweep`. The facts are read first, then every wake is written in one transaction, so a shift takes them together.
  */
 export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<TeamPass, PortError>> {
+  await deps.checkBudget(QUEUE_MANAGER)
   const now = deps.clock.now()
   const raisedLately = (await deps.errands(now)).filter(
     (errand) => now.getTime() - errand.raisedAt.getTime() <= ERRAND_AGAIN_MS,
@@ -68,7 +72,6 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
         now,
         cap: deps.wakesPerDay,
         ownerTyping: false,
-        parked: false,
       })
       if (outcome !== 'duplicate' && outcome !== 'refused') woke += 1
     }

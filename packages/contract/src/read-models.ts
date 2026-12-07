@@ -3111,7 +3111,7 @@ export const TeamMemberView = z
     acts: z.strictObject({ total: z.number().int().min(0), reversed: z.array(TeamReversedAct) }),
     /** null: nothing stores it yet */
     figure: TeamFigure.nullable(),
-    /** list dollars; null until a weekly budget prices shifts */
+    /** list dollars of the host-local day and week (Monday start); null when the usage record cannot be read */
     listDollars: z.strictObject({ today: z.number().nullable(), week: z.number().nullable() }),
   })
   .meta({ id: 'TeamMemberView' })

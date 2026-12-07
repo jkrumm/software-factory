@@ -176,7 +176,7 @@ describe('team pause and resume', () => {
     expect((await route(ORCHESTRATOR)).status).toBe(200)
     expect((await call(OWNER, 'resume', { all: true })).status).toBe(200)
     for (const token of [QM, BM]) expect((await route(token)).status).toBe(200)
-    expect(pauseState(store.rows).all).toBeNull()
+    expect(pauseState(store.rows, new Date()).all).toBeNull()
   })
 
   test('a member pause stops that member only, with the setter and reason, and resume lifts it', async () => {

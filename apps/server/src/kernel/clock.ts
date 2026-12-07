@@ -7,6 +7,13 @@ export interface Clock {
 export const localDay = (at: Date): string =>
   `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
 
+/** Midnight host time of the day of `at`. */
+export const dayStart = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate())
+
+/** Monday 00:00 host time of the week of `at`. */
+export const weekStart = (at: Date): Date =>
+  new Date(at.getFullYear(), at.getMonth(), at.getDate() - ((at.getDay() + 6) % 7))
+
 export const systemClock: Clock = { now: () => new Date() }
 
 export interface FixedClock extends Clock {

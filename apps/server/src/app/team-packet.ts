@@ -23,6 +23,8 @@ export interface PacketTeamInput {
   member: MemberName
   now: Date
   cap: number
+  /** list dollars of the week against the member's budget; absent or null: not measured */
+  budget?: PacketTeamFacts['budget']
   /** the shift the server is sending; absent: the running one, else the next */
   shift?: { shift: string; wakes: readonly Wake[] }
   /** an earlier shift's number or an instant; absent: the start of the last closed shift, else a day ago */
@@ -83,6 +85,7 @@ export function packetTeamFacts(input: PacketTeamInput): Result<PacketTeamFacts,
       (event) => event.member === member && event.kind === 'shift_started' && localDay(event.at) === today,
     ).length,
     cap: input.cap,
+    budget: input.budget ?? null,
     wakesToday: wakesToday(events, now)[member] ?? { queued: 0, folded: 0, capped: 0 },
     referrals: openReferrals(events, now, member),
     others: Object.entries(lines)

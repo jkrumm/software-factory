@@ -264,3 +264,53 @@ export async function costBySeat(
     return []
   }
 }
+
+/** One session lane to price: its terminal's `USAGE_LANE` and its `FACTORY_ROLE`. */
+export interface LaneKey {
+  lane: string
+  role: string
+}
+
+/**
+ * List dollars each lane spent since `weekFrom`, and of that since `dayFrom`, in the order asked; null when the usage
+ * schema cannot be read. A lane's records carry the lane as `lane_detail.raw`, its subagents' only the role. Fable and
+ * API credit are not counted: what is bounded is the subscription's work.
+ */
+export async function loadLaneSpend(
+  sql: SQL,
+  input: { lanes: readonly LaneKey[]; weekFrom: Date; dayFrom: Date; timeoutMs?: number },
+): Promise<{ today: number; week: number }[] | null> {
+  const lanes = input.lanes.map((l) => l.lane)
+  const roles = input.lanes.map((l) => l.role)
+  try {
+    return await boundedRead(sql, input.timeoutMs ?? USAGE_TIMEOUT_MS, async (tx) => {
+      const [row] = await tx`SELECT to_regclass('usage.records_unique') IS NOT NULL AS records`
+      if (!z.object({ records: z.boolean() }).parse(row).records) return null
+      const rows = z
+        .object({
+          raw: z.string().nullable(),
+          role: z.string().nullable(),
+          week: z.coerce.number(),
+          today: z.coerce.number(),
+        })
+        .array()
+        .parse(
+          await tx`
+            SELECT r.lane_detail->>'raw' AS raw, r.lane_detail->>'role' AS role,
+              coalesce(sum(r.cost_usd), 0)::float8 AS week,
+              coalesce(sum(r.cost_usd) FILTER (WHERE r.ts >= ${input.dayFrom}), 0)::float8 AS today
+            FROM usage.records_unique r
+            WHERE r.ts >= ${input.weekFrom}
+              AND (r.lane_detail->>'raw' = ANY(${tx.array(lanes, 'TEXT')}) OR r.lane_detail->>'role' = ANY(${tx.array(roles, 'TEXT')}))
+              AND r.billing IS DISTINCT FROM 'api_credit' AND coalesce(r.model, '') NOT ILIKE '%fable%'
+            GROUP BY 1, 2`,
+        )
+      return input.lanes.map(({ lane, role }) => {
+        const mine = rows.filter((r) => r.raw === lane || r.role === role)
+        return { today: mine.reduce((sum, r) => sum + r.today, 0), week: mine.reduce((sum, r) => sum + r.week, 0) }
+      })
+    })
+  } catch {
+    return null
+  }
+}

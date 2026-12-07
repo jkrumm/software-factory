@@ -7,7 +7,8 @@ import {
 } from '@software-factory/contract'
 import { type DriftRecord, MAINTAINER } from '../domains/basalt/drift.ts'
 import { actsOf, type FieldWrite } from '../domains/team/acts.ts'
-import { foldTeam, pausedBy, shiftRunning, type TeamEvent, type TeamFold } from '../domains/team/record.ts'
+import type { Spend } from '../domains/team/budget.ts'
+import { BUDGET, foldTeam, pausedBy, shiftRunning, type TeamEvent, type TeamFold } from '../domains/team/record.ts'
 import { localDay } from '../kernel/clock.ts'
 import { MEMBER_NAMES, type MemberName } from '../kernel/events.ts'
 
@@ -16,9 +17,6 @@ const IDLE_WINDOW_MS = 7 * DAY_MS
 
 /** An Issue id as the factory numbers them: anything else in a line's list is the writer's words (`idOf` takes any `issue_<word>`). */
 const NUMBERED_ISSUE = /^issue_[1-9][0-9]*$/
-
-/** The setter a spent weekly budget pauses a member as. */
-const BUDGET = 'budget'
 
 /**
  * The Basalt Maintainer's figure from the drift job's stored runs, newest first. A run is stored only when something
@@ -68,6 +66,8 @@ export interface TeamFacts {
     history: readonly { at: Date; libraries: Record<string, { tag: string | null; fragments: number }> }[]
   } | null
   cap: number | null
+  /** what each member spent; null when the usage record cannot be read */
+  spend: Record<MemberName, Spend> | null
   /** the read token: a member's words may name a work repo, so none is shown */
   redact: boolean
 }
@@ -78,6 +78,11 @@ function stateOf(events: readonly TeamEvent[], member: string, pausedAs: string 
   if (shiftRunning(own)) return 'in_shift'
   return own.some((event) => event.kind === 'shift_logged') ? 'warm' : null
 }
+
+const cents = (dollars: number): number => Math.round(dollars * 100) / 100
+
+const listDollars = (spend: Spend | undefined): TeamMemberView['listDollars'] =>
+  spend ? { today: cents(spend.today), week: cents(spend.week) } : { today: null, week: null }
 
 function memberView(facts: TeamFacts, fold: TeamFold, member: MemberName, figure: TeamFigure | null): TeamMemberView {
   const { now, events, redact } = facts
@@ -121,7 +126,7 @@ function memberView(facts: TeamFacts, fold: TeamFold, member: MemberName, figure
       })),
     acts: actsOf(facts.writes, member, now),
     figure,
-    listDollars: { today: null, week: null },
+    listDollars: listDollars(facts.spend?.[member]),
   }
 }
 
