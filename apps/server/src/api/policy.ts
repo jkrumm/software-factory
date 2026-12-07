@@ -136,6 +136,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/throughput', SHARED),
   // test, suite and branch names are a repo's own words, a work repo's too
   rule('GET', '/v1/test-failures', SHARED),
+  // the daily letter quotes the members' words and the reasons of pauses and drains
+  rule('GET', '/v1/letter', SHARED),
 
   // -- read ----------------------------------------------------------------------------------------------------------
   rule('GET', '/v1/projects/digests', READ),
@@ -147,9 +149,6 @@ export const POLICY: readonly Rule[] = [
   // a member's packet repeats the team's words, which the read token never sees
   rule('GET', '/v1/packet/:member', COLLAB),
   rule('GET', '/v1/*', READ),
-
-  // -- the daily letter: it quotes the members' words, so the read token has no row --------------------------------
-  rule('GET', '/v1/letter', SHARED),
 
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------
   rule('POST', '/issues', COLLAB),

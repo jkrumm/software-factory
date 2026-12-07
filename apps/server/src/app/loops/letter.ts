@@ -39,7 +39,7 @@ async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter,
   const headline = await deps.headline(now).catch(() => null)
   const queuePauses = await deps.queuePauses(now)
   // the members' lines and the reasons are somebody's words: redacted as a page's are
-  const text = redact(letterOf({ now, headline, events: events ?? [], queuePauses }))
+  const text = letterOf({ now, headline, events: events ?? [], queuePauses }, redact)
   return deps.uow.run(async ({ letters }) => ok(await letters.keep({ day, text, at: now })))
 }
 

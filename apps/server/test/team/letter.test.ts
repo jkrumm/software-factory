@@ -72,11 +72,11 @@ describe('letterOf', () => {
       HEADLINE,
       'Queue Manager - stale waits 28 to 3 - oldest: issue_12, review',
       'Basalt Maintainer - no shift in 24 h',
-      'Paused: the team by owner: core update',
-      'Drain: weatherorb by owner: frozen',
       'Budget: Basalt Maintainer parked, 6.2 of 6 $ spent',
       'Needs you: 1 referral past due: issue_5 (Queue Manager)',
       'Idle: Basalt Maintainer, 2 of 2 shifts in 7 days ended nothing',
+      'Paused: the team by owner: core update',
+      'Drain: weatherorb by owner: frozen',
     ])
   })
 
@@ -89,6 +89,15 @@ describe('letterOf', () => {
     const cut = letterOf(facts({ queuePauses: many })).split('\n')
     expect(cut).toHaveLength(LETTER_MAX_LINES)
     expect(cut.at(-1)).toContain('more lines')
+    expect(cut.some((line) => line.startsWith('Needs you: '))).toBe(true)
+  })
+
+  test('a line is cleaned whole, before it is cut', () => {
+    const word = 'x'.repeat(40)
+    const long = shift(5, 'queue-manager', 1, 'acted', `${'a '.repeat(60)}${word}`)
+    const text = letterOf(facts({ events: [long] }), (line) => line.replace(word, '[secret]'))
+    expect(text).toContain('[secret]')
+    expect(text).not.toContain('xxx')
   })
 
   test('a quiet day is still a letter', () => {

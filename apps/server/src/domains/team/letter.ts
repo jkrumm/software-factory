@@ -134,10 +134,11 @@ function idleLines({ events, now }: LetterFacts): string[] {
 const LETTER_SECTIONS: readonly LetterSection[] = [
   { key: 'headline', lines: ({ headline }) => [headline ?? 'The headline could not be read'] },
   { key: 'members', lines: memberLines },
-  { key: 'pauses', lines: pauseLines },
   { key: 'budget', lines: budgetLines },
   { key: 'owner', lines: ownerLines },
   { key: 'idle', lines: idleLines },
+  // last: the one section with no bound of its own, so many drains push out nothing but each other
+  { key: 'pauses', lines: pauseLines },
 ]
 
 const cut = (line: string): string => {
@@ -145,9 +146,14 @@ const cut = (line: string): string => {
   return flat.length <= LETTER_LINE_MAX ? flat : `${flat.slice(0, LETTER_LINE_MAX - 1)}…`
 }
 
-export function letterOf(facts: LetterFacts, sections: readonly LetterSection[] = LETTER_SECTIONS): string {
-  const lines = sections.flatMap((section) => section.lines(facts)).map(cut)
+/** `clean` sees each whole line before it is cut: a redaction must not meet half of what it looks for. */
+export function letterOf(
+  facts: LetterFacts,
+  clean: (line: string) => string = (line) => line,
+  sections: readonly LetterSection[] = LETTER_SECTIONS,
+): string {
+  const lines = sections.flatMap((section) => section.lines(facts)).map((line) => cut(clean(line)))
   if (lines.length <= LETTER_MAX_LINES) return lines.join('\n')
   const kept = lines.slice(0, LETTER_MAX_LINES - 1)
-  return [...kept, `+${lines.length - kept.length} more lines: factory read team`].join('\n')
+  return [...kept, `+${lines.length - kept.length} more lines: factory read team, factory read flow`].join('\n')
 }
