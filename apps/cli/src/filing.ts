@@ -227,7 +227,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   },
   'plan.show': { plain: projectPlanPlain, narrow: '`factory issue show <n>` for one row' },
   'plan.context': {
-    help: "One packet for a planning sitting, from what the factory knows (library pins, consumers, users and telemetry are the sitting's own reads): the project's setup, its merge price (CI runs per merge over 14 days), open Issues by state with the oldest wait, filable and waiting plan rows (its own, and other projects' rows whose repo: is this one, each with its plan) with the root of each wait, and the holds with their setter and what ends them (a drain nobody set reads `no setter`). Lists are capped at 10 with the cut counted. --repo takes a project name.",
+    help: "One packet for a planning sitting, from what the factory knows (library pins, consumers, users and telemetry are the sitting's own reads): the project's setup, its merge price (CI runs per merge over 14 days), open Issues by state with the oldest wait, the queue (Issues the host holds back by repo, closes per day over 7 days), filable and waiting plan rows (its own, and other projects' rows whose repo: is this one, each with its plan) with the root of each wait, and the holds with their setter and what ends them (a drain nobody set reads `no setter`). Lists are capped at 10 with the cut counted. --repo takes a project name.",
     plain: planContextPlain,
   },
   'project.sync': {

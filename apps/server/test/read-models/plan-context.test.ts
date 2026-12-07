@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
+  HOST_WAIT_WORD,
   PLAN_CONTEXT_BYTES,
   PLAN_CONTEXT_ROWS,
   PlanContext,
@@ -332,6 +333,22 @@ describe('over the database', () => {
     expect((await get('/v1/planning/context', tokens.owner)).status).toBe(422)
   })
 
+  test('the closes per day: an Issue closed at the window start is day 0, one closed just before now day 6, one before the window none', async () => {
+    const plan = await seed('owner')
+    const before = PlanContext.parse(await read(plan)).queue.closesPerDay
+    const day = 86_400_000
+    const closed = async (id: string, at: Date) => {
+      await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'app', 'closed', 'done', 2)`
+      await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+        VALUES (${`ev_${++keys}`}, ${id}, ${`k_${keys}`}, 'closed', '{}'::jsonb, 'factory', ${at}, 'applied', 2, 'queued', 'closed')`
+    }
+    await closed('issue_901', new Date(NOW.getTime() - 7 * day))
+    await closed('issue_902', new Date(NOW.getTime() - 1_000))
+    await closed('issue_903', new Date(NOW.getTime() - 8 * day))
+    const after = PlanContext.parse(await read(plan)).queue.closesPerDay
+    expect(after.map((n, i) => n - (before[i] ?? 0))).toEqual([1, 0, 0, 0, 0, 0, 1])
+  })
+
   test('the repo by its path is the project', async () => {
     const context = await read(await seed('owner'), '/src/app')
     expect(context?.project.name).toBe('app')
@@ -396,6 +413,7 @@ describe('the size of a packet', () => {
       projects: [{ name: 'app', repo: '/src/app' }],
       ci: { runs: 0, failedRuns: 0 },
       window: null,
+      closes: [0, 0, 0, 0, 0, 0, 0],
       record: {
         seats: seatsOf([], null),
         handovers: { total: 0, items: [] },
@@ -437,5 +455,66 @@ describe('the size of a packet', () => {
     })
     expect(roots('c')).toEqual(['a', 'y'])
     expect(roots('a')).toEqual([])
+  })
+})
+
+describe('the queue', () => {
+  const host = (id: string, repo: string): ChainNode => ({
+    id,
+    kind: 'issue',
+    repo,
+    title: id,
+    state: 'queued',
+    planned: null,
+    stands: { count: 'notStarted', reason: HOST_WAIT_WORD },
+    issueKind: 'feature',
+    since: ago(5).toISOString(),
+    waitReason: null,
+    notBefore: null,
+    seat: null,
+  })
+
+  test('the Issues the host holds back, by repo, and the closes of each day', () => {
+    const drained: ChainNode = { ...host('issue_4', 'app'), stands: { count: 'notStarted', reason: 'drain' } }
+    const closed: ChainNode = { ...host('issue_5', 'app'), state: 'closed', stands: null }
+    const facts: PlanContextFacts = {
+      now: NOW,
+      project: projectOf('app'),
+      plan: planOf('app', []),
+      foreign: [],
+      chain: {
+        nodes: [host('issue_1', 'app'), host('issue_2', 'app'), host('issue_3', 'web'), drained, closed],
+        edges: [],
+      },
+      holds: [],
+      projects: [{ name: 'app', repo: '/src/app' }],
+      ci: { runs: 0, failedRuns: 0 },
+      window: null,
+      closes: [0, 1, 0, 2, 0, 0, 3],
+      record: {
+        seats: seatsOf([], null),
+        handovers: { total: 0, items: [] },
+        redSteps: [],
+        fixFollow: { days: 14, ships: 0, due72h: 0, followed72h: 0, share72h: null },
+        followUps: { summary: { ships: 0, followUps: 0, per100Ships: null, onPlanRows: 0 }, entries: [] },
+        decided: { total: 0, entries: [] },
+        ideas: { total: 0, entries: [] },
+      },
+    }
+    const context = planContextOf(facts)
+    expect(PlanContext.parse(context)).toEqual(context)
+    expect(context.queue.waitingOnHost).toEqual({
+      issues: 3,
+      repos: {
+        total: 2,
+        cut: 0,
+        items: [
+          { repo: 'app', issues: 2 },
+          { repo: 'web', issues: 1 },
+        ],
+      },
+    })
+    expect(context.queue.closeDays).toBe(7)
+    expect(context.queue.closesPerDay).toEqual([0, 1, 0, 2, 0, 0, 3])
   })
 })

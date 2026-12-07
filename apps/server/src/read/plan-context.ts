@@ -1,5 +1,7 @@
 import {
+  HOST_WAIT_WORD,
   PLAN_CONTEXT_BYTES,
+  PLAN_CONTEXT_CLOSE_DAYS,
   PLAN_CONTEXT_DAYS,
   PLAN_CONTEXT_FOLLOW_UPS,
   PLAN_CONTEXT_HANDOVERS,
@@ -32,7 +34,7 @@ import type { QueueReasons } from './flow.ts'
 
 /**
  * The packet a planning sitting reads before its first question (`GET /v1/planning/context`): the repo's merge price, its
- * open and unfiled work with the root of each wait, the holds and the record of how its work went
+ * open and unfiled work with the root of each wait, the queue, the holds and the record of how its work went
  * (`plan-context-record.ts`). The facts are read once by `readPlanContext`;
  * `planContextOf` is pure, so a fixture answers it. Only what the factory knows: library pins, consumers, users and
  * telemetry are the sitting's own reads.
@@ -90,6 +92,8 @@ export interface PlanContextFacts {
   /** the stored projects, to tell which project an Issue's repo text belongs to */
   projects: readonly { name: string; repo: string }[]
   ci: CiRuns
+  /** the Issues closed per day over `PLAN_CONTEXT_CLOSE_DAYS`, oldest first, across the whole factory */
+  closes: readonly number[]
   /** the merge window over the same days; null: none was held */
   window: ProjectMerge | null
   record: PlanContextRecord
@@ -306,6 +310,16 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const undated = (hold: PlanContextHold): number => (hold.kind === 'drain' && hold.until === null ? 1 : 0)
   holdsOut.sort((a, b) => undated(b) - undated(a) || weight(b) - weight(a) || a.subject.localeCompare(b.subject))
 
+  // -- the queue: the Issues the host holds back, by repo, and the closes of the week ----------------------------------
+  const onHost = chain.nodes.flatMap((node) =>
+    node.kind === 'issue' && node.state !== 'closed' && node.repo !== null && node.stands?.reason === HOST_WAIT_WORD
+      ? [node.repo]
+      : [],
+  )
+  const hostByRepo = Object.entries(count(onHost))
+    .map(([repo, issues]) => ({ repo, issues }))
+    .sort((a, b) => b.issues - a.issues || a.repo.localeCompare(b.repo, 'en'))
+
   // -- the project and its merge price ---------------------------------------------------------------------------------
   const stored = project.stored
   const budgetFile = Budgets.parse(project.raw).budgets
@@ -367,6 +381,11 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
         waiting: capped(waiting, cap),
       },
     },
+    queue: {
+      waitingOnHost: { issues: onHost.length, repos: capped(hostByRepo, cap) },
+      closeDays: PLAN_CONTEXT_CLOSE_DAYS,
+      closesPerDay: [...facts.closes],
+    },
     holds: {
       ...capped(holdsOut, cap),
       items: holdsOut.slice(0, cap).map((hold) => ({ ...hold, held: capped(hold.held.items, cap) })),
@@ -381,6 +400,19 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
     }
   }
   return build(1, RECORD_FLOOR)
+}
+
+/** The Issues closed per day over `PLAN_CONTEXT_CLOSE_DAYS` before `to`, oldest day first; a day with none is 0. */
+async function readCloses(sql: SQL, to: Date): Promise<number[]> {
+  const from = new Date(to.getTime() - PLAN_CONTEXT_CLOSE_DAYS * 86_400_000)
+  const rows = (await sql`
+    SELECT floor(extract(epoch FROM (at - ${from})) / 86400)::int AS day, count(*)::int AS closes
+    FROM factory.issue_events
+    WHERE result = 'applied' AND to_state = 'closed' AND at >= ${from} AND at < ${to}
+    GROUP BY 1`) as { day: number; closes: number }[]
+  const perDay = Array.from({ length: PLAN_CONTEXT_CLOSE_DAYS }, () => 0)
+  for (const row of rows) if (row.day >= 0 && row.day < PLAN_CONTEXT_CLOSE_DAYS) perDay[row.day] = row.closes
+  return perDay
 }
 
 const CiRow = z.object({ runs: z.coerce.number(), failed: z.coerce.number() })
@@ -419,7 +451,7 @@ export async function readPlanContext(
   const projects = await loadProjects(sql)
   const project = projectOf(projects, options.name)
   if (!project || (options.redact && project.work)) return null
-  const [chain, pulse, ci, window, record] = await Promise.all([
+  const [chain, pulse, ci, window, record, closes] = await Promise.all([
     readChain(sql, options.now, { redact: options.redact, queue: options.queue ?? undefined }),
     readPulse(sql, {
       now: options.now,
@@ -431,6 +463,7 @@ export async function readPlanContext(
     readCiRuns(sql, project.name, options.now),
     readMergeWindows(sql, { project: project.name, to: options.now, days: PLAN_CONTEXT_DAYS }),
     readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
+    readCloses(sql, options.now),
   ])
   // the other projects' rows that file into this repo; a work project's stay with its reader (NL18)
   const foreign = projects
@@ -452,5 +485,6 @@ export async function readPlanContext(
     ci,
     window,
     record,
+    closes,
   })
 }
