@@ -15,9 +15,11 @@ import { constants, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
   GENERATED_DRIVER,
+  REGENERATE_SUBJECT,
   type Regenerated,
   chainRenames,
   differsByGeneratedOnly,
+  generatedAmong,
   hasRegenerateRule,
   readRegenerated,
   regenerate,
@@ -1044,7 +1046,8 @@ class Lander {
   /** Whether only generated files tell the head from the reviewed range replayed on the base. */
   private async onlyRegenerated(base: string, readStep: string): Promise<boolean> {
     const kept = this.regenerated
-    if (!kept || kept.head !== this.head) return false
+    // head === tip: land made nothing of the range, so the other checks of the review speak
+    if (!kept || kept.head !== this.head || kept.head === kept.tip) return false
     if ((await this.uncovered(`${kept.from}..${kept.tip}`, readStep)).length > 0) return false
     return differsByGeneratedOnly(this.sh, this.repo.root, base, kept)
   }
@@ -1220,7 +1223,7 @@ class Lander {
       )
       return
     }
-    if (uncovered.every((commit) => commit.reason === 'stale')) {
+    if (uncovered.every((commit) => commit.reason === 'stale' || commit.subject === REGENERATE_SUBJECT)) {
       const resolved = await this.resolvedConflicts(base, readStep)
       if (resolved) {
         this.moved = undefined
@@ -1273,9 +1276,16 @@ class Lander {
     }
     const mb = await this.sh.read(['git', 'merge-base', tip, base])
     if (!mb) return null
+    // land's own regenerate commit and the generated files are no part of what was resolved: the repo's check holds them
+    const regenerates = hasRegenerateRule(this.repo.root)
     const subjects = async (range: string) => this.sh.read(['git', 'log', '--format=%s', range])
     const [then, now] = [await subjects(`${mb}..${tip}`), await subjects(`${base}..HEAD`)]
-    if (!then || then !== now) return null
+    const authored = (log: string | null) =>
+      log
+        ?.split('\n')
+        .filter((subject) => !regenerates || subject !== REGENERATE_SUBJECT)
+        .join('\n')
+    if (!then || !now || authored(then) !== authored(now)) return null
     // only the final tree is compared: that is what a squash lands; a rebase or a merge lands each commit as it stands
     if (now.includes('\n')) {
       try {
@@ -1295,7 +1305,9 @@ class Lander {
     const dir = mkdtempSync(join(tmpdir(), 'land-merge-'))
     try {
       const differing: string[] = []
-      for (const file of new Set([...before, ...after])) {
+      const files = [...new Set([...before, ...after])]
+      const generated = regenerates ? await generatedAmong(this.sh, this.repo.root, files) : new Set<string>()
+      for (const file of files.filter((name) => !generated.has(name))) {
         const verdict = await this.resolvedFile(dir, file, { mb, base, tip })
         if (verdict === null) return null
         if (verdict) differing.push(file)

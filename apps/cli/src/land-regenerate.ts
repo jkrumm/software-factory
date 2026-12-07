@@ -9,7 +9,7 @@ import { makefileIn } from '@software-factory/contract'
 /** What `git rebase` and `git merge-tree` are told so a generated file never stops them. */
 export const GENERATED_DRIVER = ['-c', 'merge.generated.driver=true']
 
-const COMMIT_SUBJECT = 'chore: regenerate after rebase'
+export const REGENERATE_SUBJECT = 'chore: regenerate after rebase'
 
 interface Output {
   code: number
@@ -36,7 +36,7 @@ export function hasRegenerateRule(root: string): boolean {
   return makefile !== undefined && /^merge-regenerate:/m.test(readFileSync(join(root, makefile), 'utf8'))
 }
 
-async function generatedAmong(git: Git, root: string, paths: readonly string[]): Promise<Set<string>> {
+export async function generatedAmong(git: Git, root: string, paths: readonly string[]): Promise<Set<string>> {
   if (paths.length === 0) return new Set()
   const ran = await git.run(['git', '-C', root, 'check-attr', '-z', 'merge', '--', ...paths])
   const fields = ran.code === 0 ? ran.out.split('\0') : []
@@ -79,7 +79,7 @@ export async function regenerate(git: Git, root: string): Promise<{ files: strin
   if (files.length === 0) return { files }
   const added = await git.run(['git', '-C', root, 'add', '--', ...files])
   const committed =
-    added.code === 0 ? await git.run(['git', '-C', root, 'commit', '--quiet', '-m', COMMIT_SUBJECT]) : added
+    added.code === 0 ? await git.run(['git', '-C', root, 'commit', '--quiet', '-m', REGENERATE_SUBJECT]) : added
   if (committed.code !== 0) return { failed: `the regenerated files cannot be committed: ${committed.err.trim()}` }
   return { files }
 }

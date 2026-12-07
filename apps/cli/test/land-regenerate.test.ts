@@ -69,6 +69,31 @@ describe('factory land with generated files', () => {
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  test('a hand-resolved conflict keeps its review through a rebase that regenerates', async () => {
+    await commit(work, 'feat: notes', { 'README.md': 'mine\n' })
+    await git(work, 'reset', '--quiet', '--soft', 'HEAD~2')
+    await git(work, 'commit', '--quiet', '-m', 'feat: a route')
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await commit(other(), 'feat: their notes', { 'README.md': 'theirs\n' })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await git(work, '-c', 'merge.generated.driver=true', 'rebase', 'origin/master').catch(() => '')
+    await writeFile(join(work, 'README.md'), 'theirs\nmine\n')
+    await writeFile(join(work, 'table.txt'), 'a\nb\nz\n')
+    await git(work, 'add', '.')
+    await git(work, '-c', 'core.editor=true', 'rebase', '--continue')
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd '${other()}' && git pull -q origin master && touch routes/c && printf 'a\\nc\\nz\\n' > table.txt && git add . && git commit -qm 'feat: route c' && git push -q origin master\n`,
+    )
+    const result = await land().done
+    expect(result.err).toContain('rebase: regenerated and committed table.txt')
+    expect(result.err.split('a conflict-only resolution keeps the review')).toHaveLength(3)
+    expect(result.code).toBe(0)
+    expect(await tableOnMaster()).toBe('a\nb\nc\nz')
+  })
+
   test('a reviewed range agw does not cover is no keeper of a review', async () => {
     await writeFile(join(state, 'covered-before'), STALE)
     const result = await land().done
