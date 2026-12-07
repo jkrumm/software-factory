@@ -137,6 +137,8 @@ export interface PlanningStore {
       rearm?: boolean
     },
   ): Promise<boolean>
+  /** drops one gate; false when no such gate */
+  removeGate(gate: { issue: IssueId; kind: GateKind; ref: string }): Promise<boolean>
   /** sets the times it names, never clears one; false when no such gate */
   markGate(gate: {
     issue: IssueId
@@ -185,6 +187,12 @@ export interface DependencyWait {
   gates: string[]
 }
 
+/** What a lead's `defer` stored and its Issue no longer waits for: the unreleased edges and the unpassed gates. */
+export interface AbandonedWaits {
+  edges: { issue: IssueId; after: IssueId }[]
+  gates: { issue: IssueId; kind: GateKind; ref: string }[]
+}
+
 /** An Issue that waits for a time, as its events made it: a lead's deferral, or the owner's pause that gave a time. */
 export interface TimerWait {
   issue: IssueId
@@ -219,6 +227,8 @@ export interface IssueReads {
   repoStatesOf(ids: readonly IssueId[]): Promise<Map<IssueId, { repo: string; state: 'open' | 'closed' }>>
   /** the Issues waiting on a dependency */
   dependencyWaits(): Promise<DependencyWait[]>
+  /** of the open Issues not in a dependency wait, what a `defer` left behind */
+  abandonedDeferWaits(): Promise<AbandonedWaits>
   /** the Issues waiting for a time */
   timerWaits(): Promise<TimerWait[]>
 }

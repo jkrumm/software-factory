@@ -215,8 +215,10 @@ nothing else: `after`, `after_days`, `not_before`, `stable_days`, `repo`, `kind`
 `factory plan unafter --issue <id> --after <id>` (`--after` repeats) removes stored `after` edges (set by `plan after`,
 `issue new --after` or a settle) from an open Issue, the mirror of `plan after`. It refuses an edge the Issue does
 not have (or one already satisfied), naming it, and then removes none of the set. Removing the last edge lets the next
-planning pass start a queued Issue. The removal is recorded as a note on the Issue. A lead's own `deferred --after`
-wait is its event, not an edge: it is not removed here, and a waiting Issue stays waiting until it ends.
+planning pass start a queued Issue. The removal is recorded as a note on the Issue. A lead's own `issue defer --after`
+wait is stored as edges too and is removed here the same way: the next planning pass then wakes the lead, once everything
+else it waits for is over. A wait that ends otherwise (a note that wakes the lead) has its unreleased edges and unpassed
+gates taken back by that pass.
 
 ## Changing an edge
 

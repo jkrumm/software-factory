@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_SIZES, OPEN_ISSUE_STATES } from '@software-factory/contract'
+import type { GateKind } from '../domains/planning/gates.ts'
 import type { DependencyWait, IssueReads, OpenIssueRow, TimerWait } from '../domains/planning/ports.ts'
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { readHeldEdges } from './edge-need.ts'
@@ -175,6 +176,26 @@ export function readIssues(tx: SQL): IssueReads {
           gates: row.wait.gates ?? [],
         }
       })
+    },
+
+    async abandonedDeferWaits() {
+      const edges: { issue_id: string; after_issue: string }[] = await tx`
+        SELECT e.issue_id, e.after_issue
+        FROM factory.planning_edges e
+        JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed' AND i.wait_reason IS DISTINCT FROM 'dependency'
+        WHERE e.kind = 'after' AND e.satisfied_at IS NULL AND 'defer' = (
+          SELECT a.source FROM factory.edge_events a
+          WHERE a.issue_id = e.issue_id AND a.target = e.after_issue AND a.kind = e.kind AND a.op = 'added'
+          ORDER BY a.id DESC LIMIT 1)`
+      const gates: { issue_id: string; kind: GateKind; ref: string }[] = await tx`
+        SELECT g.issue_id, g.kind, g.ref
+        FROM factory.planning_gates g
+        JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed' AND i.wait_reason IS DISTINCT FROM 'dependency'
+        WHERE g.source = 'defer' AND g.passed_at IS NULL`
+      return {
+        edges: edges.map((e) => ({ issue: idOf(e.issue_id), after: idOf(e.after_issue) })),
+        gates: gates.map((g) => ({ issue: idOf(g.issue_id), kind: g.kind, ref: g.ref })),
+      }
     },
 
     async timerWaits() {

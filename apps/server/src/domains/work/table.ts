@@ -109,7 +109,7 @@ function waitHint(issue: Issue, event: { kind: EventKind; payload?: unknown }): 
     case 'dependency': {
       const after = awaited(wait)
       if (event.kind === 'deferred') {
-        return `it is already waiting for ${after}: it resumes by itself ${over(wait)}, so end the turn; ${show(issue)} lists what it waits for`
+        return `it is already waiting for ${after}: it resumes by itself ${over(wait)}, so end the turn; ${wait.gates ? `\`factory read chain --issue ${issue.id}\`` : show(issue)} lists what it waits for`
       }
       return `it waits for ${after}${wait.gates ? '' : ' to close'}, so \`${verb}\` is not taken now: end the turn; it resumes by itself`
     }

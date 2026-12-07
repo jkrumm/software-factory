@@ -300,6 +300,17 @@ async function noteReopenedBlockers(stores: PlanningStores, deps: PlanningDeps):
   return ok(noted)
 }
 
+/**
+ * Takes back what a `defer` stored once its Issue no longer waits for it (a note woke the lead, a requeue): an open edge
+ * or gate left behind would hold the Issue later, refuse other waits as a cycle and read as a claim deadlock.
+ */
+async function retireAbandonedWaits(stores: PlanningStores, now: Date): Promise<void> {
+  const left = await stores.reads.abandonedDeferWaits()
+  const reason = 'the wait that stored it ended without it'
+  for (const edge of left.edges) await stores.planning.removeEdge({ ...edge, at: now, actor: 'factory', reason })
+  for (const gate of left.gates) await stores.planning.removeGate(gate)
+}
+
 /** The room the reasons of a wake text share between the Issues the lead waited for. */
 const WAKE_REASONS_MAX = 1200
 
@@ -339,7 +350,8 @@ async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promi
       ...wait.after.map((id) => {
         const closure = closures.get(id)
         const how = closure ? closedText(closure, reasonRoom) : states.get(id) === 'closed' ? 'closed' : null
-        return `Issue ${issueNumber(id)} ${how ?? 'is still open, and the wait for it was removed'}`
+        const open = edgeOf(id) ? 'closed and has since reopened' : 'is still open, and the wait for it was removed'
+        return `Issue ${issueNumber(id)} ${how ?? open}`
       }),
       ...passed.flatMap((gate) =>
         gate ? [`${gate.kind} gate ${gate.ref} passed${gate.outcome ? `: ${gate.outcome}` : ''}`] : [],
@@ -438,7 +450,10 @@ export async function planningPass(
   const gatesPassed = gated.ok ? gated.value.passed : []
 
   const chain = await deps.uow.run(async (stores) => {
+    // a `defer` writes its edges under this lock: taken before any edge is touched here, so neither side deadlocks
+    await stores.capacity.lock()
     const satisfied = await satisfyEdges(stores, deps.clock.now())
+    await retireAbandonedWaits(stores, deps.clock.now())
     const dependents = await wakeDependents(stores, deps)
     if (!dependents.ok) return dependents
     const reopened = await noteReopenedBlockers(stores, deps)

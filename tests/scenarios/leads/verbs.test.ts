@@ -145,6 +145,21 @@ test('a defer behind an Issue and a release is an edge and a gate, and the last 
   ])
 })
 
+test('a wait the owner ends by waking the lead leaves no edge and no gate behind', async () => {
+  const blocker = await w.admitted()
+  const issue = await w.admitted()
+  await w.tick()
+  const gate = 'release:basalt-ui@>=9.0.0'
+  await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', blocker, '--gate', gate])
+  await w.note(issue, 'go on without it', { wake: true })
+  expect(await stateOf(issue)).toEqual(['working', null])
+  expect((await w.cli(['plan', 'pass'])).code).toBe(0)
+  const [left] = await w.world.db.sql`
+    SELECT (SELECT count(*) FROM factory.planning_edges WHERE issue_id = ${issue})::int AS edges,
+      (SELECT count(*) FROM factory.planning_gates WHERE issue_id = ${issue})::int AS gates`
+  expect(left).toMatchObject({ edges: 0, gates: 0 })
+})
+
 test('a defer until a time waits and wakes as before, with no edge and no gate', async () => {
   const issue = await w.admitted()
   await w.tick()

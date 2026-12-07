@@ -490,6 +490,12 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       return rows.length === 1
     },
 
+    async removeGate({ issue, kind, ref }) {
+      const rows: unknown[] = await tx`
+        DELETE FROM factory.planning_gates WHERE issue_id = ${issue} AND kind = ${kind} AND ref = ${ref} RETURNING issue_id`
+      return rows.length === 1
+    },
+
     async markGate({ issue, kind, ref, checkedAt, passedAt, defaultedAt, outcome }) {
       const rows: unknown[] = await tx`
         UPDATE factory.planning_gates SET
