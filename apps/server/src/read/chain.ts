@@ -2,11 +2,14 @@ import { createHmac, randomBytes } from 'node:crypto'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf } from '@software-factory/contract'
+import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { IssueId } from '../kernel/ids.ts'
+import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { reusesKey, storedRef } from '../kernel/row-facts.ts'
 import { overlapsOf } from './chain-paths.ts'
 import { readFiledTexts } from './filed-text.ts'
+import { readFolderRows } from './plan-rows.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
@@ -177,7 +180,10 @@ export async function readChain(
     ORDER BY g.issue_id, g.kind, g.ref`
   const filedRows: unknown[] = await sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
   const projectRows: unknown[] = await sql`
-    SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects WHERE plan IS NOT NULL ORDER BY name`
+    SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects ORDER BY name`
+  const folderRows = await readFolderRows(sql)
+  const planEvents: { plan_id: string; kind: PlanEventKind }[] = await sql`
+    SELECT plan_id, kind FROM factory.plan_events ORDER BY id`
   const open = parse(IssueRow, openRows)
   const stored = parse(EdgeRow, storedRows)
   const waits = parse(WaitRow, waitRows)
@@ -202,10 +208,20 @@ export async function readChain(
   ]
 
   // The rows not yet filed, with the node or Issue each `after` names.
+  /** whether nothing is filed from the plan: it is shelved or closed on the slate */
+  const shut = (id: string): boolean => {
+    const status = planStatus(planEvents.filter((event) => event.plan_id === id))
+    return status === 'shelved' || status === 'closed'
+  }
+  /** the folder rows that are not filed: a broken row file, a shelved or closed plan */
+  const blocked = new Set<string>()
   const plans = projects.flatMap((project) => {
-    const parsed = Plan.safeParse(project.plan)
-    if (!parsed.success) return []
-    return parsed.data.rows.map((row) => ({
+    const parsed = project.plan == null ? null : Plan.safeParse(project.plan)
+    const legacy = parsed?.success ? parsed.data.rows : []
+    const folder = servedFolderRows(folderRows.get(project.name) ?? [], new Set(legacy.map((row) => row.key)))
+    for (const { row, plan, error } of folder)
+      if (error !== null || shut(`${project.name}/${plan}`)) blocked.add(`${project.name}:${row.key}`)
+    return [...legacyServed(legacy), ...folder].map(({ row }) => ({
       project: project.name,
       row: row.after ? { ...row, after: row.after.map((ref) => storedRef(project.name, project.yaml_name, ref)) } : row,
     }))
@@ -321,7 +337,7 @@ export async function readChain(
         const outcome = issues.get(edge.to)?.outcome
         return edge.closed && outcome != null && !SHIPPED.has(outcome)
       })
-    const taken = reused.has(`${project}:${row.key}`)
+    const taken = reused.has(`${project}:${row.key}`) || blocked.has(`${project}:${row.key}`)
     const waiting = taken || held || mine.some((edge) => !edge.closed) || until > now.getTime()
     return {
       id: rowId(project, row.key),

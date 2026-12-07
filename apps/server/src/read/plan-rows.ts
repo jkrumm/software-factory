@@ -1,0 +1,29 @@
+import type { StoredRowFile } from '@software-factory/contract/plan-folder'
+import type { SQL } from 'bun'
+import * as z from 'zod'
+
+const Row = z.object({
+  project: z.string(),
+  key: z.string(),
+  plan: z.string(),
+  path: z.string(),
+  open: z.boolean(),
+  head: z.unknown(),
+  facts: z.unknown(),
+  parse_error: z.string().nullable(),
+})
+
+const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
+
+/** The stored plan folder rows of every project, as `servedFolderRows` takes them. */
+export async function readFolderRows(sql: SQL): Promise<Map<string, StoredRowFile[]>> {
+  const rows: unknown[] = await sql`
+    SELECT project, key, plan, path, open, head, facts, parse_error FROM factory.plan_rows ORDER BY project, key`
+  const out = new Map<string, StoredRowFile[]>()
+  for (const raw of rows) {
+    const { project, head, facts, parse_error, ...row } = Row.parse(raw)
+    const stored = { ...row, head: json(head), facts: json(facts), parseError: parse_error }
+    out.set(project, [...(out.get(project) ?? []), stored])
+  }
+  return out
+}

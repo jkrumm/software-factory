@@ -14,6 +14,9 @@ const row = (plan: string, key: string, what: string, over: Partial<PlanRowIn['r
     target: 'lib',
     after: [],
     what,
+    plan: null,
+    path: 'docs/plan.yaml',
+    error: null,
     ...over,
   },
 })

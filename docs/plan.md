@@ -96,8 +96,8 @@ docs/plan/<plan>/<key>.yaml           one open row
 docs/plan/<plan>/done/<key>.yaml      one done row
 ```
 
-Both layouts are valid until `docs/plan.yaml` is removed. `factory plan check` reads both; the server files rows from
-`docs/plan.yaml` only, so a row that must run today goes there. It stores the folder's plans and rows at each sync: a file
+Both layouts are valid until `docs/plan.yaml` is removed. `factory plan check` reads both, and the server files rows from
+both. It stores the folder's plans and rows at each sync: a file
 that does not parse marks its own row (the last good copy stays), and a key that is in both layouts is a plan error, so the
 last valid `docs/plan.yaml` stays in force. The schemas are in `packages/contract/src/plan-folder.ts`;
 unknown fields are refused, and a file is at most 64 KiB.
@@ -154,6 +154,11 @@ The facts are a skeleton: fill each `<...>` before the plan lands.
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
 with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's open rows (`seats (plan <plan>)`, the lines below). Every error of the folder prints, in whatever plan it sits; a reference to a row it
 cannot find is a warning, since the row's plan may not be merged yet.
+
+The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
+has no row order, so folder rows file by plan, then key, after the file's own rows. A row is not filed, and `plan show` says why
+on it, while its file does not parse or says what a legacy row cannot (a gate other than a date, `after` beside `needs`, an
+Issue wait that no done row of the folder adopts), or while its plan is shelved or closed. Its Issue is filed into its plan.
 
 ## When a row is filed
 

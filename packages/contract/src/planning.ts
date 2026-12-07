@@ -56,6 +56,12 @@ export const PlanRowView = z
     after: z.array(z.string()),
     /** the row's `facts.what`: the part of the repo it owns; null when the row says none */
     what: z.string().nullable(),
+    /** the plan folder (`docs/plan/<plan>/`) the row is in; null for a row of `docs/plan.yaml` */
+    plan: z.string().nullable(),
+    /** the file that holds the row */
+    path: z.string(),
+    /** why the row's file was not taken over: the fields are its last good ones, and it is not filed */
+    error: z.string().nullable(),
   })
   .meta({ id: 'PlanRowView' })
 export type PlanRowView = z.infer<typeof PlanRowView>

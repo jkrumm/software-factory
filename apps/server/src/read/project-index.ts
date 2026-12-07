@@ -5,9 +5,11 @@ import {
   type ProjectIndexRow,
   type ProjectMedian,
 } from '@software-factory/contract'
+import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readFiledTexts } from './filed-text.ts'
+import { readFolderRows } from './plan-rows.ts'
 import { countsOf, DIGEST_WINDOW_MS, shipped as isShipped, type DigestIssue } from '../kernel/digest-scope.ts'
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
@@ -143,19 +145,25 @@ function hygieneOf(pass: Pass | undefined, earlier: readonly { at: Date; keys: S
 
 /** Plan rows done of all rows, per project: a row is done when its Issue (adopted or filed) is closed, as `rowStatuses` says. */
 async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: number }>> {
-  const plans = ((await sql`SELECT name, plan FROM factory.planning_projects WHERE plan IS NOT NULL`) as unknown[]).map(
-    (raw) => PlanRow.parse(raw),
+  const stored = ((await sql`SELECT name, plan FROM factory.planning_projects`) as unknown[]).map((raw) =>
+    PlanRow.parse(raw),
   )
+  const folderRows = await readFolderRows(sql)
+  const plans = stored.flatMap(({ name, plan }) => {
+    const parsed = plan == null ? null : PlanFile.safeParse(json(plan))
+    if (parsed && !parsed.success) return []
+    const legacy = parsed?.data.rows ?? []
+    const folder = servedFolderRows(folderRows.get(name) ?? [], new Set(legacy.map((row) => row.key)))
+    const rows = [...legacyServed(legacy), ...folder].map((served) => served.row)
+    return parsed || rows.length > 0 ? [{ name, rows }] : []
+  })
   const filed = (
     (await sql`
     SELECT f.project, f.row_key, f.issue_id, i.state, i.outcome FROM factory.planning_filed_rows f
     JOIN factory.issues i ON i.id = f.issue_id`) as unknown[]
   ).map((raw) => Filed.parse(raw))
   const filedBy = new Map(filed.map((row) => [`${row.project}:${row.row_key}`, row]))
-  const adopted = plans.flatMap((p) => {
-    const parsed = PlanFile.safeParse(json(p.plan))
-    return parsed.success ? parsed.data.rows.flatMap((r) => (r.issue === undefined ? [] : [issueId(r.issue)])) : []
-  })
+  const adopted = plans.flatMap((p) => p.rows.flatMap((r) => (r.issue === undefined ? [] : [issueId(r.issue)])))
   const filedTexts = await readFiledTexts(
     sql,
     filed.flatMap((row) => (row.state === 'closed' ? [row.issue_id as IssueId] : [])),
@@ -169,20 +177,18 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
   )
   const out = new Map<string, { done: number; total: number }>()
   for (const p of plans) {
-    const parsed = PlanFile.safeParse(json(p.plan))
-    if (!parsed.success) continue
-    const done = parsed.data.rows.filter((row) => {
+    const done = p.rows.filter((row) => {
       if (row.issue !== undefined) return closed.has(issueId(row.issue))
       const own = filedBy.get(`${p.name}:${row.key}`)
       if (own?.state !== 'closed') return false
       const text = filedTexts.get(own.issue_id as IssueId)
       return !text || !reusesKey(row, text)
     }).length
-    const named = new Set(parsed.data.rows.map((row) => row.key))
+    const named = new Set(p.rows.map((row) => row.key))
     const pruned = filed.filter(
       (row) => row.project === p.name && !named.has(row.row_key) && row.state === 'closed' && row.outcome === 'done',
     ).length
-    out.set(p.name, { done: done + pruned, total: parsed.data.rows.length + pruned })
+    out.set(p.name, { done: done + pruned, total: p.rows.length + pruned })
   }
   return out
 }

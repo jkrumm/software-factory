@@ -1,6 +1,10 @@
 import { type Closure, closedText, type Edge, holds, judgeEdges, releaseAtOf } from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
 import type { GateKind } from '../domains/planning/gates.ts'
+import { legacyServed, type ServedRow, servedFolderRows } from '@software-factory/contract/plan-folder'
+import { rowWarnings } from '@software-factory/contract/plan'
+import type { PlanEvent } from '../domains/planning/plan-tables.ts'
+import { planStatus } from '../domains/planning/slate.ts'
 import {
   changedFactsSheet,
   factsHead,
@@ -31,17 +35,57 @@ export interface PlanView {
   error: string | null
   warnings: string[]
   rows: RowStatus[]
+  /** the rows as written, both layouts: `docs/plan.yaml`'s in file order, then the folder's */
+  written: ServedRow[]
   /** done rows that left the plan file: filed rows the plan no longer names whose Issue closed `done` */
   pruned: number
 }
 
-/** Every stored plan with each row's state, derived from the Issues and the clock. Reads only. */
+/** A project with a plan in either layout, and its rows as written. */
+export type ServedPlan = PlanOf & { stored: StoredProject; written: ServedRow[] }
+
+/** Every project that has a plan: a `docs/plan.yaml` (or the error of one), or rows in a plan folder. */
+export async function servedPlans(planning: PlanningStores['planning']): Promise<ServedPlan[]> {
+  const folder = await planning.planRows()
+  return (await planning.projects()).flatMap((stored) => {
+    const legacy = stored.plan?.rows ?? []
+    const written = [
+      ...legacyServed(legacy),
+      ...servedFolderRows(
+        folder.filter((row) => row.project === stored.name),
+        new Set(legacy.map((row) => row.key)),
+      ),
+    ]
+    if (!stored.plan && !stored.planError && written.length === 0) return []
+    const plan = { version: 1 as const, rows: written.map((served) => served.row) }
+    return [{ project: stored.name, name: stored.project.name, plan, stored, written }]
+  })
+}
+
+/** The folder rows nothing is filed for, with why: a broken row file, or a plan shelved or closed on the slate. */
+function blockedRows(plans: readonly ServedPlan[], events: readonly PlanEvent[]): Map<string, string> {
+  return new Map(
+    plans.flatMap(({ project, written }) =>
+      written.flatMap(({ row, plan, error }) => {
+        if (plan === null) return []
+        const id = `${project}/${plan}`
+        const status = planStatus(events.filter((event) => event.plan === id))
+        const why =
+          error !== null
+            ? `broken row file: ${error}`
+            : status === 'shelved' || status === 'closed'
+              ? `plan ${id} is ${status}: its rows are not filed`
+              : null
+        return why === null ? [] : [[`${project}:${row.key}`, why] as const]
+      }),
+    ),
+  )
+}
+
+/** Every stored plan with each row's state, derived from the Issues, the slate and the clock. Reads only. */
 export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads'>, now: Date): Promise<PlanView[]> {
   const projects = await stores.planning.projects()
-  const withPlan = projects.filter((p) => p.plan !== null || p.planError !== null)
-  const plans: PlanOf[] = withPlan.flatMap((p) =>
-    p.plan ? [{ project: p.name, name: p.project.name, plan: p.plan }] : [],
-  )
+  const plans = await servedPlans(stores.planning)
   const filed = await stores.planning.filedRows()
   const adopted = plans.flatMap(({ plan }) =>
     plan.rows.flatMap((row) => (row.issue === undefined ? [] : [issueIdOf(row.issue)])),
@@ -64,15 +108,23 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     outcomes,
     closedAt,
     filedTexts,
+    blocked: blockedRows(plans, await stores.planning.planEvents()),
     now,
   })
-  return withPlan.map((p) => ({
-    project: p.name,
-    sha: p.planSha,
-    error: p.planError?.message ?? null,
-    warnings: p.planWarnings,
-    rows: statuses.filter((s) => s.project === p.name),
-    pruned: (pruned.get(p.name) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
+  return plans.map(({ project, stored, written }) => ({
+    project,
+    sha: stored.planSha,
+    error: stored.planError?.message ?? null,
+    warnings: [
+      ...stored.planWarnings,
+      ...rowWarnings(
+        written.flatMap((served) => (served.plan === null ? [] : [served.row])),
+        Object.keys(stored.project.lanes),
+      ),
+    ],
+    rows: statuses.filter((s) => s.project === project),
+    written,
+    pruned: (pruned.get(project) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
       .length,
   }))
 }
@@ -101,23 +153,26 @@ async function fileRow(
   deps: SyncDeps,
   at: { project: string; row: string },
 ): Promise<Result<Filed | null, PortError>> {
+  // the slate's verbs append under this lock, so a plan shelved or closed meanwhile is seen
+  await stores.capacity.lock()
   const views = await planViews(stores, deps.clock.now())
   const status = views.flatMap((v) => v.rows).find((s) => s.project === at.project && s.key === at.row)
   if (status?.state !== 'filable' || status.target === null) return ok(null)
   const projects = await stores.planning.projects()
   const source = projects.find((p) => p.name === status.project)
-  const row = source?.plan?.rows.find((r) => r.key === status.key)
+  const served = views.find((v) => v.project === status.project)?.written.find((w) => w.row.key === status.key)
   const target = projects.find((p) => p.name === status.target)
-  if (!source || !row || !target) return ok(null)
-  return fileFor(stores, deps, { source: source.name, row, target })
+  if (!source || !served || !target) return ok(null)
+  return fileFor(stores, deps, { source: source.name, row: served.row, plan: served.plan, target })
 }
 
 async function fileFor(
   stores: PlanningStores,
   deps: SyncDeps,
-  input: { source: string; row: PlanRow; target: StoredProject },
+  input: { source: string; row: PlanRow; plan: string | null; target: StoredProject },
 ): Promise<Result<Filed | null, PortError>> {
   const { row, target, source } = input
+  const plan = input.plan === null ? {} : { plan: `${source}/${input.plan}` }
   // A role that no longer resolves files nothing; the pass names the row and the field, and the next pass tries again.
   const seat = row.seat ? await resolveSeat(deps.roles, row.seat) : null
   if (seat && !seat.ok) {
@@ -138,6 +193,7 @@ async function fileFor(
         // the plan states the row's edges (`after` is what holds the row back); the triage loop settles it and takes its size
         edges: 'stated' as const,
         filer: { plan: `${source}:${row.key}` },
+        ...plan,
         ...(seat?.ok ? { seat: seat.value.seat } : {}),
         ...(row.lane ? { lane: row.lane } : {}),
         ...(row.checkpoint ? { checkpoint: row.checkpoint } : {}),
@@ -163,7 +219,7 @@ async function fileFor(
       at: deps.clock.now(),
     })
   }
-  await stores.planning.recordFiledRow({ project: source, key: row.key, issue, at: deps.clock.now() })
+  await stores.planning.recordFiledRow({ project: source, key: row.key, issue, at: deps.clock.now(), ...plan })
   return ok({ project: source, row: row.key, issue })
 }
 
@@ -174,13 +230,12 @@ async function fileFor(
  */
 async function resendFacts(stores: PlanningStores, deps: PlanningDeps): Promise<Result<number, PortError>> {
   const views = await planViews(stores, deps.clock.now())
-  const projects = await stores.planning.projects()
   const filed = await stores.planning.filedRows()
   let sent = 0
   for (const view of views) {
     for (const status of view.rows) {
       if (status.state !== 'open' || status.issue === null || !filed.has(`${status.project}:${status.key}`)) continue
-      const row = projects.find((p) => p.name === status.project)?.plan?.rows.find((r) => r.key === status.key)
+      const row = view.written.find((w) => w.row.key === status.key)?.row
       const history = await stores.work.history(status.issue)
       if (!row || !history) continue
       const texts = factsNotesOf(

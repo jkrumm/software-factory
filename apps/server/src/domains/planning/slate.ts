@@ -1,25 +1,14 @@
 import type { IssueId } from '../../kernel/ids.ts'
+import { type PlanStatus, planStatus, STATUS_AFTER } from '../../kernel/plan-status.ts'
 import { type Edge, holds } from './chain.ts'
-import type { PlanEvent, PlanEventKind } from './plan-tables.ts'
+import type { PlanEvent } from './plan-tables.ts'
 
 /**
  * The slate: every plan's status and the one rank order across all repos, both the fold of `plan_events`, oldest first.
  * Neither is a field of a plan or of its `plan.md`.
  */
 
-export type PlanStatus = 'active' | 'paused' | 'shelved' | 'closed'
-
-const STATUS_AFTER: Record<PlanEventKind, PlanStatus | null> = {
-  ranked: null,
-  paused: 'paused',
-  resumed: 'active',
-  shelved: 'shelved',
-  closed: 'closed',
-}
-
-/** A plan's status is the fold of its events, oldest first; a plan with none is `active`. */
-export const planStatus = (events: readonly Pick<PlanEvent, 'kind'>[]): PlanStatus =>
-  events.reduce<PlanStatus>((status, event) => STATUS_AFTER[event.kind] ?? status, 'active')
+export { planStatus, type PlanStatus }
 
 /** One `ranked` event: `plan` stands directly above `above`, or last among the ranked ones when null. */
 export interface Placement {

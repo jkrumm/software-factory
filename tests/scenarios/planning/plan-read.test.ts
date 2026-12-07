@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { ProjectPlanModel } from '@software-factory/contract'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { ChainModel, PlanningPassAnswer, ProjectIndexModel, ProjectPlanModel } from '@software-factory/contract'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { factory } from '../harness.ts'
 import { type Lab, startLab } from './lab.ts'
 
@@ -101,4 +103,141 @@ test('an unknown project is exit 4 for every caller, and --format plain prints o
     expect.stringMatching(/^tokens\topen\tissue_\d+\t-\tThe design tokens$/),
     'screens\twaiting\t-\tafter app:tokens\tThe screens',
   ])
+})
+
+const row = (key: string, extra = '') => `  - key: ${key}
+    title: Row ${key}
+    facts: { what: the part ${key} owns }
+${extra}`
+
+/** One plan for both layouts. A folder has no row order, so the keys are in alphabetical order. */
+const sameRows = (adopted: string) => `version: 1
+rows:
+${row('a-tokens')}${row('b-screens', '    after: [a-tokens]\n')}  - key: c-adopted
+    issue: ${adopted}
+${row('d-later', '    not_before: 2099-01-01T10:00:00+02:00\n')}${row('e-behind', '    after: [c-adopted]\n')}${row(
+  'f-shipped',
+  '    after: [a-tokens]\n    after_needs: shipped\n',
+)}${row('g-free')}`
+
+describe('a split plan', () => {
+  let split: Lab
+
+  const show = async (name: string) => ProjectPlanModel.parse((await split.cli(['plan', 'show', name])).json)
+  const pass = async () => PlanningPassAnswer.parse((await split.cli(['plan', 'pass'])).json)
+  const projectYaml = (name: string) => `apiVersion: factory/v2\nname: ${name}\n`
+  /** states, reasons and outcomes, with what two repos cannot share (their names and Issue numbers) taken out */
+  const states = async (name: string) =>
+    (await show(name)).rows.map(({ key, state, reason, outcome, issue, title, after, what, kind }) => ({
+      key,
+      state,
+      reason: reason?.replaceAll(`${name}:`, '').replace(/issue_\d+/g, 'issue') ?? null,
+      outcome,
+      filed: issue !== null,
+      title,
+      // a done row of a folder is its Issue: it waits for nothing
+      after,
+      what,
+      kind,
+    }))
+
+  beforeAll(async () => {
+    split = await startLab({
+      leads: true,
+      repos: {
+        old: { project: projectYaml('old') },
+        new: { project: projectYaml('new') },
+        mixed: { project: projectYaml('mixed') },
+      },
+    })
+    const adopted = (await split.file('old', 'filed by hand')).replace('issue_', '')
+    await split.commit('old', { 'docs/plan.yaml': sameRows(adopted) })
+    await split.commit('new', { 'docs/plan.yaml': sameRows(adopted) })
+    const done = await split.cli(['plan', 'split', join(split.root, 'new', 'docs', 'plan.yaml'), '--plan', 'build'])
+    expect(done.code).toBe(0)
+    await split.commit('new', {})
+    const folderRow = (title: string) => `title: ${title}\nfacts: { what: ${title} }\n`
+    const planMd = (title: string) => `---\nproduct: mixed\ntitle: ${title}\n---\n`
+    await split.commit('mixed', {
+      'docs/plan.yaml': `version: 1\nrows:\n${row('legacy-row')}`,
+      'docs/plan/live/plan.md': planMd('live'),
+      'docs/plan/live/good.yaml': folderRow('good'),
+      'docs/plan/live/done/gone.yaml': 'issue: 1\n',
+      'docs/plan/live/broken.yaml': 'title: [\n',
+      'docs/plan/live/gated.yaml': `${folderRow('gated')}gates: [{ release: v2 }]\n`,
+      'docs/plan/parked/plan.md': planMd('parked'),
+      'docs/plan/parked/parked-row.yaml': folderRow('parked'),
+      'docs/plan/over/plan.md': planMd('over'),
+      'docs/plan/over/over-row.yaml': folderRow('over'),
+    })
+    expect((await split.cli(['project', 'sync'])).code).toBe(0)
+    expect((await show('mixed')).rows.map((r) => r.key)).toContain('gone')
+    await rm(join(split.root, 'mixed', 'docs', 'plan', 'live', 'done', 'gone.yaml'))
+    await split.commit('mixed', {})
+    expect((await split.cli(['project', 'sync'])).code).toBe(0)
+    expect((await split.cli(['plan', 'shelve', 'mixed/parked', '--reason', 'later'])).code).toBe(0)
+    expect((await split.cli(['plan', 'close', 'mixed/over', '--reason', 'done with it'])).code).toBe(0)
+  })
+
+  afterAll(async () => {
+    await split.stop()
+  })
+
+  test('gives the states, reasons and filing order the legacy file gives', async () => {
+    const before = await states('old')
+    expect(await states('new')).toEqual(before)
+
+    const first = await pass()
+    const filedOf = (answer: typeof first, project: string) =>
+      answer.filed.filter((f) => f.project === project).map((f) => f.row)
+    expect(filedOf(first, 'old')).toEqual(['a-tokens', 'g-free'])
+    expect(filedOf(first, 'new')).toEqual(filedOf(first, 'old'))
+    expect(await states('new')).toEqual(await states('old'))
+
+    for (const { project, row: key, issue } of first.filed)
+      if (key === 'a-tokens' && project !== 'mixed')
+        expect((await split.cli(['issue', 'cancel', issue, '--reason', 'stop'])).code).toBe(0)
+    const second = await pass()
+    expect(filedOf(second, 'new')).toEqual(filedOf(second, 'old'))
+    expect(await states('new')).toEqual(await states('old'))
+
+    const chain = ChainModel.parse((await split.cli(['read', 'chain'])).json)
+    const rowNodes = (name: string) =>
+      chain.nodes
+        .filter((node) => node.kind === 'row' && node.repo === name)
+        .map((node) => [node.id.replace(`row:${name}:`, ''), node.state, node.planned, node.title, node.notBefore])
+    expect(rowNodes('new')).toEqual(rowNodes('old'))
+    expect(rowNodes('new').map(([key]) => key)).toContain('d-later')
+
+    const index = ProjectIndexModel.parse((await split.cli(['read', 'project-index'])).json)
+    const planOf = (name: string) => index.projects.find((p) => p.name === name)?.plan
+    expect(planOf('new')).toEqual(planOf('old'))
+  })
+
+  test('lists both layouts with their plan names, and a broken row alone is not filed', async () => {
+    const model = await show('mixed')
+    expect(model.rows.map((r) => [r.key, r.plan, r.path, r.state])).toEqual([
+      ['legacy-row', null, 'docs/plan.yaml', 'open'],
+      ['broken', 'live', 'docs/plan/live/broken.yaml', 'waiting'],
+      ['gated', 'live', 'docs/plan/live/gated.yaml', 'waiting'],
+      ['good', 'live', 'docs/plan/live/good.yaml', 'open'],
+      ['over-row', 'over', 'docs/plan/over/over-row.yaml', 'waiting'],
+      ['parked-row', 'parked', 'docs/plan/parked/parked-row.yaml', 'waiting'],
+    ])
+    const of = (key: string) => model.rows.find((r) => r.key === key)
+    expect(of('broken')?.error).toBeTruthy()
+    expect(of('broken')?.reason).toStartWith('broken row file: ')
+    expect(of('gated')?.error).toContain('release gate')
+    expect(of('good')?.error).toBeNull()
+    // a shelved and a closed plan's rows are not filed
+    expect(of('parked-row')?.reason).toBe('plan mixed/parked is shelved: its rows are not filed')
+    expect(of('over-row')?.reason).toBe('plan mixed/over is closed: its rows are not filed')
+    expect([of('parked-row')?.issue, of('over-row')?.issue]).toEqual([null, null])
+
+    const plain = await split.cli(['plan', 'show', 'mixed', '--format', 'plain'])
+    expect(plain.out).toContain('\tlive\tdocs/plan/live/good.yaml')
+
+    const filed = await split.cli(['issue', 'show', of('good')?.issue ?? '', '--format', 'json'])
+    expect(filed.out).toContain('mixed/live')
+  })
 })

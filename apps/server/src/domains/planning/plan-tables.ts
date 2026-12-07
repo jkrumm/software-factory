@@ -1,7 +1,8 @@
 /** The plan's tables as the store port reads and writes them (`migrations/*_plan_tables.sql`). */
 
-export const PLAN_EVENT_KINDS = ['ranked', 'paused', 'resumed', 'shelved', 'closed'] as const
-export type PlanEventKind = (typeof PLAN_EVENT_KINDS)[number]
+import type { PlanEventKind } from '../../kernel/plan-status.ts'
+
+export { PLAN_EVENT_KINDS, type PlanEventKind } from '../../kernel/plan-status.ts'
 
 export const GATE_KINDS = ['date', 'release', 'owner', 'pr'] as const
 export type GateKind = (typeof GATE_KINDS)[number]
@@ -39,7 +40,7 @@ export interface PlanEvent {
 
 /**
  * One plan row file. A file that does not parse sets `parseError` and keeps the last good `head` and `facts` (empty when it
- * never parsed). A row whose file is gone from the branch stays, `open` false.
+ * never parsed). A row whose open file is gone from the branch stays, `open` false; a done one is removed.
  */
 export interface PlanRowRecord {
   project: string

@@ -5,7 +5,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { PlanKey, type PlanRow, parsePlan, parseYamlText } from '@software-factory/contract/plan'
 import {
   fromLegacyRow,
-  type Need,
+  mapRefs,
   type PlanDoneStub,
   type PlanRowFile,
   parsePlanFolder,
@@ -55,15 +55,6 @@ function stubsOf(rows: readonly PlanRow[], project: string) {
   /** `'#<issue>'` back as its stub's key */
   const toKey = (ref: string): string => (ref.startsWith('#') ? (keyOf.get(Number(ref.slice(1))) ?? ref) : ref)
   return { toIssue, toKey }
-}
-
-const mapRefs = (file: PlanRowFile, map: (ref: string) => string): PlanRowFile => {
-  const need = (entry: Need): Need => (typeof entry === 'string' ? map(entry) : { ...entry, row: map(entry.row) })
-  return {
-    ...file,
-    ...(file.after ? { after: file.after.map(map) } : {}),
-    ...(file.needs ? { needs: file.needs.map(need) } : {}),
-  }
 }
 
 interface Split {

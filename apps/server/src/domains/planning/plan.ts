@@ -73,6 +73,8 @@ export interface PlanFacts {
   closedAt: ReadonlyMap<IssueId, Date>
   /** what each closed Issue a filed row names was filed with */
   filedTexts: ReadonlyMap<IssueId, FiledText>
+  /** rows nothing is filed for, by `project:key`, with why: a broken row file, a shelved or closed plan */
+  blocked?: ReadonlyMap<string, string>
   now: Date
 }
 
@@ -192,6 +194,11 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
           `key reused: ${row.key} was filed as ${earlier}, now closed, with another title and other facts; give this row a new key (or, if it is that Issue's row, adopt it: key and issue: ${n})`,
         ),
       )
+      continue
+    }
+    const blocked = facts.blocked?.get(ref)
+    if (blocked !== undefined) {
+      out.push(status('waiting', blocked))
       continue
     }
     if (inCycle.has(ref)) {

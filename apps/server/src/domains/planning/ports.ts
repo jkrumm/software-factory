@@ -131,7 +131,8 @@ export interface PlanningStore {
   issuePlans(): Promise<Map<IssueId, string>>
   /** appends one event; the log is never changed */
   appendPlanEvent(event: Omit<PlanEvent, 'id'>): Promise<void>
-  planRows(project: string, plan?: string): Promise<PlanRowRecord[]>
+  /** the stored rows by key: one project's (one plan's when `plan` is named), or every project's */
+  planRows(project?: string, plan?: string): Promise<PlanRowRecord[]>
   /** false when the stored row has this blob already */
   savePlanRow(row: PlanRowRecord): Promise<boolean>
   removePlanRow(row: { project: string; key: string }): Promise<void>

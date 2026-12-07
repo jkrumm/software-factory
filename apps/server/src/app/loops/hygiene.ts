@@ -59,7 +59,7 @@ import type { AgwPort } from '../../kernel/agw.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { recordIn } from '../issues.ts'
-import { planViews } from '../planning-pass.ts'
+import { planViews, servedPlans } from '../planning-pass.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { readGate, type FinderGate } from './gate.ts'
@@ -658,7 +658,7 @@ async function planRows(
     const projects = await stores.planning.projects()
     if (projects.some((p) => p.planError)) return ok(undefined)
     const views = await planViews(stores, deps.clock.now())
-    const plans = projects.flatMap((p) => (p.plan ? [{ project: p.name, name: p.project.name, plan: p.plan }] : []))
+    const plans = await servedPlans(stores.planning)
     const statuses = views.flatMap((view) => view.rows)
     return ok({
       project: project.name,
