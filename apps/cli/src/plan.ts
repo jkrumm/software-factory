@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
-import { lightChecklist, PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
+import { PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
 import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
 import type { FolderRow } from '@software-factory/contract/plan-folder'
 import { LineCounter, parse, parseDocument } from 'yaml'
@@ -10,6 +10,7 @@ import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
 import type { Io } from './operation.ts'
 import { checkFolder, isDirectory, type PlanTarget, planTarget } from './plan-folder-check.ts'
+import { freeAtLanding, planGraph, planSvg, rowSeat } from './plan-graph.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import { type Problem, problemLines, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
 
@@ -63,7 +64,7 @@ const legacySeatInput = (row: PlanFile['rows'][number]): SeatInput => ({
   issue: row.issue,
   repo: row.repo,
   facts: row.facts,
-  free: (row.after?.length ?? 0) === 0 && row.after_days === undefined && row.not_before === undefined,
+  free: freeAtLanding(row),
 })
 
 /** A folder's open row: `needs` and a date gate hold it back, as `after_days` and `not_before` hold a legacy row. */
@@ -82,21 +83,7 @@ const folderSeatInput = ({ key, row }: FolderRow): SeatInput => ({
 
 /** The seat each row starts on by the checklist, and the width: the rows free at landing, per repo. */
 function seatReport(rows: readonly SeatInput[], project: string) {
-  const seats = rows.map((row) => {
-    const misses = lightChecklist(row.facts ?? {}, row.paths)
-    const filed = row.seat === undefined ? null : 'role' in row.seat ? row.seat.role : row.seat.tier
-    const seat =
-      row.seat !== undefined
-        ? ('role' in row.seat ? row.seat.role === 'light' : row.seat.tier === 'haiku')
-          ? 'light'
-          : ('role' in row.seat ? row.seat.role === 'strong' : row.seat.tier === 'opus')
-            ? 'opus'
-            : 'lead'
-        : row.issue !== undefined || row.kind === 'docs' || (row.kind !== 'incident' && misses.length === 0)
-          ? 'light'
-          : 'lead'
-    return { key: row.key, seat, misses, filed }
-  })
+  const seats = rows.map((row) => ({ key: row.key, ...rowSeat(row) }))
   const byRepo = new Map<string, number>()
   for (const row of rows) {
     if (!row.free) continue
@@ -162,6 +149,8 @@ async function check(
   warnings: string[]
   report?: ReturnType<typeof seatReport>
   plan?: PlanFile
+  /** the project name the rows were read under, set with `plan` */
+  project?: string
 }> {
   if (Buffer.byteLength(text) > PLAN_LIMITS.maxBytes) {
     const message = `the file is larger than ${PLAN_LIMITS.maxBytes} bytes (${Buffer.byteLength(text)}); a plan over the limit is a broken plan`
@@ -190,7 +179,7 @@ async function check(
     if (host !== null && result.ok) warnings.push(...misplacedRows(result.plan, host))
     const opus = opusWarning(report.summary)
     if (opus !== null) warnings.push(opus)
-    return { rows: parsed.data.rows.length, problems: [], warnings, report, plan: parsed.data }
+    return { rows: parsed.data.rows.length, problems: [], warnings, report, plan: parsed.data, project: name }
   }
   const problems = schemaProblems(doc, lineCounter, parsed.error)
   return { rows: 0, problems, warnings: [] }
@@ -270,6 +259,39 @@ async function checkFolderVerb(input: {
   return EXIT.ok
 }
 
+/** The text of a plan file argument (`-` is stdin) and the name its problems are printed under. */
+async function readPlan(file: string, path: string, io: Io): Promise<{ text: string; label: string }> {
+  try {
+    const text = file === '-' ? await io.stdin() : await io.readFile(path)
+    return { text, label: file === '-' ? '<stdin>' : file }
+  } catch (error) {
+    throw usage(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+async function graphVerb(argv: readonly string[], io: Io): Promise<number> {
+  let parsed: ReturnType<typeof parseArgs<{ options: { format: { type: 'string' } }; allowPositionals: true }>>
+  try {
+    parsed = parseArgs({ args: [...argv], options: { format: { type: 'string' } }, allowPositionals: true })
+  } catch (error) {
+    throw usage(error instanceof Error ? error.message : String(error), 'factory plan graph [file] [--format svg|json]')
+  }
+  if (parsed.positionals.length > 1) throw usage('usage: plan graph [file]', 'factory plan graph docs/plan.yaml')
+  const format = parsed.values.format ?? 'svg'
+  if (format !== 'svg' && format !== 'json') throw usage(`--format must be svg or json, got: ${format}`)
+  const file = parsed.positionals[0] ?? DEFAULT_FILE
+  const path = resolve(io.cwd?.() ?? process.cwd(), file)
+  const { text, label } = await readPlan(file, path, io)
+  const { problems, plan, project } = await check(text, () => projectOf(file === '-' ? file : path, io))
+  if (plan === undefined || project === undefined) {
+    io.err(`${problemLines(label, problems).join('\n')}\n`)
+    throw usage(`${label}: ${problems.length} problem(s)`, `factory plan check ${file}`)
+  }
+  const graph = planGraph(plan, project)
+  io.out(format === 'json' ? render('json', graph, '') : planSvg(graph))
+  return EXIT.ok
+}
+
 async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   let parsed: ReturnType<typeof parseArgs<{ options: { format: { type: 'string' } }; allowPositionals: true }>>
   try {
@@ -287,13 +309,7 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   const path = resolve(base, file)
   const target = file === '-' ? null : planTarget(path)
   if (target !== null) return await checkFolderVerb({ arg: file, target, base, format, io })
-  let text: string
-  try {
-    text = file === '-' ? await io.stdin() : await io.readFile(path)
-  } catch (error) {
-    throw usage(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  const label = file === '-' ? '<stdin>' : file
+  const { text, label } = await readPlan(file, path, io)
   const { rows, problems, warnings, report } = await check(
     text,
     () => projectOf(file === '-' ? file : path, io),
@@ -346,9 +362,13 @@ function schemaVerb(argv: readonly string[], io: Io): number {
   return EXIT.ok
 }
 
-/** `factory plan schema | check [path]`: the plan format page and an offline check of a file or folder; no server, no token. */
+/** `factory plan schema | check [path] | graph [file]`: the format page, a check and a picture of a plan; no server, no token. */
 export async function planVerb(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'schema') return schemaVerb(argv.slice(1), io)
   if (argv[0] === 'check') return await checkVerb(argv.slice(1), io)
-  throw usage('usage: plan schema | plan check [path]', 'factory plan schema; factory plan check docs/plan.yaml')
+  if (argv[0] === 'graph') return await graphVerb(argv.slice(1), io)
+  throw usage(
+    'usage: plan schema | plan check [path] | plan graph [file]',
+    'factory plan schema; factory plan check docs/plan.yaml',
+  )
 }
