@@ -185,7 +185,7 @@ export function useLandWorld(): void {
   })
 }
 
-export function land(args: string[] = [], env: Record<string, string> = {}, cwd = work) {
+export function land(args: string[] = [], env: Record<string, string> = {}, cwd = work, observeStderr = false) {
   const proc = Bun.spawn(['bun', BIN, 'land', ...args], {
     cwd,
     env: {
@@ -206,12 +206,14 @@ export function land(args: string[] = [], env: Record<string, string> = {}, cwd 
     stdout: 'pipe',
     stderr: 'pipe',
   })
+  const [stderr, observedStderr] = observeStderr ? proc.stderr.tee() : [proc.stderr, undefined]
   return {
     proc,
+    observedStderr,
     done: (async () => ({
       code: await proc.exited,
       out: await new Response(proc.stdout).text(),
-      err: await new Response(proc.stderr).text(),
+      err: await new Response(stderr).text(),
     }))(),
   }
 }
