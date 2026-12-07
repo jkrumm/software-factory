@@ -31,8 +31,8 @@ function segmentsOf(merged: string, size: number): Segment[] {
 
 /**
  * Whether `resolved` is what a hand resolution of `merged` (a `git merge-file` output with markers of `size`) can be: the
- * settled text as it is, and each conflict as one side, or both sides in either order. Any other text in a conflict is the
- * resolver's own change. `conflicts` counts the conflicts, so a clean merge is told from a resolved one.
+ * settled text as it is, and each conflict as one side, or both sides' lines in any order. Any other text in a conflict is
+ * the resolver's own change. `conflicts` counts the conflicts, so a clean merge is told from a resolved one.
  */
 export function resolution(merged: string, resolved: string, size: number): { conflicts: number; ok: boolean } {
   const segments = segmentsOf(merged, size)
@@ -46,7 +46,20 @@ export function resolution(merged: string, resolved: string, size: number): { co
       typeof segment === 'string'
         ? [segment]
         : [segment.ours, segment.theirs, segment.ours + segment.theirs, segment.theirs + segment.ours]
-    const found = options.some((text) => resolved.startsWith(text, at) && match(i + 1, at + text.length))
+    let found = options.some((text) => resolved.startsWith(text, at) && match(i + 1, at + text.length))
+    if (!found && typeof segment !== 'string') {
+      const both = segment.ours + segment.theirs
+      const lines = (text: string) =>
+        text
+          .split(/(?<=\n)/)
+          .filter(Boolean)
+          .sort()
+      const candidate = resolved.slice(at, at + both.length)
+      found =
+        candidate.length === both.length &&
+        JSON.stringify(lines(candidate)) === JSON.stringify(lines(both)) &&
+        match(i + 1, at + both.length)
+    }
     if (!found) failed.add(key)
     return found
   }
