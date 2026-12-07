@@ -467,6 +467,20 @@ there with the script; its failure message says what to do.
 - From 23:00 to 07:00 in the host's local time only a page of an Issue of kind `incident` is sent; every other one, a
   retry among them, goes at 07:00. There is no setting. A held page reads `pending`.
 
+## The Queue Manager
+
+The team's first member (charter `team/queue-manager.md`). It runs only while `FACTORY_TEAM=queue-manager` is in `~/.config/factory/env` (comma-separated
+for more members); `make deploy` restarts the server when that file changed. Its tab starts on its first wake, never before.
+
+- **Read the tab:** it is `Queue Manager` in the factory's space of the Herdr app; `hc ls` names the terminal `team-queue-manager`, and `hc attach <address>` with that row's address opens it.
+- **Wake it:** `factory team note --text "..."` as the owner. A wake is picked up within a minute; a killed or closed tab is started fresh by the next wake.
+- **Stop it:** `factory team pause --member queue-manager --reason "..."`, or `factory team pause --all --reason "..."` for the whole team. The member's token is refused at once and the running shift is
+  interrupted within about 10 s (while its line waits for the owner's draft in the tab, once that hold ends, at most 75 s), until `factory team resume --member queue-manager` or `--all`.
+- **The record:** `factory read team` (state, last line, shifts, spend), `factory read packet queue-manager` (what a shift reads); every event is a row of
+  `factory.team_events`. `factory loop list` shows the `team` and `shifts` loops.
+- **Off:** pause the member first and let its running shift close (`factory read team`): without the loops nothing ends a shift or interrupts the session.
+  Then delete the line and `make deploy`. Delete it before rolling back to a release older than the setting, whose launch refuses an unknown key.
+
 ## Rebasing a plan file
 
 Leads append rows to `docs/plan.yaml` faster than a check and a CI run take, so a plain rebase conflicts on the last

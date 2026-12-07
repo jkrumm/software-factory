@@ -79,8 +79,8 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
   })
 }
 
-/** The Queue Manager's wake check: events within a minute, the sweep every `SWEEP_MS`. */
-export const TEAM_LOOP = declareLoop({ name: 'team', leastMs: 60_000 })
+/** The Queue Manager's wake check: events within a minute (the shift loop's beat included), the sweep every `SWEEP_MS`. */
+export const TEAM_LOOP = declareLoop({ name: 'team', leastMs: 45_000 })
 
 const SWEEP_MS = 45 * 60_000
 

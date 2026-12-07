@@ -4,7 +4,7 @@ import * as z from 'zod'
 import { PROCESS_LOCK_WAIT_MS } from './adapters/postgres/process-lock.ts'
 import { DEFAULT_RECHECK_MS, DEFAULT_RETRY_MS } from './domains/quality/watch.ts'
 import { parseEnv, type Environment } from './kernel/env.ts'
-import { MEMBER_NAMES } from './kernel/events.ts'
+import { MEMBER_NAMES, type MemberName } from './kernel/events.ts'
 import { memberToken } from './kernel/member-token.ts'
 
 const DEFAULT_GRACE_MS = 2 * 60_000
@@ -41,6 +41,8 @@ const Env = z.object({
   FACTORY_PROJECT_GROUPS_FILE: z.string().optional(),
   /** 1 lets the test clock offset be set; only a scenario sets it */
   FACTORY_TEST_MODE: z.enum(['0', '1']).optional(),
+  /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`); unset: none */
+  FACTORY_TEAM: z.string().optional(),
   /** the agw binary the server calls for agent work */
   FACTORY_AGW_BIN: z.string().min(1).optional(),
   /** moves the server's clock by this many ms; honored only with FACTORY_TEST_MODE=1 */
@@ -81,6 +83,8 @@ export interface Settings {
   throughputFile: string | undefined
   /** the file the Herdr app's project groups are read from */
   projectGroupsFile: string
+  /** the members whose wakes and shifts this server runs (`FACTORY_TEAM`) */
+  team: readonly MemberName[]
   /** the agw binary the review reads go through */
   agwBin: string
   /** moves the server's clock; only ever non-zero in a test (`FACTORY_TEST_MODE=1`), to reach a date a real clock would take 30 days to */
@@ -98,6 +102,19 @@ export interface Settings {
     /** how long after the server starts no check runs: a restart is a deploy */
     graceMs: number
   }
+}
+
+/** `FACTORY_TEAM` as member names, each once; a name no member has refuses the start. */
+function teamOf(value: string | undefined): MemberName[] {
+  const names = (value ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
+  return [...new Set(names)].map((name) => {
+    const member = MEMBER_NAMES.find((known) => known === name)
+    if (!member) throw new Error(`FACTORY_TEAM names ${name}: the members are ${MEMBER_NAMES.join(', ')}`)
+    return member
+  })
 }
 
 /** The server's settings from its environment; throws one message naming every bad key. */
@@ -132,6 +149,7 @@ export function loadSettings(env: Environment): Settings {
     if (twin) throw new Error(`${twin[0]} is the token derived for member ${member}: every caller needs its own`)
   }
   return {
+    team: teamOf(data.FACTORY_TEAM),
     tokens: {
       owner: data.FACTORY_TOKEN,
       ...(data.FACTORY_AGENT_TOKEN ? { agent: data.FACTORY_AGENT_TOKEN } : {}),

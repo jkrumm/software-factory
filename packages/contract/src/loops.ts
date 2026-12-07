@@ -295,6 +295,7 @@ export const LOOP_NAMES = [
   'basalt-drift',
   'telemetry-review',
   'team',
+  'shifts',
 ] as const
 export type LoopName = (typeof LOOP_NAMES)[number]
 
