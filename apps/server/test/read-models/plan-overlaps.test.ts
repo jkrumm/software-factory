@@ -72,6 +72,13 @@ describe('likely duplicate chains', () => {
     expect(duplicateChainsOf([sweep, small], 'lib')).toEqual([])
   })
 
+  test('a label or an anchor joined to a path ends it', () => {
+    expect(pathsOf('packages/server:src/effect/index.ts#run and https://example.com/a/b.ts', 'lib')).toEqual([
+      'packages/server',
+      'src/effect/index.ts',
+    ])
+  })
+
   test('the paths of what: no reading list, no common file, no npm scope, a glob cut to its directory', () => {
     expect(
       pathsOf(

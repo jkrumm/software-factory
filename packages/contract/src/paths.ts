@@ -53,8 +53,9 @@ export function namedPaths(facts: unknown): string[] {
  */
 export function scopedPaths(text: string, repo: string): string[] {
   const found = new Set<string>()
-  for (const word of bareWords(text)) {
-    if (/^[@~/]/.test(word) || word.includes('://') || HOST.test(word)) continue
+  // here a ':' or '#' inside a word ends the path too (`packages/server:src/x.ts`, `src/x.ts#name`)
+  for (const word of bareWords(text).flatMap((bare) => (bare.includes('://') ? [] : bare.split(/[:#]/)))) {
+    if (/^[@~/]/.test(word) || HOST.test(word)) continue
     let segments = word.split('/')
     if (segments[0] === repo) segments = segments.slice(1)
     const glob = segments.findIndex((segment) => segment.includes('*'))
