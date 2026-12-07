@@ -431,6 +431,7 @@ test.describe('nothing waits', () => {
             errandsReached: { perDay: 0, errands: 0 },
           },
           setByYou: [],
+          next: [],
         },
       }),
     )

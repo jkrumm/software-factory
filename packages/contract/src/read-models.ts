@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { QueueReason, QueueStatesView } from './capacity.ts'
 import { Headline } from './headline.ts'
+import { NeedNext, NEEDS_NEXT_MAX } from './needs-next.ts'
 import { IssueRef } from './planning.ts'
 import { EFFORTS, LeadSeat, OPEN_WHEN, TIERS } from './roles.ts'
 import { TEAM_END_STATES } from './team.ts'
@@ -155,6 +156,11 @@ export const NeedsModel = z
     }),
     /** the switches that are not run and the Issues he paused, oldest first within each */
     setByYou: z.array(SetByYou),
+    /**
+     * What is next for him: his acts and the holds he set that hold something, by rows plus Issues held (ties: errand,
+     * decision, review, switch, pause, then the oldest), then one line for the product that runs dry first
+     */
+    next: z.array(NeedNext).max(NEEDS_NEXT_MAX),
   })
   .meta({ id: 'NeedsModel' })
 export type NeedsModel = z.infer<typeof NeedsModel>

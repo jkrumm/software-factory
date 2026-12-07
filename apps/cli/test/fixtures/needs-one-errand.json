@@ -84,5 +84,23 @@
       "until": null,
       "redacted": false
     }
+  ],
+  "next": [
+    {
+      "kind": "errand",
+      "ref": "errand_00000000-0000-7000-8000-000000000001",
+      "words": "Re-run the install: the first attempt failed and left the host without its grants",
+      "holds": { "rows": 0, "issues": 0 },
+      "since": "2026-12-06T04:00:00.000Z",
+      "tried": "tried, failed: sudo: /etc/sudoers.d/colima is world writable"
+    },
+    {
+      "kind": "planning",
+      "ref": "argo",
+      "words": "plan argo, 0.4 days left, /plan argo",
+      "holds": { "rows": 0, "issues": 0 },
+      "since": null,
+      "tried": null
+    }
   ]
 }

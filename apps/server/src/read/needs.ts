@@ -4,6 +4,7 @@ import type { ChainModel, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@sof
 import { ERRAND_NEEDS, INTAKE_KINDS, PLAN_SHIPPED_OUTCOMES, YOURS_KINDS } from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
+import { type HeldCounts, nextOf, type Planning, planningOf, readSettingHolds } from './needs-next.ts'
 import { readOwnerLoad } from './kpis.ts'
 import {
   CHECK_BROKEN_NOTE,
@@ -15,7 +16,9 @@ import {
 } from '../kernel/run.ts'
 import { hostOf } from '../kernel/hands.ts'
 import { readLongWaits } from './long-waits.ts'
+import { type QueueReasons } from './flow.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
+import { readRoadmap } from './roadmap.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { readSetByYou, type ScopedSetting, settingsModel } from './set-by-you.ts'
 import { specAtOwner } from './spec-path.ts'
@@ -38,6 +41,9 @@ export interface ScopedNeeds {
   load: OwnerLoad
   items: ScopedNeed[]
   setByYou: ScopedSetting[]
+  /** what each setting holds, by its id; `next` is ranked by it */
+  settingHolds: ReadonlyMap<string, HeldCounts>
+  planning: Planning | null
 }
 
 const KIND_ORDER: readonly NeedKind[] = ['decision', 'review', 'errand', 'held_signal', 'long_wait']
@@ -59,6 +65,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
   })
   const count = (kind: NeedKind) => items.filter((item) => item.kind === kind).length
   const sum = (kinds: readonly NeedKind[]) => kinds.reduce((total, kind) => total + count(kind), 0)
+  const setByYou = settingsModel(needs.setByYou, options)
   return {
     at: needs.at.toISOString(),
     load: needs.load,
@@ -72,7 +79,8 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       yours: sum(YOURS_KINDS),
       intake: sum(INTAKE_KINDS),
     },
-    setByYou: settingsModel(needs.setByYou, options),
+    setByYou,
+    next: nextOf({ items, setByYou, settingHolds: needs.settingHolds, planning: needs.planning }),
   }
 }
 
@@ -253,6 +261,10 @@ export async function readNeeds(
     chain?: ChainModel
     /** the counting epoch, for the owner's load figures; absent or null, the whole window counts */
     epoch?: Date | null
+    /** why each queued Issue stays queued; absent or null, a drain holds nothing in `next` */
+    queue?: QueueReasons | null
+    /** what the roadmap is read from; absent, `next` has no planning line */
+    roadmap?: Omit<Parameters<typeof readRoadmap>[1], 'now' | 'queue'>
   } = {},
 ): Promise<ScopedNeeds> {
   const open = await loadOpenProjects(sql)
@@ -438,10 +450,11 @@ export async function readNeeds(
     unseated.flatMap((item) => (item.issue ? [item.issue] : [])),
     options.seatTable,
   )
+  const chain = options.chain ?? (await readChain(sql, now))
   const holding = await readHoldings(
     sql,
     unseated.flatMap((item) => (item.issue ? [{ issue: item.issue, since: item.since }] : [])),
-    options.chain ?? (await readChain(sql, now)),
+    chain,
   )
   const items = unseated.map((item): ScopedNeed => ({
     ...item,
@@ -450,10 +463,15 @@ export async function readNeeds(
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
   // stable: within a kind and an equal weight, the SQL's newest-first order stands
+  const setByYou = await readSetByYou(sql, open, now)
   return {
     at: now,
     load: await readOwnerLoad(sql, now, options.epoch ?? null),
-    setByYou: await readSetByYou(sql, open, now),
+    setByYou,
+    settingHolds: await readSettingHolds(sql, setByYou, { now, chain, queue: options.queue }),
+    planning: options.roadmap
+      ? planningOf(await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue }))
+      : null,
     items: items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || weight(b) - weight(a)),
   }
 }
