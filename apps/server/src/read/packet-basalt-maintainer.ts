@@ -181,7 +181,8 @@ async function issueSection(
     SELECT i.id, i.repo, i.state, i.wait_reason, COALESCE(f.payload->>'title', '') AS title, f.actor, f.at AS filed_at,
       f.payload AS filed,
       (SELECT p.value FROM factory.planning_prios p WHERE p.issue_id = i.id ORDER BY p.at DESC, p.id DESC LIMIT 1) AS prio,
-      (SELECT s.source FROM factory.intake_signals s WHERE s.issue_id = i.id ORDER BY s.received_at, s.id LIMIT 1) AS source
+      (SELECT s.source FROM factory.intake_signals s WHERE s.issue_id = i.id AND s.state IN ('filed', 'promoted')
+        ORDER BY s.received_at, s.id LIMIT 1) AS source
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     WHERE i.repo IN ${sql([...libraries])} AND i.state <> 'closed'

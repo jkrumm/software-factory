@@ -104,6 +104,9 @@ async function seed(): Promise<void> {
       VALUES (${`signal_${n}`}, ${n === 1 ? 'agent:argo' : 'agent:work-repo-1'}, 'request', 'factory', 'agent', 'basalt-server',
         ${`f${n}`}, 'ask', 'see packages/server/src/lifecycle.ts', ${ago(30)}, 'filed', ${id})`
   }
+  // a later signal that only joined a hand-filed Issue names no filer
+  await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
+    VALUES ('signal_joined', 'agent:argo', 'request', 'factory', 'agent', 'basalt-ui', 'f5', 'ask', 'me too', ${ago(1)}, 'amended', 'issue_5')`
   await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at) VALUES ('issue_4', 'issue_1', ${ago(9)})`
   await sql`INSERT INTO factory.planning_prios (key, issue_id, value, actor, at)
     VALUES ('p1', 'issue_1', 50, 'owner', ${ago(5)})`
@@ -183,6 +186,7 @@ describe("the Basalt Maintainer's packet of 5 December", () => {
     expect(text).toContain(
       '- issue_1 basalt-server: queued, 3 d old, prio 50, haiku high, by agent:argo, blocks issue_4 (argo, working): Drain',
     )
+    expect(text).toContain('- issue_5 basalt-ui: queued, 2 h old, prio 0, haiku high, by factory: Button size')
     expect(text.indexOf('- issue_1 basalt-server')).toBeLessThan(text.indexOf('- issue_2 basalt-server'))
     expect(text).toContain('- 73 in 2 consumers\n- iris: 45 of 48\n- argo: 28 of 30')
     expect(text).toContain('- basalt-ui: 25% of slot time (20 min), 1 of 2 runs red (50%)')
