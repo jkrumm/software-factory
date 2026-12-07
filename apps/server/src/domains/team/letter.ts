@@ -130,7 +130,8 @@ function idleLines({ events, now }: LetterFacts): string[] {
   })
 }
 
-export const LETTER_SECTIONS: readonly LetterSection[] = [
+/** The registry: the letter's sections in their order. */
+const LETTER_SECTIONS: readonly LetterSection[] = [
   { key: 'headline', lines: ({ headline }) => [headline ?? 'The headline could not be read'] },
   { key: 'members', lines: memberLines },
   { key: 'pauses', lines: pauseLines },
