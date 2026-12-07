@@ -1,4 +1,4 @@
-import type { ArtifactList, CollectionList, ReadIssueCard } from '@software-factory/contract'
+import { type ArtifactList, type CollectionList, isLeadEvidence, type ReadIssueCard } from '@software-factory/contract'
 
 type Artifact = ArtifactList['artifacts'][number]
 export type Collection = CollectionList['collections'][number]
@@ -82,9 +82,6 @@ export function projectsOfRows(rows: readonly ArtifactRow[], keep?: string): str
 /** Why the default view leaves a row out: a lead's evidence, its Issue is closed (a Spec or Decision only), or a newer copy has its title. */
 export type Hidden = 'evidence' | 'closed' | 'superseded'
 
-/** A lead's evidence: a Report an Issue owns. It is read on its Issue, and here only under Show all. */
-const isEvidence = ({ artifact }: ArtifactRow): boolean => artifact.issueId !== null && artifact.kind === 'report'
-
 const titleKey = (row: ArtifactRow): string | null =>
   row.project ? `${row.project}\u0000${row.artifact.title.trim().toLowerCase()}` : null
 
@@ -98,7 +95,7 @@ export function hiddenRows(rows: readonly ArtifactRow[]): Map<string, Hidden> {
   const newest = new Set<string>()
   for (const row of rows) {
     // evidence supersedes nothing: a newer one of the same title never hides what was addressed to him
-    if (isEvidence(row)) {
+    if (isLeadEvidence(row.artifact)) {
       hidden.set(row.artifact.id, 'evidence')
       continue
     }
