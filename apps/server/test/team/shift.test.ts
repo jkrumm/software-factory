@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { teamUses } from '../../src/app/team.ts'
-import { shiftLine, teamShifts, wakePacket, type TeamShiftDeps } from '../../src/app/team-shifts.ts'
+import { SHIFT_CLOSE, shiftLine, teamShifts, wakePacket, type TeamShiftDeps } from '../../src/app/team-shifts.ts'
 import { teamWakes } from '../../src/app/team-wakes.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import type { TerminalInfo } from '../../src/domains/leads/ports.ts'
@@ -58,7 +58,7 @@ describe('the shift runner', () => {
     expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '1' })
     expect(await w.pass()).toMatchObject({ did: 'sent', shift: '1' })
     expect(await w.pass()).toEqual({ did: 'running', shift: '1' })
-    expect(w.terminals.typed).toEqual(['Shift 1. Wake: a referral. Packet: /beside/shift-1.md.'])
+    expect(w.terminals.typed).toEqual([`Shift 1. Wake: a referral. Packet: /beside/shift-1.md. ${SHIFT_CLOSE}`])
     expect(w.terminals.started).toHaveLength(1)
   })
 
@@ -75,7 +75,7 @@ describe('the shift runner', () => {
     expect(w.store.rows.find((row) => row.kind === 'shift_logged')?.payload).toMatchObject({ byServer: true })
     await w.wake('referral:2', 'another referral')
     expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
-    expect(w.terminals.typed).toEqual(['Shift 2. Wake: another referral. Packet: /beside/shift-2.md.'])
+    expect(w.terminals.typed).toEqual([`Shift 2. Wake: another referral. Packet: /beside/shift-2.md. ${SHIFT_CLOSE}`])
   })
 
   test('a line held back by a member that works on is never closed', async () => {
@@ -212,7 +212,7 @@ describe('the shift text', () => {
       ].join('\n'),
     )
     expect(shiftLine('3', wakes, '/p/shift-3.md')).toBe(
-      'Shift 3. Wake: a referral; an owner note. Packet: /p/shift-3.md.',
+      `Shift 3. Wake: a referral; an owner note. Packet: /p/shift-3.md. ${SHIFT_CLOSE}`,
     )
   })
 })

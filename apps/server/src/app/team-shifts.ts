@@ -16,7 +16,8 @@ import type { UnitOfWork } from './unit-of-work.ts'
  * A team member's shifts (rows tm-member-runtime and tm-member-keep). A member is one Claude Code session in its own tab of the factory's space,
  * started on its first wake and never before, in a folder of its own and never a checkout: its charter is the system prompt,
  * the edit tools are refused by Claude Code, what its shell writes lands in that folder, and it calls the API with its own derived token. A shift is one message typed into it, "Shift N. Wake: <reasons>.
- * Packet: <path>.", the packet a file put beside the tab; the member ends it with `factory team log`.
+ * Packet: <path>." and the
+ * command that closes it (`factory team log`), the packet a file put beside the tab.
  *
  * Keeping it alive: a shift with no hook event and no screen change for the idle limit is closed as failed (an idle
  * watchdog, never a turn or a wall-clock cap), and one whose turn never ended is interrupted and its session replaced. A
@@ -104,9 +105,13 @@ export function wakePacket(input: { member: MemberName; shift: string; wakes: re
   return [`# Shift ${input.shift} of ${input.member}`, '', '## Wake', '', ...lines, ''].join('\n')
 }
 
+/** How a shift closes, said in every message: a cleared or fresh session keeps no memory of it. */
+export const SHIFT_CLOSE =
+  'End it with factory team log --end-state <acted|nothing|handed|needs-owner|failed> --line "<your line>"; a line only written as your answer is not recorded.'
+
 /** The one message of a shift. */
 export const shiftLine = (shift: string, wakes: readonly Wake[], packet: string): string =>
-  `Shift ${shift}. Wake: ${wakes.map((wake) => wake.reason).join('; ')}. Packet: ${packet}.`
+  `Shift ${shift}. Wake: ${wakes.map((wake) => wake.reason).join('; ')}. Packet: ${packet}. ${SHIFT_CLOSE}`
 
 const turnEnded = (status: string | null | undefined): boolean => status === 'idle' || status === 'done'
 

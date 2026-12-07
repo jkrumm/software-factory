@@ -151,7 +151,10 @@ describe('a member tab', () => {
     // one message, never a positional prompt; the packet lies beside the tab
     expect(tab.sent).toHaveLength(1)
     const [line = ''] = tab.sent
-    const packet = /^Shift 1\. Wake: an Errand raised again\. Packet: (.+shift-1\.md)\.$/.exec(line)?.[1]
+    const packet =
+      /^Shift 1\. Wake: an Errand raised again\. Packet: (.+shift-1\.md)\. End it with factory team log /.exec(
+        line,
+      )?.[1]
     expect(packet).toBeDefined()
     expect(readFileSync(packet as string, 'utf8')).toContain('errand:5110:raised-2')
   })
