@@ -452,6 +452,15 @@ test('the budget, the no-gos and the week of a plan.md', () => {
   expect(noGoOf(['src/paymentClient.ts'], ['payments'], [])).toBe('payments')
   expect(noGoOf(['infra/prod/db.tf'], ['infra/prod'], [])).toBe('infra/prod')
   expect(noGoOf([], ['auth'], [])).toBeNull()
+  expect(noGoOf(['apps/api/src/garmin/sync.ts'], ['the Garmin health ingestion path'], [])).toBe(
+    'the Garmin health ingestion path',
+  )
+  expect(noGoOf(['src/imap/client.ts'], ['the IMAP credentials'], [])).toBe('the IMAP credentials')
+  expect(noGoOf(['src/spam/score.ts'], ['the spam gate'], [])).toBe('the spam gate')
+  expect(noGoOf(['src/mailer/out.ts'], ['the send path (`src/mailer`)'], [])).toBe('the send path (`src/mailer`)')
+  expect(upkeepBoundsOf('## Appetite\n\n- Issues a week: 2\n\n## Bounds\n\n1. auth\n')).toBe(
+    'its Bounds list no "- <no-go>" item',
+  )
   expect(pathsNamedIn('apps/api/src/mail.ts, docs/plan/*, and Makefile. See package.json.')).toEqual([
     'apps/api/src/mail.ts',
     'docs/plan',

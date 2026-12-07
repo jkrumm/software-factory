@@ -46,12 +46,15 @@ export function upkeepBoundsOf(body: string): UpkeepBounds | string {
     else if (inItem && /^\s+\S/.test(line)) noGos[noGos.length - 1] += ` ${line.trim()}`
     inItem = item !== undefined || (inItem && /^\s+\S/.test(line))
   }
+  if (noGos.length === 0) return 'its Bounds list no "- <no-go>" item'
   return { budget: Math.min(Number(budget), TELEMETRY_MAX_FINDINGS), noGos }
 }
 
 /** A no-go that says "any file an open row ... names" stands for those rows' paths, not for its words. */
 const OPEN_ROWS = /\bopen row\b/i
 const FILLER = new Set(['a', 'an', 'the', 'any', 'all', 'and', 'of', 'data', 'file', 'files', 'path', 'paths'])
+/** Words too common in paths to name an area alone: an entry made of these only needs one path that names them all. */
+const GENERIC = new Set(['api', 'public', 'send', 'gate', 'health', 'ingestion', 'code', 'service', 'flow', 'logic'])
 
 const wordsOf = (text: string): string[] =>
   text
@@ -80,9 +83,26 @@ export const pathsNamedIn = (text: string): string[] =>
   ).map(trimmedPath)
 
 /**
- * The no-go a finding's paths fall under, or null. An entry with a slash is a path; any other is words, all of which one
- * path must name (`data migrations`: a path with `migrations`); the open-row entry stands for `owned`. A finding with no
- * path falls under none: the request carried the no-gos to the workflow too.
+ * Whether one path falls under a no-go that is not the open-row one. A path in backticks, or an entry that is one path, is
+ * a prefix. Otherwise it is words, matched on the wide side (an idea too many costs less than an Issue in a no-go area):
+ * any word that names an area (`the Garmin health ingestion path`: `garmin`), else every word (`a public API`).
+ */
+function under(path: string, noGo: string): boolean {
+  const quoted = [...noGo.matchAll(/`([^`\s]*\/[^`\s]*)`/g)].map((match) => match[1] as string)
+  const plain = noGo.replace(/`/g, '').trim()
+  const prefixes = (quoted.length === 0 && /^\S+\/\S*$/.test(plain) ? [plain] : quoted).map(trimmedPath)
+  if (prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true
+  const words = wordsOf(noGo.replace(/`[^`]*\/[^`]*`/g, ' ')).filter((word) => !FILLER.has(word))
+  if (words.length === 0 || (quoted.length === 0 && prefixes.length > 0)) return false
+  const inPath = wordsOf(path)
+  const named = (word: string): boolean => inPath.some((other) => names(word, other))
+  const areas = words.filter((word) => !GENERIC.has(word))
+  return areas.length > 0 ? areas.some(named) : words.every(named)
+}
+
+/**
+ * The no-go a finding's paths fall under, or null; the open-row entry stands for `owned`. A finding with no path falls
+ * under none: the request carried the no-gos to the workflow too.
  */
 export function noGoOf(paths: readonly string[], noGos: readonly string[], owned: readonly string[]): string | null {
   const seen = paths.map(trimmedPath).filter(Boolean)
@@ -92,15 +112,7 @@ export function noGoOf(paths: readonly string[], noGos: readonly string[], owned
       if (seen.some((path) => ownedPaths.some((other) => overlaps(path, other)))) return noGo
       continue
     }
-    const entry = noGo.replace(/`/g, '').trim()
-    if (/^\S+\/\S*$/.test(entry)) {
-      const prefix = trimmedPath(entry)
-      if (seen.some((path) => path === prefix || path.startsWith(`${prefix}/`))) return noGo
-      continue
-    }
-    const words = wordsOf(entry).filter((word) => !FILLER.has(word))
-    if (words.length === 0) continue
-    if (seen.some((path) => words.every((word) => wordsOf(path).some((other) => names(word, other))))) return noGo
+    if (seen.some((path) => under(path, noGo))) return noGo
   }
   return null
 }

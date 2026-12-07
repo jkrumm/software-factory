@@ -37,6 +37,7 @@ beforeAll(async () => {
       { key: 'not-filed', facts: { what: 'apps/api/src/mail.ts' } },
       { key: 'closed', facts: { what: 'apps/api/src/gone.ts' } },
       { key: 'adopted', issue: 3, facts: { what: 'apps/api/src/adopted.ts' } },
+      { key: 'adopted-closed', issue: 9, facts: { what: 'apps/api/src/shipped.ts' } },
     ],
   }
   await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan, plan_warnings, synced_at)
@@ -54,5 +55,6 @@ test("the open rows of the repo's other plans are listed, from the folder and fr
   expect(await loopReads(db.sql).openRowTexts('argo', 'upkeep')).toEqual([
     { paths: ['apps/web/src/pages'], what: 'the words' },
     { paths: [], what: 'apps/api/src/mail.ts' },
+    { paths: [], what: 'apps/api/src/adopted.ts' },
   ])
 })

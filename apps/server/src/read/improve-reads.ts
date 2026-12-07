@@ -375,7 +375,7 @@ export function improveReads(tx: SQL): ImproveReads {
     },
 
     async openRowTexts(project, exceptPlan) {
-      // the plan folder's open rows, and the rows of docs/plan.yaml that no closed Issue stands for
+      // the plan folder's open rows, and the rows of docs/plan.yaml whose Issue (the adopted one, else the filed one) is not closed
       const rows: unknown[] = await tx`
         SELECT to_json(r.paths) AS paths, COALESCE(r.facts->>'what', '') AS what
         FROM factory.plan_rows r WHERE r.project = ${project} AND r.plan <> ${exceptPlan} AND r.open
@@ -384,8 +384,8 @@ export function improveReads(tx: SQL): ImproveReads {
         FROM factory.planning_projects p
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(p.plan->'rows', '[]'::jsonb)) AS l(row)
         LEFT JOIN factory.planning_filed_rows f ON f.project = p.name AND f.row_key = l.row->>'key'
-        LEFT JOIN factory.issues i ON i.id = f.issue_id
-        WHERE p.name = ${project} AND l.row->>'issue' IS NULL AND (i.id IS NULL OR i.state <> 'closed')`
+        LEFT JOIN factory.issues i ON i.id = COALESCE('issue_' || (l.row->>'issue'), f.issue_id)
+        WHERE p.name = ${project} AND (i.id IS NULL OR i.state <> 'closed')`
       return rows.map((raw) => OpenRowText.parse(raw))
     },
 
