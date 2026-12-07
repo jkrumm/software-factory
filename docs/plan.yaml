@@ -3745,3 +3745,13 @@ rows:
       acceptance: make check-fast passes; scripts/pictures.ts --check passes if it covers the new files; docs/product.md shows the seven pictures and the ten principles; the astra critique and what was applied are in the ship note.
       decided: "Pictures over code blocks, no Mermaid: the owner's taste (docs are pictures). Only built parts are drawn: this plan's."
       not: The plan format page (ch-plan-doc) and the vocabulary (dc-vocabulary).
+  - key: ren-deploy-stop-wait
+    kind: bug
+    title: "A deploy's stop waits for the server, not for what the server left running"
+    facts:
+      why: "Read of 30 Nov to 6 Dec 2026 (Issue 5334's Report): the server was away 1,537 s over 423 deploys, 220 s a day against a line of 60. In 11 restarts more than 5 s passed between the old server's `drained in` line and the new one's `listening` line, 404 s in all, 10 to 70 s each, with a boot of under 1 s. These are the worst outages of the week."
+      what: "scripts/deploy.sh (`service_pids`, `any_alive`, `stop_service`, `record_deploy` and the `end` line), scripts/test/deploy-restart.test.ts, docs/operations.md \"Deploy\". scripts/launch.sh for the process chain: launchd runs the secrets-run wrapper and the server is its child."
+      change: "Today `service_pids` also collects the server's own children, and `stop_service` waits until they are gone. Wait only for the job to be unloaded and for the wrapper and the server process (the one holder of the database lock). A process below the server that is still alive then is left alone and named: one line in the deploy's output with its pid and program name (never its arguments), and `left_running=<n>` on the `deploys.log` end line. First check on the live host what such a process is (the cause above is read from the code, no log names it); if the wait turns out to be the server itself, fix that instead and say so in the ship."
+      acceptance: "bun test scripts/test/deploy-restart.test.ts passes with a case where a child of the server outlives it: the stop returns once the server is gone, names the child and writes `left_running=1`; a case where the server itself is still alive still waits. make check-fast passes. After the deploy the ship note quotes the `stopped_s` of that deploy and says that a week of `deploys.log` is still to count."
+      decided: "Leave the survivor running, kill nothing: a crash leaves it today too, and every effect has a deterministic key. This plan's."
+      not: "Fewer restarts or a handover without a gap; the 10 s limit on cut passes; the server's drain; HerdrCore."
