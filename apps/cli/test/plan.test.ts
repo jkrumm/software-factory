@@ -104,6 +104,53 @@ describe('factory plan check', () => {
     expect(result.out).toContain('unknown key bogus')
   })
 
+  test('a fragment resolves its after keys against --home; an unknown one is still named', async () => {
+    const home = join(dir, 'home-plan.yaml')
+    await writeFile(home, file(row('a'), row('b')))
+    const fragment = join(dir, 'fragment.yaml')
+    const text = file(row('c', ['    after: [a, ghost]']))
+    await writeFile(fragment, text)
+    const bare = await cli(['plan', 'check', fragment])
+    expect(bare.code).toBe(2)
+    const withHome = await cli(['plan', 'check', fragment, '--home', home])
+    expect(withHome.code).toBe(2)
+    expect(linesOf(withHome.out, fragment)).toEqual([text.split('\n').indexOf('    after: [a, ghost]') + 1])
+    expect(withHome.out).toContain('unknown key ghost')
+    expect(withHome.out).not.toContain('unknown key a')
+  })
+
+  test('a fragment with only home keys checks ok and graphs with its home edges external', async () => {
+    const home = join(dir, 'home-graph.yaml')
+    await writeFile(home, file(row('a'), row('b')))
+    const fragment = join(dir, 'fragment-graph.yaml')
+    await writeFile(fragment, file(row('c', ['    after: [a, b]'])))
+    const checked = await cli(['plan', 'check', fragment, '--home', home, '--format', 'json'])
+    expect(checked.code).toBe(0)
+    const graph = await cli(['plan', 'graph', fragment, '--home', home, '--format', 'json'])
+    expect(graph.code).toBe(0)
+    const edges = JSON.parse(graph.out).edges.map((edge: { from: string; external: boolean }) => [
+      edge.from,
+      edge.external,
+    ])
+    expect(edges).toEqual([
+      ['a', true],
+      ['b', true],
+    ])
+  })
+
+  test('--home names a plan file that exists, and a folder is refused with --home', async () => {
+    const fragment = join(dir, 'fragment-missing.yaml')
+    await writeFile(fragment, file(row('c')))
+    const missing = await cli(['plan', 'check', fragment, '--home', join(dir, 'no-such-plan.yaml')])
+    expect(missing.code).toBe(2)
+    expect(missing.err).toContain('cannot read --home')
+    const folder = join(dir, 'folder-guard', 'docs', 'plan')
+    await mkdir(folder, { recursive: true })
+    const refused = await cli(['plan', 'check', folder, '--home', join(dir, 'no-such-plan.yaml')])
+    expect(refused.code).toBe(2)
+    expect(`${refused.out}${refused.err}`).toContain('takes a plan file, not a folder')
+  })
+
   test('an unknown after key is reported at the entry', async () => {
     const text = file(row('a'), row('b', ['    after:', '      - a', '      - ghost']))
     const result = await checkText(text)

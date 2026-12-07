@@ -120,11 +120,11 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'plan check [path]',
-    'check a plan file or folder (docs/plan, one plan docs/plan/<plan>; default docs/plan when it exists, else docs/plan.yaml; - is stdin) with line numbers; exit 2 on a problem (offline)',
+    'check a plan file or folder (docs/plan, one plan docs/plan/<plan>; default docs/plan when it exists, else docs/plan.yaml; - is stdin) with line numbers; exit 2 on a problem (offline); a fragment file takes --home <plan.yaml> for the keys of the plan it joins',
   ],
   [
     'plan graph [file] [--format svg|json]',
-    'draw a plan file (default docs/plan.yaml, - is stdin) as an SVG: a lane per repo, a card per row by starting seat, the longest chain heavy (offline)',
+    "draw a plan file (default docs/plan.yaml, - is stdin) as an SVG: a lane per repo, a card per row by starting seat, the longest chain heavy (offline); --home <plan.yaml> resolves a fragment's after keys",
   ],
   [
     'plan split [docs/plan.yaml] [--plan <name> | --by-prefix] [--out docs/plan] [--verify]',

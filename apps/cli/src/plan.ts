@@ -2,7 +2,14 @@ import { existsSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
-import { PlanFile, parsePlan, planAdvice, prefixedWait, YAML_OPTIONS } from '@software-factory/contract/plan'
+import {
+  type PlanFile,
+  parsePlan,
+  planAdvice,
+  planFileSchema,
+  prefixedWait,
+  YAML_OPTIONS,
+} from '@software-factory/contract/plan'
 import { LineCounter, parse, parseDocument } from 'yaml'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { repoNameOfCheckout } from './checkout.ts'
@@ -158,6 +165,7 @@ async function check(
   text: string,
   project: () => Promise<{ name: string; lanes: string[] | null }>,
   repos: (name: string) => HostRepos | null = () => null,
+  home: readonly string[] = [],
 ): Promise<{
   rows: number
   problems: Problem[]
@@ -184,7 +192,7 @@ async function check(
     const message = error instanceof Error ? error.message : String(error)
     return { rows: 0, problems: [{ line: 1, column: 1, path: [], message }], warnings: [] }
   }
-  const parsed = PlanFile.safeParse(raw)
+  const parsed = planFileSchema(home).safeParse(raw)
   if (parsed.success) {
     const { name, lanes } = await project()
     const wait = prefixedWait(parsed.data, name)
@@ -194,7 +202,7 @@ async function check(
         problems: [{ ...positionOf(doc, lineCounter, wait.path), path: wait.path, message: wait.message }],
         warnings: [],
       }
-    const result = parsePlan(raw, lanes)
+    const result = parsePlan(raw, lanes, undefined, home)
     const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
     const report = seatReport(parsed.data.rows.map(legacySeatInput), name)
     const host = repos(name)
@@ -305,9 +313,37 @@ async function readPlan(file: string, path: string, io: Io): Promise<{ text: str
   }
 }
 
-/** The flags of `plan check` and `plan graph`. */
+/** The flags of `plan check` and `plan graph`: `--home` is the plan file a fragment joins. */
 export function parsePlanArgs(argv: readonly string[]) {
-  return parseArgs({ args: [...argv], options: { format: { type: 'string' } }, allowPositionals: true })
+  return parseArgs({
+    args: [...argv],
+    options: { format: { type: 'string' }, home: { type: 'string' } },
+    allowPositionals: true,
+  })
+}
+
+/** The keys of the plan a fragment joins (`--home <plan.yaml>`, relative to `base`); none without the flag. */
+async function homeKeysOf(home: string | undefined, base: string, io: Io): Promise<string[]> {
+  if (home === undefined) return []
+  let text: string
+  try {
+    text = await io.readFile(resolve(base, home))
+  } catch (error) {
+    throw usage(`cannot read --home ${home}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (Buffer.byteLength(text) > PLAN_LIMITS.maxBytes)
+    throw usage(`--home ${home}: the file is larger than ${PLAN_LIMITS.maxBytes} bytes`)
+  const doc = parseDocument(text, YAML_OPTIONS)
+  if (doc.errors.length > 0) throw usage(`--home ${home}: ${doc.errors[0]?.message ?? 'not YAML'}`)
+  let raw: unknown
+  try {
+    raw = doc.toJS()
+  } catch (error) {
+    throw usage(`--home ${home}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const rows = (raw as { rows?: unknown } | null)?.rows
+  if (!Array.isArray(rows)) throw usage(`--home ${home}: no rows list to take the keys from`)
+  return rows.flatMap((row: { key?: unknown } | null) => (typeof row?.key === 'string' ? [row.key] : []))
 }
 
 /** The flags of `plan schema`, which takes no argument. */
@@ -320,15 +356,25 @@ async function graphVerb(argv: readonly string[], io: Io): Promise<number> {
   try {
     parsed = parsePlanArgs(argv)
   } catch (error) {
-    throw usage(error instanceof Error ? error.message : String(error), 'factory plan graph [file] [--format svg|json]')
+    throw usage(
+      error instanceof Error ? error.message : String(error),
+      'factory plan graph [file] [--format svg|json] [--home <plan.yaml>]',
+    )
   }
   if (parsed.positionals.length > 1) throw usage('usage: plan graph [file]', 'factory plan graph docs/plan.yaml')
   const format = parsed.values.format ?? 'svg'
   if (format !== 'svg' && format !== 'json') throw usage(`--format must be svg or json, got: ${format}`)
   const file = parsed.positionals[0] ?? DEFAULT_FILE
-  const path = resolve(io.cwd?.() ?? process.cwd(), file)
+  const base = io.cwd?.() ?? process.cwd()
+  const path = resolve(base, file)
   const { text, label } = await readPlan(file, path, io)
-  const { problems, plan, project } = await check(text, () => projectOf(file === '-' ? file : path, io))
+  const home = await homeKeysOf(parsed.values.home, base, io)
+  const { problems, plan, project } = await check(
+    text,
+    () => projectOf(file === '-' ? file : path, io),
+    undefined,
+    home,
+  )
   if (plan === undefined || project === undefined) {
     io.err(`${problemLines(label, problems).join('\n')}\n`)
     throw usage(`${label}: ${problems.length} problem(s)`, `factory plan check ${file}`)
@@ -345,7 +391,7 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   } catch (error) {
     throw usage(
       error instanceof Error ? error.message : String(error),
-      'factory plan check [path] [--format json|plain]',
+      'factory plan check [path] [--format json|plain] [--home <plan.yaml>]',
     )
   }
   if (parsed.positionals.length > 1) throw usage('usage: plan check [path]', 'factory plan check docs/plan.yaml')
@@ -354,12 +400,16 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   const file = parsed.positionals[0] ?? (isDirectory(resolve(base, DEFAULT_FOLDER)) ? DEFAULT_FOLDER : DEFAULT_FILE)
   const path = resolve(base, file)
   const target = file === '-' ? null : planTarget(path)
+  if (target !== null && parsed.values.home !== undefined)
+    throw usage('--home takes a plan file, not a folder', 'factory plan check <fragment.yaml> --home docs/plan.yaml')
   if (target !== null) return await checkFolderVerb({ arg: file, target, base, format, io })
   const { text, label } = await readPlan(file, path, io)
+  const home = await homeKeysOf(parsed.values.home, base, io)
   const { rows, problems, warnings, report } = await check(
     text,
     () => projectOf(file === '-' ? file : path, io),
     file === '-' ? undefined : reposBeside(path, io),
+    home,
   )
   const ok = problems.length === 0
   const lines = [

@@ -156,39 +156,45 @@ export function prefixedWait(
   return { path: ['rows', Math.max(first, 0), 'after'], message: `after forms a cycle: ${cycle.join(' -> ')}` }
 }
 
-export const PlanFile = z
-  .strictObject({
-    version: z.literal(PLAN_VERSION),
-    rows: z.array(PlanRow),
-  })
-  .superRefine((plan, ctx) => {
-    const keys = new Set<string>()
-    plan.rows.forEach((row, i) => {
-      if (keys.has(row.key))
-        ctx.addIssue({ code: 'custom', message: `duplicate key ${row.key}`, path: ['rows', i, 'key'] })
-      keys.add(row.key)
+/**
+ * The plan file's schema. `home` are the keys of the plan a fragment joins (`factory plan check --home`): an `after` may name
+ * one of them without its row being in this file. Every other key must be a row of this file.
+ */
+export const planFileSchema = (home: readonly string[] = []) =>
+  z
+    .strictObject({
+      version: z.literal(PLAN_VERSION),
+      rows: z.array(PlanRow),
     })
-    const own = new Map<string, string[]>()
-    plan.rows.forEach((row, i) => {
-      own.set(row.key, [])
-      ;(row.after ?? []).forEach((on, j) => {
-        const path = ['rows', i, 'after', j]
-        if (on === row.key) ctx.addIssue({ code: 'custom', message: `row ${row.key} waits for itself`, path })
-        if (on.includes(':')) return
-        if (!keys.has(on))
-          ctx.addIssue({ code: 'custom', message: `row ${row.key}: after names unknown key ${on}`, path })
-        own.get(row.key)?.push(on)
+    .superRefine((plan, ctx) => {
+      const keys = new Set<string>()
+      plan.rows.forEach((row, i) => {
+        if (keys.has(row.key))
+          ctx.addIssue({ code: 'custom', message: `duplicate key ${row.key}`, path: ['rows', i, 'key'] })
+        keys.add(row.key)
+      })
+      const own = new Map<string, string[]>()
+      plan.rows.forEach((row, i) => {
+        own.set(row.key, [])
+        ;(row.after ?? []).forEach((on, j) => {
+          const path = ['rows', i, 'after', j]
+          if (on === row.key) ctx.addIssue({ code: 'custom', message: `row ${row.key} waits for itself`, path })
+          if (on.includes(':')) return
+          if (!keys.has(on) && !home.includes(on))
+            ctx.addIssue({ code: 'custom', message: `row ${row.key}: after names unknown key ${on}`, path })
+          own.get(row.key)?.push(on)
+        })
+      })
+      const cycle = findCycle(own)
+      if (!cycle) return
+      const first = plan.rows.findIndex((row) => row.key === cycle[0])
+      ctx.addIssue({
+        code: 'custom',
+        message: `after forms a cycle: ${cycle.join(' -> ')}`,
+        path: ['rows', Math.max(first, 0), 'after'],
       })
     })
-    const cycle = findCycle(own)
-    if (!cycle) return
-    const first = plan.rows.findIndex((row) => row.key === cycle[0])
-    ctx.addIssue({
-      code: 'custom',
-      message: `after forms a cycle: ${cycle.join(' -> ')}`,
-      path: ['rows', Math.max(first, 0), 'after'],
-    })
-  })
+export const PlanFile = planFileSchema()
 export type PlanFile = z.output<typeof PlanFile>
 
 export type PlanParse = { ok: true; plan: PlanFile; warnings: string[] } | { ok: false; message: string }
@@ -212,8 +218,13 @@ export const issuesMessage = (error: z.ZodError): string =>
  * project (`repo`) is not checked here: this parse does not know that project's lanes. `project` is the plan's own name: a
  * `<project>:<key>` ref to its own row is that row for the self-wait and the cycle.
  */
-export function parsePlan(raw: unknown, lanes: readonly string[] | null = [], project?: string): PlanParse {
-  const parsed = PlanFile.safeParse(raw)
+export function parsePlan(
+  raw: unknown,
+  lanes: readonly string[] | null = [],
+  project?: string,
+  home: readonly string[] = [],
+): PlanParse {
+  const parsed = planFileSchema(home).safeParse(raw)
   if (!parsed.success) return { ok: false, message: issuesMessage(parsed.error) }
   const wait = prefixedWait(parsed.data, project)
   if (wait) return { ok: false, message: wait.message }
