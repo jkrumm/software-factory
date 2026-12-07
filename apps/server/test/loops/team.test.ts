@@ -138,6 +138,15 @@ describe('events', () => {
     ])
   })
 
+  test('a replacement raised within the hour adds no second wake', async () => {
+    const w = world()
+    w.facts.errands = [errand('errand_1', local(6, 2)), errand('errand_2', local(6, 20))]
+    await w.run(MINUTE)
+    w.facts.errands.push(errand('errand_3', local(6, 20, 20)))
+    await w.run(MINUTE)
+    expect(w.wakes().map((wake) => wake.wake)).toEqual(['errand-again:errand_2'])
+  })
+
   test('a need raised again after 48 hours, or twice in one hour, wakes nothing', async () => {
     const late = world()
     late.facts.errands = [errand('errand_1', local(4, 1)), errand('errand_2', local(6, 20))]

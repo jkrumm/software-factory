@@ -39,14 +39,25 @@ const ERRAND_PREFIX = 'errand-again:'
 const BURST_PREFIX = 'burst:'
 const FAILED_PREFIX = 'failed:'
 
-/** `repeats`: per need raised more than once within `ERRAND_AGAIN_MS`, its Errands. One wake per newest Errand. */
-function errandWakes(repeats: readonly (readonly { id: string; raisedAt: Date }[])[]): WakeCandidate[] {
+/**
+ * `repeats`: per need raised more than once within `ERRAND_AGAIN_MS`, its Errands. One wake per time the need came: keyed
+ * on the first Errand of the newest episode, so a replacement raised within `episodeGapMs` adds none.
+ */
+function errandWakes(
+  repeats: readonly (readonly { id: string; raisedAt: Date }[])[],
+  episodeGapMs: number,
+): WakeCandidate[] {
   return repeats.flatMap((errands) => {
-    const ids = errands.toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime()).map((errand) => errand.id)
-    const newest = ids.at(-1)
-    return newest === undefined
-      ? []
-      : [{ wake: `${ERRAND_PREFIX}${newest}`, reason: `an Errand was raised again within 48 hours: ${ids.join(', ')}` }]
+    const sorted = errands.toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime())
+    const first = sorted.findLast((errand, i) => {
+      const before = sorted[i - 1]
+      return before === undefined || errand.raisedAt.getTime() - before.raisedAt.getTime() > episodeGapMs
+    })
+    if (first === undefined) return []
+    const ids = sorted.map((errand) => errand.id)
+    return [
+      { wake: `${ERRAND_PREFIX}${first.id}`, reason: `an Errand was raised again within 48 hours: ${ids.join(', ')}` },
+    ]
   })
 }
 
@@ -116,11 +127,13 @@ function recordWakes(events: readonly TeamEvent[], now: Date): WakeCandidate[] {
 export function eventWakes(input: {
   events: readonly TeamEvent[]
   repeats: readonly (readonly { id: string; raisedAt: Date }[])[]
+  /** raises this close together are one time the need came (the friction loop's episode) */
+  episodeGapMs: number
   filed: readonly FiledIssue[]
   now: Date
 }): WakeCandidate[] {
   return [
-    ...errandWakes(input.repeats),
+    ...errandWakes(input.repeats, input.episodeGapMs),
     ...burstWakes(input.events, input.filed, input.now),
     ...recordWakes(input.events, input.now),
   ]

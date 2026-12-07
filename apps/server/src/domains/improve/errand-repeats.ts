@@ -14,7 +14,7 @@ const ERRAND_REPEAT_MIN = 2
  * An Errand raised at most this long after the group's one before it is the same episode: a replacement for one turned
  * back, or raises answered together, are one need once.
  */
-const EPISODE_GAP_MS = 3_600_000
+export const EPISODE_GAP_MS = 3_600_000
 
 /** Where an Errand with no raising Issue belongs: the MacBook gate, the secret path and ask-human live here. */
 const NO_REPO_HOME = 'dotfiles'

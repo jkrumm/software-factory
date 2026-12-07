@@ -1,7 +1,7 @@
 import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import { isFresh, isSpent, type AccountReading } from '../../domains/capacity/accounts.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
-import { errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
+import { EPISODE_GAP_MS, errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
 import type { TeamStore } from '../../domains/team/ports.ts'
 import {
   BURST_MS,
@@ -55,7 +55,7 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
   const swept = sweep ? { stale: await deps.staleWaits(now), lastReadyAt: await deps.lastReadyAt(now) } : null
   return deps.uow.run(async ({ team, capacity }) => {
     const events = await team.events()
-    const candidates = eventWakes({ events, repeats, filed, now })
+    const candidates = eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, filed, now })
     if (swept) {
       const accountHasRoom = (await capacity.latestReadings()).some((reading) => hasRoom(reading, now))
       candidates.push(...sweepWakes({ ...swept, accountHasRoom, now }))
