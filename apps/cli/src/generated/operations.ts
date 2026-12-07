@@ -2040,7 +2040,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/errands/{id}/check',
     summary:
-      "run the Errand's check now instead of at the desk pass: exit 1..125 closes it and ends the wait, exit 0 keeps it",
+      "run the Errand's check now instead of at the desk pass: exit 0 keeps it, exit 1..125 closes it and ends the wait if the check has exited 0 before",
     pathParams: ['id'],
     queryParams: [],
     body: false,
