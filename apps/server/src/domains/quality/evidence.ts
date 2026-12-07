@@ -205,7 +205,7 @@ export const deploys = (paths: readonly string[], deployPaths: readonly string[]
   paths.some((path) => !isInert(path, deployPaths))
 
 /** The tiers that owe a lead no review (NL12: light goes). */
-const FREE_TIERS = ['none', 'light']
+export const FREE_TIERS: readonly string[] = ['none', 'light']
 
 /** The review as evidence, from what agw answered for the ship's ranges (null: it could not be asked). */
 export function reviewOf(input: {

@@ -59,6 +59,7 @@ export {
 export * from './seat.ts'
 export * from './move-sign.ts'
 export * from './light-gate.ts'
+export * from './generated-drift.ts'
 export * from './landing.ts'
 export * from './plan-only.ts'
 export * from './reviewer.ts'

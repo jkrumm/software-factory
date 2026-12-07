@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { ACCEPTED_DRIFT_SUFFIX, AcceptedDrift, REVIEWED_TIP_DIR } from '@software-factory/contract'
 import { chainRenames } from '../src/land-regenerate.ts'
 import { BRANCH, COVERED, dir, git, land, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
 
@@ -56,6 +57,12 @@ describe('factory land with generated files', () => {
     expect(result.err).not.toContain('landed without a review')
     expect(result.code).toBe(0)
     expect(await tableOnMaster()).toBe('a\nb\nz')
+    // what the ship's review read goes by, after the land has dropped its own records
+    const kept = await readFile(join(work, '.git', REVIEWED_TIP_DIR, `7${ACCEPTED_DRIFT_SUFFIX}`), 'utf8')
+    expect(AcceptedDrift.parse(JSON.parse(kept.split('\n')[0] ?? ''))).toMatchObject({
+      tip: await readFile(join(state, 'old-head'), 'utf8').then((sha) => sha.trim()),
+      head: await masterOf(),
+    })
   })
 
   test('a default branch that moves again during the CI wait is regenerated again, on the same review', async () => {

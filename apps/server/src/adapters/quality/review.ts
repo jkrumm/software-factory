@@ -1,5 +1,13 @@
+import { join } from 'node:path'
+import {
+  ACCEPTED_DRIFT_SUFFIX,
+  AcceptedDrift,
+  differsByGeneratedOnly,
+  type DriftGit,
+  REVIEWED_TIP_DIR,
+} from '@software-factory/contract'
 import * as z from 'zod'
-import type { LedgerThread, ReviewRead, UncoveredCommit } from '../../domains/quality/evidence.ts'
+import { FREE_TIERS, type LedgerThread, type ReviewRead, type UncoveredCommit } from '../../domains/quality/evidence.ts'
 import type { Review } from '../../domains/quality/ports.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { childEnv, EXIT_STOPPED, EXIT_TIMEOUT, type Run, runProcess } from '../process.ts'
@@ -70,7 +78,7 @@ const TIER_ORDER = ['none', 'light', 'standard', 'deep']
 export class AgwReview implements Review {
   constructor(private readonly options: { bin: string; timeoutMs?: number; run?: Run; now?: () => number }) {}
 
-  async read({ repo, ranges }: Parameters<Review['read']>[0]): Promise<Result<ReviewRead>> {
+  async read({ repo, ranges, issue }: Parameters<Review['read']>[0]): Promise<Result<ReviewRead>> {
     try {
       const now = this.options.now ?? Date.now
       const deadline = now() + (this.options.timeoutMs ?? REVIEW_TIMEOUT_MS)
@@ -83,15 +91,21 @@ export class AgwReview implements Review {
       }
       for (const answer of answers) if (!answer.ok) return answer
       const reads = answers.flatMap((answer) => (answer.ok ? [answer.value] : []))
-      const jobs = [...new Set(reads.flatMap((one) => one.jobs ?? []))]
+      const open = reads.flatMap((one) => one.uncovered)
+      const kept = await this.keptByLand(repo, { issue, open }, left)
+      const uncovered = open.filter((commit) => !kept.shas.has(commit.sha))
+      const jobs = [...new Set([...reads.flatMap((one) => one.jobs ?? []), ...kept.jobs])]
       const tier = reads.reduce(
         (top, one) => (TIER_ORDER.indexOf(one.tier) > TIER_ORDER.indexOf(top) ? one.tier : top),
         'none',
       )
       return ok({
         tier,
-        covered: reads.every((one) => one.covered),
-        uncovered: reads.flatMap((one) => one.uncovered),
+        // a range agw refuses without naming a commit stays refused
+        covered: reads.every(
+          (one) => one.covered || (one.uncovered.length > 0 && one.uncovered.every((c) => kept.shas.has(c.sha))),
+        ),
+        uncovered,
         ...(jobs.length > 0 ? { jobs } : {}),
       })
     } catch (error) {
@@ -127,6 +141,49 @@ export class AgwReview implements Review {
     })
     const jobs = [...new Set(cover.data.commits.flatMap((commit) => (commit.coveredBy ? [commit.coveredBy] : [])))]
     return ok({ tier: route.data.tier, covered: cover.data.covered, uncovered, ...(jobs.length > 0 ? { jobs } : {}) })
+  }
+
+  /**
+   * The uncovered commits a land kept the review of: they sit in `base..head` of a record it left, agw covers the
+   * record's reviewed range, and only generated files (and the recorded renames) tell the head from that range replayed
+   * on the base. Anything unreadable keeps nothing, so the ship records what agw said.
+   */
+  private async keptByLand(
+    repo: string,
+    { issue, open }: { issue: number | undefined; open: readonly UncoveredCommit[] },
+    left: () => number,
+  ): Promise<{ shas: Set<string>; jobs: string[] }> {
+    const shas = new Set<string>()
+    const jobs: string[] = []
+    if (issue === undefined || open.length === 0) return { shas, jobs }
+    const run = this.options.run ?? runProcess
+    const git: DriftGit = {
+      run: async (command) => {
+        const done = await run(command, left(), { env: childEnv() })
+        return { code: done.exitCode, out: done.stdout }
+      },
+    }
+    try {
+      for (const record of await acceptedOf(git, repo, issue)) {
+        const { from, tip, head, base } = record
+        const listed = await git.run(['git', '-C', repo, 'rev-list', '--first-parent', `${base}..${head}`])
+        if (listed.code !== 0) continue
+        const held = new Set(listed.out.split('\n'))
+        const here = open.filter((commit) => held.has(commit.sha) && !shas.has(commit.sha))
+        if (here.length === 0) continue
+        if ((await git.run(['git', '-C', repo, 'merge-base', '--is-ancestor', base, head])).code !== 0) continue
+        const reviewed = CoveredAnswer.safeParse(
+          valueOf(await this.ask('covered', ['--cwd', repo, '--range', `${from}..${tip}`], left())),
+        )
+        if (!reviewed.success || owes(reviewed.data)) continue
+        if (!(await differsByGeneratedOnly(git, repo, base, record))) continue
+        for (const commit of here) shas.add(commit.sha)
+        jobs.push(...reviewed.data.commits.flatMap((commit) => (commit.coveredBy ? [commit.coveredBy] : [])))
+      }
+    } catch {
+      // keeps what was proven before the failure
+    }
+    return { shas, jobs }
   }
 
   /** One record per thread of the covering jobs (`agw review status <job>`): a job agw cannot answer for is left out. */
@@ -180,6 +237,31 @@ export class AgwReview implements Review {
       return err(portError('unreadable', `agw review ${command} printed no JSON`))
     }
   }
+}
+
+const valueOf = (result: Result<unknown>): unknown => (result.ok ? result.value : undefined)
+
+/** Whether a range still owes a review: an uncovered commit above light, or one agw gives no level for. */
+const owes = ({ covered, commits, uncovered }: z.infer<typeof CoveredAnswer>): boolean => {
+  if (covered) return false
+  if (uncovered.length === 0) return true
+  return uncovered.some((sha) => !FREE_TIERS.includes(commits.find((commit) => commit.sha === sha)?.required ?? ''))
+}
+
+/** The records `factory land` left for the Issue in the repo's common git dir; a line that does not parse is skipped. */
+async function acceptedOf(git: DriftGit, repo: string, issue: number): Promise<AcceptedDrift[]> {
+  const common = await git.run(['git', '-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'])
+  if (common.code !== 0) return []
+  const file = Bun.file(join(common.out.trim(), REVIEWED_TIP_DIR, `${issue}${ACCEPTED_DRIFT_SUFFIX}`))
+  if (!(await file.exists())) return []
+  return (await file.text()).split('\n').flatMap((line) => {
+    try {
+      const record = AcceptedDrift.safeParse(JSON.parse(line))
+      return record.success ? [record.data] : []
+    } catch {
+      return []
+    }
+  })
 }
 
 function ledgerThread({ job, findings }: z.infer<typeof Status>): LedgerThread {

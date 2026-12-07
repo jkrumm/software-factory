@@ -19,7 +19,7 @@ import type { Issue } from '../domains/work/issue.ts'
 import { type AppliedRecord, replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
-import type { IdSource, IssueId } from '../kernel/ids.ts'
+import { type IdSource, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { type IssueWriteError, type Recorded, recordIn } from './issues.ts'
@@ -281,7 +281,11 @@ async function judge(
   // whole of its limit instead of what the CI read left of the call.
   const readReview = async (): Promise<ReviewOutcome> => {
     if (!commits.ok || commits.value.reviewRanges.length === 0) return { read: null, problem: null }
-    const read = await deps.review.read({ repo, ranges: commits.value.reviewRanges })
+    const read = await deps.review.read({
+      repo,
+      ranges: commits.value.reviewRanges,
+      issue: issueNumber(issue.id),
+    })
     return read.ok
       ? { read: read.value, problem: null }
       : { read: null, problem: `review could not be read: ${read.error.detail}` }

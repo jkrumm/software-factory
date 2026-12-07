@@ -4,7 +4,8 @@ import { githubCi } from '../../src/adapters/quality/ci.ts'
 import { makefileProjects } from '../../src/adapters/quality/projects.ts'
 import { MakeAndProbes } from '../../src/adapters/quality/proof.ts'
 import { AgwReview } from '../../src/adapters/quality/review.ts'
-import type { Run } from '../../src/adapters/process.ts'
+import { type Run, runProcess } from '../../src/adapters/process.ts'
+import { reviewOf } from '../../src/domains/quality/evidence.ts'
 import { NO_VERSION_TARGET } from '../../src/domains/quality/watch.ts'
 import type { Check } from '../../src/domains/quality/watch.ts'
 import type { Ci } from '../../src/domains/quality/ports.ts'
@@ -731,4 +732,67 @@ test('agw review: the ledger reads of a ship’s threads share a short limit of 
 
 test('agw review: a job the ledger cannot answer for is left out of the threads, never an error', async () => {
   expect(await agw({}).threads({ repo: '/r', jobs: ['rv_1'] })).toEqual({ ok: true, value: [] })
+})
+
+/** A branch landed after a rebase that regenerated `table.txt`, with the record `factory land` leaves of it. */
+const keptLand = async (extra: Record<string, string> = {}) => {
+  const repo = await fresh()
+  const commit = async (message: string, files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) await Bun.write(`${repo.path}/${path}`, text)
+    await repo.git('add', '-A')
+    await repo.git('commit', '-q', '-m', message)
+    return repo.git('rev-parse', 'HEAD')
+  }
+  const from = await commit('chore: table', { '.gitattributes': 'table.txt merge=generated\n', 'table.txt': 'z\n' })
+  await repo.git('checkout', '-q', '-b', 'factory/7-1')
+  const tip = await commit('feat: b', { b: 'b\n', 'table.txt': 'b\nz\n' })
+  await repo.git('checkout', '-q', 'master')
+  const base = await commit('feat: a', { a: 'a\n', 'table.txt': 'a\nz\n' })
+  await repo.git('checkout', '-q', 'factory/7-1')
+  await repo.git('-c', 'merge.generated.driver=true', 'rebase', '-q', 'master')
+  const rebased = await repo.git('rev-parse', 'HEAD')
+  const head = await commit('chore: regenerate after rebase', { 'table.txt': 'a\nb\nz\n', ...extra })
+  await Bun.write(
+    `${repo.path}/.git/factory-reviewed-tip/7.accepted`,
+    `${JSON.stringify({ from, tip, head, base, renames: [] })}\n`,
+  )
+  const stale = [rebased, head]
+  const run: Run = async (cmd, timeoutMs, options) => {
+    if (cmd[0] !== 'agw') return runProcess(cmd, timeoutMs, options)
+    if (cmd[2] === 'route') return { exitCode: 0, stdout: '{"tier":"standard"}' }
+    const reviewed = cmd.includes(`${from}..${tip}`)
+    return {
+      exitCode: 0,
+      stdout: JSON.stringify(
+        reviewed
+          ? {
+              covered: true,
+              commits: [{ sha: tip, subject: 'feat: b', required: 'standard', coveredBy: 'rv_1' }],
+              uncovered: [],
+            }
+          : {
+              covered: false,
+              commits: stale.map((sha) => ({ sha, subject: 'feat: b', required: 'standard', reason: 'stale' })),
+              uncovered: stale,
+            },
+      ),
+    }
+  }
+  const review = new AgwReview({ bin: 'agw', run })
+  return { read: (issue: number) => review.read({ repo: repo.path, ranges: [{ base, head }], issue }), base, head }
+}
+
+test('agw review: a landed range that differs from the reviewed one only in generated files is covered', async () => {
+  const land = await keptLand()
+  const read = await land.read(7)
+  expect(read).toEqual({ ok: true, value: { tier: 'standard', covered: true, uncovered: [], jobs: ['rv_1'] } })
+  const ranges = [{ base: land.base, head: land.head }]
+  expect(reviewOf({ ranges, read: read.ok ? read.value : null, problem: null }).status).toBe('covered')
+  // another Issue's record keeps nothing
+  expect(await land.read(8)).toMatchObject({ ok: true, value: { covered: false } })
+})
+
+test('agw review: a change outside the generated files keeps no review', async () => {
+  const land = await keptLand({ b: 'changed\n' })
+  expect(await land.read(7)).toMatchObject({ ok: true, value: { covered: false } })
 })

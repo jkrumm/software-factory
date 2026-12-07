@@ -46,7 +46,8 @@ export interface LandedRead {
 
 /** agw's review ledger: the factory only asks, and records the answer. */
 export interface Review {
-  read(input: { repo: string; ranges: readonly ReviewRange[] }): Promise<Result<ReviewRead>>
+  /** `issue` (its number) lets a review `factory land` kept across generated files count (`AcceptedDrift`). */
+  read(input: { repo: string; ranges: readonly ReviewRange[]; issue?: number }): Promise<Result<ReviewRead>>
   /**
    * The ledger's record of the reviews that cover a ship (`ReviewRead.jobs`), one per thread. A job agw cannot answer for
    * is left out, never an error: the record is a measure, not a gate. Unset where nothing reads the ledger.

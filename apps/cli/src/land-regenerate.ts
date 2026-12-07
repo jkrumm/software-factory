@@ -2,12 +2,9 @@
 // rebuilds them with `make merge-regenerate`. The rebase takes the base's side of each (merge driver `true`), the rule
 // runs, and what it changed is committed on top. The review stands while only generated files tell the head from the
 // reviewed change replayed on the base.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { makefileIn } from '@software-factory/contract'
-
-/** What `git rebase` and `git merge-tree` are told so a generated file never stops them. */
-export const GENERATED_DRIVER = ['-c', 'merge.generated.driver=true']
+import { type AcceptedDrift, generatedAmong, makefileIn } from '@software-factory/contract'
 
 export const REGENERATE_SUBJECT = 'chore: regenerate after rebase'
 
@@ -34,15 +31,6 @@ export interface Regenerated {
 export function hasRegenerateRule(root: string): boolean {
   const makefile = makefileIn((name) => existsSync(join(root, name)))
   return makefile !== undefined && /^merge-regenerate:/m.test(readFileSync(join(root, makefile), 'utf8'))
-}
-
-export async function generatedAmong(git: Git, root: string, paths: readonly string[]): Promise<Set<string>> {
-  if (paths.length === 0) return new Set()
-  const ran = await git.run(['git', '-C', root, 'check-attr', '-z', 'merge', '--', ...paths])
-  const fields = ran.code === 0 ? ran.out.split('\0') : []
-  const found = new Set<string>()
-  for (let at = 0; at + 2 < fields.length; at += 3) if (fields[at + 2] === 'generated') found.add(fields[at] as string)
-  return found
 }
 
 /** Runs the repo's rule and commits the generated files it changed. `failed` says why nothing could be committed. */
@@ -84,49 +72,6 @@ export async function regenerate(git: Git, root: string): Promise<{ files: strin
   return { files }
 }
 
-/**
- * Whether `head` is the reviewed change replayed on `base`, apart from generated files and the recorded migration renames.
- * The caller has already asked agw whether `from..tip` is covered.
- */
-export async function differsByGeneratedOnly(
-  git: Git,
-  root: string,
-  base: string,
-  kept: Regenerated,
-): Promise<boolean> {
-  const merged = await git.run([
-    'git',
-    ...GENERATED_DRIVER,
-    '-C',
-    root,
-    'merge-tree',
-    '--write-tree',
-    '--no-messages',
-    `--merge-base=${kept.from}`,
-    base,
-    kept.tip,
-  ])
-  // exit 1 is a conflict: its markers differ from the head, so only one in a generated file passes below
-  const tree = merged.code === 0 || merged.code === 1 ? merged.out.split('\n')[0] : undefined
-  if (!tree) return false
-  const diff = await git.run(['git', '-C', root, 'diff', '-z', '--name-status', '--find-renames=100%', tree, kept.head])
-  if (diff.code !== 0) return false
-  const parts = diff.out.split('\0').filter(Boolean)
-  const renames = new Set(kept.renames.map(([from, to]) => `${from}\0${to}`))
-  const others: string[] = []
-  for (let at = 0; at < parts.length;) {
-    const status = parts[at++] as string
-    if (!status.startsWith('R')) {
-      others.push(parts[at++] ?? '')
-      continue
-    }
-    const [from, to] = [parts[at++] ?? '', parts[at++] ?? '']
-    if (status !== 'R100' || !renames.has(`${from}\0${to}`)) others.push(from, to)
-  }
-  const generated = await generatedAmong(git, root, others)
-  return others.every((path) => generated.has(path))
-}
-
 /** Renames of an earlier rebase followed by those of this one, each from the reviewed name to the name it has now. */
 export function chainRenames(
   earlier: readonly [string, string][],
@@ -147,6 +92,21 @@ export function readRegenerated(file: string | undefined): Regenerated | undefin
       : undefined
   } catch {
     return undefined
+  }
+}
+
+/**
+ * Keeps, for the ship's review read, the review this land kept across generated files. Appended and never removed: a
+ * ship comes after the land has dropped its own records.
+ */
+export function keepAccepted(file: string | undefined, record: AcceptedDrift): void {
+  if (!file) return
+  const line = `${JSON.stringify(record)}\n`
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    if (!existsSync(file) || !readFileSync(file, 'utf8').includes(line)) appendFileSync(file, line)
+  } catch {
+    // the ship then records the review as uncovered: fail closed
   }
 }
 
