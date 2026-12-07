@@ -45,23 +45,6 @@ export function CardBodySkeleton() {
   )
 }
 
-/** The Pulse: its head, the answers and the time chart. */
-export function FlowSkeleton() {
-  return (
-    <div {...busy('Loading the pulse')} className="flex flex-col gap-3">
-      <Skeleton height={48} width="60%" />
-      <div className="grid gap-3 @wide:grid-cols-3">
-        {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className={cn(i > 0 && 'hidden @wide:block')}>
-            <Skeleton height={248} />
-          </div>
-        ))}
-      </div>
-      <Skeleton height={304} />
-    </div>
-  )
-}
-
 /** The graph's canvas and the schedule's heading and panel under it. */
 export function ChainSkeleton() {
   return (

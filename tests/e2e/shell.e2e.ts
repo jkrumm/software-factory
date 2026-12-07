@@ -14,17 +14,13 @@ const SCREENS = [
 
 const KEYS = SCREENS
 
-test('the root is the Pulse with its band, the badge is the API count and no id leaks onto the page', async ({
-  page,
-  apiUrl,
-}) => {
+test('the root is the Pulse, the badge is the API count and no id leaks onto the page', async ({ page, apiUrl }) => {
   const count = await needsCount(apiUrl)
   expect(count).toBeGreaterThan(1)
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByTestId('pulse-head')).toBeVisible()
   await expect(badge(page)).toHaveText(String(count))
-  await expect(page.getByTestId('pulse-needs')).toContainText(String(count))
   // no internal id reaches the screen
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })

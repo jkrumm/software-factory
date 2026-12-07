@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file -- unmounted from the Pulse; row wv-pulse-clean deletes it
 import type { FlowModel, PulseModel } from '@software-factory/contract'
 import { CheckCircleIcon } from '@phosphor-icons/react'
 import { createFormat, useControl } from 'basalt-ui'

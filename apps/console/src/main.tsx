@@ -10,8 +10,9 @@ import { createRoot } from 'react-dom/client'
 import { fetchMachine } from '@/lib/api'
 import { createLive } from '@/lib/live'
 import { markRecovered } from '@/lib/restart'
-import { flowQuery } from '@/queries/work'
 import { needsQuery } from '@/queries/needs'
+import { pulseQuery } from '@/queries/pulse'
+import { roadmapQuery } from '@/queries/roadmap'
 import { persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/queries/client'
 import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
@@ -46,8 +47,8 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 // the first screen's data is requested now, in parallel with the rest of the boot
 void queryClient.query(needsQuery).catch(() => undefined)
 if (location.pathname === '/' || location.pathname === '/flow') {
-  void queryClient.query(flowQuery).catch(() => undefined)
-  void import('@/components/pulse/time-chart')
+  void queryClient.query(pulseQuery).catch(() => undefined)
+  void queryClient.query(roadmapQuery).catch(() => undefined)
 }
 
 // Work's code and data wait until the page is idle, so a `g c` or a tap finds them loaded

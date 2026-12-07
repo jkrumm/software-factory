@@ -82,7 +82,7 @@ function openCounts({ progress, comments }: Pick<OpenForYouItem, 'progress' | 'c
 }
 
 /** How many open items the list shows before it points to Reading. */
-export const OPEN_SHOWN = 6
+export const OPEN_SHOWN = 3
 
 export interface OpenLine {
   key: string

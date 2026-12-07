@@ -3,7 +3,7 @@ import { liveQuery } from 'basalt-ui/data'
 import { fetchEndeavours, fetchPulse } from '@/lib/api'
 import { streamFed } from './client.ts'
 
-const pulseQuery = liveQuery(
+export const pulseQuery = liveQuery(
   queryOptions({ queryKey: ['pulse'], queryFn: ({ signal }) => fetchPulse(signal) }),
   streamFed,
 )

@@ -83,8 +83,8 @@ Capacity's.
 - **Keys** (`lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group). `g` then a letter opens each screen
   (`o n c p a t i`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; Escape closes the peek or a popup first, then goes back from a page of one thing; `j` and `k` move through the
-  rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Pulse's
-  trend, Targets, Capacity). Every key goes through `@tanstack/react-hotkeys` and shows in its display format; none
+  rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (Targets,
+  Capacity). Every key goes through `@tanstack/react-hotkeys` and shows in its display format; none
   fires inside a text field.
 
 ## Buttons
@@ -194,7 +194,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
 
 | Screen | The question it answers |
 |-|-|
-| Pulse | Where does the factory stand right now, and what needs me first? |
+| Pulse | What is done, where does each product stand, and what is next for me? |
 | Needs you | What wants my answer, my review or my hands? |
 | Work | Which Issue needs a move, and what holds it? |
 | Reading | What changed since you looked, and what is there to read? |
@@ -202,21 +202,16 @@ Each screen of the navigation answers one question, shown under its title (`purp
 | Targets | Is the factory getting better against its targets, and where does it fall short? |
 | Capacity | What holds the factory back, and what is left? |
 
-- **Pulse** (home, `/`; `/flow` redirects here with its filters; screen plan `docs/design/pulse.md`): Needs you only
-  when something waits; the flow line, which describes and does not judge, with its three exception counts; one bar of all
-  open work in four states (Running, Waiting, Ready, Held) with a line per state that lists its Issues; the three oldest
-  waits and holds; the likely limit with its figures and what would help; the runway with filed and shipped per day;
-  shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; the Products
-  card, one row per product with its health, plan strip, horizon, 7 days of ships and what holds it (screen plan
-  `docs/design/board.md`), and beside it from a wide page three short lists, Next for you, To plan and Open for you (screen
-  plan `docs/design/next-for-you.md`); Done since
-  07:00 yesterday (the planned completions by product, the upkeep as one line); then one
-  time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. The
-  answers are three rows of cards (work and waits; limit, runway and shipped; subscriptions and machines), each a
-  `CardGrid` that follows the page's own width and ends its cards on one line; a page under 480 px wide (the phone) shows
-  each answer as a sentence with at most one mark, and a tap opens its sheet (Done keeps its rows). The first visit of a morning shows the night's digest and the running endeavours above the bar. It lists
-  no Issues but Done's completions: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
-  `?project=` or `?origin=` link redirects there.
+- **Pulse** (home, `/`; `/flow` redirects here with its filters; screen plan `docs/design/pulse.md`): the headline
+  sentence under the title, each part a link (the board, Needs you, Capacity); the Products board, one row per product
+  with its health, plan strip, horizon, 7 days of ships and what holds it (`docs/design/board.md`); beside it three short
+  lists, Next for you, To plan and Open for you (`docs/design/next-for-you.md`); under the board the footer band: Done
+  since 07:00 yesterday and the Engine card (pace, limit, host, logins), the team's lines beside it later. From 1200 px
+  all of it holds one 1800×1200 screen. From 840 to 1199 px (the tablet he keeps open) the board's rows take two lines (the wait, or the next row where nothing waits),
+  Done sits under it, the lists run beside both and the Engine card is left out (the header's flow line keeps the pace);
+  the page stays within 1.25 viewports at 1180×820. Below 840 px: the headline, Next for you and the board as names
+  with health words. The page writes nothing and reads no marker. It has no page filters: an old `?show=`, `?state=`,
+  `?project=` or `?origin=` link redirects to Work.
 - **Needs you**: a "Since you were here" band on top, and under it one line of the owner's own load (the last 7 days: acts per 100 shipped Issues with the share that needed him, Errands per day, each beside its target; text, no cards, so the list stays near the top). Its head says since when, in words; each category that has something shows a
   figure, its label with an InfoHint, and one plain sentence of what happened and whether it wants anything from the owner;
   an empty category is absent, and what he may act on (Regressed, Incidents, Dropped) reads first. Its entries are SinceRows, never cards, and the detail lives in their popover. The inbox groups rows by kind and shows project, title and age. With nothing selected the list spans the page; a selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision

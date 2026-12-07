@@ -35,13 +35,13 @@ function Words({ line }: { line: NextLine }) {
   if (target === null) return body
   if (target.type === 'issue')
     return (
-      <Link to="/issues/$id" params={{ id: target.id }} className={ROW_LINK}>
+      <Link to="/issues/$id" params={{ id: target.id }} data-keynav="" className={ROW_LINK}>
         {body}
       </Link>
     )
   if (target.type === 'switches')
     return (
-      <Link to="/needs-you" className={ROW_LINK}>
+      <Link to="/needs-you" data-keynav="" className={ROW_LINK}>
         {body}
       </Link>
     )
@@ -52,7 +52,13 @@ function Words({ line }: { line: NextLine }) {
     openPeek({ kind: 'need', id: target.id })
   }
   return (
-    <Link to="/needs-you" search={needsFilters.field.item.link(target.id).search} onClick={peek} className={ROW_LINK}>
+    <Link
+      to="/needs-you"
+      search={needsFilters.field.item.link(target.id).search}
+      onClick={peek}
+      data-keynav=""
+      className={ROW_LINK}
+    >
       {body}
     </Link>
   )

@@ -3,7 +3,7 @@ import { liveQuery } from 'basalt-ui/data'
 import { fetchRoadmap } from '@/lib/api'
 import { debounced } from '@/lib/live'
 
-const roadmapQuery = liveQuery(
+export const roadmapQuery = liveQuery(
   queryOptions({ queryKey: ['roadmap'], queryFn: ({ signal }) => fetchRoadmap(signal) }),
   debounced,
 )

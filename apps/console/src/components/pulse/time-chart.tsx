@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file -- unmounted from the Pulse; row wv-pulse-clean deletes it
 import type { FlowModel } from '@software-factory/contract'
 import { createFormat, useControl } from 'basalt-ui'
 import { frameTabs, type QueryStateLike } from 'basalt-ui/cards'

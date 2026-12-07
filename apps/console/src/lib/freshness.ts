@@ -43,6 +43,7 @@ const FRAME_ROOTS = new Set(['host', 'pulse'])
 
 const LABELS: Record<string, string> = {
   needs: 'Needs you',
+  done: 'Done',
   flow: 'Pulse',
   pulse: 'Flow line',
   'flow-trend': 'Issues over time',

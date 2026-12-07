@@ -1,35 +1,21 @@
+import { useIsRestoring } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { CardGrid } from 'basalt-ui/page'
-import { lazy, Suspense } from 'react'
-import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState, Page, PageHeader } from '@/components/page'
+import { shotState } from 'basalt-ui/data'
+import { useSizeClass } from 'basalt-ui/page'
+import { Page, PageHeader } from '@/components/page'
 import { Board } from '@/components/pulse/board'
-import { MachinesCard, SubscriptionsCard } from '@/components/pulse/capacity'
 import { DoneCard } from '@/components/pulse/done'
-import { NeedsBanner, PulseHead } from '@/components/pulse/head'
+import { EngineCard } from '@/components/pulse/engine'
+import { Headline } from '@/components/pulse/head'
 import { NextForYou } from '@/components/pulse/next'
 import { OpenForYou } from '@/components/pulse/open-for-you'
 import { ToPlan } from '@/components/pulse/to-plan'
-import { LimitCard } from '@/components/pulse/limit'
-import { Night } from '@/components/pulse/night'
-import { OldestCard } from '@/components/pulse/oldest'
-import { PhoneAnswers } from '@/components/pulse/phone'
-import { RunwayCard } from '@/components/pulse/runway'
-import { ShippedCard } from '@/components/pulse/shipped'
-import { WorkCard } from '@/components/pulse/work'
-import { FlowSkeleton } from '@/components/skeletons'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
-import { yoursOf } from '@/lib/needs'
 import { useNow } from '@/lib/now'
-import { useAccounts, useMachines } from '@/queries/figures'
-import { useFlow } from '@/queries/work'
-import { useNeeds } from '@/queries/needs'
-import { usePulse } from '@/queries/pulse'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { workSearchOf } from '@/lib/work'
-
-// the chart code stays out of the entry: `main.tsx` asks for it beside the Pulse's first data
-const PulseChart = lazy(() => import('@/components/pulse/time-chart'))
+import { useAccounts, useMachines } from '@/queries/figures'
+import { usePulse } from '@/queries/pulse'
 
 export const Route = createFileRoute('/')({
   /** The Pulse has no list of open Issues: an old `show`, `state`, `project` or `origin` address is a view of Work. */
@@ -42,92 +28,87 @@ export const Route = createFileRoute('/')({
   component: Pulse,
 })
 
+/** The engine's reads are made only where the card is drawn: on the desk. */
+function Engine({ now }: { now: number }) {
+  const query = shotState(usePulse())
+  const accounts = useAccounts()
+  const machines = useMachines()
+  return (
+    <EngineCard
+      pulse={query.data}
+      accounts={accounts.data}
+      machines={machines.data}
+      query={query}
+      now={new Date(now)}
+    />
+  )
+}
+
 /**
- * The home screen: is it running well, what runs and waits on what, what limits it, how long the queue lasts, what ships
- * and what capacity is left. The answers are rows of cards that take their columns from the page's own width; a page too
- * narrow for cards (the phone) is one screen of sentences instead.
+ * The home screen: what is done, where each product stands and what is next for him. The window class picks the
+ * composition (`docs/design/pulse.md`): the desk and the tablet put the board left of his three lists, the phone stacks
+ * the headline, the next acts and the products' names. Every block reads and refreshes on its own; the page writes
+ * nothing and reads no marker.
  */
 function Pulse() {
-  const flowQuery = useFlow()
   const pulseQuery = usePulse()
-  const needs = useNeeds()
-  const accountsQuery = useAccounts()
-  const machinesQuery = useMachines()
-  const screen = useScreen(flowQuery)
-  const note = useScreenNote(screen, flowQuery.error)
+  const screen = useScreen(pulseQuery)
+  const note = useScreenNote(screen, pulseQuery.error)
   const now = useNow(30_000)
-  const data = flowQuery.data
-  const pulse = pulseQuery.data
+  const size = useSizeClass()
+  const desk = size === 'expanded'
+  // while the snapshot is restored no query has run: a block mounted then would read a query that is neither loading nor loaded
+  const restoring = useIsRestoring()
 
-  if (!data)
+  const header = (
+    <>
+      <PageHeader title="Pulse" compact {...(note ? { note } : {})} />
+      <div className="pb-3">
+        <Headline pulse={pulseQuery.data} query={pulseQuery} />
+      </div>
+    </>
+  )
+
+  if (restoring) return <Page fluid>{header}</Page>
+
+  if (size === 'compact')
     return (
       <Page fluid>
-        <PageHeader title="Pulse" loading={screen === 'loading'} note={note} />
-        {screen === 'loading' ? <FlowSkeleton /> : null}
+        {header}
+        <div className="flex flex-col gap-3">
+          <NextForYou now={now} />
+          <Board />
+        </div>
       </Page>
     )
-
-  if (data.closedRecently.length === 0 && Object.values(data.states).every((column) => column.count === 0)) {
-    return (
-      <Page fluid>
-        <PageHeader title="Pulse" />
-        <EmptyState title="Nothing in flight" cause="Issues show here as they are filed and while they move." />
-      </Page>
-    )
-  }
-
-  const items = needs.data ? yoursOf(needs.data.items).toSorted((a, b) => b.ageMs - a.ageMs) : []
 
   return (
     <Page fluid>
-      <PageHeader title="Pulse" compact />
-      <div className="flex flex-col gap-3">
-        <NeedsBanner count={needs.data?.counts.yours ?? 0} {...(items[0] ? { oldest: items[0] } : {})} now={now} />
-        <PulseHead pulse={pulse} query={pulseQuery} />
-        <Night now={now} />
-        <div className="@regular:hidden">
-          <PhoneAnswers
-            pulse={pulse}
-            flow={data}
-            accounts={accountsQuery.data}
-            machines={machinesQuery.data}
-            pulseQuery={pulseQuery}
-            flowQuery={flowQuery}
-            accountsQuery={accountsQuery}
-            machinesQuery={machinesQuery}
-            now={now}
-          />
+      {header}
+      {/* the lists run beside the board and the footer band, so their height costs the page nothing */}
+      <div className="grid grid-cols-7 items-start gap-3">
+        <div data-testid="pulse-main" className="col-span-5 flex min-w-0 flex-col gap-3">
+          <Board />
+          {desk ? (
+            <div className="grid grid-cols-5 gap-3">
+              <div className="col-span-3 min-w-0">
+                <DoneCard now={now} oneColumn />
+              </div>
+              {/* the engine, then the team's lines (row wv-team-lines) */}
+              <div className="col-span-2 flex min-w-0 flex-col gap-3">
+                <Engine now={now} />
+              </div>
+            </div>
+          ) : (
+            // the footer: Done, then the team's lines (row wv-team-lines)
+            <DoneCard now={now} />
+          )}
         </div>
-        <div data-testid="pulse-answers" className="hidden flex-col gap-3 @regular:flex">
-          <CardGrid min="regular">
-            <WorkCard pulse={pulse} query={pulseQuery} />
-            <OldestCard pulse={pulse} flow={data} query={pulseQuery} now={now} />
-          </CardGrid>
-          <CardGrid>
-            <LimitCard pulse={pulse} query={pulseQuery} />
-            <RunwayCard pulse={pulse} query={pulseQuery} />
-            <ShippedCard pulse={pulse} flow={data} query={pulseQuery} />
-          </CardGrid>
-          <CardGrid min="regular">
-            <SubscriptionsCard view={accountsQuery.data} query={accountsQuery} now={new Date(now)} />
-            <MachinesCard view={machinesQuery.data} query={machinesQuery} />
-          </CardGrid>
+        <div data-testid="pulse-lists" className="col-span-2 flex min-w-0 flex-col gap-3">
+          <NextForYou now={now} />
+          <ToPlan />
+          <OpenForYou />
         </div>
-        {/* the board, and beside it from a wide page the three lists he acts on */}
-        <div className="grid items-start gap-3 @wide:grid-cols-3">
-          <div className="min-w-0 @wide:col-span-2">
-            <Board />
-          </div>
-          <div className="flex min-w-0 flex-col gap-3">
-            <NextForYou now={now} />
-            <ToPlan />
-            <OpenForYou />
-          </div>
-        </div>
-        <DoneCard now={now} />
-        <Suspense fallback={<Skeleton height={304} />}>
-          <PulseChart flow={data} query={flowQuery} />
-        </Suspense>
       </div>
     </Page>
   )
