@@ -85,7 +85,7 @@ const legacySeatInput = (row: PlanFile['rows'][number]): SeatInput => ({
   free: freeAtLanding(row),
 })
 
-/** A folder's open row: `needs` and a date gate hold it back, as `after_days` and `not_before` hold a legacy row. */
+/** A folder's open row: `after`, `needs` and any `gates` entry hold it back, as `after_days` and `not_before` hold a legacy row. */
 const folderSeatInput = ({ key, row }: OpenRow): SeatInput => ({
   key,
   seat: row.seat,
@@ -93,10 +93,7 @@ const folderSeatInput = ({ key, row }: OpenRow): SeatInput => ({
   repo: row.repo,
   facts: row.facts,
   paths: row.paths,
-  free:
-    (row.after?.length ?? 0) === 0 &&
-    (row.needs?.length ?? 0) === 0 &&
-    !(row.gates ?? []).some((gate) => 'date' in gate),
+  free: (row.after?.length ?? 0) === 0 && (row.needs?.length ?? 0) === 0 && (row.gates ?? []).length === 0,
 })
 
 /** The seat each row starts on by the checklist, and the width: the rows free at landing, per repo. */

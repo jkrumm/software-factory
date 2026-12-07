@@ -795,4 +795,14 @@ describe('factory plan check on a folder: the seats of its open rows', () => {
     expect(json.plans[0].summary).toMatchObject({ rows: 4, width: { free: 2 } })
     expect(json.seats.find((seat: { key: string }) => seat.key === 'wide')).toMatchObject({ misses: ['paths'] })
   })
+
+  test('a row gated on a release or a pull request waits too: it is not free at landing', async () => {
+    const plan = await folderPlan(join(dir, 'gated'), 'gated', [
+      { key: 'released', title: 'released', gates: [{ release: 'pkg@>=2.0.0' }], facts: folderFacts },
+      { key: 'reviewed', title: 'reviewed', gates: [{ pr: 'gh-1' }], facts: folderFacts },
+      { key: 'plain', title: 'plain', facts: folderFacts },
+    ])
+    const json = JSON.parse((await cli(['plan', 'check', plan, '--format', 'json'])).out)
+    expect(json.plans[0].summary).toMatchObject({ rows: 3, width: { free: 1 } })
+  })
 })
