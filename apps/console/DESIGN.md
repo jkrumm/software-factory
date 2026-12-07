@@ -206,7 +206,9 @@ Each screen of the navigation answers one question, shown under its title (`purp
   when something waits; the flow line, which describes and does not judge, with its three exception counts; one bar of all
   open work in four states (Running, Waiting, Ready, Held) with a line per state that lists its Issues; the three oldest
   waits and holds; the likely limit with its figures and what would help; the runway with filed and shipped per day;
-  shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; Done since
+  shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; the Products
+  card, one row per product with its health, plan strip, horizon, 7 days of ships and what holds it (screen plan
+  `docs/design/board.md`); Done since
   07:00 yesterday (the planned completions by product, the upkeep as one line); then one
   time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. The
   answers are three rows of cards (work and waits; limit, runway and shipped; subscriptions and machines), each a

@@ -52,6 +52,9 @@ screen of the navigation shows the question it answers under its title (`purpose
 `src/lib/done-page.ts`); the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with Capacity, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
+The Products card above Done is the roadmap (`components/pulse/board.tsx`, screen plan `docs/design/board.md`): one row
+per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/roadmap-page.ts`; a row
+opens Work filtered to the product's projects.
 It lists no Issues but the planned completions of its Done block: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
 `?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 
@@ -175,9 +178,10 @@ artifact's verdict, a comment and the edit or deletion of one, an Errand done, a
 `bindInvalidation` (`src/lib/live.ts`): a change refetches the `pushed` queries it can alter (`affected` in
 `src/lib/policy.ts`: a frame's `kind`, `ref` and `detail` name them; a frame that does not parse, or has an unknown kind,
 alters every one). The account and machine readings, the host history, the visit band and a project setup are not pushed.
-A new stream-fed query takes `streamFed`, `streamFedUnlessMissing` or `streamInvalidated`, and its root a row in
-`policy.ts`. While the stream is not open the stream-fed queries poll every 15 s and the header says `Polling`, and while
-it is open they still poll once a minute. The channel replaces a connection that stayed silent for 45 s (the keepalive
+A new stream-fed query takes `streamFed`, `streamFedUnlessMissing`, `streamInvalidated` or `debounced`, and its root a
+row in `policy.ts`. While the stream is not open the stream-fed queries poll every 15 s and the header says `Polling`, and
+while it is open they still poll once a minute. A `debounced` one (the roadmap, which reads every Issue and plan) is
+refetched by no change: it is read every 60 s, stream open or not, and after a gap in the stream. The channel replaces a connection that stayed silent for 45 s (the keepalive
 comes every 15 s: a half-open socket, or a machine that slept) and starts over on a 410. The listener marks every API answer `no-store`,
 and the app fetches with `cache: 'no-store'`. A restored snapshot is a first paint only: restoring it refetches everything.
 
