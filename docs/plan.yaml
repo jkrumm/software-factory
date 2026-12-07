@@ -2485,6 +2485,7 @@ rows:
       not: The three product plans (ag-upkeep-fpp, ag-upkeep-argo, ag-upkeep-email-gateway).
   - key: ag-upkeep-fpp
     kind: docs
+    repo: free-planning-poker
     title: Upkeep plan for free-planning-poker with default bounds
     prio: 10
     after:
@@ -2499,6 +2500,7 @@ rows:
       not: The v1 retirement and any rewrite row. A change to the repo's own plan.yaml.
   - key: ag-upkeep-argo
     kind: docs
+    repo: argo
     title: Upkeep plan for argo with default bounds
     prio: 10
     after:
@@ -2513,6 +2515,7 @@ rows:
       not: The argo cut and delete rows.
   - key: ag-upkeep-email-gateway
     kind: docs
+    repo: email-gateway
     title: Upkeep plan for email-gateway with default bounds
     prio: 10
     after:
