@@ -27,6 +27,34 @@ export type ReasonEnder = (typeof REASON_ENDERS)[number]
 /** A queue reason: why a queued Issue stays queued. */
 export type QueueKind = (typeof QUEUE_REASONS)[number]
 
+/** Specific names for the Pulse's limit, distinct from the grouped words for where work stands. */
+const LIMIT_NAMES: Record<QueueKind | 'settling', string> = {
+  settling: 'Being filed',
+  chain: 'Another Issue',
+  line: 'A stopped line',
+  finalizing: 'Attempts finishing',
+  spec: 'An owner decision',
+  date: 'A date',
+  gate: 'A gate',
+  plan_paused: 'A paused plan',
+  plan_shelved: 'A shelved plan',
+  unknown_project: 'An unknown project',
+  drain: 'A drain',
+  doctor: 'A red doctor',
+  boot: 'The boot grace',
+  load: 'Host load',
+  memory: 'Host memory',
+  disk: 'Free disk',
+  tests: 'The test line',
+  lane: "A lane's cap",
+  claim: 'A free claim in the repo',
+  window: 'An account whose window is closed',
+  cap: 'An account at its lead cap',
+  aim: 'The lead aim',
+}
+
+export const limitName = (reason: string): string => (LIMIT_NAMES as Record<string, string>)[reason] ?? reason
+
 /** Every stored kind: a state with no reason of its own, a queue reason or none (a queued Issue nothing keeps out), a wait. */
 export type ReasonKind = 'settling' | 'working' | 'watching' | QueueKind | 'none' | WaitKind
 

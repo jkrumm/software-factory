@@ -1,4 +1,4 @@
-import { type Headline, type HeadlinePart, type PulseModel, REASONS } from '@software-factory/contract'
+import { type Headline, type HeadlinePart, limitName, type PulseModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { QueueReasons } from './flow.ts'
 import { countYours } from './needs.ts'
@@ -37,20 +37,15 @@ const supplyWords = (days: HeadlineFacts['supplyDays']): string => {
   return days === null ? 'no plan is open' : `planned supply lasts ${days} ${days === 1 ? 'day' : 'days'}`
 }
 
-/** The reason words that do not stand as the subject of "limits the engine" as they are. */
-const SUBJECTS: Record<string, string> = {
-  'the accounts': 'the accounts limit',
-  'red line': 'a red line limits',
-  'cannot run here': 'work that cannot run here limits',
-}
-
-/** The first reason names the limit; the reason table gives its word. */
+/** The reasons name the limit, in the same words as the Engine card. */
 function limitWords(limit: HeadlineFacts['limit']): string {
   if (limit === 'unread') return 'what limits the engine is unread'
-  const reason = limit?.reasons[0]
-  if (reason === undefined) return 'nothing limits the engine'
-  const word = (REASONS as Record<string, { word: string }>)[reason]?.word ?? reason
-  return `${SUBJECTS[word] ?? `${word} limits`} the engine`
+  if (!limit?.reasons.length) return 'nothing limits the engine'
+  const names = limit.reasons.map((reason) => {
+    const name = limitName(reason)
+    return name.charAt(0).toLowerCase() + name.slice(1)
+  })
+  return `the engine is limited by ${names.join(' and ')}`
 }
 
 export function headlineOf(facts: HeadlineFacts): Headline {

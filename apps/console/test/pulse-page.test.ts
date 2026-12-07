@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import type { AccountHealthRow, AccountsView, FlowModel, MachinesModel, PulseModel } from '@software-factory/contract'
+import {
+  type AccountHealthRow,
+  type AccountsView,
+  type FlowModel,
+  type MachinesModel,
+  type PulseModel,
+  QUEUE_REASONS,
+} from '@software-factory/contract'
+import { headlineOf } from '../../server/src/read/headline.ts'
 import {
   ageShort,
   engineLine,
@@ -75,6 +83,20 @@ test('an Issue being filed reads the same in the reasons and where a limit is na
   expect(stateReasons({ states: { ...states, ready } }, 'ready')).toBe('being filed 1')
   expect(limitHeadline({ reasons: ['settling'], issues: 1, ready: 1, evidence: [] })).toBe(REASON_WORDS.settling)
   expect(REASON_WORDS.settling).toBe('Being filed')
+})
+
+test('the headline and Engine card name every limit alike', () => {
+  for (const reasons of [
+    ...QUEUE_REASONS.map((reason) => [reason]),
+    ['settling'],
+    ['unknown-reason'],
+    ['aim', 'tests', 'load'],
+  ]) {
+    const limit = { reasons, issues: 1, ready: 1, evidence: [] }
+    const headline = headlineOf({ shipped24: 0, planned24: 0, yours: 0, supplyDays: null, limit })
+    const card = limitWords({ states, notLimits: [], limit })
+    expect(headline.parts.at(-1)?.text).toBe(card.title.replace('Likely limit: ', 'the engine is limited by '))
+  }
 })
 
 test('a drain is one row for all it holds, beside single holds and waits, the oldest first', () => {
