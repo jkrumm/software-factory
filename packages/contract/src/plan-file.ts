@@ -127,6 +127,35 @@ export function findCycle(edges: ReadonlyMap<string, readonly string[]>): string
   return undefined
 }
 
+/** A ref as the row of `project` names it: `<project>:<key>` is that project's own row, so its key. */
+export const localRef = (ref: string, project: string | undefined): string =>
+  project !== undefined && ref.startsWith(`${project}:`) ? ref.slice(project.length + 1) : ref
+
+/**
+ * The self-wait or cycle that `<project>:<key>` refs make in a parsed file, which the schema cannot see without the
+ * project's name: where it sits and what it says. Undefined where no project is given or the refs make neither.
+ */
+export function prefixedWait(
+  plan: PlanFile,
+  project: string | undefined,
+): { path: (string | number)[]; message: string } | undefined {
+  if (project === undefined) return undefined
+  const edges = new Map<string, string[]>()
+  for (const [i, row] of plan.rows.entries()) {
+    const after = (row.after ?? []).map((on) => localRef(on, project))
+    const self = after.indexOf(row.key)
+    if (self >= 0) return { path: ['rows', i, 'after', self], message: `row ${row.key} waits for itself` }
+    edges.set(
+      row.key,
+      after.filter((on) => !on.includes(':')),
+    )
+  }
+  const cycle = findCycle(edges)
+  if (!cycle) return undefined
+  const first = plan.rows.findIndex((row) => row.key === cycle[0])
+  return { path: ['rows', Math.max(first, 0), 'after'], message: `after forms a cycle: ${cycle.join(' -> ')}` }
+}
+
 export const PlanFile = z
   .strictObject({
     version: z.literal(PLAN_VERSION),
@@ -180,11 +209,14 @@ export const issuesMessage = (error: z.ZodError): string =>
  * A parsed YAML document as a plan. Never throws. `lanes` are the lanes the plan's project declares: a row naming
  * another lane is a warning (the lane is then unlimited within `leads`), never a broken plan; `null` means the
  * project's lanes are unknown (no `project.yaml` at hand), so that warning is skipped. A row aimed at another
- * project (`repo`) is not checked here: this parse does not know that project's lanes.
+ * project (`repo`) is not checked here: this parse does not know that project's lanes. `project` is the plan's own name: a
+ * `<project>:<key>` ref to its own row is that row for the self-wait and the cycle.
  */
-export function parsePlan(raw: unknown, lanes: readonly string[] | null = []): PlanParse {
+export function parsePlan(raw: unknown, lanes: readonly string[] | null = [], project?: string): PlanParse {
   const parsed = PlanFile.safeParse(raw)
   if (!parsed.success) return { ok: false, message: issuesMessage(parsed.error) }
+  const wait = prefixedWait(parsed.data, project)
+  if (wait) return { ok: false, message: wait.message }
   const retired = parsed.data.rows
     .filter((row) => row.stable_days !== undefined)
     .map((row) => `row ${row.key}: stable_days is retired and ignored (memory is the limit, not a stable week)`)

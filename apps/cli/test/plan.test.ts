@@ -119,6 +119,41 @@ describe('factory plan check', () => {
     expect(result.out).toContain('after forms a cycle: a -> b -> a')
   })
 
+  test('a row that waits for itself through its own project prefix is refused at its after', async () => {
+    const root = join(dir, 'prefixed-self')
+    await mkdir(join(root, 'docs'), { recursive: true })
+    await writeFile(join(root, 'project.yaml'), 'name: p\n')
+    const path = join(root, 'docs', 'plan.yaml')
+    const text = file(row('a', ['    after: [p:a]']))
+    await writeFile(path, text)
+    const result = await cli(['plan', 'check', path])
+    expect(result.code).toBe(2)
+    expect(linesOf(result.out, path)).toEqual([text.split('\n').indexOf('    after: [p:a]') + 1])
+    expect(result.out).toContain('row a waits for itself')
+  })
+
+  test('without a project file the own prefix is the checkout directory name', async () => {
+    const root = join(dir, 'unnamed')
+    await mkdir(join(root, '.git'), { recursive: true })
+    await mkdir(join(root, 'docs'), { recursive: true })
+    const path = join(root, 'docs', 'plan.yaml')
+    await writeFile(path, file(row('a', ['    after: [unnamed:a]'])))
+    const result = await cli(['plan', 'check', path])
+    expect(result.code).toBe(2)
+    expect(result.out).toContain('row a waits for itself')
+  })
+
+  test('a two-row cycle through a project prefix is refused', async () => {
+    const root = join(dir, 'prefixed-cycle')
+    await mkdir(join(root, 'docs'), { recursive: true })
+    await writeFile(join(root, 'project.yaml'), 'name: p\n')
+    const path = join(root, 'docs', 'plan.yaml')
+    await writeFile(path, file(row('a', ['    after: [p:b]']), row('b', ['    after: [a]'])))
+    const result = await cli(['plan', 'check', path])
+    expect(result.code).toBe(2)
+    expect(result.out).toContain('after forms a cycle: a -> b -> a')
+  })
+
   test('a missing title is reported at the row', async () => {
     const text = ['version: 1', 'rows:', '  - key: a', ...facts, ''].join('\n')
     const result = await checkText(text)
@@ -302,7 +337,7 @@ describe('factory plan check', () => {
       const said = await planAt([named('a', 'src/theirs.ts and src/more.ts, src/new.ts (new)')])
       expect(said.code).toBe(0)
       expect(said.out).toContain(
-        `${said.path}: warning: row a: what and change name no path that exists in the plan's repo, but 2 of 3 exist in other (src/theirs.ts, src/more.ts): add repo: other`,
+        `${said.path}: warning: row a: what and change name no path that exists in own, but 2 of 3 exist in other (src/theirs.ts, src/more.ts): add repo: other`,
       )
     })
 
@@ -595,6 +630,16 @@ describe('factory plan check on a folder', () => {
     await writeFile(join(root, 'docs', 'plan.yaml'), file(row('a')))
     const both = await cli(['plan', 'check', folder])
     expect(both.out).toContain(`${folder}/one/a.yaml:1:1: key a is also in ${root}/docs/plan.yaml`)
+  })
+
+  test('a folder row that waits for itself through its own project prefix is refused', async () => {
+    const { folder } = await repo('prefixed-folder', {
+      'project.yaml': 'name: p\n',
+      'docs/plan/one/a.yaml': rowFile(['after: [p:a]']),
+    })
+    const result = await cli(['plan', 'check', folder])
+    expect(result.code).toBe(2)
+    expect(result.out).toContain('row a waits for itself')
   })
 
   test('a plan checked from inside its folder or from its done/ counts and warns as from the repo root', async () => {

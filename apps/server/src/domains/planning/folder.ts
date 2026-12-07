@@ -68,8 +68,8 @@ function refusedByStore(value: unknown): string | null {
 }
 
 /** One file parsed alone; warnings (a row it names that is in another file) are the CLI check's to print. */
-function parsedAlone(path: string, text: string): Parsed {
-  const folder = parsePlanFolder({ files: { [path]: text } })
+function parsedAlone(path: string, text: string, project: string): Parsed {
+  const folder = parsePlanFolder({ files: { [path]: text }, project })
   const errors = folder.problems.filter((problem) => problem.level === 'error')
   if (errors.length > 0) return { ok: false, message: errors.map((problem) => problem.message).join('; ') }
   const refused = refusedByStore([folder.rows, folder.plan])
@@ -89,6 +89,8 @@ export interface FolderSync {
 
 export function syncedFolder(input: {
   project: string
+  /** the project.yaml name: a `<name>:<key>` ref to the row's own plan is that row (the storage name carries a suffix on a collision) */
+  refProject: string
   folder: PlanFolderRead
   plans: readonly PlanRecord[]
   rows: readonly PlanRowRecord[]
@@ -98,7 +100,7 @@ export function syncedFolder(input: {
   heldKeys: ReadonlySet<string>
   now: Date
 }): FolderSync {
-  const { project, folder, now } = input
+  const { project, refProject, folder, now } = input
   const stamp = { commit: folder.commit, syncedAt: now }
   const byKey = new Map<string, Placed[]>()
   const planFiles = new Map<string, PlanFolderFile>()
@@ -132,7 +134,7 @@ export function syncedFolder(input: {
   const rows: PlanRowRecord[] = []
   for (const [key, files] of byKey) {
     if (held.has(key)) continue
-    const row = syncedRow({ project, key, files, previous: stored.get(key) ?? null, stamp })
+    const row = syncedRow({ project, refProject, key, files, previous: stored.get(key) ?? null, stamp })
     if (row) rows.push(row)
   }
   for (const row of input.rows) {
@@ -142,7 +144,7 @@ export function syncedFolder(input: {
   const plans: PlanRecord[] = []
   const storedPlans = new Map(input.plans.map((plan) => [plan.plan, plan]))
   for (const [plan, file] of planFiles) {
-    const next = syncedPlan({ project, plan, file, previous: storedPlans.get(plan) ?? null, stamp })
+    const next = syncedPlan({ project, refProject, plan, file, previous: storedPlans.get(plan) ?? null, stamp })
     if (next) plans.push(next)
   }
   const removedPlans = input.plans.filter((plan) => !planFiles.has(plan.plan)).map((plan) => plan.id)
@@ -157,12 +159,13 @@ interface Stamp {
 /** The row of one key to write, or null when the stored one already says it. */
 function syncedRow(input: {
   project: string
+  refProject: string
   key: string
   files: readonly Placed[]
   previous: PlanRowRecord | null
   stamp: Stamp
 }): PlanRowRecord | null {
-  const { project, key, files, previous, stamp } = input
+  const { project, refProject, key, files, previous, stamp } = input
   const sorted = [...files].sort((a, b) => a.file.path.localeCompare(b.file.path))
   // of two files with one key, the one the row already stands for
   const at = sorted.find((one) => one.file.path === previous?.path) ?? sorted[0]
@@ -188,7 +191,7 @@ function syncedRow(input: {
   }
   if (at.misplaced) return broken(at.misplaced)
   if (file.state === 'unreadable') return broken(file.message)
-  const parsed = parsedAlone(file.path, file.text)
+  const parsed = parsedAlone(file.path, file.text, refProject)
   if (!parsed.ok) return broken(parsed.message)
   const found = parsed.folder.rows[0]
   if (!found) return broken('not a row file')
@@ -201,12 +204,13 @@ function syncedRow(input: {
 /** The plan of one `plan.md` to write, or null when its blob is the stored one. */
 function syncedPlan(input: {
   project: string
+  refProject: string
   plan: string
   file: PlanFolderFile
   previous: PlanRecord | null
   stamp: Stamp
 }): PlanRecord | null {
-  const { project, plan, file, previous, stamp } = input
+  const { project, refProject, plan, file, previous, stamp } = input
   if (file.state === 'unchanged') return null
   const place = { id: `${project}/${plan}`, project, plan, blob: file.blob, ...stamp }
   const broken = (parseError: string): PlanRecord => ({
@@ -217,7 +221,7 @@ function syncedPlan(input: {
     parseError: cleanMessage(parseError),
   })
   if (file.state === 'unreadable') return broken(file.message)
-  const parsed = parsedAlone(file.path, file.text)
+  const parsed = parsedAlone(file.path, file.text, refProject)
   if (!parsed.ok) return broken(parsed.message)
   const front = parsed.folder.plan?.front
   if (!front) return broken('not a plan.md')

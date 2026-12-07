@@ -129,8 +129,10 @@ export async function checkFolder(input: {
   read: (path: string) => Promise<string>
   /** the rows of the legacy file beside the folder; none when there is no file or it did not parse */
   legacyRows: readonly PlanRow[]
+  /** the plan's project name: a `<project>:<key>` ref to its own row is that row */
+  project: string
 }): Promise<FolderCheck> {
-  const { target, read, legacyRows } = input
+  const { target, read, legacyRows, project } = input
   const { files, misplaced, unreadable } = await folderFiles(target.root, read)
   const isPlanMd = (path: string) => basename(path) === 'plan.md'
   const folder = parsePlanFolder({
@@ -138,6 +140,7 @@ export async function checkFolder(input: {
     legacyKeys: legacyRows.map((row) => row.key),
     legacyEdges: new Map(legacyRows.map((row) => [row.key, row.after ?? []])),
     legacyFile: target.legacy,
+    project,
   })
   // one plan.md a plan: each is parsed alone, as the parser reads one plan's
   const planMds = [...files].filter(([path]) => isPlanMd(path))

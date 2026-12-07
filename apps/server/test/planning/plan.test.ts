@@ -442,6 +442,16 @@ describe('row states', () => {
     expect(stateOf(later, stored, 'a')).toMatchObject({ state: 'waiting', reason: `after ${stored}:b` })
   })
 
+  test('a row that waits for itself, or a cycle, through its own project prefix is refused', () => {
+    expect(parsePlan({ version: 1, rows: [row('a', { after: ['p:a'] })] }, [], 'p')).toMatchObject({
+      ok: false,
+      message: 'row a waits for itself',
+    })
+    const cycle = parsePlan({ version: 1, rows: [row('a', { after: ['p:b'] }), row('b', { after: ['a'] })] }, [], 'p')
+    expect(cycle).toMatchObject({ ok: false, message: 'after forms a cycle: a -> b -> a' })
+    expect(parsePlan({ version: 1, rows: [row('a', { after: ['q:a'] })] }, [], 'p').ok).toBe(true)
+  })
+
   test('after names a row of another project; a cycle across projects keeps every row in it waiting', () => {
     const app = plan([row('ship', { after: ['lib:api'] })])
     const lib = plan([row('api')])

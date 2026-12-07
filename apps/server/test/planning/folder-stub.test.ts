@@ -4,6 +4,7 @@ import { syncedFolder } from '../../src/domains/planning/folder.ts'
 test('a done stub that holds only its Issue syncs as a closed row with no facts', () => {
   const synced = syncedFolder({
     project: 'sample',
+    refProject: 'sample',
     folder: {
       commit: 'c1',
       files: [{ path: 'docs/plan/change/done/old.yaml', blob: 'b1', state: 'text', text: 'issue: 3\n' }],
