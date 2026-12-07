@@ -67,7 +67,7 @@ The table is generated from the factory's contract (`packages/contract/src/reaso
 | Say | Stored as | Ends with |
 |-|-|-|
 | cannot run here | `settling`, `finalizing`, `unknown_project`, `doctor` | the machine |
-| your switch | `drain` | you |
+| your switch | `drain`, `plan_paused`, `plan_shelved` | you |
 | on another Issue | `chain` | the machine |
 | red line | `line` | the machine |
 | the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |

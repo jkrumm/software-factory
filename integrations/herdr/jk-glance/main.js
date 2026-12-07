@@ -171,6 +171,8 @@ const REASONS = {
   unknown_project: ['notStarted', 'cannot run here'],
   doctor: ['notStarted', 'cannot run here'],
   drain: ['notStarted', 'your switch'],
+  plan_paused: ['notStarted', 'your switch'],
+  plan_shelved: ['notStarted', 'your switch'],
   chain: ['notStarted', 'on another Issue'],
   line: ['notStarted', 'red line'],
   load: ['notStarted', 'the host'],

@@ -36,6 +36,7 @@ import {
 import type { PlanningDeps } from './app/planning-deps.ts'
 import { answerGate, releaseGatePort } from './app/planning-gates.ts'
 import { planningPass } from './app/planning-pass.ts'
+import { rankPlan, setPlanStatus } from './app/planning-slate.ts'
 import type { SeatRoles } from './app/seat.ts'
 import { hostRule, type PlanningSettings } from './app/planning-settings.ts'
 import { projectSignals } from './app/planning-signals.ts'
@@ -199,6 +200,8 @@ export function composePlanning(input: {
       sync: (options) => syncProjects(sync, options),
       pass: (options) => planningPass(sync, options),
       answerGate: (request) => answerGate(writes, request),
+      rankPlan: (request) => rankPlan(writes, request),
+      setPlanStatus: (request) => setPlanStatus(writes, request),
       settle: (request) => settleIssue(writes, request),
       after: (request) => addAfter(writes, { ...request, running: true }),
       unafter: (request) => removeAfter(writes, request),

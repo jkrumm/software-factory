@@ -304,6 +304,43 @@ export const ReplanApplyAnswer = z
   })
   .meta({ id: 'ReplanApplyAnswer' })
 
+/** A plan as the slate names it: `<project>/<plan>`. */
+const PlanRef = z
+  .string()
+  .trim()
+  .min(3)
+  .max(200)
+  .regex(/^[^/\s]+\/[^/\s]+$/, 'a plan is <project>/<plan>')
+
+/** `plan pause|resume|shelve|close`: the plan, and the owner's words for why. */
+export const PlanStatusBody = z
+  .strictObject({ plan: PlanRef, reason: z.string().trim().min(1).max(2_000) })
+  .meta({ id: 'PlanStatusBody' })
+
+/** `plan rank`: exactly one of `top`, `above` and `below`. */
+export const PlanRankBody = z
+  .strictObject({
+    plan: PlanRef,
+    top: z.boolean().optional(),
+    above: PlanRef.optional(),
+    below: PlanRef.optional(),
+    reason: z.string().trim().min(1).max(2_000),
+  })
+  .meta({ id: 'PlanRankBody' })
+
+export const PlanSlateAnswer = z
+  .object({
+    plan: z.string(),
+    status: z.enum(['active', 'paused', 'shelved', 'closed']),
+    /** its place among all plans, 1 first; null: unranked, shelved or closed */
+    rank: z.number().int().positive().nullable(),
+    /** false when the plan stood so already: nothing was recorded */
+    changed: z.boolean(),
+    /** the unstarted Issues `close` cancelled */
+    cancelled: z.array(IssueRef),
+  })
+  .meta({ id: 'PlanSlateAnswer' })
+
 /** `factory gate answer`: the owner's answer to an owner gate, and what the owner adds for the lead. */
 export const GateAnswerBody = z
   .strictObject({

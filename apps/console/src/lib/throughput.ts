@@ -159,6 +159,8 @@ const QUEUE_WORDS: Record<string, string> = {
   lane: "A lane's cap",
   claim: 'A free claim in the repo',
   drain: 'A drain',
+  plan_paused: 'A paused plan',
+  plan_shelved: 'A shelved plan',
   boot: 'The boot grace',
   disk: 'Free disk',
   doctor: 'A red doctor',

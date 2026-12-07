@@ -45,6 +45,7 @@ import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue } from '../domains/planning/queue.ts'
+import { type PlanHold, planHolds } from '../domains/planning/slate.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { replay } from '../domains/work/machine.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
@@ -155,6 +156,8 @@ interface Snapshot {
   gates: Map<IssueId, PlanningGate[]>
   /** the Issues filed to fix a project's red doctor: it does not refuse them (a fix that cannot start fixes nothing) */
   doctorFixes: ReadonlySet<IssueId>
+  /** the Issues whose plan is paused or shelved (`slate.ts`) */
+  planHolds: Map<IssueId, PlanHold>
 }
 
 /** The minute samples a host reading looks back on. */
@@ -315,6 +318,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     waking: new Set(await stores.capacity.wakingIssues()),
     doctorFixes: new Set(await stores.reads.doctorFixIssues()),
     gates: gatesByIssue(await stores.planning.gates()),
+    planHolds: planHolds(await stores.planning.issuePlans(), await stores.planning.planEvents()),
   }
 }
 
@@ -449,6 +453,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     size: i.size,
     since: i.since,
     loop: i.loop,
+    planHold: snap.planHolds.get(i.id),
   }))
   const ordered = orderQueue({
     open,
@@ -760,9 +765,9 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
       leads: snap.claims.length,
-      // one held by its filed date or a gate waits for the world outside, not for capacity
+      // one held by its filed date or a gate waits for the world outside, not for capacity; a shelved plan's is counted out
       queued: evaluateQueue(snap, NO_HOST, deps.limits).filter(
-        (entry) => entry.reason?.kind !== 'date' && entry.reason?.kind !== 'gate',
+        (entry) => !['date', 'gate', 'plan_shelved'].includes(entry.reason?.kind ?? ''),
       ).length,
       loadCeiling: deps.limits.loadCeiling,
     })

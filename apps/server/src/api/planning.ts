@@ -14,6 +14,9 @@ import {
   GateAnswerBody,
   PlanContext,
   PlanContextQuery,
+  PlanRankBody,
+  PlanSlateAnswer,
+  PlanStatusBody,
   PlanningPassAnswer,
   PrioAnswer,
   PrioBody,
@@ -41,6 +44,8 @@ import type { RowState } from '../domains/planning/plan.ts'
 import type { EdgeTargets, SupersedeInput } from '../app/planning-chain.ts'
 import type { PlanningError } from '../app/planning-deps.ts'
 import type { GateAnswered } from '../app/planning-gates.ts'
+import type { SlateError, SlateVerb, Slated } from '../app/planning-slate.ts'
+import type { RankTarget } from '../domains/planning/slate.ts'
 import { gateNumber } from '../domains/planning/gates.ts'
 import type { ReplanApplyInput, ReplanOpResult, Replanned } from '../app/planning-replan.ts'
 import type { PassResult } from '../app/planning-pass.ts'
@@ -120,6 +125,18 @@ export interface PlanningApi {
     key: string | undefined
     actor: CollabActor
   }): Promise<Result<{ recorded: boolean }, PlanningError | PortError>>
+  rankPlan(input: {
+    plan: string
+    to: RankTarget
+    reason: string
+    actor: OwnerActor
+  }): Promise<Result<Slated, SlateError | PortError>>
+  setPlanStatus(input: {
+    plan: string
+    verb: SlateVerb
+    reason: string
+    actor: OwnerActor
+  }): Promise<Result<Slated, SlateError | PortError>>
 }
 
 const failure = (error: string, code: string, details?: Record<string, unknown>): ErrorBody =>
@@ -210,6 +227,27 @@ export function failureOf(error: PlanningError | PortError): Failure {
 }
 
 const issueOf = (text: string): IssueId | null => idOf('issue', text)
+
+function slateFailure(error: SlateError | PortError): Failure {
+  if (error.kind === 'unknown_plan') {
+    return {
+      status: 404,
+      body: failure(`no plan ${error.plan}: a plan is <project>/<folder under docs/plan>`, 'not_found'),
+    }
+  }
+  if (error.kind === 'plan_closed' || error.kind === 'ranked_beside_itself') {
+    return { status: 409, body: failure(error.detail, 'refused') }
+  }
+  return { status: 503, body: failure(`unavailable: ${error.detail}`, 'unavailable') }
+}
+
+const SLATE_SUMMARY: Record<SlateVerb, string> = {
+  pause: "pause a plan, the owner's: its queued Issues are not admitted until `plan resume`; running leads go on",
+  resume: 'make a paused or shelved plan active again: its queued Issues are candidates',
+  shelve:
+    'shelve a plan: it leaves the rank order and the counts, and its queued Issues stay held (stranded) until `plan resume`',
+  close: 'close a plan for good: cancels its Issues no lead has had; started ones run on',
+}
 
 const view = ({ project, plan }: ProjectState): ProjectView =>
   ProjectView.parse({
@@ -795,4 +833,59 @@ export const planningRoutes = (
         },
       },
     )
+    .use(slateRoutes(api, unbound))
+}
+
+/** The slate's writes (`app/planning-slate.ts`): the owner's and the orchestrator's, never a member's or a lead's. */
+function slateRoutes(api: PlanningApi | undefined, unbound: ErrorBody) {
+  const answer = (slated: Slated) => PlanSlateAnswer.parse(slated)
+  const routes = new Elysia().post(
+    '/v1/plans/rank',
+    async ({ body, request, status }) => {
+      if (!api) return status(503, unbound)
+      const targets: RankTarget[] = [
+        ...(body.top ? [{ kind: 'top' as const }] : []),
+        ...(body.above ? [{ kind: 'above' as const, other: body.above }] : []),
+        ...(body.below ? [{ kind: 'below' as const, other: body.below }] : []),
+      ]
+      const [to] = targets
+      if (!to || targets.length > 1) return status(422, failure('give exactly one of top, above or below', 'refused'))
+      const ranked = await api.rankPlan({ plan: body.plan, to, reason: body.reason, actor: ownerActorOf(request) })
+      if (!ranked.ok) {
+        const out = slateFailure(ranked.error)
+        return status(out.status, out.body)
+      }
+      return status(200, answer(ranked.value))
+    },
+    {
+      body: PlanRankBody,
+      response: { 200: PlanSlateAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+      detail: {
+        operationId: 'plan.rank',
+        summary:
+          "put a plan in the one rank order across all repos, the owner's: --top, --above <plan> or --below <plan>",
+        'x-cli': { args: ['plan'] },
+      },
+    },
+  )
+  for (const verb of ['pause', 'resume', 'shelve', 'close'] as const) {
+    routes.post(
+      `/v1/plans/${verb}`,
+      async ({ body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const set = await api.setPlanStatus({ ...body, verb, actor: ownerActorOf(request) })
+        if (!set.ok) {
+          const out = slateFailure(set.error)
+          return status(out.status, out.body)
+        }
+        return status(200, answer(set.value))
+      },
+      {
+        body: PlanStatusBody,
+        response: { 200: PlanSlateAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: { operationId: `plan.${verb}`, summary: SLATE_SUMMARY[verb], 'x-cli': { args: ['plan'] } },
+      },
+    )
+  }
+  return routes
 }

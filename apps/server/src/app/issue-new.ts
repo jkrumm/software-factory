@@ -1,6 +1,6 @@
 import { cleanText, type Filer, notBeforeMs, parseSeat, type ResolvedSeat } from '@software-factory/contract'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
-import { planStatus } from '../domains/planning/slate.ts'
+import { planStatus, slateOf } from '../domains/planning/slate.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { factsOf, type Sheet, sheetText } from '../kernel/sheet.ts'
@@ -61,6 +61,8 @@ export interface NewIssued {
   issue: Issue
   /** false when the key was filed before */
   filed: boolean
+  /** its plan's place on the slate (null: unranked); absent outside a plan */
+  planRank?: number | null
   /** one line the filer reads when the filing was changed on the way in (source alert from the orchestrator) */
   notice?: string
   /** one line on why the Issue's seat is not the one asked for */
@@ -116,6 +118,12 @@ export async function planRefusal(
   return status === 'shelved' || status === 'closed'
     ? { kind: 'plan_not_open', detail: `plan ${id} is ${status}: it takes no new Issue` }
     : null
+}
+
+/** The plan's place on the slate, null when unranked. */
+async function rankIn(planning: PlanningStores['planning'], id: string): Promise<number | null> {
+  const ids = (await planning.plans()).map((plan) => plan.id)
+  return slateOf(ids, await planning.planEvents()).find((entry) => entry.plan === id)?.rank ?? null
 }
 
 /**
@@ -192,7 +200,10 @@ export async function fileNewIssue(
       filedKind.notice && (filed.value.result !== 'replayed' || filed.value.issue.kind === 'bug')
         ? { notice: filedKind.notice }
         : {}
-    if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice })
+    // the stored Issue's plan, not the request's: a replayed key answers for what was filed
+    const planned = filed.value.issue.plan
+    const ranked = planned ? { planRank: await rankIn(stores.planning, planned) } : {}
+    if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice, ...ranked })
     const issue = filed.value.issue
     // after the replay answer, so a key filed before its plan was shelved still answers; an error rolls the filing back
     if (input.plan) {
@@ -219,7 +230,7 @@ export async function fileNewIssue(
       const attached = await attachReport(deps, stores.checkpoints, issue.id, report)
       if (!attached.ok) return attached
     }
-    const answered = { filed: true, ...notice, ...seatNotice }
+    const answered = { filed: true, ...notice, ...seatNotice, ...ranked }
     const sheet = requestSheet(input)
     const text = sheetText(sheet)
     if (!text) return ok({ issue, ...answered })

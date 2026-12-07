@@ -116,6 +116,36 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory plan after --issue issue_5301 --after issue_5299',
     index: ['owner', 'orchestrator'],
   },
+  'plan rank': {
+    task: 'plan',
+    line: 'rank a plan among all plans: top, above or below one',
+    example: 'factory plan rank argo/mail --top --reason "mail first"',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan pause': {
+    task: 'plan',
+    line: "hold a plan's queued Issues until it is resumed",
+    example: 'factory plan pause argo/mail --reason "after the release"',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan resume': {
+    task: 'plan',
+    line: 'make a paused or shelved plan active again',
+    example: 'factory plan resume argo/mail --reason "go on"',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan shelve': {
+    task: 'plan',
+    line: 'take a plan out of the counts; its Issues stay held',
+    example: 'factory plan shelve argo/mail --reason "not this quarter"',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan close': {
+    task: 'plan',
+    line: 'close a plan and cancel its unstarted Issues',
+    example: 'factory plan close argo/mail --reason "dropped"',
+    index: ['owner', 'orchestrator'],
+  },
   'plan pass': {
     task: 'plan',
     line: 'sync projects, file due plan rows, wake finished chains',
