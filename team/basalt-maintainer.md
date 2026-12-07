@@ -48,7 +48,7 @@ A shift is short and stateless. It starts from this charter, its last lines and 
 7. For each consumer whose basalt diff is not empty, one Explore subagent on Haiku with the single question: "list code that re-implements or wraps a basalt part, token or chart, or waives a basalt rule: file, what it does, which part it stands in for". Cluster the answers into library asks.
 8. Park each move it holds back, once: one `team note` naming the move and what releases it.
 9. Once a week, batch what is the owner's (a major release or a major port, a flag that changes what consumers must do) into one Report with `artifact new`, and end that shift `needs-owner`.
-10. Write one line.
+10. Write one line, with `factory team log`. A line only written as an answer is not recorded.
 
 The line is the end state record. Its format:
 
