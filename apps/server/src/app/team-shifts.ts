@@ -320,7 +320,8 @@ export function teamShifts(deps: TeamShiftDeps) {
     if (!closed.ok) return closed
     const failed = await fail(member, running.shift, `${silent} (hung; its session was replaced).`)
     // The replacement is best effort: the next wake starts one if this does not.
-    if (failed.ok) await session(member, { hung: true })
+    // A shift member needs none: nothing would be typed into it.
+    if (failed.ok && !SHIFT_MEMBERS.has(member)) await session(member, { hung: true })
     return failed
   }
 
@@ -390,7 +391,7 @@ export function teamShifts(deps: TeamShiftDeps) {
     const live = await liveTab(member)
     if (!live.ok) return live
     if (!live.value || !turnEnded(live.value.status)) return idle
-    const draft = await deps.terminals.holdsDraft(memberKey(member))
+    const draft = await deps.terminals.holdsDraft(memberKey(member), { owner: true })
     if (!draft.ok) return draft
     if (draft.value) return idle
     const closed = await deps.terminals.close(memberKey(member))
@@ -449,7 +450,7 @@ export function teamShifts(deps: TeamShiftDeps) {
       if (!running.ok) return running
       if (paused) {
         if (running.value) return halt(member, running.value, paused)
-        return ok({ did: 'idle' })
+        return dismiss(member)
       }
       if (running.value) {
         const owed = pending.get(member)

@@ -114,6 +114,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
 
     runs: (args) => args[0] === bin,
     atPrompt,
+    boxText: inputBoxText,
     apiErrorPrompt(screen) {
       if (apiErrorAbove(screen) === null || !atPrompt(screen, { pressOnly: true })) return 'none'
       return inputBoxText(screen) === '' ? 'empty' : 'draft'

@@ -127,6 +127,8 @@ export interface LeadProgram {
    * Absent: the program's send submits (Claude Code), and no delivery is read back.
    */
   inputText?(screen: string): string
+  /** The box of a program that needs no read-back (Claude Code), for `holdsDraft`'s `owner` read only. */
+  boxText?(screen: string): string
   /** the keys that answer a question the screen shows before the program runs (Claude Code's on a resume under another account); null: none, or none placed for sure */
   startAnswer(screen: string): string[] | null
   /**
@@ -189,8 +191,9 @@ export interface Terminals {
   /**
    * Whether the key's live agent shows text waiting in its input box, for a program that reads its box (`LeadProgram.inputText`):
    * the factory's own note typed and never submitted. False for a program that does not, and for a terminal that is gone.
+   * `owner`: any text in the box, read with `boxText` too: what the owner typed and has not sent.
    */
-  holdsDraft(key: string): Promise<Result<boolean>>
+  holdsDraft(key: string, options?: { owner?: boolean }): Promise<Result<boolean>>
   /**
    * The names of the owner's own plan sessions (live terminals named `plan-*`) whose screen shows an API error above the
    * prompt. Read only: they are counted in an edge incident's friction row, never resumed.

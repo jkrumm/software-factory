@@ -163,8 +163,15 @@ test('a waiver commit wakes one shift with one explorer, its tab is closed after
   })
   expect(await pass()).toEqual({ did: 'idle' })
   expect(live()).toHaveLength(1)
+  // text the owner typed and has not sent keeps the tab
+  const box = (text: string) => `${'─'.repeat(20)}\n❯ ${text}\n${'─'.repeat(20)}`
   await withState(statePath, (state) => {
-    Object.assign(state.terminals[tab.address] as FakeTerminal, { status: { state: 'done' } })
+    Object.assign(state.terminals[tab.address] as FakeTerminal, { status: { state: 'done' }, screen: box('wait') })
+  })
+  expect(await pass()).toEqual({ did: 'idle' })
+  expect(live()).toHaveLength(1)
+  await withState(statePath, (state) => {
+    Object.assign(state.terminals[tab.address] as FakeTerminal, { screen: box('') })
   })
   expect(await pass()).toEqual({ did: 'closed' })
   expect(live()).toHaveLength(0)
