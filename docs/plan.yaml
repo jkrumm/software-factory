@@ -115,6 +115,7 @@ rows:
     facts:
       why: |-
         `factory land` merges only a head that holds the default branch and has green CI, so the merged commit has the head's tree. The Watch then waits for a second run of that tree on the default branch: `MakeAndProbes.ci` in `apps/server/src/adapters/quality/proof.ts` asks `ofCommit` for the merged commit, and `ciCheck` in `apps/server/src/domains/quality/watch.ts` answers blocked while it runs. Lens F04, 19 to 26 November 2026: 504 such runs, a median dwell of 8.0 minutes, and 8 of the 10 regressions on that check shipped again with the same commits. Lens F17 found the one real catch: a workflow that runs only on push (Issue 2381).
+        Read again by `ren-read-flow`: the median successful push run of the default branch from 29 November to 6 December 2026, queued to finished, is 0.3 minutes in software-factory (539 runs; its `proven` job stands on the head's run) against 5.0 in the ten days before, and 8.4 minutes in basalt-ui (426 runs). The dwell this row removes is basalt-ui's.
       what: |-
         Those two files, `apps/server/src/adapters/quality/ci.ts`, the ship's commits in `apps/server/src/domains/quality/evidence.ts` and `apps/server/src/app/quality-ship.ts`, the tests under `apps/server/test/quality/`, `docs/architecture.md` "Quality".
       change: |-
@@ -139,6 +140,7 @@ rows:
     facts:
       why: |-
         No admission gate reads a merge. A repo's places are `leads:` of its project file, 64 when unset (`claimRoom` in `apps/server/src/domains/capacity/claims.ts`). Lens F11, 19 to 26 November 2026, measured what each pull-request repo carries before a merge waits more than two window holds: 6 to 7 leads in basalt-ui, 4 to 5 in software-factory and in weatherorb. Hours above those counts were 21 % of the three repos' hours and carried 83 % of their merge wait. Read the Report of `ren-read-flow` first.
+        Measured by it, 29 November to 6 December 2026 (`mergeLock` of `factory read throughput`): median hold of the merged windows 4.9 minutes in basalt-ui and 6.5 in software-factory; weatherorb had one window, so no figure. The hold has two modes: a window entered green is held 0.2 to 0.3 minutes, one whose head a rebase moved 7.5 to 8.7, so the median over a day swings between 0.2 and 10 minutes with the share entered green (51 % and 38 % in the week). A step rule that counts waits in window holds must be judged against that.
       what: |-
         `apps/server/src/app/capacity-admit.ts` (it passes `leads: project.project.leads` to admission twice), the minute pass in `apps/server/src/app/capacity-aim.ts`, a store method and a migration for the count (its number: the next free one `make merge-guard` prints at the last rebase), the `claim` refusal's message, `factory read project-page`, `docs/project.md` ("Choosing the values", "Lanes").
       change: |-

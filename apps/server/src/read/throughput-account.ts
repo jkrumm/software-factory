@@ -3,6 +3,7 @@ import * as z from 'zod'
 import type { LeadSplit, ThroughputModel } from '@software-factory/contract'
 import { COUNTED_RUN, newestAttempt } from './ci-attempts.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
+import { NO_MERGE_LOCK, readMergeLock } from './throughput-merge-lock.ts'
 import { NO_HEADS_OR_CHECKS, readHeadsAndChecks, type Window, windowsOf } from './throughput-heads.ts'
 
 /** The Issues of the lead part's list. */
@@ -57,14 +58,6 @@ const CiRow = z.object({
 const WaitRow = z.object({ wait_p50: nullNum, wait_p90: nullNum })
 const RunnerRow = WaitRow.extend({ repo: z.string(), stood_in: num, read: num, job_minutes: num })
 const SpanRow = z.object({ run: z.string(), s: z.coerce.date(), e: z.coerce.date() })
-const LockRow = z.object({
-  repo: z.string(),
-  windows: num,
-  wait_minutes: num,
-  wait_p90: nullNum,
-  wait_max: nullNum,
-  hold_minutes: num,
-})
 const ClosedRow = z.object({ repo: z.string(), closed: num })
 
 const zeroSplit = (): LeadSplit => ({
@@ -378,19 +371,12 @@ export async function readAccount(
     FROM factory.ci_runs r, jsonb_array_elements(r.job_spans) AS span
     WHERE r.finished_at > ${from} AND NOT coalesce(r.self_hosted, false)
       AND (span ->> 0)::timestamptz < ${to} AND (span ->> 1)::timestamptz > ${from}`
-  const lockRows: unknown[] = await tx`
-    SELECT project AS repo, count(*) AS windows,
-      coalesce(sum(extract(epoch FROM coalesce(acquired_at, released_at) - requested_at)), 0)::float8 / 60 AS wait_minutes,
-      percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM coalesce(acquired_at, released_at) - requested_at) / 60)::float8 AS wait_p90,
-      max(extract(epoch FROM coalesce(acquired_at, released_at) - requested_at) / 60)::float8 AS wait_max,
-      coalesce(sum(extract(epoch FROM released_at - acquired_at)), 0)::float8 / 60 AS hold_minutes
-    FROM factory.merge_windows WHERE released_at >= ${from} AND released_at < ${to} GROUP BY project`
+  const locks = await readMergeLock(tx, from, to)
 
   const { closed } = current
   const steps = new Map(stepRows.map((raw) => ProjectStepRow.parse(raw)).map((r) => [r.repo, r]))
   const ci = new Map(ciRows.map((raw) => CiRow.parse(raw)).map((r) => [r.repo, r]))
   const runnerOf = new Map(runnerRows.map((raw) => RunnerRow.parse(raw)).map((r) => [r.repo, r]))
-  const locks = new Map(lockRows.map((raw) => LockRow.parse(raw)).map((r) => [r.repo, r]))
   const tiers = new Map<string, z.infer<typeof TierRow>[]>()
   for (const raw of tierRows) {
     const row = TierRow.parse(raw)
@@ -412,7 +398,6 @@ export async function readAccount(
       const s = steps.get(repo)
       const c = ci.get(repo)
       const jobs = runnerOf.get(repo)
-      const m = locks.get(repo)
       const own = byRepo.get(repo)
       const closedIssues = closed.get(repo) ?? 0
       const spans = current.spans.get(repo) ?? NO_HEADS_OR_CHECKS
@@ -462,13 +447,7 @@ export async function readAccount(
           ciMinutes: round(ciMinutes, 2),
           localShare: localMinutes + ciMinutes > 0 ? round(localMinutes / (localMinutes + ciMinutes), 4) : null,
         },
-        mergeLock: {
-          windows: m?.windows ?? 0,
-          waitMinutes: round(m?.wait_minutes ?? 0, 2),
-          waitP90Minutes: m?.wait_p90 === null || m?.wait_p90 === undefined ? null : round(m.wait_p90, 2),
-          waitMaxMinutes: m?.wait_max === null || m?.wait_max === undefined ? null : round(m.wait_max, 2),
-          holdMinutes: round(m?.hold_minutes ?? 0, 2),
-        },
+        mergeLock: locks.get(repo) ?? NO_MERGE_LOCK,
         leadTime: {
           closed: own?.closed ?? 0,
           wallSeconds: round(own?.wall ?? 0, 1),
