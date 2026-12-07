@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import {
   findCycle,
+  localRef,
   issuesMessage,
   notBeforeMs,
   PlanKey,
@@ -196,6 +197,8 @@ export type PlanFolderInput = {
   legacyEdges?: ReadonlyMap<string, readonly string[]>
   /** the legacy plan's path, named in a problem; default `docs/plan.yaml` */
   legacyFile?: string
+  /** the plan's project name: a `<project>:<key>` ref to its own row is that row, for the self-wait and the cycle */
+  project?: string
 }
 
 const sizeOf = (text: string): number => new TextEncoder().encode(text).length
@@ -288,11 +291,12 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
 
   const known = (ref: string): boolean => byKey.has(ref) || legacy.has(ref)
   const edges = new Map<string, string[]>()
-  for (const [key, refs] of input.legacyEdges ?? []) if (!byKey.has(key)) edges.set(key, refs.filter(ownRef))
+  for (const [key, refs] of input.legacyEdges ?? [])
+    if (!byKey.has(key)) edges.set(key, refs.map((ref) => localRef(ref, input.project)).filter(ownRef))
   for (const { key, file, done, row: parsed } of rows) {
     const row: Partial<PlanRowFile> = parsed
     const waits = waitsOf(row).filter(({ ref }) => ownRef(ref))
-    const self = waits.find(({ ref }) => ref === key)
+    const self = waitsOf(row).find(({ ref }) => localRef(ref, input.project) === key)
     if (self) error(file, `row ${key} waits for itself`, self.at)
     const count = (row.after?.length ?? 0) + (row.needs?.length ?? 0)
     if (!done && count > PLAN_LIMITS.maxAfter)
@@ -309,14 +313,16 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
       if (ownRef(ref) && ref !== key && !known(ref)) warn(file, `row ${key} names unknown key ${ref}`, at)
     edges.set(
       key,
-      waits.map(({ ref }) => ref).filter((ref) => ref !== key),
+      waitsOf(row)
+        .map(({ ref }) => localRef(ref, input.project))
+        .filter((ref) => ownRef(ref) && ref !== key),
     )
   }
   const cycle = findCycle(edges)
   if (cycle) {
     const at = cycle.findIndex((key) => byKey.has(key))
     const first = byKey.get(cycle[at] ?? '')
-    const next = first && waitsOf(first.row).find(({ ref }) => ref === cycle[at + 1])
+    const next = first && waitsOf(first.row).find(({ ref }) => localRef(ref, input.project) === cycle[at + 1])
     error(first?.file ?? legacyFile, `after and needs form a cycle: ${cycle.join(' -> ')}`, next?.at)
   }
   return { rows, plan, problems }

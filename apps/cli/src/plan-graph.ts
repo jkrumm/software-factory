@@ -1,5 +1,5 @@
 import { lightChecklist } from '@software-factory/contract'
-import type { PlanFile } from '@software-factory/contract/plan'
+import { localRef, type PlanFile } from '@software-factory/contract/plan'
 
 type PlanRow = PlanFile['rows'][number]
 
@@ -67,7 +67,7 @@ export interface PlanGraph {
 export function planGraph(plan: PlanFile, project: string): PlanGraph {
   const rows = new Map(plan.rows.map((row) => [row.key, row]))
   const localKey = (ref: string): string | null => {
-    const own = ref.startsWith(`${project}:`) ? ref.slice(project.length + 1) : ref
+    const own = localRef(ref, project)
     return rows.has(own) ? own : null
   }
   const before = (row: PlanRow): string[] => (row.after ?? []).flatMap((ref) => localKey(ref) ?? [])

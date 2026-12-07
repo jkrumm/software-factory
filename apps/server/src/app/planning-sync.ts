@@ -144,6 +144,7 @@ async function syncFolder(
   const keysOf = (project: StoredProject | null) => new Set(project?.plan?.rows.map((row) => row.key))
   const found = syncedFolder({
     project: next.name,
+    refProject: next.project.name,
     folder,
     plans: await planning.plans(next.name),
     rows: await planning.planRows(next.name),

@@ -218,6 +218,24 @@ describe('parsePlanFolder', () => {
     ])
   })
 
+  test('a row that waits for itself through its own project prefix is refused, only for that project', () => {
+    const files = { 'a.yaml': row({ after: ['p:a'] }) }
+    expect(parsePlanFolder({ files, project: 'p' }).problems).toEqual([
+      expect.objectContaining({ file: 'a.yaml', level: 'error', message: 'row a waits for itself' }),
+    ])
+    expect(parsePlanFolder({ files, project: 'q' }).problems).toEqual([])
+  })
+
+  test('a cycle through a project prefix is refused', () => {
+    const folder = parsePlanFolder({
+      files: { 'a.yaml': row({ after: ['p:b'] }), 'b.yaml': row({ after: ['a'] }) },
+      project: 'p',
+    })
+    expect(folder.problems).toEqual([
+      expect.objectContaining({ file: 'a.yaml', level: 'error', message: 'after and needs form a cycle: a -> b -> a' }),
+    ])
+  })
+
   test('a second plan.md is refused, naming the first', () => {
     const md = '---\nproduct: p\ntitle: T\n---\n'
     const found = problem({ 'x/plan.md': md, 'y/plan.md': md })

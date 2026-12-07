@@ -295,8 +295,9 @@ the checklist result for its facts (empty facts if absent). A filed `light` role
 or `opus` counts opus, and other seats count lead. A role other than `light`, `lead` or `strong` is printed as filed and
 counts lead because the role table is not read. More than one opus row per ten is a warning, not a problem.
 
-Width counts rows with no `after` entries, `after_days` or `not_before`, grouped by the row's `repo` or the plan project's
-`project.yaml` name. When that name is unavailable, including stdin, the group is `<plan>`. JSON keeps `rows` as a number;
+Width counts rows with no `after` entries, `after_days` or `not_before`, grouped by the row's `repo` or the plan's
+project name: `project.yaml`'s, else the directory name of the repo's main checkout. For stdin, or where neither is found,
+the group is `<plan>`. JSON keeps `rows` as a number;
 the per-row array is `seats` (`key`, `seat`, `misses`, `filed`), and `summary` carries the seat counts and width. An error
 has `seats: []` and no `summary`. A folder check prints the same lines once per plan, `seats (plan <plan>)`, over that plan's open rows: a row with `after`, `needs` or a `gates` date is not free, and a row's `paths` field counts for the path item when it has one. Its JSON carries `plans`, one `{plan, summary, seats}` per plan, and `seats` holds every plan's rows.
 `factory plan schema` prints this page. After pushing, `factory project sync --fetch true` reads the remote now and
