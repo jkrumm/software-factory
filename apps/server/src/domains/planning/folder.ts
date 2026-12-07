@@ -54,14 +54,26 @@ const cleanMessage = (message: string): string => message.replaceAll('\u0000', '
 
 type Parsed = { ok: true; folder: ReturnType<typeof parsePlanFolder> } | { ok: false; message: string }
 
+/**
+ * Why Postgres could not hold a parsed file, which would fail the whole sync's transaction: a YAML escape can write a NUL
+ * or a lone surrogate, and an anchor can name itself.
+ */
+function refusedByStore(value: unknown): string | null {
+  try {
+    JSON.stringify(value)
+  } catch {
+    return 'the file does not read as JSON: an anchor that names itself'
+  }
+  return isStorable(value) ? null : 'the file holds a NUL or a lone surrogate'
+}
+
 /** One file parsed alone; warnings (a row it names that is in another file) are the CLI check's to print. */
 function parsedAlone(path: string, text: string): Parsed {
   const folder = parsePlanFolder({ files: { [path]: text } })
   const errors = folder.problems.filter((problem) => problem.level === 'error')
   if (errors.length > 0) return { ok: false, message: errors.map((problem) => problem.message).join('; ') }
-  // a YAML escape can write what Postgres cannot hold, which would fail the whole sync's transaction
-  if (!isStorable([folder.rows, folder.plan])) return { ok: false, message: 'the file holds a NUL or a lone surrogate' }
-  return { ok: true, folder }
+  const refused = refusedByStore([folder.rows, folder.plan])
+  return refused ? { ok: false, message: refused } : { ok: true, folder }
 }
 
 export interface FolderSync {

@@ -267,6 +267,7 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
       'docs/plan/change/two.yaml': rowFile('two, again'),
       'docs/plan/change/three.yaml': 'nonsense: true\n',
       'docs/plan/change/nul.yaml': 'title: "a\\0b"\nfacts: {}\n',
+      'docs/plan/change/loop.yaml': 'title: loop\nfacts: &a\n  self: *a\n',
       'docs/plan/change/plan.md': 'no frontmatter\n',
     })
     expect(await sync()).toMatchObject({ broken: [], errors: [] })
@@ -277,17 +278,19 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     expect(found.get('three')).toMatchObject({ head: null, facts: null })
     expect(found.get('three')?.parseError).toContain('title')
     expect(found.get('nul')?.parseError).toContain('NUL')
+    expect(found.get('loop')).toMatchObject({ head: null, facts: null })
     expect(await store.plans('app')).toMatchObject([{ product: 'a product' }])
     expect((await store.plans('app'))[0]?.parseError).toContain('frontmatter')
-    // only the broken files are read again: one, three, nul and plan.md
+    // only the broken files are read again: one, three, nul, loop and plan.md
     blobsRead = 0
     await sync()
-    expect(blobsRead).toBe(4)
+    expect(blobsRead).toBe(5)
 
     // a deleted row file stays as a closed row; one key in two files marks that row until one is gone
     await commit(path, {
       'docs/plan/change/three.yaml': null,
       'docs/plan/change/nul.yaml': null,
+      'docs/plan/change/loop.yaml': null,
       'docs/plan/other/two.yaml': rowFile('a second two'),
     })
     await sync()
