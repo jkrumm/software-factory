@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { overlapsOf, pathsOf, type PlanRowIn } from '../../src/read/plan-overlaps.ts'
+import { duplicateChainsOf, pathsOf, type PlanRowIn } from '../../src/read/plan-overlaps.ts'
 
 const row = (plan: string, key: string, what: string, over: Partial<PlanRowIn['row']> = {}): PlanRowIn => ({
   plan,
@@ -28,7 +28,7 @@ const entry = row(
 describe('likely duplicate chains', () => {
   test('two chains that name the same paths of one repo are one overlap, seen from either plan and from the repo', () => {
     for (const project of ['notes', 'factory', 'lib'])
-      expect(overlapsOf([standard, entry], project)).toEqual([
+      expect(duplicateChainsOf([standard, entry], project)).toEqual([
         {
           repo: 'lib',
           left: ['factory:ag-eff-entry'],
@@ -36,24 +36,24 @@ describe('likely duplicate chains', () => {
           paths: ['packages/server/src/effect/index.ts'],
         },
       ])
-    expect(overlapsOf([standard, entry], 'other')).toEqual([])
+    expect(duplicateChainsOf([standard, entry], 'other')).toEqual([])
   })
 
   test('the rows of two chains are gathered into one overlap', () => {
     const second = row('notes', 'be-server-template', 'packages/server/src/effect/')
-    const [overlap, ...rest] = overlapsOf([standard, second, entry], 'lib')
+    const [overlap, ...rest] = duplicateChainsOf([standard, second, entry], 'lib')
     expect(rest).toEqual([])
     expect(overlap?.right.toSorted()).toEqual(['notes:be-effect-standard', 'notes:be-server-template'])
   })
 
   test('no overlap: one chain, a done row, another repo, a masked work repo, or one row waiting for the other', () => {
     const quiet = (other: PlanRowIn, extra: PlanRowIn[] = []) =>
-      expect(overlapsOf([standard, other, ...extra], 'notes')).toEqual([])
+      expect(duplicateChainsOf([standard, other, ...extra], 'notes')).toEqual([])
     quiet(row('notes', 'be-other', 'packages/server/src/effect/'))
     quiet({ ...entry, row: { ...entry.row, state: 'done' } })
     quiet({ ...entry, row: { ...entry.row, target: 'elsewhere' } })
     expect(
-      overlapsOf(
+      duplicateChainsOf(
         [
           { ...standard, row: { ...standard.row, target: 'private' } },
           { ...entry, row: { ...entry.row, target: 'private' } },
@@ -69,7 +69,7 @@ describe('likely duplicate chains', () => {
   test('a sweep over many paths does not overlap a row that names a few files inside one of them', () => {
     const sweep = row('notes', 'pg-move', 'apps/api/src, apps/web/src, scripts/test, tests/e2e, packages/client/src')
     const small = row('factory', 'ch-one', 'apps/api/src/one.ts')
-    expect(overlapsOf([sweep, small], 'lib')).toEqual([])
+    expect(duplicateChainsOf([sweep, small], 'lib')).toEqual([])
   })
 
   test('the paths of what: no reading list, no common file, no npm scope, a glob cut to its directory', () => {

@@ -28,7 +28,7 @@ import { readChain } from './chain.ts'
 import { holdsOf, nodeName, rootsOf } from './holds.ts'
 import { readMergeWindows } from './merge-windows.ts'
 import { type PlanContextRecord, readPlanContextRecord } from './plan-context-record.ts'
-import { overlapsOf, type PlanRowIn } from './plan-overlaps.ts'
+import { duplicateChainsOf, type PlanRowIn } from './plan-overlaps.ts'
 import { type Project, loadProjects } from './project-page.ts'
 import { readPulse, type PulseHost, type SlotsReading } from './pulse.ts'
 import type { QueueReasons } from './flow.ts'
@@ -240,7 +240,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   ]
   const filable = listed('filable')
   const waiting = listed('waiting')
-  const overlaps = overlapsOf(
+  const overlaps = duplicateChainsOf(
     [...plan.rows.map((row) => ({ plan: project.name, row })), ...facts.foreign],
     project.name,
   )

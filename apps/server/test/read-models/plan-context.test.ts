@@ -460,6 +460,39 @@ describe('the size of a packet', () => {
   })
 })
 
+describe('likely duplicate chains', () => {
+  test("another plan's row of another repo stays off the work lists and is read for overlaps", () => {
+    const what = 'src/effect/index.ts'
+    const context = planContextOf({
+      now: NOW,
+      project: projectOf('app'),
+      plan: planOf('app', [rowOf('ag-entry', 'waiting', { what, target: 'lib' })]),
+      foreign: [{ plan: 'brain', row: rowOf('be-standard', 'filable', { what, target: 'lib' }) }],
+      chain: { nodes: [], edges: [] },
+      holds: [],
+      projects: [{ name: 'app', repo: '/src/app' }],
+      ci: { runs: 0, failedRuns: 0 },
+      window: null,
+      closes: [0, 0, 0, 0, 0, 0, 0],
+      record: {
+        seats: seatsOf([], null),
+        handovers: { total: 0, items: [] },
+        redSteps: [],
+        fixFollow: { days: 14, ships: 0, due72h: 0, followed72h: 0, share72h: null },
+        followUps: { summary: { ships: 0, followUps: 0, per100Ships: null, onPlanRows: 0 }, entries: [] },
+        decided: { total: 0, entries: [] },
+        ideas: { total: 0, entries: [] },
+      },
+    })
+    expect(PlanContext.parse(context)).toEqual(context)
+    expect(context.work.rows.filable.total).toBe(0)
+    const names = (...items: string[]) => ({ total: items.length, cut: 0, items })
+    expect(context.work.overlaps.items).toEqual([
+      { repo: 'lib', left: names('app:ag-entry'), right: names('brain:be-standard'), paths: names(what) },
+    ])
+  })
+})
+
 describe('the queue', () => {
   const host = (id: string, repo: string): ChainNode => ({
     id,

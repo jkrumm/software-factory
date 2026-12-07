@@ -1,4 +1,4 @@
-import type { ProjectPlanModel } from '@software-factory/contract'
+import { type ProjectPlanModel, scopedPaths } from '@software-factory/contract'
 
 /**
  * Two chains of unfinished plan rows that likely do the same work: they file into one repo, each row's `what` names
@@ -29,22 +29,10 @@ export interface PlanOverlap {
   paths: string[]
 }
 
-/**
- * The repo paths a row's `what` changes: what stands before its `Read:` part, a leading repo name dropped, a glob or
- * brace cut to its directory. A bare file name and an npm scope are not paths.
- */
+/** The paths a row's `what` changes: what stands before its `Read:` part, without the files most rows touch. */
 export function pathsOf(what: string | null, repo: string): string[] {
   const changed = (what ?? '').split(/\bRead(?: first)?\s*[:(]/)[0] ?? ''
-  const found = (changed.match(/(?:[\w.~@*-]|\{[^}\s]*\}|\/)+/g) ?? []).flatMap((token) => {
-    if (token.startsWith('@')) return []
-    let segments = token.split('/')
-    if (segments[0] === repo || segments[0] === '.') segments = segments.slice(1)
-    const glob = segments.findIndex((segment) => /[*{]/.test(segment))
-    if (glob >= 0) segments = segments.slice(0, glob)
-    const path = segments.join('/').replace(/[/.]+$/, '')
-    return path.includes('/') && !COMMON.test(path) ? [path] : []
-  })
-  return [...new Set(found)]
+  return scopedPaths(changed, repo).filter((path) => !COMMON.test(path))
 }
 
 const under = (path: string, directory: string): boolean => path === directory || path.startsWith(`${directory}/`)
@@ -54,7 +42,7 @@ const matched = (a: readonly string[], b: readonly string[]): string[] =>
   a.filter((path) => b.some((other) => under(path, other) || under(other, path)))
 
 /** The overlaps that touch `project`: a row of its plan, or a repo that is it. `rows` are every plan's, done ones included. */
-export function overlapsOf(rows: readonly PlanRowIn[], project: string): PlanOverlap[] {
+export function duplicateChainsOf(rows: readonly PlanRowIn[], project: string): PlanOverlap[] {
   const idOf = ({ plan, row }: PlanRowIn) => `${plan}:${row.key}`
   const waitsFor = new Map(
     rows.map((entry) => [idOf(entry), entry.row.after.map((on) => (on.includes(':') ? on : `${entry.plan}:${on}`))]),
