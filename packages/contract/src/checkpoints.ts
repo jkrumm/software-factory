@@ -521,7 +521,7 @@ export const ErrandBody = z
     /**
      * a shell command that exits 0 while the Errand is still needed. Set it for anything a machine can observe (an
      * unreachable accessory: `home doctor`; a token that must be rotated: the command that tests it). The factory runs it
-     * when the owner is back at the desk and every few hours, and closes the Errand, ending the wait, when it exits 1..125.
+     * when the owner is back at the desk and every few hours, and closes the Errand, ending the wait, when it exits 1..125 after it has once exited 0 (it runs first at the raise).
      */
     check: z.string().optional(),
     /**
@@ -607,7 +607,7 @@ export const ErrandRequestBody = z
     text: z.string().optional(),
     /** the command to run, shown to copy */
     command: z.string().optional(),
-    /** a shell command that exits 0 while the request is still needed; the factory runs it every hour and closes the request when it exits 1..125 */
+    /** a shell command that exits 0 while the request is still needed; the factory runs it at intake and every hour, and closes the request when it exits 1..125 after it has once exited 0 */
     check: z.string().optional(),
     /** `7d`, `36h`, `90m`, an ISO time or `never`; with no check and none given, 7 days */
     expires: z.string().optional(),
@@ -765,6 +765,8 @@ export const ErrandReply = z
     result: z.enum(['applied', 'replayed', 'joined']),
     errand: ErrandView,
     issue: IssueMove.nullable(),
+    /** a raise whose check did not exit 0 on its first run: its exit and output, and what to do (close it, raise again under a new --call) */
+    check: z.object({ exit: z.number().int().nullable(), output: z.string(), next: z.string() }).optional(),
   })
   .meta({ id: 'ErrandReply' })
 export type ErrandReply = z.infer<typeof ErrandReply>
@@ -772,7 +774,7 @@ export type ErrandReply = z.infer<typeof ErrandReply>
 /** What `factory errand check` answers: the check ran now, and what it said. */
 export const ErrandCheckReply = z
   .object({
-    /** `needed`: exit 0, the Errand stays; `closed`: exit 1..125, it closed and the lead is told; `unrunnable`: the check could not answer (timeout, a signal); `broken`: a command in it was not found, so its exit says nothing (the owner's done still closes the Errand); `no_check`: the Errand carries none; `already_closed`: it was done before the call */
+    /** `needed`: exit 0, the Errand stays; `closed`: exit 1..125 of a check that had exited 0 before, it closed and the lead is told; `unrunnable`: the check could not answer (timeout, a signal); `broken`: a command in it was not found, or it exits non-zero having never exited 0, so its exit says nothing (the owner's done still closes the Errand); `no_check`: the Errand carries none; `already_closed`: it was done before the call */
     outcome: z.enum(['needed', 'closed', 'unrunnable', 'broken', 'no_check', 'already_closed']),
     /** the check's own words: its exit and output, or why it could not run */
     note: z.string().nullable(),

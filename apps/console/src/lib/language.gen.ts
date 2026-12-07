@@ -51,7 +51,7 @@ export const LANGUAGE = {
   class:
     "The group a host process works for: lead, step, tenant, factory, system, owner, other (Memory by class on Capacity). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
-    'An Errand that ended with no action from the owner: its check found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
+    'An Errand that ended with no action from the owner: its check, which had said it was needed before, found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
   compacted: 'Session state: its context was just compacted, no turn since',
   concept:
     "A direction for a whole product, UX or architecture, before building. Three or four per project, ever. Its result goes into the project's DESIGN.md",

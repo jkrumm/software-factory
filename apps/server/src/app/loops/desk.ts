@@ -17,14 +17,8 @@ import { exitedNote } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
 import type { DeskStore, ErrandRecord, PushPort, SyncPort } from '../../domains/errands/ports.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
-import {
-  closeLeftErrand,
-  rescreenErrand,
-  resolveErrand,
-  retireErrand,
-  tellCheckBroken,
-  turnBackRan,
-} from '../checkpoints-errands.ts'
+import { closeLeftErrand, rescreenErrand, resolveErrand, retireErrand, turnBackRan } from '../checkpoints-errands.ts'
+import { tellCheckBroken } from '../checkpoints.ts'
 import { runCheck } from './errands.ts'
 import type { CheckpointLoopDeps } from '../checkpoints-loop.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -49,7 +43,7 @@ export interface DeskPass {
   looked: number
   /** closed because their Issue no longer waits for them */
   left: number
-  /** closed because their check exited 1..125 */
+  /** closed because their check, once exit 0, exited 1..125 */
   resolved: number
   /** turned back by the second screen */
   turnedAway: number
@@ -73,7 +67,8 @@ type Out<T> = Promise<Result<T, PortError>>
  * is on his MacBook when it is raised. A return starts the pass at once (`app/visit.ts`); the loop's tick only asks whether one is due. In order, so
  * each step works on what the last left:
  *
- * 1. every `check` runs (outside any transaction): exit 1..125 closes the Errand and tells its lead it is no longer needed;
+ * 1. every `check` runs (outside any transaction): exit 1..125 of a check that has exited 0 before closes the Errand and tells
+ *    its lead it is no longer needed;
  * 2. the rest are screened again: an Errand an agent can do now, or that asks the owner to approve a pull request, is turned
  *    away exactly as the first screen does it;
  * 3. the MacBook commands are pushed through `ask-human.sh push`, each a dialog he answers, which closes the Errand on its

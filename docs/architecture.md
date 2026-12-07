@@ -224,7 +224,8 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 - Need is `secret`, `hands`, `approval` or `place` (`domains/errands/need.ts`). Rules screen first, then `factory-errand`, then the owner: `screenByRule`,
   `screenByNeed` (`errand.ts`); `refuseOffMacbook`, `refuseKeyless`, `refuseBotCheck`, `verbFor` (`triage.ts`); `declinedMatch` (`DECLINE_HOLD_MS`, `app/checkpoints.ts`); `refuseHostClass`, `refuseUndialogable` (`errand.ts`); `refuseMacbookSelf` (`macbook-self.ts`: a MacBook command that
   needs no secret, no physical act and no yes of the owner's is run by the lead over ssh, alias `FACTORY_ASK_HUMAN_HOST`). A refusal stores one `errand_refusals` row. The same need joins the open Errand (`matchKey`).
-- `--check` closes the Errand (`runCheck`): exit 1..125 closes `not_needed`; 127 is `broken` (`checkVerdict`). A check runs on the mini, except a MacBook
+- `--check` closes the Errand (`runCheck`): exit 1..125 closes `not_needed`, only once the check has exited 0 (`check_needed_at`; the first run is
+  right after the raise or request, `firstCheck`); until then that exit, like 127, is `broken` (`checkVerdict`). A check runs on the mini, except a MacBook
   report (`MACBOOK_REPORTS`, `adapters/shell/macbook-check-runner.ts`); an unreachable MacBook is `unrunnable`.
 - The desk pass (`app/loops/desk.ts`) pushes MacBook dialogs for `secret` and `hands` only, through the dotfiles' ask-human script. A `place` waits on
   Needs you; an `approval` never goes to the MacBook. A push still pending (`PUSH_PENDING`) sets the Errand's `screen_wait` until the screen comes back

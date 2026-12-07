@@ -88,7 +88,9 @@ import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
+import { reportLine } from '../kernel/telemetry.ts'
 import { type IssueWriteError, recordIn, type Recorded, type WriteDeps } from './issues.ts'
+import { runCheck } from './loops/errands.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 export type CheckpointStores = { work: WorkStore; checkpoints: CheckpointStore; errands: ErrandStore }
@@ -1406,6 +1408,100 @@ export interface ErrandWritten {
   result: 'applied' | 'replayed' | 'joined'
   errand: ErrandRecord
   issue: IssueMove | null
+  /** a raise whose check did not exit 0 on its first run, with what the lead does about it */
+  check?: FirstCheck
+}
+
+/** The first run of a new Errand's check that did not say "still needed". */
+export interface FirstCheck {
+  exit: number | null
+  output: string
+  next: string
+}
+
+/** How long a raise or a request waits for its check's first run before it answers: under the callers' timeouts (the CLI's 10 s). */
+const FIRST_CHECK_ANSWER_MS = 8_000
+
+/** What a lead does about an Errand whose check proves nothing. */
+const checkNext = (id: ErrandId): string =>
+  `If the check is wrong or the step is not needed, close this Errand (\`factory errand done ${id} --outcome not_needed --note "<why>"\`) and raise it again with a working check under a new --call (without one the same summary answers with the closed Errand).`
+
+/**
+ * The Errand's check cannot answer (a command in it is not found, or it exits non-zero having never exited 0): the lead whose
+ * Issue waits on it, and every Issue that joined it, get it once as a note on their record (a waiting lead reads it at its
+ * next turn; it does not wake it), so the check is fixed or the Errand raised again. The owner reads the same words as the
+ * Errand's check note on Needs you. A request has no lead; its note is its asker's.
+ */
+export async function tellCheckBroken(
+  deps: CheckpointDeps,
+  errand: ErrandRecord,
+  line: string,
+): Promise<CheckpointResult<null>> {
+  return deps.uow.run<null, CheckpointError>(async (stores) => {
+    const said = `The check of your Errand "${errand.summary}" is broken (${line}): it cannot say whether the Errand is still needed, so it stays open until the owner marks it done. ${checkNext(errand.id)}`
+    const tell = async (issueId: IssueId): Promise<Result<unknown, CheckpointError>> => {
+      const noted = await recordIn(stores.work, deps, {
+        issueId,
+        key: key('noted', 'check_broken', errand.id, issueId),
+        event: { kind: 'noted', payload: { text: said }, actor: 'factory' },
+      })
+      // told already is not a failure
+      return noted.ok && noted.value.result === 'replayed' ? noted : applied(noted, 'noted')
+    }
+    if (errand.issueId) {
+      const issue = await issueOf(stores.work, errand.issueId)
+      if (issue && waitingOn(issue, 'errand', errand.id)) {
+        const told = await tell(errand.issueId)
+        if (!told.ok) return told
+      }
+    }
+    const joined = await eachJoined(stores, errand, tell)
+    return joined.ok ? ok(null) : joined
+  })
+}
+
+/**
+ * Runs a newly stored Errand's check once, outside any transaction: exit 0 is what lets it close the Errand later. Whatever
+ * it answers, the Errand stands. A check slower than `FIRST_CHECK_ANSWER_MS` goes on and is recorded without the answer.
+ */
+async function firstCheck(
+  deps: CheckpointDeps,
+  stored: ErrandRecord,
+): Promise<{ errand: ErrandRecord; check: FirstCheck | null }> {
+  const command = stored.checkCommand
+  if (command === null) return { errand: stored, check: null }
+  let ran: CheckRun | null = null
+  const running = runCheck(
+    {
+      uow: deps.uow,
+      clock: deps.clock,
+      checks: { run: async (line) => (ran = await deps.checks.run(line)) },
+      broken: async (errand, line) => {
+        await tellCheckBroken(deps, errand, line)
+      },
+    },
+    stored,
+    command,
+    { kept: 0, checkedOut: 0, unrunnable: 0, problems: [] },
+  ).catch((cause: unknown) => {
+    reportLine(
+      'error',
+      `errands: the first check of ${stored.id} failed: ${String(cause)}`,
+      'checkpoints.first_check_failed',
+      {
+        ref: stored.id,
+      },
+    )
+  })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([running, new Promise<void>((done) => (timer = setTimeout(done, FIRST_CHECK_ANSWER_MS)))])
+  clearTimeout(timer)
+  const after = await deps.uow.run(async ({ errands }) => ok(await errands.errand(stored.id)))
+  const errand = (after.ok ? after.value : null) ?? stored
+  // read through a call: the assignment happens inside the runner, which the compiler does not follow
+  const run = ((): CheckRun | null => ran)()
+  if (run === null || checkVerdict(run, false) === 'needed') return { errand, check: null }
+  return { errand, check: { exit: run.exit, output: run.output, next: checkNext(stored.id) } }
 }
 
 export interface ErrandRaising {
@@ -1425,7 +1521,10 @@ export async function raiseErrand(
   deps: CheckpointDeps,
   input: ErrandRaising,
 ): Promise<CheckpointResult<ErrandWritten>> {
-  return countRefusal(deps, await raisedErrand(deps, input), null)
+  const raised = await countRefusal(deps, await raisedErrand(deps, input), null)
+  if (!raised.ok || raised.value.result !== 'applied') return raised
+  const { errand, check } = await firstCheck(deps, raised.value.errand)
+  return ok({ ...raised.value, errand, ...(check ? { check } : {}) })
 }
 
 function raisedErrand(deps: CheckpointDeps, input: ErrandRaising): Promise<CheckpointResult<ErrandWritten>> {
@@ -1552,6 +1651,7 @@ async function raiseChecked(
       checkAt: null,
       checkNote: null,
       checkFails: 0,
+      checkNeededAt: null,
       neededAt: null,
       runAttempts: 0,
       runStatus: null,
@@ -1671,7 +1771,7 @@ export async function finishErrand(
   if (checkCommand === null) return closeErrand(deps, { ...input, outcome })
 
   const run = await deps.checks.run(checkCommand)
-  const verdict = checkVerdict(run)
+  const verdict = checkVerdict(run, (found.value?.checkNeededAt ?? null) !== null)
   if (verdict === 'needed')
     return keepOpen(deps, input.errandId, {
       kind: 'still_needed',
@@ -1683,7 +1783,7 @@ export async function finishErrand(
     verdict === 'not_needed'
       ? checkedNote(run)
       : verdict === 'broken'
-        ? `${CHECK_BROKEN_NOTE}, so his done stands: ${brokenLine(run.output)}`
+        ? `${CHECK_BROKEN_NOTE}, so his done stands: ${brokenLine(run)}`
         : ''
   return closeErrand(deps, {
     ...input,
@@ -1771,7 +1871,7 @@ function keepOpen(deps: CheckpointDeps, errandId: ErrandId, why: KeptOpen): Prom
         const { head, tail } = headTail(why.ran.output)
         await errands.recordRun(errand.id, { at, status: 'done', exit: why.ran.exit, head, tail })
       }
-      await errands.recordCheck(errand.id, { at, note: STILL_NEEDED_NOTE, fails: 0 })
+      await errands.recordCheck(errand.id, { at, note: STILL_NEEDED_NOTE, fails: 0, needed: true })
     }
     const kept = await errands.errand(errand.id)
     if (!kept) throw new Error(`errand ${errand.id} vanished inside its own transaction`)
@@ -1908,7 +2008,10 @@ export async function requestErrand(
   input: { raw: unknown; issue?: IssueId },
 ): Promise<CheckpointResult<ErrandRequested>> {
   const source = (input.raw as { source?: unknown } | null)?.source
-  return countRefusal(deps, await requestedErrand(deps, input), typeof source === 'string' ? source : null)
+  const asked = await countRefusal(deps, await requestedErrand(deps, input), typeof source === 'string' ? source : null)
+  if (!asked.ok || asked.value.result !== 'applied') return asked
+  const { errand } = await firstCheck(deps, asked.value.errand)
+  return ok({ ...asked.value, errand })
 }
 
 function requestedErrand(
@@ -2024,6 +2127,7 @@ function requestedErrand(
       checkAt: null,
       checkNote: null,
       checkFails: 0,
+      checkNeededAt: null,
       neededAt: null,
       runAttempts: 0,
       runStatus: null,

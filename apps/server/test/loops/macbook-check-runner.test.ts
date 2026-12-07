@@ -36,7 +36,7 @@ test("a report's own exit is the check's exit, its output the check's output", a
   expect(needed).toEqual({ exit: 0, timedOut: false, output: '//host/share on /Volumes/share (smbfs)' })
   expect(found.asked).toEqual(['macbook: {"verb":"report","name":"smb-mounts"}'])
   const none = setup(ok({ exit: 0, output: '[exit 1]\n' }))
-  expect(checkVerdict(await none.runner.run(REPORT))).toBe('not_needed')
+  expect(checkVerdict(await none.runner.run(REPORT), true)).toBe('not_needed')
 })
 
 test('the call to the MacBook is bounded well under the verb default', async () => {
@@ -65,6 +65,6 @@ test('an unreachable MacBook, a refused verb, a timeout or a missing exit line n
   ]) {
     const run = await setup(answer).runner.run(REPORT)
     expect(run.exit).toBeNull()
-    expect(checkVerdict(run)).toBe('unrunnable')
+    expect(checkVerdict(run, true)).toBe('unrunnable')
   }
 })

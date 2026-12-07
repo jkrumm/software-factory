@@ -64,16 +64,23 @@ describe('a request for the owner’s hands', () => {
 describe('what a check’s exit says', () => {
   const run = (exit: number | null, timedOut = false) => ({ exit, timedOut, output: '' })
   test('0 is needed, 1..125 is not needed, and a check that could not answer says nothing', () => {
-    expect(checkVerdict(run(0))).toBe('needed')
-    expect(checkVerdict(run(1))).toBe('not_needed')
-    expect(checkVerdict(run(2))).toBe('not_needed')
-    expect(checkVerdict(run(125))).toBe('not_needed')
-    expect(checkVerdict(run(126))).toBe('unrunnable')
+    expect(checkVerdict(run(0), true)).toBe('needed')
+    expect(checkVerdict(run(1), true)).toBe('not_needed')
+    expect(checkVerdict(run(2), true)).toBe('not_needed')
+    expect(checkVerdict(run(125), true)).toBe('not_needed')
+    expect(checkVerdict(run(126), true)).toBe('unrunnable')
     // a command that is not found is a broken check, not a check that answered
-    expect(checkVerdict(run(127))).toBe('broken')
-    expect(checkVerdict(run(137))).toBe('unrunnable')
-    expect(checkVerdict(run(null))).toBe('unrunnable')
-    expect(checkVerdict(run(1, true))).toBe('unrunnable')
+    expect(checkVerdict(run(127), true)).toBe('broken')
+    expect(checkVerdict(run(137), true)).toBe('unrunnable')
+    expect(checkVerdict(run(null), true)).toBe('unrunnable')
+    expect(checkVerdict(run(1, true), true)).toBe('unrunnable')
+  })
+  test('a check that has never exited 0 proves nothing by a non-zero exit', () => {
+    expect(checkVerdict(run(0), false)).toBe('needed')
+    expect(checkVerdict(run(1), false)).toBe('broken')
+    expect(checkVerdict(run(125), false)).toBe('broken')
+    expect(checkVerdict(run(126), false)).toBe('unrunnable')
+    expect(checkVerdict(run(1, true), false)).toBe('unrunnable')
   })
 })
 

@@ -407,7 +407,8 @@ describe('done', () => {
       doneAt: null,
       checkNote: 'marked done but the check says still needed',
     })
-    expect(checkCalls).toEqual(['test ! -f /etc/sudoers.d/x'])
+    // once at the request's intake, once at his done
+    expect(checkCalls).toEqual(['test ! -f /etc/sudoers.d/x', 'test ! -f /etc/sudoers.d/x'])
     expect(needsModel(await readNeeds(db.sql, clock.now()), { redact: false }).items).toMatchObject([
       { id: made.errand.id, tried: 'marked done but the check says still needed' },
     ])

@@ -686,6 +686,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
             result: result.value.result,
             errand: errandView(result.value.errand),
             issue: result.value.issue,
+            ...(result.value.check ? { check: result.value.check } : {}),
           }),
         )
       },
@@ -843,7 +844,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'errand.check',
           summary:
-            "run the Errand's check now instead of at the desk pass: exit 1..125 closes it and ends the wait, exit 0 keeps it",
+            "run the Errand's check now instead of at the desk pass: exit 0 keeps it, exit 1..125 closes it and ends the wait if the check has exited 0 before",
         },
       },
     )
