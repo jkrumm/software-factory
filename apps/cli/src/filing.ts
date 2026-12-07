@@ -36,7 +36,7 @@ import {
 const POINTER = 'factory issue schema'
 
 const READY_HELP =
-  'The ready Issues in queue order, narrowed by --plan <project>/<plan>, --repo or --product. --explain adds every other open Issue under its root: the first node down its open waits that waits on nothing, classed work (running or ready), gate (its kind and next check), owner (an owner gate, Decision, Spec or Errand), held (a broken edge, a stall, a cycle) or stranded (a drain, a paused or shelved plan), and the critical path.'
+  'The ready Issues in queue order, narrowed by --plan <project>/<plan>, --repo or --product. --explain adds every other open Issue under its root: the most stuck of the nodes down its open waits that wait on nothing and of the gates and holds on the way, classed work (running or ready), gate (its kind and next check), owner (an owner gate, Decision, Spec or Errand), held (a broken edge, a stall, a cycle) or stranded (a drain, a paused or shelved plan), and the critical path.'
 
 const text = (value: unknown, placeholder: string): string =>
   typeof value === 'string' && value !== '' ? value : placeholder

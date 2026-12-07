@@ -228,7 +228,7 @@ const noHost = () =>
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
 const READY_SUMMARY =
-  "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the first node that waits on nothing in the graph, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
+  "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
 
 /** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
 const FOLLOW_UPS_DAYS = 30

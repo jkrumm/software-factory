@@ -150,14 +150,17 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     return found(node, 'held', `broken edge: ${ref(node.id)} closed ${outcome}`)
   }
 
-  const planWords = (plan: string | undefined, stopped: string): string =>
-    `${plan && !facts.hiddenPlan(plan) ? `plan ${plan}` : 'its plan'} is ${stopped}`
+  /** a hidden node's plan, and a work project's, is never named */
+  const planWords = (node: ChainNode, plan: string | undefined, stopped: string): string => {
+    const named = plan && node.repo !== REDACTED_REPO && !facts.hiddenPlan(plan)
+    return `${named ? `plan ${plan}` : 'its plan'} is ${stopped}`
+  }
 
   /** The stop of a node not started: its plan is paused or shelved, or its project drains. */
   const strandedRoot = (node: ChainNode): Found | null => {
     const plan = facts.plans.get(node.id)
     const stopped = plan === undefined ? undefined : facts.stoppedPlans.get(plan)
-    if (stopped) return found(node, 'stranded', planWords(plan, stopped))
+    if (stopped) return found(node, 'stranded', planWords(node, plan, stopped))
     return facts.drained(node) ? found(node, 'stranded', `project ${node.repo} is drained`) : null
   }
 
@@ -210,7 +213,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     if (queued === 'drain') return found(node, 'stranded', `project ${node.repo} is drained`)
     if (queued === 'plan_paused' || queued === 'plan_shelved') {
       const plan = (facts.queue?.get(node.id) as { ref?: string } | undefined)?.ref
-      return found(node, 'stranded', planWords(plan, queued === 'plan_paused' ? 'paused' : 'shelved'))
+      return found(node, 'stranded', planWords(node, plan, queued === 'plan_paused' ? 'paused' : 'shelved'))
     }
     return found(node, 'work', 'nothing it waits on is open')
   }
@@ -220,7 +223,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     if (node.kind === 'row')
       return node.notBefore && Date.parse(node.notBefore) > facts.now.getTime()
         ? rowRoot({ ...node, planned: 'date' })
-        : null
+        : strandedRoot(node)
     if (!isOpenIssue(node)) return null
     const own = issueRoot(node)
     if (own.class !== 'work') return own
