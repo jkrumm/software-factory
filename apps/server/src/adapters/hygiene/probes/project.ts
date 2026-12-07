@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MAX_UNNEEDED_DONE_ROWS } from '@software-factory/contract'
 import { parsePlan, parseYamlText } from '@software-factory/contract/plan'
+import { rowPlace } from '@software-factory/contract/plan-folder'
 import { checkProject } from '@software-factory/project-lint'
 import type { PlanRowsRead, ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
 import type { Tools } from '../git.ts'
@@ -10,6 +11,7 @@ import { type Outcome, clean, finding, found, skipped, unjudging } from './findi
 
 const FILE = 'project.yaml'
 const PLAN_FILE = 'docs/plan.yaml'
+const PLAN_DIR = 'docs/plan'
 const PLAN_KEY = `project:${PLAN_FILE}`
 const HELD_KEY = `${PLAN_KEY}:held`
 const KEY_LINE = 200
@@ -48,21 +50,35 @@ function wrapped(keys: readonly string[]): string[] {
   return lines
 }
 
+/** The keys of the open rows of the checkout's plan folder: `docs/plan/<plan>/<key>.yaml`, not `done/`. */
+async function folderKeys(path: string): Promise<string[]> {
+  if (!existsSync(join(path, PLAN_DIR))) return []
+  const files = await readdir(join(path, PLAN_DIR), { recursive: true })
+  return files.flatMap((file) =>
+    file.endsWith('.yaml') && rowPlace(file)?.done === false ? [file.slice(file.lastIndexOf('/') + 1, -5)] : [],
+  )
+}
+
 /**
  * The plan of the checkout against the server's row states: its rows that are done and that no open or waiting row names,
- * and its held rows that rows not yet done wait for. Only rows the checkout still holds count, so the commit that prunes or
+ * and its held rows that rows not yet done wait for, in `docs/plan.yaml` or the plan folder (whose done rows stay in
+ * `done/`, so the first finding is the file's alone). Only rows the checkout still holds count, so the commit that prunes or
  * amends them reads green. `null`: it could not be judged.
  */
 async function readPlan(path: string, rows: PlanRowsRead | undefined): Promise<FileRead | null> {
-  if (!existsSync(join(path, PLAN_FILE))) return { detail: `no ${PLAN_FILE}`, findings: [] }
-  const yaml = parseYamlText(await readFile(join(path, PLAN_FILE), 'utf8'))
-  const parsed = yaml.ok ? parsePlan(yaml.value, null) : null
-  if (!rows || !parsed?.ok) return null
-  const present = new Set(parsed.plan.rows.map((row) => row.key))
+  const folder = await folderKeys(path)
+  const legacy = existsSync(join(path, PLAN_FILE))
+  if (!legacy && folder.length === 0) return { detail: `no ${PLAN_FILE}`, findings: [] }
+  const yaml = legacy ? parseYamlText(await readFile(join(path, PLAN_FILE), 'utf8')) : null
+  const parsed = yaml?.ok ? parsePlan(yaml.value, null) : null
+  if (!rows || (legacy && !parsed?.ok)) return null
+  const file = legacy ? PLAN_FILE : PLAN_DIR
+  const written = parsed?.ok ? parsed.plan.rows.map((row) => row.key) : []
+  const present = new Set([...written, ...folder])
   const unneeded = new Set(rows.unneededDone)
-  const keys = parsed.plan.rows.flatMap((row) => (unneeded.has(row.key) ? [row.key] : []))
+  const keys = written.filter((key) => unneeded.has(key))
   const held = rows.held.filter((hold) => present.has(hold.row))
-  const detail = `${PLAN_FILE}: ${keys.length} done row(s) nothing waits for, ${held.length} held row(s) others wait for`
+  const detail = `${file}: ${keys.length} done row(s) nothing waits for, ${held.length} held row(s) others wait for`
   const findings: ProbeFinding[] = []
   if (keys.length > MAX_UNNEEDED_DONE_ROWS) {
     findings.push({
@@ -85,7 +101,7 @@ async function readPlan(path: string, rows: PlanRowsRead | undefined): Promise<F
       ...finding(
         'project',
         HELD_KEY,
-        `Hygiene: ${PLAN_FILE} has held rows that block others`,
+        `Hygiene: ${file} has held rows that block others`,
         [
           `${held.length} held row(s) that rows not yet done wait for: an after_needs: shipped row waits held until a plan change.`,
         ],

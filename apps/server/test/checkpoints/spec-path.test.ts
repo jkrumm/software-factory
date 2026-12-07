@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtemp, rm } from 'node:fs/promises'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { insertFolderRow } from '../support/folder-rows.ts'
 import { fakeAgw } from '../support/agw.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
@@ -188,6 +189,16 @@ async function gateRow(project: string, row: string): Promise<void> {
     VALUES (${project}, ${project}, 'file', '{}', ${JSON.stringify(plan)}::text::jsonb, ${clock.now()})`
 }
 
+/** The same owner gate's row as a plan folder holds it, in a project with no `docs/plan.yaml`. */
+async function folderGateRow(project: string, row: string, extra: Record<string, unknown> = {}): Promise<void> {
+  await db.sql`
+    INSERT INTO factory.planning_projects (name, repo, source, project, synced_at)
+    VALUES (${project}, ${project}, 'file', '{}', ${clock.now()})`
+  const facts = { why: 'x' }
+  await insertFolderRow(db.sql, { project, key: row, head: { title: 'Launch', checkpoint: 'gate', ...extra }, facts })
+  await insertFolderRow(db.sql, { project, key: 'v2-store', head: { title: 'Store' }, facts })
+}
+
 /** A Spec opens with Build and Decided: a fixture that is only a title gets them after it. */
 const FORM = '## Build\n\nIt.\n\n## Decided\n\nIt: why.\n\n'
 const formed = (content: string) =>
@@ -345,8 +356,12 @@ describe('the Specs that wait', () => {
     expect(value(await routeSpecs(deps))).toEqual([])
   })
 
-  test("a Replan is settled by rule unless it changes an owner gate's plan row", async () => {
-    await gateRow('example', 'launch')
+  test.each([
+    ['docs/plan.yaml', () => gateRow('example', 'launch')],
+    ['a plan folder', () => folderGateRow('example', 'launch')],
+    ['a folder row with no legacy form', () => folderGateRow('example', 'launch', { gates: [{ owner: 'go?' }] })],
+  ])("a Replan is settled by rule unless it changes an owner gate's plan row: %s", async (_layout, seed) => {
+    await seed()
     const block = (plan: string[]) =>
       `# Replan\n\n\`\`\`replan\n${JSON.stringify({ plan, edges: { add: [], remove: [] }, cancel: [] })}\n\`\`\`\n`
     const gated = await workingIssue({ title: 'Replan: example', replan: true })

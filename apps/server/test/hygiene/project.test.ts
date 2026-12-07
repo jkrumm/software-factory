@@ -150,6 +150,26 @@ describe('projectProbe', () => {
     expect(outcome.findings[0]?.plan).toEqual(['held is held by stub (issue_2 closed dropped); blocks next'])
   })
 
+  test('a held row of a plan folder is the same finding; a done one is not', async () => {
+    const row = 'title: Held\nfacts: { why: x }\n'
+    const held = {
+      project: 'repo-a',
+      unneededDone: ['gone'],
+      held: [{ row: 'held', heldBy: ['stub (issue_2 closed dropped)'], blocks: ['next'] }],
+    }
+    const files = { 'project.yaml': GOOD, Makefile: MAKEFILE }
+    const outcome = await projectProbe(TOOLS, repo({ ...files, 'docs/plan/v2/held.yaml': row }), held)
+    expect(outcome.findings).toEqual([
+      expect.objectContaining({
+        key: 'project:docs/plan.yaml:held',
+        title: 'Hygiene: docs/plan has held rows that block others',
+        plan: ['held is held by stub (issue_2 closed dropped); blocks next'],
+      }),
+    ])
+    const done = repo({ ...files, 'docs/plan/v2/done/held.yaml': 'issue: 3\n' })
+    expect((await projectProbe(TOOLS, done, held)).outcome).toBe('clean')
+  })
+
   test('no held row, or one the checkout no longer holds, is no finding', async () => {
     const files = { 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': heldPlan }
     expect((await projectProbe(TOOLS, repo(files), { project: 'repo-a', unneededDone: [], held: [] })).outcome).toBe(

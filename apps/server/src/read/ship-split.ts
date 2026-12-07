@@ -6,12 +6,14 @@ import {
   type ShipSplitModel,
   type UpkeepClass,
 } from '@software-factory/contract'
+import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { shipped, type DigestProject } from '../kernel/digest-scope.ts'
 import { issueId, type IssueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { loopReads } from './loops.ts'
+import { readFolderRows } from './plan-rows.ts'
 
 /**
  * What shipped, planned or upkeep, per project and UTC day. The Issues are the digest's (`digestIssues`, so a project's
@@ -24,7 +26,7 @@ const DAY_MS = 24 * 3_600_000
 const FiledRow = z.object({ issue_id: z.string(), row_key: z.string() })
 const Finder = z.object({ issue_id: z.string(), loop: z.enum(FINDER_LOOPS) })
 const Origin = z.object({ issue_id: z.string(), origin: z.string().nullable() })
-const PlanRow = z.object({ plan: z.unknown() })
+const PlanRow = z.object({ name: z.string(), plan: z.unknown() })
 const Plan = z.object({
   rows: z.array(z.object({ key: z.string().optional(), issue: z.number().int().min(1).optional() })),
 })
@@ -56,14 +58,16 @@ async function plannedRows(sql: SQL): Promise<Map<string, string>> {
     const row = FiledRow.parse(raw)
     return [row.issue_id, row.row_key] as const
   })
-  const plans = (await sql`SELECT plan FROM factory.planning_projects WHERE plan IS NOT NULL`) as unknown[]
+  const plans = (await sql`SELECT name, plan FROM factory.planning_projects`) as unknown[]
+  const folderRows = await readFolderRows(sql)
   const adopted = plans.flatMap((raw) => {
-    const parsed = Plan.safeParse(json(PlanRow.parse(raw).plan))
-    return parsed.success
-      ? parsed.data.rows.flatMap((row) =>
-          row.issue === undefined ? [] : [[issueId(row.issue), row.key ?? ''] as const],
-        )
-      : []
+    const { name, plan } = PlanRow.parse(raw)
+    const parsed = Plan.safeParse(json(plan))
+    const legacy = parsed.success ? parsed.data.rows : []
+    const folder = servedFolderRows(folderRows.get(name) ?? [], new Set(legacy.flatMap((row) => row.key ?? [])))
+    return [...legacy, ...folder.map((served) => served.row)].flatMap((row) =>
+      row.issue === undefined ? [] : [[issueId(row.issue), row.key ?? ''] as const],
+    )
   })
   // a filed row's own key wins over a plan row that adopts the same Issue
   return new Map<string, string>([...adopted, ...filed])

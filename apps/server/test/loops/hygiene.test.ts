@@ -293,6 +293,8 @@ interface Extra {
   again?: { findings: ProbeFinding[]; runs: ProbeRun[] }
   /** how each closed Issue closed, by id: a planned row's after Issue read as closed in this outcome */
   outcomes?: [string, string][]
+  /** the stored plan folder rows */
+  folderRows?: unknown[]
 }
 
 function world(
@@ -368,7 +370,7 @@ function world(
           planning: {
             projects: async () => projects,
             filedRows: async () => new Map(),
-            planRows: async () => [],
+            planRows: async () => extra.folderRows ?? [],
             planEvents: async () => [],
           } as never,
           work: {} as never,
@@ -499,6 +501,29 @@ test('the sweep is handed the held plan rows that rows not yet done wait for', a
       held: [{ row: 'held', heldBy: ['a-planned:stub (issue_2 closed dropped)'], blocks: ['a-planned:next'] }],
     },
     undefined,
+  ])
+})
+
+test('the held rows of a plan folder are handed to the sweep of a project with no docs/plan.yaml', async () => {
+  const row = (key: string, head: object, done = false) => ({
+    project: 'a-planned',
+    key,
+    plan: 'v2',
+    path: `docs/plan/v2/${done ? 'done/' : ''}${key}.yaml`,
+    open: !done,
+    head,
+    facts: { why: 'x' },
+    parseError: null,
+  })
+  const folderRows = [
+    row('stub', { issue: 2 }, true),
+    row('held', { title: 'Held', needs: ['stub'] }),
+    row('next', { title: 'Next', after: ['held'] }),
+  ]
+  const w = world([], new Set(), [project('a-planned')], { outcomes: [['issue_2', 'dropped']], folderRows })
+  await hygienePass(w.deps)
+  expect(w.planReads[0]?.held).toEqual([
+    { row: 'held', heldBy: ['a-planned:stub (issue_2 closed dropped)'], blocks: ['a-planned:next'] },
   ])
 })
 

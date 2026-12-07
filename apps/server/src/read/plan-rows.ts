@@ -15,10 +15,11 @@ const Row = z.object({
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
-/** The stored plan folder rows of every project, as `servedFolderRows` takes them. */
-export async function readFolderRows(sql: SQL): Promise<Map<string, StoredRowFile[]>> {
+/** The stored plan folder rows of every project (or of one), as `servedFolderRows` takes them. */
+export async function readFolderRows(sql: SQL, project?: string): Promise<Map<string, StoredRowFile[]>> {
   const rows: unknown[] = await sql`
-    SELECT project, key, plan, path, open, head, facts, parse_error FROM factory.plan_rows ORDER BY project, key`
+    SELECT project, key, plan, path, open, head, facts, parse_error FROM factory.plan_rows
+    WHERE ${project === undefined ? sql`true` : sql`project = ${project}`} ORDER BY project, key`
   const out = new Map<string, StoredRowFile[]>()
   for (const raw of rows) {
     const { project, head, facts, parse_error, ...row } = Row.parse(raw)
