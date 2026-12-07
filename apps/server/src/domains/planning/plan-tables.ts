@@ -6,6 +6,9 @@ export type PlanEventKind = (typeof PLAN_EVENT_KINDS)[number]
 export const GATE_KINDS = ['date', 'release', 'owner', 'pr'] as const
 export type GateKind = (typeof GATE_KINDS)[number]
 
+export const GATE_ANSWERERS = ['owner', 'orchestrator', 'factory'] as const
+export type GateAnswerer = (typeof GATE_ANSWERERS)[number]
+
 /** One plan of a project; its rank and status are the fold of its `PlanEvent`s, not fields. */
 export interface PlanRecord {
   /** `<project>/<plan>` */
@@ -54,6 +57,8 @@ export interface PlanRowRecord {
 }
 
 export interface PlanningGate {
+  /** the gate's number: `gate_<id>` */
+  id: number
   issue: string
   kind: GateKind
   ref: string
@@ -64,6 +69,10 @@ export interface PlanningGate {
   checkedAt: Date | null
   passedAt: Date | null
   defaultedAt: Date | null
-  /** what the passing look found (`merged`, `released 3.2.0`); null or absent while open and for a date */
+  /** what the passing look found (`merged`, `released 3.2.0`), or an owner gate's answer; null or absent while open and for a date */
   outcome?: string | null
+  /** an owner gate's answer: when and by whom (`factory` took the default for the owner); absent until then */
+  answeredAt?: Date
+  answeredBy?: GateAnswerer
+  note?: string
 }

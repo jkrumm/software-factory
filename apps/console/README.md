@@ -85,7 +85,7 @@ quiet minutes; inside a visit the band stays). The band posts it once when the t
 never polls, is never refetched by the stream and never enters the persisted snapshot, and it loads when the screen opens and when the window gets focus, and only while the tab is on screen (a hidden tab that reloads after a deploy waits until it is shown). The mark's answer (the band of the new visit) replaces the query's data. A
 loading band is a skeleton of its height, and an error leaves the band out while the checkpoints show.
 
-The list has three groups. **Yours** is the Decisions, Reviews and Errands: `counts.yours`, the one number of the rail's badge, the section bar, the header, the view link and the page note, and the Herdr bar's. **Intake** follows under its own
+The list has three groups. **Yours** is the Decisions, Reviews, Gates and Errands: `counts.yours`, the one number of the rail's badge, the section bar, the header, the view link and the page note, and the Herdr bar's. **Intake** follows under its own
 heading with its own count: quarantined signals and long waits. **Set by you** (`components/needs/set-by-you.tsx`) ends the
 page: each project whose queue switch is not run and each Issue he paused, one line each with since when; it is not
 counted, a kind filter hides it and a project filter narrows it. Within a group the items are grouped by kind (each heading

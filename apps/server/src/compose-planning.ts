@@ -34,7 +34,7 @@ import {
   unlinkIssue,
 } from './app/planning-chain.ts'
 import type { PlanningDeps } from './app/planning-deps.ts'
-import { releaseGatePort } from './app/planning-gates.ts'
+import { answerGate, releaseGatePort } from './app/planning-gates.ts'
 import { planningPass } from './app/planning-pass.ts'
 import type { SeatRoles } from './app/seat.ts'
 import { hostRule, type PlanningSettings } from './app/planning-settings.ts'
@@ -80,7 +80,7 @@ export interface PlanningComposition {
 export function composePlanning(input: {
   writes: PlanningDeps
   roles: SeatRoles
-  /** the ports of the gates the planning pass reads beside the ones wired here (`pr`; `owner` joins it) */
+  /** the ports of the gates the planning pass reads beside the ones wired here (`pr`) */
   gates?: GatePorts
   settings: PlanningSettings
   /** the commit the server was built from (`FACTORY_VERSION`) */
@@ -198,6 +198,7 @@ export function composePlanning(input: {
       projects: () => projectStates(writes),
       sync: (options) => syncProjects(sync, options),
       pass: (options) => planningPass(sync, options),
+      answerGate: (request) => answerGate(writes, request),
       settle: (request) => settleIssue(writes, request),
       after: (request) => addAfter(writes, { ...request, running: true }),
       unafter: (request) => removeAfter(writes, request),

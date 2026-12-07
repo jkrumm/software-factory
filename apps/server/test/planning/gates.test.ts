@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
 import { npmRegistry } from '../../src/adapters/npm/registry.ts'
-import { prGatePort, releaseGatePort } from '../../src/app/planning-gates.ts'
+import { addEdges } from '../../src/app/planning-chain.ts'
+import { answerGate, prGatePort, releaseGatePort } from '../../src/app/planning-gates.ts'
+import { needsModel, readNeeds } from '../../src/read/needs.ts'
 import { planningPass } from '../../src/app/planning-pass.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import {
@@ -181,6 +183,9 @@ async function gated(kind: GateKind, ref: string): Promise<IssueId> {
   return issue
 }
 
+const addAfter = (issue: IssueId, after: IssueId) =>
+  world.deps.uow.run(async (stores) => addEdges(stores, world.deps, issue, [after], { actor: 'owner' }))
+
 const gatesOf = async (issue: IssueId) =>
   value(await world.deps.uow.run(async ({ planning }) => ok(await planning.gates(issue))))
 
@@ -322,5 +327,105 @@ describe('the gates step of the planning pass', () => {
     await world.db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'dropped' WHERE id = ${issue}`
     value(await planningPass(world.deps))
     expect(reviews.looks).toEqual([])
+  })
+})
+
+describe('an owner gate', () => {
+  const due = new Date(T0.getTime() + 3_600_000)
+
+  async function asked(question: string, fallback: string | null, by: Date | null = due): Promise<IssueId> {
+    const issue = await world.queued({ repo: 'solo' })
+    const saved = await world.deps.uow.run(async ({ planning }) =>
+      ok(
+        await planning.saveGate({
+          issue,
+          kind: 'owner',
+          ref: question,
+          defaultAnswer: fallback,
+          due: by,
+          source: 'test',
+          createdAt: world.clock.now(),
+        }),
+      ),
+    )
+    expect(value(saved)).toBe(true)
+    return issue
+  }
+  const notesOf = async (issue: IssueId) =>
+    (await world.db.sql`
+      SELECT actor, payload->>'text' AS text FROM factory.issue_events
+      WHERE issue_id = ${issue} AND kind = 'noted' AND result = 'applied' ORDER BY version`) as {
+      actor: string
+      text: string
+    }[]
+  const needs = async () => needsModel(await readNeeds(world.db.sql, world.clock.now()), { redact: false })
+  const gateIdOf = async (issue: IssueId) => (await gatesOf(issue))[0]?.id as number
+
+  test('with a default holds until its date, then passes once, stamps defaulted_at and releases the Issue', async () => {
+    const issue = await asked('Which arena?', 'the first')
+    value(await planningPass(world.deps))
+    const held = value(await admissionPass(world.deps))
+    expect(held.admitted).toEqual([])
+    expect(held.queue[0]?.reason).toMatchObject({ kind: 'gate', gate: 'owner', opensAt: due })
+    expect(held.queue[0]?.reason?.message).not.toContain('arena')
+
+    await later(3_600_000)
+    expect(value(await planningPass(world.deps)).gatesPassed).toEqual([{ issue, kind: 'owner', ref: 'Which arena?' }])
+    expect(value(await planningPass(world.deps)).gatesPassed).toEqual([])
+    expect((await gatesOf(issue))[0]).toMatchObject({
+      passedAt: due,
+      defaultedAt: due,
+      answeredBy: 'factory',
+      outcome: 'the first',
+    })
+    expect(await notesOf(issue)).toEqual([{ actor: 'factory', text: expect.stringContaining('Answer: the first') }])
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([issue])
+    const after = await needs()
+    expect(after.items).toEqual([])
+    expect(after.defaulted).toMatchObject([{ issue, question: 'Which arena?', answer: 'the first' }])
+  })
+
+  test('without a default never passes by itself, and Needs you lists the oldest first with what each holds', async () => {
+    const older = await asked('Ship it?', null)
+    await later(60_000)
+    const newer = await asked('Which colour?', null, null)
+    const behind = await world.queued({ repo: 'solo' })
+    value(await addAfter(behind, newer))
+
+    await later(30 * 24 * 3_600_000)
+    expect(value(await planningPass(world.deps)).gatesPassed).toEqual([])
+    const queue = value(await admissionPass(world.deps)).queue
+    expect(queue.find((entry) => entry.issue === older)?.reason).toMatchObject({ gate: 'owner', opensAt: null })
+    const model = await needs()
+    expect(model.counts).toMatchObject({ gate: 2, yours: 2 })
+    expect(model.items.map((item) => item.issue)).toEqual([older, newer])
+    expect(model.items[1]).toMatchObject({
+      kind: 'gate',
+      defaultAt: null,
+      gate: { question: 'Which colour?', default: null },
+      holds: { issues: [behind], rows: 0 },
+    })
+  })
+
+  test('his answer passes it and is noted; his delegate’s answer and a default can be overruled, his own cannot', async () => {
+    const issue = await asked('Which arena?', 'the first')
+    const gate = await gateIdOf(issue)
+    const answer = (words: string, actor: 'owner' | 'orchestrator') =>
+      answerGate(world.deps, { gate, answer: words, actor })
+
+    expect(value(await answer('the second', 'orchestrator'))).toMatchObject({ result: 'answered', replaced: null })
+    expect(value(await answer('the second', 'orchestrator'))).toMatchObject({ result: 'replayed' })
+    expect((await gatesOf(issue))[0]).toMatchObject({ passedAt: T0, answeredBy: 'orchestrator', defaultedAt: null })
+    expect(value(await answer('the third', 'owner'))).toMatchObject({ result: 'answered', replaced: 'the second' })
+    const late = await answer('the fourth', 'orchestrator')
+    expect(late.ok ? null : late.error.kind).toBe('refused')
+    expect((await notesOf(issue)).map((n) => n.actor)).toEqual(['orchestrator', 'owner'])
+
+    await later(3_600_000)
+    expect(value(await planningPass(world.deps)).gatesPassed).toEqual([])
+    expect((await gatesOf(issue))[0]?.outcome).toBe('the third')
+
+    const unknown = await answerGate(world.deps, { gate: 9_999, answer: 'x', actor: 'owner' })
+    expect(unknown.ok ? null : unknown.error.kind).toBe('unknown_gate')
   })
 })

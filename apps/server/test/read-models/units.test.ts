@@ -87,13 +87,16 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
     errandsReached: { perDay: 0, errands: 0 },
   }
   const owner = needsModel(
-    { at, load, items, setByYou: [], settingHolds: new Map(), planning: null },
+    { at, load, items, defaulted: [], setByYou: [], settingHolds: new Map(), planning: null },
     { redact: false },
   )
   expect(owner.items.map((item) => item.title)).toEqual(['title of a', 'title of b', 'title of c'])
   expect(owner.items.every((item) => !item.redacted)).toBe(true)
 
-  const read = needsModel({ at, load, items, setByYou: [], settingHolds: new Map(), planning: null }, { redact: true })
+  const read = needsModel(
+    { at, load, items, defaulted: [], setByYou: [], settingHolds: new Map(), planning: null },
+    { redact: true },
+  )
   expect(read.items.map((item) => [item.id, item.title, item.redacted])).toEqual([
     ['a', REDACTED_TITLE, true],
     ['b', 'title of b', false],
@@ -110,6 +113,7 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
   expect(read.counts).toEqual({
     decision: 2,
     review: 0,
+    gate: 0,
     errand: 1,
     held_signal: 0,
     long_wait: 0,
@@ -146,6 +150,7 @@ test('needsModel: intake is counted apart, and under the read token a work switc
       setting('issue_2', 'pause', true),
     ],
     settingHolds: new Map(),
+    defaulted: [],
     planning: null,
   }
   const owner = needsModel(needs, { redact: false })

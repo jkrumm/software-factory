@@ -89,6 +89,12 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory follow [--issue <id>] [--since <cursor>] [--until-closed]` | the change stream, one line per change; Ctrl-C exits 0; --until-closed ends when --issue closes |
 
+## gate
+
+| Command | What it does |
+|-|-|
+| `factory gate answer <id>` | answer an owner gate (gate_12 or 12): the Issue it holds is free to start, and its lead reads the answer; a default taken for the owner, or the orchestrator's answer, is replaced |
+
 ## health
 
 | Command | What it does |
@@ -213,7 +219,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read kpis` | the KPIs of the catalogue over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch |
 | `factory read machine` | the host's 1-minute load and swap use with the ceilings above which no new lead is admitted; a reading that failed is null |
 | `factory read machines` | every machine that runs work, the mini first: state with its reason, CPU and memory with its pressure, load against its ceiling, swap, the test steps running and waiting, and the last contact |
-| `factory read needs` | the owner's list: open Decisions, artifacts awaiting a verdict and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan |
+| `factory read needs` | the owner's list: open Decisions, artifacts awaiting a verdict, open owner gates and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan |
 | `factory read open-for-you` | the artifacts addressed to the owner that are open for him: Reports no Issue owns and the collections of them (a lead's evidence, a finished Spec and what waits for his verdict are not), each unread, with his comments not yet answered, or changed since he looked, with a collection's pages read of all, his comments and how many were answered, and the words a list shows; unread first, then comments open, then changed, newest first |
 | `factory read overview` | counts, what waits on the owner, health lines, accounts, the queue state and the open Issues |
 | `factory read packet <member>` | a team member's packet for one shift: a Markdown text of capped sections (queue-manager: twelve, 7,400 tokens; basalt-maintainer: nine, 6,000) built in code from the factory's reads; a work repo contributes counts and no words |

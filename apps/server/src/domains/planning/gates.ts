@@ -10,8 +10,24 @@ import type { GateKind, PlanningGate } from './plan-tables.ts'
  */
 export type { GateKind } from './plan-tables.ts'
 
-/** What a gate is, as the queue reads it: its kind, what it names, and when the pass last looked. */
-export type OpenGate = Pick<PlanningGate, 'kind' | 'ref' | 'checkedAt' | 'passedAt'>
+/** What a gate is, as the queue reads it: its kind, what it names, and when the pass last looked; an owner gate's id, default and date. */
+export type OpenGate = Pick<PlanningGate, 'kind' | 'ref' | 'checkedAt' | 'passedAt'> & Partial<OwnerTerms>
+
+/** What an owner gate says beside its question (`ref`): its number, the answer taken without him, and by when. */
+type OwnerTerms = Pick<PlanningGate, 'id' | 'defaultAnswer' | 'due'>
+
+/** `gate_<n>`: how an owner gate is named to a person. */
+export const gateRef = (id: number): string => `gate_${id}`
+
+/** The number of `gate_<n>` or `<n>`; null for anything else. */
+export function gateNumber(text: string): number | null {
+  const digits = /^(?:gate_)?([1-9][0-9]{0,14})$/.exec(text)?.[1]
+  return digits === undefined ? null : Number(digits)
+}
+
+/** When an owner gate takes its default: its date, and only with a default to take; null for one that waits for him alone. */
+export const defaultsAt = (gate: Partial<OwnerTerms>): Date | null =>
+  gate.defaultAnswer == null ? null : (gate.due ?? null)
 
 /** One version a package registry lists, and when it was published. */
 export interface PublishedVersion {
@@ -24,9 +40,10 @@ export interface PackageRegistry {
   versions(name: string): Promise<Result<readonly PublishedVersion[], PortError>>
 }
 
-/** What a port read of the world for one gate. Each kind has its own reading; `owner` joins it with its row. */
+/** What a port read of the world for one gate. Each kind has its own reading; an `owner` gate's is the clock (his answer is a verb, not a reading). */
 export type Reading =
   | { kind: 'date'; now: Date }
+  | { kind: 'owner'; now: Date }
   | { kind: 'pr'; state: 'open' | 'merged' | 'closed'; approved: boolean }
   | { kind: 'release'; versions: readonly PublishedVersion[]; now: Date }
 
@@ -92,19 +109,25 @@ export interface GatePort {
   forPass?(): GatePort
 }
 
-/** The ports by kind. A kind with no port is never checked: its gate stays closed (`owner` registers its own later). */
+/** The ports by kind. A kind with no port is never checked: its gate stays closed. */
 export type GatePorts = Partial<Record<GateKind, GatePort>>
 
 /** A gate that waits on the world outside the factory is looked at this often, never in every pass. */
 export const GATE_CHECK_MS = 15 * 60_000
 
+type GateTerms = Pick<PlanningGate, 'kind' | 'ref'> & Partial<Pick<PlanningGate, 'defaultAnswer' | 'due'>>
+
 /** Whether a reading ends the gate. Pure: the same gate and reading give the same answer; a reading of another kind never does. */
-export function passes(gate: Pick<PlanningGate, 'kind' | 'ref'>, reading: Reading): boolean {
+export function passes(gate: GateTerms, reading: Reading): boolean {
   if (reading.kind !== gate.kind) return false
   switch (reading.kind) {
     case 'date': {
       const at = notBeforeMs(gate.ref)
       return !Number.isNaN(at) && reading.now.getTime() >= at
+    }
+    case 'owner': {
+      const at = defaultsAt(gate)
+      return at !== null && reading.now.getTime() >= at.getTime()
     }
     case 'pr':
       return reading.state !== 'open' || reading.approved
@@ -114,11 +137,13 @@ export function passes(gate: Pick<PlanningGate, 'kind' | 'ref'>, reading: Readin
 }
 
 /** What a reading that ends a gate found, as the woken lead reads it; null for a date, which says it itself. */
-export function outcomeOf(gate: Pick<PlanningGate, 'kind' | 'ref'>, reading: Reading): string | null {
+export function outcomeOf(gate: GateTerms, reading: Reading): string | null {
   if (!passes(gate, reading)) return null
   switch (reading.kind) {
     case 'date':
       return null
+    case 'owner':
+      return gate.defaultAnswer ?? null
     case 'pr':
       return reading.state === 'open' ? 'approved' : reading.state === 'merged' ? 'merged' : 'closed without merging'
     case 'release':
@@ -129,14 +154,25 @@ export function outcomeOf(gate: Pick<PlanningGate, 'kind' | 'ref'>, reading: Rea
 /** A gate the pass has not yet passed. */
 export const isOpen = (gate: Pick<PlanningGate, 'passedAt'>): boolean => gate.passedAt === null
 
-/** Whether the pass looks at this gate now: a date costs nothing to read, every other kind waits `GATE_CHECK_MS` since its last look. */
+/** Whether the pass looks at this gate now: a date and an owner gate cost nothing to read, every other kind waits `GATE_CHECK_MS` since its last look. */
 export function checkDue(gate: Pick<PlanningGate, 'kind' | 'checkedAt'>, now: Date): boolean {
-  if (gate.kind === 'date' || gate.checkedAt === null) return true
+  if (gate.kind === 'date' || gate.kind === 'owner' || gate.checkedAt === null) return true
   return now.getTime() - gate.checkedAt.getTime() >= GATE_CHECK_MS
 }
 
-/** When the pass looks at this gate next: a date's own time, any other kind's last look plus `GATE_CHECK_MS`, and now for one never looked at (never before `now`). */
-export function nextCheck(gate: Pick<PlanningGate, 'kind' | 'ref' | 'checkedAt'>, now: Date): Date {
+/**
+ * When this gate may end next: a date's own time, an owner gate's default date, any other kind's last look plus
+ * `GATE_CHECK_MS`, and now for one never looked at (never before `now`). Null for an owner gate with no default or no
+ * date: only an answer ends it.
+ */
+export function nextCheck(
+  gate: Pick<OpenGate, 'kind' | 'ref' | 'checkedAt' | 'defaultAnswer' | 'due'>,
+  now: Date,
+): Date | null {
+  if (gate.kind === 'owner') {
+    const at = defaultsAt(gate)
+    return at === null ? null : new Date(Math.max(at.getTime(), now.getTime()))
+  }
   if (gate.kind === 'date') {
     const at = notBeforeMs(gate.ref)
     return new Date(Number.isNaN(at) ? now.getTime() : Math.max(at, now.getTime()))

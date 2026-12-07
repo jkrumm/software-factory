@@ -299,6 +299,8 @@ export {
   SettleBody,
   SupersedeAnswer,
   SupersedeBody,
+  GateAnswer,
+  GateAnswerBody,
   UnafterAnswer,
   UnafterBody,
   UnlinkAnswer,

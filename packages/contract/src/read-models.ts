@@ -25,10 +25,10 @@ const at = z.string().describe('an ISO timestamp')
 
 // -- needs ---------------------------------------------------------------------------------------------------------------
 
-export const NEED_KINDS = ['decision', 'review', 'errand', 'held_signal', 'long_wait'] as const
+export const NEED_KINDS = ['decision', 'review', 'gate', 'errand', 'held_signal', 'long_wait'] as const
 export type NeedKind = (typeof NEED_KINDS)[number]
 /** The kinds that are the owner's to act on: `counts.yours`. */
-export const YOURS_KINDS = ['decision', 'review', 'errand'] as const satisfies readonly NeedKind[]
+export const YOURS_KINDS = ['decision', 'review', 'gate', 'errand'] as const satisfies readonly NeedKind[]
 /** The kinds that wait in intake, shown apart and counted apart: `counts.intake`. */
 export const INTAKE_KINDS = ['held_signal', 'long_wait'] as const satisfies readonly NeedKind[]
 
@@ -89,6 +89,8 @@ export const NeedItem = z
     seat: LeadSeat.nullable(),
     /** the title and summary were replaced: the item is work-repo text and the caller may not read it */
     redacted: z.boolean(),
+    /** an owner gate's question and default, whole (`title` and `summary` are cut); only on a `gate` item the caller may read. `defaultAt` is its date */
+    gate: z.strictObject({ question: z.string(), default: z.string().nullable() }).optional(),
   })
   .meta({ id: 'NeedItem' })
 export type NeedItem = z.infer<typeof NeedItem>
@@ -137,15 +139,33 @@ export const SetByYou = z
   .meta({ id: 'SetByYou' })
 export type SetByYou = z.infer<typeof SetByYou>
 
+/** A default the factory took for the owner on an owner gate of an open Issue: listed so the owner can overrule it (`factory gate answer`). */
+export const NeedDefaulted = z
+  .strictObject({
+    /** `gate_<n>` */
+    id: z.string(),
+    issue: IssueRef,
+    repo: z.string(),
+    question: z.string(),
+    answer: z.string(),
+    at,
+    redacted: z.boolean(),
+  })
+  .meta({ id: 'NeedDefaulted' })
+export type NeedDefaulted = z.infer<typeof NeedDefaulted>
+
 export const NeedsModel = z
   .strictObject({
     at,
+    /** open owner gates are items of kind `gate`, oldest first; the defaults taken are here, newest first, never counted */
+    defaulted: z.array(NeedDefaulted).optional(),
     load: OwnerLoad,
-    /** within a kind, the item that holds the most first (`holds`: Issues and plan rows), then newest; kinds in the order of `counts` */
+    /** within a kind, the item that holds the most first (`holds`: Issues and plan rows), then newest, except owner gates, oldest first; kinds in the order of `counts` */
     items: z.array(NeedItem),
     counts: z.strictObject({
       decision: z.number().int(),
       review: z.number().int(),
+      gate: z.number().int(),
       errand: z.number().int(),
       held_signal: z.number().int(),
       long_wait: z.number().int(),
@@ -2827,7 +2847,7 @@ export const PulseHold = z
     reason: z.string().nullable(),
     /** a drain's project; null for the whole queue and for every other kind */
     project: z.string().nullable(),
-    /** a drain's release command; null for every other kind */
+    /** the command that lifts it: a drain's release, an owner gate's answer; null for every other kind */
     release: z.string().nullable(),
     /** a date hold's date, or the date a drain's setter gave for its end: the clock ends it; null for every other kind and for a drain with no end */
     until: at.nullable(),

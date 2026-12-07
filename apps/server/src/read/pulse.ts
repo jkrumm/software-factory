@@ -38,7 +38,8 @@ export interface PulseIssue {
   state: OpenIssueState
   waitReason: string | null
   since: Date
-  queue: { kind: string; message: string; opensAt: string | null } | null
+  /** `gate` and `ref`: a gate reason's kind and what it names */
+  queue: { kind: string; message: string; opensAt: string | null; gate?: string; ref?: string } | null
 }
 
 /** The test line as the slots show it now. */
@@ -144,6 +145,9 @@ export function holdOf(
     until: null,
     after: null,
   }
+  // an owner gate is lifted by its answer; `opensAt` is its default's date, null with none
+  if (kind === 'gate' && issue.queue?.gate === 'owner')
+    return { ...base, release: `factory gate answer ${issue.queue.ref} --answer "..."`, until: issue.queue.opensAt }
   // a date's `opensAt` is its time, a gate's the next time the planning pass reads it
   if (kind === 'date' || kind === 'gate') return { ...base, until: issue.queue?.opensAt ?? null }
   if (kind === 'chain') return { ...base, after: facts.blockers.get(issue.id) ?? null }

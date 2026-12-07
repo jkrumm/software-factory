@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
-import { GATE_KINDS, PLAN_EVENT_KINDS, type PlanningGate } from '../../domains/planning/plan-tables.ts'
+import { GATE_ANSWERERS, GATE_KINDS, PLAN_EVENT_KINDS, type PlanningGate } from '../../domains/planning/plan-tables.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { StoredProjectFile } from '@software-factory/contract/project'
 import type { FileError, StoredProject } from '../../domains/planning/sync.ts'
@@ -127,6 +127,7 @@ const PlanRowsRow = z.object({
   synced_at: z.date(),
 })
 const GateRow = z.object({
+  id: z.coerce.number().int(),
   issue_id: z.string(),
   kind: z.enum(GATE_KINDS),
   ref: z.string(),
@@ -138,6 +139,9 @@ const GateRow = z.object({
   passed_at: z.date().nullable(),
   defaulted_at: z.date().nullable(),
   outcome: z.string().nullable(),
+  answered_at: z.date().nullable(),
+  answered_by: z.enum(GATE_ANSWERERS).nullable(),
+  note: z.string().nullable(),
 })
 
 const jsonOf = (value: unknown): string | null => (value == null ? null : JSON.stringify(value))
@@ -467,6 +471,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       return rows.map((raw): PlanningGate => {
         const row = GateRow.parse(raw)
         return {
+          id: row.id,
           issue: row.issue_id,
           kind: row.kind,
           ref: row.ref,
@@ -478,6 +483,9 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           passedAt: row.passed_at,
           defaultedAt: row.defaulted_at,
           ...(row.outcome === null ? {} : { outcome: row.outcome }),
+          ...(row.answered_at === null ? {} : { answeredAt: row.answered_at }),
+          ...(row.answered_by === null ? {} : { answeredBy: row.answered_by }),
+          ...(row.note === null ? {} : { note: row.note }),
         }
       })
     },
@@ -489,9 +497,28 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
         ${
           rearm
             ? tx`ON CONFLICT (issue_id, kind, ref) DO UPDATE SET source = EXCLUDED.source, created_at = EXCLUDED.created_at,
-                checked_at = NULL, passed_at = NULL, outcome = NULL`
+                checked_at = NULL, passed_at = NULL, outcome = NULL, answered_at = NULL, answered_by = NULL, note = NULL`
             : tx`ON CONFLICT DO NOTHING`
         } RETURNING issue_id`
+      return rows.length === 1
+    },
+
+    async answerGate({ id, answer, note, by, at }) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.planning_gates SET
+          outcome = ${answer}, note = ${note}, answered_by = ${by}, answered_at = ${at}, passed_at = COALESCE(passed_at, ${at})
+        WHERE id = ${id} AND kind = 'owner'
+          AND (answered_by IS NULL OR answered_by = 'factory' OR (answered_by = 'orchestrator' AND ${by} = 'owner'))
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async defaultGate({ id, at }) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.planning_gates SET
+          outcome = default_answer, answered_by = 'factory', answered_at = ${at}, passed_at = ${at}, defaulted_at = ${at}, checked_at = ${at}
+        WHERE id = ${id} AND kind = 'owner' AND passed_at IS NULL AND default_answer IS NOT NULL
+        RETURNING id`
       return rows.length === 1
     },
 

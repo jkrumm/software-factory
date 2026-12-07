@@ -30,6 +30,8 @@ export const NAMED_BY: Readonly<Record<string, 'call' | 'key'>> = {
 export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // a repeat finds nothing left to move and its `supersedes` edge stored
   'issue.supersede',
+  // the same caller's same answer is answered `replayed` and notes nothing
+  'gate.answer',
   'artifact.collection-new',
   'artifact.new',
   // a read mark is idempotent: a repeat moves nothing back

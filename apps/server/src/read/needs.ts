@@ -1,7 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { ChainModel, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
-import { ERRAND_NEEDS, INTAKE_KINDS, PLAN_SHIPPED_OUTCOMES, YOURS_KINDS } from '@software-factory/contract'
+import type { ChainModel, NeedDefaulted, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
+import { ERRAND_NEEDS, INTAKE_KINDS, NEED_KINDS, PLAN_SHIPPED_OUTCOMES, YOURS_KINDS } from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { type HeldCounts, nextOf, type Planning, planningOf, readSettingHolds } from './needs-next.ts'
@@ -33,6 +33,7 @@ const STALE_MS = 24 * 3_600_000
 
 /** A need with the scope the redaction needs; the scope never leaves the server. */
 export type ScopedNeed = Omit<NeedItem, 'redacted'> & { work: boolean }
+type ScopedDefaulted = Omit<NeedDefaulted, 'redacted'> & { work: boolean }
 
 type Unseated = Omit<ScopedNeed, 'seat' | 'holds'>
 
@@ -40,13 +41,14 @@ export interface ScopedNeeds {
   at: Date
   load: OwnerLoad
   items: ScopedNeed[]
+  defaulted: ScopedDefaulted[]
   setByYou: ScopedSetting[]
   /** what each setting holds, by its id; `next` is ranked by it */
   settingHolds: ReadonlyMap<string, HeldCounts>
   planning: Planning | null
 }
 
-const KIND_ORDER: readonly NeedKind[] = ['decision', 'review', 'errand', 'held_signal', 'long_wait']
+const KIND_ORDER: readonly NeedKind[] = NEED_KINDS
 
 /** The needs as the contract has them; for the read token every work-repo item loses its title and summary. */
 export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): NeedsModel {
@@ -54,6 +56,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
     const hide = options.redact && work
     return {
       ...item,
+      ...(hide ? { gate: undefined } : {}),
       title: hide ? REDACTED_TITLE : item.title,
       summary: hide ? REDACTED_SUMMARY : item.summary,
       judge: hide ? null : item.judge,
@@ -66,13 +69,24 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
   const count = (kind: NeedKind) => items.filter((item) => item.kind === kind).length
   const sum = (kinds: readonly NeedKind[]) => kinds.reduce((total, kind) => total + count(kind), 0)
   const setByYou = settingsModel(needs.setByYou, options)
+  const defaulted = needs.defaulted.map(({ work, ...line }): NeedDefaulted => {
+    const hide = options.redact && work
+    return {
+      ...line,
+      question: hide ? REDACTED_TITLE : line.question,
+      answer: hide ? REDACTED_SUMMARY : line.answer,
+      redacted: hide,
+    }
+  })
   return {
+    defaulted,
     at: needs.at.toISOString(),
     load: needs.load,
     items,
     counts: {
       decision: count('decision'),
       review: count('review'),
+      gate: count('gate'),
       errand: count('errand'),
       held_signal: count('held_signal'),
       long_wait: count('long_wait'),
@@ -179,6 +193,33 @@ function triedOf(row: z.infer<typeof ErrandRow>): string | null {
   return latest ? plain(latest.line, 300) : null
 }
 
+const GateRow = z.object({
+  id: z.coerce.number().int(),
+  issue_id: z.string(),
+  repo: z.string(),
+  question: z.string(),
+  default_answer: z.string().nullable(),
+  due: z.date().nullable(),
+  created_at: z.date(),
+  origin: z.string().nullable(),
+})
+
+const DefaultedRow = z.object({
+  id: z.coerce.number().int(),
+  issue_id: z.string(),
+  repo: z.string(),
+  question: z.string(),
+  answer: z.string(),
+  at: z.date(),
+})
+
+/** What an open owner gate says under its question: the default and its date, or that nothing runs out. */
+const gateSummary = (answer: string | null, due: Date | null): string => {
+  if (answer === null) return 'No default: its Issue and what is behind it stay held until you answer.'
+  if (due === null) return `Default "${answer}", with no date: held until you answer.`
+  return `Default "${answer}" is taken ${due.toISOString().slice(0, 16).replace('T', ' ')} UTC.`
+}
+
 const SignalRow = z.object({
   id: z.string(),
   repo: z.string().nullable(),
@@ -195,11 +236,19 @@ const SignalRow = z.object({
 })
 
 /**
- * The rows that are the owner's to act on: Decisions (the owner's step is open, or a default still runs down its wait), Concepts and Specs under review, open Errands (a lead's, whose Issue is still
+ * The rows that are the owner's to act on: Decisions (the owner's step is open, or a default still runs down its wait), Concepts and Specs under review, open owner gates of open Issues (oldest first), open Errands (a lead's, whose Issue is still
  * open, and requests no Issue raised). `read needs` draws them and `read overview` counts them, so the two give one number.
  * Age takes nothing off. Read-only SQL.
  */
-async function readYoursRows(sql: SQL): Promise<{ decisions: unknown[]; reviews: unknown[]; errands: unknown[] }> {
+async function readYoursRows(
+  sql: SQL,
+): Promise<{ decisions: unknown[]; reviews: unknown[]; gates: unknown[]; errands: unknown[] }> {
+  const gates: unknown[] = await sql`
+    SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.default_answer, g.due, g.created_at,
+      (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1) AS origin
+    FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+    WHERE g.kind = 'owner' AND g.passed_at IS NULL
+    ORDER BY g.created_at, g.id`
   const decisions: unknown[] = await sql`
     SELECT d.id, d.issue_id, d.repo, d.question, d.artifact_id, d.recommendation, d.asked_at, d.no_answer,
       (SELECT j.detail FROM factory.decision_steps j WHERE j.decision_id = d.id AND j.step = 'judge') AS judge,
@@ -237,17 +286,17 @@ async function readYoursRows(sql: SQL): Promise<{ decisions: unknown[]; reviews:
     FROM factory.errands r LEFT JOIN factory.issues i ON i.id = r.issue_id
     WHERE r.done_at IS NULL AND r.reached_owner_at IS NOT NULL AND (r.issue_id IS NULL OR i.state <> 'closed')
     ORDER BY r.raised_at DESC, r.id DESC`
-  return { decisions, reviews, errands }
+  return { decisions, reviews, gates, errands }
 }
 
 /** How many things wait on the owner (`counts.yours`). */
 export async function countYours(sql: SQL): Promise<number> {
-  const { decisions, reviews, errands } = await readYoursRows(sql)
-  return decisions.length + reviews.length + errands.length
+  const { decisions, reviews, gates, errands } = await readYoursRows(sql)
+  return decisions.length + reviews.length + gates.length + errands.length
 }
 
 /**
- * Everything on the owner's list; within a kind, the item that holds the most first (`holds`), then newest. Three groups:
+ * Everything on the owner's list; within a kind, the item that holds the most first (`holds`), then newest (owner gates: oldest first). Three groups:
  * what is his (`readYoursRows`), intake (held signals, and the long timed waits other Issues wait behind, `longWaitMs` and
  * up, whose time has passed) and what he set himself (`set-by-you.ts`, never counted). Read-only SQL.
  */
@@ -274,7 +323,12 @@ export async function readNeeds(
     (wait) => Date.parse(wait.until) <= now.getTime(),
   )
 
-  const { decisions, reviews, errands } = await readYoursRows(sql)
+  const { decisions, reviews, gates, errands } = await readYoursRows(sql)
+  const defaultedRows: unknown[] = await sql`
+    SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.outcome AS answer, g.defaulted_at AS at
+    FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+    WHERE g.kind = 'owner' AND g.answered_by = 'factory'
+    ORDER BY g.defaulted_at DESC, g.id DESC`
   const signals: unknown[] = await sql`
     SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
       CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN coalesce(alert->>'monitor', alert->>'subject') END AS unrouted_monitor
@@ -335,6 +389,36 @@ export async function readNeeds(
         defaultAt: null,
         judge: null,
         link: { type: 'artifact', id: row.artifact_id },
+        artifact: null,
+        origin: row.origin,
+        source: null,
+        command: null,
+        host: null,
+        sourceLink: null,
+        unrouted: null,
+        tried: null,
+        screenWait: null,
+        need: null,
+        joined: 0,
+        joinedIssues: [],
+        wait: null,
+        work: isWorkRepo(row.repo, open),
+      }
+    }),
+    ...gates.map((raw): Unseated => {
+      const row = GateRow.parse(raw)
+      return {
+        ...base(row.created_at),
+        kind: 'gate',
+        id: `gate_${row.id}`,
+        issue: row.issue_id,
+        repo: row.repo,
+        title: plain(row.question, 120),
+        summary: plain(gateSummary(row.default_answer, row.due), 200),
+        gate: { question: row.question, default: row.default_answer },
+        defaultAt: row.default_answer !== null && row.due !== null ? row.due.toISOString() : null,
+        judge: null,
+        link: { type: 'issue', id: row.issue_id },
         artifact: null,
         origin: row.origin,
         source: null,
@@ -462,17 +546,32 @@ export async function readNeeds(
     seat: (item.issue && seats.get(item.issue)) || null,
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
-  // stable: within a kind and an equal weight, the SQL's newest-first order stands
+  // stable: within a kind and an equal weight, the SQL's order stands (newest first; owner gates oldest first, never by weight)
   const setByYou = await readSetByYou(sql, open, now)
   return {
     at: now,
+    defaulted: defaultedRows.map((raw): ScopedDefaulted => {
+      const row = DefaultedRow.parse(raw)
+      return {
+        id: `gate_${row.id}`,
+        issue: row.issue_id,
+        repo: row.repo,
+        question: plain(row.question, 120),
+        answer: plain(row.answer, 200),
+        at: row.at.toISOString(),
+        work: isWorkRepo(row.repo, open),
+      }
+    }),
     load: await readOwnerLoad(sql, now, options.epoch ?? null),
     setByYou,
     settingHolds: await readSettingHolds(sql, setByYou, { now, chain, queue: options.queue }),
     planning: options.roadmap
       ? planningOf(await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue }))
       : null,
-    items: items.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || weight(b) - weight(a)),
+    items: items.sort(
+      (a, b) =>
+        KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.kind === 'gate' ? 0 : weight(b) - weight(a)),
+    ),
   }
 }
 
