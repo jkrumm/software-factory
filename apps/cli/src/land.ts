@@ -14,6 +14,18 @@ import {
 import { constants, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
+  GENERATED_DRIVER,
+  REGENERATE_SUBJECT,
+  type Regenerated,
+  chainRenames,
+  differsByGeneratedOnly,
+  generatedAmong,
+  hasRegenerateRule,
+  readRegenerated,
+  regenerate,
+  writeRegenerated,
+} from './land-regenerate.ts'
+import {
   BRANCH_NAME,
   type BranchRun,
   CI_WORKFLOW,
@@ -727,6 +739,10 @@ class Lander {
    * renames tell it from `pre`.
    */
   private renamed: Renamed | undefined
+  /** the reviewed range and what land's rebases and `make merge-regenerate` made of it (land-regenerate.ts) */
+  private regenerated: Regenerated | undefined
+  /** the review check passed on `regenerated`: agw would call the landed commits stale */
+  private keptByRegeneration = false
   /** the head the branch has now, and whether the window was held */
   private head = ''
   private entered = false
@@ -750,6 +766,11 @@ class Lander {
     this.ciMs = number(sh.io.env.FACTORY_LAND_CI_MINUTES, DEFAULT_CI_MINUTES) * 60_000
     this.rebasePollMs = number(sh.io.env.FACTORY_LAND_REBASE_POLL_MS, DEFAULT_REBASE_POLL_MS)
     this.renamed = this.keptRenamed()
+    this.regenerated = readRegenerated(this.regeneratedFile)
+  }
+
+  private get regeneratedFile(): string | undefined {
+    return this.repo.tip ? `${this.repo.tip}.regenerated` : undefined
   }
 
   /**
@@ -954,11 +975,21 @@ class Lander {
     if (await this.isAncestor(this.origin, 'HEAD')) {
       this.out(`rebase: already on ${this.origin} (${short(base)})`)
     } else {
+      const started = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+      const regenerates = hasRegenerateRule(this.repo.root)
+      const driver = regenerates ? GENERATED_DRIVER : []
       await this.undoRenames()
       const range = await this.rebaseRange()
       const from = range.length === 1 ? await this.sh.read(['git', 'merge-base', this.origin, 'HEAD']) : range.at(-1)
       const old = await this.sh.read(['git', 'rev-parse', 'HEAD'])
-      const ran = await this.sh.run(['git', '-c', 'merge.plan.driver=factory plan merge %O %A %B', 'rebase', ...range])
+      const ran = await this.sh.run([
+        'git',
+        '-c',
+        'merge.plan.driver=factory plan merge %O %A %B',
+        ...driver,
+        'rebase',
+        ...range,
+      ])
       if (ran.code !== 0) {
         await this.sh.run(['git', 'rebase', '--abort'])
         throw new Refused(
@@ -981,12 +1012,44 @@ class Lander {
           )
       }
       this.out(`rebase: onto ${this.origin} (${short(base)})`)
+      const renamedBefore = this.renamed
       await this.renumber(range)
+      if (regenerates && from && old) {
+        const record =
+          this.regenerated?.head === started ? this.regenerated : { from, tip: old, head: old, renames: [] }
+        await this.regenerate(record, this.renamed === renamedBefore ? [] : (this.renamed?.map ?? []))
+      }
     }
     const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
     if (!head) throw new Refused('rebase', 'HEAD cannot be read', 'git status, then factory land again')
     this.head = head
     return { base, head }
+  }
+
+  /** After a rebase: the generated files rebuilt and committed, and the record the review check reads. */
+  private async regenerate(record: Regenerated, renames: [string, string][]): Promise<void> {
+    const made = await regenerate(this.sh, this.repo.root)
+    if ('failed' in made)
+      throw new Refused(
+        'rebase',
+        made.failed,
+        'make merge-regenerate, commit what it wrote, /review the range, then factory land again',
+      )
+    const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    if (!head) return
+    this.head = head
+    this.regenerated = { ...record, head, renames: chainRenames(record.renames, renames) }
+    writeRegenerated(this.regeneratedFile, this.regenerated)
+    if (made.files.length > 0) this.out(`rebase: regenerated and committed ${made.files.join(', ')}`)
+  }
+
+  /** Whether only generated files tell the head from the reviewed range replayed on the base. */
+  private async onlyRegenerated(base: string, readStep: string): Promise<boolean> {
+    const kept = this.regenerated
+    // head === tip: land made nothing of the range, so the other checks of the review speak
+    if (!kept || kept.head !== this.head || kept.head === kept.tip) return false
+    if ((await this.uncovered(`${kept.from}..${kept.tip}`, readStep)).length > 0) return false
+    return differsByGeneratedOnly(this.sh, this.repo.root, base, kept)
   }
 
   /**
@@ -1138,6 +1201,10 @@ class Lander {
     const uncovered = await this.uncovered(`${base}..HEAD`, readStep)
     if (uncovered.length === 0) {
       this.moved = undefined
+      // this head is reviewed itself: a later rebase starts its record from it
+      this.regenerated = undefined
+      this.keptByRegeneration = false
+      writeRegenerated(this.regeneratedFile, undefined)
       this.out('review: every commit that needs a review has one')
       return
     }
@@ -1148,7 +1215,15 @@ class Lander {
       )
       return
     }
-    if (uncovered.every((commit) => commit.reason === 'stale')) {
+    if (await this.onlyRegenerated(base, readStep)) {
+      this.moved = undefined
+      this.keptByRegeneration = true
+      this.out(
+        `review: generated files are the only change since the reviewed head ${short(this.regenerated?.tip ?? '')}: its review stands (git range-diff ${this.regenerated?.from}..${this.regenerated?.tip} ${base}..HEAD)`,
+      )
+      return
+    }
+    if (uncovered.every((commit) => commit.reason === 'stale' || commit.subject === REGENERATE_SUBJECT)) {
       const resolved = await this.resolvedConflicts(base, readStep)
       if (resolved) {
         this.moved = undefined
@@ -1201,9 +1276,16 @@ class Lander {
     }
     const mb = await this.sh.read(['git', 'merge-base', tip, base])
     if (!mb) return null
+    // land's own regenerate commit and the generated files are no part of what was resolved: the repo's check holds them
+    const regenerates = hasRegenerateRule(this.repo.root)
     const subjects = async (range: string) => this.sh.read(['git', 'log', '--format=%s', range])
     const [then, now] = [await subjects(`${mb}..${tip}`), await subjects(`${base}..HEAD`)]
-    if (!then || then !== now) return null
+    const authored = (log: string | null) =>
+      log
+        ?.split('\n')
+        .filter((subject) => !regenerates || subject !== REGENERATE_SUBJECT)
+        .join('\n')
+    if (!then || !now || authored(then) !== authored(now)) return null
     // only the final tree is compared: that is what a squash lands; a rebase or a merge lands each commit as it stands
     if (now.includes('\n')) {
       try {
@@ -1223,7 +1305,9 @@ class Lander {
     const dir = mkdtempSync(join(tmpdir(), 'land-merge-'))
     try {
       const differing: string[] = []
-      for (const file of new Set([...before, ...after])) {
+      const files = [...new Set([...before, ...after])]
+      const generated = regenerates ? await generatedAmong(this.sh, this.repo.root, files) : new Set<string>()
+      for (const file of files.filter((name) => !generated.has(name))) {
         const verdict = await this.resolvedFile(dir, file, { mb, base, tip })
         if (verdict === null) return null
         if (verdict) differing.push(file)
@@ -1869,7 +1953,7 @@ class Lander {
     if (this.repo.mode === 'push' || before === after) return
     if (await this.landedAsChecked(before, after, head)) return
     // the window accepted these commits on the review of the tip they resolve; agw would call them stale again
-    if (this.resolved || this.renamed?.head === head) return
+    if (this.resolved || this.renamed?.head === head || this.keptByRegeneration) return
     try {
       for (const commit of await this.uncovered(`${before}..${after}`, 'report'))
         this.out(
@@ -1934,6 +2018,7 @@ class Lander {
     if (tip) {
       try {
         rmSync(`${tip}.renamed`, { force: true })
+        rmSync(`${tip}.regenerated`, { force: true })
         rmSync(tip, { force: true })
       } catch (error) {
         this.out(`report: the reviewed tip is not removed (${error instanceof Error ? error.message : String(error)})`)

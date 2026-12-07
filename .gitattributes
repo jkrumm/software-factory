@@ -3,6 +3,12 @@
 # branch's rows; git's own `union` drops the lines two rows share. Without the -c, git merges by line as for any file.
 docs/plan.yaml merge=plan
 
+# Wholly generated files: `factory land` takes the base's side in its rebase, runs `make merge-regenerate` and commits the
+# result without a new review (docs/operations.md "Merging"). Never mark a file a person edits any part of.
+apps/cli/src/generated/operations.ts merge=generated
+packages/contract/src/generated/verb-callers.ts merge=generated
+docs/guide/reference/*.md merge=generated
+
 # The two allow lists of `make check` are append-only, so two branches add their line at the same place: git keeps both. A
 # line one side deleted and the union brought back matches nothing, which fails the check that reads the list.
 scripts/public-scan.allow merge=union

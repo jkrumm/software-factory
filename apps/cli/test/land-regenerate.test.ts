@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { chainRenames } from '../src/land-regenerate.ts'
+import { BRANCH, COVERED, dir, git, land, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
+
+setDefaultTimeout(60_000)
+useLandWorld()
+
+const STALE =
+  '{"covered":false,"commits":[{"sha":"abc1234def","subject":"feat: a route","required":"standard","reason":"stale"}],"uncovered":["abc1234def"],"state":"uncovered"}'
+const MAKEFILE = 'merge-regenerate:\n\t@ls routes > table.txt\n'
+
+describe('factory land with generated files', () => {
+  const other = () => join(dir, 'other')
+
+  async function commit(cwd: string, message: string, files: Record<string, string>): Promise<void> {
+    await mkdir(join(cwd, 'routes'), { recursive: true })
+    for (const [path, text] of Object.entries(files)) await writeFile(join(cwd, path), text)
+    await git(cwd, 'add', '.')
+    await git(cwd, 'commit', '--quiet', '-m', message)
+  }
+
+  const masterGains = async (route: string, table: string) => {
+    await git(other(), 'pull', '--quiet', 'origin', 'master')
+    await commit(other(), `feat: route ${route}`, { [`routes/${route}`]: '', 'table.txt': table })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+  }
+
+  /** The branch adds route `b` and its table; master gains `a` at the same lines, as a lead ahead in the line does. */
+  beforeEach(async () => {
+    await git(other(), 'pull', '--quiet', 'origin', 'master')
+    await commit(other(), 'chore: the table', {
+      Makefile: MAKEFILE,
+      '.gitattributes': 'table.txt merge=generated\n',
+      'routes/z': '',
+      'table.txt': 'z\n',
+    })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await git(work, 'rebase', '--quiet', 'origin/master')
+    await commit(work, 'feat: a route', { 'routes/b': '', 'table.txt': 'b\nz\n' })
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await masterGains('a', 'a\nz\n')
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await writeFile(join(state, 'covered-before'), COVERED)
+    await writeFile(join(state, 'covered'), STALE)
+  })
+
+  const tableOnMaster = () => git(origin, 'show', 'refs/heads/master:table.txt')
+
+  test('the rebase regenerates, commits and keeps the review, with no manual step', async () => {
+    const result = await land().done
+    expect(result.err).toContain('rebase: regenerated and committed table.txt')
+    expect(result.err).toContain('generated files are the only change since the reviewed head')
+    expect(result.err).not.toContain('landed without a review')
+    expect(result.code).toBe(0)
+    expect(await tableOnMaster()).toBe('a\nb\nz')
+  })
+
+  test('a default branch that moves again during the CI wait is regenerated again, on the same review', async () => {
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd '${other()}' && git pull -q origin master && touch routes/c && printf 'a\\nc\\nz\\n' > table.txt && git add . && git commit -qm 'feat: route c' && git push -q origin master\n`,
+    )
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await tableOnMaster()).toBe('a\nb\nc\nz')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a hand-resolved conflict keeps its review through a rebase that regenerates', async () => {
+    await commit(work, 'feat: notes', { 'README.md': 'mine\n' })
+    await git(work, 'reset', '--quiet', '--soft', 'HEAD~2')
+    await git(work, 'commit', '--quiet', '-m', 'feat: a route')
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await commit(other(), 'feat: their notes', { 'README.md': 'theirs\n' })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await git(work, '-c', 'merge.generated.driver=true', 'rebase', 'origin/master').catch(() => '')
+    await writeFile(join(work, 'README.md'), 'theirs\nmine\n')
+    await writeFile(join(work, 'table.txt'), 'a\nb\nz\n')
+    await git(work, 'add', '.')
+    await git(work, '-c', 'core.editor=true', 'rebase', '--continue')
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd '${other()}' && git pull -q origin master && touch routes/c && printf 'a\\nc\\nz\\n' > table.txt && git add . && git commit -qm 'feat: route c' && git push -q origin master\n`,
+    )
+    const result = await land().done
+    expect(result.err).toContain('rebase: regenerated and committed table.txt')
+    expect(result.err.split('a conflict-only resolution keeps the review')).toHaveLength(3)
+    expect(result.code).toBe(0)
+    expect(await tableOnMaster()).toBe('a\nb\nc\nz')
+  })
+
+  test('a reviewed range agw does not cover is no keeper of a review', async () => {
+    await writeFile(join(state, 'covered-before'), STALE)
+    const result = await land().done
+    expect(result.err).toContain('land: review: refused')
+    expect(result.code).toBe(1)
+  })
+
+  test('a rule that changes a file not marked generated refuses', async () => {
+    await writeFile(join(work, 'Makefile'), 'merge-regenerate:\n\t@ls routes > table.txt; echo x >> README.md\n')
+    await git(work, 'commit', '--quiet', '-am', 'chore: a rule that strays')
+    const result = await land().done
+    expect(result.err).toContain('does not mark merge=generated: README.md')
+    expect(result.code).toBe(1)
+  })
+})
+
+describe('chainRenames', () => {
+  test('follows a file renamed twice and keeps a new one', () => {
+    expect(
+      chainRenames(
+        [['3.sql', '4.sql']],
+        [
+          ['4.sql', '5.sql'],
+          ['8.sql', '9.sql'],
+        ],
+      ),
+    ).toEqual([
+      ['3.sql', '5.sql'],
+      ['8.sql', '9.sql'],
+    ])
+  })
+})
