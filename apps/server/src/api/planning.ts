@@ -266,7 +266,9 @@ const view = ({ project, plan }: ProjectState): ProjectView =>
     projectError: project.projectError,
     projectWarnings: project.projectWarnings,
     plan:
-      plan || project.plan ? { sha: project.planSha, warnings: project.planWarnings, rows: plan?.rows ?? [] } : null,
+      plan || project.plan
+        ? { sha: project.planSha, warnings: plan?.warnings ?? project.planWarnings, rows: plan?.rows ?? [] }
+        : null,
     planError: project.planError?.message ?? null,
   })
 

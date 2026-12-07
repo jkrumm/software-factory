@@ -153,6 +153,7 @@ async function syncFolder(
     now,
   })
   for (const id of found.removedPlans) await planning.removePlan(id)
+  for (const key of found.removedRows) await planning.removePlanRow({ project: next.name, key })
   for (const plan of found.plans) await planning.savePlan(plan)
   for (const row of found.rows) await planning.savePlanRow(row)
   return found.bothLayouts ? refusedPlan(previous, next, found.bothLayouts) : next

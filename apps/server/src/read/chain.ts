@@ -5,6 +5,7 @@ import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf } from '@sof
 import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { IssueId } from '../kernel/ids.ts'
+import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { reusesKey, storedRef } from '../kernel/row-facts.ts'
 import { overlapsOf } from './chain-paths.ts'
 import { readFiledTexts } from './filed-text.ts'
@@ -181,12 +182,8 @@ export async function readChain(
   const projectRows: unknown[] = await sql`
     SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects ORDER BY name`
   const folderRows = await readFolderRows(sql)
-  // the folder plans nothing is filed from: their newest status event (`planStatus`; `ranked` sets none)
-  const shutRows: { plan_id: string }[] = await sql`
-    SELECT plan_id FROM (
-      SELECT DISTINCT ON (plan_id) plan_id, kind FROM factory.plan_events
-      WHERE kind <> 'ranked' ORDER BY plan_id, id DESC
-    ) latest WHERE kind IN ('shelved', 'closed')`
+  const planEvents: { plan_id: string; kind: PlanEventKind }[] = await sql`
+    SELECT plan_id, kind FROM factory.plan_events ORDER BY id`
   const open = parse(IssueRow, openRows)
   const stored = parse(EdgeRow, storedRows)
   const waits = parse(WaitRow, waitRows)
@@ -211,7 +208,11 @@ export async function readChain(
   ]
 
   // The rows not yet filed, with the node or Issue each `after` names.
-  const shut = new Set(shutRows.map((row) => row.plan_id))
+  /** whether nothing is filed from the plan: it is shelved or closed on the slate */
+  const shut = (id: string): boolean => {
+    const status = planStatus(planEvents.filter((event) => event.plan_id === id))
+    return status === 'shelved' || status === 'closed'
+  }
   /** the folder rows that are not filed: a broken row file, a shelved or closed plan */
   const blocked = new Set<string>()
   const plans = projects.flatMap((project) => {
@@ -219,7 +220,7 @@ export async function readChain(
     const legacy = parsed?.success ? parsed.data.rows : []
     const folder = servedFolderRows(folderRows.get(project.name) ?? [], new Set(legacy.map((row) => row.key)))
     for (const { row, plan, error } of folder)
-      if (error !== null || shut.has(`${project.name}/${plan}`)) blocked.add(`${project.name}:${row.key}`)
+      if (error !== null || shut(`${project.name}/${plan}`)) blocked.add(`${project.name}:${row.key}`)
     return [...legacyServed(legacy), ...folder].map(({ row }) => ({
       project: project.name,
       row: row.after ? { ...row, after: row.after.map((ref) => storedRef(project.name, project.yaml_name, ref)) } : row,

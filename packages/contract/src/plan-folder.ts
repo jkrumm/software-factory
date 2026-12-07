@@ -516,6 +516,11 @@ export function servedFolderRows(rows: readonly StoredRowFile[], legacyKeys: Rea
     const file = { ...head, facts } as PlanRowFile
     const legacy = toLegacyRow({ key, file: mapRefs(file, (ref) => adopted.get(ref) ?? ref) })
     if (legacy.ok) return served(legacy.value)
-    return served(set<PlanRow>(named, { repo: head.repo }), parseError ?? legacy.message)
+    // it is never filed, but what it waits for still draws and still counts as waited for
+    const waits = [...(head.after ?? []), ...(head.needs ?? []).map((n) => (typeof n === 'string' ? n : n.row))]
+      .map((ref) => adopted.get(ref) ?? ref)
+      .filter((ref) => !ref.startsWith('#'))
+    const after = waits.length > 0 ? waits : undefined
+    return served(set<PlanRow>(named, { repo: head.repo, after }), parseError ?? legacy.message)
   })
 }

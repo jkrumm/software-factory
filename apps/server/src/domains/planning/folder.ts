@@ -81,8 +81,10 @@ export interface FolderSync {
   plans: PlanRecord[]
   /** ids of stored plans whose `plan.md` is gone */
   removedPlans: string[]
-  /** the rows to write; a row whose file is gone stays, `open` false */
+  /** the rows to write; a row whose open file is gone stays, `open` false */
   rows: PlanRowRecord[]
+  /** keys of stored done rows whose file is gone: they are no row of the plan any more */
+  removedRows: string[]
   /** the plan error of keys that are in `docs/plan.yaml` and in a file of the folder, naming both */
   bothLayouts: string | null
 }
@@ -148,7 +150,10 @@ export function syncedFolder(input: {
     if (next) plans.push(next)
   }
   const removedPlans = input.plans.filter((plan) => !planFiles.has(plan.plan)).map((plan) => plan.id)
-  return { plans, removedPlans, rows, bothLayouts }
+  const removedRows = input.rows
+    .filter((row) => !byKey.has(row.key) && !row.open && rowPlace(row.path.slice(PLAN_FOLDER.length + 1))?.done)
+    .map((row) => row.key)
+  return { plans, removedPlans, rows, removedRows, bothLayouts }
 }
 
 interface Stamp {

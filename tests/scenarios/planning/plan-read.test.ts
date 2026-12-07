@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ChainModel, PlanningPassAnswer, ProjectIndexModel, ProjectPlanModel } from '@software-factory/contract'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { factory } from '../harness.ts'
 import { type Lab, startLab } from './lab.ts'
@@ -161,6 +162,7 @@ describe('a split plan', () => {
       'docs/plan.yaml': `version: 1\nrows:\n${row('legacy-row')}`,
       'docs/plan/live/plan.md': planMd('live'),
       'docs/plan/live/good.yaml': folderRow('good'),
+      'docs/plan/live/done/gone.yaml': 'issue: 1\n',
       'docs/plan/live/broken.yaml': 'title: [\n',
       'docs/plan/live/gated.yaml': `${folderRow('gated')}gates: [{ release: v2 }]\n`,
       'docs/plan/parked/plan.md': planMd('parked'),
@@ -168,6 +170,10 @@ describe('a split plan', () => {
       'docs/plan/over/plan.md': planMd('over'),
       'docs/plan/over/over-row.yaml': folderRow('over'),
     })
+    expect((await split.cli(['project', 'sync'])).code).toBe(0)
+    expect((await show('mixed')).rows.map((r) => r.key)).toContain('gone')
+    await rm(join(split.root, 'mixed', 'docs', 'plan', 'live', 'done', 'gone.yaml'))
+    await split.commit('mixed', {})
     expect((await split.cli(['project', 'sync'])).code).toBe(0)
     expect((await split.cli(['plan', 'shelve', 'mixed/parked', '--reason', 'later'])).code).toBe(0)
     expect((await split.cli(['plan', 'close', 'mixed/over', '--reason', 'done with it'])).code).toBe(0)
