@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
+  HOST_WAIT_WORD,
   PLAN_CONTEXT_BYTES,
   PLAN_CONTEXT_ROWS,
   PlanContext,
@@ -332,6 +333,22 @@ describe('over the database', () => {
     expect((await get('/v1/planning/context', tokens.owner)).status).toBe(422)
   })
 
+  test('the closes per day: an Issue closed at the window start is day 0, one closed just before now day 6, one before the window none', async () => {
+    const plan = await seed('owner')
+    const before = PlanContext.parse(await read(plan)).queue.closesPerDay
+    const day = 86_400_000
+    const closed = async (id: string, at: Date) => {
+      await issue(id, 'app', 'queued', at)
+      await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+        VALUES (${`ev_${++keys}`}, ${id}, ${`k_${keys}`}, 'closed', '{}'::jsonb, 'factory', ${at}, 'applied', 2, 'queued', 'closed')`
+    }
+    await closed('issue_901', new Date(NOW.getTime() - 7 * day))
+    await closed('issue_902', new Date(NOW.getTime() - 1_000))
+    await closed('issue_903', new Date(NOW.getTime() - 8 * day))
+    const after = PlanContext.parse(await read(plan)).queue.closesPerDay
+    expect(after.map((n, i) => n - (before[i] ?? 0))).toEqual([1, 0, 0, 0, 0, 0, 1])
+  })
+
   test('the repo by its path is the project', async () => {
     const context = await read(await seed('owner'), '/src/app')
     expect(context?.project.name).toBe('app')
@@ -449,7 +466,7 @@ describe('the queue', () => {
     title: id,
     state: 'queued',
     planned: null,
-    stands: { count: 'notStarted', reason: 'the host' },
+    stands: { count: 'notStarted', reason: HOST_WAIT_WORD },
     issueKind: 'feature',
     since: ago(5).toISOString(),
     waitReason: null,

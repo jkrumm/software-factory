@@ -38,6 +38,9 @@ export interface ReasonRow {
   ends: ReasonEnder
 }
 
+/** The word a host-held Issue shows: the one the queue counts as waiting on the host (`planContextOf`). */
+export const HOST_WAIT_WORD = 'the host'
+
 const row = (count: ReasonCount, word: string, ends: ReasonEnder): ReasonRow => ({ count, word, ends })
 
 export const REASONS: Record<ReasonKind, ReasonRow> = {
@@ -49,12 +52,12 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   drain: row('notStarted', 'your switch', 'you'),
   chain: row('notStarted', 'on another Issue', 'machine'),
   line: row('notStarted', 'red line', 'machine'),
-  load: row('notStarted', 'the host', 'machine'),
-  memory: row('notStarted', 'the host', 'machine'),
-  boot: row('notStarted', 'the host', 'machine'),
-  disk: row('notStarted', 'the host', 'machine'),
+  load: row('notStarted', HOST_WAIT_WORD, 'machine'),
+  memory: row('notStarted', HOST_WAIT_WORD, 'machine'),
+  boot: row('notStarted', HOST_WAIT_WORD, 'machine'),
+  disk: row('notStarted', HOST_WAIT_WORD, 'machine'),
   tests: row('notStarted', 'the test line', 'machine'),
-  aim: row('notStarted', 'the host', 'machine'),
+  aim: row('notStarted', HOST_WAIT_WORD, 'machine'),
   claim: row('notStarted', 'the repo', 'machine'),
   lane: row('notStarted', 'the repo', 'machine'),
   window: row('notStarted', 'the accounts', 'clock'),

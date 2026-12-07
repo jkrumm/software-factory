@@ -4,7 +4,7 @@ import { IssueRef, ROW_STATES } from './planning.ts'
 
 /**
  * `GET /v1/planning/context?repo=`: what a planning sitting reads of the factory before its first question, in one
- * packet: the repo's merge price, its open and unfiled work with the root of each wait, the holds, and the record of how
+ * packet: the repo's merge price, its open and unfiled work with the root of each wait, the queue (Issues the host holds back, closes per day), the holds, and the record of how
  * its work went (seats and cost, handovers, red steps, fix-follow, follow-ups, Decided and Idea lines). Only what the
  * factory knows: library pins, consumers, users and telemetry stay with the sitting's own reads.
  */

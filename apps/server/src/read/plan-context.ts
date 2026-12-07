@@ -1,4 +1,5 @@
 import {
+  HOST_WAIT_WORD,
   PLAN_CONTEXT_BYTES,
   PLAN_CONTEXT_CLOSE_DAYS,
   PLAN_CONTEXT_DAYS,
@@ -33,7 +34,7 @@ import type { QueueReasons } from './flow.ts'
 
 /**
  * The packet a planning sitting reads before its first question (`GET /v1/planning/context`): the repo's merge price, its
- * open and unfiled work with the root of each wait, the holds and the record of how its work went
+ * open and unfiled work with the root of each wait, the queue, the holds and the record of how its work went
  * (`plan-context-record.ts`). The facts are read once by `readPlanContext`;
  * `planContextOf` is pure, so a fixture answers it. Only what the factory knows: library pins, consumers, users and
  * telemetry are the sitting's own reads.
@@ -59,8 +60,6 @@ const RECORD_CAPS = [
 ] as const
 const RECORD_FLOOR = { lines: 2, items: 2, text: 100 } as const
 const RECORD_TITLE_MAX = 80
-/** The reason word of an Issue the host holds back (`reasons.ts`: load, memory, boot, disk, aim). */
-const HOST_WAIT = 'the host'
 
 /** One line, cut with `…` when longer than `max`. */
 const cut = (text: string, max: number): string => {
@@ -313,7 +312,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
 
   // -- the queue: the Issues the host holds back, by repo, and the closes of the week ----------------------------------
   const onHost = chain.nodes.flatMap((node) =>
-    node.kind === 'issue' && node.state !== 'closed' && node.repo !== null && node.stands?.reason === HOST_WAIT
+    node.kind === 'issue' && node.state !== 'closed' && node.repo !== null && node.stands?.reason === HOST_WAIT_WORD
       ? [node.repo]
       : [],
   )
