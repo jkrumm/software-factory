@@ -109,9 +109,10 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue answer <id> <answer>` | the owner answers the Issue's open Decision (name it with decision when several are open) |
 | `factory issue ask <id>` | the lead raises a Decision: one question with its case (a class that says why it is the owner's, one exhibit, two to four options with what each leads to and costs, what was checked, and what happens with no answer) |
 | `factory issue block <id>` | the lead cannot go on and nobody can answer: a stall |
-| `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released |
+| `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there |
 | `factory issue close <id>` | the lead ends its work without a watch: done or dropped |
 | `factory issue defer <id>` | the lead waits until a time, or until other Issues close |
+| `factory issue link <id>` | add edges of any kind to a queued or settling Issue (after, needs, follows, supersedes; refuses a cycle), or --relax a needs edge into after |
 | `factory issue list` | Issue cards, newest activity first; --filer-session &lt;id> lists what that session filed, closed ones too unless --state says otherwise |
 | `factory issue new` | the owner files an Issue: a repo, a title, optional text, facts, a lead seat and Issues it waits for |
 | `factory issue note <id> <text>` | a note on the Issue for its lead, which hears it as a note (an agent's reaches it fenced as data, on any open Issue, and cannot wake; a closed Issue answers 409); with wake, a wait the owner may end is ended too |
@@ -124,6 +125,8 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue seat <id>` | the owner sets the lead seat (tier and effort, or a role) of an Issue no lead has started; refused once one has |
 | `factory issue ship <id>` | the lead's ship: the merged commits, checked, as evidence |
 | `factory issue show <id>` | one Issue with its timeline, evidence, asks and sessions (issue_12 or 12) |
+| `factory issue supersede <id>` | move a closed Issue's open after and needs dependents to the Issue that replaces it, and record that it supersedes it |
+| `factory issue unlink <id>` | remove open edges of any kind from a queued or settling Issue (refuses an edge it does not have) |
 | `factory issue withdraw <id>` | the filer of a signal takes back the Issue it made, while no lead has it (409 once one does, or when another source also filed it) |
 
 ## land
