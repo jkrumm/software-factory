@@ -359,7 +359,7 @@ is listed under `broken` in the answer on every sync until it is fixed, and name
 ## Seeing the order
 
 ```
-factory plan graph [file] [--format svg|json]
+factory plan graph [file] [--format svg|json] [--home <plan.yaml>]
 ```
 
 draws a plan file as one SVG, offline like `plan check` (default `docs/plan.yaml`, `-` is stdin; a file with a problem

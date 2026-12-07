@@ -124,7 +124,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'plan graph [file] [--format svg|json]',
-    'draw a plan file (default docs/plan.yaml, - is stdin) as an SVG: a lane per repo, a card per row by starting seat, the longest chain heavy (offline)',
+    "draw a plan file (default docs/plan.yaml, - is stdin) as an SVG: a lane per repo, a card per row by starting seat, the longest chain heavy (offline); --home <plan.yaml> resolves a fragment's after keys",
   ],
   [
     'plan split [docs/plan.yaml] [--plan <name> | --by-prefix] [--out docs/plan] [--verify]',

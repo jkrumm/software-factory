@@ -144,6 +144,11 @@ describe('factory plan check', () => {
     const missing = await cli(['plan', 'check', fragment, '--home', join(dir, 'no-such-plan.yaml')])
     expect(missing.code).toBe(2)
     expect(missing.err).toContain('cannot read --home')
+    const folder = join(dir, 'folder-guard', 'docs', 'plan')
+    await mkdir(folder, { recursive: true })
+    const refused = await cli(['plan', 'check', folder, '--home', join(dir, 'no-such-plan.yaml')])
+    expect(refused.code).toBe(2)
+    expect(`${refused.out}${refused.err}`).toContain('takes a plan file, not a folder')
   })
 
   test('an unknown after key is reported at the entry', async () => {

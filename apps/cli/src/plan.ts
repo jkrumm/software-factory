@@ -325,11 +325,21 @@ export function parsePlanArgs(argv: readonly string[]) {
 /** The keys of the plan a fragment joins (`--home <plan.yaml>`, relative to `base`); none without the flag. */
 async function homeKeysOf(home: string | undefined, base: string, io: Io): Promise<string[]> {
   if (home === undefined) return []
-  let raw: unknown
+  let text: string
   try {
-    raw = parse(await io.readFile(resolve(base, home)))
+    text = await io.readFile(resolve(base, home))
   } catch (error) {
     throw usage(`cannot read --home ${home}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (Buffer.byteLength(text) > PLAN_LIMITS.maxBytes)
+    throw usage(`--home ${home}: the file is larger than ${PLAN_LIMITS.maxBytes} bytes`)
+  const doc = parseDocument(text, YAML_OPTIONS)
+  if (doc.errors.length > 0) throw usage(`--home ${home}: ${doc.errors[0]?.message ?? 'not YAML'}`)
+  let raw: unknown
+  try {
+    raw = doc.toJS()
+  } catch (error) {
+    throw usage(`--home ${home}: ${error instanceof Error ? error.message : String(error)}`)
   }
   const rows = (raw as { rows?: unknown } | null)?.rows
   if (!Array.isArray(rows)) throw usage(`--home ${home}: no rows list to take the keys from`)
