@@ -44,7 +44,7 @@ const lines = (text: string): string[] => text.split('\n').filter(Boolean)
 /**
  * A branch's reflog (`reflog show --format='%H %gs'`): the tips the lead made on it (a commit, a merge, a cherry-pick, a
  * revert, an am; never a fast-forward), each rebase's finish with what it was rebased onto, the tips its fast-forwards
- * moved it to, and the tips it was pointed at by a remote branch's name (`reset`, `checkout -B`).
+ * moved it to, and the tips it was pointed at by name (`reset`, `checkout -B`).
  */
 function readReflog(stdout: string): {
   made: Set<string>
@@ -65,7 +65,7 @@ function readReflog(stdout: string): {
     const onto = /\(finish\): \S+ onto ([0-9a-f]{40})\b/.exec(message)?.[1]
     if (onto) rebased.push({ onto, tip })
     if (message.endsWith(': Fast-forward')) forwarded.push(tip)
-    const to = /^(?:reset: moving to|branch: Reset to|branch: Created from) (?:refs\/remotes\/)?(origin\/\S+)$/.exec(
+    const to = /^(?:reset: moving to|branch: Reset to|branch: Created from) (?:refs\/remotes\/)?(\S+)$/.exec(
       message,
     )?.[1]
     if (to) pointed.push({ tip, to })
@@ -809,7 +809,7 @@ export class GitCommits implements Commits {
     if (reflog.exitCode !== 0) return undefined
     const { made, rebased, forwarded, pointed } = readReflog(reflog.stdout)
     const base = await originDefault(repo, this.options, onto)
-    const reset = pointed.filter(({ tip, to }) => to === base && tip !== cut).map(({ tip }) => tip)
+    const reset = pointed.filter(({ tip, to }) => (to === base || to === onto) && tip !== cut).map(({ tip }) => tip)
     if (rebased.length === 0 && reset.length === 0) return undefined
     const merged = await this.defaultMergedIn(repo, ref, cut, [...forwarded, ...reset], onto)
     if (!merged) return undefined

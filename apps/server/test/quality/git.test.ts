@@ -785,6 +785,7 @@ async function divergedV1(repo: GitRepo): Promise<{ cut: string; before: string 
 
 for (const [how, args] of [
   ['reset', ['reset', '-q', '--hard', 'origin/v1']],
+  ['reset by the local name', ['reset', '-q', '--hard', 'v1']],
   ['checked out again', ['checkout', '-q', '-B', 'factory/1-1', 'origin/v1']],
 ] as const) {
   test(`a lead branch ${how} to a base that diverged leaves that base’s history out of the ship`, async () => {
@@ -804,6 +805,24 @@ for (const [how, args] of [
     expect(got.landedRange).toEqual({ base: before, head: sha })
   })
 }
+
+test('a lead branch reset to the default branch leaves what others landed there out of the ship', async () => {
+  const repo = await fresh()
+  const cut = await repo.git('rev-parse', 'HEAD')
+  await repo.git('branch', 'factory/1-1')
+  const theirs = await repo.commit('theirs.ts', 'x\n')
+  await repo.git('checkout', '-q', 'factory/1-1')
+  await repo.git('reset', '-q', '--hard', 'origin/master')
+  await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'fix')
+  const sha = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'factory/1-1:master')
+
+  const got = value(await read(repo, [sha], { branch: 'factory/1-1', cut }))
+  expect(got.commits).toEqual([sha])
+  expect(got.reviewRanges).toEqual([{ base: theirs, head: sha }])
+})
 
 test('a squash onto a base that diverged is reviewed as the branch’s own commit', async () => {
   const repo = await fresh()
