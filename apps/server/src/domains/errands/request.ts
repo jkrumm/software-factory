@@ -20,8 +20,11 @@ const MAX_SUMMARY_LINE = 200
 const KEY_RE = /^[A-Za-z0-9._:/@-]{1,80}$/
 const SOURCE_RE = /^[a-z0-9][a-z0-9._:-]{0,39}$/
 
+/** The source `ask-human.sh` posts its requests under. */
+export const ASK_HUMAN_SOURCE = 'ask-human'
+
 /** Sources whose requests go through the Errand screen like a lead's Errand: an agent's `ask-human`, which may ask for what a token can do. */
-export const SCREENED_SOURCES: readonly string[] = ['ask-human']
+export const SCREENED_SOURCES: readonly string[] = [ASK_HUMAN_SOURCE]
 
 /** An Errand with no check and no expiry of its own is closed as expired after this long. */
 export const DEFAULT_EXPIRY_MS = 7 * 24 * 3_600_000

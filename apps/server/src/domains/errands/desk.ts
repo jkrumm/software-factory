@@ -1,11 +1,18 @@
 import { DESK_EVERY_MS, type ScreenWait } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES, needOf } from './need.ts'
 import type { ErrandRecord } from './ports.ts'
+import { ASK_HUMAN_SOURCE } from './request.ts'
 
 /** The owner is back at the desk after this long without a Console read. */
 const PRESENCE_GAP_MS = 2 * 3_600_000
 /** While he is away, a pushed command is pushed again no sooner than this (it waits in a dialog until then). */
 const PUSH_AGAIN_MS = 6 * 3_600_000
+/**
+ * How long the push of `ask-human.sh ask` can still be open: its dialog (10 minutes) and then its command's run (15
+ * minutes). It shows that dialog as soon as the factory holds its request, so a push beside it is a second dialog and a
+ * second run.
+ */
+const ASKER_HOLD_MS = 30 * 60_000
 /** Checks, re-screens and pushes one pass makes. */
 export const DESK_CHECKS = 30
 export const DESK_RESCREENS = 10
@@ -87,6 +94,10 @@ export function deskDue(input: {
  * pushed one dialog at a time (the next after the last was answered or timed out). He is away: the one never pushed,
  * oldest first, else the one pushed longest ago, and none within `PUSH_AGAIN_MS` of its last push; a pile of dialogs is
  * what he would come back to.
+ *
+ * A request whose asker shows the dialog itself (`ask-human`) is left while that dialog or its run can still be open, then
+ * offered like any other; one whose run came back by then counts as pushed at that run. His button (`includePlace`) does
+ * not wait.
  */
 export function pushQueue(
   open: readonly ErrandRecord[],
@@ -94,18 +105,31 @@ export function pushQueue(
   returned: boolean,
   options: { includePlace?: boolean } = {},
 ): ErrandRecord[] {
-  const pending = open.filter((errand) =>
-    pushable(errand, options.includePlace === true || (returned && errand.screenWait !== null)),
+  const button = options.includePlace === true
+  const pending = open.filter(
+    (errand) =>
+      pushable(errand, button || (returned && errand.screenWait !== null)) && (button || !askerHolds(errand, now)),
   )
   // a stable sort: among equals the list's order stays
   if (returned) return pending.toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime())
-  const pushedAt = (errand: ErrandRecord): number => errand.pushedAt?.getTime() ?? 0
-  const due = pending.filter(
-    (errand) => errand.pushedAt === null || now.getTime() - errand.pushedAt.getTime() >= PUSH_AGAIN_MS,
-  )
+  const pushedAt = (errand: ErrandRecord): number => lastPush(errand)?.getTime() ?? 0
+  const due = pending.filter((errand) => {
+    const last = lastPush(errand)
+    return last === null || now.getTime() - last.getTime() >= PUSH_AGAIN_MS
+  })
   const first = due.toSorted((a, b) => pushedAt(a) - pushedAt(b))[0]
   return first ? [first] : []
 }
+
+/** When its command last went to the MacBook: the desk's push, else the run its asker's own push came back with. */
+const lastPush = (errand: ErrandRecord): Date | null =>
+  errand.pushedAt ?? (errand.source === ASK_HUMAN_SOURCE ? errand.runAt : null)
+
+/** Whether the asker's own push of this request may still be open on the MacBook. */
+const askerHolds = (errand: ErrandRecord, now: Date): boolean =>
+  errand.source === ASK_HUMAN_SOURCE &&
+  errand.pushedAt === null &&
+  now.getTime() - errand.raisedAt.getTime() < ASKER_HOLD_MS
 
 /** Whether the pass may push this Errand's command: it reached the owner, is not done, and is a MacBook command that needs him. */
 function pushable(errand: ErrandRecord, includePlace: boolean): boolean {
@@ -124,5 +148,5 @@ function pushable(errand: ErrandRecord, includePlace: boolean): boolean {
 }
 
 /** An open Errand whose MacBook command was never pushed: raised and screened since the last pass, its dialog is owed now. */
-export const hasUnpushed = (open: readonly ErrandRecord[]): boolean =>
-  open.some((errand) => errand.pushedAt === null && pushable(errand, false))
+export const hasUnpushed = (open: readonly ErrandRecord[], now: Date): boolean =>
+  open.some((errand) => lastPush(errand) === null && !askerHolds(errand, now) && pushable(errand, false))

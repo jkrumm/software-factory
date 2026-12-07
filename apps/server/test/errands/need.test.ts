@@ -98,6 +98,7 @@ const record = (seen: Seen, need: ReturnType<typeof needOf>): ErrandRecord =>
     pushedAt: null,
     screenWait: null,
     runStatus: null,
+    runAt: null,
     runAttempts: 0,
     source: 'ask-human',
     need,

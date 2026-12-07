@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { prReview } from '../../src/adapters/reviews/pr.ts'
 import { screenByReview } from '../../src/domains/errands/errand.ts'
-import { deskDue, pushQueue } from '../../src/domains/errands/desk.ts'
+import { deskDue, hasUnpushed, pushQueue } from '../../src/domains/errands/desk.ts'
 import type { ErrandRecord } from '../../src/domains/errands/ports.ts'
 import { wakeReason } from '../../src/domains/work/reviews.ts'
 import type { Run } from '../../src/adapters/process.ts'
@@ -130,7 +130,9 @@ describe('the desk pass is due', () => {
       reachedOwnerAt: ago(10),
       command: 'make x',
       host: 'macbook',
-      source: 'ask-human',
+      source: null,
+      raisedAt: ago(10),
+      runAt: null,
       pushedAt: null,
       screenWait: null,
       need: 'hands',
@@ -152,9 +154,23 @@ describe('the desk pass is due', () => {
       errand('a', { ...at(2), pushedAt: ago(1) }),
       errand('b', at(9)),
       errand('c', { ...at(5), runStatus: 'running' }),
-      errand('d', { ...at(7), source: null }),
+      errand('d', at(7)),
       errand('e', { ...at(3), host: 'portal' }),
     ]
     expect(ids(pushQueue(list, now, true))).toEqual(['b', 'd', 'a'])
+  })
+  test('a request its asker pushes is not pushed a second time while that dialog or its run can be open', () => {
+    const asked = (hours: number) => errand('a', { source: 'ask-human', raisedAt: ago(hours) })
+    for (const returned of [false, true]) expect(pushQueue([asked(0.1)], now, returned)).toEqual([])
+    expect(hasUnpushed([asked(0.1)], now)).toBe(false)
+    expect(hasUnpushed([asked(1)], now)).toBe(true)
+    // later, still open: offered like any other
+    for (const returned of [false, true]) expect(ids(pushQueue([asked(1)], now, returned))).toEqual(['a'])
+    // its run failed: that was the push, so away it waits the usual six hours
+    const failed = (hours: number) => errand('a', { source: 'ask-human', raisedAt: ago(hours), runAt: ago(hours) })
+    expect(pushQueue([failed(1)], now, false)).toEqual([])
+    expect(ids(pushQueue([failed(7)], now, false))).toEqual(['a'])
+    // his button does not wait
+    expect(ids(pushQueue([asked(0.1)], now, true, { includePlace: true }))).toEqual(['a'])
   })
 })
