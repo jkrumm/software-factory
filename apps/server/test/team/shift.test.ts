@@ -54,7 +54,7 @@ function fakeTerminals() {
   return fake
 }
 
-function world(options: { account?: string | null } = {}) {
+function world(options: { account?: string | null; log?: boolean } = {}) {
   const store = memoryTeamStore()
   const clock = fixedClock(new Date(2026, 11, 7, 9))
   const uow: UnitOfWork<{ team: TeamStore }> = {
@@ -82,7 +82,8 @@ function world(options: { account?: string | null } = {}) {
     return out.value
   }
   const wake = (key: string, reason: string) => wakes.enqueue({ member: MEMBER, wake: key, reason })
-  return { store, clock, terminals, pass, wake }
+  const logShift = () => uses.log({ member: MEMBER, shift: undefined, endState: 'acted', line: 'done', issues: [] })
+  return { store, clock, terminals, pass, wake, logShift }
 }
 
 describe('the shift runner', () => {
@@ -109,6 +110,25 @@ describe('the shift runner', () => {
     await w.wake('referral:2', 'another referral')
     expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
     expect(w.terminals.typed).toEqual(['Shift 2. Wake: another referral. Packet: /beside/shift-2.md.'])
+  })
+
+  test('a line held back by a member that works on is never closed', async () => {
+    const w = world({ log: true })
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.logShift()
+    // the owner's own turn runs in the tab when the next shift opens: the agent is busy for hours
+    const terminal = w.terminals.live.get('team-queue-manager') as TerminalInfo
+    terminal.status = 'working'
+    w.terminals.typeAnswers.push(...Array.from({ length: 6 }, () => ok('busy' as const)))
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '2' })
+    for (let hour = 0; hour < 5; hour++) {
+      w.clock.advance(60 * 60_000)
+      expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '2' })
+    }
+    terminal.status = 'idle'
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
   })
 
   test('an uncertain send is not typed again', async () => {

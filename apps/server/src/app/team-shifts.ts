@@ -164,40 +164,54 @@ export function teamShifts(deps: TeamShiftDeps) {
     return ok({ did: 'sent', shift: shift.shift, terminal: address })
   }
 
-  /** A shift whose tab showed nothing for the idle limit since its last turn ended is closed as failed. */
-  async function watch(member: MemberName, running: RunningShift): Promise<Result<ShiftPass>> {
+  /**
+   * How long the member's tab has shown no output during `shift`: its terminal, turn and status unchanged and not working.
+   * A change, or a working agent, starts the count again; a missing session is one unchanging state.
+   */
+  async function quietFor(member: MemberName, shift: string): Promise<Result<{ ms: number; live: boolean }>> {
     const found = await deps.terminals.find(memberKey(member))
     if (!found.ok) return found
     const live = found.value.find((terminal) => terminal.live && terminal.agent)
     const seen = live ? `${live.address}:${live.turn}:${live.status ?? 'none'}` : 'no session'
     const now = deps.clock.now().getTime()
     const last = quiet.get(member)
-    if (!last || last.shift !== running.shift || last.seen !== seen || live?.status === 'working') {
-      quiet.set(member, { shift: running.shift, seen, since: now })
-      return ok({ did: 'running', shift: running.shift })
+    if (!last || last.shift !== shift || last.seen !== seen || live?.status === 'working') {
+      quiet.set(member, { shift, seen, since: now })
+      return ok({ ms: 0, live: live !== undefined })
     }
-    if (now - last.since < idleMs) return ok({ did: 'running', shift: running.shift })
+    return ok({ ms: now - last.since, live: live !== undefined })
+  }
+
+  /** A shift whose tab showed nothing for the idle limit since its last turn ended is closed as failed. */
+  async function watch(member: MemberName, running: RunningShift): Promise<Result<ShiftPass>> {
+    const quietMs = await quietFor(member, running.shift)
+    if (!quietMs.ok) return quietMs
+    if (quietMs.value.ms < idleMs) return ok({ did: 'running', shift: running.shift })
     const minutes = Math.round(idleMs / 60_000)
     return fail(
       member,
       running.shift,
-      `Closed by the server: no closing line and no output for ${minutes} minutes (${live ? 'its last turn ended' : 'no session'}).`,
+      `Closed by the server: no closing line and no output for ${minutes} minutes (${quietMs.value.live ? 'its last turn ended' : 'no session'}).`,
     )
   }
 
   /**
-   * A shift whose line could not be typed for the idle limit since it opened is closed as failed: a session stuck on a dialog
-   * or a put that keeps failing never holds the member's wakes for good.
+   * A shift whose line could not be typed is closed as failed by the same rule: no output in the tab for the idle limit (a
+   * session stuck on a dialog, a put that keeps failing, no session at all). A member that works on is never closed.
    */
-  async function deliverOrFail(member: MemberName, owed: Pending, running: RunningShift): Promise<Result<ShiftPass>> {
+  async function deliverOrFail(member: MemberName, owed: Pending): Promise<Result<ShiftPass>> {
     const delivered = await deliver(member, owed)
     if (!delivered.ok || delivered.value.did !== 'waiting') return delivered
-    if (deps.clock.now().getTime() - running.at.getTime() < idleMs) return delivered
+    const quietMs = await quietFor(member, owed.shift)
+    if (!quietMs.ok || quietMs.value.ms < idleMs) return delivered
     const minutes = Math.round(idleMs / 60_000)
     return fail(
       member,
-      running.shift,
-      `Closed by the server: its line was not typed in ${minutes} minutes (${delivered.value.why}).`.slice(0, 280),
+      owed.shift,
+      `Closed by the server: its line was not typed and the tab showed no output for ${minutes} minutes (${delivered.value.why}).`.slice(
+        0,
+        280,
+      ),
     )
   }
 
@@ -219,7 +233,7 @@ export function teamShifts(deps: TeamShiftDeps) {
       if (!running.ok) return running
       if (running.value) {
         const owed = pending.get(member)
-        if (owed?.shift === running.value.shift) return deliverOrFail(member, owed, running.value)
+        if (owed?.shift === running.value.shift) return deliverOrFail(member, owed)
         return watch(member, running.value)
       }
       const due = await deps.wakes.next(member)
@@ -233,7 +247,7 @@ export function teamShifts(deps: TeamShiftDeps) {
       if (!opened.value) return ok({ did: 'idle' })
       const shift = { shift: opened.value.shift, wakes: opened.value.wakes }
       pending.set(member, shift)
-      return deliver(member, shift)
+      return deliverOrFail(member, shift)
     },
   }
 }
