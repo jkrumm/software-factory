@@ -302,7 +302,6 @@ const RecheckRow = z.object({
 const pageStatus = (row: z.infer<typeof PageRow>): PageRecord['status'] =>
   row.sent_at ? 'sent' : row.cancelled_at ? 'cancelled' : row.error !== null ? 'failing' : 'pending'
 
-/** The checkpoints domain's tables on one transaction's connection. */
 const ReplanPlan = z.object({ project: z.string(), rows: z.unknown() })
 const LegacyGate = z.array(z.object({ key: z.string(), checkpoint: z.unknown().optional() }))
 
@@ -325,6 +324,7 @@ async function replanGateRows(tx: SQL, issue: string | null): Promise<string[]> 
   )
 }
 
+/** The checkpoints domain's tables on one transaction's connection. */
 export function postgresCheckpointStore(tx: SQL): CheckpointStore {
   /** The steps of these Decisions, grouped, in the order they were tried. */
   async function stepsOf(ids: readonly string[]): Promise<Map<string, Step[]>> {

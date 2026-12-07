@@ -72,12 +72,13 @@ async function readPlan(path: string, rows: PlanRowsRead | undefined): Promise<F
   const yaml = legacy ? parseYamlText(await readFile(join(path, PLAN_FILE), 'utf8')) : null
   const parsed = yaml?.ok ? parsePlan(yaml.value, null) : null
   if (!rows || (legacy && !parsed?.ok)) return null
-  const file = legacy ? PLAN_FILE : PLAN_DIR
   const written = parsed?.ok ? parsed.plan.rows.map((row) => row.key) : []
   const present = new Set([...written, ...folder])
   const unneeded = new Set(rows.unneededDone)
   const keys = written.filter((key) => unneeded.has(key))
   const held = rows.held.filter((hold) => present.has(hold.row))
+  // named after where the held rows are: a split `docs/plan.yaml` may stay behind with no rows
+  const file = !legacy || held.some((hold) => folder.includes(hold.row)) ? PLAN_DIR : PLAN_FILE
   const detail = `${file}: ${keys.length} done row(s) nothing waits for, ${held.length} held row(s) others wait for`
   const findings: ProbeFinding[] = []
   if (keys.length > MAX_UNNEEDED_DONE_ROWS) {
