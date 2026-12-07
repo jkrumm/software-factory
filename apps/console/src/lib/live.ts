@@ -4,7 +4,15 @@ import type { Scheduler } from 'basalt-ui'
 import { bindInvalidation, createChannel, type Freshness, type Transport } from 'basalt-ui/data'
 import { z } from 'zod'
 import { ApiError } from './api.ts'
-import { affected, AGGREGATE_ROOTS, LIVE_SAFETY_MS, POLL_MS, STREAM_ROOTS, unlessMissing } from './policy.ts'
+import {
+  affected,
+  AGGREGATE_ROOTS,
+  LIVE_SAFETY_MS,
+  POLL_MS,
+  ROADMAP_DEBOUNCE_MS,
+  STREAM_ROOTS,
+  unlessMissing,
+} from './policy.ts'
 
 // The freshness of what the stream feeds; a query takes one, and its root needs its row in `policy.ts`.
 
@@ -22,6 +30,9 @@ export const streamFedUnlessMissing: Freshness = {
 
 /** A read the stream's changes refetch and no timer does: a long list that is only on screen now and then. */
 export const streamInvalidated: Freshness = { class: 'pushed', fallback: () => false, safety: false }
+
+/** A read the stream feeds at its own pace: no change refetches it at once, a gap does, and it polls at this interval. */
+export const debounced: Freshness = { class: 'pushed', fallback: ROADMAP_DEBOUNCE_MS, safety: ROADMAP_DEBOUNCE_MS }
 
 const GREETING = 'hello'
 

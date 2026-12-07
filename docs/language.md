@@ -135,6 +135,8 @@ Three counts and a reason beside each, defined once here and used on every surfa
 
 The Pulse and the Console's Work screen alone split the open Issues into four states, because they ask what keeps each one from moving: **Running** (a lead works on it, whatever step), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a chain, a Spec). Ready and Held together are Not started (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
 
+The board's plan strip (the Console's home) splits the rows of a product's plan, not its open Issues, into six classes in the order a row moves: done, in work, ready, waiting on the factory or a clock, on you and held (`RoadmapStrip` in the contract).
+
 The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`): why a queued Issue stays queued, the words a screen shows for it, the count it falls under and who ends it. A reason that names the host, the repo or the accounts is a **room**.
 
 <!-- generated:reasons:start (apps/server/scripts/language-reference.ts: do not edit) -->

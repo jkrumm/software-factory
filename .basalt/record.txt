@@ -18,6 +18,7 @@ seam frame-region apps/console/src/components/pulse/shipped.tsx
 seam frame-region apps/console/src/routes/targets.tsx
 seam hand-frame apps/console/src/components/needs/desk.tsx
 seam hand-frame apps/console/src/components/project/card.tsx
+seam hand-frame apps/console/src/components/pulse/board.tsx
 seam hand-frame apps/console/src/components/pulse/capacity.tsx
 seam hand-frame apps/console/src/components/pulse/capacity.tsx
 seam hand-frame apps/console/src/components/pulse/done.tsx
@@ -90,6 +91,9 @@ waiver basalt/primitive-bypass apps/console/src/components/project/overview.tsx 
 waiver basalt/primitive-bypass apps/console/src/components/project/overview.tsx -- Keep the plan-list heading with its definition and count inside the Next section.
 waiver basalt/primitive-bypass apps/console/src/components/project/setup.tsx -- The findings table is a subsection of Hygiene with a compact count heading.
 waiver basalt/primitive-bypass apps/console/src/components/project/table.tsx -- Keep heading navigation in the compact hover digest without a page-section frame.
+waiver basalt/primitive-bypass apps/console/src/components/pulse/board-row.tsx -- Meter draws no bands behind a bar with a target and no off-scale caret
+waiver basalt/primitive-bypass apps/console/src/components/pulse/board-row.tsx -- Meter's parts take no outlined segment, which "ready" is drawn as
+waiver basalt/primitive-bypass apps/console/src/components/pulse/board-row.tsx -- MiniBars stacks no second series: planned under upkeep
 waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's
 waiver basalt/primitive-bypass apps/console/src/components/shortcuts-dialog.tsx -- a label and its key caps, parted by a hairline; RowList's figure is text in a titled card and holds no key caps
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- revision and compare are this route's own validated params, no store field holds them

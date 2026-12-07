@@ -2,6 +2,11 @@
 export const POLL_MS = 15_000
 /** While the stream is open a missed change still shows within this long. */
 export const LIVE_SAFETY_MS = 60_000
+/**
+ * The roadmap reads every Issue and plan, so no change refetches it at once: it is read again this long after its last
+ * read, and a burst of changes costs one read.
+ */
+export const ROADMAP_DEBOUNCE_MS = 60_000
 
 /** A query whose last answer was a 404 stops polling: nothing changes under a number that no Issue has. */
 export const unlessMissing = (every: number, status: number | null): number | false => (status === 404 ? false : every)
@@ -77,6 +82,8 @@ const issueAffected: RootRule = (change, key) => {
 }
 
 const anyChange: RootRule = () => true
+/** Left to its own cadence (`ROADMAP_DEBOUNCE_MS`). A gap in the stream still refetches it. */
+const debouncedRoot: RootRule = () => false
 
 /**
  * Every root (`queryKey[0]`) of a `pushed` query, with the changes that can alter it. The account and machine readings
@@ -89,6 +96,7 @@ const BY_ROOT: Record<string, RootRule> = {
   chain: listsAffected,
   pulse: listsAffected,
   endeavours: listsAffected,
+  roadmap: debouncedRoot,
   'project-index': listsAffected,
   'project-page': listsAffected,
   'project-plan': listsAffected,
