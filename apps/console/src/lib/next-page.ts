@@ -21,7 +21,7 @@ export function holdsShort({ rows, issues }: NeedNext['holds']): string | null {
 }
 
 /** Warn only for what waits on his act; a hold he set himself is on purpose. */
-const WAITS_ON_HIM: ReadonlySet<NeedNext['kind']> = new Set(['errand', 'decision', 'review'])
+const WAITS_ON_HIM: ReadonlySet<NeedNext['kind']> = new Set(['errand', 'decision', 'review', 'gate'])
 
 /** What a line opens: the item that waits, in the peek; a paused Issue; the settings on Needs you; nothing for planning. */
 export type NextTarget = { type: 'need'; id: string } | { type: 'issue'; id: string } | { type: 'switches' } | null

@@ -49,12 +49,14 @@ test('what is held warns only where the line waits on his act', () => {
 
 test('a gate line shows its default date', () => {
   const [gated, open] = needs(
-    [line({ ref: 'decision_1' }), line({ ref: 'decision_2' })],
+    [line({ kind: 'gate', ref: 'gate_1', holds: { rows: 17, issues: 0 } }), line({ ref: 'decision_2' })],
     [
-      { id: 'decision_1', defaultAt: '2026-12-20T12:00:00.000Z' },
+      { id: 'gate_1', defaultAt: '2026-12-20T12:00:00.000Z' },
       { id: 'decision_2', defaultAt: null },
     ],
   )
+  expect(gated?.holds?.tone).toBe('warn')
+  expect(gated?.target).toEqual({ type: 'need', id: 'gate_1' })
   expect(gated?.defaultWords).toMatch(/^Default applies .*20/)
   expect(gated?.defaultWords).toContain('Dec')
   expect(open?.defaultWords).toBeNull()
