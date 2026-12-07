@@ -1771,7 +1771,10 @@ class Lander {
 
   /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci` or a rebase moved it. */
   private async gatePush(): Promise<void> {
-    await this.defaultBranchNotRed()
+    // a remote that is a local path has no CI runs to read (setup refuses the other non-GitHub forges)
+    const url = (await this.sh.read(['git', 'remote', 'get-url', 'origin'])) ?? ''
+    if (/github\.com[:/]/i.test(url)) await this.defaultBranchNotRed()
+    else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
     if (this.options.noCi || this.rebaseMoved) await this.check()
   }
 
