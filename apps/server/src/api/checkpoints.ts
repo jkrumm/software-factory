@@ -17,6 +17,7 @@ import {
   ErrandDoneBody,
   ErrandList,
   ErrandReply,
+  ErrandView,
   ErrandRequestBody,
   ErrandRequestReply,
   ErrandTurnBackBody,
@@ -719,6 +720,21 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         }),
         response: RESPONSES(ErrandList, 400, 404, 422, 503),
         detail: { operationId: 'errand.list', summary: 'Errands, newest first' },
+      },
+    )
+    .get(
+      '/errands/:id',
+      async ({ params }) => {
+        const id = idOf('errand', params.id)
+        if (!id) return unknownId('Errand', params.id)
+        const result = await uses.errand(id)
+        if (!result.ok) return failed(result.error)
+        return Response.json(ErrandView.parse(errandView(result.value)))
+      },
+      {
+        params: Id,
+        response: RESPONSES(ErrandView, 404, 503),
+        detail: { operationId: 'errand.show', summary: 'one Errand' },
       },
     )
     .post(

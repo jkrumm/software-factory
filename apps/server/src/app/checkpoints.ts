@@ -2059,6 +2059,13 @@ export function listErrands(
   return deps.uow.run(async ({ errands }) => ok(await errands.errands(filter)))
 }
 
+export function showErrand(deps: CheckpointDeps, id: ErrandId): Promise<CheckpointResult<ErrandRecord>> {
+  return deps.uow.run(async ({ errands }) => {
+    const errand = await errands.errand(id)
+    return errand ? ok(errand) : err(notFound('Errand', id))
+  })
+}
+
 export function listPages(deps: CheckpointDeps, limit: number): Promise<CheckpointResult<PageRecord[]>> {
   return deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.pages(limit)))
 }

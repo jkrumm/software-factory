@@ -620,62 +620,64 @@ export const ErrandRequestBody = z
   })
   .meta({ id: 'ErrandRequestBody' })
 
-const ErrandView = z.object({
-  id: z.string(),
-  /** null for a request no Issue raised */
-  issueId: z.string().nullable(),
-  attempt: z.number().int().nullable(),
-  summary: z.string(),
-  detail: z.string().nullable(),
-  raisedAt: iso,
-  doneAt: iso.nullable(),
-  doneNote: z.string().nullable(),
-  /** false while the screen still holds it, or after it turned it away */
-  reachedOwner: z.boolean(),
-  turnedAway: z.boolean(),
-  /** the screen's reason: why it passed the Errand, or why it turned it away */
-  screenNote: z.string().nullable(),
-  /** a request: who asked, the command to run, its check, where the hands must be, when it expires, its key */
-  source: z.string().nullable(),
-  command: z.string().nullable(),
-  check: z.string().nullable(),
-  host: z.enum(ERRAND_HOSTS).nullable(),
-  /** what it needs from the owner; null for one that reached him before the field existed (the read falls back to the rule) */
-  need: z.enum(ERRAND_NEEDS).nullable(),
-  /** when the owner pressed Approve: its command was started on the mini */
-  approvedAt: iso.nullable(),
-  expiresAt: iso.nullable(),
-  requestKey: z.string().nullable(),
-  /** how it ended and who ended it; null while open */
-  closedKind: z.enum(ERRAND_CLOSED_KINDS).nullable(),
-  closedBy: z
-    .enum([
-      'owner',
-      'orchestrator',
-      'lead',
-      'check',
-      'judge',
-      'loop',
-      'request',
-      'team:queue-manager',
-      'team:basalt-maintainer',
-    ])
-    .nullable(),
-  /** the last run of its check or look of the still-needed workflow: what it said */
-  checkNote: z.string().nullable(),
-  /** the last pushed run that left it open: it failed, timed out, is still running, or exited 0 and the check still says it is needed; null when none did */
-  lastRun: z
-    .object({
-      status: z.enum(['done', 'failed', 'timeout', 'running']),
-      exit: z.number().int().nullable(),
-      at: iso,
-      attempts: z.number().int(),
-      /** the output's first 20 lines and its last 20 (empty when the whole output fits in the head) */
-      head: z.string(),
-      tail: z.string(),
-    })
-    .nullable(),
-})
+export const ErrandView = z
+  .object({
+    id: z.string(),
+    /** null for a request no Issue raised */
+    issueId: z.string().nullable(),
+    attempt: z.number().int().nullable(),
+    summary: z.string(),
+    detail: z.string().nullable(),
+    raisedAt: iso,
+    doneAt: iso.nullable(),
+    doneNote: z.string().nullable(),
+    /** false while the screen still holds it, or after it turned it away */
+    reachedOwner: z.boolean(),
+    turnedAway: z.boolean(),
+    /** the screen's reason: why it passed the Errand, or why it turned it away */
+    screenNote: z.string().nullable(),
+    /** a request: who asked, the command to run, its check, where the hands must be, when it expires, its key */
+    source: z.string().nullable(),
+    command: z.string().nullable(),
+    check: z.string().nullable(),
+    host: z.enum(ERRAND_HOSTS).nullable(),
+    /** what it needs from the owner; null for one that reached him before the field existed (the read falls back to the rule) */
+    need: z.enum(ERRAND_NEEDS).nullable(),
+    /** when the owner pressed Approve: its command was started on the mini */
+    approvedAt: iso.nullable(),
+    expiresAt: iso.nullable(),
+    requestKey: z.string().nullable(),
+    /** how it ended and who ended it; null while open */
+    closedKind: z.enum(ERRAND_CLOSED_KINDS).nullable(),
+    closedBy: z
+      .enum([
+        'owner',
+        'orchestrator',
+        'lead',
+        'check',
+        'judge',
+        'loop',
+        'request',
+        'team:queue-manager',
+        'team:basalt-maintainer',
+      ])
+      .nullable(),
+    /** the last run of its check or look of the still-needed workflow: what it said */
+    checkNote: z.string().nullable(),
+    /** the last pushed run that left it open: it failed, timed out, is still running, or exited 0 and the check still says it is needed; null when none did */
+    lastRun: z
+      .object({
+        status: z.enum(['done', 'failed', 'timeout', 'running']),
+        exit: z.number().int().nullable(),
+        at: iso,
+        attempts: z.number().int(),
+        /** the output's first 20 lines and its last 20 (empty when the whole output fits in the head) */
+        head: z.string(),
+        tail: z.string(),
+      })
+      .nullable(),
+  })
+  .meta({ id: 'ErrandView' })
 
 /** What `factory errand request` answers: the Errand and the older open requests it replaced. */
 export const ErrandRequestReply = z
