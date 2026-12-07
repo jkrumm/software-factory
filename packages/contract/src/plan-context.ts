@@ -4,7 +4,8 @@ import { IssueRef, ROW_STATES } from './planning.ts'
 
 /**
  * `GET /v1/planning/context?repo=`: what a planning sitting reads of the factory before its first question, in one
- * packet: the repo's merge price, its open and unfiled work with the root of each wait, and the holds. Only what the
+ * packet: the repo's merge price, its open and unfiled work with the root of each wait, the holds, and the record of how
+ * its work went (seats and cost, handovers, red steps, fix-follow, follow-ups, Decided and Idea lines). Only what the
  * factory knows: library pins, consumers, users and telemetry stay with the sitting's own reads.
  */
 
@@ -14,8 +15,19 @@ export const PLAN_CONTEXT_LIST = 10
 export const PLAN_CONTEXT_ROWS = 60
 /** The whole packet as JSON is at most this many bytes. */
 export const PLAN_CONTEXT_BYTES = 24_000
-/** The days of CI runs and merges the merge price reads. */
+/** The days of CI runs and merges the merge price reads, and of the record. */
 export const PLAN_CONTEXT_DAYS = 14
+/** The days of Decided and Idea lines the record reads. */
+export const PLAN_CONTEXT_DECIDED_DAYS = 30
+/** The record shows at most this many handovers and follow-ups, this many red steps, and this many lines of each kind. */
+export const PLAN_CONTEXT_HANDOVERS = 10
+export const PLAN_CONTEXT_FOLLOW_UPS = 10
+export const PLAN_CONTEXT_RED_STEPS = 5
+export const PLAN_CONTEXT_LINES = 20
+/** A handover's reason and a Decided or Idea line are at most this long; shorter when the packet has to shrink. */
+export const PLAN_CONTEXT_TEXT = 300
+/** The seats an Issue's first lead is counted under: `other` is any seat that is none of the three. */
+export const PLAN_CONTEXT_SEATS = ['light', 'lead', 'opus', 'other'] as const
 
 const at = z.string().describe('an ISO timestamp')
 
@@ -91,6 +103,81 @@ export const PlanContextHold = z
   .meta({ id: 'PlanContextHold' })
 export type PlanContextHold = z.infer<typeof PlanContextHold>
 
+/** The Issues whose first lead started in the days, by that lead's seat, with the dollars an Issue of each. */
+export const PlanContextSeats = z
+  .strictObject({
+    days: z.number().int(),
+    issues: z.number().int().min(0),
+    /** the light seat's Issues over all of them; null: no Issue started */
+    lightShare: z.number().nullable(),
+    lightMovedUp: z.number().int().min(0),
+    /** moved up over the light seat's Issues; null: none started light */
+    lightMovedUpShare: z.number().nullable(),
+    seats: z.array(
+      z.strictObject({
+        seat: z.enum(PLAN_CONTEXT_SEATS),
+        issues: z.number().int().min(0),
+        /** every attempt counted; null: no Issue, or the usage records cannot be read */
+        costPerIssue: z.number().nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'PlanContextSeats' })
+export type PlanContextSeats = z.infer<typeof PlanContextSeats>
+
+/** A block in which a lead said the work is beyond its seat (`issue block --out-of-depth`), with its reason. */
+export const PlanContextHandover = z
+  .strictObject({
+    issue: IssueRef,
+    title: z.string(),
+    /** the role, else the tier, the blocking lead ran on; null: not recorded */
+    seat: z.string().nullable(),
+    at,
+    reason: z.string(),
+  })
+  .meta({ id: 'PlanContextHandover' })
+export type PlanContextHandover = z.infer<typeof PlanContextHandover>
+
+/** One slot step's runs that did not pass cleanly: `red` exited non-zero, `flaky` passed with a failed or flaky test. */
+export const PlanContextRedStep = z
+  .strictObject({ step: z.string(), red: z.number().int().min(0), flaky: z.number().int().min(0) })
+  .meta({ id: 'PlanContextRedStep' })
+export type PlanContextRedStep = z.infer<typeof PlanContextRedStep>
+
+/** The shipped Issues of the days that another Issue's fix followed within 72 hours (`read fix-follow`). */
+export const PlanContextFixFollow = z
+  .strictObject({
+    days: z.number().int(),
+    ships: z.number().int().min(0),
+    /** the ships whose 72 hours have passed */
+    due72h: z.number().int().min(0),
+    followed72h: z.number().int().min(0),
+    share72h: z.number().nullable(),
+  })
+  .meta({ id: 'PlanContextFixFollow' })
+export type PlanContextFixFollow = z.infer<typeof PlanContextFixFollow>
+
+/** One thing the owner added after a ship (`read follow-ups`). */
+export const PlanContextFollowUp = z
+  .strictObject({
+    issue: z.string(),
+    act: z.enum(['filed', 'noted', 'amended']),
+    at,
+    title: z.string(),
+    /** the shipped Issue it followed */
+    followed: z.string(),
+    hoursSinceShip: z.number(),
+    planRow: z.string().nullable(),
+  })
+  .meta({ id: 'PlanContextFollowUp' })
+export type PlanContextFollowUp = z.infer<typeof PlanContextFollowUp>
+
+/** One Decided or Idea line a lead stated on a ship (`read decided`). */
+export const PlanContextLine = z
+  .strictObject({ issue: z.string(), planRow: z.string().nullable(), shippedAt: at, text: z.string() })
+  .meta({ id: 'PlanContextLine' })
+export type PlanContextLine = z.infer<typeof PlanContextLine>
+
 export const PlanContext = z
   .strictObject({
     at,
@@ -159,6 +246,23 @@ export const PlanContext = z
       }),
     }),
     holds: listOf(PlanContextHold),
+    seats: PlanContextSeats,
+    /** newest first */
+    handovers: listOf(PlanContextHandover),
+    /** the steps with the most red or flaky runs in the days, most first */
+    redSteps: z.array(PlanContextRedStep),
+    fixFollow: PlanContextFixFollow,
+    followUps: z.strictObject({
+      days: z.number().int(),
+      ships: z.number().int().min(0),
+      per100Ships: z.number().nullable(),
+      onPlanRows: z.number().int().min(0),
+      /** newest first; `total` is every follow-up of the days */
+      list: listOf(PlanContextFollowUp),
+    }),
+    /** over `PLAN_CONTEXT_DECIDED_DAYS`, newest first */
+    decided: listOf(PlanContextLine),
+    ideas: listOf(PlanContextLine),
   })
   .meta({ id: 'PlanContext' })
 export type PlanContext = z.infer<typeof PlanContext>

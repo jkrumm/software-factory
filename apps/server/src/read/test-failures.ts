@@ -6,6 +6,32 @@ import { boundedRead } from './bounded.ts'
 
 const TIMEOUT_MS = 5_000
 
+/** A run of `factory.step_costs s` that did not pass cleanly: it exited non-zero, or a test of it failed or was flaky. */
+const BAD_RUN = `(s.exit_code <> 0 OR EXISTS (SELECT 1 FROM factory.test_results t
+  WHERE t.step_cost_id = s.id AND t.test_case_result_status IN ('fail', 'flaky')))`
+
+const StepRow = z.object({ step: z.string(), red: z.coerce.number().int(), flaky: z.coerce.number().int() })
+
+/** The steps of one repo with the most red or flaky runs of the days before `now`: `red` exited non-zero, `flaky` the rest. */
+export async function readRedSteps(
+  sql: SQL,
+  options: { now: Date; repo: string; days: number; limit: number },
+): Promise<z.infer<typeof StepRow>[]> {
+  const from = new Date(options.now.getTime() - options.days * 86_400_000)
+  const found: unknown[] = await boundedRead(
+    sql,
+    TIMEOUT_MS,
+    (tx) => tx`
+      SELECT s.name AS step, count(*) FILTER (WHERE s.exit_code <> 0) AS red,
+        count(*) FILTER (WHERE s.exit_code IS NULL OR s.exit_code = 0) AS flaky
+      FROM factory.step_costs s
+      JOIN factory.planning_projects p ON p.repo = s.repo AND p.name = ${options.repo}
+      WHERE s.at >= ${from} AND s.at < ${options.now} AND ${tx.unsafe(BAD_RUN)}
+      GROUP BY s.name ORDER BY count(*) DESC, s.name LIMIT ${options.limit}`,
+  )
+  return z.array(StepRow).parse(found)
+}
+
 const Row = z.object({
   id: z.coerce.number(),
   at: z.date(),
@@ -42,9 +68,7 @@ export async function readTestFailures(
         FROM factory.step_costs s
         -- the project's name, not the directory's: a second directory of a name goes by <name>~<hash>
         JOIN factory.planning_projects p ON p.repo = s.repo AND p.name = ${repo}
-        WHERE s.at >= ${from}
-          AND (s.exit_code <> 0 OR EXISTS (SELECT 1 FROM factory.test_results t
-            WHERE t.step_cost_id = s.id AND t.test_case_result_status IN ('fail', 'flaky')))
+        WHERE s.at >= ${from} AND ${tx.unsafe(BAD_RUN)}
         ORDER BY s.at DESC, s.id DESC LIMIT ${TEST_FAILURE_RUNS})
       SELECT runs.*, n.results, n.bad, t.status, t.test_suite_name, t.test_case_name, t.test_case_file, t.attempts
       FROM runs

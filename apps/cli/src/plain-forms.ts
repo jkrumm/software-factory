@@ -331,8 +331,10 @@ const rootsWords = (roots: readonly PlanContextRoot[]): string =>
  * `plan context --format plain`: compact lines of the packet. `project`, `merge` and `ci` lines state the setup and the merge price;
  * `issues` counts the open Issues by state, `oldest` names the longest wait; then one tab-separated line per entry:
  * `issue	<id>	<state>	<word>	<since>	<roots>	<title>`, `row	<key>	<state>	<reason>	<roots>	<title>` and
- * `hold	<kind>	<subject>	<setter or "no setter">	<since>	<what ends it>	<Issues under it>	<issues behind>	<rows behind>`. A line
- * `cut` says how many entries each list left out.
+ * `hold	<kind>	<subject>	<setter or "no setter">	<since>	<what ends it>	<Issues under it>	<issues behind>	<rows behind>`. The
+ * record follows: `seats`, `fix-follow` and `follow-ups` lines state their figures; `handover	<id>	<seat>	<reason>	<title>`,
+ * `red	<step>	red=<n>	flaky=<n>`, `follow-up	<id>	<act>	<hours after ship>	<followed>	<title>`, `decided	<id>	<line>` and
+ * `idea	<id>	<line>`. A line `cut` says how many entries each list left out.
  */
 export function planContextPlain(data: unknown): string {
   const c = data as PlanContext
@@ -380,14 +382,40 @@ export function planContextPlain(data: unknown): string {
         `${hold.behind.rows} rows behind`,
       ].join('\t'),
     )
+  lines.push(...planRecordLines(c))
   const cuts = [
     ['issues', work.issues.list.cut],
     ['filable', work.rows.filable.cut],
     ['waiting', work.rows.waiting.cut],
     ['holds', c.holds.cut],
+    ['handovers', c.handovers.cut],
+    ['follow-ups', c.followUps.list.cut],
+    ['decided', c.decided.cut],
+    ['ideas', c.ideas.cut],
   ].filter(([, n]) => n !== 0)
   if (cuts.length > 0) lines.push(`cut: ${cuts.map(([name, n]) => `${name}=${n}`).join(' ')}`)
   return lines.join('\n')
+}
+
+/** The record half of `plan context --format plain`. */
+function planRecordLines(c: PlanContext): string[] {
+  const share = (value: number | null): string => (value === null ? '-' : `${Math.round(value * 100)}%`)
+  const { seats, fixFollow, followUps } = c
+  const bySeat = seats.seats
+    .map((s) => `${s.seat}=${s.issues}${s.costPerIssue === null ? '' : ` ($${s.costPerIssue} each)`}`)
+    .join(' ')
+  return [
+    `seats ${seats.days}d issues=${seats.issues}: ${bySeat} light=${share(seats.lightShare)} light moved up=${share(seats.lightMovedUpShare)}`,
+    `fix-follow ${fixFollow.days}d ships=${fixFollow.ships} followed in 72h=${fixFollow.followed72h}/${fixFollow.due72h} (${share(fixFollow.share72h)})`,
+    `follow-ups ${followUps.days}d total=${followUps.list.total} ships=${followUps.ships} per100=${followUps.per100Ships ?? '-'} on plan rows=${followUps.onPlanRows}`,
+    ...c.handovers.items.map((h) => ['handover', h.issue, h.seat ?? '-', h.reason, h.title].join('\t')),
+    ...c.redSteps.map((s) => ['red', s.step, `red=${s.red}`, `flaky=${s.flaky}`].join('\t')),
+    ...followUps.list.items.map((f) =>
+      ['follow-up', f.issue, f.act, `${f.hoursSinceShip}h`, f.followed, f.title].join('\t'),
+    ),
+    ...c.decided.items.map((line) => ['decided', line.issue, line.text].join('\t')),
+    ...c.ideas.items.map((line) => ['idea', line.issue, line.text].join('\t')),
+  ]
 }
 
 /** A done row's state, with how its Issue closed when that was not a ship: `done` alone would read as landed work. */
