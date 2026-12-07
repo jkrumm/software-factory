@@ -112,14 +112,22 @@ and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and o
 
 | Field | The row waits for |
 |-|-|
-| `after` | Rows that close first, in any outcome |
+| `after` | Rows or Issues (`'#5156'`) that close first, in any outcome |
 | `needs` | What must have shipped (closed `done` or `healed`): a row (`export-paging`, `other-project:schema-change`), an Issue (`'#5156'`), or `{row, days}`: shipped, then `days` whole days after its close. `closed: true` beside `days` releases it on any close |
 | `gates` | Something outside the plan: `{date}`, `{release}`, `{owner, default, by}` (`default` and `by` optional) or `{pr}` |
 
 `after` and `needs` together are at most 20 entries on an open row.
 
 `done/` holds closed rows, so that a key is never used again: the row as filed plus `issue`, `outcome` and, where known,
-`closed` (a date or datetime). No command moves a row there yet: move the file with `git mv` and add the fields.
+`closed` (a date or datetime). No command moves a row there yet: move the file with `git mv` and add the fields. A done
+row of which only the Issue is known holds `issue` alone (it may keep `title` and `facts`).
+
+`factory plan split [docs/plan.yaml] [--plan <name> | --by-prefix] [--out docs/plan] [--verify]` writes the folder from the
+file: one plan per key prefix before the first dash, or one plan for all with `--plan`. A stub row goes to `done/`, an edge
+to it becomes `'#<issue>'`, the file's header comments become each `plan.md`'s body (other comments are not carried), and the
+file is left with `rows: []`. It compares every row read back with the file before it writes; `--verify` prints the count.
+The file is left as it was when the folder does not pass `factory plan check` (what the run added
+is removed), and when `--out` names another folder than the one beside the file: a trial run.
 
 `factory plan check` takes the folder (`docs/plan`), one plan (`docs/plan/<plan>`) or a file inside one; with no path it
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends

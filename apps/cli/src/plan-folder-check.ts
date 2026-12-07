@@ -2,8 +2,8 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
+  doneSchemaOf,
   MISPLACED_ROW,
-  PlanDoneFile,
   PlanMdFront,
   PlanRowFile,
   type FolderRow,
@@ -41,11 +41,14 @@ export function planTarget(path: string): PlanTarget | null {
 
 export type FolderProblem = Problem & { file: string }
 
+/** A row that is not under `done/`: the parse held it to the open row's schema. */
+export type OpenRow = FolderRow & { row: PlanRowFile }
+
 export interface FolderCheck {
   rows: number
   done: number
   /** the open rows of the target: the seat report reads them */
-  open: FolderRow[]
+  open: OpenRow[]
   problems: FolderProblem[]
   warnings: FolderProblem[]
 }
@@ -66,9 +69,11 @@ function unreadProblems(text: string, problem: PlanProblem): FolderProblem[] {
   const { doc, lineCounter } = documentOf(front)
   let found: Problem[] = yamlProblems(doc)
   if (found.length === 0) {
-    const schema = isPlanMd ? PlanMdFront : basename(dirname(problem.file)) === 'done' ? PlanDoneFile : PlanRowFile
     try {
-      const parsed = schema.safeParse(doc.toJS())
+      const value: unknown = doc.toJS()
+      const done = basename(dirname(problem.file)) === 'done'
+      const schema = isPlanMd ? PlanMdFront : done ? doneSchemaOf(value) : PlanRowFile
+      const parsed = schema.safeParse(value)
       if (!parsed.success) found = schemaProblems(doc, lineCounter, parsed.error)
     } catch {
       return whole
@@ -148,7 +153,7 @@ export async function checkFolder(input: {
       .flatMap((problem) => placed(files.get(problem.file), problem))
       .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   const own = folder.rows.filter((row) => row.file.startsWith(scope))
-  const open = own.filter((row) => !row.done)
+  const open = own.filter((row): row is OpenRow => !row.done)
   return {
     rows: open.length,
     done: own.filter((row) => row.done).length,

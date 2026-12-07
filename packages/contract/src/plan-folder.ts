@@ -27,6 +27,9 @@ export const DONE_OUTCOMES = [...ISSUE_OUTCOMES, SHIPPED_ELSEWHERE] as const
 /** An Issue a row waits for by number: `'#5156'`. */
 export const IssueNeed = z.string().regex(/^#[1-9][0-9]*$/, "an Issue like '#5156'")
 
+/** A row (`docs-sweep`, `dotfiles:docs-sweep`) or an Issue (`'#5156'`). */
+const Wait = z.union([RowRef, IssueNeed])
+
 /**
  * What a row must wait for before it files: a row (`ch-row-schema`, `dotfiles:docs-sweep`) or an Issue (`'#5156'`) that shipped
  * (closed `done` or `healed`), or `{row, days}`: shipped, and `days` whole days after its close. `closed: true` on the
@@ -37,7 +40,7 @@ export const Need = z.union([
   IssueNeed,
   z
     .strictObject({
-      row: RowRef,
+      row: Wait,
       days: z.number().int().min(1).max(365),
       closed: z.literal(true).optional(),
     })
@@ -74,8 +77,8 @@ const HEAD = {
   checkpoint: z.literal('gate').optional(),
   /** the parts of the repo the row owns */
   paths: z.array(z.string().trim().min(1).max(300)).optional(),
-  /** rows that order after this one without needing it to have shipped: released by any close */
-  after: z.array(RowRef).optional(),
+  /** rows or Issues this one orders after without needing them to have shipped: released by any close */
+  after: z.array(Wait).optional(),
   needs: z.array(Need).optional(),
   gates: z.array(Gate).optional(),
   /** rows this one follows up */
@@ -101,6 +104,25 @@ export const PlanDoneFile = z.strictObject({
   ...FACTS,
 })
 export type PlanDoneFile = z.output<typeof PlanDoneFile>
+
+/**
+ * A done row of which only its Issue is known: what `plan split` writes for an adopted row of the legacy plan (`issue`), with
+ * that row's title and facts where it had them. The Issue is its record.
+ */
+export const PlanDoneStub = z.strictObject({
+  issue: z.number().int().min(1),
+  title: HEAD.title.optional(),
+  facts: FACTS.facts.optional(),
+})
+export type PlanDoneStub = z.output<typeof PlanDoneStub>
+
+const STUB_FIELDS: ReadonlySet<string> = new Set(Object.keys(PlanDoneStub.shape))
+
+/** The schema a file in `done/` is held to: a stub when it says nothing a stub cannot, else a whole done row. */
+export const doneSchemaOf = (value: unknown): typeof PlanDoneStub | typeof PlanDoneFile =>
+  value !== null && typeof value === 'object' && Object.keys(value).every((name) => STUB_FIELDS.has(name))
+    ? PlanDoneStub
+    : PlanDoneFile
 
 /** The fields of a row file in the order a writer puts them. */
 export const ROW_FIELD_ORDER: readonly string[] = [...Object.keys(HEAD), 'issue', 'outcome', 'closed', 'facts']
@@ -147,7 +169,7 @@ export type PlanProblem = {
   unread?: true
 }
 
-export type FolderRow = { key: string; file: string; done: boolean; row: PlanRowFile | PlanDoneFile }
+export type FolderRow = { key: string; file: string; done: boolean; row: PlanRowFile | PlanDoneFile | PlanDoneStub }
 
 export type PlanFolder = {
   rows: FolderRow[]
@@ -186,7 +208,7 @@ type Ref = { ref: string; at: (string | number)[] }
 const listRefs = (field: string, refs: readonly string[] = []): Ref[] => refs.map((ref, i) => ({ ref, at: [field, i] }))
 
 /** What a row waits for, each with its place in the file. */
-const waitsOf = (row: PlanRowFile | PlanDoneFile): Ref[] => [
+const waitsOf = (row: Partial<PlanRowFile>): Ref[] => [
   ...listRefs('after', row.after),
   ...(row.needs ?? []).map((need, i) =>
     typeof need === 'string' ? { ref: need, at: ['needs', i] } : { ref: need.row, at: ['needs', i, 'row'] },
@@ -244,7 +266,7 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
       unread(path, read.message)
       continue
     }
-    const parsed = (done ? PlanDoneFile : PlanRowFile).safeParse(read.value)
+    const parsed = (done ? doneSchemaOf(read.value) : PlanRowFile).safeParse(read.value)
     if (!parsed.success) {
       unread(path, issuesMessage(parsed.error))
       continue
@@ -267,7 +289,8 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   const known = (ref: string): boolean => byKey.has(ref) || legacy.has(ref)
   const edges = new Map<string, string[]>()
   for (const [key, refs] of input.legacyEdges ?? []) if (!byKey.has(key)) edges.set(key, refs.filter(ownRef))
-  for (const { key, file, done, row } of rows) {
+  for (const { key, file, done, row: parsed } of rows) {
+    const row: Partial<PlanRowFile> = parsed
     const waits = waitsOf(row).filter(({ ref }) => ownRef(ref))
     const self = waits.find(({ ref }) => ref === key)
     if (self) error(file, `row ${key} waits for itself`, self.at)
@@ -348,7 +371,7 @@ export function fromLegacyRow(input: { row: PlanRow }): RowConversion<{ key: str
 
 /**
  * A row file as today's `PlanRow`, so the old filing path serves folder rows until rows are filed from the folder. What the
- * legacy row cannot say is refused, with why: an Issue need, a gate other than a date, `after` beside `needs`, needs that differ
+ * legacy row cannot say is refused, with why: an Issue in `needs` or `after`, a gate other than a date, `after` beside `needs`, needs that differ
  * in days or in what releases them. `group`, `paths`, `follows`, `supersedes` and `template` are not filing inputs and are dropped.
  */
 export function toLegacyRow(input: { key: string; file: PlanRowFile }): RowConversion<PlanRow> {
@@ -366,6 +389,7 @@ export function toLegacyRow(input: { key: string; file: PlanRowFile }): RowConve
   let afterNeeds: 'shipped' | undefined
   let afterDays: number | undefined
   if (orders.length > 0 && needs.length > 0) return refuse('after beside needs has no legacy form')
+  if (orders.some((ref) => ref.startsWith('#'))) return refuse('an Issue in after has no legacy form')
   if (orders.length > 0) after = [...orders]
   if (needs.length > 0) {
     const named = needs.map((need) =>

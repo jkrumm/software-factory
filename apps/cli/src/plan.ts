@@ -3,13 +3,19 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
 import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
-import type { FolderRow } from '@software-factory/contract/plan-folder'
 import { LineCounter, parse, parseDocument } from 'yaml'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
 import type { Io } from './operation.ts'
-import { checkFolder, type FolderProblem, isDirectory, type PlanTarget, planTarget } from './plan-folder-check.ts'
+import {
+  checkFolder,
+  type FolderProblem,
+  isDirectory,
+  type OpenRow,
+  type PlanTarget,
+  planTarget,
+} from './plan-folder-check.ts'
 import { freeAtLanding, planGraph, planSvg, rowSeat } from './plan-graph.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import { type Problem, problemLines, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
@@ -68,7 +74,7 @@ const legacySeatInput = (row: PlanFile['rows'][number]): SeatInput => ({
 })
 
 /** A folder's open row: `needs` and a date gate hold it back, as `after_days` and `not_before` hold a legacy row. */
-const folderSeatInput = ({ key, row }: FolderRow): SeatInput => ({
+const folderSeatInput = ({ key, row }: OpenRow): SeatInput => ({
   key,
   seat: row.seat,
   kind: row.kind,
@@ -127,8 +133,8 @@ const seatRowLines = (seats: SeatRows): string[] =>
   })
 
 /** The open rows of a folder by plan (the directory under `docs/plan`), each plan with its own seat report. */
-function folderPlans(rows: readonly FolderRow[], root: string, project: string) {
-  const plans = new Map<string, FolderRow[]>()
+function folderPlans(rows: readonly OpenRow[], root: string, project: string) {
+  const plans = new Map<string, OpenRow[]>()
   for (const row of rows) {
     const inside = row.file.slice(root.length + 1)
     // a row file with no plan directory is no plan's: it reads under a name of its own

@@ -14,6 +14,7 @@ import { OPERATIONS } from './generated/operations.ts'
 import { planVerb } from './plan.ts'
 import { projectVerb } from './project.ts'
 import { planMergeVerb } from './plan-merge.ts'
+import { planSplitVerb } from './plan-split.ts'
 import { retroVerb } from './retro.ts'
 import {
   boundWords,
@@ -122,6 +123,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'plan graph [file] [--format svg|json]',
     'draw a plan file (default docs/plan.yaml, - is stdin) as an SVG: a lane per repo, a card per row by starting seat, the longest chain heavy (offline)',
+  ],
+  [
+    'plan split [docs/plan.yaml] [--plan <name> | --by-prefix] [--out docs/plan] [--verify]',
+    'turn a plan file into a plan folder: one file per row, a stub row under done/ with its Issue, an edge to it as that Issue; --plan puts every row in one plan, else one plan per key prefix; the file is left with rows: []; --verify prints how many rows were compared and checks the folder (offline)',
   ],
   ['project schema', "the project file's author page, docs/project.md, with the generated key reference (offline)"],
   [
@@ -514,6 +519,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'issue' && argv[1] === 'schema') return issueSchemaVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && ['schema', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
+    if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)
     if (argv[0] === 'project' && (argv[1] === 'schema' || argv[1] === 'check'))
       return await projectVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'merge') return planMergeVerb(argv.slice(2), io)

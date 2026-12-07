@@ -1,5 +1,5 @@
 import { isStorable } from '@software-factory/contract'
-import { MISPLACED_ROW, parsePlanFolder, rowPlace } from '@software-factory/contract/plan-folder'
+import { MISPLACED_ROW, type PlanRowFile, parsePlanFolder, rowPlace } from '@software-factory/contract/plan-folder'
 import type { PlanRecord, PlanRowRecord } from './plan-tables.ts'
 
 /**
@@ -192,8 +192,10 @@ function syncedRow(input: {
   if (!parsed.ok) return broken(parsed.message)
   const found = parsed.folder.rows[0]
   if (!found) return broken('not a row file')
-  const { facts, ...head } = found.row
-  return { ...place, head, facts, paths: head.paths ?? [], parseError: null }
+  // a done stub may hold nothing but its Issue: no facts, no paths
+  const row: Partial<PlanRowFile> = found.row
+  const { facts, ...head } = row
+  return { ...place, head, facts: facts ?? null, paths: head.paths ?? [], parseError: null }
 }
 
 /** The plan of one `plan.md` to write, or null when its blob is the stored one. */
