@@ -485,7 +485,7 @@ export const legacyServed = <R>(rows: readonly R[]) =>
 type StoredHead = Partial<PlanRowFile> & { issue?: number }
 
 const headOf = (stored: StoredRowFile): StoredHead | null =>
-  stored.head !== null && typeof stored.head === 'object' ? (stored.head as StoredHead) : null
+  stored.head !== null && typeof stored.head === 'object' ? stored.head : null
 
 /** In the branch's folder: an open file, or one in `done/`. A removed open row is not a row any more (a pruned one). */
 const listed = (stored: StoredRowFile): boolean => stored.open || /\/done\/[^/]+$/.test(stored.path)
