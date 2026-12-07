@@ -249,8 +249,6 @@ export function teamShifts(deps: TeamShiftDeps) {
     if (!live.ok) return live
     if (!events.ok) return events
     if (!live.value || memberWall(events.value, member)) {
-      if (restartsOf(events.value, member, running.shift) >= MAX_RESTARTS)
-        return fail(member, running.shift, `Closed by the server: its session was started again ${MAX_RESTARTS} times.`)
       const owed = { shift: running.shift, wakes: shiftWakes(events.value, member, running.shift) }
       pending.set(member, owed)
       return deliverOrFail(member, owed)
@@ -332,6 +330,12 @@ export function teamShifts(deps: TeamShiftDeps) {
    * session stuck on a dialog, a put that keeps failing, no session at all). A member that works on is never closed.
    */
   async function deliverOrFail(member: MemberName, owed: Pending): Promise<Result<ShiftPass>> {
+    const [live, events] = await Promise.all([liveTab(member), record()])
+    if (!live.ok) return live
+    if (!events.ok) return events
+    const needsStart = !live.value || memberWall(events.value, member) !== null
+    if (needsStart && restartsOf(events.value, member, owed.shift) >= MAX_RESTARTS)
+      return fail(member, owed.shift, `Closed by the server: its session was started again ${MAX_RESTARTS} times.`)
     const delivered = await deliver(member, owed)
     if (!delivered.ok || delivered.value.did !== 'waiting') return delivered
     const quietMs = await quietFor(member, owed.shift)

@@ -150,6 +150,19 @@ describe('a session lost or walled', () => {
     expect(await w.pass()).toEqual({ did: 'failed', shift: '1' })
   })
 
+  test('the restart limit holds while the line is still untyped', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    w.terminals.live.clear()
+    for (let restart = 0; restart < 3; restart++) {
+      w.terminals.typeAnswers.push(ok('busy'))
+      expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '1' })
+      w.terminals.live.clear()
+    }
+    expect(await w.pass()).toEqual({ did: 'failed', shift: '1' })
+  })
+
   test('a limit_stop marks the account and moves the shift to the next one', async () => {
     const w = world()
     await w.wake('referral:1', 'a referral')

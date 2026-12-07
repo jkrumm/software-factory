@@ -367,7 +367,8 @@ export class HcTerminals implements Terminals {
   async interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>> {
     try {
       const { outcome } = await this.rpc('terminal.interrupt', { terminal }, Interrupted, this.budget())
-      return ok(outcome === 'still_working' ? 'still_working' : 'stopped')
+      // `unknown` (a program that reports no status) is no stop that was seen: the caller treats it as one that went on.
+      return ok(outcome === 'stopped' || outcome === 'exited' ? 'stopped' : 'still_working')
     } catch (error) {
       return err(asPortError(error))
     }
