@@ -188,12 +188,20 @@ describe('the team over the database', () => {
     await event('issue_9', 'noted', qm, 30, note)
     await event('issue_9', 'noted', 'owner', 29, note)
     await event('issue_9', 'noted', qm, 5, note, 'noted:issue_9:filed')
+    // a lead's note is stored as the factory's under the note key; a loop's note has its own key
+    await issue('issue_10')
+    await event('issue_10', 'noted', qm, 10, note)
+    await event('issue_10', 'noted', 'factory', 9, note, key('noted', 'issue_10', 'factory', 'call'))
+    await issue('issue_11')
+    await event('issue_11', 'noted', qm, 10, note)
+    await event('issue_11', 'noted', 'factory', 9, note, key('noted', 'seat', 'issue_11', 1))
 
     const model = await readTeam(12)
     const queue = member(model, 'queue-manager').acts
-    expect(queue.total).toBe(9)
+    expect(queue.total).toBe(11)
     expect(queue.reversed.map((r) => [r.issue, r.act, r.by]).sort()).toEqual([
       ['issue_1', 'note', 'owner'],
+      ['issue_10', 'note', 'lead'],
       ['issue_2', 'amend', 'orchestrator'],
       ['issue_4', 'seat', 'owner'],
       ['issue_6', 'prio', bm],
@@ -235,6 +243,17 @@ describe('the team over the database', () => {
       libraries: [{ library: 'basalt-ui', npm: '3.15.0', fragments: 3, lagDays: 3 }],
       waiversWithoutUpstream: 4,
     })
+
+    // a release since the runs before, with a new change already waiting: the wait starts at the released run
+    const released = parts(1)
+    released.libraries['basalt-ui'] = { tag: 'v3.16.0', commitsPast: 1, fragments: 1 }
+    await postgresDriftStore(db.sql).record({
+      at: ago(2),
+      hash: hashOf(released),
+      parts: released,
+      diff: { first: false, changes: [], reasons: [] },
+    })
+    expect(member(await readTeam(12), 'basalt-maintainer').figure).toMatchObject({ libraries: [{ lagDays: 0 }] })
   })
 
   test('before any drift run the Basalt Maintainer has no figure', async () => {

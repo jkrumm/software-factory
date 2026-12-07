@@ -1,6 +1,6 @@
+import { TEAM_ACT_WINDOW_MS } from '@software-factory/contract'
 import { isMemberActor, type MemberName, memberActor } from '../../kernel/events.ts'
 
-const ACT_WINDOW_MS = 86_400_000
 
 /** A member's acts of the last 24 hours, and those someone else undid since. */
 interface ActCount {
@@ -35,7 +35,7 @@ function replaces(later: FieldWrite, act: FieldWrite): boolean {
 /** The member's acts of the last 24 hours, and those someone else undid since (each once, by the first to do it). */
 export function actsOf(writes: readonly FieldWrite[], member: MemberName, now: Date): ActCount {
   const own = memberActor(member)
-  const from = now.getTime() - ACT_WINDOW_MS
+  const from = now.getTime() - TEAM_ACT_WINDOW_MS
   const acts = writes.filter((write) => write.actor === own && write.at.getTime() >= from)
   const reversed = acts.flatMap((act) => {
     const undo = writes

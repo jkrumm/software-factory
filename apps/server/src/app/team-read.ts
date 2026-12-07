@@ -28,7 +28,9 @@ function basaltFigure(latest: DriftRecord, history: NonNullable<TeamFacts['drift
   const lagDays = (library: string): number => {
     let since: Date | null = null
     for (const run of history) {
-      if (!run.libraries[library]?.fragments) break
+      const state = run.libraries[library]
+      // another tag: a release lies between, so what waited there is out
+      if (!state?.fragments || state.tag !== latest.parts.libraries[library]?.tag) break
       since = run.at
     }
     return since ? Math.floor((now.getTime() - since.getTime()) / DAY_MS) : 0
@@ -63,7 +65,7 @@ export interface TeamFacts {
   /** the drift job's newest run and the libraries of the stored ones, newest first; null before its first run */
   drift: {
     latest: DriftRecord
-    history: readonly { at: Date; libraries: Record<string, { fragments: number }> }[]
+    history: readonly { at: Date; libraries: Record<string, { tag: string | null; fragments: number }> }[]
   } | null
   cap: number | null
   /** the read token: a member's words may name a work repo, so none is shown */

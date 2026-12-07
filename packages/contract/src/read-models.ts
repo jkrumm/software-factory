@@ -3024,6 +3024,9 @@ export const TeamOpenReferral = z
   })
   .meta({ id: 'TeamOpenReferral' })
 
+/** How far back a member's acts are counted, and so how long after one it can show as undone. */
+export const TEAM_ACT_WINDOW_MS = 86_400_000
+
 export const TEAM_ACT_WORDS = ['note', 'amend', 'seat', 'prio'] as const
 
 export const TeamReversedAct = z
