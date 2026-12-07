@@ -328,6 +328,10 @@ export function chainPlain(data: unknown, flags: Readonly<Record<string, unknown
   const lines = issue
     ? chainOfIssue(model, issue)
     : model.nodes.toSorted((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(chainLine)
+  // the answer holds no edge into another repo, so the groups above cannot say the Issue is free
+  if (issue && typeof flags.repo === 'string') {
+    lines.push(`only ${flags.repo}: blockers and waiters in other repos are not listed, leave out --repo for them`)
+  }
   return (model.hidden ? [...lines, `(${model.hidden} more not shown)`] : lines).join('\n')
 }
 

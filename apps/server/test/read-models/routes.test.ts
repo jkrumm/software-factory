@@ -133,6 +133,18 @@ test('flow and chain: the read token gets no title and no repo name of a work re
   expect(readIssues.every((i) => typeof i.origin === 'string')).toBe(true)
 })
 
+test('chain: the route narrows by issue and repo, and refuses what is no Issue', async () => {
+  const ids = async (query: string) => {
+    const chain = ChainModel.parse(await (await get(app, `/v1/chain?${query}`, TOKENS.owner)).json())
+    return chain.nodes.map((node) => node.id)
+  }
+  expect(await ids('issue=2')).toEqual(['issue_2'])
+  expect(await ids('repo=work-app')).toEqual(['issue_1'])
+  const refused = await get(app, '/v1/chain?issue=abc', TOKENS.owner)
+  expect(refused.status).toBe(400)
+  expect(await refused.json()).toMatchObject({ code: 'invalid_request' })
+})
+
 test('signals: the read token gets no word of any signal', async () => {
   const { redactSignals } = await import('../../src/read/signals.ts')
   const [out] = redactSignals([

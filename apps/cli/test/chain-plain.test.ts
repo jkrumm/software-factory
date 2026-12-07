@@ -37,6 +37,14 @@ describe('read chain --format plain', () => {
     expect(lines.split('\n')).toEqual([`issue_2\tqueued\tapp\t${'x'.repeat(59)}…`, 'issue_1\tclosed\tapp\tissue_1'])
   })
 
+  test('--issue with --repo says that other repos are left out', () => {
+    const narrowed = { ...model, nodes: [node('issue_3')], edges: [] }
+    expect(chainPlain(narrowed, { issue: 'issue_3', repo: 'app' }).split('\n')).toEqual([
+      'issue_3\tqueued\tapp\tissue_3',
+      'only app: blockers and waiters in other repos are not listed, leave out --repo for them',
+    ])
+  })
+
   test('with --issue the asked one first, then blocked by with the root, blocking, and the rest', () => {
     expect(chainPlain({ ...model, hidden: 3 }, { issue: '3' }).split('\n')).toEqual([
       'issue_3\tqueued\tapp\tissue_3',
