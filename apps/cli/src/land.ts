@@ -14,25 +14,28 @@ import {
 import { constants, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
-  GENERATED_DRIVER,
   REGENERATE_SUBJECT,
   type Regenerated,
   chainRenames,
-  differsByGeneratedOnly,
-  generatedAmong,
   hasRegenerateRule,
+  keepAccepted,
   readRegenerated,
   regenerate,
   writeRegenerated,
 } from './land-regenerate.ts'
 import {
+  ACCEPTED_DRIFT_SUFFIX,
   BRANCH_NAME,
   type BranchRun,
   CI_WORKFLOW,
   DEFAULT_CI_WORKFLOW,
   GREEN_READS,
+  GENERATED_DRIVER,
   LANDED_HEADS_DIR,
   MERGE_METHODS,
+  REVIEWED_TIP_DIR,
+  differsByGeneratedOnly,
+  generatedAmong,
   METHOD_FIELDS,
   type MergeMethod,
   type RunById,
@@ -418,9 +421,6 @@ function threadOf(issue: string | undefined, file: string | undefined): string {
   const first = `factory-${issue ?? '<issue number>'}`
   return landed === 0 ? first : `${first}-ship${landed + 1}`
 }
-
-/** Where, in the common git dir, a land keeps the reviewed tip of an accepted hand-resolved conflict, one file per Issue. */
-const REVIEWED_TIP_DIR = 'factory-reviewed-tip'
 
 /** The branch rules under which GitHub rejects a direct push of a new commit. */
 const PR_RULES = new Set(['pull_request', 'required_status_checks', 'merge_queue'])
@@ -1224,6 +1224,8 @@ class Lander {
     if (await this.onlyRegenerated(base, readStep)) {
       this.moved = undefined
       this.keptByRegeneration = true
+      if (this.regenerated && this.repo.tip)
+        keepAccepted(`${this.repo.tip}${ACCEPTED_DRIFT_SUFFIX}`, { ...this.regenerated, base })
       this.out(
         `review: generated files are the only change since the reviewed head ${short(this.regenerated?.tip ?? '')}: its review stands (git range-diff ${this.regenerated?.from}..${this.regenerated?.tip} ${base}..HEAD)`,
       )
