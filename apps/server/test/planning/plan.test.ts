@@ -77,6 +77,7 @@ describe('docs/plan.yaml', () => {
     const plans = [
       {
         project: 'a',
+        name: 'a',
         plan: plan([
           { key: 'old', issue: 1 },
           { key: 'named-here', issue: 2 },
@@ -86,9 +87,9 @@ describe('docs/plan.yaml', () => {
           row('waits', { after: ['named-here'] }),
         ]),
       },
-      { project: 'b', plan: plan([row('abroad', { after: ['a:named-abroad'] }), { key: 'old', issue: 6 }]) },
+      { project: 'b', name: 'b', plan: plan([row('abroad', { after: ['a:named-abroad'] }), { key: 'old', issue: 6 }]) },
       // a done row's `after` keeps nothing: it is pruned with it
-      { project: 'c', plan: plan([row('finished', { after: ['a:named-by-done'] })]) },
+      { project: 'c', name: 'c', plan: plan([row('finished', { after: ['a:named-by-done'] })]) },
     ]
     const statuses = rowStatuses({
       plans,
@@ -208,7 +209,7 @@ describe('row states', () => {
     closedAt: [number, string][] = [],
     outcomes: [number, string][] = [],
   ) => ({
-    plans: Object.entries(plans).map(([project, p]) => ({ project, plan: p })),
+    plans: Object.entries(plans).map(([project, p]) => ({ project, name: project, plan: p })),
     projects: new Set(['app', 'lib']),
     filed: new Map(Object.entries(filed).map(([k, n]) => [k, issueId(n)])),
     states: states(closed),
@@ -427,6 +428,18 @@ describe('row states', () => {
     expect(stateOf(done, 'app', 'old')?.state).toBe('done')
     expect(filable(done).map((s) => s.key)).toEqual(['next'])
     expect(stateOf(rowStatuses(facts({ app: p })), 'app', 'old')).toMatchObject({ state: 'waiting' })
+  })
+
+  test('a project stored under a collision suffix names its own rows by its yaml name: a cycle through them is held', () => {
+    const stored = 'x~1a2b3c4d'
+    const x = plan([row('a', { after: ['x:b'] }), row('b', { after: ['x:a'] })])
+    const statuses = rowStatuses({ ...facts({}), plans: [{ project: stored, name: 'x', plan: x }] })
+    expect(stateOf(statuses, stored, 'a')?.reason).toContain('cycle')
+    expect(stateOf(statuses, stored, 'b')?.reason).toContain('cycle')
+
+    const waiting = plan([row('a', { after: ['x:b'] }), row('b')])
+    const later = rowStatuses({ ...facts({}), plans: [{ project: stored, name: 'x', plan: waiting }] })
+    expect(stateOf(later, stored, 'a')).toMatchObject({ state: 'waiting', reason: `after ${stored}:b` })
   })
 
   test('after names a row of another project; a cycle across projects keeps every row in it waiting', () => {

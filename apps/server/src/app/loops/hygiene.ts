@@ -658,7 +658,7 @@ async function planRows(
     const projects = await stores.planning.projects()
     if (projects.some((p) => p.planError)) return ok(undefined)
     const views = await planViews(stores, deps.clock.now())
-    const plans = projects.flatMap((p) => (p.plan ? [{ project: p.name, plan: p.plan }] : []))
+    const plans = projects.flatMap((p) => (p.plan ? [{ project: p.name, name: p.project.name, plan: p.plan }] : []))
     const statuses = views.flatMap((view) => view.rows)
     return ok({ project: project.name, unneededDone: unneededDoneRows(project.name, plans, statuses) })
   })
