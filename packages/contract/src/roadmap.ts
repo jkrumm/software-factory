@@ -16,6 +16,55 @@ export const PLAN_COMMAND = '/plan'
 /** Who ends a root wait. `REASONS` is a `Record` over every kind, so a new kind cannot miss a row here. */
 export const rootKindOf = (reason: ReasonKind): ReasonEnder => REASONS[reason].ends
 
+/** What kind of root a wait walks to, in the order a root is classed: the first that applies (`read ready`). */
+export const READY_CLASSES = ['work', 'gate', 'owner', 'held', 'stranded'] as const
+export type ReadyClass = (typeof READY_CLASSES)[number]
+
+/**
+ * The class of a root Issue by the reason it stands under. A `Record` over every kind, so a new kind cannot miss a row;
+ * a stall is `held`: nothing in the graph moves it.
+ */
+const REASON_CLASS: Record<ReasonKind, ReadyClass> = {
+  settling: 'work',
+  finalizing: 'work',
+  unknown_project: 'work',
+  doctor: 'work',
+  drain: 'stranded',
+  plan_paused: 'stranded',
+  plan_shelved: 'stranded',
+  chain: 'work',
+  line: 'work',
+  load: 'work',
+  memory: 'work',
+  boot: 'work',
+  disk: 'work',
+  tests: 'work',
+  aim: 'work',
+  claim: 'work',
+  lane: 'work',
+  window: 'work',
+  none: 'work',
+  date: 'gate',
+  gate: 'gate',
+  spec: 'owner',
+  cap: 'work',
+  working: 'work',
+  timer: 'gate',
+  decision: 'owner',
+  review: 'owner',
+  errand: 'owner',
+  paused: 'owner',
+  dependency: 'work',
+  external: 'gate',
+  wall: 'gate',
+  unreported: 'held',
+  blocked: 'held',
+  lead_gone: 'held',
+  regressed: 'held',
+  watching: 'work',
+}
+export const rootClassOf = (reason: ReasonKind): ReadyClass => REASON_CLASS[reason]
+
 /** The wait that holds the most of a product's rows and Issues. */
 export const RoadmapRoot = z.strictObject({
   /** who ends it */

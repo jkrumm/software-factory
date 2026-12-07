@@ -22,6 +22,7 @@ import {
   followUpsPlain,
   flowPlain,
   pulsePlain,
+  readyPlain,
   roadmapPlain,
   donePlain,
   seatsPlain,
@@ -33,6 +34,9 @@ import {
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
+
+const READY_HELP =
+  'The ready Issues in queue order, narrowed by --plan <project>/<plan>, --repo or --product. --explain adds every other open Issue under its root: the first node down its open waits that waits on nothing, classed work (running or ready), gate (its kind and next check), owner (an owner gate, Decision, Spec or Errand), held (a broken edge, a stall, a cycle) or stranded (a drain, a paused or shelved plan), and the critical path.'
 
 const text = (value: unknown, placeholder: string): string =>
   typeof value === 'string' && value !== '' ? value : placeholder
@@ -253,6 +257,8 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: chainPlain,
     narrow: '--issue or --repo',
   },
+  'read.ready': { help: READY_HELP, plain: readyPlain, narrow: '--plan, --repo or --product' },
+  'plan.ready': { help: READY_HELP, plain: readyPlain, narrow: '--plan, --repo or --product' },
   'read.throughput': {
     help: '--format plain prints one line per project: closed Issues, one lead check (p50, p90) and the CI of one head commit (p50, p90), each with the window before. The rest of the model (--format json) has up to three windows back in project[].history.',
     plain: throughputPlain,
