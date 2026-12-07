@@ -1,0 +1,87 @@
+# A cutover from an old system to a new one: the runbook, the switch, the old one archived a week later and removed a
+# month after that.
+# factory plan new <project>/<plan> --template cutover --var subject='<what is cut over>' --var repo=<project>
+vars:
+  - name: subject
+    required: true
+    description: what is cut over, a few words
+  - name: repo
+    required: true
+    description: the project that does it
+steps:
+  - key: runbook
+    title: 'Runbook: {{subject}}'
+    kind: docs
+    repo: '{{repo}}'
+    facts:
+      why: |-
+        <why {{subject}} is cut over>
+      what: |-
+        <exact path of the runbook>
+      change: |-
+        Write the cutover's steps in order, the check after each, the way back and the point past which there is none.
+      acceptance: |-
+        The runbook names every step, its check and the rollback. <the check command>
+      decided: |-
+        <each settled choice, with whose it is>
+      not: |-
+        Nothing is switched: the cutover row does it.
+  - key: cutover
+    title: 'Cut over: {{subject}}'
+    repo: '{{repo}}'
+    needs: [runbook]
+    facts:
+      why: |-
+        The runbook for {{subject}} is written; the new system takes over.
+      what: |-
+        <exact paths>
+      change: |-
+        Run the runbook's steps. The old system is stopped and kept.
+      rollback: |-
+        <the steps back to the old system, from the runbook>
+      acceptance: |-
+        The new system serves and the runbook's checks pass. <the check command>
+      decided: |-
+        <each settled choice, with whose it is>
+      not: |-
+        Nothing of the old system is archived or removed: their own rows.
+  - key: archive
+    title: 'Archive: {{subject}}'
+    kind: chore
+    repo: '{{repo}}'
+    needs:
+      - row: cutover
+        days: 7
+    facts:
+      why: |-
+        {{subject}} has run on the new system for 7 days.
+      what: |-
+        <what of the old system is archived, and where to>
+      change: |-
+        Archive the old system's data and configuration, and read the archive back.
+      acceptance: |-
+        The archive is readable and its place is written down. <the command that reads it>
+      decided: |-
+        7 days after the cutover shipped.
+      not: |-
+        Nothing is deleted: the remove row does it.
+  - key: remove
+    title: 'Remove: {{subject}}'
+    kind: chore
+    repo: '{{repo}}'
+    needs:
+      - row: archive
+        days: 30
+    facts:
+      why: |-
+        The old system behind {{subject}} has been archived for 30 days.
+      what: |-
+        <exact paths and services of the old system>
+      change: |-
+        Remove the old system's code, jobs and data. The archive stays.
+      acceptance: |-
+        Nothing of the old system runs or is named in code. <the check command>
+      decided: |-
+        30 days after the archive.
+      not: |-
+        The archive is kept.

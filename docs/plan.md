@@ -138,8 +138,17 @@ sha256 of the template's text, so a later change to a template reaches only late
 A template is `templates/<name>.yaml` in the factory repo, bundled into the CLI: `vars` (`name`, `required`,
 `description`) and `steps`, row skeletons. A step's `key` is relative (the row is `<plan>-<key>`), `{{var}}` is substituted in
 every string, `each: <var>` repeats the step once per value of a repeated `--var`, and an edge naming a step's `key` means
-its rows (of the same value where both repeat over one variable). Templates: `read` (`build`, `figure`), a measurement row
-that `needs` its build and 7 days. `factory plan check` warns when another row of the folder waits for a read row.
+its rows (of the same value where both repeat over one variable). A gate with `when: {<var>: <value>}` is written only for
+that value, and a var with `values` takes only those.
+
+| Template | Vars | Rows |
+|-|-|-|
+| `read` | `build`, `figure` | A measurement that `needs` its build and 7 days; `factory plan check` warns when another row of the folder waits for it |
+| `library-release` | `library`, `version`, `consumers` (repeated), `major` (`yes` or `no`) | The release (an owner gate on a major), then a bump per consumer behind a release gate. Write it in the library's repo |
+| `expand-contract` | `subject`, `repo` | Expand, switch (with its rollback), contract 7 days after the switch |
+| `cutover` | `subject`, `repo` | Runbook, cutover, archive 7 days after it, removal 30 days after the archive |
+
+The facts are a skeleton: fill each `<...>` before the plan lands.
 
 `factory plan check` takes the folder (`docs/plan`), one plan (`docs/plan/<plan>`) or a file inside one; with no path it
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
