@@ -706,7 +706,7 @@ export interface PrioInput {
 }
 
 /**
- * The owner's `prio` of an Issue: higher runs first within its class, and nothing but this verb, a plan row's `prio` at filing and the plan steward (only raising an Issue no lead has started, never above the head it frees from) sets it. The newest by
+ * The owner's `prio` of an Issue: higher runs first within its plan rank, and nothing but this verb, a plan row's `prio` at filing and the plan steward (only raising an Issue no lead has started, never above the head it frees from) sets it. The newest by
  * time wins; the same key again is a replay.
  */
 export async function setPrio(

@@ -548,7 +548,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['issue', 'prio'],
     method: 'POST',
     path: '/issues/{id}/prio',
-    summary: "set an Issue's priority, the owner's: higher runs first within its class",
+    summary: "set an Issue's priority, the owner's: higher runs first within its plan rank",
     pathParams: ['id'],
     queryParams: [],
     body: true,

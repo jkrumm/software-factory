@@ -123,7 +123,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue new` | the owner files an Issue: a repo, a title, optional text, facts, a lead seat and Issues it waits for |
 | `factory issue note <id> <text>` | a note on the Issue for its lead, which hears it as a note (an agent's reaches it fenced as data, on any open Issue, and cannot wake; a closed Issue answers 409); with wake, a wait the owner may end is ended too |
 | `factory issue pause <id>` | the owner pauses a started Issue: it waits until his word (`issue note --wake`) or the time given, and the steward and the lead leave it alone; refused for an Issue no lead has started |
-| `factory issue prio <id> <value>` | set an Issue's priority, the owner's: higher runs first within its class |
+| `factory issue prio <id> <value>` | set an Issue's priority, the owner's: higher runs first within its plan rank |
 | `factory issue quality <id>` | what the ship gate and the watch recorded for an Issue |
 | `factory issue refile <id>` | file an Issue closed dropped or cancelled again: its facts, kind, edges, seat and plan row, and what needed it needs the new one; an open or shipped Issue answers 409 |
 | `factory issue reopen <id>` | the owner's reopen of a closed Issue, within 30 days |
