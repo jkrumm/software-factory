@@ -33,7 +33,7 @@ The server wakes it; no clock starts a shift. A daily job compares what the libr
 - A consumer's pin of a basalt library changed.
 - A consumer's basalt paths changed.
 - A library Issue queued or waiting for two hours.
-- A referral to it from another member or a planning session, or a note from the owner.
+- A referral to it, from another member, a planning session or the owner.
 
 ## Shift
 
