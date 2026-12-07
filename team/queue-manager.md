@@ -30,7 +30,7 @@ A shift is short and stateless. It starts from this charter, its last ten lines 
 4. A burst: keep one Issue, cancel the rest naming the kept number, file the cause on the finder.
 5. Horizon: per product, ready and filable rows and days of work at last week's pace. Name the product that runs dry first.
 6. The other members' lines: turn their open referrals into acts, or answer them.
-7. Write one line.
+7. Write one line, with `factory team log`. A line only written as an answer is not recorded.
 
 The line is the end state record. Its format:
 
@@ -55,6 +55,7 @@ Each verb below is checked against the policy row of `team:queue-manager`.
 - `team take` — a referral addressed to it.
 - `team decline` — a referral that is not its work, with the reason.
 - `team note` — one line a later shift or another member needs.
+- `team log` — the closing line of the shift.
 
 ## Refuses
 

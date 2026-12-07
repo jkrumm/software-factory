@@ -2,7 +2,7 @@ import type { SpoolLine } from '@software-factory/contract/spool'
 import { describe, expect, test } from 'bun:test'
 import { memberHooks } from '../../src/app/team-hooks.ts'
 import { teamUses } from '../../src/app/team.ts'
-import { teamShifts } from '../../src/app/team-shifts.ts'
+import { SHIFT_CLOSE, teamShifts } from '../../src/app/team-shifts.ts'
 import { teamWakes } from '../../src/app/team-wakes.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import type { TerminalInfo } from '../../src/domains/leads/ports.ts'
@@ -134,8 +134,8 @@ describe('a session lost or walled', () => {
     expect(await w.pass()).toMatchObject({ did: 'sent', shift: '1' })
     expect(w.terminals.started).toHaveLength(2)
     expect(w.terminals.typed).toEqual([
-      'Shift 1. Wake: a referral. Packet: /beside/shift-1.md.',
-      'Shift 1. Wake: a referral. Packet: /beside/shift-1.md.',
+      `Shift 1. Wake: a referral. Packet: /beside/shift-1.md. ${SHIFT_CLOSE}`,
+      `Shift 1. Wake: a referral. Packet: /beside/shift-1.md. ${SHIFT_CLOSE}`,
     ])
   })
 
