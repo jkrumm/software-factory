@@ -621,6 +621,17 @@ describe('factory plan check on a folder', () => {
     }
   })
 
+  test('a relative check names the paths in its messages relative too', async () => {
+    const { root } = await repo('relmsg', {
+      'docs/plan/one/a.yaml': rowFile(),
+      'docs/plan/one/done/a.yaml': doneFile(),
+    })
+    const result = await cli(['plan', 'check', 'docs/plan'], {}, root)
+    expect(result.code).toBe(2)
+    expect(result.out).toContain('key a is also in docs/plan/one/a.yaml')
+    expect(result.out).not.toContain(root)
+  })
+
   test('a directory outside docs/plan is not read as a folder; a file that cannot be read is named', async () => {
     const { folder, root } = await repo('edges', { 'docs/plan/one/a.yaml': rowFile() })
     const outside = await cli(['plan', 'check', root])

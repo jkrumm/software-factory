@@ -209,7 +209,17 @@ async function checkFolderVerb(input: {
     ? await check(await read(target.legacy), () => projectOf(target.legacy, io), reposBeside(target.legacy, io))
     : null
   const folder = await checkFolder({ target, read, legacyRows: legacy?.plan?.rows ?? [] })
-  const at = (p: FolderProblem): FolderProblem => ({ ...p, file: show(p.file) })
+  // a message names paths too (a duplicate key, the legacy file): shown the same way as the file prefix
+  const prefix = (dir: string) => (show(dir) === '' ? '' : `${show(dir)}${sep}`)
+  const at = (p: FolderProblem): FolderProblem => ({
+    ...p,
+    file: show(p.file),
+    message: p.message
+      .split(`${target.root}${sep}`)
+      .join(prefix(target.root))
+      .split(target.legacy)
+      .join(show(target.legacy)),
+  })
   const folderProblems = folder.problems.map(at)
   const folderWarnings = folder.warnings.map(at)
   const problems = [...(legacy?.problems ?? []).map((p) => ({ file: legacyLabel, ...p })), ...folderProblems]
