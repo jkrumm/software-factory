@@ -67,9 +67,13 @@ const Plan = z.object({
     }),
   ),
 })
-const PlanProject = z.object({ name: z.string(), plan: z.unknown() })
+const PlanProject = z.object({ name: z.string(), yaml_name: z.string(), plan: z.unknown() })
 
 const rowId = (project: string, key: string): string => `row:${project}:${key}`
+
+/** A ref that names its own project by its yaml name reads as the storage name: `x:b` in a project stored as `x~<hash>` is `x~<hash>:b`. */
+const storedAfter = (name: string, yamlName: string, ref: string): string =>
+  ref.startsWith(`${yamlName}:`) ? `${name}:${ref.slice(yamlName.length + 1)}` : ref
 
 /** Keys the opaque id of a hidden row: a reader who guesses a project and a key cannot confirm it. Stable while the server runs. */
 const OPAQUE_KEY = randomBytes(32)
@@ -172,7 +176,7 @@ export async function readChain(
     WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'`
   const filedRows: unknown[] = await sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
   const projectRows: unknown[] = await sql`
-    SELECT name, plan FROM factory.planning_projects WHERE plan IS NOT NULL ORDER BY name`
+    SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects WHERE plan IS NOT NULL ORDER BY name`
   const open = parse(IssueRow, openRows)
   const stored = parse(EdgeRow, storedRows)
   const waits = parse(WaitRow, waitRows)
@@ -198,7 +202,13 @@ export async function readChain(
   // The rows not yet filed, with the node or Issue each `after` names.
   const plans = projects.flatMap((project) => {
     const parsed = Plan.safeParse(project.plan)
-    return parsed.success ? parsed.data.rows.map((row) => ({ project: project.name, row })) : []
+    if (!parsed.success) return []
+    return parsed.data.rows.map((row) => ({
+      project: project.name,
+      row: row.after
+        ? { ...row, after: row.after.map((ref) => storedAfter(project.name, project.yaml_name, ref)) }
+        : row,
+    }))
   })
   // A row whose key was filed for another row that has closed has no Issue of its own (`rowStatuses`).
   const reused = await reusedRows(sql, plans, filedIssue)
