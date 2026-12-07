@@ -168,6 +168,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory plan schema` | the plan file's format page, docs/plan.md (offline) |
 | `factory plan settle` | record settled on a settling Issue once its after edges are known (none is a known answer) |
 | `factory plan show <name>` | one project's plan rows with their state (open: its Issue is not closed; done: it closed; filable: due, not filed; waiting: see reason), each with its title, kind, after rows and what it owns; for a lead judging whether an open row owns a gap |
+| `factory plan split [docs/plan.yaml] [--plan <name> \| --by-prefix] [--out docs/plan] [--verify]` | turn a plan file into a plan folder: one file per row, a stub row under done/ with its Issue, an edge to it as that Issue; --plan puts every row in one plan, else one plan per key prefix; the file is left with rows: []; --verify prints how many rows were compared and checks the folder (offline) |
 | `factory plan unafter` | remove stored after edges from an open Issue (refuses an edge it does not have) |
 
 ## project
