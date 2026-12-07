@@ -108,6 +108,8 @@ export function wakePacket(input: { member: MemberName; shift: string; wakes: re
 export const shiftLine = (shift: string, wakes: readonly Wake[], packet: string): string =>
   `Shift ${shift}. Wake: ${wakes.map((wake) => wake.reason).join('; ')}. Packet: ${packet}.`
 
+const turnEnded = (status: string | null | undefined): boolean => status === 'idle' || status === 'done'
+
 interface Pending {
   shift: string
   wakes: readonly Wake[]
@@ -130,6 +132,8 @@ export function teamShifts(deps: TeamShiftDeps) {
   const pending = new Map<MemberName, Pending>()
   const quiet = new Map<MemberName, Quiet>()
   const priced = new Map<MemberName, number>()
+  /** the shifts whose line this process typed: their silence is counted from what it saw, not from the record */
+  const typedHere = new Set<string>()
 
   /** Writes the member's budget events when due, so a shift that runs past its budget is stopped by the pause below. */
   async function price(member: MemberName): Promise<void> {
@@ -239,6 +243,7 @@ export function teamShifts(deps: TeamShiftDeps) {
     if (typed.ok && typed.value === 'busy') return waiting('the member is not at its prompt')
     pending.delete(member)
     quiet.delete(member)
+    typedHere.add(`${member}:${shift.shift}`)
     return ok({ did: 'sent', shift: shift.shift, terminal: address })
   }
 
@@ -260,8 +265,8 @@ export function teamShifts(deps: TeamShiftDeps) {
     const now = deps.clock.now().getTime()
     const last = quiet.get(member)
     if (!last || last.shift !== shift || last.seen !== seen) {
-      const ended = live.value?.status === 'idle' || live.value?.status === 'done'
-      const since = !last && ended && began ? Math.max(began.getTime(), hookAt?.getTime() ?? 0) : now
+      const since =
+        !last && turnEnded(live.value?.status) && began ? Math.max(began.getTime(), hookAt?.getTime() ?? 0) : now
       quiet.set(member, { shift, seen, since })
       return ok(now - since)
     }
@@ -281,12 +286,12 @@ export function teamShifts(deps: TeamShiftDeps) {
       pending.set(member, owed)
       return deliverOrFail(member, owed)
     }
-    const quietMs = await quietFor(member, running.shift, running.at)
+    const began = typedHere.has(`${member}:${running.shift}`) ? undefined : running.at
+    const quietMs = await quietFor(member, running.shift, began)
     if (!quietMs.ok) return quietMs
     if (quietMs.value < idleMs) return ok({ did: 'running', shift: running.shift })
     const silent = `Closed by the server: no closing line and no output for ${minutes} minutes`
-    if (live.value.status === 'idle' || live.value.status === 'done')
-      return fail(member, running.shift, `${silent} (its last turn ended).`)
+    if (turnEnded(live.value.status)) return fail(member, running.shift, `${silent} (its last turn ended).`)
     const stopped = await stop(member, live.value.address)
     if (!stopped.ok) return stopped
     const closed = await deps.terminals.close(memberKey(member))
