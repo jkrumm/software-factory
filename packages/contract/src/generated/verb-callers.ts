@@ -98,6 +98,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'issue replan': ['owner', 'orchestrator', 'agent'],
   'read judgments': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read kpis': ['owner', 'orchestrator', 'agent', 'read', 'member'],
+  'read letter': ['owner', 'orchestrator', 'agent', 'member'],
   'loop list': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'loop run': ['owner', 'orchestrator'],
   'read machine': ['owner', 'orchestrator', 'agent', 'read', 'member'],
