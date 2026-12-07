@@ -458,6 +458,9 @@ test('the budget, the no-gos and the week of a plan.md', () => {
   expect(noGoOf(['src/imap/client.ts'], ['the IMAP credentials'], [])).toBe('the IMAP credentials')
   expect(noGoOf(['src/spam/score.ts'], ['the spam gate'], [])).toBe('the spam gate')
   expect(noGoOf(['src/mailer/out.ts'], ['the send path (`src/mailer`)'], [])).toBe('the send path (`src/mailer`)')
+  const proseWithPath = 'apps/api/src/mail.ts (outbound)'
+  expect(noGoOf(['apps/api/src/mail.ts'], [proseWithPath], [])).toBe(proseWithPath)
+  expect(noGoOf(['apps/web/src/checkout.ts'], [proseWithPath], [])).toBeNull()
   expect(upkeepBoundsOf('## Appetite\n\n- Issues a week: 2\n\n## Bounds\n\n1. auth\n')).toBe(
     'its Bounds list no "- <no-go>" item',
   )

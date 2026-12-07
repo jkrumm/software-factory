@@ -74,26 +74,22 @@ const trimmedPath = (path: string): string => path.replace(/^\.\//, '').replace(
 /** Whether one path is the other or lies under it. */
 const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 
-/** The paths a plan row's free text names: words with a slash or a file ending. */
-export const pathsNamedIn = (text: string): string[] =>
-  (
-    text.match(
-      /[\w@.-]+(?:\/[\w@.*-]+)+\/?|\b[\w-]+\.(?:ts|tsx|js|json|md|yaml|yml|sql|go|py|sh|css|astro|swift)\b/g,
-    ) ?? []
-  ).map(trimmedPath)
+/** A word with a slash or a file ending: a path in free text. */
+const PATH_IN_TEXT =
+  /[\w@.-]+(?:\/[\w@.*-]+)+\/?|\b[\w-]+\.(?:ts|tsx|js|json|md|yaml|yml|sql|go|py|sh|css|astro|swift)\b/g
+
+/** The paths a plan row's or a no-go's free text names. */
+export const pathsNamedIn = (text: string): string[] => (text.match(PATH_IN_TEXT) ?? []).map(trimmedPath)
 
 /**
- * Whether one path falls under a no-go that is not the open-row one. A path in backticks, or an entry that is one path, is
- * a prefix. Otherwise it is words, matched on the wide side (an idea too many costs less than an Issue in a no-go area):
- * any word that names an area (`the Garmin health ingestion path`: `garmin`), else every word (`a public API`).
+ * Whether one path falls under a no-go that is not the open-row one. A path the entry names is a prefix; its other words
+ * are matched on the wide side (an idea too many costs less than an Issue in a no-go area): any word that names an area
+ * (`the Garmin health ingestion path`: `garmin`), else every word (`a public API`).
  */
 function under(path: string, noGo: string): boolean {
-  const quoted = [...noGo.matchAll(/`([^`\s]*\/[^`\s]*)`/g)].map((match) => match[1] as string)
-  const plain = noGo.replace(/`/g, '').trim()
-  const prefixes = (quoted.length === 0 && /^\S+\/\S*$/.test(plain) ? [plain] : quoted).map(trimmedPath)
-  if (prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true
-  const words = wordsOf(noGo.replace(/`[^`]*\/[^`]*`/g, ' ')).filter((word) => !FILLER.has(word))
-  if (words.length === 0 || (quoted.length === 0 && prefixes.length > 0)) return false
+  if (pathsNamedIn(noGo).some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true
+  const words = wordsOf(noGo.replace(PATH_IN_TEXT, ' ')).filter((word) => !FILLER.has(word))
+  if (words.length === 0) return false
   const inPath = wordsOf(path)
   const named = (word: string): boolean => inPath.some((other) => names(word, other))
   const areas = words.filter((word) => !GENERIC.has(word))
