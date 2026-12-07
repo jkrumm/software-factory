@@ -9,7 +9,8 @@
   },
   "dependencies": {
     "@software-factory/contract": "workspace:*",
-    "basalt-server": "1.5.1",
+    "basalt-config": "1.1.1",
+    "basalt-server": "1.7.0",
     "zod": "4.6.7"
   }
 }
