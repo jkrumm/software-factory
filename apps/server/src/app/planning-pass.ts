@@ -61,6 +61,8 @@ export interface PlanView {
   pruned: number
   /** the project files its folder rows at merge (`plan: {filing: merge}`) */
   merge: boolean
+  /** the project's yaml name, the prefix its own rows may be named by */
+  name: string
 }
 
 /** A project with a plan in either layout, and its rows as written. */
@@ -146,8 +148,9 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     merged: mergedRows(plans),
     now,
   })
-  return plans.map(({ project, stored, written }) => ({
+  return plans.map(({ project, name, stored, written }) => ({
     project,
+    name,
     merge: filesAtMerge(stored),
     sha: stored.planSha,
     error: stored.planError?.message ?? null,
@@ -494,7 +497,9 @@ function dueRows(views: readonly PlanView[]): { rows: { project: string; row: st
   const rows = views.flatMap((view) =>
     filable(view.rows).map((status) => {
       const written = view.written.find((w) => w.row.key === status.key)?.row
-      const waits = (written?.after ?? []).map((ref) => (ref.includes(':') ? ref : `${status.project}:${ref}`))
+      const waits = (written?.after ?? []).map((ref) =>
+        storedRef(view.project, view.name, ref.includes(':') ? ref : `${status.project}:${ref}`),
+      )
       return { ref: `${status.project}:${status.key}`, waits, at: { project: status.project, row: status.key } }
     }),
   )
