@@ -349,6 +349,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'signal.file': { fieldHints: { kind: signalKindHint }, fix: signalFromFixOf },
   'issue.amend': { help: amendHelp, jsonObjectFields: { facts: factsHint } },
   'issue.seat': { notice: seatNotice },
+  'issue.refile': { notice: seatNotice, jsonObjectFields: { seat: seatHint } },
   'issue.new': {
     help: filingGuide(),
     notice: seatNotice,

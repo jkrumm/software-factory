@@ -385,6 +385,10 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
         ON CONFLICT (project, row_key) DO NOTHING`
     },
 
+    async moveFiledRow({ from, to, at }) {
+      await tx`UPDATE factory.planning_filed_rows SET issue_id = ${to}, filed_at = ${at} WHERE issue_id = ${from}`
+    },
+
     async plans(project) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.plans WHERE ${project === undefined ? tx`true` : tx`project = ${project}`} ORDER BY id`

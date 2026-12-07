@@ -128,6 +128,13 @@ export const LeadVerbAnswer = z
     seatNotice: z.string().optional(),
     /** `issue seat` only: the cost line of the seat (see `NewIssueAnswer`) */
     seatCost: z.string().optional(),
+    /** `issue cancel --cascade` only: the dependents it cancelled, and those a lead had started, which it left */
+    cascade: z
+      .object({
+        cancelled: z.array(z.string()),
+        refused: z.array(z.object({ issue: z.string(), state: z.string() })),
+      })
+      .optional(),
   })
   .meta({ id: 'LeadVerbAnswer' })
 export type LeadVerbAnswer = z.infer<typeof LeadVerbAnswer>

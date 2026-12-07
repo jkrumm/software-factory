@@ -109,7 +109,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue answer <id> <answer>` | the owner answers the Issue's open Decision (name it with decision when several are open) |
 | `factory issue ask <id>` | the lead raises a Decision: one question with its case (a class that says why it is the owner's, one exhibit, two to four options with what each leads to and costs, what was checked, and what happens with no answer) |
 | `factory issue block <id>` | the lead cannot go on and nobody can answer: a stall |
-| `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there |
+| `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there; cascade (owner only) also cancels everything that needs it that no lead has started |
 | `factory issue close <id>` | the lead ends its work without a watch: done or dropped |
 | `factory issue defer <id>` | the lead waits until a time, until other Issues close, or until a release or pull request |
 | `factory issue link <id>` | add edges of any kind to a queued or settling Issue (after, needs, follows, supersedes; refuses a cycle), or --relax a needs edge into after |
@@ -119,6 +119,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue pause <id>` | the owner pauses a started Issue: it waits until his word (`issue note --wake`) or the time given, and the steward and the lead leave it alone; refused for an Issue no lead has started |
 | `factory issue prio <id> <value>` | set an Issue's priority, the owner's: higher runs first within its class |
 | `factory issue quality <id>` | what the ship gate and the watch recorded for an Issue |
+| `factory issue refile <id>` | file an Issue closed dropped or cancelled again: its facts, kind, edges, seat and plan row, and what needed it needs the new one; an open or shipped Issue answers 409 |
 | `factory issue reopen <id>` | the owner's reopen of a closed Issue, within 30 days |
 | `factory issue replan <id>` | the Replan lead applies its approved Spec to its own project: body {"attempt":1,"edges":{"add":[{"issue":"issue_7","after":["issue_5"]}],"remove":[]},"cancel":[{"issue":"issue_9","reason":"..."}]} |
 | `factory issue schema` | the Issue-filing contract: facts keys, example, flags, which path to use (offline) |

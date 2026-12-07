@@ -1,5 +1,5 @@
 import { PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
-import type { IssueId } from '../../kernel/ids.ts'
+import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 
 /**
  * An edge of the chain: `issue` runs only after `after` has closed. What the close must be depends on the edge's kind:
@@ -109,6 +109,18 @@ export function foldEdges(events: readonly EdgeEvent[]): FoldedEdge[] {
     }
   }
   return [...edges.values()]
+}
+
+/** The Issue that stands for `issue` now: the end of its `supersedes` chain (the newest replacement); itself when none. */
+export function replacementOf(edges: readonly Edge[], issue: IssueId): IssueId {
+  const seen = new Set<IssueId>()
+  let at = issue
+  while (!seen.has(at)) {
+    seen.add(at)
+    const by = edges.filter((edge) => edge.kind === 'supersedes' && edge.after === at && !seen.has(edge.issue))
+    at = by.map((edge) => edge.issue).toSorted((a, b) => issueNumber(b) - issueNumber(a))[0] ?? at
+  }
+  return at
 }
 
 /** The blockers of an Issue that have not closed yet. */

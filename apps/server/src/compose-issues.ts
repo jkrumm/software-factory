@@ -20,7 +20,8 @@ import {
   withdrawIssue,
   type WithdrawWrites,
 } from './app/issue-owner.ts'
-import { cancelBy } from './app/planning-chain.ts'
+import { refileIssue } from './app/issue-refile.ts'
+import { cancelBy, cancelCascade } from './app/planning-chain.ts'
 import type { CheckpointUses } from './app/checkpoints-uses.ts'
 import type { WriteDeps } from './app/issues.ts'
 
@@ -41,6 +42,7 @@ export function composeIssues(input: {
   const { writes, filing, checkpoints } = input
   return {
     file: (request) => fileNewIssue(filing, request),
+    refile: (request) => refileIssue(filing, request),
     // bounded: a slow usage read leaves the line out, it never holds the filing answer
     seatCost: async (tier) => {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -63,8 +65,11 @@ export function composeIssues(input: {
     newCollection: (request) => newCollection(filing, request),
     editCollection: (request) => editCollection(filing, request),
     pinCollection: (request) => pinCollection(filing, request),
-    // `by` moves edges too, so it runs on the planning stores filing uses
-    cancel: ({ by, ...request }) => (by ? cancelBy(filing, { ...request, by }) : cancelIssue(writes, request)),
+    // `by` and `cascade` read and move edges, so they run on the planning stores filing uses
+    cancel: ({ by, cascade, ...request }) => {
+      if (by) return cancelBy(filing, { ...request, by })
+      return cascade ? cancelCascade(filing, request) : cancelIssue(writes, request)
+    },
     amend: (request) => amendIssue(writes, request),
     pause: (request) => pauseIssue(writes, request),
     withdraw: (request) => withdrawIssue(writes, request),

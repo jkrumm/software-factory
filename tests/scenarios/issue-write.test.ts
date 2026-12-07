@@ -252,6 +252,113 @@ test('a follows edge reads as no wait, and plan unafter refuses a needs edge it 
   expect((await edgesOf(dependent)).map((edge) => edge.kind)).toEqual(['follows', 'needs'])
 })
 
+const edgeOps = async (issue: string) => {
+  const rows = await w.world.db.sql`
+    SELECT target, kind, op FROM factory.edge_events WHERE issue_id = ${issue} ORDER BY id`
+  return [...rows]
+}
+
+test('refile files a dropped Issue again with its facts, and its dependent waits for the new one', async () => {
+  const filed = await must(w, [
+    'issue',
+    'new',
+    '--repo',
+    'example',
+    '--title',
+    'too big',
+    '--key',
+    'refile-a',
+    '--facts',
+    '{"why":"the probe is slow"}',
+  ])
+  const old = (filed.json as { id: string }).id
+  await settle(w, old)
+  const dependent = await queued('refile-dependent')
+  await must(w, ['issue', 'link', dependent, '--needs', old])
+
+  const open = await run(w, ['issue', 'refile', old])
+  expect(open.code).not.toBe(0)
+  expect(open.err).toContain(`Issue ${old.slice(6)} is queued`)
+
+  await must(w, ['issue', 'cancel', old, '--reason', 'out of depth'])
+  await planned()
+  await w.world.db.sql`
+    INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('example', 'too-big', ${old}, now())`
+  const refiled = await must(w, ['issue', 'refile', old, '--title', 'smaller', '--reason', 'cut in half'])
+  expect(refiled.json).toMatchObject({ from: old, filed: true, moved: 1 })
+  const next = (refiled.json as { id: string }).id
+
+  const [note] = await w.world.db.sql`
+    SELECT payload->>'text' AS text FROM factory.issue_events
+    WHERE issue_id = ${next} AND kind = 'noted' ORDER BY version LIMIT 1`
+  expect(note?.text).toBe('why: the probe is slow')
+  expect(await edgesOf(next)).toEqual([{ after_issue: old, kind: 'supersedes', broken: false, satisfied: false }])
+  expect(await edgesOf(dependent)).toEqual([{ after_issue: next, kind: 'needs', broken: false, satisfied: false }])
+  expect(await edgeOps(dependent)).toEqual([
+    { target: old, kind: 'needs', op: 'added' },
+    { target: old, kind: 'needs', op: 'broken' },
+    { target: old, kind: 'needs', op: 'removed' },
+    { target: next, kind: 'needs', op: 'added' },
+  ])
+
+  const rows = await w.world.db.sql`SELECT issue_id FROM factory.planning_filed_rows WHERE row_key = 'too-big'`
+  expect([...rows]).toEqual([{ issue_id: next }])
+
+  const again = await run(w, ['issue', 'refile', old])
+  expect(again.code).not.toBe(0)
+  expect(again.err).toContain(`superseded by Issue ${next.slice(6)}`)
+
+  // a replacement dropped too is the one to file again: it holds the dependent now
+  await must(w, ['issue', 'cancel', next, '--reason', 'still too big'])
+  const stale = await run(w, ['issue', 'refile', old])
+  expect(stale.code).not.toBe(0)
+  expect(stale.err).toContain(`factory issue refile ${next.slice(6)}`)
+})
+
+test('refile points a copied needs edge at the replacement of a blocker that was filed again', async () => {
+  const [head, middle] = [await queued('chain-head'), await queued('chain-middle')]
+  await must(w, ['issue', 'link', middle, '--needs', head])
+  await must(w, ['issue', 'cancel', head, '--cascade', '--reason', 'cut again'])
+  const first = (await must(w, ['issue', 'refile', head])).json as { id: string }
+  const second = (await must(w, ['issue', 'refile', middle])).json as { id: string }
+  expect(await edgesOf(second.id)).toEqual([
+    { after_issue: first.id, kind: 'needs', broken: false, satisfied: false },
+    { after_issue: middle, kind: 'supersedes', broken: false, satisfied: false },
+  ])
+})
+
+test('cancel --cascade cancels the queued dependents transitively and leaves the started one', async () => {
+  // admitted first, so it is the only queued Issue the admission takes
+  const started = await fileIssue(w, { repo: 'example', title: 'cascade-started', key: 'cascade-started' })
+  await settle(w, started)
+  await must(w, ['issue', 'prio', started, '1000'])
+  await admit(w)
+  const [state] = await w.world.db.sql`SELECT state FROM factory.issues WHERE id = ${started}`
+  expect(state).toEqual({ state: 'working' })
+
+  const [head, first, second] = [await queued('cascade-head'), await queued('cascade-1'), await queued('cascade-2')]
+  await must(w, ['issue', 'link', first, '--needs', head])
+  await must(w, ['issue', 'link', second, '--needs', first])
+  // no verb adds a `needs` edge to a started Issue; one exists when the lead started before its edge was relaxed back
+  await w.world.db.sql`
+    INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at) VALUES (${started}, ${head}, 'needs', now())`
+  await w.world.db.sql`
+    INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, at)
+    VALUES (${started}, ${head}, 'needs', 'added', 'verb', 'owner', now())`
+
+  const cascaded = await must(w, ['issue', 'cancel', head, '--cascade', '--reason', 'gone for good'])
+  expect(cascaded.json).toMatchObject({
+    result: 'applied',
+    cascade: { cancelled: [first, second], refused: [{ issue: started, state: 'working' }] },
+  })
+  await planned()
+  expect(await edgesOf(first)).toEqual([{ after_issue: head, kind: 'needs', broken: true, satisfied: false }])
+  expect(await edgesOf(second)).toEqual([{ after_issue: first, kind: 'needs', broken: true, satisfied: false }])
+  const reasons = await w.world.db.sql`
+    SELECT payload->>'reason' AS reason FROM factory.issue_events WHERE issue_id = ${second} AND kind = 'cancelled'`
+  expect([...reasons]).toEqual([{ reason: `cascade of ${head}` }])
+})
+
 test('an unknown edge kind is a 422 that names the four', async () => {
   const issue = await queued('unknown-kind')
   const refused = await run(w, ['issue', 'link', issue, '--body', JSON.stringify({ blocks: [issue] })])

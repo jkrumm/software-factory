@@ -114,13 +114,52 @@ export const CancelBody = z
     shippedElsewhere: z.boolean().optional(),
     /** the Issue that keeps the work of this open duplicate: its dependents move there, as `issue supersede` does */
     by: IssueRefInput.optional(),
+    /** also cancels every Issue that needs this one, transitively, that no lead has started (owner and orchestrator only) */
+    cascade: z.boolean().optional(),
     call: Call.optional(),
   })
-  .refine((body) => body.reason !== undefined || body.by !== undefined, {
+  .refine((body) => body.reason !== undefined || body.by !== undefined || body.cascade === true, {
     message: 'give reason, or by naming the Issue that keeps the work',
     path: ['reason'],
   })
+  .refine((body) => !body.cascade || (body.by === undefined && !body.shippedElsewhere), {
+    message: 'cascade is for work that is gone: not with by or shippedElsewhere, which keep it',
+    path: ['cascade'],
+  })
   .meta({ id: 'CancelBody' })
+
+/**
+ * `issue refile`: a new Issue with the filed text, kind, edges, seat and plan row of one closed `dropped` or `cancelled`;
+ * what needed the old one needs the new one.
+ */
+export const RefileBody = z
+  .strictObject({
+    /** default: the old title */
+    title: z.string().trim().min(1).max(512).optional(),
+    /** `{tier, effort}` or `{role}`; default: the old Issue's seat */
+    seat: SeatInput.optional(),
+    /** why it is filed again: the new lead reads it */
+    reason: z.string().trim().min(1).max(4_000).optional(),
+    call: Call.optional(),
+  })
+  .meta({ id: 'RefileBody' })
+
+/** `issue` and `id` are the new Issue (as in `NewIssueAnswer`); `from` is the one it replaces. */
+export const RefileAnswer = z
+  .object({
+    issue: z.string(),
+    id: z.string(),
+    from: z.string(),
+    state: z.string(),
+    /** false when the call was recorded before */
+    filed: z.boolean(),
+    /** how many Issues now need the new one instead */
+    moved: z.number().int(),
+    seat: ResolvedSeat.optional(),
+    seatNotice: z.string().optional(),
+    notice: z.string().optional(),
+  })
+  .meta({ id: 'RefileAnswer' })
 
 /**
  * `issue withdraw`: the filer of a signal takes back the Issue it made, before a lead takes it. `from` is the source the

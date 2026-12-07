@@ -19,7 +19,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - collab: the team's verbs. Members and planning sessions share one record, so a member (the `member` caller) writes
  *   beside the owner and his delegate (a planning session on the orchestrator token calls them as itself): `issue new`,
  *   amend, seat, prio, cancel (a member's of an Issue a plan row filed only with `shippedElsewhere`: the use case refuses
- *   the rest, 403 naming the row), `plan after|unafter`, `issue link|unlink|supersede`, an Errand's turn-back. It also has a lead's note (never with a
+ *   the rest, 403 naming the row; `--cascade` is refused to a member), `plan after|unafter`, `issue link|unlink|supersede`, an Errand's turn-back. It also has a lead's note (never with a
  *   wake: 403), session note, Report (`artifact new`), signal filing, an Errand's done (only as the orchestrator's
  *   evidence case: `done` with `confirmedBy`), every read-class GET and every GET a lead reads. Withheld from it, because
  *   they harm when agents race: the wake of a lead, the queue switch and drain (`PUT /queue`, `PUT /queue/prio`), capacity
@@ -174,6 +174,8 @@ export const POLICY: readonly Rule[] = [
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),
+  // files an Issue and moves what needed the old one: a member gets filing only through `POST /issues`
+  rule('POST', '/issues/:id/refile', OWNER),
   rule('POST', '/issues/:id/pause', OWNER),
   rule('POST', '/issues/:id/answer', OWNER),
   rule('POST', '/v1/decisions/:id/answer', OWNER),

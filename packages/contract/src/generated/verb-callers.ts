@@ -19,6 +19,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'issue pause': ['owner', 'orchestrator'],
   'issue prio': ['owner', 'orchestrator', 'member'],
   'issue quality': ['owner', 'orchestrator', 'agent', 'member'],
+  'issue refile': ['owner', 'orchestrator'],
   'issue reopen': ['owner', 'orchestrator'],
   'issue seat': ['owner', 'orchestrator', 'member'],
   'issue ship': ['owner', 'orchestrator', 'agent'],

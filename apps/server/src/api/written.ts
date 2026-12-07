@@ -39,7 +39,12 @@ export const issueMove = ({ issue }: Pick<Recorded, 'issue'>) => ({
 /** A recorded verb as the answer: a refusal is a 409 with the machine's reason, an ignored or replayed one changed nothing and says so. */
 export function verbResponse(
   written: Written,
-  extra: { seat?: ResolvedSeat | undefined; seatNotice?: string | undefined; seatCost?: string | null } = {},
+  extra: {
+    seat?: ResolvedSeat | undefined
+    seatNotice?: string | undefined
+    seatCost?: string | null
+    cascade?: LeadVerbAnswer['cascade']
+  } = {},
 ): Response {
   if (!written.ok) {
     const out = writeFailure(written.error)
@@ -56,6 +61,7 @@ export function verbResponse(
       ...(extra.seat ? { seat: extra.seat } : {}),
       ...(extra.seatNotice ? { seatNotice: extra.seatNotice } : {}),
       ...(extra.seatCost ? { seatCost: extra.seatCost } : {}),
+      ...(extra.cascade ? { cascade: extra.cascade } : {}),
     }),
   )
 }

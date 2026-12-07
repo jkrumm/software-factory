@@ -35,6 +35,8 @@ export {
   NewIssueBody,
   NoteAnswer,
   NoteBody,
+  RefileAnswer,
+  RefileBody,
   SeatBody,
   SessionNoteBody,
   WithdrawBody,

@@ -17,6 +17,8 @@ import {
   NewIssueBody,
   NoteAnswer,
   NoteBody,
+  RefileAnswer,
+  RefileBody,
   SeatBody,
   SessionNoteBody,
   WithdrawBody,
@@ -29,6 +31,7 @@ import type { Answered } from '../app/checkpoints.ts'
 import type { IssueAnswerError } from '../app/issue-answer.ts'
 import type { AmendInput, AmendRefused } from '../app/issue-amend.ts'
 import type { NewIssueError, NewIssueInput, NewIssued } from '../app/issue-new.ts'
+import type { RefileError, Refiled, RefileInput } from '../app/issue-refile.ts'
 import type { NoteInput, NoteOutcome, Seated, SeatIssueError, SessionNoteError } from '../app/issue-owner.ts'
 import { took } from '../app/issue-owner.ts'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
@@ -38,7 +41,7 @@ import { type CollabActor, memberActor, type MemberActor, type OwnerActor } from
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
-import type { SupersedeRefused } from '../app/planning-chain.ts'
+import type { Cascade, SupersedeRefused } from '../app/planning-chain.ts'
 import { callerOf, collabActorOf, memberOf, ownerActorOf } from './auth.ts'
 import { failureOf as planningFailure } from './planning.ts'
 import { callerFilerOf } from './filer.ts'
@@ -50,6 +53,7 @@ import { failure, issueMove, verbResponse, writeFailure } from './written.ts'
 /** The owner's Issue verbs and the session note, bound in `main.ts`. */
 export interface IssueApi {
   file(input: NewIssueInput): Promise<Result<NewIssued, NewIssueError | PortError>>
+  refile(input: RefileInput): Promise<Result<Refiled, RefileError | PortError>>
   /** the cost line of a seat's tier (`read/seat-cost.ts`), or null when the usage schema cannot be read or answers late: filing never fails on it */
   seatCost(tier: string): Promise<string | null>
   /** a Report no Issue owns, linked to the Issues it concerns */
@@ -101,9 +105,10 @@ export interface IssueApi {
     actor: CollabActor
     shippedElsewhere?: boolean | undefined
     by?: IssueId | undefined
+    cascade?: boolean | undefined
     call?: string | undefined
     filer?: Filer | undefined
-  }): Promise<Result<Recorded, IssueWriteError | SupersedeRefused | PortError>>
+  }): Promise<Result<Recorded & { cascade?: Cascade }, IssueWriteError | SupersedeRefused | PortError>>
   amend(input: AmendInput): Promise<Result<Recorded, AmendRefused | IssueWriteError | PortError>>
   pause(input: {
     issueId: IssueId
@@ -147,6 +152,7 @@ type NoteError = Parameters<typeof writeFailure>[0]
 const gone = async () => err(portError('gone', 'the Issue verbs are not wired into this server'))
 const unwired: IssueApi = {
   file: gone,
+  refile: gone,
   seatCost: async () => null,
   newArtifact: gone,
   linkArtifact: gone,
@@ -464,10 +470,21 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         if (!issueId) return unknownIssue(params.id)
         const by = body.by === undefined ? undefined : issueRef(body.by)
         if (by === null) return unknownIssue(body.by ?? '')
+        // cancelling a chain cancels unshipped plan rows, which the server withholds from members
+        const member = memberOf(request)
+        if (body.cascade && member) {
+          return Response.json(
+            failure(`the member token (${member}) may not cancel a chain: cascade is the owner's`, 'forbidden'),
+            { status: 403 },
+          )
+        }
         const cancelled = await api.cancel({
           issueId,
-          // the contract lets `reason` be absent only with `by`
-          reason: body.reason ?? `a duplicate: Issue ${issueNumber(by as IssueId)} keeps the work`,
+          // the contract lets `reason` be absent only with `by` or `cascade`
+          reason:
+            body.reason ??
+            (by ? `a duplicate: Issue ${issueNumber(by)} keeps the work` : 'cancelled with everything that needs it'),
+          cascade: body.cascade,
           actor: collabActorOf(request),
           shippedElsewhere: body.shippedElsewhere,
           by,
@@ -478,7 +495,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           const out = planningFailure(cancelled.error.error)
           return Response.json(out.body, { status: out.status })
         }
-        return verbResponse(cancelled as Written)
+        return verbResponse(cancelled as Written, { cascade: cancelled.ok ? cancelled.value.cascade : undefined })
       },
       {
         params: Params,
@@ -487,7 +504,48 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         detail: {
           operationId: 'issue.cancel',
           summary:
-            'the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there',
+            'the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there; cascade (owner only) also cancels everything that needs it that no lead has started',
+        },
+      },
+    )
+    .post(
+      '/issues/:id/refile',
+      async ({ params, body, request }) => {
+        const issueId = issueRef(params.id)
+        if (!issueId) return unknownIssue(params.id)
+        const refiled = await api.refile({
+          issueId,
+          ...body,
+          actor: collabActorOf(request),
+          filer: callerFilerOf(request),
+        })
+        if (!refiled.ok) {
+          if (refiled.error.kind === 'unknown_issue') return unknownIssue(params.id)
+          return fileFailure(refiled.error)
+        }
+        const { issue, filed, moved, seatNotice, notice } = refiled.value
+        return Response.json(
+          RefileAnswer.parse({
+            issue: issue.id,
+            id: issue.id,
+            from: issueId,
+            state: issue.state,
+            filed,
+            moved,
+            ...(issue.seat ? { seat: issue.seat } : {}),
+            ...(seatNotice ? { seatNotice } : {}),
+            ...(notice ? { notice } : {}),
+          }),
+        )
+      },
+      {
+        params: Params,
+        body: RefileBody,
+        response: { 200: RefileAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'issue.refile',
+          summary:
+            'file an Issue closed dropped or cancelled again: its facts, kind, edges, seat and plan row, and what needed it needs the new one; an open or shipped Issue answers 409',
         },
       },
     )
