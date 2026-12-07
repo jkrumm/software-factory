@@ -183,6 +183,60 @@ export const UnafterBody = z
 
 export const UnafterAnswer = z.object({ issue: IssueRef, removed: z.number().int() }).meta({ id: 'UnafterAnswer' })
 
+export const EDGE_KINDS = ['after', 'needs', 'follows', 'supersedes'] as const
+
+const Targets = z.array(IssueRef).min(1).max(MAX_AFTER_IDS).optional()
+const EdgeReason = z.string().trim().min(1).max(500).optional()
+
+/**
+ * `issue link`: one field per edge kind. Loose on purpose: the handler refuses a kind it does not know with a 422 that
+ * names the four, which a strict object would answer as a bare contract mismatch.
+ */
+export const LinkBody = z
+  .looseObject({
+    /** it waits for these to close, in any outcome */
+    after: Targets,
+    /** it waits for these to ship; a close that did not ship breaks the edge */
+    needs: Targets,
+    /** it comes of these: holds nothing back */
+    follows: Targets,
+    /** it replaces these: holds nothing back */
+    supersedes: Targets,
+    /** a `needs` edge on this Issue, open or broken, becomes `after`, so any close releases it */
+    relax: IssueRef.optional(),
+    /** with `after` or `needs`: hold until this many days after the blocker closed */
+    days: z.number().int().min(1).max(365).optional(),
+    reason: EdgeReason,
+  })
+  .meta({ id: 'LinkBody' })
+
+export const LinkAnswer = z
+  .object({ issue: IssueRef, added: z.number().int(), relaxed: z.number().int() })
+  .meta({ id: 'LinkAnswer' })
+
+export const UnlinkBody = z
+  .looseObject({ after: Targets, needs: Targets, follows: Targets, supersedes: Targets, reason: EdgeReason })
+  .meta({ id: 'UnlinkBody' })
+
+export const UnlinkAnswer = z.object({ issue: IssueRef, removed: z.number().int() }).meta({ id: 'UnlinkAnswer' })
+
+export const SupersedeBody = z
+  .strictObject({
+    /** the Issue that keeps the work */
+    by: IssueRef,
+    reason: EdgeReason,
+  })
+  .meta({ id: 'SupersedeBody' })
+
+export const SupersedeAnswer = z
+  .object({
+    issue: IssueRef,
+    by: IssueRef,
+    /** edges moved to `by`; one the dependent had to `by` already, and `by`'s own edge on `issue`, are only dropped */
+    moved: z.number().int(),
+  })
+  .meta({ id: 'SupersedeAnswer' })
+
 export const PrioBody = z
   .strictObject({
     value: z.number().int().min(-1000).max(1000),

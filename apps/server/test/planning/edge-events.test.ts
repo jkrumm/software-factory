@@ -123,6 +123,12 @@ test('the migration and every legacy edge write replay to the same edge facts as
     await expect(store.edgeEvents(other)).rejects.toThrow('edge history does not match planning_edges')
     await expect(store.edgeEvents()).rejects.toThrow('edge history does not match planning_edges')
     expect(await store.edgeEvents(issue)).toEqual(events.filter((event) => event.issue === issue))
+
+    // A relaxed edge replays from its event: the history reader would refuse any difference from the table.
+    const relax = { issue, after: removed, at: later, actor: 'owner' }
+    expect(await store.relaxEdge(relax)).toBe(true)
+    expect(await store.relaxEdge(relax)).toBe(false)
+    expect((await store.edgeEvents(issue)).at(-1)).toMatchObject({ kind: 'needs', op: 'relaxed', days: 7 })
   } finally {
     await db.stop()
   }

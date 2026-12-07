@@ -1,4 +1,5 @@
 import type { CapacityStore } from '../domains/capacity/ports.ts'
+import type { EdgeKind } from '../domains/planning/chain.ts'
 import type { IssueReads, PlanningStore } from '../domains/planning/ports.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
@@ -28,7 +29,7 @@ export type PlanningError =
   | { kind: 'issue_closed'; issue: IssueId }
   | { kind: 'wrong_state'; issue: IssueId; detail: string }
   | { kind: 'cycle'; path: IssueId[] }
-  | { kind: 'unknown_edge'; issue: IssueId; after: IssueId }
+  | { kind: 'unknown_edge'; issue: IssueId; after: IssueId; edge?: EdgeKind }
   | { kind: 'unknown_project'; project: string }
   | { kind: 'version_conflict'; issue: IssueId }
   | { kind: 'refused'; detail: string }

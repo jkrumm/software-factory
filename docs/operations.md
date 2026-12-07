@@ -102,7 +102,7 @@ fails on any raw colour.
     `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
     `capacity refresh`, `decision answer`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
-    `errand done`, `errand turn-back`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
+    `errand done`, `errand turn-back`, `issue link`, `issue unlink`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
     `plan unafter`, `project sync`, `queue prio`, `queue set`, `signal dismiss`,
     `signal file`, `signal promote`, `team log`, `team note`, `team pause`, `team resume`.
 

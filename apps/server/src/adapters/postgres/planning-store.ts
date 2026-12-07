@@ -254,6 +254,23 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       return rows.length === 1
     },
 
+    async relaxEdge({ issue, after, at, actor, reason }) {
+      // The event names the old kind; `foldEdges` rebuilds the `after` edge from it.
+      const rows: unknown[] = await tx`
+        WITH relaxed AS (
+          DELETE FROM factory.planning_edges
+          WHERE issue_id = ${issue} AND after_issue = ${after} AND kind = 'needs' AND satisfied_at IS NULL RETURNING *
+        ), kept AS (
+          INSERT INTO factory.planning_edges (issue_id, after_issue, kind, days, created_at, inferred_by, ready_since)
+          SELECT issue_id, after_issue, 'after', days, created_at, inferred_by, ready_since FROM relaxed
+          ON CONFLICT DO NOTHING
+        )
+        INSERT INTO factory.edge_events (issue_id, target, kind, days, op, source, actor, reason, at, inferred_by)
+        SELECT issue_id, after_issue, 'needs', days, 'relaxed', 'verb', ${actor}, ${reason ?? null}, ${at}, inferred_by
+        FROM relaxed RETURNING id`
+      return rows.length === 1
+    },
+
     async removeEdge({ issue, after, kind = 'after', at, actor, reason }) {
       const rows: unknown[] = await tx`
         WITH removed AS (

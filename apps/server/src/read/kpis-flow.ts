@@ -60,7 +60,7 @@ async function idleHours(
       FROM ev LEFT JOIN nb ON nb.issue_id = ev.issue_id WHERE ev.to_state = 'queued'),
     b AS (
       SELECT issue_id, min(created_at) AS b0, max(coalesce(satisfied_at, ${NEVER})) AS b1
-      FROM factory.planning_edges GROUP BY issue_id),
+      FROM factory.planning_edges WHERE kind IN ('after', 'needs') GROUP BY issue_id),
     seen AS (
       SELECT DISTINCT date_trunc('hour', read_at) AS h FROM factory.capacity_readings
       WHERE read_at >= ${w.from} AND read_at < ${w.to}),

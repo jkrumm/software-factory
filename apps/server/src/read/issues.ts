@@ -356,12 +356,12 @@ export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['
     SELECT e.after_issue AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
       (e.held_at IS NOT NULL AND e.satisfied_at IS NULL) AS held, 'after' AS side
     FROM factory.planning_edges e JOIN factory.issues o ON o.id = e.after_issue
-    WHERE e.issue_id = ${id}
+    WHERE e.issue_id = ${id} AND e.kind IN ('after', 'needs')
     UNION ALL
     SELECT e.issue_id AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
       (e.held_at IS NOT NULL AND e.satisfied_at IS NULL) AS held, 'before' AS side
     FROM factory.planning_edges e JOIN factory.issues o ON o.id = e.issue_id AND o.state <> 'closed'
-    WHERE e.after_issue = ${id}`
+    WHERE e.after_issue = ${id} AND e.kind IN ('after', 'needs')`
   const waits: { id: string; after: unknown }[] = await sql`
     SELECT i.id, e.wait->'after' AS after
     FROM factory.issues i

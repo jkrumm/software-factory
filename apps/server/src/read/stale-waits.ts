@@ -240,7 +240,9 @@ export async function readStaleWaits(
       SELECT e.issue_id, e.after_issue FROM factory.planning_edges e
       JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
       JOIN factory.issues b ON b.id = e.after_issue AND b.state <> 'closed'
-      WHERE e.satisfied_at IS NULL ORDER BY e.issue_id, e.after_issue` as Promise<unknown[]>,
+      WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs') ORDER BY e.issue_id, e.after_issue` as Promise<
+      unknown[]
+    >,
     sql`SELECT name, repo FROM factory.planning_projects` as Promise<unknown[]>,
     sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states` as Promise<
       unknown[]

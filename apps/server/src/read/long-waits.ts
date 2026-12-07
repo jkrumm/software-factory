@@ -57,7 +57,7 @@ export async function readLongWaits(sql: SQL, thresholdMs: number): Promise<Long
   const stored: unknown[] = await sql`
     SELECT e.issue_id, e.after_issue
     FROM factory.planning_edges e JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
-    WHERE e.satisfied_at IS NULL`
+    WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')`
   const waits: unknown[] = await sql`
     SELECT i.id, e.wait->'after' AS after
     FROM factory.issues i

@@ -255,7 +255,13 @@ export async function readChain(
       .map((b) => ({ from: b.issue, to: b.after, closed: b.satisfied || (!b.held && isClosed(b.after)) })),
     ...rowEdges.map((e) => ({ ...e, closed: isClosed(e.to) })),
   ]
-  const unique = [...new Map(edges.map((edge) => [`${edge.from}>${edge.to}`, edge])).values()]
+  // One edge per pair: an open one wins over a closed one, such as a `follows` beside a `needs` on the same target.
+  const pairs = new Map<string, ChainEdge>()
+  for (const edge of edges) {
+    const pair = `${edge.from}>${edge.to}`
+    if (pairs.get(pair)?.closed !== false) pairs.set(pair, edge)
+  }
+  const unique = [...pairs.values()]
 
   const seats = await readLeadSeats(sql, [...issues.keys()], options.seatTable)
   const usedClosed = new Set(unique.flatMap((edge) => [edge.from, edge.to]))

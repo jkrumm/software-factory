@@ -1,16 +1,18 @@
 import {
+  EDGE_KINDS,
   type IssueKind,
   type IssueSize,
   LEAD_ACTIVE_ISSUE_STATES,
   OPEN_ISSUE_STATES,
   UNSTARTED_ISSUE_STATES,
 } from '@software-factory/contract'
-import { cycleThrough, type Edge, type EdgeSource } from '../domains/planning/chain.ts'
+import { cycleThrough, type Edge, type EdgeKind, type EdgeSource, holds } from '../domains/planning/chain.ts'
 import type { Actor, CollabActor, OwnerActor } from '../kernel/events.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type Result, type PortError } from '../kernel/result.ts'
-import { type IssueWriteError, recordIn } from './issues.ts'
+import { cancelIn } from './issue-owner.ts'
+import { type IssueWriteError, type Recorded, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
 
 /** Who removes an edge or sets a priority: the owner, his delegate, or the plan steward loop (which only frees and only raises). */
@@ -37,28 +39,42 @@ async function chainOf({ planning, reads }: PlanningStores): Promise<Edge[]> {
 }
 
 /**
- * Adds the edges `issue -> after`: each blocker must exist and be open, and none may close a cycle through the open
- * edges or the leads' dependency waits. Refuses the whole set otherwise (nothing is stored).
+ * Adds the edges `issue -> after` of one kind (`after` unless said): each target must exist; one an `after` or `needs` edge
+ * waits for must also be open and close no cycle through the open edges or the leads' dependency waits (`follows` and
+ * `supersedes` hold nothing, so a closed target is the usual one). Refuses the whole set otherwise (the caller's
+ * transaction rolls back).
  */
 export async function addEdges(
   stores: PlanningStores,
   deps: PlanningDeps,
   issue: IssueId,
   after: readonly IssueId[],
-  provenance: { actor: Actor; source?: EdgeSource | undefined; inferredBy?: string | undefined },
+  provenance: {
+    actor: Actor
+    source?: EdgeSource | undefined
+    inferredBy?: string | undefined
+    kind?: EdgeKind | undefined
+    days?: number | undefined
+    reason?: string | undefined
+  },
 ): Promise<Result<number, PlanningError>> {
   if (after.length === 0) return ok(0)
   const states = await stores.reads.statesOf([issue, ...after])
   if (!states.has(issue)) return err({ kind: 'unknown_issue', issue })
   const edges = await chainOf(stores)
+  const holding = holds({ kind: provenance.kind })
   let added = 0
   for (const blocker of new Set(after)) {
     const state = states.get(blocker)
     if (!state) return err({ kind: 'unknown_issue', issue: blocker })
-    if (state === 'closed') return err({ kind: 'issue_closed', issue: blocker })
-    const path = cycleThrough(edges, issue, blocker)
-    if (path) return err({ kind: 'cycle', path: [issue, ...path] })
-    edges.push({ issue, after: blocker, satisfied: false })
+    if (holding) {
+      if (state === 'closed') return err({ kind: 'issue_closed', issue: blocker })
+      const path = cycleThrough(edges, issue, blocker)
+      if (path) return err({ kind: 'cycle', path: [issue, ...path] })
+      edges.push({ issue, after: blocker, satisfied: false })
+    } else if (blocker === issue) {
+      return err({ kind: 'refused', detail: `Issue ${issueNumber(issue)} takes no edge to itself` })
+    }
     if (await stores.planning.addEdge({ issue, after: blocker, key: '', at: deps.clock.now(), ...provenance })) added++
   }
   return ok(added)
@@ -216,8 +232,21 @@ export async function removeAfter(
     const stored = await stores.planning.edges()
     const targets = [...new Set(input.after)]
     for (const after of targets) {
-      const held = stored.some((edge) => edge.issue === input.issue && edge.after === after && !edge.satisfied)
-      if (!held) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after })
+      // `removeEdge` takes an `after` edge alone, which is stored without a `kind`; the other kinds are `unlink`'s.
+      const held = stored.some(
+        (edge) => edge.issue === input.issue && edge.after === after && !edge.satisfied && !edge.kind,
+      )
+      if (held) continue
+      // Of the other kinds only `needs` makes it wait, so only that one is worth pointing at.
+      const waits = stored.some(
+        (edge) => edge.issue === input.issue && edge.after === after && !edge.satisfied && edge.kind === 'needs',
+      )
+      if (!waits) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after })
+      const [from, to] = [issueNumber(input.issue), issueNumber(after)]
+      return err<PlanningError>({
+        kind: 'refused',
+        detail: `Issue ${from} has a needs edge to Issue ${to}, no after edge: factory issue unlink ${from} --needs ${to}`,
+      })
     }
     const actor = input.actor ?? 'owner'
     const at = deps.clock.now()
@@ -260,7 +289,7 @@ export async function removeInferredEdge(
       })
     }
     const stored = (await stores.planning.edges()).find(
-      (edge) => edge.issue === input.issue && edge.after === input.after && !edge.satisfied,
+      (edge) => edge.issue === input.issue && edge.after === input.after && !edge.satisfied && !edge.kind,
     )
     if (!stored?.inferredBy) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after: input.after })
     const at = deps.clock.now()
@@ -279,6 +308,241 @@ export async function removeInferredEdge(
     })
     if (!noted.ok) return err(lift(noted.error))
     return ok({ removed })
+  })
+}
+
+/** The targets of `issue link` and `issue unlink`, by edge kind. */
+export type EdgeTargets = Partial<Record<EdgeKind, readonly IssueId[]>>
+
+/** The open Issue `issue` when no lead has started it, which is when `link` and `unlink` change its edges. */
+async function unstartedIn(stores: PlanningStores, issue: IssueId): Promise<Result<void, PlanningError>> {
+  const open = (await stores.reads.open()).find((row) => row.id === issue)
+  if (!open) {
+    const states = await stores.reads.statesOf([issue])
+    return err(states.has(issue) ? { kind: 'issue_closed', issue } : { kind: 'unknown_issue', issue })
+  }
+  if ((UNSTARTED_ISSUE_STATES as readonly string[]).includes(open.state)) return ok(undefined)
+  return err({
+    kind: 'wrong_state',
+    issue,
+    detail: `Issue ${issueNumber(issue)} is ${open.state}: only a settling or queued Issue takes an edge change (a working lead defers with its own verb)`,
+  })
+}
+
+/** The note an Issue gets when a verb takes an edge from it or moves one. */
+const noteEdges = (stores: PlanningStores, deps: PlanningDeps, issue: IssueId, actor: CollabActor, text: string) =>
+  recordIn(stores.work, deps, {
+    issueId: issue,
+    key: key('unafter', deps.ids.next('unafter')),
+    event: { kind: 'noted', payload: { text }, actor },
+  })
+
+/**
+ * Adds edges of any kind to a settling or queued Issue, and relaxes its `needs` edge on `relax` into `after`. One
+ * transaction: a refused target changes nothing.
+ */
+export async function linkIssue(
+  deps: PlanningDeps,
+  input: {
+    issue: IssueId
+    targets: EdgeTargets
+    relax?: IssueId | undefined
+    days?: number | undefined
+    reason?: string | undefined
+    actor: CollabActor
+  },
+): Promise<Result<{ added: number; relaxed: number }, PlanningError | PortError>> {
+  return deps.uow.run(async (stores) => {
+    await stores.capacity.lock()
+    const takes = await unstartedIn(stores, input.issue)
+    if (!takes.ok) return takes
+    let relaxed = 0
+    if (input.relax) {
+      const done = await stores.planning.relaxEdge({
+        issue: input.issue,
+        after: input.relax,
+        at: deps.clock.now(),
+        actor: input.actor,
+        reason: input.reason,
+      })
+      if (!done) {
+        return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after: input.relax, edge: 'needs' })
+      }
+      relaxed++
+    }
+    let added = 0
+    for (const kind of EDGE_KINDS) {
+      const edges = await addEdges(stores, deps, input.issue, input.targets[kind] ?? [], {
+        actor: input.actor,
+        source: 'verb',
+        kind,
+        days: holds({ kind }) ? input.days : undefined,
+        reason: input.reason,
+      })
+      if (!edges.ok) return edges
+      added += edges.value
+    }
+    return ok({ added, relaxed })
+  })
+}
+
+/** Removes open edges of any kind from a settling or queued Issue; an edge it does not have refuses the whole set. */
+export async function unlinkIssue(
+  deps: PlanningDeps,
+  input: { issue: IssueId; targets: EdgeTargets; reason?: string | undefined; actor: CollabActor },
+): Promise<Result<{ removed: number }, PlanningError | PortError>> {
+  return deps.uow.run(async (stores) => {
+    await stores.capacity.lock()
+    const takes = await unstartedIn(stores, input.issue)
+    if (!takes.ok) return takes
+    const at = deps.clock.now()
+    const names: string[] = []
+    for (const kind of EDGE_KINDS) {
+      for (const after of new Set(input.targets[kind])) {
+        const removed = await stores.planning.removeEdge({
+          issue: input.issue,
+          after,
+          kind,
+          at,
+          actor: input.actor,
+          reason: input.reason,
+        })
+        if (!removed) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after, edge: kind })
+        names.push(`${kind} Issue ${issueNumber(after)}`)
+      }
+    }
+    const noted = await noteEdges(
+      stores,
+      deps,
+      input.issue,
+      input.actor,
+      `the ${input.actor} removed the edge${names.length === 1 ? '' : 's'} ${names.join(', ')}${input.reason ? `: ${input.reason}` : ''}`,
+    )
+    if (!noted.ok) return err(lift(noted.error))
+    return ok({ removed: names.length })
+  })
+}
+
+export interface SupersedeInput {
+  issue: IssueId
+  by: IssueId
+  reason?: string | undefined
+  actor: CollabActor
+}
+
+/**
+ * Inside a transaction that holds the capacity lock: the open `after` and `needs` edges of open Issues on the closed
+ * `issue` move to `by`, and `by supersedes issue` is written. The planning pass releases a moved edge as it releases any
+ * other, so a `needs` edge goes once `by` shipped. An error must roll the transaction back.
+ */
+async function supersedeIn(
+  stores: PlanningStores,
+  deps: PlanningDeps,
+  input: SupersedeInput,
+): Promise<Result<{ moved: number }, PlanningError>> {
+  const { issue, by, actor } = input
+  const states = await stores.reads.statesOf([issue, by])
+  for (const id of [issue, by]) if (!states.has(id)) return err({ kind: 'unknown_issue', issue: id })
+  if (issue === by) {
+    return err({ kind: 'refused', detail: `Issue ${issueNumber(issue)} cannot supersede itself` })
+  }
+  if (states.get(issue) !== 'closed') {
+    return err({
+      kind: 'wrong_state',
+      issue,
+      detail: `Issue ${issueNumber(issue)} is open: supersede takes a closed Issue. For an open duplicate: factory issue cancel ${issueNumber(issue)} --by ${issueNumber(by)}`,
+    })
+  }
+  const open = new Set((await stores.reads.open()).map((row) => row.id))
+  const dependents = (await stores.planning.edges()).filter(
+    (edge) => edge.after === issue && !edge.satisfied && holds(edge) && open.has(edge.issue),
+  )
+  const reason = input.reason ?? `Issue ${issueNumber(issue)} is superseded by Issue ${issueNumber(by)}`
+  const at = deps.clock.now()
+  // All removals first: the cycle check must not walk an edge that is about to leave.
+  for (const edge of dependents) {
+    await stores.planning.removeEdge({ issue: edge.issue, after: issue, kind: edge.kind ?? 'after', at, actor, reason })
+  }
+  const chain = await chainOf(stores)
+  let moved = 0
+  for (const edge of dependents) {
+    // `by`'s own wait for what it replaces is dropped, never turned into a wait for itself.
+    if (edge.issue === by) continue
+    if (states.get(by) !== 'closed') {
+      const path = cycleThrough(chain, edge.issue, by)
+      if (path) return err({ kind: 'cycle', path: [edge.issue, ...path] })
+    }
+    chain.push({ issue: edge.issue, after: by, satisfied: false })
+    const added = await stores.planning.addEdge({
+      issue: edge.issue,
+      after: by,
+      key: '',
+      at,
+      kind: edge.kind ?? 'after',
+      days: edge.days ?? null,
+      source: 'verb',
+      inferredBy: edge.inferredBy,
+      actor,
+      reason,
+    })
+    // The dependent had that edge to `by` already: the old one is gone and nothing moved.
+    if (!added) continue
+    const noted = await noteEdges(
+      stores,
+      deps,
+      edge.issue,
+      actor,
+      `the ${actor} moved the edge ${edge.kind ?? 'after'} Issue ${issueNumber(issue)} to Issue ${issueNumber(by)}: ${reason}`,
+    )
+    if (!noted.ok) return err(lift(noted.error))
+    moved++
+  }
+  await stores.planning.addEdge({
+    issue: by,
+    after: issue,
+    key: '',
+    at,
+    kind: 'supersedes',
+    source: 'verb',
+    actor,
+    reason,
+  })
+  return ok({ moved })
+}
+
+export function supersedeIssue(
+  deps: PlanningDeps,
+  input: SupersedeInput,
+): Promise<Result<{ moved: number }, PlanningError | PortError>> {
+  return deps.uow.run(async (stores) => {
+    await stores.capacity.lock()
+    return supersedeIn(stores, deps, input)
+  })
+}
+
+/** The cancel of `cancel --by` went through, but the supersede refused: nothing of the two is stored. */
+export interface SupersedeRefused {
+  kind: 'supersede_refused'
+  error: PlanningError
+}
+
+/** `issue cancel --by`: the owner's cancel of an open duplicate and the supersede by the Issue that keeps the work, as one. */
+export function cancelBy(
+  deps: PlanningDeps,
+  input: Parameters<typeof cancelIn>[2] & { by: IssueId },
+): Promise<Result<Recorded, IssueWriteError | SupersedeRefused | PortError>> {
+  return deps.uow.run<Recorded, IssueWriteError | SupersedeRefused>(async (stores) => {
+    await stores.capacity.lock()
+    const cancelled = await cancelIn(stores.work, deps, input)
+    // A closed Issue refuses the cancel: its dependents are `supersede`'s to move.
+    if (!cancelled.ok || cancelled.value.event.result === 'refused') return cancelled
+    const superseded = await supersedeIn(stores, deps, {
+      issue: input.issueId,
+      by: input.by,
+      reason: input.reason.slice(0, 500),
+      actor: input.actor,
+    })
+    return superseded.ok ? cancelled : err({ kind: 'supersede_refused', error: superseded.error })
   })
 }
 

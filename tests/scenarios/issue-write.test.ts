@@ -159,3 +159,103 @@ test('stated edges are final: --after and --alone mark the filing, a plain filin
   expect(both.code).not.toBe(0)
   expect(both.err).toContain('contradict')
 })
+
+/** A settled Issue of its own: queued, with no edges. */
+async function queued(title: string): Promise<string> {
+  const id = await fileIssue(w, { repo: 'example', title, key: `edges-${title}` })
+  await settle(w, id)
+  return id
+}
+
+const edgesOf = async (issue: string) => {
+  const rows = await w.world.db.sql`
+    SELECT after_issue, kind, held_at IS NOT NULL AS broken, satisfied_at IS NOT NULL AS satisfied
+    FROM factory.planning_edges WHERE issue_id = ${issue} ORDER BY kind, after_issue`
+  return [...rows]
+}
+
+const planned = () => must(w, ['plan', 'pass'])
+
+test('a needs edge breaks when its blocker is cancelled, and --relax lets the dependent run', async () => {
+  const [blocker, dependent] = [await queued('relax-blocker'), await queued('relax-dependent')]
+  const linked = await must(w, ['issue', 'link', dependent, '--needs', blocker, '--reason', 'builds on it'])
+  expect(linked.json).toMatchObject({ added: 1, relaxed: 0 })
+  await must(w, ['issue', 'cancel', blocker, '--reason', 'not needed'])
+  await planned()
+  expect(await edgesOf(dependent)).toEqual([{ after_issue: blocker, kind: 'needs', broken: true, satisfied: false }])
+
+  const relaxed = await must(w, ['issue', 'link', dependent, '--relax', blocker])
+  expect(relaxed.json).toMatchObject({ added: 0, relaxed: 1 })
+  await planned()
+  expect(await edgesOf(dependent)).toEqual([{ after_issue: blocker, kind: 'after', broken: false, satisfied: true }])
+})
+
+test('supersede moves the edge, and the dependent is released once the keeper shipped', async () => {
+  const [old, keeper, dependent] = [await queued('old'), await queued('keeper'), await queued('moved-dependent')]
+  await must(w, ['issue', 'link', dependent, '--needs', old])
+  const open = await run(w, ['issue', 'supersede', old, '--by', keeper])
+  expect(open.code).not.toBe(0)
+  expect(open.err).toContain(`factory issue cancel ${old.slice(6)} --by ${keeper.slice(6)}`)
+
+  await must(w, ['issue', 'cancel', old, '--reason', 'filed twice'])
+  await planned()
+  const moved = await must(w, ['issue', 'supersede', old, '--by', keeper])
+  expect(moved.json).toMatchObject({ moved: 1 })
+  expect(await edgesOf(dependent)).toEqual([{ after_issue: keeper, kind: 'needs', broken: false, satisfied: false }])
+  expect(await edgesOf(keeper)).toEqual([{ after_issue: old, kind: 'supersedes', broken: false, satisfied: false }])
+
+  await must(w, ['issue', 'cancel', keeper, '--reason', 'done by hand', '--shipped-elsewhere'])
+  await planned()
+  expect(await edgesOf(dependent)).toEqual([{ after_issue: keeper, kind: 'needs', broken: false, satisfied: true }])
+})
+
+test('cancel --by cancels an open duplicate and moves its dependents in one call', async () => {
+  const [duplicate, keeper, dependent] = [await queued('dup'), await queued('dup-keeper'), await queued('dup-waiting')]
+  await must(w, ['issue', 'link', dependent, '--after', duplicate])
+  const cancelled = await must(w, ['issue', 'cancel', duplicate, '--by', keeper, '--reason', 'filed twice'])
+  expect(cancelled.json).toMatchObject({ result: 'applied', issue: { state: 'closed', outcome: 'cancelled' } })
+  const history = await w.world.db
+    .sql`SELECT reason FROM factory.edge_events WHERE issue_id = ${dependent} AND target = ${keeper} AND op = 'added'`
+  expect([...history]).toEqual([{ reason: 'filed twice' }])
+  expect(await edgesOf(dependent)).toEqual([{ after_issue: keeper, kind: 'after', broken: false, satisfied: false }])
+})
+
+test('a cycle through a needs and an after edge is refused with its path, and nothing is stored', async () => {
+  const [a, b, c] = [await queued('cycle-a'), await queued('cycle-b'), await queued('cycle-c')]
+  await must(w, ['issue', 'link', b, '--needs', a])
+  await must(w, ['issue', 'link', c, '--after', b])
+  const refused = await run(w, ['issue', 'link', a, '--after', c])
+  expect(refused.code).not.toBe(0)
+  const path = [a, c, b, a].map((id) => `Issue ${id.slice(6)}`).join(' waits for ')
+  expect(refused.err).toContain(path)
+  expect(await edgesOf(a)).toEqual([])
+
+  await must(w, ['issue', 'unlink', c, '--after', b])
+  expect(await edgesOf(c)).toEqual([])
+})
+
+test('a follows edge reads as no wait, and plan unafter refuses a needs edge it would not remove', async () => {
+  const [target, dependent] = [await queued('kinds-target'), await queued('kinds-dependent')]
+  await must(w, ['issue', 'link', dependent, '--follows', target])
+  const followed = await must(w, ['issue', 'show', dependent])
+  expect(followed.json).toMatchObject({ edges: { after: [], before: [] } })
+
+  await must(w, ['issue', 'link', dependent, '--needs', target])
+  // The other order too: a `follows` stored after the `needs` must not hide the wait.
+  await must(w, ['issue', 'unlink', dependent, '--follows', target])
+  await must(w, ['issue', 'link', dependent, '--follows', target])
+  const chain = await must(w, ['read', 'chain'])
+  expect(chain.json).toMatchObject({ blocking: { [dependent]: [target] } })
+  const refused = await run(w, ['plan', 'unafter', '--issue', dependent, '--after', target])
+  expect(refused.code).not.toBe(0)
+  expect(refused.err).toContain(`factory issue unlink ${dependent.slice(6)} --needs ${target.slice(6)}`)
+  expect((await edgesOf(dependent)).map((edge) => edge.kind)).toEqual(['follows', 'needs'])
+})
+
+test('an unknown edge kind is a 422 that names the four', async () => {
+  const issue = await queued('unknown-kind')
+  const refused = await run(w, ['issue', 'link', issue, '--body', JSON.stringify({ blocks: [issue] })])
+  expect(refused.code).not.toBe(0)
+  expect(refused.err).toContain('an edge kind is after, needs, follows, supersedes')
+  expect(refused.err).toContain('unknown_kind')
+})

@@ -510,7 +510,7 @@ export async function readPulse(
       SELECT e.issue_id, e.after_issue FROM factory.planning_edges e
       JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
       JOIN factory.issues b ON b.id = e.after_issue
-      WHERE e.satisfied_at IS NULL AND (b.state <> 'closed' OR e.held_at IS NOT NULL) ORDER BY e.issue_id, e.after_issue` as Promise<
+      WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs') AND (b.state <> 'closed' OR e.held_at IS NOT NULL) ORDER BY e.issue_id, e.after_issue` as Promise<
       unknown[]
     >,
     // red in production: an incident whose Issue is open (a regression is a stalled lead of its own)
