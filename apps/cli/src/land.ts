@@ -1660,9 +1660,11 @@ class Lander {
           this.sh,
           'ci',
           `CI on ${short(head)} still runs after ${Math.round(waited / 60_000)} min`,
-          workflowRan
-            ? 'factory land again once it finished'
-            : "no CI workflow run registered: find why it did not start; only when every workflow's paths filter skips this change: factory land --no-ci",
+          owed
+            ? workflowRan
+              ? 'factory land again once it finished'
+              : "no CI workflow run registered: find why it did not start; only when every workflow's paths filter skips this change: factory land --no-ci"
+            : 'the checks that report did not finish: find which, then factory land again',
           said,
         )
       if (state !== previous) this.out(`ci: ${state}`)
@@ -1673,15 +1675,17 @@ class Lander {
   }
 
   /**
-   * Whether a CI run is owed on the head. A repo whose `ship:` is `via: push` owes one only where the head holds a workflow file:
-   * with none, nothing is waited for, and checks that do report (another service's) still gate the land. A listing that cannot be
-   * read owes it.
+   * Whether a CI run is owed on the head. A repo whose `ship:` is `via: push` owes one only where the head or the base holds a
+   * workflow file: the head alone would let a branch delete the gate. With none, nothing is waited for, and checks that do report
+   * (another service's) still gate the land. A listing that cannot be read owes it.
    */
   private async ciOwed(head: string): Promise<boolean> {
     if (!this.repo.shipsByPush) return true
-    const listed = await this.sh.read(['git', 'ls-tree', '--name-only', head, '.github/workflows/'])
-    if (listed === null) return true
-    return listed.split('\n').some((path) => CI_WORKFLOW.test(basename(path)))
+    for (const tree of [head, this.origin]) {
+      const listed = await this.sh.read(['git', 'ls-tree', '--name-only', tree, '.github/workflows/'])
+      if (listed === null || listed.split('\n').some((path) => CI_WORKFLOW.test(basename(path)))) return true
+    }
+    return false
   }
 
   /** The refusal of a head whose checks all passed while the CI workflow has no run on it, naming the workflows the head holds. */
