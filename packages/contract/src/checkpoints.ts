@@ -14,7 +14,7 @@ const iso = z.iso.datetime({ offset: true })
 /**
  * What a Decision is: one question with its case. The class says why the choice is the owner's (anything else is the lead's,
  * the order "Decide and note it"); the exhibit shows the change where prose would narrate it. The limits are the form's:
- * `apps/server/src/domains/checkpoints/decision.ts` refuses each by name, `factory issue ask --help` states them.
+ * `apps/server/src/domains/checkpoints/decision.ts` refuses each by name, `factory issue ask --help --full` states them.
  */
 export const DECISION_CLASSES = [
   'direction',
@@ -117,8 +117,8 @@ const NoAnswer = z.object({
 const OptionInput = z.object({
   label: z.string().optional(),
   leadsTo: z.string().optional(),
-  reversible: z.boolean().optional(),
   cost: z.string().optional(),
+  reversible: z.boolean().optional(),
 })
 const NoAnswerInput = z.object({
   consequence: z.string().optional(),
@@ -201,9 +201,16 @@ export const AskBody = z
     /** at most three lines of 160 characters */
     checked: z.string().optional(),
     /** a JSON array of 2 to 4 `{label, leadsTo, cost, reversible}` */
-    options: z.array(OptionInput).optional(),
+    options: z
+      .array(OptionInput)
+      // documentation only: the use case refuses the count with every other violation
+      .meta({ minItems: DECISION_LIMITS.optionsMin, maxItems: DECISION_LIMITS.optionsMax })
+      .optional(),
     /** one optional exhibit, a JSON object whose `kind` is one of `EXHIBIT_KINDS` */
-    exhibit: z.record(z.string(), z.unknown()).optional(),
+    exhibit: z
+      .record(z.string(), z.unknown())
+      .meta({ 'x-shape': `{kind: ${EXHIBIT_KINDS.join('|')}, ...}` })
+      .optional(),
     /** the Spec the question belongs to (an artifact id) */
     artifact: z.string().optional(),
     /** a JSON object `{consequence, default, waitMinutes}` */

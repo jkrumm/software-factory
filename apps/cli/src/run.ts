@@ -11,7 +11,7 @@ import {
   verbIndex,
 } from '@software-factory/contract'
 import pkg from '../package.json' with { type: 'json' }
-import { bodyJsonSchema, fieldNotes, KIND_HINT } from './body-schema.ts'
+import { bodyJsonSchema } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
 import { doorTokenVerb } from './door.ts'
@@ -19,6 +19,7 @@ import { EXIT, FactoryError, type Notice, noticeLine, usage } from './exit.ts'
 import { correctFlags, positionalAsFlag } from './corrections.ts'
 import { commandLine, nearest } from './fix.ts'
 import { filingContract, filingGuide } from './filing.ts'
+import { exampleLine, fullHelp, shortHelp, usageOf } from './help.ts'
 import { followVerb } from './follow.ts'
 import { OPERATIONS } from './generated/operations.ts'
 import { planVerb } from './plan.ts'
@@ -26,16 +27,7 @@ import { projectVerb } from './project.ts'
 import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
 import { retroVerb } from './retro.ts'
-import {
-  boundWords,
-  type BodyField,
-  extensionOf,
-  type FlagValue,
-  type Io,
-  type Operation,
-  type QueryBound,
-  runOperation,
-} from './operation.ts'
+import { extensionOf, type FlagValue, type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
 import { retiredHint } from './retired.ts'
 import { DEFAULT_ROLES_FILE, loadRoleTable } from './roles.ts'
@@ -85,10 +77,6 @@ const aliasHelp = (operations: readonly Operation[]): string[] =>
     const call = (words: string) => (args ? `${words} ${args}` : words)
     return `  ${call(from).padEnd(24)}${call(to)} (since ${since})`
   })
-
-function usageOf(op: Operation): string {
-  return [...op.command, ...[...op.pathParams, ...op.args].map((name) => `<${name}>`)].join(' ')
-}
 
 const firstSentence = (text: string): string => text.split(/\.(?:\s|$)/)[0] ?? text
 
@@ -154,19 +142,34 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]
 
-/** `factory plan check --help`: the hand-written verb's usage line and summary; null when argv asks for no help or names no such verb. */
-function handWrittenHelp(argv: readonly string[]): string | null {
+const asksHelp = (argv: readonly string[]): boolean => argv.includes('--help') || argv.includes('-h')
+
+/**
+ * The help of a hand-written verb (`factory plan check --help`), or of a noun that has only such verbs
+ * (`factory slot --help`); null when argv asks for no help or names neither. `--full` adds nothing here, except for
+ * `issue schema`, whose whole text is the filing contract.
+ */
+function handWrittenHelp(argv: readonly string[], operations: readonly Operation[]): string | null {
   const end = argv.indexOf('--')
   const own = end === -1 ? argv : argv.slice(0, end)
-  if (!own.includes('--help') && !own.includes('-h')) return null
+  if (!asksHelp(own)) return null
   const row = HAND_WRITTEN.find(([usage]) => {
-    const words = usage
-      .split(' ')
-      .filter((word, i, all) => !/^[<[-]/.test(word) && all.slice(0, i).every((w) => !/^[<[-]/.test(w)))
-    return words.length > 0 && words.every((word, i) => own[i] === word)
+    const words = commandOf(usage).split(' ')
+    return words.every((word, i) => own[i] === word)
   })
-  // `hook` keeps stdout empty; `issue schema` is itself the help text
-  return row && row[0] !== 'hook <event>' && row[0] !== 'issue schema' ? `usage: ${BIN} ${row[0]}\n\n${row[1]}\n` : null
+  if (!row) return handWrittenGroupHelp(own, operations)
+  const [usage, summary] = row
+  const command = commandOf(usage)
+  if (command === 'issue schema' && own.includes('--full')) return `${filingGuide()}\n`
+  return `usage: ${BIN} ${usage}\n${exampleLine(command)}\n\n${summary}\n`
+}
+
+function handWrittenGroupHelp(own: readonly string[], operations: readonly Operation[]): string | null {
+  const [noun = '', ...rest] = own.filter((word) => !['--help', '-h', '--full', '--all'].includes(word))
+  if (rest.length || operations.some((op) => op.command[0] === noun)) return null
+  const entries = handWrittenEntries().filter((entry) => entry.group === noun)
+  const help = groupHelp(noun, entries)
+  return help && `${help}${entries.map((entry) => exampleLine(commandOf(entry.usage))).join('\n')}\n`
 }
 
 /** One verb as the help lists it: `group` is the noun, `token` what follows it in the list (`close <id>`), `usage` the whole line. */
@@ -384,66 +387,8 @@ const FIRST_STAGE = {
   format: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
   all: { type: 'boolean' },
+  full: { type: 'boolean' },
 } as const satisfies ParseArgsOptionsConfig
-
-/** `--state <open|closed|all>`, `--limit <n>  integer from 1 to 500`, `--repo <text>  1-200 characters`: what the contract allows. */
-function queryBoundHelp(bound: QueryBound): string {
-  const hint = bound.values ? `<${bound.values.join('|')}>` : bound.numeric ? '<n>' : '<text>'
-  const note = [
-    ...(bound.numeric === 'integer' ? ['integer'] : []),
-    boundWords(bound.min, bound.max),
-    boundWords(bound.minLength, bound.maxLength, 'characters'),
-  ].filter(Boolean)
-  return `--${bound.name} ${hint}${note.length ? `  ${note.join(' ')}` : ''}`
-}
-
-const flagHelp = (op: Operation, field: BodyField): string => {
-  if (op.bodySchema) {
-    const { hint, notes } = fieldNotes(op, field)
-    return [`--${field.flag} ${hint}`, field.required ? 'required' : '', ...notes].filter(Boolean).join('  ')
-  }
-  return [
-    `--${field.flag} ${field.untyped ? '<text|json>' : KIND_HINT[field.kind]}`,
-    field.required ? 'required' : '',
-    field.repeatable ? 'repeatable' : '',
-  ]
-    .filter(Boolean)
-    .join('  ')
-}
-
-/** `factory issue close --help`: the usage line, the summary and every flag with its marks. */
-function commandHelp(op: Operation): string {
-  const flags = [
-    ...op.queryParams.map((name) => {
-      const bare = op.queryFlags.find((flag) => flag.name === name)
-      if (op.issueParams?.includes(name)) return `--${name} <issue-id>  issue_<n> or a bare <n>`
-      const bound = op.queryBounds?.find((b) => b.name === name)
-      if (bound) return queryBoundHelp(bound)
-      return bare?.boolean ? `--${name} [true|false]` : bare ? `--${name}` : `--${name} <text>`
-    }),
-    ...op.bodyFields.filter((field) => !op.args.includes(field.name)).map((field) => flagHelp(op, field)),
-    ...(extensionOf(op)?.flags ?? []).map((flag) => `--${flag.name} <text>  repeatable  ${flag.help}`),
-    ...(op.body ? ['--body <json>  the whole body as JSON (- is stdin, @file a file); a flag overrides its key'] : []),
-    ...(op.body && op.bodySchema ? ["--schema  print the body's JSON Schema and exit"] : []),
-    '--format json|plain',
-    '--all  --format plain prints in full, not cut at 8 KB',
-  ]
-  const extra = extensionOf(op)?.help
-  const notes = op.bodyFields.some((field) => field.kind === 'string' || field.kind === 'json')
-    ? ["A string or JSON value: '-' reads stdin, '@path' a file ('@@x' is the text '@x').", '']
-    : []
-  return [
-    `usage: ${BIN} ${usageOf(op)} [flags]`,
-    '',
-    op.summary,
-    '',
-    'flags:',
-    ...flags.map((f) => `  ${f}`),
-    '',
-    ...notes,
-    ...(extra ? [extra, ''] : []),
-  ].join('\n')
-}
 
 /** What parseArgs knows about one operation: its query flags, its body fields, and the flags every command has. */
 function optionsOf(op: Operation): ParseArgsOptionsConfig {
@@ -453,6 +398,7 @@ function optionsOf(op: Operation): ParseArgsOptionsConfig {
     body: { type: 'string' },
     schema: { type: 'boolean' },
     all: { type: 'boolean' },
+    full: { type: 'boolean' },
     ...Object.fromEntries(op.queryParams.map((name) => [name, { type: 'string' }])),
     ...Object.fromEntries(Object.keys(extensionOf(op)?.flagAliases ?? {}).map((name) => [name, { type: 'string' }])),
     // A boolean takes `--flag`, `--flag true` and `--flag false`, which parseArgs' boolean type cannot: see `bareFlagsIn`.
@@ -589,7 +535,7 @@ function issueSchemaVerb(argv: readonly string[], io: Io): number {
 /** Runs one invocation and returns its exit code. Nothing asks anything. `operations` is the generated table (a test passes its own). */
 export async function run(argv: string[], io: Io, operations: readonly Operation[] = OPERATIONS): Promise<number> {
   try {
-    const verbHelp = handWrittenHelp(argv)
+    const verbHelp = handWrittenHelp(argv, operations)
     if (verbHelp) {
       io.out(verbHelp)
       return EXIT.ok
@@ -635,8 +581,15 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
       if (moved) parsed = parseOperation(op, moved.argv)
       for (const notice of [...flags.notices, ...(moved?.notices ?? [])]) io.err(`${noticeLine(notice)}\n`)
       if (parsed.values.help) {
-        io.out(commandHelp(op))
+        io.out(parsed.values.full ? fullHelp(op) : shortHelp(op))
         return EXIT.ok
+      }
+      if (parsed.values.full) {
+        throw usage(
+          `${op.command.join(' ')}: --full goes with --help`,
+          '',
+          `${BIN} ${op.command.join(' ')} --help --full`,
+        )
       }
       if (parsed.values.schema) {
         if (!op.body || !op.bodySchema) throw usage(`${op.command.join(' ')} takes no body`)

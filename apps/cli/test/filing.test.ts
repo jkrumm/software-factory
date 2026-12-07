@@ -54,8 +54,8 @@ describe('the filing contract', () => {
     expect(Object.keys(FACTS_EXAMPLE)).toEqual(FACTS_KEYS.map((k) => k.key))
   })
 
-  test('issue new --help carries the keys, the example, the factory path and FACTORY_TOKEN', async () => {
-    const { code, out } = await cli(['issue', 'new', '--help'])
+  test('issue new --help --full carries the keys, the example, the factory path and FACTORY_TOKEN', async () => {
+    const { code, out } = await cli(['issue', 'new', '--help', '--full'])
     expect(code).toBe(0)
     for (const { key } of FACTS_KEYS) expect(out).toContain(key)
     expect(out).toContain(JSON.stringify(FACTS_EXAMPLE, null, 2))
@@ -214,7 +214,7 @@ describe('the filing contract', () => {
 
   test('the limits the server holds are in the help of the verbs they bound', async () => {
     const { MAX_CONTENT, MAX_TITLE } = await import('../../server/src/domains/checkpoints/artifact.ts')
-    const submit = (await cli(['artifact', 'submit', '--help'])).out
+    const submit = (await cli(['artifact', 'submit', '--help', '--full'])).out
     expect(submit).toContain(`--title at most ${MAX_TITLE} characters`)
     expect(submit).toContain(`--content at most ${MAX_CONTENT} characters`)
     expect(submit).toContain('starts from apps/console/templates/artifact.html')
@@ -222,12 +222,12 @@ describe('the filing contract', () => {
     expect(submit).toContain('never ASCII art')
     expect(submit).toContain('apps/console/scripts/diagram.ts')
     expect((await cli(['issue', 'ship', '--help'])).out).toContain('1-4000 characters')
-    const errand = (await cli(['errand', 'raise', '--help'])).out
+    const errand = (await cli(['errand', 'raise', '--help', '--full'])).out
     for (const word of ['--tried', 'factory door token new', 'secrets-run']) expect(errand).toContain(word)
   })
 
   test("the rules a lead's brief left to its verbs are in the help of each verb", async () => {
-    const help = async (...words: string[]) => (await cli([...words, '--help'])).out
+    const help = async (...words: string[]) => (await cli([...words, '--help', '--full'])).out
     for (const word of [
       'A Spec is your plan, not a question',
       '"## Build" section (what you will build, at most 8 lines)',

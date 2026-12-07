@@ -1,4 +1,4 @@
-import { FILING, PLAN_LIMITS, SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from '@software-factory/contract'
+import { FILING, PLAN_LIMITS, SIGNAL_TEXT_GUIDE, SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from '@software-factory/contract'
 import { commandLine, shellWord } from './fix.ts'
 import type { FixContext, OperationExtension } from './operation.ts'
 import {
@@ -81,7 +81,7 @@ const WHERE = [
 
 const factsShape = `{${FILING.facts.keys.map((k) => `"${k.key}": "..."`).join(', ')}}`
 
-/** `factory issue schema`, and the end of `factory issue new --help`: everything a first-time filer needs. */
+/** `factory issue schema`, and the end of `factory issue new --help --full`: everything a first-time filer needs. */
 export function filingGuide(): string {
   const keyWidth = Math.max(...FILING.facts.keys.map((k) => k.key.length))
   const flagWidth = Math.max(...FILING.flags.map((f) => f.flag.length))
@@ -227,6 +227,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     notice: syncNotice,
   },
   'issue.show': {
+    rules: ["The id is the number or issue_<n>, never a plan row's key or a session key."],
     help: "`edges.after` lists what the Issue waits on and `edges.before` the open Issues that wait on it: stored `after` edges (`via: edge`, what `factory issue replan` edits) and a lead's own dependency wait (`via: wait`). `factory read chain --issue <id> --format plain` shows the whole chain around it. `errands` lists the Issue's Errands with `lastCheckedAt`, the check's `checkNote` and `nextCheckAt` (the desk pass runs the check then at the latest; `factory errand check <id>` runs it now). The id is the number or `issue_<number>`, never a plan row's key (`ren-...`) or a session key: `factory plan show <project>` maps a row to its Issue, and any other text answers 400 (`invalid_request`). A number no Issue has answers 404 (`not_found`); `factory issue list --state all` lists the Issues to pick from.",
     plain: issueShowPlain,
   },
@@ -304,18 +305,35 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
         help: 'one acceptance line that does not hold, with why',
       },
     ],
+    rules: [
+      'One --met "<what shows it>" or --not-met "<why>" per acceptance line of the Issue.',
+      '--call names this ship: ship-<attempt>, then ship-<attempt>-2 after a regression; the same name twice is one ship.',
+      'After factory land and the deploy: 409 until the work is on the default branch and deployed. You type no commit (work landed in another repo: --repo and --commit).',
+    ],
     help: 'State each acceptance line of the Issue with one flag: --met "<what shows it>" or --not-met "<why>", repeatable, stored in the order given (an Issue that states none takes one --met line saying what you verified). --acceptance "met: <why>" / "not met: <why>" is the older form and mixes with them in the order given; a line that starts with neither status is stored as not met and the answer names its line number (nothing is refused for it); over 500 characters is cut. A `not met` with its why is allowed and honest; a ship stating nothing is counted as friction, like one without a /review at standard or deep (the factory never refuses a ship for a review). The factory finds what your branch, or an earlier attempt\'s, landed on the default branch: you type no commit. Work that landed in another repo than the Issue\'s ships with `--repo <name>` and `--commit <sha>`. A ship is refused (409) until the work is on the default branch (`factory land`) and, in a project that deploys, the deployed version holds that commit (deploy from the main checkout, then ship). A refused call leaves its `--call` name free: ship again with the same name. `--call` names this ship (`ship-<attempt>`, then `ship-<attempt>-2` after a regression): the same name twice is one ship. `--decided "<choice>. Revert: <how>"` and `--idea "<idea>. Why: <evidence>"` (each repeatable, up to 20 lines of 1-500 characters) store what you decided and what you noticed on the ship as facts for the planner and the owner; a line is stored as given, never parsed and never refused.',
     notice: shipNotice,
   },
   'queue.set': {
+    rules: [
+      'A drain takes --why and --until <iso time>, at most a year ahead; only that date or `queue set run` ends it.',
+    ],
     help: 'A drain takes --why (the same flag as --reason) and --until <iso time>, the date it ends by itself: after now and at most a year ahead, otherwise refused naming until. Only that date ends it, never an age; a drain whose until has passed holds nothing and `queue get` says it passed. A drain with neither is accepted, and the answer carries a notice. `factory queue set run` ends a drain by hand.',
     flagAliases: { why: 'reason' },
     notice: (data) => (data as { notice?: string | null }).notice ?? '',
   },
   'issue.close': {
+    rules: [
+      'An alert closed without a ship is quiet 24 h: write the reason for the lead that gets it next.',
+      "Name `cause owner: <repo>` when the cause is another repo's.",
+    ],
     help: "An alert's Issue closed dropped, or done without a ship, keeps that alert quiet for 24 hours: write the reason for the lead that gets it next, who reads it. When the cause is another repo's, name it as `cause owner: <repo>`: a subject that keeps opening Issues nothing ships from files its retune there.",
   },
   'issue.defer': {
+    rules: [
+      "--until over 24 h ahead is taken as 24 h. A filed Issue that waits on a dated event (a release cooldown) takes --dated --until <date> --reason '<the event>', up to 30 days.",
+      'A person or a time is --until, another Issue --after, a release or pull request --gate, an outside review --review.',
+      'Never defer to watch something. agw answering a /review `held` is --until the reset time it prints.',
+    ],
     notice: (data) => (data as { notice?: string }).notice ?? '',
     help: "A deferral is for a short, named event, and it gives up your place until it ends; never defer to watch something over time. --until more than 24 hours ahead is taken as 24 hours, and the answer says that longer waits are dated work (a plan row with not_before); nothing is refused. An Issue already filed that has to wait for a dated event (a release cooldown, a window) waits with --dated --until <date> --reason '<the event>': --dated needs both and lifts the cap to 30 days; no plan row is added or closed, and the Issue keeps its place in its chain. --reason <text> (optional) says why you wait: `issue show` prints it. --review <pull request URL or #number> waits on someone else's review (a required review by a team or another person, work repos above all): the factory polls it every 15 minutes through `gh` or `glab` and wakes you when it is approved, gets changes requested or a new review comment, merges or closes; it shows as waiting on others, never in Needs you. A /review that agw answers `held` is deferred --until the reset time it prints. Which to use: a person or a time is --until; another Issue or a published release is --after or --gate. --gate release:<package>@<range> (the npm registry) or --gate pr:<url> (merged, closed or approved; --review also wakes on a comment or requested changes) may be given with --after and repeated: the factory wakes you when the last of them has passed, with each outcome. An awaited event none of these covers is waited on with --until, the time you look again: that is no block.",
   },
@@ -329,14 +347,38 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: "The owner's annotations are comments, often wider than the page: answer each one. A deferral's --note names the Issue or signal you filed for it, a decline's its reason. `factory issue ship` and `factory issue close --outcome done` are refused while one is unanswered.",
   },
   'issue.ask': {
+    rules: [
+      'Only --class spend|direction|irreversible|people|security|look reaches the owner; any other choice is yours.',
+      "--question ends in '?', --recommendation is one option's label, --no-answer's default a reversible one with waitMinutes.",
+      "Ask only if the answer changes the build; a person's chore is `errand raise`, a wait is `issue defer`.",
+    ],
     help: decisionHelp,
     jsonArrayFields: { options: 'a JSON array of 2 to 4 {label, leadsTo, cost, reversible}' },
     fix: askFixOf,
   },
-  'errand.raise': { help: errandHelp },
-  'artifact.submit': { help: submitHelp },
+  'errand.raise': {
+    rules: [
+      "An Errand is for a person's hands, never what a token or the mini can do. --need is required; --tried says what you ran first.",
+      "A MacBook step is --cmd '<command>' --host macbook: idempotent, no `ssh -t`, sudo only as `sudo -S`.",
+      'Raise it as the last step of a turn and end the turn.',
+    ],
+    help: errandHelp,
+  },
+  'artifact.submit': {
+    rules: [
+      'A Concept waits for the verdict; a Spec only for an owner gate (checkpoint `gate`) or a Replan of its row; a Report never.',
+      `A Spec holds Build and Decided, at most ${SPEC_VISIBLE_MAX} characters outside <details>, fenced code and images.`,
+      "--content @file.md. What in it is the owner's is a Decision beside it (`issue ask`).",
+    ],
+    help: submitHelp,
+  },
   'artifact.new': { help: [imagesHelp, htmlHelp].join(' ') },
   'artifact.revise': {
+    rules: [
+      'Answers a verdict of `changes`. A Concept or Spec needs --attempt, a Report none.',
+      'A revised Concept or gate Spec waits again: ship, close and defer are 409 until its verdict.',
+      `A Spec stays in its form: Build and Decided, at most ${SPEC_VISIBLE_MAX} visible characters.`,
+    ],
     help: [
       "A verdict of `changes` is answered by a revision, not only by a push. A revision of your plan does not wait, one that answers Changes included; a revision of a Concept or of an owner gate's Spec opens a new verdict wait in which `ship`, `close` and `defer` are refused (409): ship or close what is already done before you revise, and if the revision is needed first, end the turn and ship from the verdict note.",
       'A Concept or Spec needs --attempt (your attempt number); a Report never needs it.',
@@ -346,11 +388,23 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
       htmlHelp,
     ].join(' '),
   },
-  'signal.file': { fieldHints: { kind: signalKindHint }, fix: signalFromFixOf },
-  'issue.amend': { help: amendHelp, jsonObjectFields: { facts: factsHint } },
+  'signal.file': { rules: [SIGNAL_TEXT_GUIDE], fieldHints: { kind: signalKindHint }, fix: signalFromFixOf },
+  'issue.amend': {
+    rules: [
+      '--facts replaces the whole object; --set <key>=<value> changes one key (an empty value removes it).',
+      "The owner's verb: a lead gets 403 and writes a note or a plan row.",
+    ],
+    help: amendHelp,
+    jsonObjectFields: { facts: factsHint },
+  },
   'issue.seat': { notice: seatNotice },
   'issue.refile': { notice: seatNotice, jsonObjectFields: { seat: seatHint } },
   'issue.new': {
+    rules: [
+      '--facts @file is one JSON object: why, what, change, acceptance, decided, not. `factory issue schema` has the contract.',
+      'File no --seat unless the work needs one. --after <id> orders it.',
+      "The owner's and the orchestrator's verb: a lead files `factory signal file`.",
+    ],
     help: filingGuide(),
     notice: seatNotice,
     jsonObjectFields: { facts: factsHint, seat: seatHint },

@@ -34,6 +34,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **A verb** is `factory <noun> <verb> [id] [flags]`; an id is positional and takes `N` or `issue_N`; a verb used over 100 times a week is never renamed.
   A new verb needs an entry in `packages/contract/src/verb-docs-*.ts` (task, line, example; a hand-written verb also `callers` or `callersLike`, a generated one takes its callers from its policy row), or `apps/cli/test/verb-docs.test.ts` fails, and a row in `policy.ts`, or the route is 403 for everyone;
   `apps/cli/src/generated/operations.ts` and `packages/contract/src/generated/verb-callers.ts` come from `bun apps/cli/scripts/generate.ts`.
+  A verb's `--help` stays under 2 KB (`apps/cli/test/help.test.ts`): long text is its `help` (shown by `--help --full`) beside at most three `rules` lines (`apps/cli/src/filing.ts`).
 - **Who may call what:** `apps/server/src/api/policy.ts`; a route with no row is 403 for everyone, so its row comes first
   (`apps/server/test/policy.test.ts`). Only `GET /health` is public.
 - **Trust boundary.** The owner's and orchestrator's tokens can start Claude Code with `--dangerously-skip-permissions`, so a
