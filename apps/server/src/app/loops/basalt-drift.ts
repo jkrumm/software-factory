@@ -20,6 +20,7 @@ import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { repoTextOf } from '../../domains/planning/sync.ts'
 import { openReferrals } from '../../domains/team/record.ts'
 import type { TeamStore } from '../../domains/team/ports.ts'
+import { queueWake } from '../team-wakes.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { amendIssue } from '../issue-amend.ts'
 import { fileNewIssue, type NewIssueDeps } from '../issue-new.ts'
@@ -62,13 +63,15 @@ export interface BasaltDriftWiring {
     loopReads: LoopReads
   }>
   clock: Clock
+  /** `config/team.json`: shifts a member may begin in a host-local day */
+  wakesPerDay: number
   sources: DriftSources & BumpSources
   /** the filing path of a bump Issue and of its amend: the same one the owner's verbs take */
   filing: NewIssueDeps
 }
 
 /** The bump pass's deps: the finder's ledger, and the filing and amend paths the owner's own verbs take. */
-export const bumpDepsOf = ({ uow, clock, sources, filing }: BasaltDriftWiring): BumpDeps => ({
+export const bumpDepsOf = ({ uow, clock, sources, filing }: Omit<BasaltDriftWiring, 'wakesPerDay'>): BumpDeps => ({
   clock,
   sources,
   filed: () => uow.run(async ({ loopReads }) => ok((await loopReads.classIssues('basalt'))[BUMP_FINDER] ?? [])),
@@ -118,9 +121,9 @@ const read = async <T>(what: string, result: Promise<Result<T, PortError>>): Pro
   return out.value
 }
 
-/** The passes' deps over the unit of work. A work repo (no `project.yaml` of its own, or `work: true`) is marked so the pass never reads it. */
-const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
-  const { uow, clock, sources } = wiring
+/** The passes' deps over the unit of work (exported for the scenario that replays a release through them). A work repo (no `project.yaml` of its own, or `work: true`) is marked so the pass never reads it. */
+export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
+  const { uow, clock, sources, wakesPerDay } = wiring
   return {
     clock,
     sources,
@@ -151,9 +154,20 @@ const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
         MAINTAINER,
       ).map((referral) => referral.key),
     latest: () => uow.run(async ({ basalt }) => ok(await basalt.latest())),
+    // the run and its wakes in one transaction: a shift takes every reason of the run, and none is lost between the two
     record: (run) =>
-      uow.run(async ({ basalt }) => {
+      uow.run(async ({ basalt, team }) => {
         await basalt.record(run)
+        for (const [n, reason] of run.diff.reasons.entries()) {
+          await queueWake(team, {
+            member: MAINTAINER,
+            wake: `drift:${run.at.getTime()}:${n}`,
+            reason: reason.line,
+            now: run.at,
+            cap: wakesPerDay,
+            ownerTyping: false,
+          })
+        }
         return ok(undefined)
       }),
   }
@@ -184,8 +198,7 @@ const reason = (what: string, error: PortError): string => `${what}: ${error.kin
 
 /**
  * One read of the whole picture and its comparison with the newest stored run (`diffOf`). An unchanged hash writes nothing;
- * a changed one stores the hash, the parts and the diff (the wake reasons are in it until the wake queue, row tm-wake-queue,
- * takes them). A source that cannot be read keeps the value of the last run, so a failed day neither moves the hash nor
+ * a changed one stores the hash, the parts and the diff, and its wake reasons enter the Basalt Maintainer's wake queue. A source that cannot be read keeps the value of the last run, so a failed day neither moves the hash nor
  * moves it back the day after. Only projects that are not work repos are read. The bump Issues are asked every pass, changed
  * hash or not (`basalt-bumps.ts`): what was asked before is in their ledger, not in the hash.
  */

@@ -34,6 +34,12 @@ export const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
 }
 
 /**
+ * The shift members (row tm-bm-live): woken by a change, a few times a day at most, so the tab is closed once the shift's
+ * line is written, its turn has ended and no shift is due. The others keep a standing tab.
+ */
+const SHIFT_MEMBERS: ReadonlySet<MemberName> = new Set(['basalt-maintainer'])
+
+/**
  * What a member may not do with Claude Code's own tools: it reads and calls `factory`, it never edits a file. Its shell stays
  * a write path, which is why it starts in a folder of its own.
  */
@@ -58,7 +64,10 @@ export interface TeamShiftDeps {
   wakes: Pick<TeamWakes, 'next' | 'open' | 'running' | 'checkBudget'>
   /** `team log`: the watchdog closes a silent shift with it */
   log: TeamUses['log']
-  terminals: Pick<Terminals, 'find' | 'start' | 'type' | 'put' | 'nameTab' | 'screen' | 'interrupt' | 'close'>
+  terminals: Pick<
+    Terminals,
+    'find' | 'start' | 'type' | 'put' | 'nameTab' | 'screen' | 'interrupt' | 'close' | 'holdsDraft'
+  >
   /** the team record: the member's hooks, starts and clears */
   uow: UnitOfWork<{ team: TeamStore }>
   /** a row of the role table (`member-<name>`) */
@@ -92,6 +101,8 @@ export type ShiftPass =
   | { did: 'failed'; shift: string }
   /** `/clear` was typed after shift `shift` */
   | { did: 'cleared'; shift: string }
+  /** a shift member's tab was closed: nothing is due */
+  | { did: 'closed' }
 
 export type ShiftPacket = (input: {
   member: MemberName
@@ -216,7 +227,13 @@ export function teamShifts(deps: TeamShiftDeps) {
       kind: 'tab_started',
       payload: {
         account: account.value,
-        why: hung ? 'hung' : wall ? 'wall' : memberAccount(events.value, member) === null ? 'wake' : 'gone',
+        why: hung
+          ? 'hung'
+          : wall
+            ? 'wall'
+            : memberAccount(events.value, member) === null || (SHIFT_MEMBERS.has(member) && !shift)
+              ? 'wake'
+              : 'gone',
         ...(shift ? { shift } : {}),
       },
     })
@@ -364,6 +381,23 @@ export function teamShifts(deps: TeamShiftDeps) {
   }
 
   /**
+   * Closes a shift member's tab when nothing is due. A turn that still runs after the line (the answer, an explorer) ends
+   * first, and a tab that holds typed text is the owner's until it is sent.
+   */
+  async function dismiss(member: MemberName): Promise<Result<ShiftPass>> {
+    const idle = ok<ShiftPass>({ did: 'idle' })
+    if (!SHIFT_MEMBERS.has(member)) return idle
+    const live = await liveTab(member)
+    if (!live.ok) return live
+    if (!live.value || !turnEnded(live.value.status)) return idle
+    const draft = await deps.terminals.holdsDraft(memberKey(member))
+    if (!draft.ok) return draft
+    if (draft.value) return idle
+    const closed = await deps.terminals.close(memberKey(member))
+    return closed.ok ? ok({ did: 'closed' }) : closed
+  }
+
+  /**
    * A shift whose line could not be typed is closed as failed by the same rule: no output in the tab for the idle limit (a
    * session stuck on a dialog, a put that keeps failing, no session at all). A member that works on is never closed.
    */
@@ -404,7 +438,7 @@ export function teamShifts(deps: TeamShiftDeps) {
     /**
      * One pass for one member: a paused one only has its running shift ended; a running shift is delivered or watched; else
      * a context past the bound is cleared; else, when a wake is due, the session is made ready, the shift opened with every
-     * wake due, and its line typed. A member with no wake gets no tab.
+     * wake due, and its line typed. A member with no wake gets no tab, and a shift member's is closed (`dismiss`).
      */
     async pass(member: MemberName): Promise<Result<ShiftPass, PortError>> {
       await price(member)
@@ -422,11 +456,13 @@ export function teamShifts(deps: TeamShiftDeps) {
         if (owed?.shift === running.value.shift) return deliverOrFail(member, owed)
         return watch(member, running.value)
       }
+      const due = await deps.wakes.next(member)
+      if (!due.ok) return due
+      // a tab that is about to be closed needs no clear
+      if (!due.value && SHIFT_MEMBERS.has(member)) return dismiss(member)
       const cleared = await clear(member)
       if (!cleared.ok) return cleared
       if (cleared.value) return ok(cleared.value)
-      const due = await deps.wakes.next(member)
-      if (!due.ok) return due
       if (!due.value) return ok({ did: 'idle' })
       // The session first: a shift is opened only once there is a tab to send it to.
       const terminal = await session(member)

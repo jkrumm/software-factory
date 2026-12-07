@@ -41,6 +41,7 @@ export function fakeTerminals() {
     },
     put: async (input: { name: string }) => ok(`/beside/${input.name}`),
     nameTab: async () => {},
+    holdsDraft: async () => ok(false),
     screen: async () => ok(fake.shows),
     interrupt: async (terminal: string) => {
       fake.interrupted.push(terminal)
