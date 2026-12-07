@@ -26,8 +26,11 @@ export interface ProjectSource {
   resolve(repo: string): Promise<Result<RepoRef | null>>
   /** whether a stored repo is still a repo on disk: a directory with its own git directory, so a deleted checkout or a linked worktree is not */
   present(path: string): Promise<boolean>
-  /** reads both files from the default branch; `fetch` asks the remote first */
-  read(repo: RepoRef, options: { fetch: boolean }): Promise<Result<RepoRead>>
+  /**
+   * reads both files and the plan folder from the default branch; `fetch` asks the remote first, and a folder file whose
+   * blob `known` holds for its path is not read
+   */
+  read(repo: RepoRef, options: { fetch: boolean; known?: ReadonlyMap<string, string> }): Promise<Result<RepoRead>>
 }
 
 export interface PlanningStore {

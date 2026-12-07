@@ -155,6 +155,16 @@ export type PlanFolder = {
   problems: PlanProblem[]
 }
 
+/** Why a row file has no place in the layout. */
+export const MISPLACED_ROW = 'a row file lives in docs/plan/<plan>/ or its done/'
+
+/** Where a path below `docs/plan/` sits: its plan's folder and whether it is in `done/`; null: outside the layout. */
+export function rowPlace(below: string): { plan: string; done: boolean } | null {
+  const parts = below.split('/')
+  const done = parts.length === 3 && parts[1] === 'done'
+  return parts.length === 2 || done ? { plan: parts[0] ?? '', done } : null
+}
+
 export type PlanFolderInput = {
   /** path to text: `<key>.yaml`, `done/<key>.yaml`, `plan.md`, under any prefix; other files are ignored */
   files: Readonly<Record<string, string>> | ReadonlyMap<string, string>

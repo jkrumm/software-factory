@@ -18,6 +18,8 @@ export interface PlanRecord {
   /** the git blob and the commit it was read at */
   blob: string
   commit: string
+  /** why the `plan.md` of `blob` was not taken over; the fields above are the last good ones */
+  parseError: string | null
   syncedAt: Date
 }
 
@@ -32,7 +34,10 @@ export interface PlanEvent {
   at: Date
 }
 
-/** One plan row file; a file that does not parse is a row with `parseError` and no `head` or `facts`. */
+/**
+ * One plan row file. A file that does not parse sets `parseError` and keeps the last good `head` and `facts` (empty when it
+ * never parsed). A row whose file is gone from the branch stays, `open` false.
+ */
 export interface PlanRowRecord {
   project: string
   key: string

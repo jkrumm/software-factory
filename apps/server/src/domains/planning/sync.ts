@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Result } from '../../kernel/result.ts'
+import type { PlanFolderRead } from './folder.ts'
 import { type PlanFile, parsePlan } from './plan.ts'
 import type { RepoRef } from './ports.ts'
 import { defaultProject, parseProject, type ProjectFile } from '@software-factory/contract/project'
@@ -21,6 +22,8 @@ export interface RepoRead {
   /** the committed `project.yaml` is newer than the running release, so its schema may not know it yet */
   projectAheadOfRelease?: boolean
   plan: FileRead
+  /** `docs/plan/`; absent: not listed, and what is stored of it stays */
+  folder?: PlanFolderRead
 }
 
 export interface FileError {
@@ -155,6 +158,20 @@ export function synced(input: {
     }
   }
   return next
+}
+
+/**
+ * The stored project when a key is in both plan layouts: a plan error, and the last valid `docs/plan.yaml` stays in force, as
+ * for one that does not parse.
+ */
+export function refusedPlan(previous: StoredProject | null, next: StoredProject, message: string): StoredProject {
+  return {
+    ...next,
+    plan: previous?.plan ?? null,
+    planSha: previous?.planSha ?? null,
+    planWarnings: previous?.planWarnings ?? [],
+    planError: { message, sha: next.planSha },
+  }
 }
 
 /**
