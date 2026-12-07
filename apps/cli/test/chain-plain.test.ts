@@ -37,10 +37,20 @@ describe('read chain --format plain', () => {
     expect(lines.split('\n')).toEqual([`issue_2\tqueued\tapp\t${'x'.repeat(59)}…`, 'issue_1\tclosed\tapp\tissue_1'])
   })
 
+  test('the root is named when the answer is whole', () => {
+    expect(chainPlain(model, { issue: '3' })).toContain('blocked by: (root issue_2)')
+  })
+
   test('--issue with --repo says that other repos are left out', () => {
-    const narrowed = { ...model, nodes: [node('issue_3')], edges: [] }
+    const narrowed = {
+      ...model,
+      nodes: [node('issue_3'), node('issue_4')],
+      edges: [{ from: 'issue_3', to: 'issue_4', closed: false }],
+    }
     expect(chainPlain(narrowed, { issue: 'issue_3', repo: 'app' }).split('\n')).toEqual([
       'issue_3\tqueued\tapp\tissue_3',
+      'blocked by:',
+      'issue_4\tqueued\tapp\tissue_4',
       'only app: blockers and waiters in other repos are not listed, leave out --repo for them',
     ])
   })
@@ -48,7 +58,7 @@ describe('read chain --format plain', () => {
   test('with --issue the asked one first, then blocked by with the root, blocking, and the rest', () => {
     expect(chainPlain({ ...model, hidden: 3 }, { issue: '3' }).split('\n')).toEqual([
       'issue_3\tqueued\tapp\tissue_3',
-      'blocked by: (root issue_2)',
+      'blocked by:',
       'issue_2\tqueued\tapp\tissue_2',
       'issue_4\tqueued\tapp\tissue_4',
       'blocking:',

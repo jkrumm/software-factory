@@ -295,11 +295,12 @@ function openReach(model: ChainModel, start: string, way: 'blockers' | 'blocked'
  * The asked Issue's line, then what it is blocked by (the root named: a blocker that nothing open blocks), what it is
  * blocking, and what else is connected (released edges, and what a `--repo` cut from its path).
  */
-function chainOfIssue(model: ChainModel, asked: string): string[] {
+function chainOfIssue(model: ChainModel, asked: string, whole: boolean): string[] {
   const own = model.nodes.find((n) => n.id === asked)
   const blockers = openReach(model, asked, 'blockers')
   const blocked = openReach(model, asked, 'blocked')
-  const roots = [...blockers].filter((id) => !model.edges.some((e) => !e.closed && e.from === id))
+  // a blocker left out of the answer would make the one before it look like the root
+  const roots = whole ? [...blockers].filter((id) => !model.edges.some((e) => !e.closed && e.from === id)) : []
   const group = (title: string, nodes: ChainNode[]) => (nodes.length > 0 ? [title, ...nodes.map(chainLine)] : [])
   const rest = model.nodes.filter((n) => n.id !== asked && !blockers.has(n.id) && !blocked.has(n.id))
   return [
@@ -326,7 +327,7 @@ export function chainPlain(data: unknown, flags: Readonly<Record<string, unknown
   if (model.overlaps) return model.overlaps.map((o) => [o.repo, o.path, o.nodes.join(',')].join('\t')).join('\n')
   const issue = typeof flags.issue === 'string' ? `issue_${flags.issue.replace(/^(issue_|#)/, '')}` : null
   const lines = issue
-    ? chainOfIssue(model, issue)
+    ? chainOfIssue(model, issue, typeof flags.repo !== 'string' && !model.hidden)
     : model.nodes.toSorted((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(chainLine)
   // the answer holds no edge into another repo, so the groups above cannot say the Issue is free
   if (issue && typeof flags.repo === 'string') {
