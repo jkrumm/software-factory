@@ -8,7 +8,7 @@ import { packetReader, shiftPacket } from '../../src/compose-packet.ts'
 import type { TeamEvent } from '../../src/domains/team/record.ts'
 import { memberToken } from '../../src/kernel/member-token.ts'
 import { key } from '../../src/kernel/keys.ts'
-import { chainSection, cyclesOf } from '../../src/read/packet-chain.ts'
+import { chainSection, cyclesOf, staleSection } from '../../src/read/packet-chain.ts'
 import { renderPacket, tokensOf } from '../../src/read/packet.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -308,6 +308,38 @@ describe('the Queue Manager packet of a busy day', () => {
     expect((await get('/v1/packet/queue-manager', tokens.read)).status).toBe(403)
     expect((await get('/v1/packet/basalt-maintainer', tokens.owner)).status).toBe(404)
     expect((await get('/v1/packet/queue-manager?since=999', tokens.owner)).status).toBe(422)
+  })
+})
+
+describe('staleSection', () => {
+  test("a work repo's drain, which names no switch, is one line with one command", () => {
+    const entries = [1, 2, 3].map((n) => ({
+      issue: `issue_${n}`,
+      repo: 'private',
+      project: 'private',
+      kind: 'drain' as const,
+      root: null,
+      setter: 'owner',
+      since: ago(100).toISOString(),
+      hours: 100,
+      lastAct: null,
+    }))
+    const group = {
+      project: 'private',
+      kind: 'drain' as const,
+      setter: 'owner',
+      count: 3,
+      since: ago(100).toISOString(),
+    }
+    const lines = staleSection({
+      at: NOW.toISOString(),
+      thresholdHours: 72,
+      queueRead: true,
+      count: 3,
+      groups: [{ ...group, words: 'private drain x3' }],
+      entries,
+    })
+    expect(lines).toEqual(['- private drain x3: factory issue show issue_1'])
   })
 })
 

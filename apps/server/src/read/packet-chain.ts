@@ -51,8 +51,9 @@ export function staleSection(stale: StaleWaitsModel | null): string[] {
       const mine = stale.entries.filter(
         (entry) => entry.project === group.project && entry.kind === group.kind && entry.setter === group.setter,
       )
-      // each switch of a drain has to be set; any other group is begun at its oldest
-      const ends = [...new Set((group.kind === 'drain' ? mine : mine.slice(0, 1)).map(releaseOf))]
+      // each switch a drain names has to be set; any other group, and a work repo's drain with no switch, is begun at its oldest
+      const switches = group.kind === 'drain' ? mine.filter((entry) => entry.root !== null) : []
+      const ends = [...new Set((switches.length > 0 ? switches : mine.slice(0, 1)).map(releaseOf))]
       return `- ${group.words}: ${ends.join('; ')}`
     })
   return [...lines, ...(stale.queueRead ? [] : ['- held Issues unread: the queue read failed'])]
