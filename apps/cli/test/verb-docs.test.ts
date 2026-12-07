@@ -30,137 +30,43 @@ const ALL = [...GENERATED, ...HAND]
  */
 const UNDOCUMENTED: readonly string[] = [
   'accounts mode',
-  'accounts status',
   'artifact annotate',
-  'artifact annotation-reply',
-  'artifact collection-edit',
-  'artifact collection-list',
-  'artifact collection-new',
-  'artifact collection-pin',
   'artifact collection-read',
-  'artifact collection-show',
-  'artifact link',
-  'artifact list',
-  'artifact new',
   'artifact read',
-  'artifact retire',
-  'artifact revise',
-  'artifact show',
-  'artifact submit',
   'artifact verdict',
   'capacity admit',
-  'capacity get',
   'capacity refresh',
   'decision answer',
-  'decision list',
-  'decision show',
-  'decision take-default',
-  'deploy-lock',
   'desk push',
   'door report',
-  'door route-remove',
-  'door route-set',
-  'door routes',
   'door token new',
   'errand approve',
-  'errand check',
-  'errand done',
-  'errand list',
-  'errand raise',
-  'errand request',
   'errand turn-back',
-  'follow',
-  'health get',
   'hook',
   'issue amend',
   'issue answer',
-  'issue ask',
-  'issue block',
   'issue cancel',
-  'issue close',
-  'issue defer',
-  'issue list',
   'issue new',
-  'issue note',
   'issue pause',
   'issue prio',
-  'issue quality',
   'issue reopen',
-  'issue replan',
-  'issue schema',
   'issue seat',
-  'issue ship',
-  'issue show',
-  'issue withdraw',
-  'land',
-  'lead get',
-  'loop list',
   'loop run',
-  'merge-lock',
   'plan after',
-  'plan check',
-  'plan context',
   'plan merge',
   'plan pass',
   'plan replan',
-  'plan schema',
   'plan settle',
-  'plan show',
   'plan unafter',
-  'project check',
-  'project list',
-  'project schema',
-  'project show',
-  'project sync',
-  'queue get',
   'queue order',
   'queue prio',
   'queue set',
-  'read capacity-loop',
-  'read chain',
-  'read decided',
-  'read done',
-  'read endeavours',
-  'read finders',
-  'read fix-follow',
-  'read flow',
-  'read flow-trend',
-  'read follow-ups',
-  'read friction',
-  'read health',
-  'read host',
-  'read judgments',
-  'read kpis',
-  'read machine',
-  'read machines',
-  'read needs',
-  'read overview',
-  'read project-digests',
-  'read project-hygiene',
-  'read project-index',
-  'read project-page',
-  'read project-setup',
-  'read pulse',
-  'read retro',
-  'read roadmap',
-  'read seats',
-  'read session',
-  'read sessions',
-  'read since',
   'read since-visit',
-  'read stale-waits',
-  'read test-failures',
-  'read throughput',
   'retro',
   'role get',
   'role list',
-  'schema project',
-  'session note',
   'signal dismiss',
-  'signal file',
-  'signal list',
   'signal promote',
-  'slot run',
   'team decline',
   'team log',
   'team note',
@@ -245,6 +151,10 @@ describe('the verb table', () => {
     expect([...UNDOCUMENTED]).toEqual([...new Set(UNDOCUMENTED)].sort())
   })
 
+  test('no agent-callable generated verb remains undocumented', () => {
+    expect(UNDOCUMENTED.filter((command) => VERB_CALLERS[command]?.includes('agent'))).toEqual([])
+  })
+
   test('a verb without an entry is named', () => {
     const docs = [entry('issue show', { example: 'factory issue show 12' })]
     const problems = problemsOf({ docs, verbs: ['issue show', 'issue close'], undocumented: [] })
@@ -309,6 +219,27 @@ describe('the verb table', () => {
 })
 
 describe('verbIndex', () => {
+  test('the agent index fits its budget and only lists allowed verbs', () => {
+    const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
+    expect(Buffer.byteLength(lines.join('\n'))).toBeLessThanOrEqual(4000)
+    for (const line of lines.filter((item) => item.startsWith('  '))) {
+      const command = line.slice(2).split(':')[0] ?? ''
+      const doc = VERB_DOCS.find((entry) => entry.command === command)
+      expect((doc?.callers ?? VERB_CALLERS[doc?.callersLike ?? command])?.includes('agent')).toBe(true)
+    }
+  })
+
+  test('agent-callable stop and file verbs appear in the agent index', () => {
+    const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
+    const commands = lines.filter((line) => line.startsWith('  ')).map((line) => line.slice(2).split(':')[0])
+    const stopAndFile = VERB_DOCS.filter(
+      (doc) =>
+        (doc.task === 'stop' || doc.task === 'file') &&
+        (doc.callers ?? VERB_CALLERS[doc.callersLike ?? doc.command])?.includes('agent'),
+    )
+    expect(stopAndFile.map((doc) => doc.command).filter((command) => !commands.includes(command))).toEqual([])
+  })
+
   const docs: VerbDoc[] = [
     entry('issue show', { index: ['agent', 'owner'] }),
     entry('issue ship', { task: 'land', index: ['agent'] }),
