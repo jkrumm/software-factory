@@ -490,8 +490,10 @@ export function planContextPlain(data: unknown): string {
         '\t',
       ),
     )
-  for (const row of [...work.rows.filable.items, ...work.rows.waiting.items])
-    lines.push(['row', row.key, row.state, row.reason ?? '-', rootsWords(row.roots), row.title ?? '-'].join('\t'))
+  for (const row of [...work.rows.filable.items, ...work.rows.waiting.items]) {
+    const key = row.plan === project.name ? row.key : `${row.plan}:${row.key}`
+    lines.push(['row', key, row.state, row.reason ?? '-', rootsWords(row.roots), row.title ?? '-'].join('\t'))
+  }
   for (const hold of c.holds.items)
     lines.push(
       [
