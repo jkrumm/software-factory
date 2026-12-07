@@ -142,7 +142,10 @@ export const leadRoutes = (wired: LeadRoutes | undefined) => {
         params: z.object({ id: z.string() }),
         body: DeferBody,
         response: VERB_RESPONSES,
-        detail: { operationId: 'issue.defer', summary: 'the lead waits until a time, or until other Issues close' },
+        detail: {
+          operationId: 'issue.defer',
+          summary: 'the lead waits until a time, until other Issues close, or until a release or pull request',
+        },
       },
     )
     .post(

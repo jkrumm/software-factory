@@ -27,7 +27,11 @@ export const WAITS = {
     stall: false,
     ends: 'woken by the clock at the time the lead deferred to, or the end of a backoff the factory gave it',
   },
-  dependency: { exit: 'machine', stall: false, ends: 'woken by the chain once every Issue it is after has closed' },
+  dependency: {
+    exit: 'machine',
+    stall: false,
+    ends: 'woken by the chain once every Issue it is after has closed and every gate it names has passed',
+  },
   wall: { exit: 'machine', stall: true, ends: "woken when the account's window opens again" },
   unreported: { exit: 'machine', stall: true, ends: "woken by the lead's next turn or the steward" },
   blocked: { exit: 'machine', stall: true, ends: 'woken by the steward after it re-checks the cause' },
@@ -66,7 +70,7 @@ export type WaitSpec =
   /** `detail`: why the lead waits, when it said (`issue defer --reason`); `asked`: the later time its `until` was cut from */
   | { reason: 'timer'; until: string; detail?: string; asked?: string; dated?: true }
   /** `watching`: the steward deferred a shipped Issue, so the wake goes back to the watch, not to the lead's work */
-  | { reason: 'dependency'; after: IssueId[]; watching?: true }
+  | { reason: 'dependency'; after: IssueId[]; gates?: string[]; watching?: true }
   | { reason: StallCause; detail: string }
   | { reason: Exclude<PersonReason, 'review' | 'paused'>; holds: Checkpoint }
   /** the owner paused it (`issue pause`): it ends with his word, or at `until` when he gave one */

@@ -85,6 +85,8 @@ export function composePlanning(input: {
   settings: PlanningSettings
   /** the commit the server was built from (`FACTORY_VERSION`) */
   release: string
+  /** a scenario's fake package registry (`FACTORY_TEST_NPM_REGISTRY`); undefined: npm's */
+  npmRegistry?: string | undefined
   /** the projects' own doctors (`doctor:` of a `project.yaml`); absent, no project is asked whether this host can run it */
   doctor?: CapacityDeps['doctor']
   /** where a test that disagreed twice is filed; `file` is set once intake is composed (it is composed after planning) */
@@ -94,7 +96,7 @@ export function composePlanning(input: {
   const sync = {
     ...writes,
     roles,
-    gates: { release: releaseGatePort(npmRegistry(), writes.clock), ...gates },
+    gates: { release: releaseGatePort(npmRegistry({ url: input.npmRegistry }), writes.clock), ...gates },
     source: gitProjectSource({
       roots: settings.repoRoots,
       allow: settings.repoAllow,

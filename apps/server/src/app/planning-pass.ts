@@ -300,32 +300,63 @@ async function noteReopenedBlockers(stores: PlanningStores, deps: PlanningDeps):
   return ok(noted)
 }
 
+/**
+ * Takes back what a `defer` stored once its Issue no longer waits for it (a note woke the lead, a requeue): an open edge
+ * or gate left behind would hold the Issue later, refuse other waits as a cycle and read as a claim deadlock.
+ */
+async function retireAbandonedWaits(stores: PlanningStores, now: Date): Promise<void> {
+  const left = await stores.reads.abandonedDeferWaits()
+  const reason = 'the wait that stored it ended without it'
+  for (const edge of left.edges) await stores.planning.removeEdge({ ...edge, at: now, actor: 'factory', reason })
+  for (const gate of left.gates) await stores.planning.removeGate(gate)
+}
+
 /** The room the reasons of a wake text share between the Issues the lead waited for. */
 const WAKE_REASONS_MAX = 1200
 
 /**
- * Wakes the Issues whose dependency wait is over: every Issue they deferred to has closed, in any outcome, and the lead
- * is told each outcome with its reason (a deferred lead waits on closes, not on shipping). `woken`
- * names the wait by the version that began it, so a late wake of an older wait changes nothing, and its key makes a
- * replayed pass wake once.
+ * Wakes the Issues whose dependency wait is over: each `after` edge it waits on is released (or a person removed it) and
+ * every gate it names has passed. The lead is told each outcome with its reason (a deferred lead waits on closes, not on
+ * shipping). `woken` names the wait by the version that began it, so a late wake of an older wait changes nothing, and its
+ * key makes a replayed pass wake once.
  */
 async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promise<Result<IssueId[], PortError>> {
   const waits = await stores.reads.dependencyWaits()
   if (waits.length === 0) return ok([])
-  const states = await stores.reads.statesOf(waits.flatMap((w) => w.after))
-  const closures = await stores.reads.closuresOf(waits.flatMap((w) => w.after))
+  const blockers = waits.flatMap((w) => w.after)
+  const states = await stores.reads.statesOf(blockers)
+  const closures = await stores.reads.closuresOf(blockers)
+  const edges = (await stores.planning.edges()).filter((e) => (e.kind ?? 'after') === 'after')
+  const gates = await stores.planning.gates()
   const woken: IssueId[] = []
   for (const wait of waits) {
-    if (!wait.after.every((id) => states.get(id) === 'closed')) continue
+    const passed = wait.gates.map((name) =>
+      gates.find((g) => g.issue === wait.issue && `${g.kind}:${g.ref}` === name && g.passedAt !== null),
+    )
+    if (passed.includes(undefined)) continue
+    const edgeOf = (after: IssueId) => edges.find((e) => e.issue === wait.issue && e.after === after)
+    if (wait.after.some((after) => edgeOf(after)?.satisfied === false)) continue
+    // An open Issue with no edge left holds the wait unless someone took the edge away.
+    const loose = wait.after.filter((after) => !edgeOf(after) && states.get(after) !== 'closed')
+    if (loose.length > 0) {
+      const history = await stores.planning.edgeEvents(wait.issue)
+      const lastOp = (after: IssueId) => history.findLast((e) => e.target === after && e.kind === 'after')?.op
+      if (loose.some((after) => lastOp(after) !== 'removed')) continue
+    }
     // The lead is told how each Issue it waited for closed, so a dropped one is not read as a shipped one.
     // Every outcome stays whole; only the reasons share what is left of the budget, so a long wait never reads a dropped Issue as shipped.
-    const reasonRoom = Math.floor(WAKE_REASONS_MAX / wait.after.length)
-    const told = wait.after
-      .map((id) => {
+    const reasonRoom = Math.floor(WAKE_REASONS_MAX / Math.max(1, wait.after.length))
+    const told = [
+      ...wait.after.map((id) => {
         const closure = closures.get(id)
-        return `Issue ${issueNumber(id)} ${closure ? closedText(closure, reasonRoom) : 'closed'}`
-      })
-      .join('; ')
+        const how = closure ? closedText(closure, reasonRoom) : states.get(id) === 'closed' ? 'closed' : null
+        const open = edgeOf(id) ? 'closed and has since reopened' : 'is still open, and the wait for it was removed'
+        return `Issue ${issueNumber(id)} ${how ?? open}`
+      }),
+      ...passed.flatMap((gate) =>
+        gate ? [`${gate.kind} gate ${gate.ref} passed${gate.outcome ? `: ${gate.outcome}` : ''}`] : [],
+      ),
+    ].join('; ')
     const recorded = await recordIn(stores.work, deps, {
       issueId: wait.issue,
       key: key('woken', wait.issue, 'dependency', wait.since),
@@ -419,7 +450,10 @@ export async function planningPass(
   const gatesPassed = gated.ok ? gated.value.passed : []
 
   const chain = await deps.uow.run(async (stores) => {
+    // a `defer` writes its edges under this lock: taken before any edge is touched here, so neither side deadlocks
+    await stores.capacity.lock()
     const satisfied = await satisfyEdges(stores, deps.clock.now())
+    await retireAbandonedWaits(stores, deps.clock.now())
     const dependents = await wakeDependents(stores, deps)
     if (!dependents.ok) return dependents
     const reopened = await noteReopenedBlockers(stores, deps)

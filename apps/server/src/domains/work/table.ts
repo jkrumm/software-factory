@@ -107,11 +107,11 @@ function waitHint(issue: Issue, event: { kind: EventKind; payload?: unknown }): 
     case 'review':
       return `it waits for the verdict on an artifact (${wait.holds.id}: ${ends}), so \`${verb}\` is not taken now: end the turn; the verdict comes back as a note, ${later}`
     case 'dependency': {
-      const after = wait.after.join(', ')
+      const after = awaited(wait)
       if (event.kind === 'deferred') {
-        return `it is already waiting for ${after}: it resumes by itself when they close, so end the turn; ${show(issue)} lists what it waits for`
+        return `it is already waiting for ${after}: it resumes by itself ${over(wait)}, so end the turn; ${wait.gates ? `\`factory read chain --issue ${issue.id}\`` : show(issue)} lists what it waits for`
       }
-      return `it waits for ${after} to close, so \`${verb}\` is not taken now: end the turn; it resumes by itself`
+      return `it waits for ${after}${wait.gates ? '' : ' to close'}, so \`${verb}\` is not taken now: end the turn; it resumes by itself`
     }
     case 'timer':
       return ''
@@ -284,7 +284,8 @@ const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
       `an Issue is not after itself: name other Issues with \`factory issue defer ${ctx.issue.id} --attempt ${ctx.issue.attempt} --after <issue id>\``,
     )
   }
-  return { to: 'waiting', wait: { reason: 'dependency', after: [...new Set(payload.after)] }, effects: [] }
+  const gates = payload.gates === undefined ? {} : { gates: [...new Set(payload.gates)] }
+  return { to: 'waiting', wait: { reason: 'dependency', after: [...new Set(payload.after)], ...gates }, effects: [] }
 })
 
 /** The steward defers a holder behind an Issue that waits for the claim it keeps: only `after`, only for the attempt there is. */
@@ -312,6 +313,19 @@ const heldOrFromTimer = (ctx: Ctx<'deferred'>): Cell => {
   return repeatedWait(ctx) ?? fromTimer(deferredBy(defer))(ctx)
 }
 
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a)
+  return left.size === new Set(b).size && b.every((item) => left.has(item))
+}
+
+/** What a dependency wait names, in words: its Issues and its gates. */
+const awaited = (wait: { after: readonly string[]; gates?: readonly string[] | undefined }): string =>
+  [...wait.after, ...(wait.gates ?? [])].join(', ')
+
+/** When a dependency wait is over, in words. */
+const over = (wait: { gates?: readonly string[] | undefined }): string =>
+  wait.gates ? 'when its Issues have closed and its gates passed' : 'when they close'
+
 /** A cut `until` is recomputed on every call, so two cut ones are the same when the times asked for are, under the same cap. */
 function sameTimer(
   wait: { until: string; asked?: string; dated?: true },
@@ -332,10 +346,9 @@ function repeatedWait(ctx: Ctx<'deferred'>): Cell | null {
   const { payload } = ctx.event
   if (ctx.event.actor === 'steward' || !wait || payload.attempt !== ctx.issue.attempt) return null
   if (wait.reason === 'dependency' && 'after' in payload && !wait.watching) {
-    const same = new Set(payload.after)
-    if (same.size !== wait.after.length || !wait.after.every((id) => same.has(id))) return null
+    if (!sameSet(payload.after, wait.after) || !sameSet(payload.gates ?? [], wait.gates ?? [])) return null
     return ignore(
-      `it is already waiting for ${wait.after.join(', ')}: nothing changed, it resumes by itself when they close, so end the turn`,
+      `it is already waiting for ${awaited(wait)}: nothing changed, it resumes by itself ${over(wait)}, so end the turn`,
     )
   }
   if (wait.reason === 'external' && 'review' in payload && payload.review === wait.holds.id) {

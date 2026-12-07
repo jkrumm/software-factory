@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { statePathOf, withState } from '../fakes/hc-state.ts'
+import { fileIssue } from '../flow.ts'
 import { setSessionProcesses } from '../host.ts'
 import { type LeadsWorld, startLeadsWorld } from './support.ts'
 
 let w: LeadsWorld
 let issue = ''
+/** an open Issue nothing works: what the leads here wait on */
+let blocker = ''
 const SESSION = 'lead-1-1'
 const CLAUDE = {
   pid: 4001,
@@ -21,13 +24,8 @@ beforeAll(async () => {
   // The lead's session ran, ended its turn, and the lead put its Issue to wait.
   await w.hook('session-start', SESSION, { source: 'startup', session_id: 's-1', transcript_path: '/x/s-1.jsonl' })
   await w.hook('user-prompt-submit', SESSION, { session_id: 's-1' })
-  const deferred = await w.cli([
-    'issue',
-    'defer',
-    issue,
-    '--body',
-    JSON.stringify({ attempt: 1, after: ['issue_999'] }),
-  ])
+  blocker = await fileIssue({ world: w.world, server: w.server }, { repo: 'example', title: 'never closes' })
+  const deferred = await w.cli(['issue', 'defer', issue, '--body', JSON.stringify({ attempt: 1, after: [blocker] })])
   expect(JSON.parse(deferred.out)).toMatchObject({ issue: { state: 'waiting', waitReason: 'dependency' } })
   // It reported, so its stop is a stop: the turn ended and the session idles.
   await w.hook('stop', SESSION, { session_id: 's-1', stop_hook_active: false })
@@ -90,10 +88,10 @@ test('the wake starts the same session again, with the wake as its first message
 test('a resume the core refuses is the lead gone at once, and the next attempt starts', async () => {
   const second = await w.admitted('the second probe')
   await w.tick()
-  const key = 'lead-2-1'
+  const key = `lead-${second.replace('issue_', '')}-1`
   await setSessionProcesses(w.world.bin, [{ pid: 4101, env: [`FACTORY_SESSION=${key}`] }])
   await w.hook('session-start', key, { source: 'startup', session_id: 's-2', transcript_path: '/x/s-2.jsonl' })
-  await w.cli(['issue', 'defer', second, '--body', JSON.stringify({ attempt: 1, after: ['issue_999'] })])
+  await w.cli(['issue', 'defer', second, '--body', JSON.stringify({ attempt: 1, after: [blocker] })])
   await w.hook('stop', key, { session_id: 's-2', stop_hook_active: false })
   await w.tick()
   expect(

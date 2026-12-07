@@ -7,7 +7,7 @@
 # a launch that says why it will not run. Secrets stay in .env.tpl. Read at launch only: an edit takes a LaunchAgent restart.
 #
 # Never listed, on purpose: the tokens and DATABASE_URL (secrets), PORT and FACTORY_VERSION (the plist's), HC_BIN (the plist's) and
-# FACTORY_TEST_MODE / FACTORY_TEST_CLOCK_OFFSET_MS (scenarios only; the server refuses them outside a test). The programs and paths the
+# FACTORY_TEST_MODE / FACTORY_TEST_CLOCK_OFFSET_MS / FACTORY_TEST_NPM_REGISTRY (scenarios only; the server refuses them outside a test). The programs and paths the
 # server runs and reads (FACTORY_CLAUDE_BIN, FACTORY_OPENCODE_BIN, FACTORY_PRETRUST_BIN, FACTORY_SYSCTL_BIN, FACTORY_AGW_BIN, the hook
 # socket and spool, the roles file, the archive; the accounts' own files are `packages/accounts`' to resolve: CLAUDE_ACCOUNTS_REGISTRY and its siblings) are listed because the reports of the rewrite name them; the file is the
 # user's own, mode 0600, like the plist. A unit test (scripts/test/env-file.test.ts) fails when the server reads a setting that is on

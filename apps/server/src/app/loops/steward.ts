@@ -51,11 +51,11 @@ import type { IntakeError } from '../intake.ts'
 import { type Claimed, claimRound } from './claim.ts'
 import { recordIn, type WriteDeps } from '../issues.ts'
 import type { PlanningDeps } from '../planning-deps.ts'
-import { settleIssue } from '../planning-chain.ts'
+import { type DeferStores, recordDeferral, settleIssue } from '../planning-chain.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
-export type StewardStores = { work: WorkStore; loops: LoopStore; loopReads: LoopReads; leads: LeadStore }
+export type StewardStores = DeferStores & { loops: LoopStore; loopReads: LoopReads; leads: LeadStore }
 
 export interface StewardDeps extends WriteDeps {
   uow: UnitOfWork<StewardStores>
@@ -1060,7 +1060,10 @@ async function breakClaimDeadlocks(deps: StewardDeps, pass: StewardPass): Promis
 }
 
 async function deferHolder(deps: StewardDeps, holder: ClaimHolder): Out<boolean> {
-  return deps.uow.run(async ({ work }) => {
+  return deps.uow.run(async (stores) => {
+    const { work } = stores
+    // before the first write on the Issue, as every writer of an edge takes it
+    await stores.capacity.lock()
     const history = await work.history(holder.issue)
     if (!history) return ok(false)
     const issue = replay(holder.issue, history)
@@ -1081,7 +1084,7 @@ async function deferHolder(deps: StewardDeps, holder: ClaimHolder): Out<boolean>
       },
     })
     if (!noted.ok) return err(portError('refused', JSON.stringify(noted.error)))
-    const deferred = await recordIn(work, deps, {
+    const deferred = await recordDeferral(stores, deps, {
       issueId: issue.id,
       key: key('deferred', 'steward', 'claim-deadlock', issue.id, issue.version),
       event: {

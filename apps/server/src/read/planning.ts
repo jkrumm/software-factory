@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_SIZES, OPEN_ISSUE_STATES } from '@software-factory/contract'
+import type { GateKind } from '../domains/planning/gates.ts'
 import type { DependencyWait, IssueReads, OpenIssueRow, TimerWait } from '../domains/planning/ports.ts'
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { readHeldEdges } from './edge-need.ts'
@@ -25,7 +26,7 @@ const OpenRow = z.object({
 
 const WaitRow = z.object({
   id: z.string(),
-  wait: z.object({ since: z.number().int(), after: z.array(z.string()) }),
+  wait: z.object({ since: z.number().int(), after: z.array(z.string()), gates: z.array(z.string()).optional() }),
 })
 
 const TimerRow = z.object({
@@ -168,8 +169,47 @@ export function readIssues(tx: SQL): IssueReads {
         WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'`
       return rows.map((raw): DependencyWait => {
         const row = WaitRow.parse(raw)
-        return { issue: idOf(row.id), since: row.wait.since, after: row.wait.after.map(idOf) }
+        return {
+          issue: idOf(row.id),
+          since: row.wait.since,
+          after: row.wait.after.map(idOf),
+          gates: row.wait.gates ?? [],
+        }
       })
+    },
+
+    async abandonedDeferWaits() {
+      // what the Issue's current dependency wait names, null in any other state
+      const current = tx`
+        LEFT JOIN LATERAL (
+          SELECT x.wait FROM factory.issue_events x
+          WHERE i.wait_reason = 'dependency' AND x.issue_id = i.id AND x.result = 'applied'
+          ORDER BY x.version DESC LIMIT 1
+        ) w ON true`
+      const edges: { issue_id: string; after_issue: string }[] = await tx`
+        SELECT e.issue_id, e.after_issue
+        FROM factory.planning_edges e
+        JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
+        ${current}
+        WHERE e.kind = 'after' AND e.satisfied_at IS NULL
+          AND NOT COALESCE(w.wait->'after' @> to_jsonb(e.after_issue), false)
+          -- what made the row: an add, or a later relax of a needs edge, which is the person's
+          AND 'added defer' = (
+            SELECT a.op || ' ' || a.source FROM factory.edge_events a
+            WHERE a.issue_id = e.issue_id AND a.target = e.after_issue
+              AND ((a.op = 'added' AND a.kind = e.kind) OR (a.op = 'relaxed' AND a.kind = 'needs'))
+            ORDER BY a.id DESC LIMIT 1)`
+      const gates: { issue_id: string; kind: GateKind; ref: string }[] = await tx`
+        SELECT g.issue_id, g.kind, g.ref
+        FROM factory.planning_gates g
+        JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+        ${current}
+        WHERE g.source = 'defer' AND g.passed_at IS NULL
+          AND NOT COALESCE(w.wait->'gates' @> to_jsonb(g.kind || ':' || g.ref), false)`
+      return {
+        edges: edges.map((e) => ({ issue: idOf(e.issue_id), after: idOf(e.after_issue) })),
+        gates: gates.map((g) => ({ issue: idOf(g.issue_id), kind: g.kind, ref: g.ref })),
+      }
     },
 
     async timerWaits() {

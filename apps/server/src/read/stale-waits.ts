@@ -187,6 +187,7 @@ const WaitRow = z.object({
   wait: z
     .object({
       after: z.array(z.string()).optional(),
+      gates: z.array(z.string()).optional(),
       until: z.string().optional(),
       holds: z.object({ id: z.string() }).loose().optional(),
     })
@@ -256,7 +257,7 @@ export async function readStaleWaits(
     waits.set(row.id, {
       began: row.began,
       by: row.by,
-      after: row.wait?.after ?? [],
+      after: [...(row.wait?.after ?? []), ...(row.wait?.gates ?? [])],
       until: row.wait?.until ?? null,
       holds: row.wait?.holds?.id ?? null,
     })

@@ -184,7 +184,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'issue defer': {
     task: 'wait',
-    line: 'wait for a time, an Issue or a review',
+    line: 'wait for a time, an Issue, a release or a review',
     example: 'factory issue defer 5128 --after issue_5101',
     index: ['agent'],
   },

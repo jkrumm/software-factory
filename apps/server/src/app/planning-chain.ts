@@ -7,13 +7,18 @@ import {
   UNSTARTED_ISSUE_STATES,
 } from '@software-factory/contract'
 import { cycleThrough, type Edge, type EdgeKind, type EdgeSource, holds } from '../domains/planning/chain.ts'
+import { releaseRef } from '../domains/planning/gates.ts'
+import type { IssueEvent } from '../domains/work/events.ts'
 import type { Actor, CollabActor, OwnerActor } from '../kernel/events.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type Result, type PortError } from '../kernel/result.ts'
 import { cancelIn } from './issue-owner.ts'
-import { type IssueWriteError, type Recorded, recordIn } from './issues.ts'
+import { type EventInput, type IssueWriteError, type Recorded, recordIn, type WriteDeps } from './issues.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
+
+/** What `recordDeferral` writes through. */
+export type DeferStores = Pick<PlanningStores, 'work' | 'planning' | 'reads' | 'capacity'>
 
 /** Who removes an edge or sets a priority: the owner, his delegate, or the plan steward loop (which only frees and only raises). */
 export type RemovingActor = CollabActor | 'plan-steward'
@@ -29,18 +34,63 @@ const lift = (error: IssueWriteError): PlanningError => {
   }
 }
 
-/** The chain as it stands: the stored edges, and the dependency waits of leads (an Issue waits for others to close). */
-async function chainOf({ planning, reads }: PlanningStores): Promise<Edge[]> {
-  const waits = await reads.dependencyWaits()
-  return [
-    ...(await planning.edges()),
-    ...waits.flatMap((wait) => wait.after.map((after) => ({ issue: wait.issue, after, satisfied: false }))),
-  ]
+/** The chain as it stands: one table holds every edge, a lead's own `defer` included. */
+const chainOf = ({ planning }: Pick<PlanningStores, 'planning'>): Promise<Edge[]> => planning.edges()
+
+/**
+ * Records a `deferred` event and, for one that waits on Issues or gates, writes them in the same transaction: an
+ * `after` edge per Issue (source `defer`, its actor the one who deferred) and a gate per `<kind>:<ref>` on the Issue
+ * itself. A released edge and a stored gate are opened again; an open edge somebody stated stays theirs. A closed Issue is a fine blocker (the next pass releases it); an unknown
+ * one, a cycle or a release range nothing can read refuses the whole call.
+ */
+export async function recordDeferral(
+  stores: DeferStores,
+  deps: WriteDeps,
+  input: EventInput & { event: IssueEvent<'deferred'> },
+): Promise<Result<Recorded, IssueWriteError>> {
+  // as every writer of an edge: two at once must not both pass the cycle check
+  await stores.capacity.lock()
+  const recorded = await recordIn(stores.work, deps, input)
+  const { payload, actor } = input.event
+  if (!recorded.ok || recorded.value.result !== 'applied' || !('after' in payload)) return recorded
+  const issue = input.issueId
+  const at = deps.clock.now()
+  const blockers = [...new Set(payload.after)]
+  const states = await stores.reads.statesOf(blockers)
+  const edges = await chainOf(stores)
+  for (const after of blockers) {
+    if (!states.has(after)) return err({ kind: 'unknown_issue', issueId: after })
+    const path = states.get(after) === 'closed' ? undefined : cycleThrough(edges, issue, after)
+    if (path) {
+      const names = [issue, ...path].map((id) => `Issue ${issueNumber(id)}`).join(' -> ')
+      return err({ kind: 'filing_refused', detail: `that wait would never end, it closes a cycle: ${names}` })
+    }
+    await stores.planning.addEdge({ issue, after, key: '', at, source: 'defer', actor, rearm: true })
+  }
+  for (const gate of new Set(payload.gates ?? [])) {
+    const split = gate.indexOf(':')
+    const kind = gate.slice(0, split)
+    const ref = gate.slice(split + 1)
+    if (kind !== 'pr' && !(kind === 'release' && releaseRef(ref))) {
+      return err({ kind: 'filing_refused', detail: `${gate} is not a gate: release:<package>@<range> or pr:<url>` })
+    }
+    await stores.planning.saveGate({
+      issue,
+      kind,
+      ref,
+      defaultAnswer: null,
+      due: null,
+      source: 'defer',
+      createdAt: at,
+      rearm: true,
+    })
+  }
+  return recorded
 }
 
 /**
  * Adds the edges `issue -> after` of one kind (`after` unless said): each target must exist; one an `after` or `needs` edge
- * waits for must also be open and close no cycle through the open edges or the leads' dependency waits (`follows` and
+ * waits for must also be open and close no cycle through the open edges (the leads' dependency waits are among them) (`follows` and
  * `supersedes` hold nothing, so a closed target is the usual one). Refuses the whole set otherwise (the caller's
  * transaction rolls back).
  */
@@ -198,7 +248,7 @@ const UNAFTER_STATES: readonly string[] = OPEN_ISSUE_STATES
 
 /**
  * Removes the stored edges `issue -> after` (from `plan after`, `issue new --after` or a settle). Refuses the whole set (nothing is removed) when one is not a stored,
- * unsatisfied edge: a lead's own `deferred` wait is its event, not an edge. The removal is noted on the Issue, by
+ * unsatisfied edge. A lead's own `defer` edge is one of them: without it the lead is woken by the next pass. The removal is noted on the Issue, by
  * `actor` (the owner unless a caller says otherwise).
  */
 export async function removeAfter(
@@ -454,11 +504,28 @@ async function supersedeIn(
     })
   }
   const open = new Set((await stores.reads.open()).map((row) => row.id))
+  // A lead's own wait names the Issue it deferred behind and ends with that close: its edge stays, and it hears of `by`.
+  const waiting = (await stores.reads.dependencyWaits()).filter((w) => w.after.includes(issue)).map((w) => w.issue)
   const dependents = (await stores.planning.edges()).filter(
-    (edge) => edge.after === issue && !edge.satisfied && holds(edge) && open.has(edge.issue),
+    (edge) =>
+      edge.after === issue &&
+      !edge.satisfied &&
+      holds(edge) &&
+      open.has(edge.issue) &&
+      !(waiting.includes(edge.issue) && !edge.kind),
   )
   const reason = input.reason ?? `Issue ${issueNumber(issue)} is superseded by Issue ${issueNumber(by)}`
   const at = deps.clock.now()
+  for (const dependent of waiting) {
+    const told = await noteEdges(
+      stores,
+      deps,
+      dependent,
+      actor,
+      `Issue ${issueNumber(issue)}, which this Issue waits for, is superseded by Issue ${issueNumber(by)}: ${reason}`,
+    )
+    if (!told.ok) return err(lift(told.error))
+  }
   // All removals first: the cycle check must not walk an edge that is about to leave.
   for (const edge of dependents) {
     await stores.planning.removeEdge({ issue: edge.issue, after: issue, kind: edge.kind ?? 'after', at, actor, reason })

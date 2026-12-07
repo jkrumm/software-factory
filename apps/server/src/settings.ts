@@ -45,6 +45,8 @@ const Env = z.object({
   FACTORY_AGW_BIN: z.string().min(1).optional(),
   /** moves the server's clock by this many ms; honored only with FACTORY_TEST_MODE=1 */
   FACTORY_TEST_CLOCK_OFFSET_MS: z.coerce.number().int().optional(),
+  /** the package registry a `release` gate reads instead of npm's; honored only with FACTORY_TEST_MODE=1 */
+  FACTORY_TEST_NPM_REGISTRY: z.url().optional(),
   /** how long a shipped change is watched for a regression; 0 is off */
   FACTORY_WATCH_WINDOW_MS: z.coerce.number().int().min(0).optional(),
   /** the wait before a failed verify is tried again */
@@ -83,6 +85,8 @@ export interface Settings {
   agwBin: string
   /** moves the server's clock; only ever non-zero in a test (`FACTORY_TEST_MODE=1`), to reach a date a real clock would take 30 days to */
   clockOffsetMs: number
+  /** a scenario's fake package registry; undefined: npm's (`FACTORY_TEST_MODE=1` only) */
+  npmRegistry?: string | undefined
   /** the project's setting for the watch and verify, until the project file brings it (`domains/quality/watch.ts`) */
   quality: {
     /** how long a shipped change is watched before verify runs; the project's default is none */
@@ -101,6 +105,9 @@ export function loadSettings(env: Environment): Settings {
   const data = parseEnv(Env, env)
   if (data.FACTORY_TEST_CLOCK_OFFSET_MS !== undefined && data.FACTORY_TEST_MODE !== '1') {
     throw new Error('FACTORY_TEST_CLOCK_OFFSET_MS is honored only together with FACTORY_TEST_MODE=1: refusing to start')
+  }
+  if (data.FACTORY_TEST_NPM_REGISTRY !== undefined && data.FACTORY_TEST_MODE !== '1') {
+    throw new Error('FACTORY_TEST_NPM_REGISTRY is honored only together with FACTORY_TEST_MODE=1: refusing to start')
   }
   const present: [string, string][] = []
   for (const key of [
@@ -140,6 +147,7 @@ export function loadSettings(env: Environment): Settings {
     healthProbeMs: data.FACTORY_HEALTH_PROBE_MS ?? 10_000,
     agwBin: data.FACTORY_AGW_BIN ?? 'agw',
     clockOffsetMs: data.FACTORY_TEST_CLOCK_OFFSET_MS ?? 0,
+    npmRegistry: data.FACTORY_TEST_NPM_REGISTRY,
     throughputFile: data.FACTORY_THROUGHPUT_FILE || undefined,
     projectGroupsFile: data.FACTORY_PROJECT_GROUPS_FILE || join(homedir(), '.config', 'herdr-app', 'groups.json'),
     quality: {
