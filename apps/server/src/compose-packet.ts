@@ -103,7 +103,7 @@ export function packetReader(deps: PacketDeps): PacketRead {
       now,
       team: team.value,
       groupKeyOf,
-      staleWaits: record.staleWaits,
+      staleWaits: record.stale,
       facts: {
         queue: queue ?? null,
         host: host ?? null,

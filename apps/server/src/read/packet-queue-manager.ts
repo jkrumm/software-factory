@@ -1,10 +1,12 @@
-import type { MachineEntry, NeedItem, PulseModel, SinceModel } from '@software-factory/contract'
+import type { MachineEntry, NeedItem, PulseModel, SinceModel, StaleWaitsModel } from '@software-factory/contract'
 import { YOURS_KINDS } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
 import { readMachines, type StepHostReading } from './machines.ts'
 import { needsModel, readNeeds } from './needs.ts'
+import { chainSection, staleSection } from './packet-chain.ts'
 import type { PacketSection } from './packet.ts'
 import { type PulseHost, readPulse, type SlotsReading } from './pulse.ts'
 import type { SeatTable } from './seats.ts'
@@ -33,7 +35,8 @@ const CAPS = [
   ['Owner notes since your last shift', 300],
 ] as const
 
-const NOT_BUILT = ['- section not built']
+/** The graph track's `read horizon` is the one horizon (D6): section 8 calls it once it is on master. */
+const NO_HORIZON = ['- horizon read not built']
 
 const REPEAT_MS = 48 * 3_600_000
 
@@ -154,10 +157,7 @@ function sinceSection(since: SinceModel, repos: Repos): string[] {
   return [`- ${total}`, ...items]
 }
 
-function flowSection(
-  pulse: Omit<PulseModel, 'headline'>,
-  staleWaits: { count: number; queueRead: boolean } | null,
-): string[] {
+function flowSection(pulse: Omit<PulseModel, 'headline'>, staleWaits: StaleWaitsModel | null): string[] {
   const { states, flow, limit, runway } = pulse
   return [
     `- running ${states.running.count}; ready ${states.ready.count}${bracketed(states.ready.reasons)}; waiting ${states.waiting.count}${bracketed(states.waiting.reasons)}; held ${states.held.count}${bracketed(states.held.reasons)}`,
@@ -355,7 +355,7 @@ export async function readQueueManagerPacket(
     team: PacketTeamFacts
     facts: PacketHostFacts
     groupKeyOf: ErrandGroupKey
-    staleWaits: { count: number; queueRead: boolean } | null
+    staleWaits: StaleWaitsModel | null
     longWaitMs?: number
     seatTable?: SeatTable
     epoch?: Date | null
@@ -384,16 +384,17 @@ export async function readQueueManagerPacket(
     mini: { load: facts.host?.load ?? null, loadCeiling: facts.host?.loadCeiling ?? null, slots: facts.miniSlots },
     hosts: facts.stepHosts,
   })
+  const chain = await readChain(sql, now, { redact: true, queue: facts.queue ?? undefined })
   const record = teamSections(team, await namedIssues(sql, team), repos, await workNames(sql, repos))
   const entries: readonly (readonly string[])[] = [
     wakeSection(team),
     sinceSection(since, repos),
     flowSection(pulse, input.staleWaits),
-    NOT_BUILT,
+    staleSection(input.staleWaits),
     ownerSection(needs.items, repos),
     await repeatedErrands(sql, now, repos, input.groupKeyOf),
-    NOT_BUILT,
-    NOT_BUILT,
+    chainSection(chain, now),
+    NO_HORIZON,
     capacitySection(facts, machines.machines, repos),
     record.team,
     record.acts,

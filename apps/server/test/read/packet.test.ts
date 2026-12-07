@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
+import { type ChainNode, PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresTeamStore } from '../../src/adapters/postgres/team-store.ts'
 import { createApp } from '../../src/api/app.ts'
@@ -8,6 +8,7 @@ import { packetReader, shiftPacket } from '../../src/compose-packet.ts'
 import type { TeamEvent } from '../../src/domains/team/record.ts'
 import { memberToken } from '../../src/kernel/member-token.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { chainSection, cyclesOf, staleSection } from '../../src/read/packet-chain.ts'
 import { renderPacket, tokensOf } from '../../src/read/packet.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -34,6 +35,7 @@ async function event(
 }
 
 /** Issue `n`: every fifth is the work repo's, the rest the open project's; every word of a work Issue says SECRET. */
+const DRAINED = Array.from({ length: 25 }, (_, i) => 101 + i)
 const repoOf = (n: number): string => (n % 5 === 0 ? 'work-repo-1' : 'app')
 const wordsOf = (n: number): string => (n % 5 === 0 ? `SECRET work title ${n} ${LONG}` : `Title ${n} ${LONG}`)
 
@@ -64,6 +66,20 @@ async function seed(): Promise<void> {
   }
   await sql`INSERT INTO factory.errands (id, key, source, summary, raised_at, reached_owner_at, closed_by, closed_kind, done_at)
     VALUES ('errand_request', 'ek-request', 'macbook', 'SECRET request with no repo', ${ago(5)}, ${ago(5)}, 'check', 'done', ${ago(4)})`
+
+  // a project drained 15 days ago with 25 queued Issues behind it, and two queued Issues that wait on each other
+  await sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('drained', '/src/drained', 'file', '{}'::jsonb)`
+  for (const n of DRAINED) {
+    await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${`issue_${n}`}, 'drained', 'queued', 1)`
+    await event(`issue_${n}`, 1, 'filed', ago(15 * 24), {
+      payload: { repo: 'drained', title: `Title ${n}`, kind: 'feature', origin: 'you' },
+    })
+  }
+  await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by)
+    VALUES ('drained', 'drain', ${ago(15 * 24)}, 'orchestrator')`
+  await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at)
+    VALUES ('issue_51', 'issue_52', 'after', ${ago(20)}), ('issue_52', 'issue_51', 'after', ${ago(20)})`
 
   const store = postgresTeamStore(sql)
   const events: TeamEvent[] = []
@@ -154,12 +170,17 @@ const reader = () =>
     now: () => NOW,
     cap: 12,
     queueReasons: async () =>
-      new Map(
-        Array.from({ length: 30 }, (_, i) => [
-          `issue_${51 + i}`,
-          { kind: 'aim' as const, message: 'the lead aim takes 4 leads on this host, 4 run', opensAt: null },
-        ]),
-      ),
+      new Map<string, { kind: 'aim' | 'drain'; message: string; opensAt: null }>([
+        ...Array.from(
+          { length: 30 },
+          (_, i) =>
+            [
+              `issue_${51 + i}`,
+              { kind: 'aim' as const, message: 'the lead aim takes 4 leads on this host, 4 run', opensAt: null },
+            ] as const,
+        ),
+        ...DRAINED.map((n) => [`issue_${n}`, { kind: 'drain' as const, message: 'draining', opensAt: null }] as const),
+      ]),
   })
 
 async function build() {
@@ -184,7 +205,18 @@ describe('the Queue Manager packet of a busy day', () => {
     for (const section of packet.sections) expect(section.tokens).toBeLessThanOrEqual(section.cap)
     expect(packet.sections.some((section) => section.cut > 0)).toBe(true)
     expect(packet.text).toContain("cut at this section's cap")
-    expect(packet.text.match(/section not built/g)).toHaveLength(3)
+    expect(packet.text).not.toContain('section not built')
+    expect(packet.text).toContain('- horizon read not built')
+  })
+
+  test('prints a drain of 25 as one line with its setter and its release, and flags a cycle', async () => {
+    const { text } = await build()
+    expect(text.match(/drained drain x25/g)).toHaveLength(1)
+    expect(text).toContain(
+      '- drained drain x25 since 21 Nov, setter orchestrator: factory queue set run --project drained',
+    )
+    expect(text).toContain('- CYCLE, these wait on each other: issue_51, issue_52')
+    expect(text).toContain('- x1 app: issue_52, up to 20 h, behind issue_51 queued 3 h')
   })
 
   test('holds no word of a work repo and not its name', async () => {
@@ -276,6 +308,89 @@ describe('the Queue Manager packet of a busy day', () => {
     expect((await get('/v1/packet/queue-manager', tokens.read)).status).toBe(403)
     expect((await get('/v1/packet/basalt-maintainer', tokens.owner)).status).toBe(404)
     expect((await get('/v1/packet/queue-manager?since=999', tokens.owner)).status).toBe(422)
+  })
+})
+
+describe('staleSection', () => {
+  test("a work repo's drain, which names no switch, is one line with one command", () => {
+    const entries = [1, 2, 3].map((n) => ({
+      issue: `issue_${n}`,
+      repo: 'private',
+      project: 'private',
+      kind: 'drain' as const,
+      root: null,
+      setter: 'owner',
+      since: ago(100).toISOString(),
+      hours: 100,
+      lastAct: null,
+    }))
+    const group = {
+      project: 'private',
+      kind: 'drain' as const,
+      setter: 'owner',
+      count: 3,
+      since: ago(100).toISOString(),
+    }
+    const lines = staleSection({
+      at: NOW.toISOString(),
+      thresholdHours: 72,
+      queueRead: true,
+      count: 3,
+      groups: [{ ...group, words: 'private drain x3' }],
+      entries,
+    })
+    expect(lines).toEqual(['- private drain x3: factory issue show issue_1'])
+  })
+})
+
+describe('chainSection', () => {
+  const node = (id: string, hours: number | null, extra: object = {}): ChainNode => ({
+    id,
+    kind: hours === null ? 'row' : 'issue',
+    repo: 'app',
+    title: 'x',
+    state: 'queued',
+    planned: null,
+    issueKind: 'feature',
+    since: hours === null ? null : ago(hours).toISOString(),
+    waitReason: null,
+    notBefore: null,
+    seat: null,
+    ...extra,
+  })
+  const edge = (from: string, to: string) => ({ from, to, closed: false })
+
+  test('one line per set of blockers, the most blocked first, and none under 6 hours', () => {
+    const lines = chainSection(
+      {
+        at: NOW.toISOString(),
+        nodes: [
+          node('issue_1', 30, { state: 'waiting', waitReason: 'decision' }),
+          node('issue_2', 7),
+          node('issue_3', 12),
+          node('issue_4', 2),
+          node('row:app:next', null, { state: 'filable' }),
+        ],
+        edges: [
+          edge('issue_2', 'issue_1'),
+          edge('issue_3', 'issue_1'),
+          edge('issue_4', 'issue_1'),
+          edge('issue_1', 'row:app:next'),
+        ],
+        blocking: {},
+      },
+      NOW,
+    )
+    expect(lines).toEqual([
+      '- x2 app: issue_2, issue_3, up to 12 h, behind issue_1 waiting/decision 30 h',
+      '- x1 app: issue_1, up to 30 h, behind app:next not filed, filable',
+    ])
+  })
+
+  test('finds each set that waits on each other, and no chain', () => {
+    expect(
+      cyclesOf([edge('a', 'b'), edge('b', 'c'), edge('c', 'a'), edge('c', 'd'), edge('e', 'e'), edge('d', 'f')]),
+    ).toEqual([['a', 'b', 'c'], ['e']])
   })
 })
 
