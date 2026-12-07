@@ -46,7 +46,8 @@ describe('the legacy plan through the row file', () => {
   const own = rows.filter((r) => r.issue === undefined)
 
   test("this repo's docs/plan.yaml converts and back with 0 mismatches", () => {
-    expect(own.length).toBeGreaterThan(100)
+    // done rows are pruned over time, so the count only proves the file was read
+    expect(own.length).toBeGreaterThan(0)
     const mismatches: string[] = []
     for (const legacy of own) {
       const from = fromLegacyRow({ row: legacy })
