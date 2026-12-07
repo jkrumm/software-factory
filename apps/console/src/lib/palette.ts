@@ -206,7 +206,8 @@ export type PaletteView =
 /** The thing in view: a peek wins over the page under it; null on any other page. */
 export function viewOf(pathname: string, search: Record<string, unknown>): PaletteView | null {
   const peek = peekOf(search)
-  if (peek) return { type: peek.kind, id: peek.id }
+  // an item that waits has no actions of its own here: the page under it keeps them
+  if (peek && peek.kind !== 'need') return { type: peek.kind, id: peek.id }
   return pageViewOf(pathname)
 }
 

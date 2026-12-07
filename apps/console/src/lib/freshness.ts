@@ -57,6 +57,7 @@ const LABELS: Record<string, string> = {
   machines: 'Machines',
   endeavours: 'Endeavours',
   roadmap: 'Roadmap',
+  'open-for-you': 'Open for you',
   host: 'Host history',
   'project-index': 'Projects',
   'project-page': 'Project',

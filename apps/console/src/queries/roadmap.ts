@@ -8,6 +8,11 @@ const roadmapQuery = liveQuery(
   debounced,
 )
 
+/** The products to plan, from the same read. */
+export function useToPlan() {
+  return useQuery({ ...roadmapQuery, select: (model) => model.toPlan })
+}
+
 /** One row per product. A burst of changes costs one read a minute (`ROADMAP_DEBOUNCE_MS`). */
 export function useRoadmap() {
   return useQuery(roadmapQuery)

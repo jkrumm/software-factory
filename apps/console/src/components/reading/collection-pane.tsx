@@ -48,7 +48,11 @@ export function CollectionPane({
   useEffect(() => {
     if (glance || id === undefined) return
     void markCollectionRead(id)
-      .then(() => queryClient.invalidateQueries({ queryKey: ['artifact-collections'] }))
+      .then(() =>
+        Promise.all(
+          ['artifact-collections', 'open-for-you'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+        ),
+      )
       .catch(() => undefined)
   }, [id, glance])
 

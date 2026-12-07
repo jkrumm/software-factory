@@ -41,7 +41,9 @@ export const Route = createFileRoute('/_reading')({
 
 const refreshMarks = () =>
   Promise.all(
-    ['artifact-list', 'artifact-collections'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    ['artifact-list', 'artifact-collections', 'open-for-you'].map((key) =>
+      queryClient.invalidateQueries({ queryKey: [key] }),
+    ),
   )
 
 /** Reading: what changed since the owner looked, the endeavours, the shelves and everything by date, beside the open document. */

@@ -7,6 +7,9 @@ import { Board } from '@/components/pulse/board'
 import { MachinesCard, SubscriptionsCard } from '@/components/pulse/capacity'
 import { DoneCard } from '@/components/pulse/done'
 import { NeedsBanner, PulseHead } from '@/components/pulse/head'
+import { NextForYou } from '@/components/pulse/next'
+import { OpenForYou } from '@/components/pulse/open-for-you'
+import { ToPlan } from '@/components/pulse/to-plan'
 import { LimitCard } from '@/components/pulse/limit'
 import { Night } from '@/components/pulse/night'
 import { OldestCard } from '@/components/pulse/oldest'
@@ -110,7 +113,17 @@ function Pulse() {
             <MachinesCard view={machinesQuery.data} query={machinesQuery} />
           </CardGrid>
         </div>
-        <Board />
+        {/* the board, and beside it from a wide page the three lists he acts on */}
+        <div className="grid items-start gap-3 @wide:grid-cols-3">
+          <div className="min-w-0 @wide:col-span-2">
+            <Board />
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            <NextForYou now={now} />
+            <ToPlan />
+            <OpenForYou />
+          </div>
+        </div>
         <DoneCard now={now} />
         <Suspense fallback={<Skeleton height={304} />}>
           <PulseChart flow={data} query={flowQuery} />

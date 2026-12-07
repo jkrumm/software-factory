@@ -74,7 +74,7 @@ Capacity's.
   what it opened. A project or origin list is a select: its choices come from the data.
 - **Everything that names a thing links to it.** An Issue title or an artifact anywhere opens it in the **peek**, a panel on
   the right of the page you are on (below); a modifier-click, "Open full page" in the panel, or a link on the Issue's own
-  page opens the page; a project opens its page (`/projects/<name>`); an origin links out to its source (the GitHub issue, the alert).
+  page opens the page; an item that waits on you opens its Needs you card there from the Pulse (`?peek=needs/<id>`); a project opens its page (`/projects/<name>`); an origin links out to its source (the GitHub issue, the alert).
 - **The palette** reaches every navigation target: an Issue by title or by number (a number not in the loaded list still
   opens it), a project by name, an artifact, a collection and every screen. On an empty query it lists what was visited
   last (Recent), then the actions on the thing in view (This page: copy its link, copy the `factory` command that shows
@@ -208,7 +208,8 @@ Each screen of the navigation answers one question, shown under its title (`purp
   waits and holds; the likely limit with its figures and what would help; the runway with filed and shipped per day;
   shipped in 24 h with the week by day; the subscriptions; the machines with CPU and memory as one pair each; the Products
   card, one row per product with its health, plan strip, horizon, 7 days of ships and what holds it (screen plan
-  `docs/design/board.md`); Done since
+  `docs/design/board.md`), and beside it from a wide page three short lists, Next for you, To plan and Open for you (screen
+  plan `docs/design/next-for-you.md`); Done since
   07:00 yesterday (the planned completions by product, the upkeep as one line); then one
   time chart whose counted tabs choose the series (Shipped, Running, Waiting, Not started) over 24 h, 7 d or 30 d. The
   answers are three rows of cards (work and waits; limit, runway and shipped; subscriptions and machines), each a

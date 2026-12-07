@@ -1,13 +1,14 @@
 import { type TabKey, TAB_KEYS } from '@/lib/issue-page'
 
 /**
- * The peek: an Issue or an artifact opened in a right-side panel over whatever page the owner is on. It lives in the
+ * The peek: an Issue, an artifact or one item that waits on the owner, opened in a right-side panel over whatever page the owner is on. It lives in the
  * URL (`?peek=issues/12`, `?peek=artifacts/<id>`, with `peekTab` for the Issue's tab and `peekRevision` for the
  * artifact's revision), so a reload and the browser's back button restore it.
  */
 export type Peek =
   | { kind: 'issue'; id: string; tab?: Exclude<TabKey, 'overview'> }
   | { kind: 'artifact'; id: string; revision?: number }
+  | { kind: 'need'; id: string }
 
 export type PeekSearch = Partial<{ peek: string; peekTab: string; peekRevision: number }>
 
@@ -36,6 +37,7 @@ export function peekOf(search: Record<string, unknown>): Peek | null {
     const revision = positive(search.peekRevision)
     return { kind: 'artifact', id, ...(revision ? { revision } : {}) }
   }
+  if (collection === 'needs') return { kind: 'need', id }
   return null
 }
 
@@ -43,6 +45,7 @@ export function peekOf(search: Record<string, unknown>): Peek | null {
 export function peekSearch(peek: Peek | null): PeekSearch {
   if (!peek) return { peek: undefined, peekTab: undefined, peekRevision: undefined }
   if (peek.kind === 'issue') return { peek: `issues/${peek.id}`, peekTab: peek.tab, peekRevision: undefined }
+  if (peek.kind === 'need') return { peek: `needs/${peek.id}`, peekTab: undefined, peekRevision: undefined }
   return { peek: `artifacts/${peek.id}`, peekTab: undefined, peekRevision: peek.revision }
 }
 
@@ -70,7 +73,12 @@ export function peekTarget(pathname: string, params: URLSearchParams): Peek | nu
 }
 
 /** The page of a peek, for "Open full page". */
-export function peekPage(peek: Peek): { to: '/issues/$id' | '/artifacts/$id'; params: { id: string }; search: object } {
+export function peekPage(peek: Peek): {
+  to: '/issues/$id' | '/artifacts/$id' | '/needs-you'
+  params: { id: string }
+  search: object
+} {
+  if (peek.kind === 'need') return { to: '/needs-you', params: { id: peek.id }, search: { item: peek.id } }
   if (peek.kind === 'issue')
     return { to: '/issues/$id', params: { id: peek.id }, search: peek.tab ? { tab: peek.tab } : {} }
   return { to: '/artifacts/$id', params: { id: peek.id }, search: peek.revision ? { revision: peek.revision } : {} }

@@ -137,7 +137,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
     void markArtifactRead(id, shown)
       .then(() =>
         Promise.all(
-          ['artifact-list', 'artifact-collections'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+          ['artifact-list', 'artifact-collections', 'open-for-you'].map((key) =>
+            queryClient.invalidateQueries({ queryKey: [key] }),
+          ),
         ),
       )
       .catch(() => undefined)
