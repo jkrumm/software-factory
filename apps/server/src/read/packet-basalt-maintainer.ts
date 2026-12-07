@@ -283,7 +283,9 @@ async function askShareLine(
   const libraries = input.libraries.filter((library) => input.repos.open(library))
   if (!input.drift || libraries.length === 0) return line('unread')
   const consumers = new Set(
-    input.drift.pins.map((row) => row.project).filter((project) => !input.libraries.includes(project)),
+    input.drift.pins
+      .map((row) => row.project)
+      .filter((project) => input.repos.open(project) && !input.libraries.includes(project)),
   )
   // an Issue closed before the window spent nothing in it
   const raw: unknown[] = await sql`

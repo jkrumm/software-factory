@@ -107,11 +107,15 @@ async function seed(): Promise<void> {
   // a later signal that only joined a hand-filed Issue names no filer
   await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
     VALUES ('signal_joined', 'agent:argo', 'request', 'factory', 'agent', 'basalt-ui', 'f5', 'ask', 'me too', ${ago(1)}, 'amended', 'issue_5')`
-  // $1 on the Issue a consumer filed, $3 on a hand-filed one; older spend and API credit are not counted
+  // $1 on the Issue a consumer filed, $3 on a hand-filed one, $6 on one an agent that is no consumer filed; older spend
+  // and API credit are not counted
+  await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
+    VALUES ('signal_3', 'agent:friction', 'request', 'factory', 'agent', 'basalt-server', 'f3', 'ask', 'a friction', ${ago(20)}, 'filed', 'issue_3')`
   await sql`TRUNCATE usage.sessions, usage.records_unique`
-  await sql`INSERT INTO usage.sessions VALUES (1, 'claude-1', '1'), (5, 'claude-5', '5')`
+  await sql`INSERT INTO usage.sessions VALUES (1, 'claude-1', '1'), (3, 'claude-3', '3'), (5, 'claude-5', '5')`
   for (const [session, cost, hours, billing] of [
     [1, 1, 2, 'subscription'],
+    [3, 6, 2, 'subscription'],
     [5, 3, 2, 'subscription'],
     [5, 50, 24 * 8, 'subscription'],
     [1, 70, 2, 'api_credit'],
@@ -213,7 +217,7 @@ describe("the Basalt Maintainer's packet of 5 December", () => {
 
   test('states the share of the library dollars spent on consumer asks, and unread without the record', async () => {
     expect((await build()).text).toContain(
-      '- consumer asks: 25% of library dollars ($1.00 of $4.00 list), 7 days from ',
+      '- consumer asks: 10% of library dollars ($1.00 of $10.00 list), 7 days from ',
     )
     await db.sql`ALTER TABLE usage.records_unique RENAME TO records_gone`
     try {
