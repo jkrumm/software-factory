@@ -97,7 +97,9 @@ docs/plan/<plan>/done/<key>.yaml      one done row
 ```
 
 Both layouts are valid until `docs/plan.yaml` is removed. `factory plan check` reads both; the server files rows from
-`docs/plan.yaml` only, so a row that must run today goes there. The schemas are in `packages/contract/src/plan-folder.ts`;
+`docs/plan.yaml` only, so a row that must run today goes there. It stores the folder's plans and rows at each sync: a file
+that does not parse marks its own row (the last good copy stays), and a key that is in both layouts is a plan error, so the
+last valid `docs/plan.yaml` stays in force. The schemas are in `packages/contract/src/plan-folder.ts`;
 unknown fields are refused, and a file is at most 64 KiB.
 
 `plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `concept` (where the

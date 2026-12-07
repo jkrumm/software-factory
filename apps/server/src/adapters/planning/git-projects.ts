@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile as readHostFile, realpath, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, sep } from 'node:path'
 import { firstLine, parseYamlText } from '@software-factory/contract/plan'
+import { PLAN_LIMITS } from '@software-factory/contract'
+import { PLAN_FOLDER, type PlanFolderFile, type PlanFolderRead } from '../../domains/planning/folder.ts'
 import { MAX_PLAN_BYTES } from '../../domains/planning/plan.ts'
 import type { ProjectSource, RepoRef } from '../../domains/planning/ports.ts'
 import { isProjectDirName, MAX_PROJECT_BYTES } from '@software-factory/contract/project'
@@ -30,7 +32,7 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 export { parseYamlText }
 
 /**
- * Reads `project.yaml` and `docs/plan.yaml` from the default branch of git repos, as last fetched: a feature branch
+ * Reads `project.yaml`, `docs/plan.yaml` and the `docs/plan/` folder from the default branch of git repos, as last fetched: a feature branch
  * checked out, an edit not committed, or a checkout that is behind is not what the factory runs on.
  */
 export function gitProjectSource(options: GitProjectsOptions): ProjectSource & BranchProjectFiles {
@@ -103,6 +105,42 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     return ok(
       parsed.ok ? { state: 'text', sha, value: parsed.value } : { state: 'unreadable', sha, message: parsed.message },
     )
+  }
+
+  /**
+   * The row files and `plan.md`s of `docs/plan/` at the branch's commit. A file whose blob `known` holds for its path is
+   * listed and not read.
+   */
+  async function readFolder(
+    repo: string,
+    branch: string,
+    known: ReadonlyMap<string, string>,
+  ): Promise<Result<PlanFolderRead, PortError>> {
+    const head = await git(repo, ['rev-parse', '--verify', `${branch}^{commit}`])
+    if (head.code !== 0) return err(failure(repo, `rev-parse ${branch}`, head))
+    const commit = head.stdout.trim()
+    const tree = await git(repo, ['ls-tree', '-r', '-z', '-l', commit, '--', `${PLAN_FOLDER}/`])
+    if (tree.code !== 0) return err(failure(repo, `ls-tree -r ${branch}`, tree))
+    const files: PlanFolderFile[] = []
+    for (const line of tree.stdout.split('\0').filter(Boolean)) {
+      const match = /^(\d+) \w+ ([0-9a-f]+) +(\d+|-)\t([\s\S]+)$/.exec(line)
+      const [, mode, blob, size, path] = match ?? []
+      if (!blob || !path) return err(portError('unreadable', `git ls-tree printed: ${line.slice(0, 200)}`))
+      if (!/(\.ya?ml|\/plan\.md)$/.test(path)) continue
+      const file = { path, blob }
+      if (known.get(path) === blob) files.push({ ...file, state: 'unchanged' })
+      else if (mode !== '100644' && mode !== '100755') {
+        files.push({ ...file, state: 'unreadable', message: 'not a regular file' })
+      } else if (Number(size) > PLAN_LIMITS.maxRowFileBytes) {
+        const message = `${size} bytes, at most ${PLAN_LIMITS.maxRowFileBytes} per file`
+        files.push({ ...file, state: 'unreadable', message })
+      } else {
+        const text = await git(repo, ['cat-file', 'blob', blob])
+        if (text.code !== 0) return err(failure(repo, 'cat-file blob', text))
+        files.push({ ...file, state: 'text', text: text.stdout })
+      }
+    }
+    return ok({ commit, files })
   }
 
   /** The host-local project file of a repo, read from disk whatever the branch holds; absent when no directory is set or no file is there. */
@@ -235,7 +273,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
 
     present: isRepo,
 
-    async read(repo, { fetch }) {
+    async read(repo, { fetch, known }) {
       if (fetch) await git(repo.path, ['fetch', '--quiet', 'origin'])
       const branch = await defaultBranch(repo.path)
       if (!branch)
@@ -244,11 +282,14 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       if (!project.ok) return project
       const plan = await readFile(repo.path, branch, PLAN_FILE)
       if (!plan.ok) return plan
+      const folder = await readFolder(repo.path, branch, known ?? new Map())
+      if (!folder.ok) return folder
       const read: RepoRead = {
         branch,
         project: project.value,
         hostFile: await readLocal(repo.directory),
         plan: plan.value,
+        folder: folder.value,
         ...(project.value.state !== 'absent' && (await aheadOfRelease(repo.path, branch))
           ? { projectAheadOfRelease: true }
           : {}),

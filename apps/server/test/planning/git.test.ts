@@ -194,6 +194,34 @@ describe('a host-local project file', () => {
   })
 })
 
+describe('the plan folder', () => {
+  test('lists the folder at the branch commit and reads only the blobs not known', async () => {
+    const path = await repo('folders/app', {
+      'docs/plan/change/plan.md': 'x',
+      'docs/plan/change/a.yaml': 'title: A\n',
+      'docs/plan/change/done/b.yaml': 'title: B\n',
+      'docs/plan/change/notes.md': 'not a plan file',
+      'docs/plan/change/big.yaml': 'x'.repeat(70_000),
+    })
+    await symlink('a.yaml', join(path, 'docs/plan/change/link.yaml'))
+    await git(path, 'add', '-A')
+    await git(path, 'commit', '-q', '-m', 'a link')
+    const ref = { directory: 'app', path }
+    const first = value(await source().read(ref, { fetch: false })).folder
+    expect(first?.commit).toBe((await git(path, 'rev-parse', 'HEAD')).trim())
+    expect(first?.files.map((file) => [file.path.slice('docs/plan/change/'.length), file.state])).toEqual([
+      ['a.yaml', 'text'],
+      ['big.yaml', 'unreadable'],
+      ['done/b.yaml', 'text'],
+      ['link.yaml', 'unreadable'],
+      ['plan.md', 'text'],
+    ])
+    const known = new Map(first?.files.map((file) => [file.path, file.blob]))
+    const again = value(await source().read(ref, { fetch: false, known })).folder
+    expect(again?.files.every((file) => file.state === 'unchanged')).toBe(true)
+  })
+})
+
 describe('an allowed repo outside the roots', () => {
   test('discover and resolve see it and its worktrees, and no sibling of it', async () => {
     const outside = await mkdtemp('/tmp/factory-allow-')

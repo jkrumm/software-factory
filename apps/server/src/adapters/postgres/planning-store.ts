@@ -100,6 +100,7 @@ const PlanRow = z.object({
   decided: z.unknown(),
   blob: z.string(),
   commit: z.string(),
+  parse_error: z.string().nullable(),
   synced_at: z.date(),
 })
 const PlanEventRow = z.object({
@@ -172,6 +173,9 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
     },
 
     async removeProject(name) {
+      // the folder's plans and rows are a copy of the repo: they go with the project and are read again when it returns
+      await tx`DELETE FROM factory.plan_rows WHERE project = ${name}`
+      await tx`DELETE FROM factory.plans WHERE project = ${name}`
       await tx`DELETE FROM factory.planning_projects WHERE name = ${name}`
     },
 
@@ -361,20 +365,20 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.plans WHERE ${project === undefined ? tx`true` : tx`project = ${project}`} ORDER BY id`
       return rows.map((raw) => {
-        const { synced_at, ...row } = PlanRow.parse(raw)
-        return { ...row, syncedAt: synced_at }
+        const { parse_error, synced_at, ...row } = PlanRow.parse(raw)
+        return { ...row, parseError: parse_error, syncedAt: synced_at }
       })
     },
 
     async savePlan(plan) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.plans (id, project, plan, product, appetite, decided, blob, commit, synced_at)
+        INSERT INTO factory.plans (id, project, plan, product, appetite, decided, blob, commit, parse_error, synced_at)
         VALUES (${plan.id}, ${plan.project}, ${plan.plan}, ${plan.product}, ${jsonOf(plan.appetite)}::text::jsonb, ${jsonOf(plan.decided)}::text::jsonb,
-          ${plan.blob}, ${plan.commit}, ${plan.syncedAt})
+          ${plan.blob}, ${plan.commit}, ${plan.parseError}, ${plan.syncedAt})
         ON CONFLICT (id) DO UPDATE SET
           product = EXCLUDED.product, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided,
-          blob = EXCLUDED.blob, commit = EXCLUDED.commit, synced_at = EXCLUDED.synced_at
-        WHERE factory.plans.blob IS DISTINCT FROM EXCLUDED.blob
+          blob = EXCLUDED.blob, commit = EXCLUDED.commit, parse_error = EXCLUDED.parse_error, synced_at = EXCLUDED.synced_at
+        WHERE (factory.plans.blob, factory.plans.parse_error) IS DISTINCT FROM (EXCLUDED.blob, EXCLUDED.parse_error)
         RETURNING id`
       return rows.length === 1
     },
