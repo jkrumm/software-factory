@@ -146,6 +146,8 @@ export async function readFlow(
   sql: SQL,
   options: {
     now: Date
+    /** limits `states`, `closedRecently` and `perProject` to one repo; `work`, `trend` and the queue states stay the factory's */
+    repo?: string
     queue?: QueueReasons
     /** the read token: a work repo's words go */ redact?: boolean
     /** the role table's lead row, for the seat of an Issue with no lead yet */ seatTable?: SeatTable
@@ -156,8 +158,10 @@ export async function readFlow(
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const repoOf = (repo: string): string => (hidden(repo) ? REDACTED_REPO : repo)
   const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : plain(title, 120))
+  // matched on the name the answer shows, so the read token cannot ask for a work repo by its own name
+  const wanted = (repo: string): boolean => options.repo === undefined || repoOf(repo) === options.repo
   const open = await readOpenIssueRows(sql)
-  const closed: unknown[] = await sql`
+  const closedRows: unknown[] = await sql`
     SELECT i.id, i.repo, i.outcome, f.payload->>'title' AS title, f.payload->>'origin' AS origin,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, c.at AS closed_at
     FROM factory.issues i
@@ -169,6 +173,7 @@ export async function readFlow(
     ) c ON true
     WHERE i.state = 'closed' AND c.at >= ${new Date(now.getTime() - RECENT_MS)}
     ORDER BY c.at DESC, i.id DESC`
+  const closed = closedRows.map((raw) => Closed.parse(raw)).filter((row) => wanted(row.repo))
   const samples = Array.from({ length: 8 }, (_, i) => new Date(now.getTime() - (7 - i) * DAY_MS))
   const first = samples[0] ?? now
   const before = new Date(first.getTime() - 7 * DAY_MS)
@@ -213,7 +218,7 @@ export async function readFlow(
 
   const seats = await readLeadSeats(
     sql,
-    [...open, ...closed].map((raw) => z.object({ id: z.string() }).parse(raw).id),
+    [...open.filter((row) => wanted(row.repo)), ...closed].map((row) => row.id),
     options.seatTable,
   )
   const columns: FlowModel['states'] = {
@@ -226,6 +231,10 @@ export async function readFlow(
   const perProject = new Map<string, { open: number; work: WorkCounts }>()
   const work = emptyWorkCounts()
   for (const row of open) {
+    // the three counts of the whole factory, whatever the answer is limited to
+    const placed = { state: row.state, waitReason: row.wait_reason, queueKind: options.queue?.get(row.id)?.kind }
+    addIssue(work, placed)
+    if (!wanted(row.repo)) continue
     const issue: FlowIssue = {
       id: row.id,
       repo: repoOf(row.repo),
@@ -243,9 +252,7 @@ export async function readFlow(
     const counts = perProject.get(repoOf(row.repo)) ?? { open: 0, work: emptyWorkCounts() }
     counts.open++
     // the one definition of the three counts, their reasons (`reasonOf`): they add up to `open`; a hidden repo still counts by its real queue reason
-    const placed = { state: row.state, waitReason: row.wait_reason, queueKind: options.queue?.get(row.id)?.kind }
     addIssue(counts.work, placed)
-    addIssue(work, placed)
     perProject.set(repoOf(row.repo), counts)
   }
 
@@ -285,19 +292,16 @@ export async function readFlow(
   return {
     at: now.toISOString(),
     states: columns,
-    closedRecently: closed.map((raw) => {
-      const row = Closed.parse(raw)
-      return {
-        id: row.id,
-        repo: repoOf(row.repo),
-        title: titleOf(row.repo, row.title),
-        origin: row.origin,
-        kind: kindOf(row.kind),
-        outcome: row.outcome,
-        closedAt: row.closed_at.toISOString(),
-        seat: seats.get(row.id) ?? null,
-      }
-    }),
+    closedRecently: closed.map((row) => ({
+      id: row.id,
+      repo: repoOf(row.repo),
+      title: titleOf(row.repo, row.title),
+      origin: row.origin,
+      kind: kindOf(row.kind),
+      outcome: row.outcome,
+      closedAt: row.closed_at.toISOString(),
+      seat: seats.get(row.id) ?? null,
+    })),
     perProject: [...perProject]
       .map(([repo, counts]) => ({ repo, ...counts }))
       .sort((a, b) => a.repo.localeCompare(b.repo)),

@@ -414,6 +414,21 @@ describe('the fixture', () => {
     })
   })
 
+  test('flow: a repo limits the Issues, what closed and the projects, never the counts in all or the trend', async () => {
+    const all = FlowModel.parse(await readFlow(sql, { now: NOW }))
+    const flow = FlowModel.parse(await readFlow(sql, { now: NOW, repo: 'app' }))
+    const issues = Object.values(flow.states).flatMap((column) => column.issues)
+    expect([...new Set(issues.map((i) => i.repo))]).toEqual(['app'])
+    expect(Object.values(flow.states).reduce((sum, column) => sum + column.count, 0)).toBe(4)
+    expect(flow.closedRecently).toEqual(all.closedRecently.filter((c) => c.repo === 'app'))
+    expect(flow.perProject).toEqual(all.perProject.filter((p) => p.repo === 'app'))
+    expect(flow.work).toEqual(all.work)
+    expect(flow.trend).toEqual(all.trend)
+    // the read token sees no work repo by its name
+    const hidden = FlowModel.parse(await readFlow(sql, { now: NOW, repo: 'work-app', redact: true }))
+    expect(hidden.perProject).toEqual([])
+  })
+
   test('chain: open Issues and unfiled rows, edges with closed, what blocks each queued node', async () => {
     const chain = ChainModel.parse(await readChain(sql, NOW))
     expect(chain.nodes.map((n) => [n.id, n.kind, n.state]).sort()).toEqual(

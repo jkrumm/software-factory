@@ -240,22 +240,29 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     )
     .get(
       '/flow',
-      async ({ request }) => {
+      async ({ query, request }) => {
         if (!deps) return unavailable
         const queue = await deps.queueReasons?.().catch(() => null)
         const redact = caller(request) === 'read'
         return Response.json(
           FlowModel.parse(
-            await readFlow(deps.sql, { now: now(), queue: queue ?? undefined, redact, seatTable: deps.seatTable }),
+            await readFlow(deps.sql, {
+              now: now(),
+              repo: query.repo,
+              queue: queue ?? undefined,
+              redact,
+              seatTable: deps.seatTable,
+            }),
           ),
         )
       },
       {
-        response: { 200: FlowModel, ...errorResponses(503) },
+        query: z.object({ repo: z.string().min(1).max(200).optional() }),
+        response: { 200: FlowModel, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'read.flow',
           summary:
-            'the Issues by stored state (settling, queued, working, waiting, watching), what closed in the last day, the three counts (not started, in work, checking) each with its reasons and how many in work run, per project and in all, and the queue state per scope',
+            "the Issues by stored state (settling, queued, working, waiting, watching), what closed in the last day, the three counts (not started, in work, checking) each with its reasons and how many in work run, per project and in all, and the queue state per scope; --repo limits the Issues by state, what closed and the projects to one repo (the counts in all, the trend and the queue states stay the factory's)",
         },
       },
     )
