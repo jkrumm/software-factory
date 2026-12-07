@@ -1,11 +1,10 @@
 import { FILING, PLAN_LIMITS, SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from '@software-factory/contract'
 import { commandLine, shellWord } from './fix.ts'
 import type { FixContext, OperationExtension } from './operation.ts'
-import { plain } from './output.ts'
 import {
   artifactListPlain,
   openForYouPlain,
-  chainOverlapsPlain,
+  chainPlain,
   issueListPlain,
   issueShowPlain,
   needsPlain,
@@ -228,7 +227,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     notice: syncNotice,
   },
   'issue.show': {
-    help: "`edges.after` lists what the Issue waits on and `edges.before` the open Issues that wait on it: stored `after` edges (`via: edge`, what `factory issue replan` edits) and a lead's own dependency wait (`via: wait`). `factory read chain --format plain` shows the whole chain (`blocking.issue_<n>`). `errands` lists the Issue's Errands with `lastCheckedAt`, the check's `checkNote` and `nextCheckAt` (the desk pass runs the check then at the latest; `factory errand check <id>` runs it now). The id is the number or `issue_<number>`, never a plan row's key (`ren-...`) or a session key: `factory plan show <project>` maps a row to its Issue, and any other text answers 400 (`invalid_request`). A number no Issue has answers 404 (`not_found`); `factory issue list --state all` lists the Issues to pick from.",
+    help: "`edges.after` lists what the Issue waits on and `edges.before` the open Issues that wait on it: stored `after` edges (`via: edge`, what `factory issue replan` edits) and a lead's own dependency wait (`via: wait`). `factory read chain --issue <id> --format plain` shows the whole chain around it. `errands` lists the Issue's Errands with `lastCheckedAt`, the check's `checkNote` and `nextCheckAt` (the desk pass runs the check then at the latest; `factory errand check <id>` runs it now). The id is the number or `issue_<number>`, never a plan row's key (`ren-...`) or a session key: `factory plan show <project>` maps a row to its Issue, and any other text answers 400 (`invalid_request`). A number no Issue has answers 404 (`not_found`); `factory issue list --state all` lists the Issues to pick from.",
     plain: issueShowPlain,
   },
   'errand.approve': {
@@ -241,9 +240,9 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.flow': { plain: flowPlain, narrow: '--repo' },
   'read.needs': { plain: needsPlain },
   'read.chain': {
-    help: "--paths true adds the file paths each open node's facts name, `overlaps` (per repo, each path two or more open Issues or unfiled plan rows name, the most shared first) and `hot` (a path more than 5 % of a repo's open nodes name, three or more of them, kept apart); docs/plan.yaml and lockfiles are in neither; --format plain then prints one line per overlap (repo, path, nodes). What it is worth: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found 70 of the 673 pairs that changed a common file. A planner's hint, never a reason for an edge.",
-    plain: (data) => chainOverlapsPlain(data) ?? plain(data),
-    narrow: '--issue, --plan or --repo',
+    help: "--issue <id> narrows to what that Issue waits on and what waits on it, transitively (at most 200 nodes, `hidden` counts the rest); --repo <name> to one repo's nodes; both intersect. --format plain prints one line per node (ref, state, repo, title); with --issue the asked Issue first, then `blocked by:` (its root named) and `blocking:`. --paths true adds the file paths each open node's facts name, `overlaps` (per repo, each path two or more open Issues or unfiled plan rows name, the most shared first) and `hot` (a path more than 5 % of a repo's open nodes name, three or more of them, kept apart); docs/plan.yaml and lockfiles are in neither; --format plain then prints one line per overlap (repo, path, nodes). What it is worth: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found 70 of the 673 pairs that changed a common file. A planner's hint, never a reason for an edge.",
+    plain: chainPlain,
+    narrow: '--issue or --repo',
   },
   'read.throughput': {
     help: '--format plain prints one line per project: closed Issues, one lead check (p50, p90) and the CI of one head commit (p50, p90), each with the window before. The rest of the model (--format json) has up to three windows back in project[].history.',

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { type ChainModel, NeedsModel } from '@software-factory/contract'
 import { OPERATION_EXTENSIONS } from '../src/filing.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
+import { chainPlain } from '../src/plain-forms.ts'
 import { capPlain, PLAIN_LIMIT, plain } from '../src/output.ts'
 import { run } from '../src/run.ts'
 
@@ -47,7 +48,7 @@ const bytes = (text: string): number => new TextEncoder().encode(text).length
 const writtenPlain = (command: string, data: unknown): string => {
   const op = OPERATIONS.find((one) => one.command.join(' ') === command)
   if (!op) throw new Error(`no command ${command}`)
-  return (OPERATION_EXTENSIONS[op.operationId]?.plain ?? plain)(data)
+  return OPERATION_EXTENSIONS[op.operationId]?.plain?.(data, {}) ?? plain(data)
 }
 
 describe('plain read budgets', () => {
@@ -134,8 +135,8 @@ describe('a 110 KB chain over the CLI', () => {
     return { code, out }
   }
 
-  test('the fixture is plain text of 110 KB or more', () => {
-    expect(bytes(plain(chain))).toBeGreaterThanOrEqual(110_000)
+  test('the fixture is a model of 110 KB or more', () => {
+    expect(bytes(JSON.stringify(chain))).toBeGreaterThanOrEqual(110_000)
   })
 
   test('plain prints at most the limit plus the narrowing line, naming the flags', async () => {
@@ -143,16 +144,15 @@ describe('a 110 KB chain over the CLI', () => {
     const lines = out.trimEnd().split('\n')
     expect(code).toBe(0)
     expect(bytes(lines.slice(0, -1).join('\n'))).toBeLessThanOrEqual(PLAIN_LIMIT)
-    // the list is one line of the generic form: its head is printed, not dropped
-    expect(bytes(lines.slice(0, -1).join('\n'))).toBeGreaterThan(PLAIN_LIMIT - 4)
+    expect(bytes(lines.slice(0, -1).join('\n'))).toBeGreaterThan(PLAIN_LIMIT - 200)
     expect(out).toContain('issue_3000')
-    expect(lines.at(-1)).toMatch(/^\d+ KB in all: narrow with --issue, --plan or --repo, or --all$/)
+    expect(lines.at(-1)).toMatch(/^\d+ KB in all: narrow with --issue or --repo, or --all$/)
   })
 
   test('--all prints it in full', async () => {
     const { code, out } = await cli(['read', 'chain', '--format', 'plain', '--all'])
     expect(code).toBe(0)
-    expect(out).toBe(`${plain(chain)}\n`)
+    expect(out).toBe(`${chainPlain(chain)}\n`)
   })
 
   test('json is never cut', async () => {

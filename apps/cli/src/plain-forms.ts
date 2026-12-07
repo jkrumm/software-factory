@@ -12,6 +12,7 @@ import type {
   ArtifactList,
   OpenForYouModel,
   ChainModel,
+  ChainNode,
   DecidedModel,
   DoneModel,
   FlowModel,
@@ -264,13 +265,70 @@ export function issueShowPlain(data: unknown): string {
   return lines.join('\n')
 }
 
+const CHAIN_TITLE_MAX = 60
+
+/** An Issue's count word, a row's `filable` or `waiting`, or `closed`: the stored state stays in the JSON. */
+const chainLine = (node: ChainNode): string =>
+  [
+    node.id,
+    node.stands ? REASON_COUNT_WORDS[node.stands.count] : node.state,
+    node.repo ?? '-',
+    node.title.length > CHAIN_TITLE_MAX ? `${node.title.slice(0, CHAIN_TITLE_MAX - 1)}…` : node.title,
+  ].join('\t')
+
+/** The ids reached from `start` over the open edges, one way. */
+function openReach(model: ChainModel, start: string, way: 'blockers' | 'blocked'): Set<string> {
+  const seen = new Set([start])
+  // a Set takes what is added while it is iterated
+  for (const id of seen) {
+    for (const edge of model.edges) {
+      if (edge.closed) continue
+      if (way === 'blockers' && edge.from === id) seen.add(edge.to)
+      if (way === 'blocked' && edge.to === id) seen.add(edge.from)
+    }
+  }
+  seen.delete(start)
+  return seen
+}
+
 /**
- * `read chain --paths true --format plain`: one line per overlap, `<repo>\t<path>\t<nodes, comma separated>`; a hot path
- * has no line. Null without the flag: the answer then reads as any other.
+ * The asked Issue's line, then what it is blocked by (the root named: a blocker that nothing open blocks), what it is
+ * blocking, and what else is connected (released edges, and what a `--repo` cut from its path).
  */
-export function chainOverlapsPlain(data: unknown): string | null {
-  const { overlaps } = data as ChainModel
-  return overlaps?.map((o) => [o.repo, o.path, o.nodes.join(',')].join('\t')).join('\n') ?? null
+function chainOfIssue(model: ChainModel, asked: string): string[] {
+  const own = model.nodes.find((n) => n.id === asked)
+  const blockers = openReach(model, asked, 'blockers')
+  const blocked = openReach(model, asked, 'blocked')
+  const roots = [...blockers].filter((id) => !model.edges.some((e) => !e.closed && e.from === id))
+  const group = (title: string, nodes: ChainNode[]) => (nodes.length > 0 ? [title, ...nodes.map(chainLine)] : [])
+  const rest = model.nodes.filter((n) => n.id !== asked && !blockers.has(n.id) && !blocked.has(n.id))
+  return [
+    own ? chainLine(own) : `${asked}\tnot among these nodes`,
+    ...group(
+      roots.length > 0 ? `blocked by: (root ${roots.join(', ')})` : 'blocked by:',
+      model.nodes.filter((n) => blockers.has(n.id)),
+    ),
+    ...group(
+      'blocking:',
+      model.nodes.filter((n) => blocked.has(n.id)),
+    ),
+    ...group('also connected:', rest),
+  ]
+}
+
+/**
+ * `read chain --format plain`: one line per node, `<ref>\t<state>\t<repo>\t<title>`, the closed ones last; with `--issue`
+ * the groups of `chainOfIssue`. With `--paths true` one line per overlap, `<repo>\t<path>\t<nodes, comma separated>`
+ * instead; a hot path has no line.
+ */
+export function chainPlain(data: unknown, flags: Readonly<Record<string, unknown>> = {}): string {
+  const model = data as ChainModel
+  if (model.overlaps) return model.overlaps.map((o) => [o.repo, o.path, o.nodes.join(',')].join('\t')).join('\n')
+  const issue = typeof flags.issue === 'string' ? `issue_${flags.issue.replace(/^(issue_|#)/, '')}` : null
+  const lines = issue
+    ? chainOfIssue(model, issue)
+    : model.nodes.toSorted((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(chainLine)
+  return (model.hidden ? [...lines, `(${model.hidden} more not shown)`] : lines).join('\n')
 }
 
 /** `read open-for-you --format plain`: one line per item, `<state>\t<kind>\t<id>\t<project>\t<words>`, in the list's order. */

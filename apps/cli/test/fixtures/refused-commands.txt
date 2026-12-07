@@ -11,7 +11,6 @@ flag     | factory issue show 5128 --josn
 flag     | factory issue list --stat open
 flag     | factory issue list --limt=5
 flag     | factory issue show 5128 --zzzzzz
-usage    | factory read chain issue_4904
 usage    | factory read sessions lead-4552-1
 unplaced | FACTORY_SESSION=lead-5159-1 factory signal file --title "Found a thing"
 403      | FACTORY_SESSION=lead-5159-1 factory issue new --repo software-factory --title "Fix the thing" --facts @$DIR/facts.json
@@ -22,6 +21,7 @@ answered | factory issue list --json
 answered | factory issue list --attempt 1
 answered | factory issue list --state queued
 answered | factory signal list --state all
+answered | factory read chain issue_4904
 answered | factory read sessions issue_4552
 answered | factory read sessions 4552
 answered | FACTORY_SESSION=lead-5159-1 factory signal file --title "Found a thing" --text "why: x"

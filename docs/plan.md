@@ -220,8 +220,8 @@ state):
 | `waiting` or `filable` (no Issue yet) | editing the row's `after` in `docs/plan.yaml`, `factory plan check`, push, `factory project sync --fetch true` (a lead may call it too) |
 | `open` (its Issue exists) | `factory plan after --issue <id> --after <id>` / `factory plan unafter --issue <id> --after <id>` on the Issue; editing the row's `after` changes nothing now |
 
-The Issue's edges are not in `factory issue show`; `factory read chain --format plain` lists what blocks each Issue
-(`blocking.issue_<n>`).
+The Issue's edges are not in `factory issue show`; `factory read chain --issue <id> --format plain` lists what an Issue
+is blocked by and what it blocks.
 
 ## Splitting a plan into rows
 
