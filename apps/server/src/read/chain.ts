@@ -161,7 +161,8 @@ export async function readChain(
     WHERE i.state <> 'closed' ORDER BY i.id`
   const storedRows: unknown[] = await sql`
     SELECT e.issue_id, e.after_issue, e.satisfied_at, e.kind, e.days, e.held_at
-    FROM factory.planning_edges e JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'`
+    FROM factory.planning_edges e JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
+    WHERE e.kind IN ('after', 'needs')`
   const waitRows: unknown[] = await sql`
     SELECT i.id, e.wait->'after' AS after
     FROM factory.issues i
@@ -182,14 +183,15 @@ export async function readChain(
   const issues = new Map(open.map((row) => [row.id, row]))
   const filedIssue = new Map(filed.map((row) => [`${row.project}:${row.row_key}`, row.issue_id]))
   // The edges between Issues: the stored ones and the leads' dependency waits.
-  // A stored edge reads as closed when it is satisfied, or when it never holds (`follows`, `supersedes`), or when it is an
+  // The chain is about waits, so `follows` and `supersedes` are not in it: a screen would show one as a wait that is done.
+  // A stored edge reads as closed when it is satisfied, or when it is an
   // `after` edge without a hold and its blocker has closed. A broken edge (`held_at`) and a `needs` or `days` edge not yet
   // released are held: a closed blocker does not satisfy them.
   const blockers: { issue: string; after: string; satisfied: boolean; held: boolean }[] = [
     ...stored.map((row) => ({
       issue: row.issue_id,
       after: row.after_issue,
-      satisfied: row.satisfied_at !== null || row.kind === 'follows' || row.kind === 'supersedes',
+      satisfied: row.satisfied_at !== null,
       held: row.satisfied_at === null && (row.held_at !== null || row.kind === 'needs' || row.days !== null),
     })),
     ...waits.flatMap((wait) => wait.after.map((after) => ({ issue: wait.id, after, satisfied: false, held: false }))),
@@ -255,7 +257,7 @@ export async function readChain(
       .map((b) => ({ from: b.issue, to: b.after, closed: b.satisfied || (!b.held && isClosed(b.after)) })),
     ...rowEdges.map((e) => ({ ...e, closed: isClosed(e.to) })),
   ]
-  // One edge per pair: an open one wins over a closed one, such as a `follows` beside a `needs` on the same target.
+  // One edge per pair: an open one wins over a closed one, such as a satisfied `after` beside an open `needs`.
   const pairs = new Map<string, ChainEdge>()
   for (const edge of edges) {
     const pair = `${edge.from}>${edge.to}`

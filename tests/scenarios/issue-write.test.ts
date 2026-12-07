@@ -240,10 +240,10 @@ test('a follows edge reads as no wait, and plan unafter refuses a needs edge it 
   const followed = await must(w, ['issue', 'show', dependent])
   expect(followed.json).toMatchObject({ edges: { after: [], before: [] } })
 
+  const informed = await must(w, ['read', 'chain'])
+  expect(JSON.stringify((informed.json as { edges: unknown }).edges)).not.toContain(dependent)
+
   await must(w, ['issue', 'link', dependent, '--needs', target])
-  // The other order too: a `follows` stored after the `needs` must not hide the wait.
-  await must(w, ['issue', 'unlink', dependent, '--follows', target])
-  await must(w, ['issue', 'link', dependent, '--follows', target])
   const chain = await must(w, ['read', 'chain'])
   expect(chain.json).toMatchObject({ blocking: { [dependent]: [target] } })
   const refused = await run(w, ['plan', 'unafter', '--issue', dependent, '--after', target])
