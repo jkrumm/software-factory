@@ -8,11 +8,15 @@ export type EndState = (typeof END_STATES)[number]
 
 /** A pause or resume target that is the whole team; no member may be named so. */
 export const ALL = 'all'
+/** The setter a spent weekly budget pauses a member as (`budget.ts`); no caller of `team pause` is recorded so. */
+export const BUDGET = 'budget'
 /** A shift's closing line. */
 const LINE_MAX = 280
 
 const text = z.string().trim().min(1)
 const iso = z.iso.datetime({ offset: true })
+/** `week`: its Monday, host time; `spent` and `budget`: list dollars. */
+const budgetFacts = { week: text, spent: z.number().nonnegative(), budget: z.number().positive() }
 /** A member's name in kebab case, or `planner`. */
 const MemberName = z
   .string()
@@ -48,6 +52,10 @@ const PAYLOADS = {
   noted: z.object({ text }),
   paused: z.object({ target, reason: text, by: text }),
   resumed: z.object({ target, by: text }),
+  /** the member's week reached 80 percent of its budget */
+  budget_warned: z.object(budgetFacts),
+  /** the member's week spent its budget: it is paused until `until` */
+  budget_parked: z.object({ ...budgetFacts, until: iso }),
   /**
    * A wake is its `wake` key and a reason; the three kinds say how it arrived (`wakes.ts`). Referral wakes stored before
    * the queue carry no `wake`: the event's own key stands for it.
@@ -152,11 +160,21 @@ export interface PauseState {
   members: Record<string, Pause>
 }
 
-/** Who is paused. `resumed all` lifts the whole stop and every member's own pause with it; `resumed <member>` lifts only that member's. */
-export function pauseState(events: readonly TeamEvent[]): PauseState {
+/**
+ * Who is paused at `now`. `resumed all` lifts the whole stop and every member's own pause with it; `resumed <member>` lifts
+ * only that member's. A budget park is a member's pause that ends by itself; a pause someone set, of the member or of
+ * all, is shown before it and outlasts it.
+ */
+export function pauseState(events: readonly TeamEvent[], now: Date): PauseState {
   const state: PauseState = { all: null, members: {} }
+  const parked: Record<string, Pause> = {}
   for (const event of ordered(events)) {
-    if (event.kind === 'paused') {
+    if (event.kind === 'budget_parked') {
+      const { spent, budget, until } = event.payload
+      if (now.getTime() >= new Date(until).getTime()) continue
+      const reason = `weekly budget spent: ${spent} of ${budget} list dollars; parked until ${localDay(new Date(until))} 00:00`
+      parked[event.member] = { reason, by: BUDGET, at: event.at }
+    } else if (event.kind === 'paused') {
       const pause = { reason: event.payload.reason, by: event.payload.by, at: event.at }
       if (event.payload.target === ALL) state.all = pause
       else state.members[event.payload.target] = pause
@@ -164,9 +182,14 @@ export function pauseState(events: readonly TeamEvent[]): PauseState {
       if (event.payload.target === ALL) {
         state.all = null
         state.members = {}
-      } else delete state.members[event.payload.target]
+        for (const member of Object.keys(parked)) delete parked[member]
+      } else {
+        delete state.members[event.payload.target]
+        delete parked[event.payload.target]
+      }
     }
   }
+  if (!state.all) state.members = { ...parked, ...state.members }
   return state
 }
 
@@ -244,7 +267,7 @@ export interface TeamFold {
 export const foldTeam = (events: readonly TeamEvent[], now: Date): TeamFold => ({
   lastLines: lastLines(events),
   openReferrals: openReferrals(events, now),
-  pause: pauseState(events),
+  pause: pauseState(events, now),
   days: shiftsByDay(events),
   wakesToday: wakesToday(events, now),
 })

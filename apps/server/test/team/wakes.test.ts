@@ -12,10 +12,10 @@ const MEMBER = 'queue-manager'
 /** A host-local time: the cap's day is the host's, so a test never names a zone. */
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute)
 
-function world(options: { cap?: number; ownerKeyAt?: Date | null; parked?: boolean } = {}) {
+function world(options: { cap?: number; ownerKeyAt?: Date | null } = {}) {
   const store = memoryTeamStore()
   const clock = fixedClock(local(7, 9))
-  const state = { ownerKeyAt: options.ownerKeyAt ?? null, parked: options.parked ?? false }
+  const state = { ownerKeyAt: options.ownerKeyAt ?? null }
   const uow: UnitOfWork<{ team: TeamStore }> = {
     run: async (work) => work({ team: store }),
     inTransaction: () => false,
@@ -25,7 +25,6 @@ function world(options: { cap?: number; ownerKeyAt?: Date | null; parked?: boole
     clock,
     wakesPerDay: options.cap ?? 12,
     ownerKeyAt: async () => state.ownerKeyAt,
-    parked: async () => state.parked,
   })
   const must = async <T>(result: Promise<{ ok: true; value: T } | { ok: false; error: unknown }>): Promise<T> => {
     const out = await result
@@ -99,12 +98,6 @@ describe('enqueue', () => {
       payload: { target: 'all', reason: 'stop', by: 'owner' },
     })
     expect(await w.must(w.wakes.enqueue({ member: 'basalt-maintainer', wake: 'x', reason: 'r' }))).toBe('refused')
-  })
-
-  test('a budget-parked member queues nothing', async () => {
-    const w = world({ parked: true })
-    expect(await w.must(w.wakes.enqueue({ member: MEMBER, wake: 'referral:1', reason: 'r' }))).toBe('refused')
-    expect(w.store.rows).toEqual([])
   })
 })
 
@@ -229,7 +222,11 @@ describe('the daily cap', () => {
 
 describe('the config', () => {
   test('the tracked file says 12 shifts a day', async () => {
-    expect(await loadTeamConfig()).toEqual({ wakesPerDay: 12, clearAboveTokens: 175_000 })
+    expect(await loadTeamConfig()).toEqual({
+      wakesPerDay: 12,
+      clearAboveTokens: 175_000,
+      weeklyBudgetUsd: { 'queue-manager': 40, 'basalt-maintainer': 10 },
+    })
   })
 
   test('a cap below one, a fraction or an unknown key is refused; a missing file names itself', async () => {

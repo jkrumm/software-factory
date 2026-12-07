@@ -1,4 +1,5 @@
 {
   "wakesPerDay": 12,
-  "clearAboveTokens": 175000
+  "clearAboveTokens": 175000,
+  "weeklyBudgetUsd": { "queue-manager": 40, "basalt-maintainer": 10 }
 }

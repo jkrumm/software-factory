@@ -21,6 +21,7 @@ const facts = (over: Partial<TeamFacts> = {}): TeamFacts => ({
   staleWaits: null,
   drift: null,
   cap: 12,
+  spend: null,
   redact: false,
   ...over,
 })

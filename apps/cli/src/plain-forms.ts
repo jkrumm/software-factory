@@ -105,7 +105,7 @@ const teamFigure = (figure: TeamFigure | null): string => {
 
 /**
  * `read team --format plain`: one line per member, tab-separated: member, state, figure, shifts today of the cap, wakes
- * today, nothing shifts of 7 days, open referrals, reversed acts of 24 hours and the last line with its end state.
+ * today, nothing shifts of 7 days, open referrals, reversed acts of 24 hours, list dollars of the week and day and the last line with its end state.
  */
 export function teamPlain(data: unknown): string {
   const model = data as TeamModel
@@ -122,6 +122,7 @@ export function teamPlain(data: unknown): string {
         `nothing ${m.idle.nothing}/${m.idle.shifts}${m.idle.tooLoose ? ' (over half)' : ''}`,
         `referrals ${m.referrals.length} (${overdue} overdue)`,
         `reversed ${m.acts.reversed.length}/${m.acts.total}`,
+        `list $${m.listDollars.week ?? '-'} this week, $${m.listDollars.today ?? '-'} today`,
         m.lastLine ? `${m.lastLine.endState}: ${(m.lastLine.line ?? '-').replace(/\s+/g, ' ')}` : '-',
       ].join('\t')
     })

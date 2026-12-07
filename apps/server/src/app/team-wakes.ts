@@ -1,3 +1,4 @@
+import { budgetDue, type Spend } from '../domains/team/budget.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import {
   beginShift,
@@ -12,6 +13,7 @@ import {
   type WakeDecision,
 } from '../domains/team/wakes.ts'
 import type { Clock } from '../kernel/clock.ts'
+import { MEMBER_NAMES, type MemberName } from '../kernel/events.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -29,11 +31,18 @@ export interface TeamWakeDeps {
   wakesPerDay: number
   /** when the owner last pressed a key in the member's tab; null when not known. Read before the transaction opens. */
   ownerKeyAt?: (member: string) => Promise<Date | null>
-  /** whether the member's weekly budget is spent (row tm-member-budget). Read before the transaction opens. */
-  parked?: (member: string) => Promise<boolean>
+  /** the weekly budgets; absent, no member is warned or parked */
+  budget?: {
+    /** `config/team.json` `weeklyBudgetUsd` */
+    weeklyUsd: Partial<Record<MemberName, number>>
+    /** what the member spent as the usage record prices it; null when it cannot be read. Read before the transaction opens. */
+    spend(member: MemberName, now: Date): Promise<Spend | null>
+  }
 }
 
 export interface TeamWakes {
+  /** Writes `budget_warned` and `budget_parked` when the member's week owes them (`budget.ts`); nothing when its spend is unreadable. */
+  checkBudget(member: string): Promise<Result<void, PortError>>
   /** Idempotent on the wake key. Writes `wake_queued`, `wake_folded` or `wake_capped`; a paused or parked member writes nothing. */
   enqueue(input: { member: string; wake: string; reason: string }): Promise<Result<WakeDecision['outcome'], PortError>>
   /** The reasons of the member's next shift, or null when none is due. */
@@ -49,8 +58,25 @@ export interface TeamWakes {
 /** The wake queue over the team record. A port is never called inside a transaction: the two signals are read first. */
 export function teamWakes(deps: TeamWakeDeps): TeamWakes {
   const cap = deps.wakesPerDay
+  async function checkBudget(member: string): Promise<Result<void, PortError>> {
+    const name = MEMBER_NAMES.find((known) => known === member)
+    const budget = name && deps.budget?.weeklyUsd[name]
+    if (!name || !budget) return ok(undefined)
+    const now = deps.clock.now()
+    const spent = await deps.budget?.spend(name, now)
+    if (!spent) return ok(undefined)
+    return deps.uow.run(async ({ team }) => {
+      for (const event of budgetDue(await team.events(), { member: name, spent: spent.week, budget, now }))
+        await team.append(event)
+      return ok(undefined)
+    })
+  }
   return {
+    checkBudget,
+
     async enqueue({ member, wake, reason }) {
+      // first, so a wake that finds the budget spent is refused; a failed write is the queue's own to report
+      await checkBudget(member)
       const now = deps.clock.now()
       const keyAt = (await deps.ownerKeyAt?.(member)) ?? null
       const input: EnqueueInput = {
@@ -60,7 +86,6 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
         now,
         cap,
         ownerTyping: keyAt !== null && now.getTime() - keyAt.getTime() < OWNER_TYPING_MS,
-        parked: (await deps.parked?.(member)) ?? false,
       }
       return deps.uow.run(async ({ team }) => ok(await queueWake(team, input)))
     },

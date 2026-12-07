@@ -1,7 +1,8 @@
 import * as z from 'zod'
 import { localDay } from '../../kernel/clock.ts'
+import { MEMBER_NAMES } from '../../kernel/events.ts'
 import { key } from '../../kernel/keys.ts'
-import { pausedBy, pauseState, shiftRunning, type TeamEvent } from './record.ts'
+import { BUDGET, pausedBy, pauseState, shiftRunning, type TeamEvent } from './record.ts'
 
 /**
  * The wake queue of a team member (row tm-wake-queue), as rules over the team record: nothing is stored beside the
@@ -16,6 +17,8 @@ const TeamFile = z.strictObject({
   wakesPerDay: z.number().int().min(1),
   /** a closed shift that left more context than this has its session cleared (`app/team-shifts.ts`) */
   clearAboveTokens: z.number().int().min(1).default(175_000),
+  /** per member, the list dollars a week at which it is parked (`budget.ts`); a member without one has no bound */
+  weeklyBudgetUsd: z.partialRecord(z.enum(MEMBER_NAMES), z.number().positive()).default({}),
 })
 export type TeamConfig = z.infer<typeof TeamFile>
 
@@ -85,7 +88,7 @@ function memberWakes(events: readonly TeamEvent[], member: string, now: Date): M
 
 export type WakeDecision =
   | { outcome: 'duplicate' }
-  /** a paused or budget-parked member queues nothing */
+  /** a paused or budget-parked member queues nothing, and the answer says which */
   | { outcome: 'refused'; why: 'paused' | 'parked' }
   | { outcome: 'queued' | 'folded' | 'capped'; event: TeamEvent }
 
@@ -99,16 +102,14 @@ export interface EnqueueInput {
   cap: number
   /** the owner pressed a key in the member's tab within `OWNER_TYPING_MS` */
   ownerTyping: boolean
-  /** the member's weekly budget is spent (row tm-member-budget) */
-  parked: boolean
 }
 
 /** Whether a wake is taken, and as which kind: past the cap it is capped, while a shift runs or the owner types it folds, else it is queued. */
 export function decideWake(events: readonly TeamEvent[], input: EnqueueInput): WakeDecision {
   const eventKey = wakeEventKey(input.member, input.wake)
   if (events.some((event) => event.key === eventKey)) return { outcome: 'duplicate' }
-  if (pausedBy(pauseState(events), input.member)) return { outcome: 'refused', why: 'paused' }
-  if (input.parked) return { outcome: 'refused', why: 'parked' }
+  const stop = pausedBy(pauseState(events, input.now), input.member)
+  if (stop) return { outcome: 'refused', why: stop.by === BUDGET ? 'parked' : 'paused' }
   const state = memberWakes(events, input.member, input.now)
   const outcome = state.startedToday >= input.cap ? 'capped' : state.running || input.ownerTyping ? 'folded' : 'queued'
   const payload = { wake: input.wake, reason: input.reason }
@@ -126,7 +127,7 @@ export function nextShift(
   events: readonly TeamEvent[],
   input: { member: string; now: Date; cap: number },
 ): Wake[] | null {
-  if (pausedBy(pauseState(events), input.member)) return null
+  if (pausedBy(pauseState(events, input.now), input.member)) return null
   const state = memberWakes(events, input.member, input.now)
   if (state.running || state.startedToday >= input.cap || state.pending.length === 0) return null
   return state.pending

@@ -10,6 +10,9 @@ import type { TeamEvent } from './record.ts'
 /** The terminal key of a member's tab: its label `factory.key` and its `FACTORY_SESSION`. */
 export const memberKey = (member: MemberName): string => `team-${member}`
 
+/** The role row a member runs on (`config/roles.json`), its session's `FACTORY_ROLE`. */
+export const memberRole = (member: MemberName): string => `member-${member}`
+
 /** The member whose session a hook line names, or null when it is no member's. */
 export const memberOfKey = (session: string): MemberName | null =>
   MEMBER_NAMES.find((member) => memberKey(member) === session) ?? null

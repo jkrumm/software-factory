@@ -134,7 +134,6 @@ export function teamUses(deps: TeamDeps) {
           now,
           cap: wakesPerDay,
           ownerTyping: false,
-          parked: false,
         })
         const woke = wake === 'refused' ? null : input.to
         return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke })
@@ -200,7 +199,7 @@ export function teamUses(deps: TeamDeps) {
           kind: 'paused',
           payload: { target: input.target, reason: input.reason, by: input.by },
         })
-        return ok(pauseState(await team.events()))
+        return ok(pauseState(await team.events(), clock.now()))
       }),
 
     /** Lifts a member's stop, or every stop (`ALL`). */
@@ -213,12 +212,14 @@ export function teamUses(deps: TeamDeps) {
           kind: 'resumed',
           payload: { target: input.target, by: input.by },
         })
-        return ok(pauseState(await team.events()))
+        return ok(pauseState(await team.events(), clock.now()))
       }),
 
     /** The stop that applies to a member now (its own, else the whole team's), or null; what `auth` asks on every member request. */
     pausedFor: async (member: string): Promise<Result<(Pause & { all: boolean }) | null, PortError>> => {
-      const read = await uow.run<PauseState, never>(async ({ team }) => ok(pauseState(await team.events())))
+      const read = await uow.run<PauseState, never>(async ({ team }) =>
+        ok(pauseState(await team.events(), clock.now())),
+      )
       if (!read.ok) return read
       const stop = pausedBy(read.value, member)
       return ok(stop && { ...stop, all: read.value.members[member] === undefined })

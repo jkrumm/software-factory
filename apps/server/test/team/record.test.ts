@@ -139,7 +139,7 @@ describe('folds of the seeded week', () => {
   })
 
   test('pause --all then resume leaves every member resumed', () => {
-    const paused = pauseState(events)
+    const paused = pauseState(events, NOW)
     expect(paused.all?.reason).toBe('stop')
     expect(Object.keys(paused.members)).toEqual(['queue-manager'])
     for (const member of MEMBERS) expect(pausedBy(paused, member)).not.toBeNull()
@@ -151,7 +151,7 @@ describe('folds of the seeded week', () => {
       kind: 'resumed',
       payload: { target: ALL, by: 'owner' },
     }
-    const resumed = pauseState([...events, resume])
+    const resumed = pauseState([...events, resume], NOW)
     expect(resumed).toEqual({ all: null, members: {} })
     for (const member of MEMBERS) expect(pausedBy(resumed, member)).toBeNull()
   })
@@ -164,10 +164,10 @@ describe('folds of the seeded week', () => {
       kind: 'resumed',
       payload: { target: 'queue-manager', by: 'owner' },
     }
-    const state = pauseState([...events, resume])
+    const state = pauseState([...events, resume], NOW)
     expect(state.members).toEqual({})
     expect(pausedBy(state, 'queue-manager')?.reason).toBe('stop')
-    const only = pauseState(events.filter((e) => e.key !== key('pause', 2)).concat(resume))
+    const only = pauseState(events.filter((e) => e.key !== key('pause', 2)).concat(resume), NOW)
     expect(pausedBy(only, 'queue-manager')).toBeNull()
   })
 
