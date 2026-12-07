@@ -539,6 +539,12 @@ async function serve(booted: Booted): Promise<void> {
   })
   const leadsTick = loopSettings.intervalMs.leads
 
+  // a failed planning read throws: the roadmap answers with no open plan, the headline says its supply is unread
+  const plansOfRoadmap = async () => {
+    const states = await planning.planning.projects()
+    if (!states.ok) throw new Error('the plans were not read')
+    return roadmapPlans(states.value)
+  }
   // Every read route asks for this, and the view behind it spawns `sysctl` a few times and may poll the account picker:
   // on a loaded host that made `/v1/projects` and its siblings answer in seconds (2026-11-17).
   // A few seconds old is fresh enough for the word on a queued Issue; concurrent requests share one run.
@@ -691,10 +697,7 @@ async function serve(booted: Booted): Promise<void> {
       projectGroupsFile: settings.projectGroupsFile,
       queueReasons,
       queueOrder: async () => (await queueView())?.map((entry) => entry.issue) ?? null,
-      plans: async () => {
-        const states = await planning.planning.projects()
-        return states.ok ? roadmapPlans(states.value) : []
-      },
+      plans: plansOfRoadmap,
     },
     done: { sql, projectGroupsFile: settings.projectGroupsFile },
     readModels: {
@@ -704,6 +707,7 @@ async function serve(booted: Booted): Promise<void> {
       epoch,
       // the owner's Herdr groups, the file the Herdr app reads (`make herdr-app-setup` in dotfiles links it here)
       projectGroupsFile: settings.projectGroupsFile,
+      roadmapPlans: plansOfRoadmap,
       tenantBudget: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
       cores: planningEnv.cores,
       stepHosts: planningEnv.stepHosts,

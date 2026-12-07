@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { PulseModel, type OpenIssueState } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
+import { pulsePlain } from '../../../cli/src/plain-forms.ts'
+import { createApp } from '../../src/api/app.ts'
 import { aimRefusal } from '../../src/domains/capacity/admission.ts'
+import { type HeadlineFacts, headlineOf } from '../../src/read/headline.ts'
 import { type PulseFacts, type PulseIssue, pulseOf, readPulse } from '../../src/read/pulse.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -41,7 +44,8 @@ const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
   nameOf: (project) => project,
   ...over,
 })
-const parse = (model: ReturnType<typeof pulseOf>) => PulseModel.parse(model)
+const PulseReading = PulseModel.omit({ headline: true })
+const parse = (model: ReturnType<typeof pulseOf>) => PulseReading.parse(model)
 
 describe('the four states', () => {
   test('sum to the open Issues and no Issue is in two', () => {
@@ -404,6 +408,39 @@ describe('stale', () => {
   })
 })
 
+describe('the headline', () => {
+  const december: HeadlineFacts = { shipped24: 133, planned24: 11, yours: 3, supplyDays: 0.9, limit: null }
+  const limit = (reason: string) => ({ reasons: [reason], issues: 2, ready: 3, evidence: [] })
+
+  test('the figures of 6 December make exactly its sentence, each segment with its link', () => {
+    const headline = headlineOf(december)
+    expect(headline.line).toBe(
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · planned supply lasts 0.9 days · nothing limits the engine',
+    )
+    expect(headline.parts.map((part) => part.target)).toEqual(['board', 'needs', 'board', 'capacity'])
+  })
+
+  test('a limit is named by its reason word, and no supply says no plan is open', () => {
+    const last = (facts: Partial<HeadlineFacts>) => headlineOf({ ...december, ...facts }).parts.at(-1)?.text
+    expect(last({ limit: limit('tests') })).toBe('the test line limits the engine')
+    expect(last({ limit: limit('window') })).toBe('the accounts limit the engine')
+    expect(headlineOf({ ...december, supplyDays: null }).parts[2]?.text).toBe('no plan is open')
+  })
+
+  test('a figure that was not read says so, never that there is none', () => {
+    expect(headlineOf({ ...december, supplyDays: 'unread', limit: 'unread' }).line).toBe(
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · planned supply is unread · what limits the engine is unread',
+    )
+  })
+
+  test('none and one read as words', () => {
+    expect(headlineOf({ shipped24: 0, planned24: 0, yours: 0, supplyDays: 1, limit: null }).line).toBe(
+      'nothing shipped in 24 h · nothing waits on you · planned supply lasts 1 day · nothing limits the engine',
+    )
+    expect(headlineOf({ ...december, yours: 1 }).parts[1]?.text).toBe('1 thing waits on you')
+  })
+})
+
 describe('over the database', () => {
   let db: TestCluster
   beforeAll(async () => {
@@ -413,7 +450,7 @@ describe('over the database', () => {
   afterAll(() => db.stop())
 
   test('the empty database answers a model the contract parses', async () => {
-    const model = PulseModel.parse(await readPulse(db.sql, { now: NOW, queue: new Map() }))
+    const model = PulseReading.parse(await readPulse(db.sql, { now: NOW, queue: new Map() }))
     expect(model.stale).toBe(true)
     expect(
       model.states.running.count + model.states.waiting.count + model.states.ready.count + model.states.held.count,
@@ -430,10 +467,10 @@ describe('over the database', () => {
       VALUES ('secretwork', 'drain', 0, ${ago(1)}, 'owner', 'private words')`
     const slots = { total: 4, busy: 2, waiting: 3, medianWaitMs: 60_000 }
     const queue = new Map([['issue_9', { kind: 'drain' as const, message: 'draining', opensAt: null }]])
-    const open = PulseModel.parse(await readPulse(sql, { now: NOW, queue, slots }))
+    const open = PulseReading.parse(await readPulse(sql, { now: NOW, queue, slots }))
     expect(open.notLimits.find((e) => e.reason === 'tests')?.figures.slotsTotal).toBe(2)
     expect(open.holds[0]).toMatchObject({ project: 'secretwork', reason: 'private words' })
-    const redacted = PulseModel.parse(await readPulse(sql, { now: NOW, queue, slots, redact: true }))
+    const redacted = PulseReading.parse(await readPulse(sql, { now: NOW, queue, slots, redact: true }))
     expect(redacted.holds[0]).toMatchObject({ project: 'private', release: null, reason: null })
     expect(JSON.stringify(redacted)).not.toContain('secretwork')
   })
@@ -457,11 +494,55 @@ describe('over the database', () => {
       ['issue_1', reason],
       ['issue_3', reason],
     ])
-    const model = PulseModel.parse(await readPulse(sql, { now: NOW, queue }))
+    const model = PulseReading.parse(await readPulse(sql, { now: NOW, queue }))
     expect(model.holds.filter((hold) => hold.kind === 'chain').map((hold) => hold.after)).toEqual([
       'issue_2',
       'issue_1',
     ])
+  })
+
+  test('the route carries the headline, and the plain form prints it first', async () => {
+    const { sql } = db
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project, synced_at) VALUES ('alpha', 'alpha', 'file', '{}'::jsonb, ${NOW})`
+    await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_5', 'alpha', 'closed', 'done', 2)`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome)
+      VALUES ('ev_5a', 'issue_5', 'k5a', 'filed', '{"repo":"alpha","title":"t","kind":"feature","origin":"factory"}'::jsonb, 'factory', ${ago(3)}, 'applied', 1, NULL, 'queued', NULL),
+        ('ev_5', 'issue_5', 'k5', 'closed', '{}'::jsonb, 'factory', ${ago(2)}, 'applied', 2, 'queued', 'closed', 'done')`
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('alpha', 'row', 'issue_5', ${ago(3)})`
+    const app = createApp({
+      tokens: { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      log: () => {},
+      readModels: { sql, now: () => NOW, queueReasons: async () => new Map() },
+    })
+    const response = await app.handle(
+      new Request('http://factory/v1/pulse', { headers: { authorization: 'Bearer owner-token-0123456789' } }),
+    )
+    const model = PulseModel.parse(await response.json())
+    expect(model.headline.line).toBe(
+      '1 shipped in 24 h, 1 of them planned · nothing waits on you · no plan is open · nothing limits the engine',
+    )
+    expect(pulsePlain(model).split('\n')[0]).toBe(model.headline.line)
+
+    const unread = createApp({
+      tokens: { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      log: () => {},
+      readModels: {
+        sql,
+        now: () => NOW,
+        queueReasons: async () => new Map(),
+        roadmapPlans: () => Promise.reject(new Error('down')),
+      },
+    })
+    const without = PulseModel.parse(
+      await (
+        await unread.handle(
+          new Request('http://factory/v1/pulse', { headers: { authorization: 'Bearer owner-token-0123456789' } }),
+        )
+      ).json(),
+    )
+    expect(without.headline.line).toContain('planned supply is unread · nothing limits the engine')
   })
 
   test('open Issues, a drain, a chain edge, a filed day and a ship are read', async () => {
@@ -492,7 +573,7 @@ describe('over the database', () => {
       ['issue_1', { kind: 'drain' as const, message: 'draining', opensAt: null }],
       ['issue_2', { kind: 'tests' as const, message: 'the test line is long', opensAt: null }],
     ])
-    const model = PulseModel.parse(await readPulse(sql, { now: NOW, queue }))
+    const model = PulseReading.parse(await readPulse(sql, { now: NOW, queue }))
     expect(model.stale).toBe(false)
     expect(model.states.running.issues).toEqual(['issue_3'])
     expect(model.states.held.issues).toEqual(['issue_1'])

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { QueueReason, QueueStatesView } from './capacity.ts'
+import { Headline } from './headline.ts'
 import { IssueRef } from './planning.ts'
 import { EFFORTS, LeadSeat, OPEN_WHEN, TIERS } from './roles.ts'
 import {
@@ -2870,6 +2871,8 @@ export type PulseEvidence = z.infer<typeof PulseEvidence>
 export const PulseModel = z
   .strictObject({
     at,
+    /** the factory in one sentence, with the segments a screen links */
+    headline: Headline,
     /** true when the newest host reading is older than 5 minutes (or there is none): the figures are not current */
     stale: z.boolean(),
     readingAt: at.nullable(),

@@ -15,6 +15,7 @@ import type {
   PlanContext,
   PlanContextRoot,
   PlanRowView,
+  PulseModel,
   RoadmapModel,
   ProjectPlanModel,
   ProjectSyncAnswer,
@@ -69,6 +70,12 @@ export function followUpsPlain(data: unknown): string {
       ].join('\t'),
     )
     .join('\n')
+}
+
+/** `read pulse --format plain`: the headline as the first line, then the rest of the answer, one field per line. */
+export function pulsePlain(data: unknown): string {
+  const { headline, ...rest } = data as PulseModel
+  return [headline.line, plain(rest)].join('\n')
 }
 
 /**
