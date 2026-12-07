@@ -51,7 +51,8 @@ export interface NewIssueInput {
 export type NewIssueError =
   /** the repo is not a directory inside the allowed roots (`realpath` on both sides): nothing is stored */
   | { kind: 'repo_outside_roots'; detail: string }
-  | { kind: 'unknown_plan' | 'plan_not_open'; detail: string }
+  | { kind: 'unknown_plan'; detail: string }
+  | { kind: 'plan_not_open'; detail: string }
   | SeatRefused
   | PlanningError
   | IssueWriteError
@@ -104,7 +105,10 @@ export const requestSheet = (input: Pick<NewIssueInput, 'text' | 'facts'>): Shee
 })
 
 /** Why no Issue can be filed into this plan, or null when it takes one. */
-async function planRefusal(planning: PlanningStores['planning'], id: string): Promise<NewIssueError | null> {
+export async function planRefusal(
+  planning: PlanningStores['planning'],
+  id: string,
+): Promise<Extract<NewIssueError, { kind: 'unknown_plan' | 'plan_not_open' }> | null> {
   if (!(await planning.plans()).some((plan) => plan.id === id)) {
     return { kind: 'unknown_plan', detail: `no plan ${id}: a plan is <project>/<folder under docs/plan>` }
   }

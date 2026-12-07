@@ -397,6 +397,11 @@ test('--plan files an Issue into a plan; a shelved or unknown plan files nothing
   expect(shelved.code).not.toBe(0)
   expect(shelved.err).toContain('is shelved')
   expect(await count()).toBe(before)
+  await must(w, ['issue', 'cancel', issue, '--reason', 'not now'])
+  const refiled = await run(w, ['issue', 'refile', issue])
+  expect(refiled.code).not.toBe(0)
+  expect(refiled.err).toContain('is shelved')
+  expect(await count()).toBe(before)
   // a key filed while the plan was open still answers with its Issue
   expect((await must(w, [...args, '--plan', 'elsewhere/upkeep'])).json).toMatchObject({ issue, filed: false })
 })
