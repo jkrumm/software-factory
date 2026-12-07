@@ -195,7 +195,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     }
     return uow.run(async (s) => {
       await s.intake.lock(`human:${signal.source}:${signal.fingerprint}`)
-      return humanIn(s, r, decision)
+      return humanIn(s, r, decision, filer)
     })
   }
 

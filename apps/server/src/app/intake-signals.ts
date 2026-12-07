@@ -103,7 +103,8 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     return filed
   }
 
-  async function humanIn(s: Stores, r: Received, decision: Decision): Out<Triaged> {
+  /** `filer`: the Issue whose lead filed this; only a new Issue follows it, a joined one is left as it is. */
+  async function humanIn(s: Stores, r: Received, decision: Decision, filer: IssueId | null): Out<Triaged> {
     const { signal } = r
     // The same words twice are one note (a replay); the same title with other text is a new one the lead must hear.
     const said = new Bun.CryptoHasher('sha256').update(signal.text).digest('hex').slice(0, 12)
@@ -136,7 +137,8 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
       }
     }
     const id = ids.next('signal')
-    const filedOut = await fileNew(s, r, keyOf('filed', 'signal', id), { groupKey: null, stateKey: null })
+    const follows = signal.trust === 'agent' && filer ? await loadIssue(s.work, filer) : null
+    const filedOut = await fileNew(s, r, keyOf('filed', 'signal', id), { groupKey: null, stateKey: null, follows })
     if (!filedOut.ok || filedOut.value.outcome !== 'filed') return filedOut
     // A person's request has no subject row to match its fingerprint by next time: one is kept for it.
     if (!r.alert && filedOut.value.issue) await keepFingerprint(s, signal, filedOut.value.issue)

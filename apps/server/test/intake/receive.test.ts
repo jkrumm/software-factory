@@ -9,6 +9,8 @@ import {
   type SignalRequest,
 } from '@software-factory/contract'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
+import { passIssueRows } from '../../src/adapters/postgres/issue-rows.ts'
+import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresOpenIssues } from '../../src/read/open-issues.ts'
@@ -66,7 +68,11 @@ let uow: ReturnType<typeof makeUow>
 let ids = sequentialIds()
 
 const makeUow = () =>
-  postgresUnitOfWork(db.sql, (tx) => ({ work: postgresWorkStore(tx), intake: postgresIntakeStore(tx) }))
+  postgresUnitOfWork(db.sql, (tx) => ({
+    work: postgresWorkStore(tx),
+    intake: postgresIntakeStore(tx),
+    planning: postgresPlanningStore(tx),
+  }))
 
 const projectPort: ProjectSignals = {
   // the way planning finds one: by name, or by a path (or a worktree below it) under `/src/<name>`
@@ -2178,6 +2184,76 @@ describe("a lead's follow-up never lands on its own Issue", () => {
     const out = done(await intake.file(request('agent:argo', 'Sessions expire too early', '1'), 'agent'))
     expect(triageOffered).toEqual([])
     expect(out).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+  })
+})
+
+describe("a lead's finding follows the Issue it came from", () => {
+  const request = (title: string, filer?: string, repo = 'argo'): SignalRequest => ({
+    from: 'agent:argo',
+    kind: 'request',
+    title,
+    text: 'seen while building',
+    repo,
+    probe: false,
+    ...(filer ? { filer } : {}),
+  })
+  /** The lead's own Issue (the first one), filed into plan `x/y`. */
+  const filerIssue = async () => {
+    const filed = await fileIssue(
+      { uow, clock, ids },
+      {
+        key: key('filed', 'test', 'filer'),
+        event: {
+          kind: 'filed',
+          payload: { repo: 'argo', title: 'Rebuild the importer', kind: 'feature', origin: 'factory', plan: 'x/y' },
+          actor: 'factory',
+        },
+      },
+    )
+    expect(filed).toMatchObject({ ok: true, value: { issue: { id: 'issue_1' } } })
+  }
+  const follows = () => db.sql`SELECT issue_id, after_issue, kind FROM factory.planning_edges`
+  const edgeLog = () => db.sql`SELECT issue_id, target, kind, op, source, actor FROM factory.edge_events`
+  const planOf = async (id: string) => {
+    const [row] = await db.sql`SELECT plan FROM factory.issues WHERE id = ${id}`
+    return row?.plan
+  }
+
+  test("a new Issue follows the filer's Issue and joins its plan, in its own repo", async () => {
+    await filerIssue()
+    const out = done(await intake.file(request('The host drops its logs', 'issue_1', 'vps'), 'agent'))
+    expect(out).toMatchObject({ outcome: 'filed', detail: 'new' })
+    const id = out.issue as string
+    expect(await follows()).toEqual([{ issue_id: id, after_issue: 'issue_1', kind: 'follows' }])
+    expect(await edgeLog()).toEqual([
+      { issue_id: id, target: 'issue_1', kind: 'follows', op: 'added', source: 'signal', actor: 'lead' },
+    ])
+    expect(await planOf(id)).toBe('x/y')
+    const [row] = await db.sql`SELECT repo FROM factory.issues WHERE id = ${id}`
+    expect(row).toEqual({ repo: 'vps' })
+    const read = await uow.run(async (s) => ok(await s.planning.edgeEvents()))
+    expect(read.ok).toBe(true)
+    expect(await passIssueRows(db.sql, { repair: false, kept: false })).toMatchObject({
+      mismatches: [],
+      unreplayable: [],
+    })
+  })
+
+  test('a finding with no filer has neither', async () => {
+    await filerIssue()
+    const out = done(await intake.file(request('The host drops its logs'), 'agent'))
+    expect(out).toMatchObject({ outcome: 'filed' })
+    expect(await follows()).toEqual([])
+    expect(await planOf(out.issue as string)).toBeNull()
+  })
+
+  test('a finding that joins an open Issue writes nothing', async () => {
+    await filerIssue()
+    const open = done(await intake.file(request('The host drops its logs'), 'agent'))
+    const joined = done(await intake.file({ ...request('The host drops its logs', 'issue_1'), text: 'again' }, 'agent'))
+    expect(joined).toMatchObject({ outcome: 'amended', issue: open.issue })
+    expect(await follows()).toEqual([])
+    expect(await planOf(open.issue as string)).toBeNull()
   })
 })
 
