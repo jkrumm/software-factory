@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, test } from 'bun:test'
-import { tokenBlock, withBlock } from '../scripts/templates.ts'
+import { TEMPLATES, tokenBlock, withBlock } from '../scripts/templates.ts'
 
 const root = join(import.meta.dir, '..')
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
@@ -98,9 +98,11 @@ describe('the theme of an artifact in the frame (public/frame/frame.js)', () => 
     expect(frame.pinsScheme('html{color-scheme:only dark;}')).toBe(true)
     expect(frame.pinsScheme(':root { color-scheme: light dark }')).toBe(false)
     expect(frame.pinsScheme('/* color-scheme: light; */ p{margin:0}')).toBe(false)
-    expect(frame.pinsScheme(read('templates/artifact.html'))).toBe(false)
-    // the template declares one, so it is never repainted
-    expect(frame.declaresScheme(read('templates/artifact.html'))).toBe(true)
+    // a template declares one, so it is never repainted
+    for (const template of TEMPLATES) {
+      expect(frame.pinsScheme(read(template))).toBe(false)
+      expect(frame.declaresScheme(read(template))).toBe(true)
+    }
   })
 
   test('only a pure light grey or white surface is swapped; colours and dark surfaces stay', () => {
@@ -161,8 +163,8 @@ describe('the theme of an artifact in the frame (public/frame/frame.js)', () => 
     expect(frame.followConsole('p { color: red }', 'dark')).toBe('p { color: red }')
   })
 
-  test('the template follows the Console theme before the system one', () => {
-    const template = read('templates/artifact.html')
+  test.each([...TEMPLATES])('%s follows the Console theme before the system one', (name) => {
+    const template = read(name)
     expect(template).toContain(':root:not([data-theme])')
     expect(template).toContain(":root[data-theme='dark']")
     expect(template).toContain('color-scheme')
@@ -191,7 +193,7 @@ describe('the text column and the wide track (public/frame/frame.js)', () => {
   test('a data-wide block is a candidate, and a wrapper around a wide candidate alone is released', () => {
     expect(loader).toContain("document.querySelectorAll('[data-wide]')")
     expect(loader).toContain('[data-factory-released] { overflow: visible !important; max-width: none !important; }')
-    expect(read('templates/artifact.html')).toContain('Wide blocks')
+    for (const template of TEMPLATES) expect(read(template)).toContain('Wide blocks')
   })
 })
 
@@ -243,8 +245,8 @@ function fetchedUrls(html: string): string[] {
   return urls.map((url) => url.trim())
 }
 
-describe('templates/artifact.html', () => {
-  const template = read('templates/artifact.html')
+describe.each([...TEMPLATES])('%s', (name) => {
+  const template = read(name)
 
   test('fetches nothing: no element source, link, form action or CSS url', () => {
     expect(fetchedUrls(template)).toEqual([])
@@ -265,6 +267,24 @@ describe('templates/artifact.html', () => {
     for (const cls of ['.callout', 'table', 'pre', 'figure']) expect(template).toContain(cls)
     expect(template).toContain('<svg')
   })
+})
+
+test('templates/plan-page.html holds the sections of a plan in their order, each with its instruction', () => {
+  const page = read('templates/plan-page.html')
+  const main = page.slice(page.lastIndexOf('<main>'))
+  expect([...main.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1])).toEqual([
+    'Verdict',
+    'The order',
+    'How we will know',
+    'Decisions',
+    'Beyond',
+    'Rows',
+    'Exhibits',
+    'Appetite and bounds',
+  ])
+  expect([...main.matchAll(/<!--[^]*?-->\s*<h2>/g)]).toHaveLength(8)
+  // a session replaces the example drawing by its tags: a comment that named one would swallow the replacement
+  expect((main.match(/<!--[^]*?-->/g) ?? []).filter((comment) => /<\/?[a-z]/i.test(comment))).toEqual([])
 })
 
 test('templates/artifact.md follows the minimum table separator', () => {

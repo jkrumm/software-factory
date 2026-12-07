@@ -7,6 +7,7 @@ const root = join(import.meta.dir, '..')
 const FILES = [
   'templates/artifact.md',
   'templates/artifact.html',
+  'templates/plan-page.html',
   'src/styles/index.css',
   'public/frame.html',
   'public/frame/frame.js',

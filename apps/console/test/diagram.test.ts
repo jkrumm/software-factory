@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { figureOf } from '../scripts/diagram.ts'
+import { TEMPLATES } from '../scripts/templates.ts'
 
 const FLOW = 'flowchart LR\n A[Signal] --> B{Triage}\n B -- Issue --> C[Lead]\n C --> D[Ship]\n'
 
@@ -38,8 +39,8 @@ describe('scripts/diagram.ts', () => {
   })
 })
 
-describe('the template and the diagrams', () => {
-  const template = readFileSync(join(import.meta.dir, '../templates/artifact.html'), 'utf8')
+describe.each([...TEMPLATES])('%s and the diagrams', (name) => {
+  const template = readFileSync(join(import.meta.dir, '..', name), 'utf8')
 
   test('maps every Pele variable the figure uses to a token', () => {
     const used = new Set(
@@ -53,7 +54,7 @@ describe('the template and the diagrams', () => {
   })
 
   test('its example figure is wider than the text column, so it takes the pane', () => {
-    const width = Number(/<figure>\s*<svg viewBox="0 0 (\d+) /.exec(template)?.[1])
+    const width = Number(/<figure>\s*(?:<div class="svg-box">\s*)?<svg viewBox="0 0 (\d+) /.exec(template)?.[1])
     expect(width).toBeGreaterThanOrEqual(800)
   })
 

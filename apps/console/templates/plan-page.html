@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Plan: the outcome in a few words</title>
+    <!--
+  The page of one planning sitting: one Report in the collection "plans" (artifact.html is the template for every other HTML
+  artifact). Copy this file, keep the sections and their order, replace every example in the body (none is
+  kept), keep the <style> block as it is. No external request is possible (the Console frames it under a closed policy), so a
+  picture is inline SVG or a data: URL and a font is the system font. File it, and revise it, with:
+    factory artifact new --repo <repo> --title "..." --content @plan-page.html --content-format html
+    factory artifact revise <artifact> --content @plan-page.html --note "what changed"
+  The owner's annotations are the next round: answer each with artifact annotation-reply. The page keeps no section for them.
+
+  The Console adds a reading stylesheet after yours, inside the frame, with !important, so these rules hold whatever your CSS
+  says; write for them instead of against them:
+    - Theme: the Console sets data-theme="light" or "dark" on <html> (and its own color-scheme) from its toggle, which wins
+      over the system. The token block below follows it: :root[data-theme=dark] as well as prefers-color-scheme. Colour
+      everything from the tokens (var(--basalt-*)), never a hex, and the page follows the theme and re-themes without a reload.
+      An SVG is drawn with the tokens too (see .svg-box), never a fixed fill. A screenshot (img) is never recoloured.
+    - Body text is 18 px (the reader's control makes it 16 or 20): html and body font-size and line-height are the Console's.
+      Size everything else in rem or em, never in px, so it scales with the reader's choice.
+    - One text column: paragraphs, lists, definition lists, quotes and every heading h1 to h6 share one centred measure of 76
+      characters with the same left edge, wherever they sit (also in header, footer, aside, nav and nested wrappers, and
+      when a wrapper sets its own max-width). max-width and margin-inline are the Console's: do not set a measure of your own
+      on them. Inside a list item, a table cell, a quote or a figure they follow their container.
+    - A table is wrapped in a div by the Console: it has the text column's width, is centred, and scrolls sideways inside the
+      wrap when it is wider; it never shifts left. A table that must be wider than the text (a matrix of many columns)
+      takes the attribute data-wide and is then as wide as it needs, up to the pane's width, centred.
+    - Wide blocks: any other block with data-wide (a two-column grid, a card grid, a chart's div, a figure) takes the pane's
+      width minus the page padding, up to its own max-width in px, centred; its content lays out as you wrote it. On a
+      figure that means the whole width: a picture with its own width stays that size, centred, one with a viewBox alone
+      scales to it. A figure without data-wide keeps its picture's width (the next rule).
+      Without data-wide it stays in your column. A scroll or max-width wrapper that holds only one wide thing (a table, a
+      picture, such a block) is released while that thing is on the wide track, unless its content would then scroll or spill past its height, or a row, a
+      grid, a table cell or a list item holds it.
+    - pre scrolls sideways inside itself; img and figure svg never exceed the column; a figure is centred.
+    - Wide media: an img, video, canvas, an svg outside a figure, or a figure whose picture is more than 76 characters wide
+      (a screenshot, a diagram) leaves the text column for the pane, centred, up to the pane's width minus the page padding
+      and never wider than the picture itself. A smaller one (an icon, a figure that fits) stays where it is. Put
+      data-measure on one (img, figure, svg or a wrapper) to keep it in the text column.
+    - Lightbox: a click on an img, an svg or a figure (or Enter when it has focus) opens it fullscreen in the frame. Esc, the
+      close button or a click beside it closes it, the arrows and the left and right keys step through every picture of the
+      document with an "n / N" counter and the figcaption, a second click shows it at natural size and a drag pans. Give an
+      img an alt and a figure a figcaption: they are the caption. An icon (an img under 200 px wide, an svg under 160 px)
+      and a picture inside a link are not part of it.
+    - Diagrams are figures, never ASCII art in a <pre> or a fenced block. Write Mermaid (flowchart, sequence, state, class,
+      ER, gantt ...) and let Pele draw it, themed by the tokens through the .pele rule below:
+        bun ~/.software-factory/current/apps/console/scripts/diagram.ts flow.mmd --caption "What it shows" --width 960 > figure.html
+      and paste figure.html where the figure goes (--width scales a narrow drawing up to the pane; leave it off for a wide
+      one). Or draw an SVG by hand with .svg-box, .svg-line and .svg-text (see the example under "The order"). A figure
+      leaves the text column only when its width attribute (or viewBox) is more than the column: at least 800. Put at most
+      about 12 boxes in one figure and split a bigger system in two.
+    - Colours, the page background, tables' own cell styling, callouts and spacing between blocks stay yours.
+-->
+    <style>
+      /* tokens:begin - generated by basalt-ui tokens:css --pick (scripts/templates.ts); do not edit */
+      :root,
+      :root[data-theme='light'] {
+        --basalt-canvas: #efeff3;
+        --basalt-card: #f6f6fa;
+        --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
+        --basalt-ink: #262629;
+        --basalt-ink-muted: #525255;
+        --basalt-ink-faint: #656569;
+        --basalt-brand: #306495;
+        --basalt-brand-fill: #4374a6;
+        --basalt-on-brand: #ffffff;
+        --basalt-good: #246d42;
+        --basalt-warn: #875600;
+        --basalt-bad: #aa3636;
+      }
+      @media not print {
+        :root[data-theme='dark'] {
+          --basalt-canvas: #27272a;
+          --basalt-card: #323235;
+          --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
+          --basalt-ink: #e5e5e9;
+          --basalt-ink-muted: #d4d4d8;
+          --basalt-ink-faint: #a7a7aa;
+          --basalt-brand: #a2c3f0;
+          --basalt-brand-fill: #4374a6;
+          --basalt-on-brand: #ffffff;
+          --basalt-good: #65d38d;
+          --basalt-warn: #f3b148;
+          --basalt-bad: #ffa59c;
+        }
+      }
+      @media not print {
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-theme]) {
+            --basalt-canvas: #27272a;
+            --basalt-card: #323235;
+            --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
+            --basalt-ink: #e5e5e9;
+            --basalt-ink-muted: #d4d4d8;
+            --basalt-ink-faint: #a7a7aa;
+            --basalt-brand: #a2c3f0;
+            --basalt-brand-fill: #4374a6;
+            --basalt-on-brand: #ffffff;
+            --basalt-good: #65d38d;
+            --basalt-warn: #f3b148;
+            --basalt-bad: #ffa59c;
+          }
+        }
+      }
+      :root {
+        --basalt-radius-card: 14px;
+        --basalt-radius-ctrl: 8px;
+        --basalt-radius-chip: 5px;
+        --basalt-measure: 72ch;
+      }
+      /* tokens:end */
+
+      /* The template's own derived values: callout tints and vertical rhythm. var() resolves in the active scheme. */
+      :root {
+        color-scheme: light dark;
+        --soft-good: color-mix(in srgb, var(--basalt-good) 8%, transparent);
+        --soft-warn: color-mix(in srgb, var(--basalt-warn) 8%, transparent);
+        --soft-bad: color-mix(in srgb, var(--basalt-bad) 18%, transparent);
+        --space-stack-sm: 8px;
+        --space-stack-md: 12px;
+        --space-stack-lg: 16px;
+        --space-stack-xl: 24px;
+      }
+
+      :root {
+        --font-sans:
+          'Nunito Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        --factory-highlight: color-mix(in srgb, var(--basalt-brand) 22%, transparent);
+        --factory-highlight-active: color-mix(in srgb, var(--basalt-brand) 48%, transparent);
+        --factory-highlight-ink: var(--basalt-ink);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: var(--space-stack-xl) 32px;
+        background: var(--basalt-canvas);
+        color: var(--basalt-ink);
+        font: 18px/1.65 var(--font-sans);
+      }
+      main {
+        max-width: 76ch;
+        margin: 0 auto;
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+      }
+      h1 {
+        font-size: 1.75rem;
+        margin: 0 0 var(--space-stack-sm);
+      }
+      h2 {
+        font-size: 1.3rem;
+        margin: var(--space-stack-xl) 0 var(--space-stack-sm);
+      }
+      h3 {
+        font-size: 1.1rem;
+        margin: var(--space-stack-lg) 0 var(--space-stack-sm);
+      }
+      p,
+      ul,
+      ol,
+      table,
+      pre,
+      figure,
+      .callout {
+        margin: var(--space-stack-md) 0;
+      }
+      .meta {
+        color: var(--basalt-ink-faint);
+        font-size: 0.9rem;
+        margin: 0;
+      }
+      a {
+        color: var(--basalt-brand);
+      }
+      .callout {
+        padding: var(--space-stack-md) var(--space-stack-lg);
+        background: var(--basalt-card);
+        border-radius: var(--basalt-radius-card);
+      }
+      .callout > :first-child {
+        margin-top: 0;
+      }
+      .callout > :last-child {
+        margin-bottom: 0;
+      }
+      .callout.good {
+        background: var(--soft-good);
+      }
+      .callout.warn {
+        background: var(--soft-warn);
+      }
+      .callout.bad {
+        background: var(--soft-bad);
+      }
+      .callout-title {
+        font-weight: 700;
+        margin-bottom: var(--space-stack-sm);
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.9rem;
+      }
+      th,
+      td {
+        border-bottom: 1px solid var(--basalt-hairline);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--basalt-canvas);
+        font-weight: 700;
+      }
+      code,
+      pre {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+      }
+      code {
+        background: var(--basalt-canvas);
+        padding: 1px 5px;
+        border-radius: var(--basalt-radius-chip);
+      }
+      pre {
+        overflow-x: auto;
+        padding: var(--space-stack-md);
+        background: var(--basalt-canvas);
+        border-radius: var(--basalt-radius-ctrl);
+      }
+      pre code {
+        background: none;
+        padding: 0;
+      }
+      figure {
+        padding: var(--space-stack-md);
+        background: var(--basalt-card);
+        border-radius: var(--basalt-radius-card);
+      }
+      figure svg,
+      figure img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 0 auto;
+      }
+      figcaption {
+        color: var(--basalt-ink-faint);
+        font-size: 0.88rem;
+        margin-top: var(--space-stack-sm);
+        text-align: center;
+      }
+      .svg-line {
+        stroke: var(--basalt-hairline);
+        fill: none;
+        stroke-width: 2;
+      }
+      .svg-box {
+        fill: var(--basalt-canvas);
+        stroke: var(--basalt-brand);
+        stroke-width: 2;
+      }
+      .svg-text {
+        fill: var(--basalt-ink);
+        font: 14px var(--font-sans);
+      }
+      /* a diagram from scripts/diagram.ts (Pele): its variables follow the tokens, so the theme re-colours it */
+      .pele {
+        --pele-bg: var(--basalt-card);
+        --pele-fg: var(--basalt-ink);
+        --pele-muted: var(--basalt-ink-faint);
+        --pele-line: var(--basalt-ink);
+        --pele-surface: var(--basalt-canvas);
+        --pele-surface-alt: var(--basalt-canvas);
+        --pele-border: var(--basalt-hairline);
+        --pele-accent: var(--basalt-brand);
+        --pele-font: var(--font-sans);
+        --pele-font-mono: var(--font-mono);
+        --pele-radius: var(--basalt-radius-ctrl);
+      }
+
+      /* The plan page's own parts. The order picture paints itself: the wrapper hands it no fill or stroke to inherit. */
+      div.svg-box {
+        fill: none;
+        stroke: none;
+      }
+      /* a narrow screen scrolls a table inside its wrap instead of crushing its columns */
+      .table-wrap table {
+        min-width: 30rem;
+      }
+      .nowrap {
+        white-space: nowrap;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+        gap: var(--space-stack-md);
+        max-width: 1200px;
+        margin: var(--space-stack-md) 0;
+      }
+      .card {
+        padding: var(--space-stack-md) var(--space-stack-lg);
+        background: var(--basalt-card);
+        border-radius: var(--basalt-radius-card);
+        overflow-wrap: anywhere;
+      }
+      .card h3 {
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: 1rem;
+      }
+      .card p {
+        margin: var(--space-stack-sm) 0 0;
+        font-size: 0.9rem;
+      }
+      .card dl {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 2px var(--space-stack-md);
+        margin: var(--space-stack-sm) 0 0;
+        font-size: 0.85rem;
+      }
+      .card dt {
+        color: var(--basalt-ink-faint);
+      }
+      .card dd {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Plan: CSV export of the reports</h1>
+      <p class="meta">example-app &middot; planning sitting of 2026-01-15 &middot; 3 rows</p>
+
+      <!-- Verdict: two lines, what gets built and what it takes, readable without the rest of the page. -->
+      <h2>Verdict</h2>
+      <div class="callout">
+        <p>Reports leave the app as CSV from a button on the list, with the same filters as the screen.</p>
+        <p>Three rows in one repo, two on the light seat; the first merges today, nothing waits on you.</p>
+      </div>
+
+      <!-- The order: replace the whole drawing with what `factory plan graph` prints for the plan file, keep the wrapper. -->
+      <h2>The order</h2>
+      <figure>
+        <div class="svg-box">
+          <svg viewBox="0 0 960 100" role="img" aria-label="export-api, then export-button, then export-docs">
+            <rect class="svg-box" x="10" y="20" width="240" height="60" rx="8" />
+            <text class="svg-text" x="130" y="55" text-anchor="middle">export-api</text>
+            <line class="svg-line" x1="250" y1="50" x2="360" y2="50" />
+            <rect class="svg-box" x="360" y="20" width="240" height="60" rx="8" />
+            <text class="svg-text" x="480" y="55" text-anchor="middle">export-button</text>
+            <line class="svg-line" x1="600" y1="50" x2="710" y2="50" />
+            <rect class="svg-box" x="710" y="20" width="240" height="60" rx="8" />
+            <text class="svg-text" x="830" y="55" text-anchor="middle">export-docs</text>
+          </svg>
+        </div>
+        <figcaption>
+          Left to right is what waits on what. Bar: green light, blue lead, orange opus. Heavy line: the longest chain.
+          Dot: free at landing.
+        </figcaption>
+      </figure>
+
+      <!-- How we will know: each figure the plan should move, as measured today and as it should read. -->
+      <h2>How we will know</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Figure</th>
+              <th>Today</th>
+              <th>Target</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Reports exported per week</td>
+              <td>0, copied by hand</td>
+              <td>20 or more by 2026-02-15</td>
+            </tr>
+            <tr>
+              <td>Export of 10,000 rows</td>
+              <td>not possible</td>
+              <td>under 3 s</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Decisions: what is settled, so no lead asks again; "Whose" is owner only for his own words, else this plan. -->
+      <h2>Decisions</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Decision</th>
+              <th>Answer</th>
+              <th>Whose</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>File format</td>
+              <td>CSV only, UTF-8 with a header row</td>
+              <td>Owner</td>
+              <td class="nowrap">2026-01-15</td>
+            </tr>
+            <tr>
+              <td>Large exports</td>
+              <td>Streamed in the request, no job queue</td>
+              <td>This plan</td>
+              <td class="nowrap">2026-01-15</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Beyond: what was thought past the ask, each with one reason. -->
+      <h2>Beyond</h2>
+      <h3>Taken</h3>
+      <ul>
+        <li>
+          The file name carries the filter and the date, so two downloads never overwrite each other (export-button).
+        </li>
+      </ul>
+      <h3>Later</h3>
+      <ul>
+        <li>A scheduled export by mail, once somebody exports every week.</li>
+      </ul>
+      <h3>Declined</h3>
+      <ul>
+        <li>XLSX: a second format to keep right, and every spreadsheet opens CSV.</li>
+      </ul>
+
+      <!-- Rows: one card per row of the plan file, in the order they can start. -->
+      <h2>Rows</h2>
+      <div class="cards" data-wide>
+        <section class="card">
+          <h3>export-api</h3>
+          <p>Stream the filtered reports as CSV</p>
+          <dl>
+            <dt>Repo</dt>
+            <dd>example-app</dd>
+            <dt>Seat</dt>
+            <dd>lead</dd>
+            <dt>Paths</dt>
+            <dd><code>apps/server/src/reports/</code></dd>
+            <dt>Check</dt>
+            <dd><code>make check</code></dd>
+            <dt>After</dt>
+            <dd>none</dd>
+            <dt>Exhibit</dt>
+            <dd>A, the file</dd>
+          </dl>
+        </section>
+        <section class="card">
+          <h3>export-button</h3>
+          <p>An Export button on the reports list</p>
+          <dl>
+            <dt>Repo</dt>
+            <dd>example-app</dd>
+            <dt>Seat</dt>
+            <dd>light</dd>
+            <dt>Paths</dt>
+            <dd><code>apps/web/src/pages/reports.tsx</code></dd>
+            <dt>Check</dt>
+            <dd><code>make e2e</code></dd>
+            <dt>After</dt>
+            <dd>export-api</dd>
+            <dt>Exhibit</dt>
+            <dd>B, the list header</dd>
+          </dl>
+        </section>
+        <section class="card">
+          <h3>export-docs</h3>
+          <p>Say in the help page what the file holds</p>
+          <dl>
+            <dt>Repo</dt>
+            <dd>example-app</dd>
+            <dt>Seat</dt>
+            <dd>light</dd>
+            <dt>Paths</dt>
+            <dd><code>docs/help/reports.md</code></dd>
+            <dt>Check</dt>
+            <dd><code>make check</code></dd>
+            <dt>After</dt>
+            <dd>export-button</dd>
+            <dt>Exhibit</dt>
+            <dd>A, the file</dd>
+          </dl>
+        </section>
+      </div>
+
+      <!-- Exhibits: what the rows build to (a sample, a sketch, a shot as a data: URL), each lettered and named on a card. -->
+      <h2>Exhibits</h2>
+      <h3>A. The file</h3>
+      <pre><code>id,title,state,created
+42,Disk nearly full,open,2026-01-14</code></pre>
+      <h3>B. The list header</h3>
+      <p>Title on the left; Filter, then Export, on the right. Export is off while the list is empty.</p>
+
+      <!-- Appetite and bounds: how much this is worth, when to stop, and what no row may touch. -->
+      <h2>Appetite and bounds</h2>
+      <ul>
+        <li>Appetite: two days. A row still open after that is cut down, not extended.</li>
+        <li>Bounds: no new dependency, no change to the database schema, no spend.</li>
+        <li>Not this plan: import, and any change to who may see a report.</li>
+      </ul>
+    </main>
+  </body>
+</html>

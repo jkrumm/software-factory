@@ -254,7 +254,9 @@ factory artifact revise <artifact> --content @artifact.md --note "what changed" 
 `factory artifact submit --help` has the rest. Start from `templates/artifact.md` (TLDR first, then the decision, options,
 risks, proof; tables with the minimum separator `|-|-|`) or `templates/artifact.html`: self-contained, Basalt's tokens as
 CSS variables with light and dark, semantic classes (`callout`, `table-wrap`, `pre`, `figure`), pictures as inline SVG or
-`data:` URLs. Its token block is generated (`bun run --cwd apps/console templates`, `templates:check` in `make check`).
+`data:` URLs. The page of a planning sitting starts from `templates/plan-page.html`: the same head and rules, then the verdict,
+the order (the SVG of `factory plan graph`), the figures, the decisions, what lies beyond, a card per row, the exhibits and the
+bounds. Both token blocks are generated (`bun run --cwd apps/console templates`, `templates:check` in `make check`).
 An HTML artifact starts from the template and declares `color-scheme`; the CLI's `artifact submit` and `artifact new` help say so.
 A diagram is a figure in an HTML artifact, never ASCII art in a fenced block: `bun apps/console/scripts/diagram.ts <file.mmd> --caption "..." [--width 960]` renders Mermaid to a `<figure>` with Pele (a `devDependency`; its CSS variables are mapped to the tokens by the template's `.pele` rule, so the theme re-colours it), and the frame's wide track gives a figure wider than the column the pane.
 
