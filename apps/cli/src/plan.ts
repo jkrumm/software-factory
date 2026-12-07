@@ -230,7 +230,8 @@ async function checkFolderVerb(input: {
   const plans = ok ? folderPlans(folder.open, show(target.root), project) : []
   const opus = plans.flatMap(({ plan, report }) => {
     const message = opusWarning(report.summary)
-    return message === null ? [] : [{ label: show(join(target.root, plan)), message }]
+    const label = plan === '(root)' ? show(target.root) : show(join(target.root, plan))
+    return message === null ? [] : [{ label, message }]
   })
   const lines = [
     ...problems.flatMap((p) => problemLines(p.file, [p])),
