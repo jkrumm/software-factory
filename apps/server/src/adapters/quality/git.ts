@@ -44,7 +44,7 @@ const lines = (text: string): string[] => text.split('\n').filter(Boolean)
 /**
  * A branch's reflog (`reflog show --format='%H %gs'`): the tips the lead made on it (a commit, a merge, a cherry-pick, a
  * revert, an am; never a fast-forward), each rebase's finish with what it was rebased onto, the tips its fast-forwards
- * moved it to, and the tips it was pointed at by name (`reset`, `checkout -B`).
+ * moved it to, and the tips it was pointed at by name (`reset`, `checkout -B`, a branch created from it).
  */
 function readReflog(stdout: string): {
   made: Set<string>
@@ -809,7 +809,9 @@ export class GitCommits implements Commits {
     if (reflog.exitCode !== 0) return undefined
     const { made, rebased, forwarded, pointed } = readReflog(reflog.stdout)
     const base = await originDefault(repo, this.options, onto)
-    const reset = pointed.filter(({ tip, to }) => (to === base || to === onto) && tip !== cut).map(({ tip }) => tip)
+    const reset = pointed
+      .filter(({ tip, to }) => (to === base || to === base?.replace(/^origin\//, '')) && tip !== cut)
+      .map(({ tip }) => tip)
     if (rebased.length === 0 && reset.length === 0) return undefined
     const merged = await this.defaultMergedIn(repo, ref, cut, [...forwarded, ...reset], onto)
     if (!merged) return undefined

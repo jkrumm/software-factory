@@ -806,23 +806,26 @@ for (const [how, args] of [
   })
 }
 
-test('a lead branch reset to the default branch leaves what others landed there out of the ship', async () => {
-  const repo = await fresh()
-  const cut = await repo.git('rev-parse', 'HEAD')
-  await repo.git('branch', 'factory/1-1')
-  const theirs = await repo.commit('theirs.ts', 'x\n')
-  await repo.git('checkout', '-q', 'factory/1-1')
-  await repo.git('reset', '-q', '--hard', 'origin/master')
-  await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
-  await repo.git('add', '-A')
-  await repo.git('commit', '-q', '-m', 'fix')
-  const sha = await repo.git('rev-parse', 'HEAD')
-  await repo.git('push', '-q', 'origin', 'factory/1-1:master')
+test.each(['origin/master', 'master'])(
+  'a lead branch reset to %s leaves others’ landings out of the ship',
+  async (name) => {
+    const repo = await fresh()
+    const cut = await repo.git('rev-parse', 'HEAD')
+    await repo.git('branch', 'factory/1-1')
+    const theirs = await repo.commit('theirs.ts', 'x\n')
+    await repo.git('checkout', '-q', 'factory/1-1')
+    await repo.git('reset', '-q', '--hard', name)
+    await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+    await repo.git('add', '-A')
+    await repo.git('commit', '-q', '-m', 'fix')
+    const sha = await repo.git('rev-parse', 'HEAD')
+    await repo.git('push', '-q', 'origin', 'factory/1-1:master')
 
-  const got = value(await read(repo, [sha], { branch: 'factory/1-1', cut }))
-  expect(got.commits).toEqual([sha])
-  expect(got.reviewRanges).toEqual([{ base: theirs, head: sha }])
-})
+    const got = value(await read(repo, [sha], { branch: 'factory/1-1', cut }))
+    expect(got.commits).toEqual([sha])
+    expect(got.reviewRanges).toEqual([{ base: theirs, head: sha }])
+  },
+)
 
 test('a squash onto a base that diverged is reviewed as the branch’s own commit', async () => {
   const repo = await fresh()
