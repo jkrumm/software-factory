@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import type { ArtifactList } from '@software-factory/contract'
-import { type Collection, entriesOf, hiddenRows, rowsOf } from '../src/lib/artifacts.ts'
+import { type Collection, entriesOf, hiddenRows, listedRows, rowsOf } from '../src/lib/artifacts.ts'
 import {
   changedItems,
   datedItems,
-  type Endeavour,
-  figureWords,
   firstKey,
   keyOfPath,
   periodOf,
@@ -92,6 +90,19 @@ describe('changedItems', () => {
     expect(changedItems(decision, [], new Map(), {}, NOW)).toEqual([])
   })
 
+  test("never lists a lead's evidence, alone or as a collection; Show all lists it", () => {
+    const evidence = { ...artifact('evidence', fresh, never), issueId: 'issue_1' }
+    const page = { ...artifact('page', fresh, never), issueId: 'issue_1' }
+    const mine = rowsOf([evidence, page, artifact('report', fresh, never)], [])
+    const held = entriesOf([collection('proof', null, ['page'], revised)], mine)
+    const left = hiddenRows(mine)
+    expect(changedItems(mine, held, left, {}, NOW).map((i) => i.subject.key)).toEqual(['a:report'])
+    expect(left.get('evidence')).toBe('evidence')
+    const keys = (all: boolean) => datedItems(listedRows(mine, all), held, left, {}).map((d) => d.subject.key)
+    expect(keys(false)).not.toContain('a:evidence')
+    expect(keys(true)).toContain('a:evidence')
+  })
+
   test('follows the filters', () => {
     expect(changedItems(rows, entries, hidden, { project: 'other' }, NOW)).toEqual([])
   })
@@ -113,14 +124,9 @@ describe('shelves and dates', () => {
 
   test('the first item shown is the first the list draws', () => {
     const changed = changedItems(rows, entries, hidden, {}, NOW)
-    expect(firstKey(changed, [], shelves(entries, {}), [])).toBe(changed[0]?.subject.key)
-    expect(firstKey([], [], shelves(entries, {}), [])).toBe('c:shelf')
-    expect(firstKey([], [], [], [])).toBeUndefined()
-  })
-
-  test('an endeavour figure names no unit a plan row has not got yet', () => {
-    const plan = { figures: { shipped: 0, open: 3, waiting: 0 } } as Endeavour
-    expect(figureWords(plan)).toBe('3 open')
+    expect(firstKey(changed, shelves(entries, {}), [])).toBe(changed[0]?.subject.key)
+    expect(firstKey([], shelves(entries, {}), [])).toBe('c:shelf')
+    expect(firstKey([], [], [])).toBeUndefined()
   })
 
   test('an address names the item it opens', () => {

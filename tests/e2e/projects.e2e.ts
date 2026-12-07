@@ -120,7 +120,7 @@ test('32 projects in six groups, the size of the live estate, still fit 1800x120
   expect(viewport && last && last.y + last.height <= viewport.height).toBe(true)
 })
 
-test("a row shows the API's figures: the state bar, the shipped count, the lamp, the plan and the hygiene", async ({
+test("a row shows the API's figures: the state bar, the shipped count, the lamp and the hygiene", async ({
   page,
   apiUrl,
 }) => {
@@ -141,7 +141,6 @@ test("a row shows the API's figures: the state bar, the shipped count, the lamp,
   await expect(cellOf('Now')).toContainText(String(notStarted + inWork + checking))
   await expect(cellOf('Shipped 7 d')).toContainText(String(shippedOf(argo)))
   expect(shippedOf(argo)).toBe(argo.counts.done7d)
-  if (argo.plan.total > 0) await expect(cellOf('Plan')).toContainText(`${argo.plan.done}/${argo.plan.total}`)
   if (argo.hygiene.run > 0) await expect(cellOf('Hygiene')).toContainText(`${argo.hygiene.clean}/${argo.hygiene.run}`)
   const red = index.projects.find((p) => p.name === RED_PROJECT)
   expect(red && isRed(red)).toBe(true)
@@ -194,16 +193,16 @@ test('the Red filter keeps the projects with an open incident or a regression in
 
 test('the column choice, the sort and the density survive a reload', async ({ page }) => {
   await page.goto('/projects')
-  await expect(table(page).getByRole('columnheader', { name: /Plan/ })).toBeVisible()
+  await expect(table(page).getByRole('columnheader', { name: /Leads/ })).toBeVisible()
   await page.getByRole('button', { name: 'Columns' }).click()
-  await page.getByRole('checkbox', { name: 'Plan' }).uncheck()
+  await page.getByRole('checkbox', { name: 'Leads' }).uncheck()
   await page.keyboard.press('Escape')
   await table(page).getByRole('button', { name: 'Last ship' }).click()
   await page.getByRole('group', { name: 'Density' }).getByRole('button', { name: 'Comfortable' }).click()
-  await expect(table(page).getByRole('columnheader', { name: /Plan/ })).toHaveCount(0)
+  await expect(table(page).getByRole('columnheader', { name: /Leads/ })).toHaveCount(0)
   await page.reload()
   await expect(rows(page).first()).toBeVisible()
-  await expect(table(page).getByRole('columnheader', { name: /Plan/ })).toHaveCount(0)
+  await expect(table(page).getByRole('columnheader', { name: /Leads/ })).toHaveCount(0)
   await expect(table(page).locator('th[aria-sort="descending"]')).toContainText('Last ship')
   await expect(
     page.getByRole('group', { name: 'Density' }).getByRole('button', { name: 'Comfortable' }),

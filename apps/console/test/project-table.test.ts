@@ -3,6 +3,7 @@ import { emptyWorkCounts, type ProjectIndexRow, type WorkCounts } from '@softwar
 import {
   ageShort,
   busiest,
+  COLUMN_IDS,
   DEFAULT_PREFS,
   durationShort,
   groupRows,
@@ -100,6 +101,10 @@ test('the quick filters: red, hygiene gaps, moving and idle', () => {
   expect(hygieneTone(gap, NOW)).toBe('warn')
 })
 
+test('the table has no plan column: that is the board and the project page', () => {
+  expect(COLUMN_IDS as readonly string[]).not.toContain('plan')
+})
+
 test('with no sort chosen, the busiest come first', () => {
   const a = row('a', { counts: { done7d: 0, work: work({ notStarted: 3 }) } })
   const b = row('b', { counts: { done7d: 0, work: work({ running: 2, inWork: 2 }) } })
@@ -113,7 +118,7 @@ test('stored choices read field by field; anything else is the default', () => {
   expect(
     parsePrefs(
       JSON.stringify({
-        hidden: ['plan', 'name', 'nope'],
+        hidden: ['leads', 'plan', 'name', 'nope'],
         sort: [
           { id: 'shipped', desc: true },
           { id: 'x', desc: true },
@@ -122,7 +127,7 @@ test('stored choices read field by field; anything else is the default', () => {
         density: 'comfortable',
       }),
     ),
-  ).toEqual({ hidden: ['plan'], sort: [{ id: 'shipped', desc: true }], grouped: false, density: 'comfortable' })
+  ).toEqual({ hidden: ['leads'], sort: [{ id: 'shipped', desc: true }], grouped: false, density: 'comfortable' })
   expect(parsePrefs(JSON.stringify({ grouped: 'yes', density: 'huge' }))).toEqual(DEFAULT_PREFS)
 })
 

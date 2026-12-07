@@ -9,7 +9,7 @@ export const ARTIFACT_KINDS = ['report', 'spec', 'concept', 'decision'] as const
 export interface ArtifactFilters {
   kind?: Artifact['kind']
   project?: string
-  /** Show all: the Specs and Decisions of closed Issues and the copies a newer one superseded, hidden by default */
+  /** Show all: lead evidence, the Specs and Decisions of closed Issues and superseded copies, hidden by default */
   all?: boolean
 }
 
@@ -79,14 +79,17 @@ export function projectsOfRows(rows: readonly ArtifactRow[], keep?: string): str
   return [...projects].sort((a, b) => a.localeCompare(b))
 }
 
-/** Why the default view leaves a row out: its Issue is closed (a Spec or Decision only), or a newer copy has its title. */
-export type Hidden = 'closed' | 'superseded'
+/** Why the default view leaves a row out: a lead's evidence, its Issue is closed (a Spec or Decision only), or a newer copy has its title. */
+export type Hidden = 'evidence' | 'closed' | 'superseded'
+
+/** A lead's evidence: a Report an Issue owns. It is read on its Issue, and here only under Show all. */
+const isEvidence = ({ artifact }: ArtifactRow): boolean => artifact.issueId !== null && artifact.kind === 'report'
 
 const titleKey = (row: ArtifactRow): string | null =>
   row.project ? `${row.project}\u0000${row.artifact.title.trim().toLowerCase()}` : null
 
 /**
- * What the default view hides, by artifact id. A Spec or Decision whose Issue is closed has been answered and built; an
+ * What the default view hides, by artifact id. Lead evidence is not addressed to the owner. A Spec or Decision whose Issue is closed has been answered and built; an
  * artifact whose title and project a newer artifact shares was superseded by it (the newest of the same title stays;
  * an artifact with no known project is never taken for a copy). Nothing is deleted: `Show all` lists them.
  */
@@ -94,6 +97,11 @@ export function hiddenRows(rows: readonly ArtifactRow[]): Map<string, Hidden> {
   const hidden = new Map<string, Hidden>()
   const newest = new Set<string>()
   for (const row of rows) {
+    // evidence supersedes nothing: a newer one of the same title never hides what was addressed to him
+    if (isEvidence(row)) {
+      hidden.set(row.artifact.id, 'evidence')
+      continue
+    }
     const key = titleKey(row)
     if (key && !newest.has(key)) newest.add(key)
     else if (key) hidden.set(row.artifact.id, 'superseded')
@@ -107,7 +115,11 @@ export function hiddenRows(rows: readonly ArtifactRow[]): Map<string, Hidden> {
 }
 
 /** Why a row Show all brought back was left out, in words. */
-export const HIDDEN_WORDS: Record<Hidden, string> = { closed: 'Issue closed', superseded: 'Replaced by a newer copy' }
+export const HIDDEN_WORDS: Record<Hidden, string> = {
+  evidence: 'Lead evidence',
+  closed: 'Issue closed',
+  superseded: 'Replaced by a newer copy',
+}
 
 /** The rows the page lists: every one with Show all, else those the default view keeps. */
 export const listedRows = (rows: readonly ArtifactRow[], all: boolean): ArtifactRow[] => {

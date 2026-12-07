@@ -37,7 +37,6 @@ import {
   loadPrefs,
   matchesQuick,
   openOf,
-  planShare,
   productionRank,
   QUICK_FILTERS,
   QUICK_HINTS,
@@ -58,7 +57,6 @@ import {
   QueueCell,
   MedianCell,
   NowCell,
-  PlanCell,
   ProductionCell,
   ShippedCell,
 } from './cells'
@@ -112,12 +110,6 @@ const columns = helper.columns([
     header: 'Hygiene',
     sortUndefined: 'last',
   }),
-  helper.accessor((row) => orUndefined(planShare(row)), {
-    id: 'plan',
-    header: 'Plan',
-    sortDescFirst: true,
-    sortUndefined: 'last',
-  }),
   helper.accessor((row) => row.leads.running, { id: 'leads', header: 'Leads', sortDescFirst: true }),
   helper.accessor((row) => row.queue.prio, { id: 'queue', header: 'Queue', sortDescFirst: true }),
 ])
@@ -161,7 +153,6 @@ const HEADS: Record<ColumnId, { title: string; hint?: InfoWord; width: string; a
     width: '7rem',
     align: 'right',
   },
-  plan: { title: 'Plan rows done of all', hint: 'plan', width: '9rem', align: 'left' },
   leads: {
     title: 'Leads running in the project, of its own cap where it states one',
     hint: 'running',
@@ -290,8 +281,6 @@ export function ProjectTable({ model, now }: { model: ProjectIndexModel; now: nu
         return <ProductionCell row={row} now={now} />
       case 'hygiene':
         return <HygieneCell row={row} now={now} />
-      case 'plan':
-        return <PlanCell row={row} />
       case 'leads':
         return <LeadsCell row={row} />
       case 'queue':

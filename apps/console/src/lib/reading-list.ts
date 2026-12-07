@@ -1,8 +1,7 @@
-import type { ArtifactList, CollectionList, EndeavoursModel } from '@software-factory/contract'
+import { addressedToOwner, type ArtifactList, type CollectionList } from '@software-factory/contract'
 import { type ArtifactFilters, type ArtifactRow, type CollectionEntry, type Hidden, visibleRows } from './artifacts.ts'
 
 type Changes = NonNullable<ArtifactList['artifacts'][number]['changedSinceSeen']>
-export type Endeavour = EndeavoursModel['endeavours'][number]
 type Collection = CollectionList['collections'][number]
 
 /** An unmarked item counts as new only this long: older ones the owner never opened are in All, not in Changed. */
@@ -73,7 +72,8 @@ const collectionShown = (entry: CollectionEntry, filters: ArtifactFilters): bool
 
 /**
  * What changed since the owner looked, newest change first: loose artifacts and collections (a collection stands for its
- * pages). A row the default view hides (a finished Spec, a replaced copy) is no news.
+ * pages), only those addressed to him (`addressedToOwner`), whatever Show all says. A row the default view hides (a
+ * replaced copy) is no news.
  */
 export function changedItems(
   rows: readonly ArtifactRow[],
@@ -85,15 +85,15 @@ export function changedItems(
   const grouped = new Set(collections.flatMap((entry) => entry.collection.members))
   const found: (Changed | null)[] = [
     ...collections
-      .filter((entry) => collectionShown(entry, filters))
+      .filter(
+        (entry) =>
+          collectionShown(entry, filters) && addressedToOwner({ members: entry.members.map((row) => row.artifact) }),
+      )
       .map((entry) =>
         changedOf(collectionSubject(entry), entry.collection.changedSinceSeen, collectionFiled(entry.collection), now),
       ),
     ...visibleRows(rows, filters)
-      // a Decision waits for an answer, which is Needs you's, and it takes no read mark
-      .filter(
-        (row) => !grouped.has(row.artifact.id) && !hidden.has(row.artifact.id) && row.artifact.kind !== 'decision',
-      )
+      .filter((row) => !grouped.has(row.artifact.id) && !hidden.has(row.artifact.id) && addressedToOwner(row.artifact))
       .map((row) =>
         changedOf(artifactSubject(row), row.artifact.changedSinceSeen, Date.parse(row.artifact.createdAt), now),
       ),
@@ -151,22 +151,6 @@ export function periodOf(at: number, now: number): Period {
   return at >= monday - 7 * DAY ? 'Last week' : 'Earlier'
 }
 
-/** The endeavours that pass the project filter. */
-export const endeavoursOf = (endeavours: readonly Endeavour[], project?: string): Endeavour[] =>
-  endeavours.filter((endeavour) => !project || endeavour.repo === project)
-
-/** What an endeavour's figures say in one line. */
-export function figureWords({ figures }: Endeavour): string {
-  return [
-    figures.shipped > 0 ? `${figures.shipped} shipped since you looked` : null,
-    // a plan counts rows, filable ones included, so the figure names no unit (as the Pulse's does)
-    `${figures.open} open`,
-    figures.waiting > 0 ? `${figures.waiting} on hold` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 /** Whether a subject passes the page's kind and project filters. */
 export const subjectShown = (subject: Subject, filters: ArtifactFilters): boolean =>
   subject.kind === 'collection'
@@ -176,16 +160,11 @@ export const subjectShown = (subject: Subject, filters: ArtifactFilters): boolea
 /** The item the pane shows before one is chosen: the first the list draws, top to bottom. */
 export function firstKey(
   changed: readonly Changed[],
-  endeavours: readonly Endeavour[],
   pinned: readonly CollectionEntry[],
   dated: readonly Dated[],
 ): Subject['key'] | undefined {
-  const endeavour = endeavours.find((e) => e.kind === 'collection')
   return (
-    changed[0]?.subject.key ??
-    (endeavour ? collectionKey(endeavour.id.replace(/^collection:/, '')) : undefined) ??
-    (pinned[0] ? collectionKey(pinned[0].collection.id) : undefined) ??
-    dated[0]?.subject.key
+    changed[0]?.subject.key ?? (pinned[0] ? collectionKey(pinned[0].collection.id) : undefined) ?? dated[0]?.subject.key
   )
 }
 

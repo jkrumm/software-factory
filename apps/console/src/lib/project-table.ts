@@ -109,9 +109,6 @@ export function productionRank(row: ProjectIndexRow): number {
 
 export const openOf = (row: ProjectIndexRow): number => openOfCounts(row.counts.work)
 export const shippedOf = (row: ProjectIndexRow): number => row.shipped.hours.reduce((a, b) => a + b, 0)
-/** done of all, 0 to 1; null with no plan */
-export const planShare = (row: ProjectIndexRow): number | null =>
-  row.plan.total === 0 ? null : row.plan.done / row.plan.total
 /** clean of run, 0 to 1; null when the newest pass ran nothing */
 export const hygieneShare = (row: ProjectIndexRow): number | null =>
   row.hygiene.run === 0 ? null : row.hygiene.clean / row.hygiene.run
@@ -186,7 +183,6 @@ export const COLUMN_IDS = [
   'wait',
   'production',
   'hygiene',
-  'plan',
   'leads',
   'queue',
 ] as const

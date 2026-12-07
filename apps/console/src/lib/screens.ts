@@ -39,7 +39,7 @@ export const SCREENS = [
     label: 'Projects',
     key: 'P',
     nav: true,
-    purpose: 'How is each project doing, and what runs, ships and comes next in it?',
+    purpose: 'Is each repo healthy, clean and set up, and what runs and ships in it?',
   },
   {
     to: '/capacity',

@@ -4,7 +4,7 @@ import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { CollectionPane } from '@/components/reading/collection-pane'
 import type { useReadingData } from '@/components/reading/data'
 import { EmptyState } from '@/components/page'
-import { type Endeavour, idOfKey } from '@/lib/reading-list'
+import { idOfKey } from '@/lib/reading-list'
 import { useWidth } from '@/lib/width'
 
 // the artifact view (markdown, the annotation panel) is a chunk of its own, as for the artifact route and the peek
@@ -17,13 +17,11 @@ const ArtifactView = lazy(() => import('@/components/artifact-view').then((m) =>
 export function Preview({
   first,
   data,
-  endeavours,
   now,
   filtered,
 }: {
   first: string | undefined
   data: ReturnType<typeof useReadingData>
-  endeavours: readonly Endeavour[]
   now: number
   /** a kind or project filter is on, so an empty list is the filters' */
   filtered: boolean
@@ -63,7 +61,6 @@ export function Preview({
           entry={data.entries.find((entry) => entry.collection.id === chosen.id)}
           loading={data.loading}
           hidden={data.hidden}
-          endeavour={endeavours.find((e) => e.id === `collection:${chosen.id}`)}
           now={now}
           glance
         />

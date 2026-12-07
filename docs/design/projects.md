@@ -2,7 +2,8 @@
 
 The operator opens Projects to compare the estate, then opens one project to investigate.
 The index answers which project needs attention; the project overview answers what to inspect next.
-Production and hygiene show exceptions; open and shipped Issues show movement; plan progress shows what is left.
+Production and hygiene show exceptions; open and shipped Issues show movement. Plan progress is not on the index: the
+Pulse's board says where each product stands, and a project's Plan tab has its rows.
 
 Keep the grouped comparison table and the phone cards on the same project rows. The record keeps its existing tabs; each tab makes one kind of evidence easier to read.
 

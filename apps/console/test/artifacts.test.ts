@@ -98,16 +98,30 @@ describe('what the default view hides', () => {
   ].map((a) => (a.issueId === null ? { ...a, repo: 'weatherorb' } : a))
   const rows = rowsOf(set, cards2)
 
-  test('an older copy of the same title in the same project is superseded; a Spec or Decision of a closed Issue is closed', () => {
+  test("an Issue's Report is lead evidence; a Spec or Decision of a closed Issue is closed", () => {
     expect(Object.fromEntries(hiddenRows(rows))).toEqual({
-      old: 'superseded',
+      old: 'evidence',
+      'report-closed': 'evidence',
       'spec-closed': 'closed',
       'decision-closed': 'closed',
     })
   })
 
-  test('a Report of a closed Issue stays, and Show all lists every row', () => {
-    expect(listedRows(rows, false).map((r) => r.artifact.id)).toEqual(['report-closed', 'spec-open', 'new'])
+  test('an older copy of the same title in the same project is superseded, and evidence supersedes nothing', () => {
+    const copies = (later: string | null) =>
+      rowsOf(
+        [
+          titled('first', null, 'report', '2026-11-16T09:00:00.000Z', 'Orb: the forecast'),
+          titled('second', later, 'report', '2026-11-16T10:00:00.000Z', ' orb: The Forecast '),
+        ].map((a) => ({ ...a, repo: 'weatherorb', issueRepo: '/work/weatherorb' })),
+        [],
+      )
+    expect(Object.fromEntries(hiddenRows(copies(null)))).toEqual({ first: 'superseded' })
+    expect(Object.fromEntries(hiddenRows(copies('issue_5')))).toEqual({ second: 'evidence' })
+  })
+
+  test('Show all lists every row', () => {
+    expect(listedRows(rows, false).map((r) => r.artifact.id)).toEqual(['spec-open', 'new'])
     expect(listedRows(rows, true)).toHaveLength(6)
   })
 
@@ -134,8 +148,8 @@ describe('what the default view hides', () => {
   test('an artifact with no known project is never taken for a copy', () => {
     const lone = rowsOf(
       [
-        titled('a', 'issue_9', 'report', '2026-11-16T09:00:00.000Z', 'Same'),
-        titled('b', 'issue_9', 'report', '2026-11-16T10:00:00.000Z', 'Same'),
+        titled('a', 'issue_9', 'spec', '2026-11-16T09:00:00.000Z', 'Same'),
+        titled('b', 'issue_9', 'spec', '2026-11-16T10:00:00.000Z', 'Same'),
       ],
       [],
     )
