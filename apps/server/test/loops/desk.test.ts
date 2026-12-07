@@ -329,8 +329,19 @@ describe('turning an Errand back', () => {
 })
 
 describe('the desk pass', () => {
-  const macbook = (text: string, command: string, key: string) =>
-    requestErrand(deps, { raw: { source: 'ask-human', text, command, key, where: 'macbook' } })
+  // a request whose dialog is the desk's to show; `ask-human` shows its own
+  const macbook = (text: string, command: string, key: string, source = 'agent') =>
+    requestErrand(deps, { raw: { source, text, command, key, where: 'macbook' } })
+
+  test('a request its asker pushes gets no second dialog beside it, and is offered later when still open', async () => {
+    const asked = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys', 'ask-human'))
+    value(await screenErrands(deps))
+    value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
+    expect(pushed).toEqual([])
+    clock.set(new Date(clock.now().getTime() + HOUR))
+    value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
+    expect(pushed).toEqual([asked.errand.id])
+  })
 
   test('closes an Errand whose check exits 1, wakes its lead, and pushes one command Errand', async () => {
     const issueId = await workingIssue('example')
@@ -339,8 +350,6 @@ describe('the desk pass', () => {
     checks['home doctor'] = { exit: 1, timedOut: false, output: 'all accessories respond' }
     const first = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
     const second = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys'))
-    // ask-human errands go through the screen first
-    expect(value(await screenErrands(deps)).map((s) => s.outcome)).toEqual(['reached_owner', 'reached_owner'])
     const effectsBefore = await noteEffects(issueId)
 
     const pass = value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
@@ -460,7 +469,7 @@ describe('the desk pass', () => {
     const asked = value(
       await requestErrand(deps, {
         raw: {
-          source: 'ask-human',
+          source: 'agent',
           text: 'Renew the cache',
           command: 'make secrets-seed',
           check: 'sealed',

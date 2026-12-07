@@ -122,7 +122,7 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   if (!state.ok) return state
   const force = deps.force === true
   // a command Errand never pushed goes at once; not to a MacBook known to be down, which the probe above asks again each tick
-  const fresh = !macbookDown && hasUnpushed(read.value)
+  const fresh = !macbookDown && hasUnpushed(read.value, now)
   if (!deskDue({ now, ...state.value, force, fresh })) return ok(pass)
   await deps.desk.run(async ({ desk }) => ok(await desk.recordPass(now)))
   pass.ran = true
