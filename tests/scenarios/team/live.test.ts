@@ -55,9 +55,9 @@ const note = async (text: string) => {
 }
 const shift = async () => (await runLoop(lab, 'shifts')).summary
 
-/** The member's own call: `team log` with its derived token. */
+/** The member's own call: `team log` with its derived token, naming the shift after its packet file, as a member does. */
 const log = async () => {
-  const result = await lab.cli(['team', 'log', '--end-state', 'acted', '--line', 'done'], {
+  const result = await lab.cli(['team', 'log', '--shift', 'shift-1', '--end-state', 'acted', '--line', 'done'], {
     FACTORY_TOKEN: memberToken(TOKENS.owner, MEMBER),
   })
   expect(result.err).toBe('')

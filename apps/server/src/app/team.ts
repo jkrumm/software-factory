@@ -73,7 +73,9 @@ export function teamUses(deps: TeamDeps) {
     }) => {
       const contextTokens = input.endState === 'failed' ? null : await contextOf(input.member)
       return run(async (team) => {
-        const shift = input.shift ?? runningShift(await team.events(), input.member)?.shift ?? ids.next('shift')
+        // a member reads the number off the line or the packet's file name and may write `shift-3`: that is shift `3`
+        const named = input.shift?.replace(/^shift[- ]?(?=\d+$)/i, '')
+        const shift = named ?? runningShift(await team.events(), input.member)?.shift ?? ids.next('shift')
         const stored = await team.append({
           key: key('shift', input.member, shift, 'logged'),
           member: input.member,
