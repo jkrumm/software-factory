@@ -71,11 +71,19 @@ export interface CiRuns {
   failedRuns: number
 }
 
+/** A plan row of another project that files into this repo, with the project whose plan holds it. */
+export interface ForeignRow {
+  plan: string
+  row: ProjectPlanModel['rows'][number]
+}
+
 export interface PlanContextFacts {
   now: Date
   project: Project
   /** the project's plan as `plan show` gives it, masked for the reader */
   plan: ProjectPlanModel
+  /** other projects' plan rows that file into this repo (`repo:`), each with the plan it is in; a work project's, for the read token, is left out */
+  foreign: readonly ForeignRow[]
   chain: Pick<Parameters<typeof rootsOf>[0], 'edges'> & { nodes: readonly ChainNode[] }
   /** the Pulse's holds, every repo's */
   holds: readonly PulseHold[]
@@ -206,11 +214,11 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const oldestWait = mine.filter(waits).sort(oldest)[0]
 
   // -- the plan's rows ------------------------------------------------------------------------------------------------
-  const rowNode = (key: string): ChainNode | undefined => nodes.get(`row:${project.name}:${key}`)
-  const rowOf = (row: ProjectPlanModel['rows'][number]): PlanContextRow => {
-    const node = rowNode(row.key)
+  const rowOf = (holder: string, row: ProjectPlanModel['rows'][number]): PlanContextRow => {
+    const node = nodes.get(`row:${holder}:${row.key}`)
     const own = node ? roots(node.id).slice(0, ROOTS_PER_ITEM).map(rootOf) : []
     return {
+      plan: holder,
       key: row.key,
       title: row.title === null ? null : cut(row.title, TITLE_MAX),
       state: row.state,
@@ -221,8 +229,13 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
       roots: own.length > 0 || !node || row.state !== 'waiting' ? own : [rootOf(node.id)],
     }
   }
-  const filable = plan.rows.filter((row) => row.state === 'filable').map(rowOf)
-  const waiting = plan.rows.filter((row) => row.state === 'waiting').map(rowOf)
+  // the project's own rows first, then the rows other plans file into this repo
+  const listed = (state: 'filable' | 'waiting'): PlanContextRow[] => [
+    ...plan.rows.filter((row) => row.state === state).map((row) => rowOf(project.name, row)),
+    ...facts.foreign.filter(({ row }) => row.state === state).map(({ plan: holder, row }) => rowOf(holder, row)),
+  ]
+  const filable = listed('filable')
+  const waiting = listed('waiting')
 
   // -- the holds: a drain, a date and a Spec are set (or not) by someone; a chain wait is the root's, not a hold ---------
   const groups = new Map<string, PulseHold[]>()
@@ -419,10 +432,20 @@ export async function readPlanContext(
     readMergeWindows(sql, { project: project.name, to: options.now, days: PLAN_CONTEXT_DAYS }),
     readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
   ])
+  // the other projects' rows that file into this repo; a work project's stay with its reader (NL18)
+  const foreign = projects
+    .filter((other) => other.name !== project.name && !(options.redact && other.work))
+    .flatMap((other) =>
+      options
+        .plan(other)
+        .rows.filter((row) => row.target === project.name)
+        .map((row) => ({ plan: other.name, row })),
+    )
   return planContextOf({
     now: options.now,
     project,
     plan: options.plan(project),
+    foreign,
     chain,
     holds: pulse.holds,
     projects,

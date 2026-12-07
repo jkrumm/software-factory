@@ -65,6 +65,8 @@ export type PlanContextIssue = z.infer<typeof PlanContextIssue>
 
 export const PlanContextRow = z
   .strictObject({
+    /** the project whose plan holds the row: the asked repo's own, or another project's whose `repo:` is it */
+    plan: z.string(),
     key: z.string(),
     title: z.string().nullable(),
     state: z.enum(ROW_STATES),

@@ -134,6 +134,42 @@ describe('over the database', () => {
   const read = async (plan: ProjectPlanModel, name = 'app') =>
     readPlanContext(db.sql, { now: NOW, name, queue, plan: () => plan })
 
+  /** `rb` (open) and `brain`, whose plan holds a row that files into `rb` and one that files into `app`; `brain` is a work project when asked. */
+  async function seedForeign(brainWork: boolean): Promise<(project: Project) => ProjectPlanModel> {
+    const insert = (name: string, work: boolean, rows: unknown[]) =>
+      db.sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan, branch, synced_at)
+        VALUES (${name}, ${`/src/${name}`}, 'file', ${JSON.stringify({ ...stored, work, budgets: { fast: '4m' } })}::text::jsonb,
+          ${JSON.stringify({ version: 1, rows })}::text::jsonb, 'master', ${ago(1)})`
+    await insert('rb', false, [])
+    await insert('brain', brainWork, [
+      { key: 'pg-es2-pilot-rb', title: 'Pilot', repo: 'rb' },
+      { key: 'elsewhere', title: 'Elsewhere', repo: 'app' },
+    ])
+    return (project) => {
+      if (project.name === 'brain')
+        return planOf('brain', [
+          rowOf('pg-es2-pilot-rb', 'waiting', { target: 'rb', reason: 'waits for issue_9' }),
+          rowOf('elsewhere', 'filable', { target: 'app' }),
+        ])
+      return planOf(project.name, project.name === 'rb' ? [rowOf('own', 'filable', { target: 'rb' })] : [])
+    }
+  }
+
+  test("another project's row that files into this repo is in its packet, marked with its plan", async () => {
+    const plan = await seedForeign(false)
+    const context = PlanContext.parse(await readPlanContext(db.sql, { now: NOW, name: 'rb', plan }))
+    expect(context.work.rows.waiting.items).toMatchObject([
+      { plan: 'brain', key: 'pg-es2-pilot-rb', state: 'waiting', reason: 'waits for issue_9' },
+    ])
+    expect(context.work.rows.filable.items.map((row) => [row.plan, row.key])).toEqual([['rb', 'own']])
+  })
+
+  test("a work project's rows stay out of the read token's packet", async () => {
+    const plan = await seedForeign(true)
+    const context = await readPlanContext(db.sql, { now: NOW, name: 'rb', plan, redact: true })
+    expect(context?.work.rows.waiting.items).toEqual([])
+  })
+
   test('a drained hold, a waiting row and three open Issues are each in the packet', async () => {
     const context = PlanContext.parse(await read(await seed('owner')))
     expect(context.project).toMatchObject({ name: 'app', leads: 3, ship: ['pr'], deploy: { mode: 'make' } })
@@ -354,6 +390,7 @@ describe('the size of a packet', () => {
       now: NOW,
       project: projectOf('app'),
       plan: planOf('app', rows),
+      foreign: [],
       chain: { nodes: [...issues, ...rowNodes], edges },
       holds,
       projects: [{ name: 'app', repo: '/src/app' }],
