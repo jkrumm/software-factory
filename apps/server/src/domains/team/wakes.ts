@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { localDay } from '../../kernel/clock.ts'
 import { key } from '../../kernel/keys.ts'
-import { pausedBy, pauseState, type TeamEvent } from './record.ts'
+import { pausedBy, pauseState, shiftRunning, type TeamEvent } from './record.ts'
 
 /**
  * The wake queue of a team member (row tm-wake-queue), as rules over the team record: nothing is stored beside the
@@ -49,19 +49,15 @@ const WAKE_KINDS = { wake_queued: 'queued', wake_folded: 'folded', wake_capped: 
 /** What a member's record says about its wakes. Order-free except for the pending list, so a tie in time cannot change a count. */
 function memberWakes(events: readonly TeamEvent[], member: string, now: Date): MemberWakes {
   const day = localDay(now)
-  const started = new Set<string>()
-  const logged = new Set<string>()
   const taken = new Set<string>()
   const arrived: Wake[] = []
   let startedToday = 0
   for (const event of events) {
     if (event.member !== member) continue
     if (event.kind === 'shift_started') {
-      started.add(event.payload.shift)
       for (const wake of event.payload.wakes ?? []) taken.add(wake)
       if (localDay(event.at) === day) startedToday += 1
-    } else if (event.kind === 'shift_logged') logged.add(event.payload.shift)
-    else if (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') {
+    } else if (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') {
       arrived.push({
         key: event.payload.wake ?? event.key,
         reason: event.payload.reason,
@@ -73,7 +69,7 @@ function memberWakes(events: readonly TeamEvent[], member: string, now: Date): M
   const pending = arrived
     .filter((wake) => !taken.has(wake.key))
     .sort((a, b) => a.at.getTime() - b.at.getTime() || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-  return { running: [...started].some((shift) => !logged.has(shift)), startedToday, pending }
+  return { running: shiftRunning(events.filter((event) => event.member === member)), startedToday, pending }
 }
 
 export type WakeDecision =

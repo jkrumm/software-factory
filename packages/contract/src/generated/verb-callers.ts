@@ -119,6 +119,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read since': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read since-visit': ['owner'],
   'read stale-waits': ['owner', 'orchestrator', 'agent', 'read', 'member'],
+  'read team': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'team decline': ['owner', 'orchestrator', 'member'],
   'team log': ['owner', 'orchestrator', 'member'],
   'team note': ['owner', 'orchestrator', 'member'],

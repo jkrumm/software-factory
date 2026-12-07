@@ -30,6 +30,7 @@ import {
   MachinesModel,
   PulseModel,
   StaleWaitsModel,
+  TeamModel,
   RetroModel,
   ThroughputModel,
   SINCE_FROM_MAX_DAYS,
@@ -54,6 +55,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { UnitOfWork } from '../app/unit-of-work.ts'
 import { PROJECT_SCHEMA } from '../app/project-schema.ts'
+import { teamOf } from '../app/team-read.ts'
 import { registerVisit, type VisitStore } from '../app/visit.ts'
 import type { CiTimes } from '../domains/improve/ports.ts'
 import { finders } from '../app/loops/finders.ts'
@@ -81,6 +83,7 @@ import { readPulse, type SlotsReading } from '../read/pulse.ts'
 import { readProductsFile, type RoadmapPlans } from '../read/roadmap.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 import { readStaleWaits } from '../read/stale-waits.ts'
+import { readTeamFacts } from '../read/team.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
 import { loadOpenProjects } from '../read/work.ts'
@@ -139,6 +142,8 @@ export interface ReadModelDeps {
   onEndeavours?: (reading: EndeavourReading) => void
   /** the duration of a repo's finished CI runs; absent, `GET /v1/retro` has check figures only */
   ciTimes?: CiTimes
+  /** shifts a team member may begin in a day (`config/team.json`); absent, `GET /v1/team` says no cap */
+  teamCap?: number
   /** the settings in force the capacity loop tunes; absent, `GET /v1/capacity-loop` is 503 */
   capacityConstants?: CapacityConstants
   /** the transcript archive: `GET /v1/retro` names an archived transcript where Claude's own is gone */
@@ -305,6 +310,24 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.stale-waits',
           summary:
             "the Issues held or waiting for 72 hours or more with no act on them in that time (an act: any applied event of an actor that is not one of the factory's own loops), grouped by project, kind (drain, timer, gate, dependency, review, paused, stalled) and setter, with the root each wait names, the hours and the last act; the read token gets counts and no words for a work project",
+        },
+      },
+    )
+    .get(
+      '/team',
+      async ({ request }) => {
+        if (!deps) return unavailable
+        const queue = await deps.queueReasons?.().catch(() => null)
+        const redact = caller(request) === 'read'
+        const facts = await readTeamFacts(deps.sql, { now: now(), queue, redact })
+        return Response.json(TeamModel.parse(teamOf({ ...facts, cap: deps.teamCap ?? null, redact })))
+      },
+      {
+        response: { 200: TeamModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.team',
+          summary:
+            "each team member: state, last line and end state, shifts and wakes today against the cap, the share of shifts of 7 days that ended nothing, its open and overdue referrals, its acts of 24 hours that someone else undid, and the figure of its charter; the read token gets none of the members' words",
         },
       },
     )

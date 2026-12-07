@@ -27,6 +27,8 @@ import type {
   SeatTierShare,
   ShipAnswer,
   StaleWaitsModel,
+  TeamFigure,
+  TeamModel,
   ThroughputModel,
 } from '@software-factory/contract'
 import { plain } from './output.ts'
@@ -87,6 +89,38 @@ export function staleWaitsPlain(data: unknown): string {
   const model = data as StaleWaitsModel
   const head = `${model.count} stale waits (${model.thresholdHours} h or more, no act)${model.queueRead ? '' : ': held Issues unread'}`
   return [head, ...model.groups.map((group) => group.words)].join('\n')
+}
+
+const teamFigure = (figure: TeamFigure | null): string => {
+  if (!figure) return 'figure -'
+  if (figure.kind === 'stale_waits') return `stale waits ${figure.count}${figure.queueRead ? '' : ' (held unread)'}`
+  const lag = figure.libraries.map((library) => `${library.library} ${library.lagDays}d`).join(', ')
+  return `release lag ${lag || '-'}; waivers without upstream ${figure.waiversWithoutUpstream}`
+}
+
+/**
+ * `read team --format plain`: one line per member, tab-separated: member, state, figure, shifts today of the cap, wakes
+ * today, nothing shifts of 7 days, open referrals, reversed acts of 24 hours and the last line with its end state.
+ */
+export function teamPlain(data: unknown): string {
+  const model = data as TeamModel
+  return model.members
+    .map((m) => {
+      const { queued, folded, capped } = m.wakesToday
+      const overdue = m.referrals.filter((referral) => referral.overdue).length
+      return [
+        m.member,
+        m.state ?? 'no shift yet',
+        teamFigure(m.figure),
+        `shifts ${m.shiftsToday}/${model.cap ?? '-'}`,
+        `wakes ${queued + folded + capped} (${folded} folded, ${capped} capped)`,
+        `nothing ${m.idle.nothing}/${m.idle.shifts}${m.idle.tooLoose ? ' (over half)' : ''}`,
+        `referrals ${m.referrals.length} (${overdue} overdue)`,
+        `reversed ${m.acts.reversed.length}/${m.acts.total}`,
+        m.lastLine ? `${m.lastLine.endState}: ${(m.lastLine.line ?? '-').replace(/\s+/g, ' ')}` : '-',
+      ].join('\t')
+    })
+    .join('\n')
 }
 
 /**

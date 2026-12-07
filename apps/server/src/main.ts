@@ -721,6 +721,7 @@ async function serve(booted: Booted): Promise<void> {
       stepHostOffers: () => planning.stepHostOffers(),
       stepHostReadings: () => planning.stepHostReadings(),
       queueReasons,
+      teamCap: wakesPerDay,
       slots,
       seatTable,
       reviewerRows,

@@ -8,4 +8,10 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read open-for-you --format plain',
     index: ['owner', 'orchestrator'],
   },
+  'read team': {
+    task: 'read',
+    line: 'each team member: figure, last line, referrals, wakes',
+    example: 'factory read team --format plain',
+    index: ['owner', 'orchestrator', 'member'],
+  },
 }
