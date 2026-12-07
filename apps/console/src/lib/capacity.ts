@@ -1,7 +1,14 @@
-import type { AccountRow, AccountsView, MachineEntry, PulseModel, ThroughputModel } from '@software-factory/contract'
+import {
+  type AccountRow,
+  type AccountsView,
+  limitName,
+  type MachineEntry,
+  type PulseModel,
+  type ThroughputModel,
+} from '@software-factory/contract'
 import { loginAlerts, loginMark, reasonWords } from './accounts.ts'
 import { resetWords } from './strip.ts'
-import { hoursWords, queueWords } from './throughput.ts'
+import { hoursWords } from './throughput.ts'
 
 // The Capacity screen's words and the choice of the series it draws. Every verdict is the server's or the accounts
 // package's (a machine's state, a lane's place, a forecast): this file only words them.
@@ -94,10 +101,6 @@ export function resourceReasons(
   const names = closed.map((a) => `${a.id} (${a.lanes[lane]?.why ?? a.closed?.why ?? 'no reason given'})`)
   return [...held, { label: 'Closed accounts', value: names.join(', ') }]
 }
-
-/** What a limit reason is, as a name: the queue reasons read as the Capacity detail names them, the test line is its own. */
-export const limitName = (reason: string): string =>
-  reason === 'tests' ? 'The test line' : reason === 'aim' ? 'The lead aim' : queueWords(reason)
 
 /** The limit's figure over time: what is drawn for the reasons that hold the ready Issues. */
 export type LimitSeries = 'tests' | 'load' | 'memory' | 'running'

@@ -13,11 +13,12 @@ import {
   type PulseEvidence,
   type PulseModel,
   type PulseState,
+  limitInSentence,
   QUEUE_REASONS,
   reasonOf,
 } from '@software-factory/contract'
 import { createFormat } from 'basalt-ui'
-import { busyPct, fullRange, limitName } from './capacity.ts'
+import { busyPct, fullRange } from './capacity.ts'
 import { paceWord } from './pulse.ts'
 import { numberOf } from './flow.ts'
 import { accountMeter, resetWords } from './strip.ts'
@@ -46,7 +47,7 @@ export const STATE_MEANS = {
 
 /** A stored reason of a state in the words a screen shows. */
 function reasonWord(state: PulseState, key: string): string {
-  if (key === 'settling') return limitName(key).toLowerCase()
+  if (key === 'settling') return limitInSentence(key)
   if (key === 'none') return 'next in line'
   const row =
     state === 'waiting'
@@ -225,12 +226,6 @@ const HELP: Record<string, string> = {
   unknown_project: "Add the project's project.yaml.",
 }
 
-/** Capacity's name of a reason, as it reads inside a sentence. */
-const named = (reason: string): string => {
-  const name = limitName(reason)
-  return name.charAt(0).toLowerCase() + name.slice(1)
-}
-
 export interface LimitFigure {
   key: string
   label: string
@@ -327,7 +322,7 @@ export interface LimitWords {
 
 export function limitWords(pulse: Pick<PulseModel, 'limit' | 'notLimits' | 'states'>): LimitWords {
   const { limit } = pulse
-  const not = pulse.notLimits.length ? pulse.notLimits.map((e) => named(e.reason)).join(', ') : null
+  const not = pulse.notLimits.length ? pulse.notLimits.map((e) => limitInSentence(e.reason)).join(', ') : null
   const clear = pulse.notLimits
     .flatMap(limitFigures)
     .filter((figure) => figure.meter !== null)
@@ -343,7 +338,7 @@ export function limitWords(pulse: Pick<PulseModel, 'limit' | 'notLimits' | 'stat
       ready === 0 ? 'No ready work waits on a resource.' : `${plural(ready, 'ready Issue')}, none held by a resource.`
     return { title: 'No limit', holds: null, evidence: [], not, clear, help: null, sentence }
   }
-  const names = limit.reasons.map(named).join(' and ')
+  const names = limit.reasons.map(limitInSentence).join(' and ')
   const holds = `${limit.issues} of ${limit.ready} ready Issues wait on it`
   // the title names the limit, so a sentence that starts with that name drops it
   const said = (words: string): string => `${capital(words.replace(/^the lead aim: /, '')).replace(/\.$/, '')}.`
@@ -662,7 +657,7 @@ export function engineLine(input: {
   } as const
   const limits = limitWords(pulse)
   const limit = {
-    word: pulse.limit ? pulse.limit.reasons.map(named).join(' and ') : 'no limit',
+    word: pulse.limit ? pulse.limit.reasons.map(limitInSentence).join(' and ') : 'no limit',
     holds: limits.sentence,
   }
   const logins = input.accounts ? engineLogins(input.accounts, now) : []

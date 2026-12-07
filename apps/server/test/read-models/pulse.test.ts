@@ -420,10 +420,10 @@ describe('the headline', () => {
     expect(headline.parts.map((part) => part.target)).toEqual(['board', 'needs', 'board', 'capacity'])
   })
 
-  test('a limit is named by its reason word, and no supply says no plan is open', () => {
+  test('a limit is named as the Engine card names it, and no supply says no plan is open', () => {
     const last = (facts: Partial<HeadlineFacts>) => headlineOf({ ...december, ...facts }).parts.at(-1)?.text
-    expect(last({ limit: limit('tests') })).toBe('the test line limits the engine')
-    expect(last({ limit: limit('window') })).toBe('the accounts limit the engine')
+    expect(last({ limit: limit('tests') })).toBe('the engine is limited by the test line')
+    expect(last({ limit: limit('window') })).toBe('the engine is limited by an account whose window is closed')
     expect(headlineOf({ ...december, supplyDays: null }).parts[2]?.text).toBe('no plan is open')
   })
 

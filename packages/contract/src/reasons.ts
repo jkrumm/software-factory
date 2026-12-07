@@ -30,6 +30,44 @@ export type QueueKind = (typeof QUEUE_REASONS)[number]
 /** Every stored kind: a state with no reason of its own, a queue reason or none (a queued Issue nothing keeps out), a wait. */
 export type ReasonKind = 'settling' | 'working' | 'watching' | QueueKind | 'none' | WaitKind
 
+/**
+ * What each queue reason is, as a name: the Pulse's headline and Engine card, the Capacity screen and its queue table all
+ * read it here, so one limit has one name. `settling` is no queue reason but is named where one is.
+ */
+const LIMIT_NAMES: Record<QueueKind | 'settling', string> = {
+  settling: 'Being filed',
+  chain: 'Another Issue',
+  line: 'A stopped line',
+  finalizing: 'Attempts finishing',
+  spec: 'A Spec at the owner',
+  date: 'A date',
+  gate: 'A gate',
+  plan_paused: 'A paused plan',
+  plan_shelved: 'A shelved plan',
+  unknown_project: 'An unknown project',
+  drain: 'A drain',
+  doctor: 'A red doctor',
+  boot: 'The boot grace',
+  load: 'Host load',
+  memory: 'Host memory',
+  disk: 'Free disk',
+  tests: 'The test line',
+  lane: "A lane's cap",
+  claim: 'A free claim in the repo',
+  window: 'An account whose window is closed',
+  cap: 'An account at its lead cap',
+  aim: 'The lead aim',
+}
+
+/** The name of a limit; a reason with no name reads as itself. */
+export const limitName = (reason: string): string => (LIMIT_NAMES as Record<string, string>)[reason] ?? reason
+
+/** The same name as it reads inside a sentence. */
+export const limitInSentence = (reason: string): string => {
+  const name = limitName(reason)
+  return name.charAt(0).toLowerCase() + name.slice(1)
+}
+
 export interface ReasonRow {
   count: ReasonCount
   /** the reason in the words a screen shows: "the host", "your switch", "on a timer" */

@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test'
-import type { AccountHealthRow, AccountsView, FlowModel, MachinesModel, PulseModel } from '@software-factory/contract'
+import {
+  type AccountHealthRow,
+  type AccountsView,
+  type FlowModel,
+  limitName,
+  type MachinesModel,
+  type PulseModel,
+  QUEUE_REASONS,
+} from '@software-factory/contract'
+import { headlineOf } from '../../server/src/read/headline.ts'
 import {
   ageShort,
   engineLine,
@@ -75,6 +84,18 @@ test('an Issue being filed reads the same in the reasons and where a limit is na
   expect(stateReasons({ states: { ...states, ready } }, 'ready')).toBe('being filed 1')
   expect(limitHeadline({ reasons: ['settling'], issues: 1, ready: 1, evidence: [] })).toBe(REASON_WORDS.settling)
   expect(REASON_WORDS.settling).toBe('Being filed')
+})
+
+test('the headline and the Engine card name every limit alike', () => {
+  const cases = [...[...QUEUE_REASONS, 'settling'].map((reason) => [reason]), ['aim', 'tests', 'load']]
+  for (const reasons of cases) {
+    const limit = { reasons, issues: 1, ready: 1, evidence: [] }
+    const headline = headlineOf({ shipped24: 0, planned24: 0, yours: 0, supplyDays: null, limit })
+    const named = limitWords({ states, notLimits: [], limit }).title.replace('Likely limit: ', '')
+    expect(headline.parts.at(-1)?.text).toBe(`the engine is limited by ${named}`)
+    // every reason has a name of its own, never the stored key
+    for (const reason of reasons) expect(limitName(reason)).not.toBe(reason)
+  }
 })
 
 test('a drain is one row for all it holds, beside single holds and waits, the oldest first', () => {
