@@ -116,7 +116,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'project',
     summary:
-      'The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them. And its held rows, of `docs/plan.yaml` or the plan folder: a row with `after_needs: shipped` (a folder row's `needs`) that waits held (a row it needs closed `dropped` or `cancelled`) while rows not yet done wait for it is one finding that names it and what it blocks.',
+      'The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them. And its held rows, of `docs/plan.yaml` or the plan folder: a row with `after_needs: shipped` (in a folder, `needs`) that waits held (a row it needs closed `dropped` or `cancelled`) while rows not yet done wait for it is one finding that names it and what it blocks.',
     enabled: 'auto',
     detect: 'the repo has a `project.yaml`',
     cost: 'file',
