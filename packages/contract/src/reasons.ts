@@ -50,6 +50,8 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   unknown_project: row('notStarted', 'cannot run here', 'machine'),
   doctor: row('notStarted', 'cannot run here', 'machine'),
   drain: row('notStarted', 'your switch', 'you'),
+  plan_paused: row('notStarted', 'your switch', 'you'),
+  plan_shelved: row('notStarted', 'your switch', 'you'),
   chain: row('notStarted', 'on another Issue', 'machine'),
   line: row('notStarted', 'red line', 'machine'),
   load: row('notStarted', HOST_WAIT_WORD, 'machine'),

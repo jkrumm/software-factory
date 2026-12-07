@@ -64,7 +64,7 @@ export function WorkCard({ pulse, query }: { pulse?: PulseModel; query: QuerySta
         title="All open work"
         headingLevel={2}
         subtitle={pulse ? `${openTotal(pulse)} Issues, each in one state` : 'Issues, each in one state'}
-        info="Running: a lead works on it. Waiting: started, then on a timer, another Issue, you, someone outside or a reviewer. Ready: not started, and only capacity keeps it. Held: not started on purpose (a drain, a date, a chain, a Spec). The host: memory, load or places keep it. Your switch: a queue you drained or held. Settling: just filed, its triage not done. A line under the bar opens a state's Issues in Work."
+        info="Running: a lead works on it. Waiting: started, then on a timer, another Issue, you, someone outside or a reviewer. Ready: not started, and only capacity keeps it. Held: not started on purpose (a drain, a date, a chain, a Spec, a paused or shelved plan). The host: memory, load or places keep it. Your switch: a queue you drained or held. Settling: just filed, its triage not done. A line under the bar opens a state's Issues in Work."
       />
       <CardPhase phase={query} className="flex flex-col" skeleton={{ height: 168 }}>
         <Inset className="grow">

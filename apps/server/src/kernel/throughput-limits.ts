@@ -81,4 +81,14 @@ export const waitSubjectOf = (kind: string): WaitSubject | null =>
   null
 
 /** The interval kinds that are no cost of the factory: an `after` edge, a line stopped by an incident, a Spec at the owner, a date. */
-export const OWNED_ELSEWHERE_KINDS = ['chain', 'line', 'finalizing', 'spec', 'date', 'gate', 'unknown_project'] as const
+export const OWNED_ELSEWHERE_KINDS = [
+  'chain',
+  'line',
+  'finalizing',
+  'spec',
+  'date',
+  'gate',
+  'plan_paused',
+  'plan_shelved',
+  'unknown_project',
+] as const

@@ -1,0 +1,206 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { createApp } from '../../src/api/app.ts'
+import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
+import { admissionPass, capacityFacts, queueView } from '../../src/app/capacity-admit.ts'
+import { fileIssue } from '../../src/app/issues.ts'
+import { rankPlan, setPlanStatus, type SlateVerb } from '../../src/app/planning-slate.ts'
+import { syncProjects } from '../../src/app/planning-sync.ts'
+import { placements, rankOrder, type RankTarget, slateOf } from '../../src/domains/planning/slate.ts'
+import type { IssueId } from '../../src/kernel/ids.ts'
+import { key } from '../../src/kernel/keys.ts'
+import { account, startWorld, value, type World } from './support.ts'
+
+/** The slate through its use cases, the real queue and Postgres. */
+let world: World
+
+const FIVE = ['sample/a', 'sample/b', 'sample/c', 'sample/d', 'sample/e']
+
+beforeAll(async () => {
+  world = await startWorld()
+})
+afterAll(async () => {
+  await world.stop()
+})
+beforeEach(async () => {
+  await world.reset()
+  world.source.add('sample', {
+    project: { state: 'text', sha: 'sha', value: { apiVersion: 'factory/v2', name: 'sample', leads: 1, lanes: {} } },
+  })
+  value(await syncProjects(world.deps, { fetch: false }))
+  world.accounts.rows = [account('a'), account('b')]
+  const store = postgresPlanningStore(world.db.sql)
+  for (const id of FIVE) {
+    await store.savePlan({
+      id,
+      project: 'sample',
+      plan: id.slice('sample/'.length),
+      product: null,
+      appetite: null,
+      decided: null,
+      blob: 'blob',
+      commit: 'commit',
+      parseError: null,
+      syncedAt: world.clock.now(),
+    })
+  }
+})
+
+const store = () => postgresPlanningStore(world.db.sql)
+const events = () => store().planEvents()
+const slate = async () => slateOf(FIVE, await events())
+const ranked = async () => (await slate()).flatMap((e) => (e.rank === null ? [] : [e.plan.slice('sample/'.length)]))
+
+const rank = async (plan: string, to: RankTarget) =>
+  value(await rankPlan(world.deps, { plan, to, reason: 'his words', actor: 'owner' }))
+const set = (verb: SlateVerb, plan: string) =>
+  setPlanStatus(world.deps, { plan, verb, reason: 'his words', actor: 'owner' })
+
+/** A queued Issue filed into `plan`. */
+async function planned(plan: string): Promise<IssueId> {
+  const filed = value(
+    await fileIssue(world.deps, {
+      key: key('filed', world.deps.ids.next('signal')),
+      event: {
+        kind: 'filed',
+        payload: { repo: 'sample', title: 'a change', kind: 'feature', origin: 'you', plan },
+        actor: 'owner',
+      },
+    }),
+  )
+  await world.send(filed.issue.id, 'settled', 'settled', {})
+  return filed.issue.id
+}
+
+const entryOf = async (issue: IssueId) => value(await queueView(world.deps)).queue.find((e) => e.issue === issue)
+const stateOf = async (issue: IssueId) => {
+  const [row] = await world.db.sql`SELECT state FROM factory.issues WHERE id = ${issue}`
+  return (row as { state: string }).state
+}
+
+describe('the rank order', () => {
+  test('top, above and below order five plans; the never ranked stay unranked at the bottom', async () => {
+    expect((await slate()).map((e) => [e.plan, e.status, e.rank])).toEqual(FIVE.map((id) => [id, 'active', null]))
+    await rank('sample/c', { kind: 'top' })
+    await rank('sample/e', { kind: 'top' })
+    expect(await ranked()).toEqual(['e', 'c'])
+    await rank('sample/a', { kind: 'above', other: 'sample/c' })
+    expect(await ranked()).toEqual(['e', 'a', 'c'])
+    await rank('sample/b', { kind: 'below', other: 'sample/e' })
+    expect(await ranked()).toEqual(['e', 'b', 'a', 'c'])
+    // the other side is not ranked yet: it is ranked last, and the plan goes next to it
+    await rank('sample/e', { kind: 'below', other: 'sample/d' })
+    expect(await ranked()).toEqual(['b', 'a', 'c', 'd', 'e'])
+    expect((await rank('sample/c', { kind: 'top' })).rank).toBe(1)
+    expect(await ranked()).toEqual(['c', 'b', 'a', 'd', 'e'])
+  })
+
+  test('a replayed event changes nothing', async () => {
+    await rank('sample/a', { kind: 'top' })
+    await rank('sample/b', { kind: 'below', other: 'sample/a' })
+    value(await set('pause', 'sample/b'))
+    const log = await events()
+    expect((await rank('sample/b', { kind: 'below', other: 'sample/a' })).changed).toBe(false)
+    expect((await rank('sample/a', { kind: 'top' })).changed).toBe(false)
+    expect(value(await set('pause', 'sample/b')).changed).toBe(false)
+    expect(await events()).toEqual(log)
+    // and the folds read a log that holds an event twice the same way
+    const twice = log.flatMap((event) => [event, event])
+    expect(slateOf(FIVE, twice)).toEqual(slateOf(FIVE, log))
+    expect(placements(rankOrder(twice), 'sample/a', { kind: 'top' })).toEqual([])
+  })
+
+  test('an unknown plan, a rank next to itself and a closed plan are refused', async () => {
+    expect(await set('pause', 'sample/z')).toEqual({ ok: false, error: { kind: 'unknown_plan', plan: 'sample/z' } })
+    expect(
+      await rankPlan(world.deps, {
+        plan: 'sample/a',
+        to: { kind: 'above', other: 'sample/a' },
+        reason: 'r',
+        actor: 'owner',
+      }),
+    ).toMatchObject({ ok: false, error: { kind: 'ranked_beside_itself' } })
+    value(await set('close', 'sample/a'))
+    expect(await set('resume', 'sample/a')).toMatchObject({ ok: false, error: { kind: 'plan_closed' } })
+  })
+})
+
+describe('a held plan', () => {
+  test('pause holds its queued Issue with the reason and resume releases it', async () => {
+    const issue = await planned('sample/a')
+    value(await set('pause', 'sample/a'))
+    expect((await entryOf(issue))?.reason).toMatchObject({
+      kind: 'plan_paused',
+      message: 'plan sample/a is paused',
+      by: 'owner',
+      since: world.clock.now().toISOString(),
+    })
+    expect(value(await admissionPass(world.deps)).admitted).toEqual([])
+    expect(value(await capacityFacts(world.deps)).queued).toBe(1)
+    value(await set('resume', 'sample/a'))
+    expect((await entryOf(issue))?.reason).toBeNull()
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([issue])
+  })
+
+  test('shelve counts its Issues out, keeps them held and takes the plan out of the order', async () => {
+    const issue = await planned('sample/a')
+    await rank('sample/a', { kind: 'top' })
+    await rank('sample/b', { kind: 'below', other: 'sample/a' })
+    expect(value(await set('shelve', 'sample/a'))).toMatchObject({ status: 'shelved', rank: null, cancelled: [] })
+    expect((await slate())[0]).toEqual({ plan: 'sample/b', status: 'active', rank: 1 })
+    expect((await entryOf(issue))?.reason).toMatchObject({ kind: 'plan_shelved', message: 'plan sample/a is shelved' })
+    expect(value(await capacityFacts(world.deps)).queued).toBe(0)
+    expect(value(await admissionPass(world.deps)).admitted).toEqual([])
+    expect(await stateOf(issue)).toBe('queued')
+  })
+
+  test('a held plan whose folder is gone is still resumed', async () => {
+    const issue = await planned('sample/a')
+    value(await set('pause', 'sample/a'))
+    await store().removePlan('sample/a')
+    expect(value(await set('resume', 'sample/a'))).toMatchObject({ status: 'active', rank: null, changed: true })
+    expect((await entryOf(issue))?.reason).toBeNull()
+    expect(await rankPlan(world.deps, { plan: 'sample/a', to: { kind: 'top' }, reason: 'r', actor: 'owner' })).toEqual({
+      ok: false,
+      error: { kind: 'unknown_plan', plan: 'sample/a' },
+    })
+  })
+
+  test("a held incident does not stop its repo's line", async () => {
+    const held = await planned('sample/a')
+    await world.db.sql`UPDATE factory.issues SET kind = 'incident' WHERE id = ${held}`
+    const other = await world.queued({ repo: 'sample' })
+    value(await set('pause', 'sample/a'))
+    expect((await entryOf(other))?.reason).toBeNull()
+  })
+
+  test('close cancels the unstarted Issues as the factory and spares a started one', async () => {
+    const started = await planned('sample/a')
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([started])
+    const unstarted = await planned('sample/a')
+    const elsewhere = await planned('sample/b')
+    expect(value(await set('close', 'sample/a')).cancelled).toEqual([unstarted])
+    expect([await stateOf(started), await stateOf(unstarted), await stateOf(elsewhere)]).toEqual([
+      'working',
+      'closed',
+      'queued',
+    ])
+    const [cancel] = await world.db.sql`
+      SELECT actor, payload->>'reason' AS reason FROM factory.issue_events WHERE issue_id = ${unstarted} AND kind = 'cancelled'`
+    expect(cancel).toEqual({ actor: 'factory', reason: 'plan sample/a closed: his words' })
+  })
+})
+
+test('a lead and a member get 403 on every slate verb', async () => {
+  const tokens = { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' }
+  const app = createApp({ tokens, health: { read: () => Promise.reject(new Error('unused')) }, log: () => {} })
+  for (const verb of ['rank', 'pause', 'resume', 'shelve', 'close']) {
+    const response = await app.handle(
+      new Request(`http://localhost/v1/plans/${verb}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${tokens.agent}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ plan: 'sample/a', reason: 'r' }),
+      }),
+    )
+    expect(response.status).toBe(403)
+  }
+})

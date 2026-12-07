@@ -124,6 +124,11 @@ export interface PlanningStore {
   removePlan(id: string): Promise<void>
   /** a plan's events oldest first, every plan's when `plan` is left out */
   planEvents(plan?: string): Promise<PlanEvent[]>
+  /**
+   * The plan of each open Issue that has one, as `plans.id`: the one it was filed into (`issue new --plan`), else its
+   * filed row's, by the row's folder now (a row filed before its repo split `docs/plan.yaml`).
+   */
+  issuePlans(): Promise<Map<IssueId, string>>
   /** appends one event; the log is never changed */
   appendPlanEvent(event: Omit<PlanEvent, 'id'>): Promise<void>
   planRows(project: string, plan?: string): Promise<PlanRowRecord[]>

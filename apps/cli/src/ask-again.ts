@@ -32,6 +32,12 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'issue.supersede',
   // the same caller's same answer is answered `replayed` and notes nothing
   'gate.answer',
+  // a plan that stands so already records nothing and answers `changed: false`
+  'plan.close',
+  'plan.pause',
+  'plan.rank',
+  'plan.resume',
+  'plan.shelve',
   'artifact.collection-new',
   'artifact.new',
   // a read mark is idempotent: a repeat moves nothing back

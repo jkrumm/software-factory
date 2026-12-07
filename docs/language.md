@@ -41,9 +41,9 @@ The December design (lens D5, Words) fixes one word per thing. A word in a **Ret
 | **Sitting** | One planning session with the owner, run by the `/plan` skill: he decides before the work, not inside it | planning mode, `rd plan` |
 | **Beyond** | The look past the ask a sitting takes, and where its answers are kept: gap, extension, cut, Later, Declined | |
 | **Gate** | A wait outside the chain: a date, a release, a pull request or the owner. A gate on the owner holds an Issue on one question and may name a default with the date the factory takes it for the owner; `factory gate answer` ends it, and without a default nothing else does. Not the **owner gate** checkpoint, where the lead owes a Spec | |
+| **Slate** | Every synced plan with its status (active, paused, shelved, closed) and one rank order across all repos, both the fold of the plan events the owner writes (`factory plan rank, pause, resume, shelve, close`); a plan never ranked is last and unranked | |
 | **Broken edge** | A `needs` edge whose blocker closed without shipping | |
 | **Mend** | The verbs that repair a broken edge | hold, heal (as edge repairs) |
-| **Slate** | The one ordered list of active plans | |
 | **Rank** | A plan's place on the slate | |
 | **Horizon** | Days of planned supply per product | runway |
 | **Product** | The name that groups plans and repos on the board | |
@@ -133,7 +133,7 @@ Three counts and a reason beside each, defined once here and used on every surfa
 | **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts | |
 
-The Pulse and the Console's Work screen alone split the open Issues into four states, because they ask what keeps each one from moving: **Running** (a lead works on it, whatever step), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a chain, a Spec). Ready and Held together are Not started (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
+The Pulse and the Console's Work screen alone split the open Issues into four states, because they ask what keeps each one from moving: **Running** (a lead works on it, whatever step), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a chain, a Spec, a paused or shelved plan). Ready and Held together are Not started (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
 
 The board's plan strip (the Console's home) splits the rows of a product's plan, not its open Issues, into six classes in the order a row moves: done, in work, ready, waiting on the factory or a clock, on you and held (`RoadmapStrip` in the contract).
 
@@ -149,6 +149,8 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | `spec` | history: a Spec filed with the Issue waited for the owner; no admission answers it any more | on you | Not started | you |
 | `date` | filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts | not before a date | Not started | clock |
 | `gate` | a gate outside the chain is open (a date, a pull request): the planning pass reads it and nobody acts | on a gate | Not started | machine |
+| `plan_paused` | its plan is paused (`factory plan pause`): `plan resume` ends it | your switch | Not started | you |
+| `plan_shelved` | its plan is shelved: stranded and out of every count until `plan resume` | your switch | Not started | you |
 | `unknown_project` | no project describes its repo | cannot run here | Not started | machine |
 | `drain` | the queue or its project is draining; an incident passes a project drain | your switch | Not started | you |
 | `doctor` | the project's `doctor` is red: this host cannot run it yet | cannot run here | Not started | machine |

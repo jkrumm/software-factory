@@ -90,6 +90,7 @@ const ReplanRow = z.object({ issue_id: z.string() })
 const ReplanProjectRow = z.object({ project: z.string() })
 const VerdictRow = z.object({ verdict: z.string().nullable() })
 const FiledRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
+const IssuePlanRow = z.object({ issue_id: z.string(), plan: z.string() })
 
 const PlanRow = z.object({
   id: z.string(),
@@ -427,6 +428,22 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
         const { plan_id, ...row } = PlanEventRow.parse(raw)
         return { ...row, plan: plan_id }
       })
+    },
+
+    async issuePlans() {
+      const rows: unknown[] = await tx`
+        SELECT i.id AS issue_id, coalesce(i.plan, f.plan, r.project || '/' || r.plan) AS plan
+        FROM factory.issues i
+        LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
+        LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
+        WHERE i.state <> 'closed' AND coalesce(i.plan, f.plan, r.plan) IS NOT NULL
+        ORDER BY i.id`
+      return new Map(
+        rows.map((raw) => {
+          const row = IssuePlanRow.parse(raw)
+          return [idOf(row.issue_id), row.plan] as const
+        }),
+      )
     },
 
     async appendPlanEvent({ plan, kind, above, actor, reason, at }) {

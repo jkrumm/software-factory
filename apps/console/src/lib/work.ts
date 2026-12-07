@@ -32,6 +32,8 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   unknown_project: 'Unknown project',
   doctor: 'Project check fails',
   drain: 'Your drain',
+  plan_paused: 'Plan paused',
+  plan_shelved: 'Plan shelved',
   chain: 'Behind another Issue',
   line: 'Red line',
   load: 'Host load',

@@ -334,8 +334,9 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
             ...(seatCost ? { seatCost } : {}),
             ...(filed.value.notice ? { notice: filed.value.notice } : {}),
             ...(advice.length > 0 ? { advice } : {}),
-            // unranked until the slate's rank verbs exist (plan row ch-slate)
-            ...(filed.value.issue.plan ? { plan: { id: filed.value.issue.plan, rank: null } } : {}),
+            ...(filed.value.issue.plan
+              ? { plan: { id: filed.value.issue.plan, rank: filed.value.planRank ?? null } }
+              : {}),
           }),
         )
       },

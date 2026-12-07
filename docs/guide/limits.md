@@ -35,7 +35,7 @@ The repo has an unsolved incident: a monitor alert, a red check on its default b
 
 ## Your switch
 
-The queue or the project drains, set by you or your delegate, with who set it, why and when it ends.
+The queue or the project drains, set by you or your delegate, with who set it, why and when it ends. Or you paused or shelved the Issue's plan (`factory plan pause`, `plan shelve`): its queued Issues stay where they are until `factory plan resume`, and a shelved plan's are not counted as waiting.
 
 ## The host
 

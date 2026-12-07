@@ -2,6 +2,7 @@ import type { IssueSize, OpenIssueState } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { type Edge, holds, openBlockers } from './chain.ts'
 import { defaultsAt, gateRef, type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
+import type { PlanHold } from './slate.ts'
 
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
@@ -36,12 +37,24 @@ export interface OpenIssue {
   since?: Date | null | undefined
   /** the loop whose finding filed it; absent or null: no loop's */
   loop?: string | null | undefined
+  /** its plan is paused or shelved: no candidate until the owner resumes it; absent: neither */
+  planHold?: PlanHold | undefined
 }
 
 /** Why a queued Issue is not a candidate this round, in the words of the chain. */
 export type ChainReason =
   | { kind: 'chain'; message: string; waitsFor: IssueId[] }
   | { kind: 'line'; message: string }
+  /** the owner paused or shelved its plan (`factory plan resume` ends either) */
+  | {
+      kind: 'plan_paused' | 'plan_shelved'
+      message: string
+      /** the plan */
+      ref: string
+      /** who set the hold, and since when (ISO) */
+      by: string
+      since: string
+    }
   | { kind: 'finalizing'; message: string }
   /** `opensAt`: the clock ends this one, nobody acts */
   | { kind: 'date'; message: string; opensAt: Date }
@@ -82,7 +95,7 @@ export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge
     if (!isFix(issue) || issue.project === null) continue
     if (issue.state !== 'queued' && issue.state !== 'working') continue
     if (issue.finalizing || openBlockers(edges, issue.id).length > 0) continue
-    if (issue.state === 'queued' && (heldUntil(issue, now) || openGates(issue).length > 0)) continue
+    if (issue.state === 'queued' && (issue.planHold || heldUntil(issue, now) || openGates(issue).length > 0)) continue
     if (!stopped.has(issue.project)) stopped.set(issue.project, issue.id)
   }
   return stopped
@@ -196,6 +209,12 @@ function reasonOf(
   stopped: ReadonlyMap<string, IssueId>,
   now: Date | undefined,
 ): ChainReason | null {
+  const held = issue.planHold
+  if (held) {
+    const hold = { ref: held.plan, by: held.by, since: held.since.toISOString() }
+    if (held.status === 'paused') return { kind: 'plan_paused', message: `plan ${held.plan} is paused`, ...hold }
+    return { kind: 'plan_shelved', message: `plan ${held.plan} is shelved`, ...hold }
+  }
   const blockers = openBlockers(edges, issue.id)
   if (blockers.length > 0) {
     const mine = edges.filter((e) => e.issue === issue.id && !e.satisfied && holds(e))
