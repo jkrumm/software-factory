@@ -107,6 +107,23 @@ async function seed(): Promise<void> {
   // a later signal that only joined a hand-filed Issue names no filer
   await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
     VALUES ('signal_joined', 'agent:argo', 'request', 'factory', 'agent', 'basalt-ui', 'f5', 'ask', 'me too', ${ago(1)}, 'amended', 'issue_5')`
+  // $1 on the Issue a consumer filed, $3 on a hand-filed one, $10 on a work repo's, $6 on another non-consumer's; older spend
+  // and API credit are not counted
+  await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
+    VALUES ('signal_3', 'agent:friction', 'request', 'factory', 'agent', 'basalt-server', 'f3', 'ask', 'a friction', ${ago(20)}, 'filed', 'issue_3')`
+  await sql`TRUNCATE usage.sessions, usage.records_unique`
+  await sql`INSERT INTO usage.sessions VALUES (1, 'claude-1', '1'), (2, 'claude-2', '2'), (3, 'claude-3', '3'), (5, 'claude-5', '5')`
+  for (const [session, cost, hours, billing] of [
+    [1, 1, 2, 'subscription'],
+    [2, 10, 2, 'subscription'],
+    [3, 6, 2, 'subscription'],
+    [5, 3, 2, 'subscription'],
+    [5, 50, 24 * 8, 'subscription'],
+    [1, 70, 2, 'api_credit'],
+  ] as const) {
+    await sql`INSERT INTO usage.records_unique (session_id, model, cost_usd, ts, billing)
+      VALUES (${session}, 'claude-sonnet-5-5', ${cost}, ${ago(hours)}, ${billing})`
+  }
   await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, created_at) VALUES ('issue_4', 'issue_1', ${ago(9)})`
   await sql`INSERT INTO factory.planning_prios (key, issue_id, value, actor, at)
     VALUES ('p1', 'issue_1', 50, 'owner', ${ago(5)})`
@@ -154,6 +171,12 @@ async function build() {
 beforeAll(async () => {
   db = await startMigratedCluster()
   await resetMigrated(db.sql)
+  await db.sql`CREATE SCHEMA usage`
+  await db.sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
+  await db.sql`CREATE TABLE usage.records_unique (
+    session_id bigint, model text, input_tokens bigint, output_tokens bigint, cache_read_tokens bigint,
+    cache_write_5m_tokens bigint, cache_write_1h_tokens bigint, cost_usd numeric, source text, lane_detail jsonb,
+    ts timestamptz, billing text)`
   await seed()
 })
 afterAll(() => db.stop())
@@ -191,6 +214,18 @@ describe("the Basalt Maintainer's packet of 5 December", () => {
     expect(text).toContain('- 73 in 2 consumers\n- iris: 45 of 48\n- argo: 28 of 30')
     expect(text).toContain('- basalt-ui: 25% of slot time (20 min), 1 of 2 runs red (50%)')
     expect(text).toContain('nothing: release lag 0')
+  })
+
+  test('states the share of the library dollars spent on consumer asks, and unread without the record', async () => {
+    expect((await build()).text).toContain(
+      '- consumer asks: 5% of library dollars ($1.00 of $20.00 list), 7 days from ',
+    )
+    await db.sql`ALTER TABLE usage.records_unique RENAME TO records_gone`
+    try {
+      expect((await build()).text).toContain('- consumer asks: unread of library dollars, 7 days from ')
+    } finally {
+      await db.sql`ALTER TABLE usage.records_gone RENAME TO records_unique`
+    }
   })
 
   test('names no work repo and repeats none of the words that do', async () => {

@@ -22,6 +22,8 @@ import {
 import { plain } from './words.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
+import { issueNumberOf, leadKeyOf } from './sessions.ts'
+import { loadUsage } from './usage.ts'
 import { loadOpenProjects } from './work.ts'
 
 /**
@@ -43,6 +45,8 @@ const CAPS = [
 ] as const
 
 const SLOT_WINDOW_MS = 24 * 3_600_000
+const ASK_WINDOW_DAYS = 7
+const ASK_USAGE_TIMEOUT_MS = 5_000
 /** Cluster hints before the Issues: more than this is no hint. */
 const MAX_CLUSTERS = 8
 
@@ -262,6 +266,74 @@ async function issueSection(
   ]
 }
 
+const SpentRow = z.object({ id: z.string(), source: z.string().nullable() })
+const AttemptRow = z.object({ issue_id: z.string(), attempt: z.coerce.number(), claude: z.string().nullable() })
+
+/**
+ * Of the list dollars spent on the libraries' Issues in the window, the share on Issues a consumer's signal filed. A
+ * signal that only joined an Issue names no filer. Unread when the usage record or the consumers cannot be read.
+ */
+async function askShareLine(
+  sql: SQL,
+  input: { now: Date; epoch: Date | null; libraries: readonly string[]; drift: BasaltDriftFacts | null; repos: Repos },
+): Promise<string> {
+  const from = countedFrom(new Date(input.now.getTime() - ASK_WINDOW_DAYS * 86_400_000), input.epoch)
+  const line = (share: string, sums = ''): string =>
+    `- consumer asks: ${share} of library dollars${sums}, ${ASK_WINDOW_DAYS} days from ${stamp(from)}`
+  const libraries = input.libraries.filter((library) => input.repos.open(library))
+  if (!input.drift || libraries.length === 0) return line('unread')
+  const consumers = new Set(
+    input.drift.pins
+      .map((row) => row.project)
+      .filter((project) => input.repos.open(project) && !input.libraries.includes(project)),
+  )
+  // an Issue closed before the window spent nothing in it
+  const raw: unknown[] = await sql`
+    SELECT i.id,
+      (SELECT s.source FROM factory.intake_signals s WHERE s.issue_id = i.id AND s.state IN ('filed', 'promoted')
+        ORDER BY s.received_at, s.id LIMIT 1) AS source
+    FROM factory.issues i
+    WHERE i.repo IN ${sql([...libraries])} AND (i.state <> 'closed'
+      OR EXISTS (SELECT 1 FROM factory.issue_events e WHERE e.issue_id = i.id AND e.at >= ${from}))`
+  const issues = raw.map((row) => SpentRow.parse(row))
+  const attemptRows: unknown[] =
+    issues.length === 0
+      ? []
+      : await sql`
+          SELECT a.issue_id, a.attempt, h.payload->>'claudeSessionId' AS claude
+          FROM factory.lead_attempts a
+          LEFT JOIN factory.lead_hook_events h ON h.issue_id = a.issue_id AND h.attempt = a.attempt
+          WHERE a.issue_id IN ${sql(issues.map((issue) => issue.id))}
+          GROUP BY 1, 2, 3`
+  const attempts = attemptRows.map((row) => AttemptRow.parse(row))
+  const usage = await loadUsage(sql, {
+    issues: issues.map((issue) => ({
+      number: issueNumberOf(issue.id),
+      attempts: [
+        ...Map.groupBy(
+          attempts.filter((a) => a.issue_id === issue.id),
+          (a) => a.attempt,
+        ),
+      ].map(([attempt, rows]) => ({
+        key: leadKeyOf(issue.id, attempt),
+        claudeSessions: rows.flatMap((row) => row.claude ?? []),
+      })),
+    })),
+    listSince: from,
+    timeoutMs: ASK_USAGE_TIMEOUT_MS,
+  })
+  if (!usage) return line('unread')
+  let all = 0
+  let asked = 0
+  for (const issue of issues) {
+    const cost = usage.get(issueNumberOf(issue.id))?.total?.cost ?? 0
+    all += cost
+    if (issue.source?.startsWith('agent:') && consumers.has(issue.source.slice('agent:'.length))) asked += cost
+  }
+  const sums = ` ($${asked.toFixed(2)} of $${all.toFixed(2)} list)`
+  return line(all === 0 ? 'no share' : percent(asked, all), sums)
+}
+
 const StepRow = z.object({ repo: z.string(), runs: z.coerce.number(), red: z.coerce.number(), ms: z.coerce.number() })
 
 const percent = (part: number, whole: number): string => (whole === 0 ? '0%' : `${Math.round((part / whole) * 100)}%`)
@@ -303,7 +375,7 @@ export async function readBasaltMaintainerPacket(
   const record = teamSections(team, await namedIssues(sql, team), repos, named)
   const entries: readonly (readonly string[])[] = [
     driftSection(team, drift, repos, hide),
-    librarySection(drift),
+    [...librarySection(drift), await askShareLine(sql, { now, epoch: input.epoch ?? null, libraries, drift, repos })],
     await issueSection(sql, { now, libraries, seatTable: input.seatTable, repos, hide }),
     pinSection(drift, repos),
     changedSection(drift, repos),

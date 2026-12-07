@@ -39,6 +39,10 @@ export const recordsOfSessions = (
     WHERE source = 'gateway' AND session_id IS NULL AND lane_detail->>'session' = ANY(${tx.array([...spawned], 'TEXT')})
   ) r`
 
+/** The records that count as list dollars: Fable and API credit are not the subscription's work. */
+const listDollarsOnly = (tx: SQL) =>
+  tx`r.billing IS DISTINCT FROM 'api_credit' AND coalesce(r.model, '') NOT ILIKE '%fable%'`
+
 /** The id an unlinked gateway record is summed under: its spawn id, marked so it is never taken for a session row's. */
 const UNLINKED = 'unlinked:'
 
@@ -123,11 +127,12 @@ function figuresOf(
 /**
  * The figures of these Issues' sessions, or null when the usage schema cannot be read (not there, not granted, a statement
  * past `timeoutMs`): the caller then marks every figure partial. `points` also reads the window share, which is its own
- * bounded read, so a view that is slow or missing leaves only the points null.
+ * bounded read, so a view that is slow or missing leaves only the points null. `listSince` sums only the list dollars
+ * spent since then, counted as a lane's are (`loadLaneSpend`).
  */
 export async function loadUsage(
   sql: SQL,
-  input: { issues: readonly UsageIssue[]; timeoutMs?: number; points?: boolean },
+  input: { issues: readonly UsageIssue[]; timeoutMs?: number; points?: boolean; listSince?: Date },
 ): Promise<Map<number, IssueUsage> | null> {
   const timeoutMs = input.timeoutMs ?? USAGE_TIMEOUT_MS
   const numbers = input.issues.map((issue) => String(issue.number))
@@ -172,6 +177,7 @@ export async function loadUsage(
               sessions.map((s) => s.id),
               spawned,
             )}
+            ${input.listSince ? tx`WHERE r.ts >= ${input.listSince} AND ${listDollarsOnly(tx)}` : tx``}
             GROUP BY 1`,
         )
         for (const sum of rows) sums.set(sum.session, sum)
@@ -302,7 +308,7 @@ export async function loadLaneSpend(
             FROM usage.records_unique r
             WHERE r.ts >= ${input.weekFrom}
               AND (r.lane_detail->>'raw' = ANY(${tx.array(lanes, 'TEXT')}) OR r.lane_detail->>'role' = ANY(${tx.array(roles, 'TEXT')}))
-              AND r.billing IS DISTINCT FROM 'api_credit' AND coalesce(r.model, '') NOT ILIKE '%fable%'
+              AND ${listDollarsOnly(tx)}
             GROUP BY 1, 2`,
         )
       return input.lanes.map(({ lane, role }) => {
