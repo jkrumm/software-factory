@@ -625,6 +625,8 @@ describe('factory plan check on a folder', () => {
     const one = await cli(['plan', 'check', join(folder, 'two')])
     expect(one.out).toContain(`ok: ${folder}/two, 1 rows, 0 done`)
     expect(one.out).not.toContain('ghost')
+    // from inside a plan folder the shown paths are shorter than the folder's: a row is still in its place
+    expect((await cli(['plan', 'check', '.'], {}, join(folder, 'two'))).code).toBe(0)
     const rowPath = join(folder, 'two', 'b.yaml')
     expect((await cli(['plan', 'check', rowPath])).out).toContain(`ok: ${rowPath}, 1 rows, 0 done`)
     const json = JSON.parse((await cli(['plan', 'check', folder, '--format', 'json'])).out)

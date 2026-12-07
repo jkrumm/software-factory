@@ -1,3 +1,4 @@
+import { isStorable } from '@software-factory/contract'
 import { MISPLACED_ROW, parsePlanFolder, rowPlace } from '@software-factory/contract/plan-folder'
 import type { PlanRecord, PlanRowRecord } from './plan-tables.ts'
 
@@ -49,23 +50,6 @@ function placed(file: PlanFolderFile): Placed {
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
-/** A string Postgres holds: no NUL and no lone surrogate, both of which a YAML escape can write. */
-const heldText = (text: string): boolean => !text.includes('\u0000') && text.isWellFormed()
-
-/** What Postgres can hold; anything else would fail the whole sync's transaction. */
-function storable(value: unknown): boolean {
-  let held = true
-  try {
-    JSON.stringify(value ?? null, (key, found: unknown) => {
-      if (!heldText(key) || (typeof found === 'string' && !heldText(found))) held = false
-      return found
-    })
-  } catch {
-    return false
-  }
-  return held
-}
-
 const cleanMessage = (message: string): string => message.replaceAll('\u0000', '').slice(0, 600).toWellFormed()
 
 type Parsed = { ok: true; folder: ReturnType<typeof parsePlanFolder> } | { ok: false; message: string }
@@ -75,8 +59,8 @@ function parsedAlone(path: string, text: string): Parsed {
   const folder = parsePlanFolder({ files: { [path]: text } })
   const errors = folder.problems.filter((problem) => problem.level === 'error')
   if (errors.length > 0) return { ok: false, message: errors.map((problem) => problem.message).join('; ') }
-  if (!storable([folder.rows, folder.plan]))
-    return { ok: false, message: 'the file holds a NUL character or a lone surrogate' }
+  // a YAML escape can write what Postgres cannot hold, which would fail the whole sync's transaction
+  if (!isStorable([folder.rows, folder.plan])) return { ok: false, message: 'the file holds a NUL or a lone surrogate' }
   return { ok: true, folder }
 }
 

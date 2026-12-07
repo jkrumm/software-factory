@@ -192,6 +192,7 @@ export {
   StopCheckBody,
   TickAnswer,
 } from './leads.ts'
+export { isStorable } from './storable.ts'
 export {
   AlertRequest,
   cleanText,

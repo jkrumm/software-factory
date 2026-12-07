@@ -93,14 +93,18 @@ async function folderFiles(
   root: string,
   show: (path: string) => string,
   read: (path: string) => Promise<string>,
-): Promise<{ files: Map<string, string>; unreadable: FolderProblem[] }> {
+): Promise<{ files: Map<string, string>; misplaced: PlanProblem[]; unreadable: FolderProblem[] }> {
   const names = isDirectory(root) ? readdirSync(root, { recursive: true, encoding: 'utf8' }) : []
   const files = new Map<string, string>()
   const unreadable: FolderProblem[] = []
+  const misplaced: PlanProblem[] = []
   for (const name of names.sort()) {
     if (!/(\.ya?ml|(^|\/)plan\.md)$/.test(name)) continue
     const path = join(root, name)
     if (isDirectory(path)) continue
+    // placed by its name below the folder: the shown path may be relative to a directory inside it
+    if (!/(^|\/)plan\.md$/.test(name) && !rowPlace(name))
+      misplaced.push({ file: show(path), level: 'error', message: MISPLACED_ROW })
     try {
       files.set(show(path), await read(path))
     } catch (error) {
@@ -108,7 +112,7 @@ async function folderFiles(
       unreadable.push({ file: show(path), line: 1, column: 1, path: [], message })
     }
   }
-  return { files, unreadable }
+  return { files, misplaced, unreadable }
 }
 
 /**
@@ -124,7 +128,7 @@ export async function checkFolder(input: {
   legacyRows: readonly PlanRow[]
 }): Promise<FolderCheck> {
   const { target, show, read, legacyRows } = input
-  const { files, unreadable } = await folderFiles(target.root, show, read)
+  const { files, misplaced, unreadable } = await folderFiles(target.root, show, read)
   const isPlanMd = (path: string) => basename(path) === 'plan.md'
   const folder = parsePlanFolder({
     files: new Map([...files].filter(([path]) => !isPlanMd(path))),
@@ -134,9 +138,6 @@ export async function checkFolder(input: {
   })
   // one plan.md a plan: each is parsed alone, as the parser reads one plan's
   const planMds = [...files].filter(([path]) => isPlanMd(path))
-  const misplaced = [...files.keys()]
-    .filter((path) => !isPlanMd(path) && !rowPlace(path.slice(show(target.root).length + 1).replaceAll(sep, '/')))
-    .map((file): PlanProblem => ({ file, level: 'error', message: MISPLACED_ROW }))
   const found = [
     ...misplaced,
     ...folder.problems,
