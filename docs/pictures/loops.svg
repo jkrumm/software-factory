@@ -60,6 +60,7 @@
   <text class="name" data-loop="shifts" x="739" y="184" text-anchor="middle">shifts</text>
   <text class="name" data-loop="watch" x="869" y="150" text-anchor="middle">watch</text>
   <text class="name" data-loop="digest" x="869" y="167" text-anchor="middle">digest</text>
+  <text class="name" data-loop="letter" x="869" y="184" text-anchor="middle">letter</text>
   </a>
   </g>
 
