@@ -448,6 +448,23 @@ rows:
         The new plan row is on master and factory plan check docs/plan.yaml exits 0.
         make check-fast passes.
 
+  - key: ren-light-red-not-own
+    kind: bug
+    title: "A light lead hands over for depth only when the red is its change's own"
+    facts:
+      why: |-
+        In the week to 7 December 2026 the light row's move-up share was 21 % (98 of 460) against a baseline of 15 %. 24 of 127 out-of-depth handovers of light leads were a red gate or a moved master, and 7 of those named a red their change had not caused (issues 3921, 4497, 4910, 4946, 4961, 5003, 5037): a stronger lead meets the same red. The light brief says "or you cannot make the check pass, do not push on", which sends every red up.
+      what: |-
+        apps/server/src/domains/leads/brief.ts, the "Your seat" paragraph for the light seat and a filed move-up seat, and the brief's tests (rg -l "Your seat" apps/server/test).
+      change: |-
+        The paragraph says that a red check hands over only when the lead's own change causes it. Before the out-of-depth block the lead runs the failing step without its change. Red there too is not depth: it files it for that repo (factory signal file) unless an open Issue already holds it, and waits with factory issue defer (--after that Issue, else --until an hour later), then rebases and runs the check again. A design choice or more than a few files still hands over as today.
+      decided: |-
+        Wording in the brief, no new verb and no change to the move-up rule. This plan's.
+      acceptance: |-
+        A brief test holds the new sentence for the light seat and for a filed move-up seat, and not for the lead row's paragraph. make check-fast passes. The ship names the baseline (7 of 127 handovers) as still to count after seven days.
+      not: |-
+        The basalt-ui doctor fault itself, the light rule, config/roles.json, the review-round handovers.
+
   # December design 2026-12 (lens rounds of 5 and 6 December, vault wiki/software-factory/lenses-2026-12/; the owner's go of 2026-12-06).
   # Tracks by key prefix: fx core fixes, ch the chain, cli the CLI for agents, tm the team, ag agw members and Effect, pl /plan, wv the workhorse view, pg away mode, dc docs.
   # Programs (Elysia 2, basalt-ui 3 ports) live in brain's plan. Supervised by the build supervision tab and its vault runbook.
