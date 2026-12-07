@@ -45,6 +45,25 @@ export interface StartTerminal {
   tabName: string
   /** the `LeadProgram` that runs the session (its `id`); unset is `DEFAULT_PROGRAM` */
   program?: string
+  /** a team member's session instead of a lead's (row tm-member-runtime); its prompt is empty, its first message is typed */
+  member?: MemberSession
+}
+
+/**
+ * What sets a team member's session apart from a lead's: its charter as the system prompt, the tools it is refused, and the
+ * token, usage lane and role its terminal runs under. It is never resumed: a lost session starts fresh from the charter.
+ */
+export interface MemberSession {
+  /** the charter file (`team/<member>.md` of the factory's checkout), appended to the system prompt */
+  charter: string
+  /** the tools the session may not use: a member reads and calls `factory`, it never edits a file */
+  disallowedTools: readonly string[]
+  /** `FACTORY_TOKEN`: the member's derived token (`kernel/member-token.ts`) */
+  token: string
+  /** `USAGE_LANE`: how the usage record tells the member's sessions apart */
+  usageLane: string
+  /** `FACTORY_ROLE`: the role row it runs on */
+  role: string
 }
 
 /** The program a lead runs when nothing names another, and the one a terminal without the label `factory.program` ran. */
@@ -58,8 +77,20 @@ export { DEFAULT_PROGRAM }
 export interface LeadProgram {
   /** the terminal's label `factory.program` */
   id: string
-  /** the program and its arguments for a new session; the brief is the last argument. `key` is the spawn key: a program that names its own session derives the id from it */
-  start(input: { key: string; tier: Tier; effort: Effort; prompt: string }): string[]
+  /**
+   * the program and its arguments for a new session; the brief is the last argument, and an empty one is left out. `key` is
+   * the spawn key: a program that names its own session derives the id from it. `member` is honoured only by a program
+   * with `members`.
+   */
+  start(input: {
+    key: string
+    tier: Tier
+    effort: Effort
+    prompt: string
+    member?: Pick<MemberSession, 'charter' | 'disallowedTools'>
+  }): string[]
+  /** whether `start` puts a member's charter and refused tools in its arguments: a member never runs on a program that drops them */
+  members?: boolean
   /**
    * The arguments that go on with `session`, the prompt its first message. `earlier` holds the arguments the key's earlier
    * terminals ran with: the model a session ran on is read from them, so a changed role table never switches a resumed lead.
@@ -134,7 +165,16 @@ export interface Terminals {
    * that for good (a resumed session read `working` or `blocked` for a day while it sat at its prompt), so a screen that
    * shows an empty input box, no dialog and no running turn is taken over the status and the text is typed with the override.
    */
-  type(input: { terminal: string; text: string; force: boolean; idle?: boolean }): Promise<Result<'typed' | 'busy'>>
+  type(input: {
+    terminal: string
+    text: string
+    force: boolean
+    idle?: boolean
+    /** how long the core may hold the text for a draft the owner is typing (its `draft_wait`) before it answers */
+    holdMs?: number
+  }): Promise<Result<'typed' | 'busy'>>
+  /** sends a file beside the terminal (`hc put`): the path it landed at, as the terminal's machine sees it */
+  put(input: { terminal: string; name: string; text: string }): Promise<Result<string>>
   /**
    * Gets an agent whose turn ended on an API error going again. The screen is looked at first: the API error line above an
    * empty prompt is what permits a forced send. A draft in the prompt box is submitted (`draft`: it is what the agent was

@@ -2,7 +2,8 @@
 // The fake herdr-core CLI the scenarios put on PATH as `hc`: `hc connect` speaks line-delimited JSON-RPC on stdin and
 // stdout, as the runner expects, over a state file the scenario can read and change (`hc-state.ts`). Every request is
 // logged to FACTORY_FAKE_LOG as `{tool: 'hc', args: [method, params as JSON]}`.
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { type FakeTerminal, openCodeScreen, readState, statePathOf, withState } from './hc-state.ts'
 
 const log = process.env.FACTORY_FAKE_LOG ?? ''
@@ -111,6 +112,16 @@ async function handle(request: Request): Promise<unknown> {
           else terminal.screen = next
         }
         return {}
+      }
+      case 'terminal.put': {
+        if (terminal?.state !== 'live') throw new Refusal('not_found', `no live terminal ${address}`)
+        // beside the state file, one folder per terminal: what the scenario reads back
+        const folder = join(dirname(path), 'put', address)
+        mkdirSync(folder, { recursive: true })
+        const bytes = Buffer.from(String(p.data ?? ''), 'base64')
+        const landed = join(folder, basename(String(p.name ?? 'file')))
+        writeFileSync(landed, bytes)
+        return { path: landed, bytes: bytes.length }
       }
       case 'terminal.kill':
         if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)

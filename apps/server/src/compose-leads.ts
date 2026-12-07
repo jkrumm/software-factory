@@ -32,6 +32,10 @@ import { costOfIssues } from './read/kpis.ts'
 import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
+import { memberToken } from './kernel/member-token.ts'
+import { teamShifts, type TeamShifts } from './app/team-shifts.ts'
+import type { TeamUses } from './app/team.ts'
+import type { TeamWakes } from './app/team-wakes.ts'
 import type { ArchiveTidy } from './kernel/transcript-archive.ts'
 import type { PortError, Result } from './kernel/result.ts'
 
@@ -68,6 +72,9 @@ export function openReaders(sql: SQL, clock: Clock, when: OpenWhen): Pick<LeadDe
   }
 }
 
+/** The factory's own repo: its main checkout holds the members' charters (`team/<member>.md`) and their tabs' space. */
+const SELF_REPO = 'software-factory'
+
 /** How long one reading of the light seat's tripwire serves the starts. */
 const LIGHT_GATE_FRESH_MS = 10 * 60_000
 
@@ -83,6 +90,8 @@ export interface LeadsComposition {
   tidyArchive(): Promise<Result<ArchiveTidy | null, PortError>>
   /** the hook socket, bound; stopping it removes the file */
   listen(): Promise<SocketListener>
+  /** the team members' shifts: one pass per member starts its tab on a wake and types the shift (row tm-member-runtime) */
+  team: TeamShifts
 }
 
 /**
@@ -99,7 +108,12 @@ export function composeLeads(input: {
   light: Pick<LeadDeps, 'lightGate'>
   /** the open seat's readers (`openReaders`) */
   open: Pick<LeadDeps, 'openSeat'>
-  capacity: Pick<LeadDeps, 'seats' | 'claims' | 'windows'>
+  capacity: Pick<LeadDeps, 'seats' | 'claims' | 'windows'> & {
+    /** the account a team member's fresh session starts on; null when none is open */
+    freshAccount: () => Promise<Result<string | null, PortError>>
+  }
+  /** the team record's verbs and wake queue, and the owner's token the members' tokens derive from */
+  team: { uses: TeamUses; wakes: TeamWakes; ownerToken: string }
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
@@ -210,6 +224,16 @@ export function composeLeads(input: {
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: finalize runs its own. */
     tidyArchive: () => deps.transcripts.tidy(),
+    team: teamShifts({
+      clock: input.clock,
+      wakes: input.team.wakes,
+      log: input.team.uses.log,
+      terminals: deps.terminals,
+      role: (name) => deps.roles.role(name),
+      home: () => deps.repos.locate(SELF_REPO),
+      account: input.capacity.freshAccount,
+      token: (member) => memberToken(input.team.ownerToken, member),
+    }),
     listen: () =>
       listenOnSocket(s.socket, {
         event: (body) => recordHook(deps, body),

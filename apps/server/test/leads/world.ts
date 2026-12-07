@@ -92,6 +92,11 @@ class FakeTerminals implements Terminals {
     this.typed.push(input)
     return this.typeAnswers.shift() ?? ok('typed' as const)
   }
+  puts: { terminal: string; name: string; text: string }[] = []
+  async put(input: { terminal: string; name: string; text: string }) {
+    this.puts.push(input)
+    return ok(`/tmp/hc-put/${input.name}`)
+  }
   async resume(input: { terminal: string; text: string }) {
     this.resumed.push(input)
     return this.resumeAnswers.shift() ?? ok('continued' as const)
