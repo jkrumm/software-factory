@@ -177,6 +177,7 @@ describe('the weekly budget', () => {
       clearAboveTokens: 175_000,
       role: async () => ok({ tier: 'opus', effort: 'high' }),
       home: async () => ok('/factory'),
+      folder: async () => ok('/member'),
       account: async () => ok('max-1'),
       token: () => 'token',
     })
