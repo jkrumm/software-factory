@@ -160,17 +160,47 @@ unload_wait_secs() { # $1 plist or template
   echo $(( ${t:-120} + 10 ))
 }
 
-# The pid launchd runs for the service and everything below it ("" = not running). launchd runs the secrets-run wrapper and
-# the server is its child: the wrapper can end (and launchd drop the job) while the server is still in its SIGTERM
-# shutdown, holding the database lock.
+# The processes of the loaded service, one "<role> <pid>" a line (nothing = not running). launchd runs the secrets-run wrapper
+# and the server is the child of it that leads a process group of its own (the wrapper's output filters stay in the wrapper's).
+# `wait`: the wrapper and the server, the one holder of the database lock (the wrapper can end, and launchd drop the job, while
+# the server is still in its SIGTERM shutdown). `below`: what the server started. It can run for minutes (a step host's ssh),
+# a crash leaves it running too, and every effect has a deterministic key, so a stop never waits for it.
 service_pids() {
-  local root child
+  local root child servers=""
   root=$(launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | awk '$1 == "pid" && $2 == "=" { print $3; exit }' || true)
   [[ -n "$root" ]] || return 0
-  echo "$root"
+  echo "wait $root"
   for child in $(pgrep -P "$root" 2>/dev/null); do
-    echo "$child"
-    pgrep -P "$child" 2>/dev/null
+    if [[ "$(ps -o pgid= -p "$child" 2>/dev/null | tr -d ' ')" == "$child" ]]; then servers="$servers $child"; fi
+  done
+  # No child leads a group (a launcher of another shape): the server is one of the children, so wait for each.
+  [[ -n "$servers" ]] || servers=$(pgrep -P "$root" 2>/dev/null)
+  for child in $servers; do
+    echo "wait $child"
+    pids_below "$child"
+  done
+}
+
+pids_below() { # $1 pid
+  local p
+  for p in $(pgrep -P "$1" 2>/dev/null); do
+    echo "below $p"
+    pids_below "$p"
+  done
+}
+
+# How many processes this deploy's stops left running (the `deploys.log` end line).
+LEFT_RUNNING=0
+
+# One line for each that is still alive: its pid and program name, never its arguments (they can carry a host or a value).
+name_left_running() { # $@ pids
+  local p state
+  for p in $(printf '%s\n' "$@" | sort -un); do
+    state=$(ps -o stat= -p "$p" 2>/dev/null | tr -d ' ')
+    # Gone, or ended and not yet reaped.
+    [[ -n "$state" && "$state" != Z* ]] || continue
+    log "left running: pid $p ($(ps -o ucomm= -p "$p" 2>/dev/null | sed 's/ *$//')), started by the server"
+    LEFT_RUNNING=$((LEFT_RUNNING + 1))
   done
 }
 
@@ -180,17 +210,20 @@ any_alive() { # $@ pids
   return 1
 }
 
-# Waits until the service is unloaded AND every process it ran is gone, so the next server finds the lock free.
+# Waits until the service is unloaded AND the wrapper and the server are gone, so the next server finds the lock free.
 stop_service() { # $1 max seconds to wait
-  local pids i=0
+  local role pid pids=() below=() i=0
   loaded || return 0
-  # shellcheck disable=SC2207
-  pids=($(service_pids))
+  while read -r role pid; do
+    case "$role" in wait) pids+=("$pid") ;; below) below+=("$pid") ;; esac
+  done < <(service_pids)
   mark_deliberate_restart
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
   # Polled every POLL_SECS: the seconds between the process ending and the next start are the factory's outage.
   while (( i < $1 * POLLS_PER_SEC )); do
-    if ! loaded && ! any_alive "${pids[@]:-}"; then return 0; fi
+    if ! loaded && ! any_alive "${pids[@]:-}"; then name_left_running "${below[@]:-}"; return 0; fi
+    # A drain can start a process too: what the server (every awaited pid but the wrapper, the first) has below it now.
+    while read -r role pid; do below+=("$pid"); done < <(for pid in ${pids[@]+"${pids[@]:1}"}; do pids_below "$pid"; done)
     sleep "$POLL_SECS"; i=$((i + 1))
   done
   return 1
@@ -529,7 +562,7 @@ record_deploy() { # $1 start|end, $2 detail
 # that runs. `mark_down` opens it, `mark_up` closes it (a rollback closes it too: the factory is back, on the old release). The
 # `end` line carries it as `unreachable_s=N`; a deploy that ended with the server still down says `unreachable_s=N down=1`,
 # N counted to the end. `factory read throughput` sums it per day.
-# The two halves of it, to see where it goes: `stopped_s` (told to stop to the old process and its children gone: the SIGTERM
+# The two halves of it, to see where it goes: `stopped_s` (told to stop to the old server gone: the SIGTERM
 # drain, whose slow steps the old server prints as `drain: step "…" took …`) and `started_s` (that to /health ok: the launcher, the lock,
 # the migrations and the boot, which the new server prints as `listening … (boot …)`). Whole seconds; `mark_stopped` counts the
 # first stop only, so a rollback's own stops do not move it.
@@ -569,7 +602,9 @@ unreachable_detail() {
 release_lock() {
   local rc=$?
   [[ "$(lock_holder)" == "$$" ]] || return 0
-  record_deploy end "rc=$rc $(unreachable_detail) ${DEPLOY_NOTE:-}"
+  local left=""
+  (( LEFT_RUNNING > 0 )) && left="left_running=$LEFT_RUNNING"
+  record_deploy end "rc=$rc $(unreachable_detail) $left ${DEPLOY_NOTE:-}"
   rm -rf "$LOCK"
 }
 

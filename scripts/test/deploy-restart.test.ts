@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const DEPLOY = join(import.meta.dir, '..', 'deploy.sh')
@@ -49,6 +51,83 @@ describe('restart_until_healthy', () => {
     const { code, out } = await restart(0, 3)
     expect(code).toBe(1)
     expect(out).toBe('starts=3 stops=2')
+  })
+})
+
+/**
+ * A real process tree in the shape launchd runs: a wrapper, the server below it in a process group of its own, and a child
+ * of the server. launchctl is a stub: the job is the wrapper's pid, and `bootout` unloads it and sends the server TERM,
+ * which a `stubborn` server ignores and a `late` one answers by starting one more child before it ends. Runs `stop_service` with `max` seconds and ends the tree afterwards.
+ */
+async function stop(max: number, server?: 'stubborn' | 'late'): Promise<{ code: number; out: string; log: string }> {
+  const dir = await mkdtemp(join(tmpdir(), 'deploy-stop-'))
+  await Bun.write(
+    join(dir, 'server.sh'),
+    `${server === 'stubborn' ? "trap '' TERM" : ''}
+${server === 'late' ? `trap 'sleep 30 & echo $! > "$1/late"; sleep 1; exit' TERM` : ''}
+sleep 30 & echo $! > "$1/child"
+wait`,
+  )
+  await Bun.write(
+    join(dir, 'wrapper.sh'),
+    `set -m
+bash "$1/server.sh" "$1" & echo $! > "$1/server"
+wait`,
+  )
+  const script = `
+    source "${DEPLOY}"
+    dir="${dir}"
+    (bash "$dir/wrapper.sh" "$dir" >/dev/null 2>&1 & echo $! > "$dir/wrapper")
+    while [[ ! -s "$dir/child" || ! -s "$dir/server" ]]; do sleep 0.05; done
+    loaded() { [[ ! -e "$dir/unloaded" ]]; }
+    launchctl() {
+      case "$1" in
+        print) echo "  pid = $(<"$dir/wrapper")" ;;
+        bootout) touch "$dir/unloaded"; kill -TERM "$(<"$dir/server")" ;;
+      esac
+    }
+    mark_deliberate_restart() { :; }
+    mkdir -p "$DATA_DIR"; ln -s "$$" "$LOCK"
+    stop_service ${max}; rc=$?
+    echo "child=$(<"$dir/child")"
+    (release_lock)
+    kill -9 $(cat "$dir/late" 2>/dev/null) "$(<"$dir/child")" "$(<"$dir/server")" "$(<"$dir/wrapper")" 2>/dev/null
+    exit $rc`
+  try {
+    const proc = Bun.spawn(['bash', '-c', script], {
+      env: { ...process.env, FACTORY_ROOT: dir },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+    const log = await Bun.file(join(dir, 'data', 'deploys.log'))
+      .text()
+      .catch(() => '')
+    return { code, out, log }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+describe('stop_service', () => {
+  test('a child that outlives the server is not waited for: it is named and counted', async () => {
+    const { code, out, log } = await stop(10)
+    const child = /child=(\d+)/.exec(out)?.[1]
+    expect(code).toBe(0)
+    expect(out).toContain(`left running: pid ${child} (sleep)`)
+    expect(log).toContain('left_running=1')
+  })
+
+  test('a server that is still alive is waited for, until the limit', async () => {
+    const { code, out } = await stop(1, 'stubborn')
+    expect(code).toBe(1)
+    expect(out).not.toContain('left running')
+  })
+
+  test('a child the server starts while it ends is counted too', async () => {
+    const { code, log } = await stop(10, 'late')
+    expect(code).toBe(0)
+    expect(log).toContain('left_running=2')
   })
 })
 

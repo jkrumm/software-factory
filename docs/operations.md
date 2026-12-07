@@ -333,6 +333,9 @@ proves a branch live before it is merged.
   to `/health` ok. The last two are the one-minute load at the stop and at `/health` ok, so a slow boot reads from the log.
   The old server's `drain: step "…" took N s` and `drained in N ms` lines and the new one's `listening … (boot N s: lock, migrations, rest)` lines in
   `~/Library/Logs/software-factory.out.log` split those further.
+- A stop waits for the job to be unloaded and for the wrapper and the server (the one holder of the database lock), not for
+  what the server started: such a process is left running, named in the deploy's output (pid and program name, never its
+  arguments) and counted as `left_running=N` on the end line (absent: none seen; the stop looks every 0.2 s while the server lives).
 - Both plists carry `ProcessType` Interactive, the band herdr-core and the leads' processes run in, so the server is not
   throttled below the work it controls.
 - The health wait is `HEALTH_WAIT_SECS` (180). Before it stops anything, a deploy or rollback waits up to `LOAD_WAIT_SECS`
