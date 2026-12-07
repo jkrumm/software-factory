@@ -69,9 +69,8 @@ describe('the legacy plan through the row file', () => {
   })
 
   test('adopted rows have no row file', () => {
-    const stub = rows.find((r) => r.issue !== undefined)
-    expect(stub).toBeDefined()
-    if (stub) expect(fromLegacyRow({ row: stub }).ok).toBe(false)
+    // its own row, not one from the live plan: pruning removes them (docs/plan.md "Pruning")
+    expect(fromLegacyRow({ row: { key: 'a', issue: 7, title: 'A', facts: { why: 'x' } } }).ok).toBe(false)
   })
 
   test('every converted row is a valid row file and the folder of them parses without an error', () => {
@@ -86,9 +85,9 @@ describe('the legacy plan through the row file', () => {
   })
 
   test('a written row file keeps the field order', () => {
-    const sample = own.find((r) => r.after && r.after_days && r.not_before === undefined)
-    const from = sample && fromLegacyRow({ row: sample })
-    if (!from?.ok) throw new Error('no sample')
+    const sample: PlanRow = { key: 'a', title: 'A', after: ['b'], after_days: 7, facts: { why: 'x' } }
+    const from = fromLegacyRow({ row: sample })
+    if (!from.ok) throw new Error(from.message)
     const names = Object.keys(from.value.file)
     expect(names).toEqual(ROW_FIELD_ORDER.filter((name) => names.includes(name)))
     expect(names.at(-1)).toBe('facts')
