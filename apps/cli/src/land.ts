@@ -123,6 +123,8 @@ interface Repo {
   shipFile?: string
   /** the file is the default branch's (origin/<base>), never the lead's own branch: a branch cannot change it */
   shipOnBase?: boolean
+  /** the file's `ship:` is `via: push`: where the head holds no workflow file, no CI run is owed (`ciOwed`) */
+  shipsByPush?: boolean
   /** the branch the change lands on: `--base`, else the pull request's base, else origin's default branch */
   base: string
   /** origin's default branch, when it is known: a base that differs is shipped with `factory issue ship --base` */
@@ -532,6 +534,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     ...(planOnly ? { planOnly } : {}),
     mergeStated: stated !== undefined && !onBase.stale,
     ...(ship ? { shipFile: ship.file, shipOnBase: onBase.file } : {}),
+    ...(ship?.mode === 'push' ? { shipsByPush: true } : {}),
     ciWorkflow: project.ciWorkflow,
     base,
     ...(defaultBase ? { defaultBase } : {}),
@@ -1536,6 +1539,8 @@ class Lander {
    * head was read green before the window, so one more green read settles it.
    */
   private async ci(pr: PullRequest, head: string, confirm = false): Promise<number | null> {
+    const owed = await this.ciOwed(head)
+    if (!owed) this.out(`ci: none owed on ${short(head)}: ship: via push, and the head holds no workflow file`)
     const started = Date.now()
     let previous = ''
     let unread = ''
@@ -1593,7 +1598,7 @@ class Lander {
         const finishedReading = readChecks(finished)
         // a failed read says nothing about the run, so it keeps the clock as it is
         if (!blip) {
-          if (reading.state === 'green' && !run) unrunSince ??= Date.now()
+          if (owed && reading.state === 'green' && !run) unrunSince ??= Date.now()
           else unrunSince = null
         }
         if (run?.status === 'completed' && run.conclusion !== 'success')
@@ -1607,10 +1612,13 @@ class Lander {
         // green is CI's word alone: the newest run of the repo's CI workflow on the head, as make merge-guard reads it. Another service's status
         // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
         workflowRan = run !== undefined
+        // no check at all is settled where no CI run is owed: nothing is coming from a workflow
         const settled =
-          finishedReading.state === 'green' && run?.status !== 'completed'
-            ? { state: 'pending' as const, failed: [] }
-            : finishedReading
+          !owed && 'checks' in read && reading.state === 'none'
+            ? { state: 'green' as const, failed: [] }
+            : finishedReading.state === 'green' && (run ? run.status !== 'completed' : owed)
+              ? { state: 'pending' as const, failed: [] }
+              : finishedReading
         greens = nextGreens(greens, settled)
         if (settled.state === 'green') {
           if (greens >= GREEN_READS) {
@@ -1641,7 +1649,7 @@ class Lander {
       if (!blip && unrunSince !== null && Date.now() - unrunSince >= this.noRunMs)
         throw await this.noCiRun(head, Date.now() - unrunSince)
       // a poll that could not read says nothing about whether a check ever started
-      if (!anyCheck && !blip && waited >= this.noRunMs)
+      if (owed && !anyCheck && !blip && waited >= this.noRunMs)
         throw new Refused(
           'ci',
           `no CI check on ${short(head)} after ${Math.round(waited / 1000)}s`,
@@ -1652,9 +1660,11 @@ class Lander {
           this.sh,
           'ci',
           `CI on ${short(head)} still runs after ${Math.round(waited / 60_000)} min`,
-          workflowRan
-            ? 'factory land again once it finished'
-            : "no CI workflow run registered: find why it did not start; only when every workflow's paths filter skips this change: factory land --no-ci",
+          owed
+            ? workflowRan
+              ? 'factory land again once it finished'
+              : "no CI workflow run registered: find why it did not start; only when every workflow's paths filter skips this change: factory land --no-ci"
+            : 'the checks that report did not finish: find which, then factory land again',
           said,
         )
       if (state !== previous) this.out(`ci: ${state}`)
@@ -1662,6 +1672,20 @@ class Lander {
       polls += 1
       await sleep(pollGap(this.pollMs, polls, said))
     }
+  }
+
+  /**
+   * Whether a CI run is owed on the head. A repo whose `ship:` is `via: push` owes one only where the head or the base holds a
+   * workflow file: the head alone would let a branch delete the gate. With none, nothing is waited for, and checks that do report
+   * (another service's) still gate the land. A listing that cannot be read owes it.
+   */
+  private async ciOwed(head: string): Promise<boolean> {
+    if (!this.repo.shipsByPush) return true
+    for (const tree of [head, this.origin]) {
+      const listed = await this.sh.read(['git', 'ls-tree', '--name-only', tree, '.github/workflows/'])
+      if (listed === null || listed.split('\n').some((path) => CI_WORKFLOW.test(basename(path)))) return true
+    }
+    return false
   }
 
   /** The refusal of a head whose checks all passed while the CI workflow has no run on it, naming the workflows the head holds. */
@@ -1676,14 +1700,20 @@ class Lander {
       files.length === 0
         ? ''
         : `; .github/workflows on this head ${files.includes(ciWorkflow) ? 'has' : `has no ${ciWorkflow}, only`}: ${files.join(', ')}`
+    // a head that dropped the CI file the base still holds is a branch to repair, not a CI name to set
+    const onBase = await this.sh.read(['git', 'ls-tree', '--name-only', this.origin, '.github/workflows/'])
+    const dropped =
+      !files.includes(ciWorkflow) && (onBase ?? '').split('\n').some((path) => basename(path) === ciWorkflow)
     return new Refused(
       'ci',
       `no run of ${ciWorkflow} on ${short(head)} ${Math.round(ms / 1000)}s after every check passed${held}`,
-      `where another workflow is the CI of ${base}: set ciWorkflow to its file name in the committed project.yaml, commit it, then factory land again (a repo that commits none: change the owner's host file by an Errand, since a new project.yaml would replace that file whole)${
-        files.includes(ciWorkflow)
-          ? `; where ${ciWorkflow} only starts late: factory land again; only when every workflow's paths filter skips this change: factory land --no-ci`
-          : ''
-      }`,
+      dropped
+        ? `restore ${ciWorkflow} on this branch: ${this.origin} holds it, then factory land again`
+        : `where another workflow is the CI of ${base}: set ciWorkflow to its file name in the committed project.yaml, commit it, then factory land again (a repo that commits none: change the owner's host file by an Errand, since a new project.yaml would replace that file whole)${
+            files.includes(ciWorkflow)
+              ? `; where ${ciWorkflow} only starts late: factory land again; only when every workflow's paths filter skips this change: factory land --no-ci`
+              : ''
+          }`,
     )
   }
 
