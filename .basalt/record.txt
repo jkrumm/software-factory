@@ -78,6 +78,7 @@ waiver basalt/primitive-bypass apps/console/src/components/kit/since-row.tsx -- 
 waiver basalt/primitive-bypass apps/console/src/components/kit/step-rail.tsx -- a step with its words, duration bar, time and failure line, parted by the Console's hairline (DESIGN.md); the shipped StepRail drops the seconds and cuts the words
 waiver basalt/primitive-bypass apps/console/src/components/needs/card.tsx -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string
 waiver basalt/primitive-bypass apps/console/src/components/needs/decision-case.tsx -- the question is the case's headline, larger than a card title and never cut; Section and CardBand draw a title-size heading
+waiver basalt/primitive-bypass apps/console/src/components/needs/defaulted.tsx -- a question and its answer wrap over as many lines as they need; RowList cuts each row's words to one line
 waiver basalt/primitive-bypass apps/console/src/components/needs/exhibit.tsx -- a tinted tile a figure with its value large; Facts draws no tile and StatGroup wants a base each figure is read against, which an exhibit has not
 waiver basalt/primitive-bypass apps/console/src/components/needs/exhibit.tsx -- the few rows a lead wrote into the exhibit, one per option: fixed content with nothing to sort or page
 waiver basalt/primitive-bypass apps/console/src/components/needs/headings.tsx -- a field label in capitals at level 4; Section draws only an h2 or h3 at title size

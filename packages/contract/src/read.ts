@@ -365,7 +365,28 @@ export const ReadErrandLine = z
   .meta({ id: 'ReadErrandLine' })
 export type ReadErrandLine = z.infer<typeof ReadErrandLine>
 
+/** One owner gate of an Issue: the question the owner is asked, the answer taken without them and when, and what was answered. */
+export const ReadGateLine = z
+  .object({
+    /** `gate_<n>`, what `factory gate answer` takes */
+    id: z.string(),
+    question: z.string(),
+    default: z.string().nullable(),
+    /** when the default is taken; null for a gate with no date */
+    by: iso.nullable(),
+    /** null while open */
+    answer: z.string().nullable(),
+    /** owner, orchestrator or factory (the default); null while open */
+    answeredBy: z.string().nullable(),
+    answeredAt: iso.nullable(),
+    note: z.string().nullable(),
+  })
+  .meta({ id: 'ReadGateLine' })
+export type ReadGateLine = z.infer<typeof ReadGateLine>
+
 export const ReadIssueDetail = ReadIssueCard.extend({
+  /** the Issue's owner gates, oldest first; absent with none */
+  ownerGates: z.array(ReadGateLine).optional(),
   /** who filed it: the calling session and its folder, the plan row or the signal's source; null when the filing said none, and always for the read token */
   filer: Filer.nullable().default(null),
   /** the tier and effort the latest lead actually started on, and the table row it came from (`lead`, `light`, or the filed seat's role; null when unknown); null before one started (or for an older lead) */

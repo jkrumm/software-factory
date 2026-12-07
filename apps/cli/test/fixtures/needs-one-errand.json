@@ -66,6 +66,7 @@
     "decision": 0,
     "review": 0,
     "errand": 1,
+    "gate": 0,
     "held_signal": 0,
     "long_wait": 0,
     "yours": 1,

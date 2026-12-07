@@ -79,7 +79,7 @@ const Lead = ({
   hint,
   children,
 }: {
-  hint: 'decision' | 'errand' | 'quarantined signal' | 'long wait'
+  hint: 'decision' | 'errand' | 'gate' | 'quarantined signal' | 'long wait'
   children: ReactNode
 }) => (
   <p className="flex items-center gap-0.5 text-sm text-muted-foreground">
@@ -561,6 +561,32 @@ function LongWaitBody({ item, issueTitle }: BodyProps) {
   )
 }
 
+/** An owner gate: its question, what is taken without him and when, and the command that answers it. The Console cannot. */
+function GateBody({ item, issueTitle }: BodyProps) {
+  const fallback = item.gate?.default ?? null
+  return (
+    <div className="grid gap-4">
+      {/* the title says the question already; one cut for length is repeated whole */}
+      <Lead hint="gate">
+        {item.gate && item.gate.question !== item.title ? item.gate.question : 'Answered from the terminal'}
+      </Lead>
+      <Properties
+        rows={[
+          { label: 'Issue', value: issueLink(item, issueTitle) },
+          { label: 'Default', value: fallback },
+          { label: 'Taken on', value: item.defaultAt ? <Until iso={item.defaultAt} /> : null },
+          {
+            label: 'Pending behind it',
+            value: `${item.holds.issues.length} Issues, ${item.holds.rows} plan rows`,
+          },
+          { label: 'Open since', value: <When item={item} /> },
+        ]}
+      />
+      <Command command={`factory gate answer ${item.id} --answer "your answer"`} />
+    </div>
+  )
+}
+
 /** "an uptime check, Infrastructure": the source in a person's word and the origin as Flow words it. */
 function sourceWords(item: NeedItem): string {
   const origin = item.origin ? originWord(item.origin) : null
@@ -575,6 +601,8 @@ export function BodyOf(props: BodyProps) {
       return <DecisionBody {...props} />
     case 'review':
       return <ReviewBody {...props} />
+    case 'gate':
+      return <GateBody {...props} />
     case 'errand':
       return <ErrandBody {...props} />
     case 'held_signal':

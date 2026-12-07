@@ -178,6 +178,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/refile', OWNER),
   rule('POST', '/issues/:id/pause', OWNER),
   rule('POST', '/issues/:id/answer', OWNER),
+  // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own
+  rule('POST', '/v1/gates/:id/answer', OWNER),
   rule('POST', '/v1/decisions/:id/answer', OWNER),
   rule('POST', '/v1/artifacts/:id/annotations', PERSON),
   // his own look at an artifact or a collection: a read mark is his, never a lead's or his delegate's

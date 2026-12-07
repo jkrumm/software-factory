@@ -185,6 +185,7 @@ export const visibleSettings = (settings: readonly SetByYou[], filters: NeedFilt
 export const KIND_LABEL = {
   decision: 'Decisions',
   review: 'Reviews',
+  gate: 'Gates',
   errand: 'Errands',
   held_signal: 'Quarantined signals',
   long_wait: 'Long waits',
@@ -248,7 +249,7 @@ export function visibleNeeds(items: readonly NeedItem[], filters: NeedFilters, k
 
 /** How many items of each kind, under the project filter alone. */
 export function kindCounts(items: readonly NeedItem[], project?: string): Record<NeedKind, number> {
-  const counts: Record<NeedKind, number> = { decision: 0, review: 0, errand: 0, held_signal: 0, long_wait: 0 }
+  const counts: Record<NeedKind, number> = { decision: 0, review: 0, gate: 0, errand: 0, held_signal: 0, long_wait: 0 }
   for (const item of items) if (!project || projectOf(item) === project) counts[item.kind] += 1
   return counts
 }

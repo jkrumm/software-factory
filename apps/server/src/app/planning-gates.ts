@@ -3,6 +3,7 @@ import {
   type GatePort,
   type GatePorts,
   type GateKind,
+  gateRef,
   isOpen,
   outcomeOf,
   type PackageRegistry,
@@ -14,15 +15,25 @@ import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import { projectOf } from '../domains/planning/sync.ts'
 import type { ReviewPort } from '../domains/work/reviews.ts'
 import type { Clock } from '../kernel/clock.ts'
-import type { IssueId } from '../kernel/ids.ts'
+import type { OwnerActor } from '../kernel/events.ts'
+import { type IssueId, issueNumber } from '../kernel/ids.ts'
+import { key } from '../kernel/keys.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import type { PlanningDeps } from './planning-deps.ts'
+import { recordIn } from './issues.ts'
+import type { PlanningDeps, PlanningError } from './planning-deps.ts'
 
 /** The `date` port: the clock. It reads nothing outside the process. */
 const dateGatePort = (clock: Clock): GatePort => ({
   async check() {
     return ok({ kind: 'date', now: clock.now() })
+  },
+})
+
+/** The `owner` port: the clock, which ends a gate with a default once its date has passed. His answer is `answerGate`. */
+const ownerGatePort = (clock: Clock): GatePort => ({
+  async check() {
+    return ok({ kind: 'owner', now: clock.now() })
   },
 })
 
@@ -57,6 +68,80 @@ export function releaseGatePort(registry: PackageRegistry, clock: Clock): GatePo
   return { check: (input) => forPass().check(input), forPass }
 }
 
+/** What the lead reads of a default taken for the owner. */
+const defaultedText = (gate: PlanningGate): string =>
+  [
+    `The owner did not answer ${gateRef(gate.id)} by ${gate.due?.toISOString().slice(0, 16).replace('T', ' ')} UTC, so the factory took its default for the owner.`,
+    `Question: ${gate.ref}`,
+    `Answer: ${gate.defaultAnswer}`,
+    'The owner can still overrule it.',
+  ].join('\n')
+
+export interface GateAnswered {
+  gate: string
+  issue: IssueId
+  answer: string
+  /** `replayed`: this caller had given this answer already */
+  result: 'answered' | 'replayed'
+  /** the answer this one takes the place of: the default, or the orchestrator's; null for a gate still open */
+  replaced: string | null
+}
+
+/**
+ * The owner's answer to an owner gate, recorded under the caller's own actor and noted on the Issue for its lead; the
+ * Issue is a candidate again at the next admission. A default taken for him can be overruled, and so can the
+ * orchestrator's answer by the owner; the owner's own answer stands.
+ */
+export async function answerGate(
+  deps: PlanningDeps,
+  input: { gate: number; answer: string; note?: string | undefined; actor: OwnerActor },
+): Promise<Result<GateAnswered, PlanningError | PortError>> {
+  const name = gateRef(input.gate)
+  return deps.uow.run<GateAnswered, PlanningError>(async ({ planning, work, reads }) => {
+    const gate = (await planning.gates()).find((g) => g.id === input.gate && g.kind === 'owner')
+    if (!gate) return err({ kind: 'unknown_gate', gate: name })
+    const issue = gate.issue as IssueId
+    const answered: GateAnswered = {
+      gate: name,
+      issue,
+      answer: input.answer,
+      result: 'answered',
+      replaced: gate.outcome ?? null,
+    }
+    if (gate.answeredBy === input.actor && gate.outcome === input.answer) {
+      return ok({ ...answered, result: 'replayed', replaced: null })
+    }
+    if ((await reads.statesOf([issue])).get(issue) === 'closed') return err({ kind: 'issue_closed', issue })
+    const at = deps.clock.now()
+    const note = input.note ?? null
+    if (!(await planning.answerGate({ id: gate.id, answer: input.answer, note, by: input.actor, at }))) {
+      return err({
+        kind: 'refused',
+        detail: `${name} was answered by the ${gate.answeredBy ?? 'owner'}: "${gate.outcome ?? ''}". File the change as a note on Issue ${issueNumber(issue)}`,
+      })
+    }
+    const told = await recordIn(work, deps, {
+      issueId: issue,
+      key: key('gate', 'answer', gate.id, input.actor, at.toISOString()),
+      event: {
+        kind: 'noted',
+        payload: {
+          text: [
+            `${name} is answered.`,
+            `Question: ${gate.ref}`,
+            `Answer: ${input.answer}`,
+            ...(note ? [`Note: ${note}`] : []),
+            ...(gate.outcome ? [`It replaces "${gate.outcome}", which the ${gate.answeredBy} gave.`] : []),
+          ].join('\n'),
+        },
+        actor: input.actor,
+      },
+    })
+    if (!told.ok) return err({ kind: 'refused', detail: JSON.stringify(told.error) })
+    return ok(answered)
+  })
+}
+
 export interface GatesPass {
   /** gates looked at through a port */
   checked: number
@@ -75,7 +160,7 @@ type Look = { gate: PlanningGate; read: Result<Reading, PortError> }
  * `GATE_CHECK_MS` on). A date that has not come is recorded as nothing: the clock ends it.
  */
 export async function checkGates(deps: PlanningDeps & { gates?: GatePorts }): Promise<Result<GatesPass, PortError>> {
-  const ports: GatePorts = { date: dateGatePort(deps.clock), ...deps.gates }
+  const ports: GatePorts = { date: dateGatePort(deps.clock), owner: ownerGatePort(deps.clock), ...deps.gates }
   const read = await deps.uow.run(async ({ planning, reads }) =>
     ok({ gates: await planning.gates(), open: await reads.open(), projects: await planning.projects() }),
   )
@@ -102,7 +187,7 @@ export async function checkGates(deps: PlanningDeps & { gates?: GatePorts }): Pr
   }
   if (looks.length === 0) return ok(pass)
 
-  const recorded = await deps.uow.run(async ({ planning }) => {
+  const recorded = await deps.uow.run(async ({ planning, work }) => {
     const passed: GatesPass['passed'] = []
     const stored = await planning.gates()
     for (const { gate, read: reading } of looks) {
@@ -110,7 +195,19 @@ export async function checkGates(deps: PlanningDeps & { gates?: GatePorts }): Pr
       if (!current || !isOpen(current)) continue
       const done = reading.ok && passes(current, reading.value)
       // a date that has not come needs no record: the queue reads its time from the gate
-      if (gate.kind === 'date' && !done) continue
+      if ((gate.kind === 'date' || gate.kind === 'owner') && !done) continue
+      if (gate.kind === 'owner') {
+        // an answer given meanwhile wins: the default is taken only on a gate still open
+        if (!(await planning.defaultGate({ id: current.id, at: now }))) continue
+        const told = await recordIn(work, deps, {
+          issueId: gate.issue as IssueId,
+          key: key('gate', 'default', current.id),
+          event: { kind: 'noted', payload: { text: defaultedText(current) }, actor: 'factory' },
+        })
+        if (!told.ok) return err(portError('refused', JSON.stringify(told.error)))
+        passed.push({ issue: gate.issue as IssueId, kind: gate.kind, ref: gate.ref })
+        continue
+      }
       await planning.markGate({
         issue: gate.issue as IssueId,
         kind: gate.kind,

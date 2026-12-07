@@ -10,6 +10,8 @@ import {
   UnlinkAnswer,
   UnlinkBody,
   FetchQuery,
+  GateAnswer,
+  GateAnswerBody,
   PlanContext,
   PlanContextQuery,
   PlanningPassAnswer,
@@ -38,6 +40,8 @@ import * as z from 'zod'
 import type { RowState } from '../domains/planning/plan.ts'
 import type { EdgeTargets, SupersedeInput } from '../app/planning-chain.ts'
 import type { PlanningError } from '../app/planning-deps.ts'
+import type { GateAnswered } from '../app/planning-gates.ts'
+import { gateNumber } from '../domains/planning/gates.ts'
 import type { ReplanApplyInput, ReplanOpResult, Replanned } from '../app/planning-replan.ts'
 import type { PassResult } from '../app/planning-pass.ts'
 import type { SyncResult } from '../app/planning-sync.ts'
@@ -104,6 +108,12 @@ export interface PlanningApi {
     actor: CollabActor
   }): Promise<Result<{ removed: number }, PlanningError | PortError>>
   supersede(input: SupersedeInput): Promise<Result<{ moved: number }, PlanningError | PortError>>
+  answerGate(input: {
+    gate: number
+    answer: string
+    note?: string | undefined
+    actor: OwnerActor
+  }): Promise<Result<GateAnswered, PlanningError | PortError>>
   prio(input: {
     issue: IssueId
     value: number
@@ -167,6 +177,8 @@ export function failureOf(error: PlanningError | PortError): Failure {
           'not_found',
         ),
       }
+    case 'unknown_gate':
+      return { status: 404, body: failure(`no owner gate ${error.gate}`, 'not_found') }
     case 'unknown_project':
       return { status: 404, body: failure(`no project ${error.project}`, 'not_found') }
     case 'not_a_replan':
@@ -728,6 +740,30 @@ export const planningRoutes = (
           operationId: 'issue.supersede',
           summary:
             "move a closed Issue's open after and needs dependents to the Issue that replaces it, and record that it supersedes it",
+        },
+      },
+    )
+    .post(
+      '/v1/gates/:id/answer',
+      async ({ params, body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const gate = gateNumber(params.id)
+        if (gate === null) return status(404, failure(`no owner gate ${params.id}`, 'not_found'))
+        const answered = await api.answerGate({ gate, ...body, actor: ownerActorOf(request) })
+        if (!answered.ok) {
+          const out = failureOf(answered.error)
+          return status(out.status, out.body)
+        }
+        return status(200, GateAnswer.parse(answered.value))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        body: GateAnswerBody,
+        response: { 200: GateAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'gate.answer',
+          summary:
+            "answer an owner gate (gate_12 or 12): the Issue it holds is free to start, and its lead reads the answer; a default taken for the owner, or the orchestrator's answer, is replaced",
         },
       },
     )

@@ -201,6 +201,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory decision answer decision_0088 A --note "the cheaper seat"',
     index: ['owner', 'orchestrator'],
   },
+  'gate answer': {
+    task: 'decide',
+    line: "the owner's answer to an owner gate",
+    example: 'factory gate answer gate_12 --answer "the second arena" --note "keep the grid"',
+    index: ['owner', 'orchestrator'],
+  },
   'desk push': {
     task: 'steer',
     line: 'push the MacBook commands waiting on the desk, now',

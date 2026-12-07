@@ -1,7 +1,7 @@
 import type { IssueSize, OpenIssueState } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { type Edge, holds, openBlockers } from './chain.ts'
-import { type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
+import { defaultsAt, gateRef, type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
 
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
@@ -238,6 +238,12 @@ function reasonOf(
   const gates = openGates(issue)
   if (gates.length > 0) {
     const words = gates.map((gate) => {
+      // an owner gate's question is a repo's own words: the reason names the gate's id, never the words
+      if (gate.kind === 'owner') {
+        const at = defaultsAt(gate)
+        const how = at ? `its default is taken ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'no default'
+        return `owner's answer to ${gateRef(gate.id ?? 0)} (${how})`
+      }
       const next = nextCheck(gate, now ?? new Date(0))
       return `${gate.kind} gate ${gate.ref} (next check ${next.toISOString().slice(0, 16).replace('T', ' ')} UTC)`
     })
@@ -246,7 +252,7 @@ function reasonOf(
       kind: 'gate',
       message: `waits for its ${words.join(', ')}`,
       gate: first.kind,
-      ref: first.ref,
+      ref: first.kind === 'owner' ? gateRef(first.id ?? 0) : first.ref,
       opensAt: nextCheck(first, now ?? new Date(0)),
     }
   }

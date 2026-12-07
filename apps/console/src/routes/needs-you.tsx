@@ -12,6 +12,7 @@ import { GroupHeading } from '@/components/needs/headings'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { OwnerLoadLine } from '@/components/needs/owner-load'
+import { DefaultedList } from '@/components/needs/defaulted'
 import { SetByYouList } from '@/components/needs/set-by-you'
 import { SinceBand } from '@/components/needs/since-band'
 import { NeedsSkeleton } from '@/components/skeletons'
@@ -44,6 +45,7 @@ const KIND_HINT = {
   errand: 'errand',
   held_signal: 'quarantined signal',
   long_wait: 'long wait',
+  gate: 'gate',
 } as const satisfies Record<NeedItem['kind'], InfoWord>
 
 export const Route = createFileRoute('/needs-you')({
@@ -180,6 +182,9 @@ function NeedsYou() {
     <NeedDetail key={selected.id} item={selected} issueTitle={issueTitleOf(selected)} onSent={onSent} />
   ) : null
   const settings = visibleSettings(data.setByYou, filters)
+  const defaulted = filters.kind
+    ? []
+    : (data.defaulted ?? []).filter((line) => !filters.project || line.repo === filters.project)
   const firstIntake = INTAKE_KINDS.find((kind) => visible.some((i) => i.kind === kind))
   const kinds = kindCounts(data.items, project)
   const projects = projectCounts(data.items, only)
@@ -285,6 +290,7 @@ function NeedsYou() {
                     </section>
                   )
                 })}
+                <DefaultedList lines={defaulted} />
                 <SetByYouList settings={settings} now={now} />
               </div>
             )}

@@ -303,3 +303,24 @@ export const ReplanApplyAnswer = z
     ),
   })
   .meta({ id: 'ReplanApplyAnswer' })
+
+/** `factory gate answer`: the owner's answer to an owner gate, and what the owner adds for the lead. */
+export const GateAnswerBody = z
+  .strictObject({
+    answer: z.string().trim().min(1).max(500),
+    note: z.string().trim().min(1).max(2_000).optional(),
+  })
+  .meta({ id: 'GateAnswerBody' })
+
+export const GateAnswer = z
+  .strictObject({
+    /** `gate_<n>` */
+    gate: z.string(),
+    issue: z.string(),
+    answer: z.string(),
+    /** `replayed`: this caller had given this answer already */
+    result: z.enum(['answered', 'replayed']),
+    /** the answer this one replaced (the default taken for the owner, or the orchestrator's); null for an open gate */
+    replaced: z.string().nullable(),
+  })
+  .meta({ id: 'GateAnswer' })

@@ -63,6 +63,7 @@ test('needs: the owner reads everything that waits, the read token gets the work
   expect(owner.counts).toEqual({
     decision: 1,
     review: 0,
+    gate: 0,
     errand: 1,
     held_signal: 1,
     long_wait: 0,

@@ -131,7 +131,9 @@ test('each plan table round-trips through the store port and an unchanged blob w
     }
     expect(await store.saveGate(gate)).toBe(true)
     expect(await store.saveGate(gate)).toBe(false)
-    expect(await store.gates(issue)).toEqual([{ ...gate, checkedAt: null, passedAt: null, defaultedAt: null }])
+    expect(await store.gates(issue)).toEqual([
+      { ...gate, id: expect.any(Number), checkedAt: null, passedAt: null, defaultedAt: null },
+    ])
     expect(await store.markGate({ issue, kind: 'date', ref: '2026-12-10', checkedAt: at })).toBe(true)
     expect(await store.markGate({ issue, kind: 'date', ref: '2026-12-10', passedAt: later })).toBe(true)
     expect((await store.gates())[0]).toMatchObject({ checkedAt: at, passedAt: later, defaultedAt: null })

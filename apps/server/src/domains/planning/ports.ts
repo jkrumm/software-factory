@@ -8,7 +8,7 @@ import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
 import type { IssueKind, TriageCandidate } from '@software-factory/contract'
 import type { HeldEdge } from './edge-need.ts'
-import type { GateKind, PlanEvent, PlanRecord, PlanRowRecord, PlanningGate } from './plan-tables.ts'
+import type { GateKind, PlanEvent, PlanRecord, PlanRowRecord, GateAnswerer, PlanningGate } from './plan-tables.ts'
 
 /** A repo the factory may read as a project. */
 export interface RepoRef {
@@ -139,6 +139,19 @@ export interface PlanningStore {
       rearm?: boolean
     },
   ): Promise<boolean>
+  /**
+   * Records an owner gate's answer and passes it. False when it is no longer open to this caller: the owner answered it,
+   * or the orchestrator did and the caller is not the owner. A default (`factory`) is open to both.
+   */
+  answerGate(answer: {
+    id: number
+    answer: string
+    note: string | null
+    by: Exclude<GateAnswerer, 'factory'>
+    at: Date
+  }): Promise<boolean>
+  /** takes an open owner gate's default (`defaulted_at`, answered by `factory`); false when it passed meanwhile */
+  defaultGate(gate: { id: number; at: Date }): Promise<boolean>
   /** drops one gate; false when no such gate */
   removeGate(gate: { issue: IssueId; kind: GateKind; ref: string }): Promise<boolean>
   /** sets the times it names, never clears one; false when no such gate */

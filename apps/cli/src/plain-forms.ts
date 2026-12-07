@@ -256,6 +256,12 @@ export function issueShowPlain(data: unknown): string {
   const waits = waitsOf(issue)
   if (waits) lines.push(`waits:\t${waits}`)
   for (const ask of issue.asks) if (ask.status === 'open') lines.push(`ask:\t${ask.id}\t${cut(ask.question)}`)
+  for (const gate of issue.ownerGates ?? []) {
+    const by = gate.by === null ? 'no date' : `by ${gate.by.slice(0, 16).replace('T', ' ')}`
+    const terms = gate.default === null ? `no default, ${by}` : `default "${cut(gate.default)}" ${by}`
+    const stands = gate.answeredBy === null ? 'open' : `${gate.answeredBy}: "${cut(gate.answer ?? '')}"`
+    lines.push(['gate:', gate.id, stands, terms, cut(gate.question)].join('\t'))
+  }
   for (const errand of issue.errands)
     if (errand.state === 'open') lines.push(`errand:\t${errand.id}\t${cut(errand.summary)}`)
   for (const event of issue.timeline.slice(-5).reverse())
@@ -588,7 +594,7 @@ export function needsPlain(data: unknown): string {
   const needs = data as NeedsModel
   const { counts, load } = needs
   const lines = [
-    `yours\t${counts.yours}\tdecision ${counts.decision}, review ${counts.review}, errand ${counts.errand}\tintake ${counts.intake}\tquarantined ${counts.held_signal}, long wait ${counts.long_wait}`,
+    `yours\t${counts.yours}\tdecision ${counts.decision}, review ${counts.review}, gate ${counts.gate}, errand ${counts.errand}\tintake ${counts.intake}\tquarantined ${counts.held_signal}, long wait ${counts.long_wait}`,
     `load\t${load.days}d\t${load.ownerActs.acts} acts on ${load.ownerActs.shipped} shipped\t${load.errandsReached.perDay.toFixed(1)} errands a day`,
   ]
   for (const line of needs.next) {
@@ -608,6 +614,10 @@ export function needsPlain(data: unknown): string {
         cut(item.title, 90),
       ].join('\t'),
     )
+  }
+  for (const line of needs.defaulted ?? []) {
+    const answer = `"${cut(line.answer, 60)}"`
+    lines.push(['defaulted', line.id, line.issue, line.repo, answer, cut(line.question, 90)].join('\t'))
   }
   for (const set of needs.setByYou) {
     lines.push(['set', set.id, set.issue ?? '-', set.repo ?? '-', cut(set.title, 90)].join('\t'))

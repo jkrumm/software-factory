@@ -122,7 +122,8 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
                 : null
     } else {
       const hold = holdOf(issue, facts)
-      kind = kindOfHold(hold.kind)
+      // an owner gate waits on the owner, not on a reviewer
+      kind = issue.queue && 'gate' in issue.queue && issue.queue.gate === 'owner' ? 'gate' : kindOfHold(hold.kind)
       // held since the later of the Issue's own move into the queue and the switch that holds it
       since = new Date(Math.max(issue.since.getTime(), Date.parse(hold.since)))
       setter = setterOf(hold.setBy)

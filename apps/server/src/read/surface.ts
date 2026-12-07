@@ -67,6 +67,17 @@ export function redactIssueDetail(detail: ReadIssueDetail): ReadIssueDetail {
     notes: detail.notes.map((n) => ({ ...n, text: '' })),
     artifacts: detail.artifacts.map((a) => ({ ...a, title: ITEM_WORDS })),
     errands: detail.errands.map((e) => ({ ...e, summary: ITEM_WORDS, checkNote: null })),
+    ...(detail.ownerGates
+      ? {
+          ownerGates: detail.ownerGates.map((g) => ({
+            ...g,
+            question: QUESTION_WORDS,
+            default: null,
+            answer: null,
+            note: null,
+          })),
+        }
+      : {}),
     shipping: detail.shipping.map((s) => ({
       ...s,
       detail: s.detail === null ? null : '',

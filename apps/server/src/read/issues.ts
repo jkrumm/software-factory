@@ -6,6 +6,7 @@ import type {
   ReadEvidenceLine,
   ReadInsights,
   ReadIssueCard,
+  ReadGateLine,
   ReadIssueDetail,
   ReadSessionCard,
   ReadTimelineLine,
@@ -172,7 +173,8 @@ async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
   }
   const open: { issue_id: string }[] = await sql`
     SELECT issue_id FROM factory.decisions WHERE issue_id IN ${sql(ids)} AND answered_at IS NULL AND withdrawn_at IS NULL
-    UNION SELECT issue_id FROM factory.errands WHERE issue_id IN ${sql(ids)} AND done_at IS NULL`
+    UNION SELECT issue_id FROM factory.errands WHERE issue_id IN ${sql(ids)} AND done_at IS NULL
+    UNION SELECT issue_id FROM factory.planning_gates WHERE issue_id IN ${sql(ids)} AND kind = 'owner' AND passed_at IS NULL`
   for (const row of open) asking.add(row.issue_id)
   const holders: { id: string; holder: string }[] = await sql`
     SELECT i.id, min(c.issue_id) AS holder FROM factory.issues i
@@ -448,6 +450,31 @@ export async function loadErrands(sql: SQL, id: string, now: Date): Promise<Read
   }))
 }
 
+async function loadOwnerGates(sql: SQL, id: string): Promise<ReadGateLine[]> {
+  const rows: {
+    id: string | number | bigint
+    ref: string
+    default_answer: string | null
+    due: Date | null
+    outcome: string | null
+    answered_by: string | null
+    answered_at: Date | null
+    note: string | null
+  }[] = await sql`
+    SELECT id, ref, default_answer, due, outcome, answered_by, answered_at, note FROM factory.planning_gates
+    WHERE issue_id = ${id} AND kind = 'owner' ORDER BY created_at, id`
+  return rows.map((row) => ({
+    id: `gate_${row.id}`,
+    question: row.ref,
+    default: row.default_answer,
+    by: row.due?.toISOString() ?? null,
+    answer: row.outcome,
+    answeredBy: row.answered_by,
+    answeredAt: row.answered_at?.toISOString() ?? null,
+    note: row.note,
+  }))
+}
+
 /** `GET /v1/issues/:id`: the card with its timeline, evidence, asks and sessions; undefined for no such Issue. */
 export async function issueDetail(
   deps: SessionDeps,
@@ -504,6 +531,7 @@ export async function issueDetail(
     loadArtifacts(sql, row.id),
     loadShipping(sql, row.id),
   ])
+  const ownerGates = await loadOwnerGates(sql, row.id)
   const started = events.findLast((event) => event.kind === 'lead_started')
   const ranOn = isRecord(started?.payload) ? seatOf(started.payload.seat) : null
   const filer = Filer.safeParse(row.filed?.filer)
@@ -529,5 +557,6 @@ export async function issueDetail(
     errands: await loadErrands(sql, row.id, deps.clock.now()),
     sessions,
     edges: await loadEdges(sql, row.id),
+    ...(ownerGates.length > 0 ? { ownerGates } : {}),
   }
 }
