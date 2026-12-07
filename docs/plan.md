@@ -303,7 +303,7 @@ factory plan check docs/plan.yaml
 ```
 
 reads the file offline (no server, no token) and prints every problem with its line and column
-(`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data. It
+(`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data, and `--home <plan.yaml>` lets a fragment (a file of rows with no other plan around it) name the keys of the plan it joins in its `after`, without holding those rows. It
 applies the same schema the server does, plus warnings (a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why, facts that leave their lead short, a row whose `what` and `change` name paths that exist in another repo under `FACTORY_REPO_ROOTS` and none that only its own repo holds: add its `repo:`); a warning never fails the check.
 After the `ok` line it prints the offline seat estimate and the free width, for example:
 
@@ -363,7 +363,7 @@ factory plan graph [file] [--format svg|json]
 ```
 
 draws a plan file as one SVG, offline like `plan check` (default `docs/plan.yaml`, `-` is stdin; a file with a problem
-exits 2). It draws one file, not a plan folder. A lane per repo in first-appearance order, a card per row, left to right by depth (the longest `after` path).
+exits 2). It draws one file, not a plan folder; `--home <plan.yaml>` resolves the `after` keys of the plan a fragment joins, as it does for `plan check`. A lane per repo in first-appearance order, a card per row, left to right by depth (the longest `after` path).
 
 | Mark | Meaning |
 |-|-|
