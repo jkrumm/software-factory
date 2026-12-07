@@ -2,6 +2,8 @@
 # from the projects that pin the library on the day.
 # factory plan new <library repo>/<plan> --template library-release --var library=<package> --var version=<x.y.z>
 #   --var consumers=<project> --var consumers=<project> --var major=yes|no
+# A library whose release files its consumers' bumps itself (basalt-ui, basalt-server, basalt-config: the release target
+# files one bump Issue per consumer) takes the release step alone: pass no consumers, and the bump step writes no rows.
 vars:
   - name: library
     required: true
@@ -10,8 +12,7 @@ vars:
     required: true
     description: the version being released, like 3.0.0
   - name: consumers
-    required: true
-    description: a project that pins the library; repeat the flag for each
+    description: a project that pins the library; repeat the flag for each; none when the release files the bumps itself
   - name: major
     required: true
     description: whether this is a major release, yes or no
@@ -25,7 +26,7 @@ steps:
         when: { major: 'yes' }
     facts:
       why: |-
-        <what {{version}} gives its consumers ({{consumers}})>
+        <what {{version}} gives its consumers>
       what: |-
         <exact paths of the release: the changeset, the version file, the publish step>
       change: |-

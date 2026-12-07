@@ -96,6 +96,12 @@ describe('plan templates', () => {
     expect(seats.some((seat) => seat.misses.length > 0)).toBe(true)
   })
 
+  test('library-release: no consumers, the release row alone (the basalt libraries file their bumps)', async () => {
+    const { rows } = await made('library-release', ['library=basalt-ui', 'version=3.0.0', 'major=no'])
+    expect([...rows.keys()]).toEqual(['demo-release'])
+    expect(rows.get('demo-release')?.gates).toBeUndefined()
+  })
+
   test('library-release: no owner gate below a major, and major takes yes or no only', async () => {
     const { rows } = await made('library-release', [...RELEASE, 'major=no'])
     expect(rows.get('demo-release')?.gates).toBeUndefined()

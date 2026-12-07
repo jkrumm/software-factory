@@ -144,7 +144,7 @@ that value, and a var with `values` takes only those.
 | Template | Vars | Rows |
 |-|-|-|
 | `read` | `build`, `figure` | A measurement that `needs` its build and 7 days; `factory plan check` warns when another row of the folder waits for it |
-| `library-release` | `library`, `version`, `consumers` (repeated), `major` (`yes` or `no`) | The release (an owner gate on a major), then a bump per consumer behind a release gate. Write it in the library's repo |
+| `library-release` | `library`, `version`, `consumers` (repeated, optional), `major` (`yes` or `no`) | The release (an owner gate on a major), then a bump per consumer behind a release gate. Pass no `consumers` when the release files the bumps itself (the basalt libraries: their release target files one bump Issue per consumer), and the release row is written alone. Write it in the library's repo |
 | `expand-contract` | `subject`, `repo` | Expand, switch (with its rollback), contract 7 days after the switch |
 | `cutover` | `subject`, `repo` | Runbook, cutover, archive 7 days after it, removal 30 days after the archive |
 
