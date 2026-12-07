@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
-import { PlanFile, parsePlan, planAdvice, YAML_OPTIONS } from '@software-factory/contract/plan'
+import { PlanFile, parsePlan, planAdvice, prefixedWait, YAML_OPTIONS } from '@software-factory/contract/plan'
 import type { FolderRow } from '@software-factory/contract/plan-folder'
 import { LineCounter, parse, parseDocument } from 'yaml'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
@@ -12,7 +12,13 @@ import type { Io } from './operation.ts'
 import { checkFolder, type FolderProblem, isDirectory, type PlanTarget, planTarget } from './plan-folder-check.ts'
 import { freeAtLanding, planGraph, planSvg, rowSeat } from './plan-graph.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
-import { type Problem, problemLines, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
+import {
+  type Problem,
+  positionOf,
+  problemLines,
+  schemaProblems,
+  yamlProblems,
+} from '@software-factory/project-lint/yaml-problems'
 
 const DEFAULT_FILE = 'docs/plan.yaml'
 const DEFAULT_FOLDER = 'docs/plan'
@@ -172,6 +178,13 @@ async function check(
   const parsed = PlanFile.safeParse(raw)
   if (parsed.success) {
     const { name, lanes } = await project()
+    const wait = prefixedWait(parsed.data, name)
+    if (wait)
+      return {
+        rows: 0,
+        problems: [{ ...positionOf(doc, lineCounter, wait.path), path: wait.path, message: wait.message }],
+        warnings: [],
+      }
     const result = parsePlan(raw, lanes)
     const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
     const report = seatReport(parsed.data.rows.map(legacySeatInput), name)
@@ -208,7 +221,8 @@ async function checkFolderVerb(input: {
   const legacy = existsSync(target.legacy)
     ? await check(await read(target.legacy), () => projectOf(target.legacy, io), reposBeside(target.legacy, io))
     : null
-  const folder = await checkFolder({ target, read, legacyRows: legacy?.plan?.rows ?? [] })
+  const project = (await projectOf(target.legacy, io)).name
+  const folder = await checkFolder({ target, read, legacyRows: legacy?.plan?.rows ?? [], project })
   // a message names paths too (a duplicate key, the legacy file): shown the same way as the file prefix
   const prefix = (dir: string) => (show(dir) === '' ? '' : `${show(dir)}${sep}`)
   const at = (p: FolderProblem): FolderProblem => ({
@@ -228,7 +242,6 @@ async function checkFolderVerb(input: {
     target.plan === null ? (legacy?.warnings ?? []).map((w) => `${legacyLabel}: warning: ${w}`) : []
   const ok = problems.length === 0
   // the seats of the open rows, one report per plan; only a folder that reads gets one
-  const project = (await projectOf(target.legacy, io)).name
   const plans = ok ? folderPlans(folder.open, target.root, project) : []
   const opus = plans.flatMap(({ plan, report }) => {
     const message = opusWarning(report.summary)

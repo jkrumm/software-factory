@@ -119,6 +119,30 @@ describe('factory plan check', () => {
     expect(result.out).toContain('after forms a cycle: a -> b -> a')
   })
 
+  test('a row that waits for itself through its own project prefix is refused at its after', async () => {
+    const root = join(dir, 'prefixed-self')
+    await mkdir(join(root, 'docs'), { recursive: true })
+    await writeFile(join(root, 'project.yaml'), 'name: p\n')
+    const path = join(root, 'docs', 'plan.yaml')
+    const text = file(row('a', ['    after: [p:a]']))
+    await writeFile(path, text)
+    const result = await cli(['plan', 'check', path])
+    expect(result.code).toBe(2)
+    expect(linesOf(result.out, path)).toEqual([text.split('\n').indexOf('    after: [p:a]') + 1])
+    expect(result.out).toContain('row a waits for itself')
+  })
+
+  test('a two-row cycle through a project prefix is refused', async () => {
+    const root = join(dir, 'prefixed-cycle')
+    await mkdir(join(root, 'docs'), { recursive: true })
+    await writeFile(join(root, 'project.yaml'), 'name: p\n')
+    const path = join(root, 'docs', 'plan.yaml')
+    await writeFile(path, file(row('a', ['    after: [p:b]']), row('b', ['    after: [a]'])))
+    const result = await cli(['plan', 'check', path])
+    expect(result.code).toBe(2)
+    expect(result.out).toContain('after forms a cycle: a -> b -> a')
+  })
+
   test('a missing title is reported at the row', async () => {
     const text = ['version: 1', 'rows:', '  - key: a', ...facts, ''].join('\n')
     const result = await checkText(text)

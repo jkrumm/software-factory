@@ -238,6 +238,20 @@ describe('sync', () => {
     expect(stored.project.leads).toBe(64)
   })
 
+  test('a plan row that waits on its own project prefix is refused: the plan is held broken', () => {
+    const project = {
+      state: 'text',
+      sha: 'p1',
+      value: { apiVersion: 'factory/v2', name: 'x', ship: [{ via: 'pr' }], checks: { fast: 'make check-fast' } },
+    }
+    const plan = {
+      state: 'text',
+      sha: 'l1',
+      value: { version: 1, rows: [{ key: 'a', title: 'a', facts: { why: 'a' }, after: ['x:a'] }] },
+    }
+    expect(sync(null, read(project, plan)).planError).toMatchObject({ message: 'row a waits for itself', sha: 'l1' })
+  })
+
   describe('a host-local project file', () => {
     const text = (sha: string, extra = '') => ({
       state: 'text',
