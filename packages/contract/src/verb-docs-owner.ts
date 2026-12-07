@@ -316,4 +316,11 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     index: ['owner', 'orchestrator'],
     callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
+  'plan split': {
+    task: 'plan',
+    line: 'turn docs/plan.yaml into a plan folder, one file per row',
+    example: 'factory plan split docs/plan.yaml --by-prefix --verify',
+    callers: ['owner', 'orchestrator', 'agent'],
+    index: ['owner', 'orchestrator', 'agent'],
+  },
 }
