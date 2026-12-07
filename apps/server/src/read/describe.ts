@@ -202,7 +202,7 @@ const inWorkLead = (kind: WaitKind): string =>
 /** What each wait means, after its lead. */
 const WAIT_SENTENCE: Record<WaitKind, string> = {
   timer: 'until a set time.',
-  dependency: 'for another Issue to land.',
+  dependency: 'for another Issue to land, or for a release or pull request.',
   wall: "at the account's usage limit.",
   unreported: 'the lead stopped without reporting.',
   blocked: 'blocked, the steward looks again.',

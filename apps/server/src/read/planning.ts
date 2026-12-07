@@ -193,9 +193,11 @@ export function readIssues(tx: SQL): IssueReads {
         ${current}
         WHERE e.kind = 'after' AND e.satisfied_at IS NULL
           AND NOT COALESCE(w.wait->'after' @> to_jsonb(e.after_issue), false)
-          AND 'defer' = (
-            SELECT a.source FROM factory.edge_events a
-            WHERE a.issue_id = e.issue_id AND a.target = e.after_issue AND a.kind = e.kind AND a.op = 'added'
+          -- what made the row: an add, or a later relax of a needs edge, which is the person's
+          AND 'added defer' = (
+            SELECT a.op || ' ' || a.source FROM factory.edge_events a
+            WHERE a.issue_id = e.issue_id AND a.target = e.after_issue
+              AND ((a.op = 'added' AND a.kind = e.kind) OR (a.op = 'relaxed' AND a.kind = 'needs'))
             ORDER BY a.id DESC LIMIT 1)`
       const gates: { issue_id: string; kind: GateKind; ref: string }[] = await tx`
         SELECT g.issue_id, g.kind, g.ref

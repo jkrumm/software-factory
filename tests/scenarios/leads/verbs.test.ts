@@ -171,6 +171,16 @@ test('a wait the owner ends by waking the lead leaves no edge and no gate behind
   expect((await w.cli(['plan', 'pass'])).code).toBe(0)
   const edges = await w.world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue}`
   expect([...edges]).toEqual([{ after_issue: stated }])
+  // the retired defer's history does not claim an edge a person later relaxes into the same pair
+  await w.world.db.sql`
+    INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at) VALUES (${issue}, ${blocker}, 'after', now())`
+  await w.world.db.sql`
+    INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, at)
+    VALUES (${issue}, ${blocker}, 'needs', 'relaxed', 'verb', 'owner', now())`
+  expect((await w.cli(['plan', 'pass'])).code).toBe(0)
+  const relaxed = await w.world.db.sql`
+    SELECT 1 FROM factory.planning_edges WHERE issue_id = ${issue} AND after_issue = ${blocker}`
+  expect(relaxed).toHaveLength(1)
   const [gates] = await w.world.db.sql`SELECT count(*)::int AS n FROM factory.planning_gates WHERE issue_id = ${issue}`
   expect(gates?.n).toBe(0)
 })
