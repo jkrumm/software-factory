@@ -269,7 +269,7 @@ You run on the lead row, filed with the move-up: work as you would on any Issue.
       : 'You run on a seat filed with the move-up: if the work is bigger than that seat, a stronger lead takes it over.'
     parts.push(`## Your seat
 
-${seat} Keep the change as small as the finding. If it needs a design choice, more than a few files, or you cannot make the check pass, do not push on: run \`factory issue block ${issue.id} --attempt ${input.attempt} --out-of-depth --reason "<what makes it bigger than it looked>"\`, push your branch first, and end the turn. A stronger lead takes it over from your branch. A second stall or a second refused ship moves it up too.`)
+${seat} Keep the change as small as the finding. A red check hands over only when your own change causes it: before you hand over for one, run the failing step without your change. Red there too is not depth: file it for the repo it belongs to (\`factory signal file\`) unless an open Issue already holds it, wait with \`factory issue defer ${issue.id}\` (\`--after\` that Issue, else \`--until\` an hour from now), then rebase and run the check again. If it needs a design choice or more than a few files, or your change makes the check red and you cannot make it pass, do not push on: run \`factory issue block ${issue.id} --attempt ${input.attempt} --out-of-depth --reason "<what makes it bigger than it looked>"\`, push your branch first, and end the turn. A stronger lead takes it over from your branch. A second stall or a second refused ship moves it up too.`)
   }
   if (input.program) parts.push(input.program)
   if (input.reviewer) parts.push(input.reviewer)
