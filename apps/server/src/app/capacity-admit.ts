@@ -45,7 +45,7 @@ import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue } from '../domains/planning/queue.ts'
-import { type PlanHold, planHolds } from '../domains/planning/slate.ts'
+import { type PlanHold, planHolds, slateOf } from '../domains/planning/slate.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { replay } from '../domains/work/machine.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
@@ -158,6 +158,10 @@ interface Snapshot {
   doctorFixes: ReadonlySet<IssueId>
   /** the Issues whose plan is paused or shelved (`slate.ts`) */
   planHolds: Map<IssueId, PlanHold>
+  /** the plan of each open Issue that has one */
+  planOf: ReadonlyMap<IssueId, string>
+  /** the slate order: the rank of each ranked active plan (a paused one keeps its number and ranks nothing) */
+  planRanks: ReadonlyMap<string, number>
 }
 
 /** The minute samples a host reading looks back on. */
@@ -298,12 +302,26 @@ function gatesByIssue(gates: readonly PlanningGate[]): Map<IssueId, PlanningGate
   return by
 }
 
+/** The slate ranks that count for the queue order. */
+async function planRanksOf(
+  planning: PlanningStores['planning'],
+  events: Parameters<typeof slateOf>[1],
+): Promise<Map<string, number>> {
+  const slate = slateOf(
+    (await planning.plans()).map((plan) => plan.id),
+    events,
+  )
+  return new Map(slate.flatMap((e) => (e.rank !== null && e.status === 'active' ? [[e.plan, e.rank] as const] : [])))
+}
+
 async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> {
   const projects = await stores.planning.projects()
   const rows = await stores.reads.open()
   const claims = await stores.capacity.claims()
   const taken = new Set(claims.map((claim) => claim.issue))
   const owedIds = rows.filter((row) => holdsClaim(row.state, row.waitReason) && !taken.has(row.id)).map((row) => row.id)
+  const planOf = await stores.planning.issuePlans()
+  const planEvents = await stores.planning.planEvents()
   return {
     now,
     projects,
@@ -318,7 +336,9 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     waking: new Set(await stores.capacity.wakingIssues()),
     doctorFixes: new Set(await stores.reads.doctorFixIssues()),
     gates: gatesByIssue(await stores.planning.gates()),
-    planHolds: planHolds(await stores.planning.issuePlans(), await stores.planning.planEvents()),
+    planHolds: planHolds(planOf, planEvents),
+    planOf,
+    planRanks: await planRanksOf(stores.planning, planEvents),
   }
 }
 
@@ -453,6 +473,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     size: i.size,
     since: i.since,
     loop: i.loop,
+    plan: snap.planOf.get(i.id),
     planHold: snap.planHolds.get(i.id),
   }))
   const ordered = orderQueue({
@@ -460,6 +481,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     edges: snap.edges,
     prio: snap.prio,
     projectPrio: snap.states.prios,
+    planRank: snap.planRanks,
     now: snap.now,
   })
   const claims = [...snap.claims]

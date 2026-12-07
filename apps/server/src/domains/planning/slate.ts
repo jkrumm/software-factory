@@ -1,3 +1,5 @@
+import type { IssueId } from '../../kernel/ids.ts'
+import { type Edge, holds } from './chain.ts'
 import type { PlanEvent, PlanEventKind } from './plan-tables.ts'
 
 /**
@@ -100,4 +102,39 @@ export function planHolds<Id>(
     }
   }
   return holds
+}
+
+/** Where an Issue of no ranked plan stands among the plan ranks: after the second plan, before the third. */
+export const UPKEEP_RANK = 2.5
+
+/**
+ * The effective rank of every given open Issue (lower runs first): the best of its plan's rank and the effective rank of
+ * each open Issue that waits on it through an unsatisfied `after` or `needs` edge, however many hops away. An Issue with
+ * no rank of its own is upkeep. Derived on every look, never stored.
+ */
+export function effectiveRanks(
+  open: readonly { id: IssueId; plan?: string | undefined }[],
+  edges: readonly Edge[],
+  planRank: ReadonlyMap<string, number>,
+): Map<IssueId, number> {
+  const ranks = new Map(
+    open.map((issue) => [issue.id, (issue.plan ? planRank.get(issue.plan) : undefined) ?? UPKEEP_RANK]),
+  )
+  const waitsFor = new Map<IssueId, IssueId[]>()
+  for (const edge of edges) {
+    if (edge.satisfied || !holds(edge)) continue
+    waitsFor.set(edge.issue, [...(waitsFor.get(edge.issue) ?? []), edge.after])
+  }
+  // every step lowers a rank, so a cycle ends too
+  const pending = [...ranks.keys()]
+  for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
+    const rank = ranks.get(at) as number
+    for (const blocker of waitsFor.get(at) ?? []) {
+      const own = ranks.get(blocker)
+      if (own === undefined || own <= rank) continue
+      ranks.set(blocker, rank)
+      pending.push(blocker)
+    }
+  }
+  return ranks
 }

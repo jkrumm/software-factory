@@ -2,7 +2,7 @@ import type { IssueSize, OpenIssueState } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { type Edge, holds, openBlockers } from './chain.ts'
 import { defaultsAt, gateRef, type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
-import type { PlanHold } from './slate.ts'
+import { effectiveRanks, type PlanHold, UPKEEP_RANK } from './slate.ts'
 
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
@@ -37,6 +37,8 @@ export interface OpenIssue {
   since?: Date | null | undefined
   /** the loop whose finding filed it; absent or null: no loop's */
   loop?: string | null | undefined
+  /** the plan it is in, as `plans.id`; absent: none */
+  plan?: string | undefined
   /** its plan is paused or shelved: no candidate until the owner resumes it; absent: neither */
   planHold?: PlanHold | undefined
 }
@@ -135,14 +137,15 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
 /**
  * The queued Issues in the order they are looked at, first rule first: the fix of a stopped line (an incident), then
  * dependencies (an Issue with an open blocker or a date still ahead is no candidate: it follows the others, carrying its reason), then the
+ * effective plan rank (`effectiveRanks`: its plan's, or that of what waits on it), then the
  * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then age (the lower Issue number). Each Issue carries the chain's
  * reason when it is not a candidate.
  *
- * Within one project and one prio a loop's Issue stands behind the others (`loopBehind`: an order, nothing is held), and
+ * Within one rank, project and prio a loop's Issue stands behind the others (`loopBehind`: an order, nothing is held), and
  * otherwise the order is for throughput: what finishes sooner first (`throughputKey`, with
  * ageing), then the lower Issue number.
- * Only the places of one project's Issues of one prio are exchanged among themselves: the owner's prio, the chain and
- * the interleaving of projects stay as the first rules made them.
+ * Only the places of one project's Issues of one rank and prio are exchanged among themselves: the plan rank, the owner's
+ * prio, the chain and the interleaving of projects stay as the first rules made them.
  */
 export function orderQueue(input: {
   open: readonly OpenIssue[]
@@ -150,6 +153,8 @@ export function orderQueue(input: {
   prio: ReadonlyMap<IssueId, number>
   /** the owner's priority per project name; a project not in it counts 0 */
   projectPrio?: ReadonlyMap<string, number> | undefined
+  /** the slate rank per plan id (1 is first); a plan not in it ranks as upkeep */
+  planRank?: ReadonlyMap<string, number> | undefined
   now?: Date | undefined
 }): Ordered[] {
   const stopped = stoppedProjects(input.open, input.edges, input.now)
@@ -164,6 +169,8 @@ export function orderQueue(input: {
       withoutEdges: reasonOf(issue, [], stopped, input.now),
     }))
   const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) ? 0 : 1)
+  const ranks = effectiveRanks(input.open, input.edges, input.planRank ?? new Map())
+  const planRankOf = (row: Ordered): number => ranks.get(row.issue.id) ?? UPKEEP_RANK
   const sooner = (a: Ordered, b: Ordered): number =>
     loopBehind(a.issue, input.now) - loopBehind(b.issue, input.now) ||
     throughputKey(a.issue, input.now) - throughputKey(b.issue, input.now) ||
@@ -174,6 +181,7 @@ export function orderQueue(input: {
     const sorted = [...rows].sort(
       (a, b) =>
         rank(a) - rank(b) ||
+        planRankOf(a) - planRankOf(b) ||
         b.prio - a.prio ||
         projectPrioOf(b) - projectPrioOf(a) ||
         issueNumber(a.issue.id) - issueNumber(b.issue.id),
@@ -181,7 +189,7 @@ export function orderQueue(input: {
     const groups = new Map<string, number[]>()
     sorted.forEach((row, at) => {
       if (row.reason !== null) return
-      const groupKey = `${rank(row)}|${row.prio}|${row.issue.project ?? ''}`
+      const groupKey = `${rank(row)}|${planRankOf(row)}|${row.prio}|${row.issue.project ?? ''}`
       groups.set(groupKey, [...(groups.get(groupKey) ?? []), at])
     })
     const placed = [...sorted]
