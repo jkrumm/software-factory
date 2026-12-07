@@ -177,7 +177,7 @@ export function teamUses(deps: TeamDeps) {
         return ok({ referral: input.referral, member: input.member, answer: input.answer, replayed: !stored })
       }),
 
-    /** Free words; nothing wakes. */
+    /** Free words; the write wakes no one (the team loop finds the owner's, `app/loops/team.ts`). */
     note: (input: { member: string; text: string }) =>
       run(async (team) => {
         await team.append({

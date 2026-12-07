@@ -1,0 +1,99 @@
+import type { CapacityStore } from '../../domains/capacity/ports.ts'
+import { isFresh, isSpent, type AccountReading } from '../../domains/capacity/accounts.ts'
+import { groupKeyOf } from '../../domains/errands/match.ts'
+import { errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
+import type { TeamStore } from '../../domains/team/ports.ts'
+import {
+  BURST_MS,
+  ERRAND_AGAIN_MS,
+  eventWakes,
+  type FiledIssue,
+  QUEUE_MANAGER,
+  sweepWakes,
+} from '../../domains/team/queue-manager-wakes.ts'
+import type { Clock } from '../../kernel/clock.ts'
+import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { queueWake } from '../team-wakes.ts'
+import type { UnitOfWork } from '../unit-of-work.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+
+export interface TeamLoopDeps {
+  uow: UnitOfWork<{ team: TeamStore; capacity: Pick<CapacityStore, 'latestReadings'> }>
+  clock: Clock
+  /** `config/team.json`: shifts a member may begin in a host-local day */
+  wakesPerDay: number
+  /** the Errands that reached the owner lately (`read/errand-repeats.ts`) */
+  errands(now: Date): Promise<ReachedErrand[]>
+  /** `read/team-wake-facts.ts` */
+  filedSince(since: Date): Promise<FiledIssue[]>
+  lastReadyAt(now: Date): Promise<Date | null>
+  /** the entries of `read stale-waits`, with the queue reasons so that holds count */
+  staleWaits(now: Date): Promise<{ issue: string; hours: number }[]>
+}
+
+export interface TeamPass {
+  swept: boolean
+  /** wakes this pass added to the record; one found before adds nothing */
+  woke: number
+}
+
+const hasRoom = (reading: AccountReading, now: Date): boolean =>
+  reading.enabled && reading.authOk && reading.open && isFresh(reading, now) && !isSpent(reading, now)
+
+/**
+ * One look at the Queue Manager's wake conditions: the events every time, the stale waits and the dry queue when
+ * `sweep`. The facts are read first, then every wake is written in one transaction, so a shift takes them together.
+ */
+export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<TeamPass, PortError>> {
+  const now = deps.clock.now()
+  const raisedLately = (await deps.errands(now)).filter(
+    (errand) => now.getTime() - errand.raisedAt.getTime() <= ERRAND_AGAIN_MS,
+  )
+  // the friction loop's grouping, over the Errands of 48 hours: a group is a need that came back within them
+  const repeats = errandGroups(raisedLately, now, groupKeyOf).map((group) => group.errands)
+  const filed = await deps.filedSince(new Date(now.getTime() - BURST_MS))
+  const swept = sweep ? { stale: await deps.staleWaits(now), lastReadyAt: await deps.lastReadyAt(now) } : null
+  return deps.uow.run(async ({ team, capacity }) => {
+    const events = await team.events()
+    const candidates = eventWakes({ events, repeats, filed, now })
+    if (swept) {
+      const accountHasRoom = (await capacity.latestReadings()).some((reading) => hasRoom(reading, now))
+      candidates.push(...sweepWakes({ ...swept, accountHasRoom, now }))
+    }
+    let woke = 0
+    for (const candidate of candidates) {
+      const outcome = await queueWake(team, {
+        ...candidate,
+        member: QUEUE_MANAGER,
+        now,
+        cap: deps.wakesPerDay,
+        ownerTyping: false,
+        parked: false,
+      })
+      if (outcome !== 'duplicate' && outcome !== 'refused') woke += 1
+    }
+    return ok({ swept: swept !== null, woke })
+  })
+}
+
+/** The Queue Manager's wake check: events within a minute, the sweep every `SWEEP_MS`. */
+export const TEAM_LOOP = declareLoop({ name: 'team', leastMs: 60_000 })
+
+const SWEEP_MS = 45 * 60_000
+
+/** A restart sweeps at once: the wake keys make a second sweep add nothing. */
+export function teamLoop(wiring: LoopWiring, deps: TeamLoopDeps): LoopSpec {
+  let sweptAt: number | null = null
+  return passLoop(wiring, {
+    loop: TEAM_LOOP,
+    pass: async () => {
+      const now = deps.clock.now().getTime()
+      const sweep = sweptAt === null || now - sweptAt >= SWEEP_MS
+      const pass = await teamWakePass(deps, sweep)
+      if (pass.ok && sweep) sweptAt = now
+      return pass
+    },
+    active: (pass) => pass.woke > 0,
+    summary: (pass) => `${pass.swept ? 'swept' : 'events read'}, ${pass.woke} wake(s) added`,
+  })
+}
