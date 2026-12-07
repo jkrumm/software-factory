@@ -68,6 +68,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue cancel issue_5301 --reason "superseded by issue_5310"',
     index: ['owner', 'orchestrator'],
   },
+  'issue refile': {
+    task: 'plan',
+    line: 'file a dropped or cancelled Issue again, dependents included',
+    example: 'factory issue refile issue_5301 --title "Only the schema half" --reason "smaller cut"',
+    index: ['owner', 'orchestrator'],
+  },
   'issue pause': {
     task: 'wait',
     line: 'pause a started Issue until a time or the owner says so',

@@ -115,6 +115,8 @@ export interface PlanningStore {
   /** `project:row key` → the Issue it was filed as */
   filedRows(): Promise<Map<string, IssueId>>
   recordFiledRow(row: { project: string; key: string; issue: IssueId; at: Date; plan?: string }): Promise<void>
+  /** the plan rows filed as `from` are `to`'s now (`issue refile`): what waits for the row waits for the new Issue */
+  moveFiledRow(move: { from: IssueId; to: IssueId; at: Date }): Promise<void>
 
   plans(project?: string): Promise<PlanRecord[]>
   /** false when the stored plan has this blob already: an unchanged sync writes nothing */

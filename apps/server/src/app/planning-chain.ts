@@ -4,8 +4,10 @@ import {
   type IssueSize,
   LEAD_ACTIVE_ISSUE_STATES,
   OPEN_ISSUE_STATES,
+  PLAN_SHIPPED_OUTCOMES,
   UNSTARTED_ISSUE_STATES,
 } from '@software-factory/contract'
+import { replay } from '../domains/work/machine.ts'
 import { cycleThrough, type Edge, type EdgeKind, type EdgeSource, holds } from '../domains/planning/chain.ts'
 import { releaseRef } from '../domains/planning/gates.ts'
 import type { IssueEvent } from '../domains/work/events.ts'
@@ -482,13 +484,13 @@ export interface SupersedeInput {
 
 /**
  * Inside a transaction that holds the capacity lock: the open `after` and `needs` edges of open Issues on the closed
- * `issue` move to `by`, and `by supersedes issue` is written. The planning pass releases a moved edge as it releases any
+ * `issue` (only those of `kinds`, when given) move to `by`, and `by supersedes issue` is written. The planning pass releases a moved edge as it releases any
  * other, so a `needs` edge goes once `by` shipped. An error must roll the transaction back.
  */
-async function supersedeIn(
+export async function supersedeIn(
   stores: PlanningStores,
   deps: PlanningDeps,
-  input: SupersedeInput,
+  input: SupersedeInput & { kinds?: readonly EdgeKind[] | undefined },
 ): Promise<Result<{ moved: number }, PlanningError>> {
   const { issue, by, actor } = input
   const states = await stores.reads.statesOf([issue, by])
@@ -512,7 +514,8 @@ async function supersedeIn(
       !edge.satisfied &&
       holds(edge) &&
       open.has(edge.issue) &&
-      !(waiting.includes(edge.issue) && !edge.kind),
+      !(waiting.includes(edge.issue) && !edge.kind) &&
+      (input.kinds?.includes(edge.kind ?? 'after') ?? true),
   )
   const reason = input.reason ?? `Issue ${issueNumber(issue)} is superseded by Issue ${issueNumber(by)}`
   const at = deps.clock.now()
@@ -610,6 +613,86 @@ export function cancelBy(
       actor: input.actor,
     })
     return superseded.ok ? cancelled : err({ kind: 'supersede_refused', error: superseded.error })
+  })
+}
+
+export interface Cascade {
+  cancelled: IssueId[]
+  /** a lead had started these: they are left, and what waits behind them with them */
+  refused: { issue: IssueId; state: string }[]
+}
+
+/**
+ * `issue cancel --cascade`: cancels the head (one closed without shipping stays as it is) and, in the same transaction,
+ * every Issue that needs it, transitively, that no lead has started, each with the reason `cascade of <head>`. The walk
+ * goes on through an Issue that closed without shipping and stops at a started or a shipped one. A repeat of the call
+ * lists what the first one cancelled.
+ */
+export function cancelCascade(
+  deps: PlanningDeps,
+  input: Omit<Parameters<typeof cancelIn>[2], 'shippedElsewhere' | 'call'> & { call?: string | undefined },
+): Promise<Result<Recorded & { cascade?: Cascade }, IssueWriteError | PortError>> {
+  const call = input.call ?? deps.ids.next('call')
+  const head = input.issueId
+  return deps.uow.run<Recorded & { cascade?: Cascade }, IssueWriteError>(async (stores) => {
+    await stores.capacity.lock()
+    const history = await stores.work.history(head)
+    if (!history) return err({ kind: 'unknown_issue', issueId: head })
+    const wasClosed = replay(head, history).state === 'closed'
+    if (wasClosed) {
+      const closure = (await stores.reads.closuresOf([head])).get(head)
+      if (closure && PLAN_SHIPPED_OUTCOMES.includes(closure.outcome)) {
+        return err({
+          kind: 'filing_refused',
+          detail: `Issue ${issueNumber(head)} closed ${closure.outcome}: it shipped, so nothing behind it is cancelled`,
+        })
+      }
+    }
+    const recorded = await cancelIn(stores.work, deps, { ...input, call })
+    if (!recorded.ok) return recorded
+    if (!wasClosed && recorded.value.event.result === 'refused') return recorded
+
+    const edges = await stores.planning.edges()
+    const cascade: Cascade = { cancelled: [], refused: [] }
+    const seen = new Set<IssueId>([head])
+    const walk = [head]
+    for (let at = walk.shift(); at; at = walk.shift()) {
+      for (const edge of edges) {
+        if (edge.after !== at || edge.kind !== 'needs' || edge.satisfied || seen.has(edge.issue)) continue
+        const id = edge.issue
+        seen.add(id)
+        const events = await stores.work.history(id)
+        if (!events) continue
+        const dependent = replay(id, events)
+        const eventKey = key('cancelled', id, 'cascade', head, call)
+        if (dependent.state === 'closed') {
+          if (await stores.work.eventByKey(eventKey)) cascade.cancelled.push(id)
+          const closure = (await stores.reads.closuresOf([id])).get(id)
+          if (closure && !PLAN_SHIPPED_OUTCOMES.includes(closure.outcome)) walk.push(id)
+          continue
+        }
+        if (!(UNSTARTED_ISSUE_STATES as readonly string[]).includes(dependent.state) || dependent.attempt > 0) {
+          cascade.refused.push({ issue: id, state: dependent.state })
+          continue
+        }
+        const cancelled = await recordIn(stores.work, deps, {
+          issueId: id,
+          key: eventKey,
+          event: {
+            kind: 'cancelled',
+            payload: { reason: `cascade of ${head}`, ...(input.filer ? { filer: input.filer } : {}) },
+            actor: input.actor,
+          },
+        })
+        if (!cancelled.ok) return cancelled
+        cascade.cancelled.push(id)
+        walk.push(id)
+      }
+    }
+    if (!wasClosed || recorded.value.result === 'replayed') return ok({ ...recorded.value, cascade })
+    // The head was closed before this call: its own cancel changed nothing, which is no refusal of the cascade.
+    const detail = `Issue ${issueNumber(head)} was closed already: only what needs it is cancelled`
+    return ok({ ...recorded.value, result: 'ignored', event: { ...recorded.value.event, detail }, cascade })
   })
 }
 
