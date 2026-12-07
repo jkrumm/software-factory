@@ -458,7 +458,7 @@ describe('the command line of a generated command', () => {
     })
 
     test('--help lists both flags and names --acceptance the older form', async () => {
-      const help = (await cli([...ship.slice(0, 2), '--help'])).out
+      const help = (await cli([...ship.slice(0, 2), '--help', '--full'])).out
       expect(help).toContain('--met <text>')
       expect(help).toContain('--not-met <text>')
       expect(help).toContain('older form')

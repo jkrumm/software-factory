@@ -2,6 +2,18 @@ import type { VerbEntry } from './verb-docs.ts'
 
 /** The edge verbs of the owner, the orchestrator and the team, by command. */
 export const VERB_DOCS_EDGES: Readonly<Record<string, VerbEntry>> = {
+  hook: {
+    task: 'steer',
+    line: 'the Claude Code hook of a factory session',
+    example: 'factory hook session-start',
+    callers: ['agent'],
+  },
+  'plan merge': {
+    task: 'plan',
+    line: 'git merge driver for docs/plan.yaml',
+    example: 'factory plan merge base.yaml ours.yaml theirs.yaml',
+    callers: ['owner', 'agent'],
+  },
   'issue link': {
     task: 'plan',
     line: 'add an edge to a queued Issue, or relax a needs edge',

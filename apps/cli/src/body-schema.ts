@@ -89,6 +89,32 @@ const typeName = (node: Json): string | null => {
   return types.length === 1 ? String(types[0]) : null
 }
 
+const keysOf = (node: Json): string | null =>
+  isJson(node.properties) ? `{${Object.keys(node.properties).join(', ')}}` : null
+
+/**
+ * The shape of a JSON value in words, from the contract: the keys of an object, of a list's objects with the list's
+ * bounds, or the `x-shape` a schema with open keys states; null when the contract says nothing.
+ */
+function shapeOf(node: Json, root: Json): string | null {
+  if (typeof node['x-shape'] === 'string') return `<json object ${node['x-shape']}>`
+  if (typeName(node) === 'object') {
+    const keys = keysOf(node)
+    return keys && `<json object ${keys}>`
+  }
+  const item = typeName(node) === 'array' ? itemsOf(node, root) : null
+  const keys = item && keysOf(item)
+  if (!keys) return null
+  const { minItems, maxItems } = node
+  const count =
+    typeof minItems === 'number' && typeof maxItems === 'number'
+      ? `${minItems} to ${maxItems} `
+      : typeof maxItems === 'number'
+        ? `at most ${maxItems} `
+        : ''
+  return `<json array of ${count}${keys}>`
+}
+
 function hintOf(node: Json, root: Json, field: BodyField): string {
   const scalar = typeName(node) === 'array' ? (itemsOf(node, root) ?? {}) : node
   if (isIssueId(node, root)) return '<issue-id>'
@@ -137,9 +163,11 @@ export function fieldNotes(op: Operation, field: BodyField): { hint: string; not
   if (!found) return fallback
   const { node, root } = found
   const item = typeName(node) === 'array' ? (itemsOf(node, root) ?? {}) : node
+  const shape = field.kind === 'json' && !field.repeatable ? shapeOf(node, root) : null
   const notes = [
     ...(field.repeatable ? ['repeatable'] : []),
-    ...boundNotes(node, 'items'),
+    // a shape states its own bounds
+    ...(shape ? [] : boundNotes(node, 'items')),
     ...boundNotes(item, 'characters'),
     ...boundNotes(item, 'number'),
     ...(isIssueId(node, root) ? ['issue_<n> or a bare <n>'] : []),
@@ -147,7 +175,7 @@ export function fieldNotes(op: Operation, field: BodyField): { hint: string; not
       ? [`default ${typeof node.default === 'string' ? node.default : JSON.stringify(node.default)}`]
       : []),
   ]
-  return { hint: hintOf(node, root, field), notes }
+  return { hint: shape ?? hintOf(node, root, field), notes }
 }
 
 /**

@@ -400,7 +400,7 @@ describe('factory plan schema', () => {
 
   test('issue schema names the plan file', async () => {
     expect((await cli(['issue', 'schema'])).out).toContain('docs/plan.yaml')
-    expect((await cli(['issue', 'new', '--help'])).out).toContain('factory plan check docs/plan.yaml')
+    expect((await cli(['issue', 'new', '--help', '--full'])).out).toContain('factory plan check docs/plan.yaml')
     expect(JSON.parse((await cli(['issue', 'schema', '--format', 'json'])).out).where.join('\n')).toContain(
       'docs/plan.yaml',
     )

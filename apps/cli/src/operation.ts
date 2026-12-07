@@ -104,8 +104,10 @@ export interface ExtensionFlag {
 export interface OperationExtension {
   /** flags that feed a body field, which the contract has no flag for */
   flags?: readonly ExtensionFlag[]
-  /** appended to `<command> --help` */
+  /** appended to `<command> --help --full` */
   help?: string
+  /** the rule lines of `<command> --help`, at most three; without them a short `help` is shown whole, a long one not at all */
+  rules?: readonly [string, string?, string?]
   /** json body fields that must be an object, by name, with the hint a value that is not one gets */
   jsonObjectFields?: Readonly<Record<string, string>>
   /** json body fields that must be an array, by name, with its shape in words: the usage error states it */

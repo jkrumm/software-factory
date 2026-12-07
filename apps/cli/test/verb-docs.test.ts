@@ -31,7 +31,7 @@ const ALL = [...GENERATED, ...HAND]
  * the names here, and a name that has an entry fails the test. The list holds the verbs that existed, or that master added
  * while those rows were pending; once the rows land a new verb gets its entry, never a line here, and the cap below falls.
  */
-const UNDOCUMENTED: readonly string[] = ['hook', 'plan merge']
+const UNDOCUMENTED: readonly string[] = []
 
 /** What is wrong with a table against the verbs that exist; one sentence per problem, naming the verb. */
 function problemsOf(input: {
@@ -95,7 +95,7 @@ describe('the verb table', () => {
   })
 
   test('the allowlist only shrinks', () => {
-    expect(UNDOCUMENTED.length).toBeLessThanOrEqual(2)
+    expect(UNDOCUMENTED.length).toBeLessThanOrEqual(0)
   })
 
   test('the allowlist is sorted and without duplicates', () => {

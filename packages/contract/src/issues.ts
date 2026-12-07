@@ -18,6 +18,10 @@ export const IssueRefInput = z
   .meta(ISSUE_ID_META)
 
 const Call = z.string().trim().min(1).max(128)
+/** the keys the filing contract recommends (`FACTS_KEYS`, which a test holds equal): any other is passed on too */
+const FactsInput = z
+  .record(z.string(), z.unknown())
+  .meta({ 'x-shape': '{why, what, change, acceptance, decided, not}' })
 /** the longest `text` an Issue is filed with */
 export const NEW_ISSUE_TEXT_MAX = 20_000
 const Text = z.string().trim().min(1).max(NEW_ISSUE_TEXT_MAX)
@@ -34,7 +38,7 @@ export const NewIssueBody = z
     repo: z.string().trim().min(1).max(1024),
     title: z.string().trim().min(1).max(512),
     /** what the lead is told besides the title: a JSON object of named facts */
-    facts: z.record(z.string(), z.unknown()).optional(),
+    facts: FactsInput.optional(),
     /** the lead's tier and effort: `{tier, effort}` or `{role}`; checked by the server (422 `seat_refused`, naming the field) */
     seat: SeatInput.optional(),
     /** the resource it runs in; the repo's `project.yaml` `lanes:` caps how many leads of a lane run at once */
@@ -85,7 +89,7 @@ export const NewIssueAnswer = z
 export const AmendBody = z
   .strictObject({
     /** the whole new facts object; every key of the old one that it does not name is removed (the plan steward's key stays) */
-    facts: z.record(z.string(), z.unknown()).optional(),
+    facts: FactsInput.optional(),
     /** `<key>=<value>`, once per key; an empty value removes the key. Not with facts */
     set: z.array(z.string().min(2).max(NEW_ISSUE_TEXT_MAX)).max(50).optional(),
     /** the new free text (what `issue new --text` filed) */

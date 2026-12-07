@@ -25,7 +25,7 @@ export const ResolvedSeat = z
 export type ResolvedSeat = z.infer<typeof ResolvedSeat>
 
 /** The wire shape of a seat: any object, so a bad one is the server's 422 naming the field, not a bare 400. */
-export const SeatInput = z.record(z.string(), z.unknown())
+export const SeatInput = z.record(z.string(), z.unknown()).meta({ 'x-shape': '{tier, effort} or {role}' })
 
 export type SeatParse = { ok: true; seat: Seat } | { ok: false; field: string; detail: string }
 
