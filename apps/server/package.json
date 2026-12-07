@@ -12,7 +12,8 @@
     "@software-factory/accounts": "workspace:*",
     "@software-factory/contract": "workspace:*",
     "@software-factory/project-lint": "workspace:*",
-    "basalt-server": "1.5.1",
+    "basalt-config": "1.1.1",
+    "basalt-server": "1.7.0",
     "elysia": "1.4.32",
     "yaml": "2.9.1",
     "zod": "4.6.7"
@@ -24,11 +25,10 @@
     "doctor": {
       "allow": {
         "local-signals": {
-          "reason": "second processes only: one-shot commands of a deploy, and the child processes and fixtures of scripts/ and test/",
+          "reason": "second processes only: one-shot commands of a deploy, and the child processes and fixtures of test/",
           "paths": [
             "src/migrate-check.ts",
             "src/issue-rows-check.ts",
-            "scripts",
             "test"
           ]
         },
