@@ -1,5 +1,11 @@
 import { isStorable } from '@software-factory/contract'
-import { MISPLACED_ROW, type PlanRowFile, parsePlanFolder, rowPlace } from '@software-factory/contract/plan-folder'
+import {
+  isDonePath,
+  MISPLACED_ROW,
+  type PlanRowFile,
+  parsePlanFolder,
+  rowPlace,
+} from '@software-factory/contract/plan-folder'
 import type { PlanRecord, PlanRowRecord } from './plan-tables.ts'
 
 /**
@@ -151,7 +157,7 @@ export function syncedFolder(input: {
   }
   const removedPlans = input.plans.filter((plan) => !planFiles.has(plan.plan)).map((plan) => plan.id)
   const removedRows = input.rows
-    .filter((row) => !byKey.has(row.key) && !row.open && rowPlace(row.path.slice(PLAN_FOLDER.length + 1))?.done)
+    .filter((row) => !byKey.has(row.key) && !row.open && isDonePath(row.path))
     .map((row) => row.key)
   return { plans, removedPlans, rows, removedRows, bothLayouts }
 }
