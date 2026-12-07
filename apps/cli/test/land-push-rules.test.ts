@@ -8,6 +8,7 @@ import {
   git,
   land,
   locks,
+  masterMoves,
   masterOf,
   onMaster,
   sleepers,
@@ -178,6 +179,43 @@ describe('factory land', () => {
     const result = await land().done
     expect(result.code).toBe(1)
     expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2,/)
+  })
+
+  test('a push repo whose rebase moved the head refuses it when the rebased head fails its check, before the push', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await masterMoves('.fail-check', 'broken\n')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('make check exited')
+    expect(result.err).not.toContain('land: push:')
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a push repo whose rebase moved the head lands it when the rebased head passes its check', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await masterMoves('other2.txt', 'two\n')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: push:')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a push repo refuses to push onto a default branch whose last CI run is red, and --allow-red lands it', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://ci/red"}]',
+    )
+    const before = await masterOf()
+    const refused = await land().done
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('last finished CI run is failure (https://ci/red)')
+    expect(refused.err).not.toContain('land: push:')
+    expect(await masterOf()).toBe(before)
+    const allowed = await land(['--allow-red']).done
+    expect(allowed.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
   test('a merged pull request counts once, however often the land is run again', async () => {

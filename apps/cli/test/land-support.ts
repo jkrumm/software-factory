@@ -161,6 +161,8 @@ export function useLandWorld(): void {
     await git(work, 'checkout', '--quiet', '-B', 'master')
     await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\n')
     await writeFile(join(work, 'README.md'), 'app\n')
+    // the check a push repo's land runs on a rebased head: it fails while the file `.fail-check` is on the head
+    await writeFile(join(work, 'Makefile'), 'check:\n\t@test ! -e .fail-check\n')
     await git(work, 'add', '.')
     await git(work, 'commit', '--quiet', '-m', 'init')
     await git(work, 'push', '--quiet', 'origin', 'master')
