@@ -55,6 +55,7 @@ describe('factory land of a push-declared repo', () => {
     const result = await land([], FAST).done
     expect(result.code).toBe(1)
     expect(result.err).toMatch(/land: ci: refused: no run of ci\.yml on [0-9a-f]{7}/)
+    expect(result.err).toContain('restore ci.yml on this branch')
     expect(result.err).not.toContain('none owed')
     expect(await calls()).not.toContain('gh pr merge')
   })

@@ -1700,14 +1700,20 @@ class Lander {
       files.length === 0
         ? ''
         : `; .github/workflows on this head ${files.includes(ciWorkflow) ? 'has' : `has no ${ciWorkflow}, only`}: ${files.join(', ')}`
+    // a head that dropped the CI file the base still holds is a branch to repair, not a CI name to set
+    const onBase = await this.sh.read(['git', 'ls-tree', '--name-only', this.origin, '.github/workflows/'])
+    const dropped =
+      !files.includes(ciWorkflow) && (onBase ?? '').split('\n').some((path) => basename(path) === ciWorkflow)
     return new Refused(
       'ci',
       `no run of ${ciWorkflow} on ${short(head)} ${Math.round(ms / 1000)}s after every check passed${held}`,
-      `where another workflow is the CI of ${base}: set ciWorkflow to its file name in the committed project.yaml, commit it, then factory land again (a repo that commits none: change the owner's host file by an Errand, since a new project.yaml would replace that file whole)${
-        files.includes(ciWorkflow)
-          ? `; where ${ciWorkflow} only starts late: factory land again; only when every workflow's paths filter skips this change: factory land --no-ci`
-          : ''
-      }`,
+      dropped
+        ? `restore ${ciWorkflow} on this branch: ${this.origin} holds it, then factory land again`
+        : `where another workflow is the CI of ${base}: set ciWorkflow to its file name in the committed project.yaml, commit it, then factory land again (a repo that commits none: change the owner's host file by an Errand, since a new project.yaml would replace that file whole)${
+            files.includes(ciWorkflow)
+              ? `; where ${ciWorkflow} only starts late: factory land again; only when every workflow's paths filter skips this change: factory land --no-ci`
+              : ''
+          }`,
     )
   }
 
