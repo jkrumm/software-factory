@@ -79,6 +79,7 @@ Changes land through a pull request (`project.yaml` `ship:`), conventional commi
   (the server files its rows as Issues). Writing a plan file: `docs/plan.md`; a `project.yaml`: `docs/project.md`.
 - Before changing the Console listener, the CLI's credentials, the merge window, a deploy variable or a CI job, read `docs/operations.md`.
 - Why a lead is briefed as it is: `apps/server/src/domains/leads/brief.ts`. What a reviewer treats as failure: `REVIEW.md`.
+- An upkeep plan (its figure, weekly budget and no-gos): the template `docs/templates/upkeep-plan.md`.
 - Client pieces (Herdr glance mod, hook entries, OpenCode lead plugin, `rd`, Hermes skill): `integrations/`.
 
 Update this file with the code it describes; a detail in the code or in `docs/` is deleted here.
