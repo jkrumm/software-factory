@@ -414,7 +414,7 @@ async function readCloses(sql: SQL, to: Date): Promise<number[]> {
   const rows = (await sql`
     SELECT floor(extract(epoch FROM (at - ${from})) / 86400)::int AS day, count(*)::int AS closes
     FROM factory.issue_events
-    WHERE result = 'applied' AND to_state = 'closed' AND at >= ${from} AND at < ${to}
+    WHERE result = 'applied' AND to_state = 'closed' AND from_state IS DISTINCT FROM 'closed' AND at >= ${from} AND at < ${to}
     GROUP BY 1`) as { day: number; closes: number }[]
   const perDay = Array.from({ length: PLAN_CONTEXT_CLOSE_DAYS }, () => 0)
   for (const row of rows) if (row.day >= 0 && row.day < PLAN_CONTEXT_CLOSE_DAYS) perDay[row.day] = row.closes

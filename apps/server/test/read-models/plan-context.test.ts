@@ -345,6 +345,8 @@ describe('over the database', () => {
     await closed('issue_901', new Date(NOW.getTime() - 7 * day))
     await closed('issue_902', new Date(NOW.getTime() - 1_000))
     await closed('issue_903', new Date(NOW.getTime() - 8 * day))
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+      VALUES (${`ev_${++keys}`}, 'issue_901', ${`k_${keys}`}, 'amended', '{}'::jsonb, 'owner', ${new Date(NOW.getTime() - 2_000)}, 'applied', 3, 'closed', 'closed')`
     const after = PlanContext.parse(await read(plan)).queue.closesPerDay
     expect(after.map((n, i) => n - (before[i] ?? 0))).toEqual([1, 0, 0, 0, 0, 0, 1])
   })
