@@ -53,7 +53,7 @@ export interface PlanningStore {
     source?: EdgeSource
     actor?: string
     reason?: string
-    /** a lead's own wait: an edge stored before is opened again, as stated (no `days`, nobody inferred it) */
+    /** a lead's own wait: a released edge stored before is opened again (no `days`, nobody inferred it); an open one stays whose it was */
     rearm?: boolean
   }): Promise<boolean>
   /**

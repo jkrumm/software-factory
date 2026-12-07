@@ -249,7 +249,8 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           ${
             rearm
               ? tx`ON CONFLICT (issue_id, after_issue, kind) DO UPDATE SET days = EXCLUDED.days, created_at = EXCLUDED.created_at,
-                  inferred_by = EXCLUDED.inferred_by, satisfied_at = NULL, held_at = NULL, ready_since = NULL`
+                  inferred_by = EXCLUDED.inferred_by, satisfied_at = NULL, held_at = NULL, ready_since = NULL
+                  WHERE planning_edges.satisfied_at IS NOT NULL`
               : tx`ON CONFLICT DO NOTHING`
           } RETURNING *
         )

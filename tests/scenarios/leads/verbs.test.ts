@@ -150,14 +150,18 @@ test('a wait the owner ends by waking the lead leaves no edge and no gate behind
   const issue = await w.admitted()
   await w.tick()
   const gate = 'release:basalt-ui@>=9.0.0'
-  await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', blocker, '--gate', gate])
+  const stated = await w.admitted()
+  await w.tick()
+  // the owner's own edge on the working Issue: the lead's defer behind the same Issue does not make it the wait's
+  expect((await w.cli(['plan', 'after', '--body', body({ issue, after: [stated] })])).code).toBe(0)
+  await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', blocker, '--after', stated, '--gate', gate])
   await w.note(issue, 'go on without it', { wake: true })
   expect(await stateOf(issue)).toEqual(['working', null])
   expect((await w.cli(['plan', 'pass'])).code).toBe(0)
-  const [left] = await w.world.db.sql`
-    SELECT (SELECT count(*) FROM factory.planning_edges WHERE issue_id = ${issue})::int AS edges,
-      (SELECT count(*) FROM factory.planning_gates WHERE issue_id = ${issue})::int AS gates`
-  expect(left).toMatchObject({ edges: 0, gates: 0 })
+  const edges = await w.world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue}`
+  expect([...edges]).toEqual([{ after_issue: stated }])
+  const [gates] = await w.world.db.sql`SELECT count(*)::int AS n FROM factory.planning_gates WHERE issue_id = ${issue}`
+  expect(gates?.n).toBe(0)
 })
 
 test('a defer until a time waits and wakes as before, with no edge and no gate', async () => {

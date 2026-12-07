@@ -40,7 +40,7 @@ const chainOf = ({ planning }: Pick<PlanningStores, 'planning'>): Promise<Edge[]
 /**
  * Records a `deferred` event and, for one that waits on Issues or gates, writes them in the same transaction: an
  * `after` edge per Issue (source `defer`, its actor the one who deferred) and a gate per `<kind>:<ref>` on the Issue
- * itself, both opened again when stored before. A closed Issue is a fine blocker (the next pass releases it); an unknown
+ * itself. A released edge and a stored gate are opened again; an open edge somebody stated stays theirs. A closed Issue is a fine blocker (the next pass releases it); an unknown
  * one, a cycle or a release range nothing can read refuses the whole call.
  */
 export async function recordDeferral(
