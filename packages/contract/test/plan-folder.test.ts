@@ -41,13 +41,19 @@ const FIELDS = [
 
 const row = (extra: Record<string, unknown> = {}) => stringify({ title: 'A row', facts: { why: 'x' }, ...extra })
 
+/** The shapes the live plan may stop holding: it keeps open rows only, down to none. */
+const SAMPLES: PlanRow[] = [
+  { key: 'read', title: 'A read', facts: { why: 'x' }, kind: 'chore', after: ['build'], after_days: 7 },
+  { key: 'dated', title: 'A dated row', facts: { why: 'x' }, not_before: '2027-01-05', prio: 1 },
+]
+
 describe('the legacy plan through the row file', () => {
-  const rows = legacyPlan()
-  const own = rows.filter((r) => r.issue === undefined)
+  const own = [
+    ...SAMPLES,
+    ...legacyPlan().filter((r) => r.issue === undefined && !SAMPLES.some((s) => s.key === r.key)),
+  ]
 
   test("this repo's docs/plan.yaml converts and back with 0 mismatches", () => {
-    // done rows are pruned over time, so the count only proves the file was read
-    expect(own.length).toBeGreaterThan(0)
     const mismatches: string[] = []
     for (const legacy of own) {
       const from = fromLegacyRow({ row: legacy })
@@ -69,9 +75,7 @@ describe('the legacy plan through the row file', () => {
   })
 
   test('adopted rows have no row file', () => {
-    const stub = rows.find((r) => r.issue !== undefined)
-    expect(stub).toBeDefined()
-    if (stub) expect(fromLegacyRow({ row: stub }).ok).toBe(false)
+    expect(fromLegacyRow({ row: { key: 'old', issue: 1 } }).ok).toBe(false)
   })
 
   test('every converted row is a valid row file and the folder of them parses without an error', () => {
@@ -86,9 +90,8 @@ describe('the legacy plan through the row file', () => {
   })
 
   test('a written row file keeps the field order', () => {
-    const sample = own.find((r) => r.after && r.after_days && r.not_before === undefined)
-    const from = sample && fromLegacyRow({ row: sample })
-    if (!from?.ok) throw new Error('no sample')
+    const from = fromLegacyRow({ row: SAMPLES[0] as PlanRow })
+    if (!from.ok) throw new Error(from.message)
     const names = Object.keys(from.value.file)
     expect(names).toEqual(ROW_FIELD_ORDER.filter((name) => names.includes(name)))
     expect(names.at(-1)).toBe('facts')
