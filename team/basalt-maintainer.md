@@ -23,7 +23,7 @@ A new default is decided from what the consumers' leads found, written with its 
 
 ## Figure
 
-Waivers of a basalt rule that name no upstream Issue (`upstream:<id>`): 73 of 78 on 5 December. Beside it: release lag per library (what master holds that npm does not), and the share of the libraries' dollars spent on consumer asks.
+Waivers of a basalt rule that name no upstream Issue (`upstream:<id>`): 73 of 78 on 5 December. Beside it: release lag per library (what master holds that npm does not), and the share of the libraries' list dollars spent on consumer asks (the packet's `consumer asks` line, 7 days; `unread` is written as it is).
 
 ## Wakes on
 
