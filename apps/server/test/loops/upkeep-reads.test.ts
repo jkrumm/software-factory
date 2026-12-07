@@ -34,7 +34,7 @@ beforeAll(async () => {
   await folderRow('own', 'upkeep', true, '{apps/api}')
   const plan = {
     rows: [
-      { key: 'not-filed', facts: { what: 'apps/api/src/mail.ts' } },
+      { key: 'not-filed', facts: { what: 'apps/api/src/mail.ts', change: 'Rewrite apps/api/src/send.ts' } },
       { key: 'closed', facts: { what: 'apps/api/src/gone.ts' } },
       { key: 'adopted', issue: 3, facts: { what: 'apps/api/src/adopted.ts' } },
       { key: 'adopted-closed', issue: 9, facts: { what: 'apps/api/src/shipped.ts' } },
@@ -54,7 +54,7 @@ test("only the member's own filings into the plan since the week began count", a
 test("the open rows of the repo's other plans are listed, from the folder and from docs/plan.yaml", async () => {
   expect(await loopReads(db.sql).openRowTexts('argo', 'upkeep')).toEqual([
     { paths: ['apps/web/src/pages'], what: 'the words' },
-    { paths: [], what: 'apps/api/src/mail.ts' },
+    { paths: [], what: 'apps/api/src/mail.ts Rewrite apps/api/src/send.ts' },
     { paths: [], what: 'apps/api/src/adopted.ts' },
   ])
 })

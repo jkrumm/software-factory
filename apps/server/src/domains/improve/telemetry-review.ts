@@ -51,7 +51,7 @@ export function upkeepBoundsOf(body: string): UpkeepBounds | string {
 }
 
 /** A no-go that says "any file an open row ... names" stands for those rows' paths, not for its words. */
-const OPEN_ROWS = /\bopen row\b/i
+const OPEN_ROWS = /\bopen rows?\b/i
 /** Words that name no area: articles, and the scaffolding every path has. */
 const FILLER = new Set(
   'a an the any all and or of data file files path paths apps packages src lib ts tsx js json md yaml yml'.split(' '),
@@ -72,7 +72,12 @@ function names(word: string, pathWord: string): boolean {
   return stem.length >= 4 ? pathWord.startsWith(stem) : pathWord === stem
 }
 
-const trimmedPath = (path: string): string => path.replace(/^\.\//, '').replace(/(\/\*+)?[/.,:;]*$/, '')
+/** A path without a leading `./`, a line number, a trailing glob or punctuation. */
+const trimmedPath = (path: string): string =>
+  path
+    .replace(/^\.\//, '')
+    .replace(/(:\d+)+$/, '')
+    .replace(/(\/\*+)?[/.,:;]*$/, '')
 
 /** Whether one path is the other or lies under it. */
 const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)

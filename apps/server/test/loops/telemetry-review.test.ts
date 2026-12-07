@@ -452,6 +452,7 @@ test('the budget, the no-gos and the week of a plan.md', () => {
   expect(noGoOf(['src/paymentClient.ts'], ['payments'], [])).toBe('payments')
   expect(noGoOf(['infra/prod/db.tf'], ['infra/prod'], [])).toBe('infra/prod')
   expect(noGoOf([], ['auth'], [])).toBeNull()
+  expect(noGoOf(['src/a.ts:42'], ['files the open rows name'], ['src/a.ts'])).toBe('files the open rows name')
   expect(noGoOf(['apps/api/src/garmin/sync.ts'], ['the Garmin health ingestion path'], [])).toBe(
     'the Garmin health ingestion path',
   )
