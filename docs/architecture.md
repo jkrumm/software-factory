@@ -155,105 +155,15 @@ triage outcome (`docs/language.md`).
 
 ## Capacity and leads
 
-What runs on this host, and why an Issue waits. The reasons are in [the limits page](guide/limits.md) and [the leads section](guide/parts.md#leads);
-every setting a loader reads, with its default, is in [settings](settings.md). Each rule names the symbol that holds it.
-
-**Admission** (`domains/capacity/admission.ts`) is pure and decided again at every claim, in this order:
-
-- **Queue**: `drain` starts nothing, except an incident in a project's drain; the message names who set it, why and when it ends (`capacity_queue_states`); a drain whose `until` has passed reads as `run` and nothing is written.
-- **Doctor** (`domains/capacity/doctor.ts`): a red `doctor` target holds the project's Issues queued and skips its hygiene `check` probe.
-  The self-watch's `doctor_red` Issue is not refused. A doctor that cannot run admits.
-- **Boot grace** (`domains/capacity/boot.ts`): for 30 minutes after boot, no lead until the newest samples show low load and memory; then one lead every 2 minutes.
-- **Load** (`domains/capacity/host.ts`, `hostRule`): a load ceiling in multiples of the cores. A process storm is the selfwatch loop's finding, no gate.
-- **Memory**: the swap-out and swap ceilings of the host reading. Nothing is reserved on top for a repo or a lane. Refusal kind `memory`.
-- **Disk** (`domains/capacity/disk.ts`): a fit of the repo's worktree footprint (p80 of ten attempts) against free disk less headroom
-  (10 GiB or 10 % of the volume, so about 90 % used, under the disk alert's 93 %). Kind `disk`. Disk is no cap.
-- **Lanes and claims**: `lanes` caps a resource inside a repo (`domains/capacity/lanes.ts`); `leads` caps the repo's claims. A fix is never held.
-- **Test line and lead aim**: `lineRefusal` (kind `tests`) and `aimRefusal` (kind `aim`, last) hold new leads; see Test slots.
-  A woken lead passes the same two before its claim on resume (`wakeHold`; a fix, the drill and a lead woken into its watch pass), and until then counts as running and starting ahead of every new lead (`wokenLeads`); at most two leads start in any two minutes (`FACTORY_LEAD_PACE`, 0 off; `paceRefusal`, kind `aim`, NL71).
-- **Account**: `packages/accounts` decides which accounts are open and in what order (`adapters/planning/accounts-source.ts`); no count of leads
-  closes one (NL61). The picker still skips an account at its own limit (a window at 100 % or a rate limit, `isSpent`) whatever the verdict says. A reading not renewed for ten minutes admits nothing. An account a turn ended on a 401 stays closed until its login Errand closes (`account_auth_marks`).
-
-**Walls and moves.** A lead that hits an account's limit stalls as `wall` until the window resets (`wallResetAt`, `windowOf`), and the account is marked limit-hit until then (`windowHit`, `hitUntil`: the package's `exhausted` mark, which the picker honours over any sample). A quiet turn on an
-account the factory closed below its own limit is a lead working, not a wall; `holdWalledLeads` stalls it only when the account is `spentOf`.
-A working lead whose open turn has had no hook event and no transcript write for three hours lost its turn's end
-(`endSilentTurns`): it is recorded, the session reads idle and the steward wakes it.
-A lead of a program whose background tasks are all shells (OpenCode, `backgroundIsProcess`) that ended its turn with one listed, and runs nothing below its process and its `helpers`, waits on nothing: a shell OpenCode lost reports no exit, so the steward drops the background threshold for it (`backgroundEnded`) and nudges at the plain one, saying the shell is gone (Issue 5258).
-While its account is closed and another is open, the steward moves the lead (`moveWalled`): the same session resumes under the other
-account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which never refuses its resume (the lead aim and its pace may, NL71); owed places go oldest first.
-A resting lead (dormant, a shell, or its turn ended) whose account is `spentOf` is moved the same way before a note
-reaches it or its session is restarted (`moveSpent`). Claude Code asks first when `--resume` names a session another account began ("This
-session belongs to another account", then "Copy this session to ...?"); the start's proof (`prove`) answers both from the screen
-(`accountDialogKeys`), since an unanswered question holds the lead silent for as long as nobody presses a key.
-
-**API errors** (`domains/leads/apierror.ts`, `kindOfApiError`). A turn that ends on an API error fires `StopFailure`. A transient error (429, 5xx,
-a timeout, a 403 `authentication_failed`, a malformed OpenCode stream event) gets one `continue` after a growing delay, at most five per incident; three leads failing within five
-minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a revoked token) marks the account and raises one login Errand.
-
-**The lead's life**
-
-- **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>`, terminal, then the brief (`domains/leads/brief.ts`). A start the host
-  fails is retried by the outbox at most 5 minutes apart, the attempt keeping its number and claim. Only a refusal is a lost lead.
-  A worktree nests inside its checkout, so the setup installs that checkout's dependencies first when it holds a `package.json`
-  and was never installed (`adapters/git/worktrees.ts`): a tool walking up from the worktree reads the checkout's `node_modules`,
-  and one that is missing fails a build the same tree outside the checkout would finish.
-- **Program** (`LeadProgram` in `domains/leads/ports.ts`): a lead is a program in a herdr-core terminal. `adapters/hc/terminals.ts` speaks only to the
-  core and asks the program's profile for its arguments (start and resume), environment, the step before a start, whether an argv is the program,
-  the screen (a note's prompt, a turn ended on an API error, a question before it runs), its event kinds, transcript directories and the section it adds to the brief. Two profiles:
-  Claude Code (`adapters/programs/claude-code.ts`) and OpenCode on an open model (`adapters/programs/opencode.ts`, the role rows `open-light`, `open-lead` and `open-strong`: one per rung of the role ladder, each the GPT rung of its Claude row). OpenCode starts through one launcher
-  (`FACTORY_OPENCODE_BIN`, dotfiles' `scripts/oc-lead`: tier word in, model out, no model id here) with the session id derived from the spawn key, takes no account, and reports its turns through a
-  plugin (`integrations/opencode/factory-lead`) that calls `factory hook` with Claude Code's payloads; its brief has the lead start the one subagent it may use, the reviewer (`subagent` tool, rendered by dotfiles), and block with what is missing where it cannot: `covered` never counts an author's own review. A work project's Issue seated on
-  one of them starts on the lead row, with a note (`leads-start.ts` `seatFor`). A terminal carries `factory.program`; one without it is `claude-code`, and a resume keeps
-  the program the session ran on. Stop is the core's `terminal.kill` for every program.
-- **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.
-- **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. Only a turn begun after a call that may have
-  reached the lead (`sent_at`) proves an unconfirmed one: a 'busy' answer keeps the claim (the force wait counts from it) and sends nothing. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.
-- **Quiescing** (`domains/leads/quiesce.ts`): a lead quiet in a wait is ended and marked dormant; worktree, branch and session id stay. Never quiesced:
-  a stall, a turn in progress or with background work, a process under it (other than its program's own `helpers`, OpenCode's server), a slot in its worktree. A program with no `limit_stop` event is never held at the wall. The wake resumes the session (`HcTerminals.revive`, Claude Code's `--resume`).
-  A live terminal that runs no agent after a restart is a lost lead (`lead_losses`).
-- **Stop rule** (`domains/leads/stop.ts`): a lead that stops with nothing reported is sent back once; the next stop is let through.
-- **Finalize** (`app/leads-finalize.ts`): transcripts archived (zstd, kept `FACTORY_ARCHIVE_RETENTION_DAYS` days); an OpenCode
-  lead reports its session database as its transcript, whose `session_message` rows are exported as JSONL (the database stays). The worktree and branch go when their
-  commits are on the base (`git cherry` for squashed patches). Tracked files that are only gone are restored first and hold nothing; untracked files are copied to the archive, build output is deleted, and a kept tree of a
-  closed Issue is looked at hourly (`app/leads-sweep.ts`). On close every `factory/<issue>-*` branch goes once it is on origin's default (`adapters/git/branches.ts`).
-
-**Backoffs** (`kernel/backoff.ts`). The steward's backoff is a timed wait: one hour, doubling per backoff of the attempt, at most twelve (five
-rungs). Past the last rung, with the same cause and nothing from a person since, it is a drop. A lost lead is started again three times in all (the machine's two restarts plus the steward's requeues, counted from the events): then the steward stops requeuing, notes the Issue and files one signal for the cause, and the Issue stays a `lead_gone` stall until a note wakes it. An awaited event with no Issue and no pull request is
-`issue defer --until`, never a block.
+Admission, account walls and moves, lead lifecycle and backoffs are in [capacity and leads](capacity-and-leads.md).
 
 ### Replan
 
-A Replan is an Issue (`Replan: <project>`) whose lead rereads the plan against the open and recently closed Issues and proposes a Spec:
-new, changed or dropped rows, `after` edges to add or remove, Issues to cancel or re-file. Every non-obvious choice is a Decision raised
-before the Spec is submitted. The owner files one with `factory plan replan <project> [--ask "..."]`; the factory files none. A row held by `after_needs: shipped`
-stays `waiting` with its `held:` reason until a person or a planning session settles it; `factory plan show` names it. A gate holds what needs its answer; a Replan frees the rest: a dependent is freed
-only when its work stands under every answer the owner can give and a revert undoes it. A proposal is settled by rule and applied at once through the
-ship path, unless a row it names under `plan` is an owner gate: that one goes to the owner. One Replan is open per project.
-
-On a verdict of Looks good the lead edits `docs/plan.yaml` through the ship path and applies edge changes and cancellations with
-`factory issue replan <id> --attempt <n> --body '<json>'`. The server gates that verb (`app/planning-replan.ts`, `applyReplan`): the Issue must be a
-Replan its lead works on, its latest Spec revision must say Looks good, and every Issue it re-edges or cancels must be of the Replan's project
-(a blocker may be any open Issue; a removed edge's dependent may be another
-project's open Issue when every Issue it waits after is of this project). The whole call is refused otherwise. The owner-only edge and cancel routes stay shut to a lead; the only
-cancel is `factory issue withdraw` (`withdrawIssue`).
+The Replan process is in [capacity and leads](capacity-and-leads.md#replan).
 
 ### Test slots
 
-`factory slot run` takes a host-wide slot around each heavy command; a wait past 45 minutes exits 75 (`domains/capacity/slots.ts`). A server that is
-down grants host-local slots (`~/.local/state/factory/local-slots`), so repair still runs. A run of a few test files (`--quick`) takes the host's
-one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "Check tiers").
-
-- **Grant**: a base count (`FACTORY_SLOTS`) and the aim above it. A step beyond the base waits while the load tripwire holds (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in
-  `domains/capacity/host.ts`: over the lead ceiling in each of the newest five samples). The trip holds until the newest three samples are at three
-  quarters of the ceiling or under. While swap grows or the tripwire holds, only the first step runs.
-- **Fit**: a step's peak is learned per project (`stepNameOf`, `domains/capacity/costs.ts`) as the p80 of its eight newest runs; a step with nothing
-  learned is sized by a prior and never refused (`stepPrior`).
-- **Order** (`lineOrder`): a small step passes a head that does not fit; a passed head's memory is reserved after ten minutes (`reservedStartMs`). An
-  `apple` step (`exclusiveStepOf`) runs one at a time, whichever repo runs it.
-- **Aim** (`domains/capacity/slot-aim.ts`): once a minute the slot count moves AIMD on the kernel's pressure level and swap. Growing swap or swapouts over the ceiling
-  halve it, again only while swap still rises or swapouts go on; level 4 drops it to one, and a level 2 with neither takes one slot off once per episode (NL68, NL69). It has no static ceiling: five quiet minutes with a waiter add a slot while the load tripwire is clear. The lead aim (`leadAimStep`) gates lead admission by the test line, the load tripwire and memory trouble (swap growing, swapouts over the ceiling, level 4, a level 2 on which the slot aim lost slots; any other level 2 is no input, NL56, NL67, NL70). Memory trouble steps it down from the leads running, never from its own value, and it stays under the count the trouble began at until 30 quiet minutes (NL70). It fails closed with neither line nor load read. It adds no lead while the slot aim is below the count it was lowered from with steps waiting, and after memory trouble does not get back to its own earlier count before the slot aim is back; while that is pending, a queued Issue waiting for the lead aim counts as a slot waiter (NL69).
-- **Holds and results**: each grant is a row in `factory.slot_holds` (`saveSlots`); each wait counts its reason in `factory.slot_waits`; each step writes
-  `factory.step_costs` and its JUnit results (`apps/cli/src/junit.ts`). Only a run inside a slot reports.
+The host-wide test slots, their grants, fit, order, aim and results are in [capacity and leads](capacity-and-leads.md#test-slots).
 
 ### Steps off the mini
 
@@ -586,4 +496,3 @@ last 7 days measured: windows, merges, the median hold, and the median and p90 w
   resume, account environment and screen reader sit behind one profile each (`apps/server/src/adapters/programs/claude-code.ts`, `opencode.ts`); Claude Code is still
   assumed by the hook events (`apps/cli/src/hook.ts`, which the OpenCode plugin feeds with the same payloads), the transcript parsers and `packages/accounts`; outside this repo, the guard hooks (one of seven shell guards runs under OpenCode)
   and `rd`. It would reopen with a metered budget several times larger, or a need to run without the one vendor.
-
