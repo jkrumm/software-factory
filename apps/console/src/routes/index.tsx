@@ -28,7 +28,7 @@ import { workSearchOf } from '@/lib/work'
 const PulseChart = lazy(() => import('@/components/pulse/time-chart'))
 
 export const Route = createFileRoute('/')({
-  /** The Pulse lists no Issues: an old `show`, `state`, `project` or `origin` address is a view of Work. */
+  /** The Pulse has no list of open Issues: an old `show`, `state`, `project` or `origin` address is a view of Work. */
   validateSearch: pulseSearch,
   search: { middlewares: pulseFilters.middlewares },
   beforeLoad: ({ search }) => {

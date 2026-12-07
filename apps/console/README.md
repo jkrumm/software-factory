@@ -47,11 +47,12 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 `/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. Each
 screen of the navigation shows the question it answers under its title (`purpose` in `src/lib/screens.ts`, the table in
 `DESIGN.md`). The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
-`src/lib/pulse-page.ts`, the read only this screen makes (`GET /v1/endeavours`) in
-`src/queries/pulse.ts`; the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
+`src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/endeavours` in
+`src/queries/pulse.ts`; `GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
+`src/lib/done-page.ts`); the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with Capacity, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
-It lists no Issues: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
+It lists no Issues but the planned completions of its Done block: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
 `?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 
 - **Four states, not the three counts.** Running, Waiting, Ready and Held come from `GET /v1/pulse` and exclude each other
