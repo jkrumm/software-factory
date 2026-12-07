@@ -403,6 +403,7 @@ docs-check` fails when it is stale):
 | `throughput` | 24 h | none |
 | `basalt-drift` | 1 h | none |
 | `telemetry-review` | 24 h | `telemetry-review` |
+| `team` | 1 min | none |
 
 <!-- loops-table:end -->
 

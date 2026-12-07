@@ -1,0 +1,165 @@
+import { localDay } from '../../kernel/clock.ts'
+import type { TeamEvent } from './record.ts'
+import { shiftWakes } from './wakes.ts'
+
+/**
+ * When the Queue Manager is woken (row tm-wake-qm-conditions), as rules over what is stored: no model and no clock of its
+ * own. Each answer is a wake key and a reason; the queue keeps one wake per key (`wakes.ts`), so a pass that finds the
+ * same subject again adds nothing. A referral is not here: `team refer` queues its wake in its own transaction.
+ * A reason names ids, never a repo or an Issue's words: the record is read by every caller of the team.
+ */
+
+export const QUEUE_MANAGER = 'queue-manager'
+
+/** An Errand raised again within this long is one the factory did not learn from. */
+export const ERRAND_AGAIN_MS = 48 * 3_600_000
+/** This many Issues of one finder or repo within `BURST_MS` are a burst. */
+const BURST_MIN = 3
+export const BURST_MS = 30 * 60_000
+/** Nothing ready for this long, while an account has room, is the queue running dry. */
+const READY_ZERO_MS = 60 * 60_000
+/** How far back an owner note or a failed shift still wakes: a first run does not wake on the whole record. */
+const RECENT_MS = 24 * 3_600_000
+
+export interface WakeCandidate {
+  wake: string
+  reason: string
+}
+
+/** One Issue as it was filed. */
+export interface FiledIssue {
+  issue: string
+  repo: string
+  /** `<loop>:<class>` of the finder that filed it; null for an Issue no finder filed */
+  finder: string | null
+  at: Date
+}
+
+const ERRAND_PREFIX = 'errand-again:'
+const BURST_PREFIX = 'burst:'
+const FAILED_PREFIX = 'failed:'
+
+/**
+ * `repeats`: per need raised more than once within `ERRAND_AGAIN_MS`, its Errands. One wake per time the need came: keyed
+ * on the first Errand of the newest episode, so a replacement raised within `episodeGapMs` adds none.
+ */
+function errandWakes(
+  repeats: readonly (readonly { id: string; raisedAt: Date }[])[],
+  episodeGapMs: number,
+): WakeCandidate[] {
+  return repeats.flatMap((errands) => {
+    const sorted = errands.toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime())
+    const first = sorted.findLast((errand, i) => {
+      const before = sorted[i - 1]
+      return before === undefined || errand.raisedAt.getTime() - before.raisedAt.getTime() > episodeGapMs
+    })
+    if (first === undefined) return []
+    const ids = sorted.map((errand) => errand.id)
+    return [
+      { wake: `${ERRAND_PREFIX}${first.id}`, reason: `an Errand was raised again within 48 hours: ${ids.join(', ')}` },
+    ]
+  })
+}
+
+/** The Issues a burst wake already named: each Issue counts toward one burst. */
+function announced(events: readonly TeamEvent[]): Set<string> {
+  return new Set(
+    events.flatMap((event) =>
+      event.member === QUEUE_MANAGER &&
+      (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') &&
+      event.payload.wake?.startsWith(BURST_PREFIX)
+        ? event.payload.wake.slice(BURST_PREFIX.length).split(',')
+        : [],
+    ),
+  )
+}
+
+/** Bursts by finder first, then by repo over the Issues no finder's burst took. */
+function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], now: Date): WakeCandidate[] {
+  const taken = announced(events)
+  const recent = filed.filter((issue) => now.getTime() - issue.at.getTime() <= BURST_MS)
+  const wakes: WakeCandidate[] = []
+  const by = (subjectOf: (issue: FiledIssue) => string | null, words: (subject: string) => string) => {
+    const groups = Map.groupBy(
+      recent.filter((issue) => !taken.has(issue.issue)),
+      subjectOf,
+    )
+    for (const [subject, issues] of groups) {
+      if (subject === null || issues.length < BURST_MIN) continue
+      const ids = issues.map((issue) => issue.issue)
+      for (const id of ids) taken.add(id)
+      wakes.push({
+        wake: `${BURST_PREFIX}${ids.join(',')}`,
+        reason: `${ids.length} Issues from ${words(subject)} within 30 minutes: ${ids.join(', ')}`,
+      })
+    }
+  }
+  by(
+    (issue) => issue.finder,
+    (finder) => `the finder ${finder}`,
+  )
+  by(
+    (issue) => issue.repo,
+    () => 'one repo',
+  )
+  return wakes
+}
+
+/**
+ * The owner's notes, and the member's failed shifts. A shift that only a failed shift had woken wakes nothing when it
+ * fails too: one try again, never a chain of failing shifts up to the day's cap.
+ */
+function recordWakes(events: readonly TeamEvent[], now: Date): WakeCandidate[] {
+  return events.flatMap((event) => {
+    if (now.getTime() - event.at.getTime() > RECENT_MS) return []
+    if (event.kind === 'noted' && event.member === 'owner')
+      return [{ wake: event.key, reason: 'a note from the owner' }]
+    if (event.kind !== 'shift_logged' || event.member !== QUEUE_MANAGER || event.payload.endState !== 'failed')
+      return []
+    const { shift } = event.payload
+    const took = shiftWakes(events, QUEUE_MANAGER, shift)
+    if (took.length > 0 && took.every((wake) => wake.key.startsWith(FAILED_PREFIX))) return []
+    return [{ wake: `${FAILED_PREFIX}${shift}`, reason: `its shift ${shift} failed` }]
+  })
+}
+
+/** What wakes at once, read on every pass. */
+export function eventWakes(input: {
+  events: readonly TeamEvent[]
+  repeats: readonly (readonly { id: string; raisedAt: Date }[])[]
+  /** raises this close together are one time the need came (the friction loop's episode) */
+  episodeGapMs: number
+  filed: readonly FiledIssue[]
+  now: Date
+}): WakeCandidate[] {
+  return [
+    ...errandWakes(input.repeats, input.episodeGapMs),
+    ...burstWakes(input.events, input.filed, input.now),
+    ...recordWakes(input.events, input.now),
+  ]
+}
+
+/** What the 45-minute sweep wakes on. */
+export function sweepWakes(input: {
+  /** the Issues `read stale-waits` lists: waiting or held 72 hours with no act */
+  stale: readonly { issue: string; hours: number }[]
+  /** the last instant an Issue was ready; null when none ever was */
+  lastReadyAt: Date | null
+  accountHasRoom: boolean
+  now: Date
+}): WakeCandidate[] {
+  const day = localDay(input.now)
+  const wakes = input.stale.map(({ issue, hours }) => ({
+    wake: `stale:${issue}:${day}`,
+    reason: `${issue} has waited ${hours} hours with no act`,
+  }))
+  const dry = input.lastReadyAt === null || input.now.getTime() - input.lastReadyAt.getTime() >= READY_ZERO_MS
+  if (dry && input.accountHasRoom) {
+    wakes.push({
+      // one wake a day for one dry spell; the queue filling and running dry again is another
+      wake: `ready-zero:${day}:${input.lastReadyAt?.toISOString() ?? 'never'}`,
+      reason: 'nothing has been ready for 60 minutes while an account has room',
+    })
+  }
+  return wakes
+}

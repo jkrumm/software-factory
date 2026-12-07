@@ -71,7 +71,7 @@ export const TeamAnswerReply = z
   .object({ referral: z.string(), member: z.string(), answer: z.enum(['taken', 'declined']), replayed: z.boolean() })
   .meta({ id: 'TeamAnswerReply' })
 
-/** `team note`: free words from anyone. A note wakes no one. */
+/** `team note`: free words from anyone. Only the owner's wakes a member: the Queue Manager (`app/loops/team.ts`). */
 export const TeamNoteBody = z.strictObject({ text: Text.max(4_000) }).meta({ id: 'TeamNoteBody' })
 export const TeamNoteReply = z.object({ member: z.string(), noted: z.literal(true) }).meta({ id: 'TeamNoteReply' })
 

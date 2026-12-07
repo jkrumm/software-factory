@@ -221,7 +221,7 @@ export const teamRoutes = (team: TeamApi | undefined) =>
         response: { 200: TeamNoteReply, ...errorResponses(503) },
         detail: {
           operationId: 'team.note',
-          summary: 'free words in the team record, from anyone; a note wakes no one',
+          summary: 'free words in the team record, from anyone; only a note of the owner wakes the Queue Manager',
         },
       },
     )

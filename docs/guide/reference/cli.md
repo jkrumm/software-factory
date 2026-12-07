@@ -143,7 +143,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory loop list` | every loop: its interval, what it ran, when it last ended ok, and the kicks the loop guard dropped |
-| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review); a pass already running is waited for, not started again |
+| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team); a pass already running is waited for, not started again |
 
 ## merge-lock
 
@@ -275,7 +275,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory team decline` | the receiver declines a referral, with the reason |
 | `factory team log` | a member's closing line of a shift: its end state (acted, nothing, handed, needs-owner, failed), one line of at most 280 characters, the Issues touched |
-| `factory team note` | free words in the team record, from anyone; a note wakes no one |
+| `factory team note` | free words in the team record, from anyone; only a note of the owner wakes the Queue Manager |
 | `factory team pause` | stop a member (member) or the whole team (all) with a reason; the member's token is refused 403 naming it until resume |
 | `factory team refer` | ask a member for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; wakes the receiver and no one else, and a paused receiver not at all |
 | `factory team resume` | lift a member's stop (member), or every stop (all: the whole team's and each member's) |
