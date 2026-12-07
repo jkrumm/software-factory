@@ -142,6 +142,7 @@ function scopeOf(
     const values = template.vars.find((v) => v.name === name)?.values
     if (values !== undefined && !values.includes(value))
       return { ok: false, message: `--var ${name} takes ${values.join(' or ')}, got: ${value}` }
+    if (values !== undefined && scope.has(name)) return { ok: false, message: `--var ${name} is given once` }
     if (value.trim() !== '') scope.set(name, [...(scope.get(name) ?? []), value])
   }
   const missing = template.vars.filter((v) => v.required && !scope.has(v.name))

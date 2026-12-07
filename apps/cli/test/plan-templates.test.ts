@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PlanRowFile } from '@software-factory/contract/plan-folder'
 import { parse } from 'yaml'
+import { TEMPLATES } from '../src/plan-new.ts'
 import { run } from '../src/run.ts'
 
 let dir: string
@@ -68,6 +69,15 @@ const RELEASE = [
 ]
 
 describe('plan templates', () => {
+  test('the help of plan new and the format page name every template', async () => {
+    const help = (await cli(['plan', '--help'], dir)).out
+    const page = (await cli(['plan', 'schema'], dir)).out
+    for (const name of Object.keys(TEMPLATES)) {
+      expect(help).toContain(name)
+      expect(page).toContain(`| \`${name}\` |`)
+    }
+  })
+
   test('library-release: the release, then one gated bump row per consumer', async () => {
     const { rows, seats } = await made('library-release', [...RELEASE, 'major=yes'])
     expect([...rows.keys()].sort()).toEqual([
@@ -94,6 +104,10 @@ describe('plan templates', () => {
     const refused = await cli(['plan', 'new', 'software-factory/demo', '--template', 'library-release', ...vars], repo)
     expect(refused.code).toBe(2)
     expect(refused.err).toContain('--var major takes yes or no')
+    const twice = [...RELEASE, 'major=yes', 'major=no'].flatMap((v) => ['--var', v])
+    const both = await cli(['plan', 'new', 'software-factory/demo', '--template', 'library-release', ...twice], repo)
+    expect(both.code).toBe(2)
+    expect(both.err).toContain('--var major is given once')
   })
 
   test('expand-contract: a switch with its rollback, the contract 7 days behind it', async () => {
