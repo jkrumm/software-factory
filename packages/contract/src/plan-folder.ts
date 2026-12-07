@@ -86,8 +86,11 @@ const HEAD = {
   follows: z.array(RowRef).optional(),
   /** rows this one replaces */
   supersedes: z.array(RowRef).optional(),
-  /** the template the row was written from */
-  template: PlanKey.optional(),
+  /** the template the row was written from, `<name>@<sha7>` of its text (`factory plan new` writes it) */
+  template: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]*(@[0-9a-f]{7})?$/, 'a template stamp like `read@1a2b3c4`')
+    .optional(),
 } as const
 
 const FACTS = { facts: z.record(z.string(), z.unknown()) } as const
@@ -311,6 +314,14 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
       ...listRefs('supersedes', row.supersedes),
     ])
       if (ownRef(ref) && ref !== key && !known(ref)) warn(file, `row ${key} names unknown key ${ref}`, at)
+    if (!done && !isRead(parsed))
+      for (const { ref, at } of waits)
+        if (isRead(byKey.get(ref)?.row) && !byKey.get(ref)?.done)
+          warn(
+            file,
+            `row ${key} waits for read row ${ref}: a build behind a read stands still for its days; wait for the build the read measures`,
+            at,
+          )
     edges.set(
       key,
       waitsOf(row)
@@ -327,6 +338,10 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   }
   return { rows, plan, problems }
 }
+
+/** Whether a row came from the `read` template: it measures what a build did. */
+const isRead = (row: FolderRow['row'] | undefined): boolean =>
+  row !== undefined && 'template' in row && row.template?.split('@')[0] === 'read'
 
 /** Whether a folder has no error problem. */
 export const folderOk = (folder: PlanFolder): boolean => !folder.problems.some((problem) => problem.level === 'error')

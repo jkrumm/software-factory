@@ -127,6 +127,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ['issue schema', 'the Issue-filing contract: facts keys, example, flags, which path to use (offline)'],
   ['plan schema', "the plan file's format page, docs/plan.md (offline)"],
   [
+    'plan new <project>/<plan> [--template <name> --var k=v ...]',
+    'write docs/plan/<plan>/plan.md in this checkout and, with a template (read), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; run `factory plan check` after (offline)',
+  ],
+  [
     'plan check [path]',
     'check a plan file or folder (docs/plan, one plan docs/plan/<plan>; default docs/plan when it exists, else docs/plan.yaml; - is stdin) with line numbers; exit 2 on a problem (offline)',
   ],
@@ -588,7 +592,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'follow') return await followVerb(argv.slice(1), io)
     if (argv[0] === 'retro') return await retroVerb(argv.slice(1), io)
     if (argv[0] === 'issue' && argv[1] === 'schema') return issueSchemaVerb(argv.slice(2), io)
-    if (argv[0] === 'plan' && ['schema', 'check', 'graph'].includes(argv[1] ?? ''))
+    if (argv[0] === 'plan' && ['schema', 'new', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)
     if (argv[0] === 'project' && (argv[1] === 'schema' || argv[1] === 'check'))
