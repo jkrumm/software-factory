@@ -130,7 +130,7 @@ const seatRowLines = (seats: SeatRows): string[] =>
 function folderPlans(rows: readonly FolderRow[], root: string, project: string) {
   const plans = new Map<string, FolderRow[]>()
   for (const row of rows) {
-    const inside = root === '' ? row.file : row.file.slice(root.length + 1)
+    const inside = row.file.slice(root.length + 1)
     // a row file with no plan directory is no plan's: it reads under a name of its own
     const plan = inside.includes(sep) ? (inside.split(sep)[0] ?? '(root)') : '(root)'
     plans.set(plan, [...(plans.get(plan) ?? []), row])
