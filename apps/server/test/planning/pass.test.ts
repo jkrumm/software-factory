@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { chainEdges, planningPass } from '../../src/app/planning-pass.ts'
 import { getQueueStates, setQueueState } from '../../src/app/capacity-queue.ts'
+import { queueView } from '../../src/app/capacity-admit.ts'
 import { addAfter, removeAfter, setPrio, settleIssue } from '../../src/app/planning-chain.ts'
 import { projectSignals } from '../../src/app/planning-signals.ts'
 import { projectStates } from '../../src/app/planning-views.ts'
@@ -848,5 +849,236 @@ describe('the plan progress counts a pruned done row', () => {
     const app = (await states()).find((s) => s.project.name === 'app')
     expect(app?.plan?.pruned).toBe(1)
     expect(app?.plan?.rows.map((r) => r.key)).toEqual(['third'])
+  })
+})
+
+/** A plan folder as the source lists it: each file read, its blob the hash of its text. */
+const folder = (commit: string, files: Record<string, string>) => ({
+  commit,
+  files: Object.entries(files).map(([path, text]) => ({
+    path,
+    blob: new Bun.CryptoHasher('sha1').update(text).digest('hex'),
+    state: 'text' as const,
+    text,
+  })),
+})
+
+/** One row file: its title and facts, then the YAML lines given. */
+const rowFile = (title: string, ...lines: string[]) =>
+  [`title: ${title}`, `facts: { why: ${title} }`, ...lines, ''].join('\n')
+
+/**
+ * The six rows the filing-at-merge acceptance names: a cross-repo row (into lib), a row after it, a row that needs that
+ * one with days, a date gate, an owner gate, and a row that waits for lib's row `later`, which is not filed yet.
+ */
+const SIX = {
+  'docs/plan/build/plan.md': '---\nproduct: app\ntitle: build\n---\n',
+  'docs/plan/build/cross.yaml': rowFile('Cross', 'repo: lib'),
+  'docs/plan/build/after-row.yaml': rowFile('After', 'after: [cross]'),
+  'docs/plan/build/needs-days.yaml': rowFile('Needs', 'needs: [{ row: after-row, days: 3 }]'),
+  'docs/plan/build/dated.yaml': rowFile('Dated', "gates: [{ date: '2026-11-10' }]"),
+  'docs/plan/build/owner-gated.yaml': rowFile(
+    'Owner',
+    "gates: [{ owner: 'Ship the beta?', default: 'yes', by: '2026-11-12' }]",
+  ),
+  'docs/plan/build/pending.yaml': rowFile('Pending', 'after: [lib:later]'),
+}
+
+/** lib files by the old path: `later` waits for `first`. */
+const LIB = plan('l1', [row('first'), row('later', { after: ['first'] })])
+
+/** How each filed row of a project stands on the chain: its Issue's title, repo, gates and edges, each named by the row it points at. */
+async function rowSheets(project: string) {
+  const filed: { project: string; row_key: string; issue_id: string }[] = await world.db
+    .sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows ORDER BY filed_at, issue_id`
+  const rowOf = new Map(filed.map((f) => [f.issue_id, `${f.project === project ? '' : `${f.project}:`}${f.row_key}`]))
+  const sheets: Record<string, unknown> = {}
+  for (const f of filed.filter((x) => x.project === project)) {
+    const [issue] = await world.db.sql`SELECT repo, title FROM factory.issues WHERE id = ${f.issue_id}`
+    const edges = await world.db.sql`
+      SELECT target, kind, days FROM factory.edge_events WHERE issue_id = ${f.issue_id} AND op = 'added' AND position(':' in target) = 0
+      ORDER BY id`
+    const gates = await world.db.sql`
+      SELECT kind, ref, default_answer FROM factory.planning_gates WHERE issue_id = ${f.issue_id} ORDER BY kind`
+    sheets[f.row_key] = {
+      title: issue?.title,
+      repo: issue?.repo === project ? 'its own' : issue?.repo,
+      edges: edges.map(
+        (e: { target: string; kind: string; days: number | null }) =>
+          `${e.kind} ${rowOf.get(e.target)}${e.days ? ` ${e.days}d` : ''}`,
+      ),
+      gates: gates.map(
+        (g: { kind: string; ref: string; default_answer: string | null }) =>
+          `${g.kind} ${g.ref}${g.default_answer ? ` (${g.default_answer})` : ''}`,
+      ),
+    }
+  }
+  return sheets
+}
+
+/** Takes an Issue through a lead to a close as `done`: it shipped. */
+async function ship(issue: IssueId): Promise<void> {
+  await world.send(issue, 'settled', 'settled', {})
+  await world.send(issue, 'admitted', 'admitted', {})
+  await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+  expect(await world.send(issue, 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'shipped' }, 'lead')).toBe(
+    'closed',
+  )
+}
+
+const filedIssue = async (project: string, key: string): Promise<IssueId> => {
+  const [found] = await world.db.sql`
+    SELECT issue_id FROM factory.planning_filed_rows WHERE project = ${project} AND row_key = ${key}`
+  if (!found) throw new Error(`${project}:${key} is not filed`)
+  return found.issue_id as IssueId
+}
+
+describe('filing at merge', () => {
+  test('every folder row of a merge project files in one pass, in dependency order, with its waits as edges and gates', async () => {
+    world.source.add('app', { project: PROJECT('app', '{"plan":{"filing":"merge"}}'), folder: folder('c1', SIX) })
+    world.source.add('lib', { project: PROJECT('lib'), plan: LIB })
+    const pass = value(await planningPass(world.deps))
+    const order = pass.filed.filter((f) => f.project === 'app').map((f) => f.row)
+    expect(order).toEqual(['cross', 'dated', 'owner-gated', 'pending', 'after-row', 'needs-days'])
+    expect(pass.errors).toEqual([])
+    expect(value(await planningPass(world.deps)).filed).toEqual([])
+    // under merge a filed row is open from the pass after its file lands
+    expect((await states()).find((s) => s.project.name === 'app')?.plan?.rows.map((r) => [r.key, r.state])).toEqual([
+      ['after-row', 'open'],
+      ['cross', 'open'],
+      ['dated', 'open'],
+      ['needs-days', 'open'],
+      ['owner-gated', 'open'],
+      ['pending', 'open'],
+    ])
+    expect(await rowSheets('app')).toEqual({
+      cross: { title: 'Cross', repo: 'lib', edges: [], gates: [] },
+      dated: { title: 'Dated', repo: 'its own', edges: [], gates: ['date 2026-11-10'] },
+      'owner-gated': { title: 'Owner', repo: 'its own', edges: [], gates: ['owner Ship the beta? (yes)'] },
+      pending: { title: 'Pending', repo: 'its own', edges: [], gates: [] },
+      'after-row': { title: 'After', repo: 'its own', edges: ['after cross'], gates: [] },
+      'needs-days': { title: 'Needs', repo: 'its own', edges: ['needs after-row 3d'], gates: [] },
+    })
+    const [source] = await world.db.sql`SELECT DISTINCT source FROM factory.edge_events WHERE source LIKE 'file:%'`
+    expect(source?.source).toBe('file:c1')
+
+    // the row lib has not filed holds its Issue, named, and the chain draws the wait to the row
+    const pending = await filedIssue('app', 'pending')
+    const [pendingEdge] = await world.db
+      .sql`SELECT target, kind, op, reason FROM factory.edge_events WHERE issue_id = ${pending}`
+    expect(pendingEdge).toMatchObject({
+      target: 'lib:later',
+      kind: 'after',
+      op: 'added',
+      reason: 'row lib:later has no Issue yet',
+    })
+    for (const key of ['cross', 'after-row', 'needs-days', 'dated', 'owner-gated', 'pending'])
+      await world.send(await filedIssue('app', key), 'settled', 'settled', {})
+    const chain = await readChain(world.db.sql, world.clock.now())
+    const after = await filedIssue('app', 'after-row')
+    expect(chain.blocking[after]).toEqual([await filedIssue('app', 'cross')])
+    expect(chain.blocking[await filedIssue('app', 'needs-days')]).toEqual([after])
+    expect(chain.blocking[pending]).toEqual(['row:lib:later'])
+    const ownerGated = await filedIssue('app', 'owner-gated')
+    const gated = chain.nodes.find((n) => n.id === ownerGated)
+    expect(gated?.gates).toEqual([{ kind: 'owner', ref: 'Ship the beta?', passed: false }])
+    const queue = value(await queueView(world.deps)).queue
+    expect(queue.find((q) => q.issue === pending)?.reason).toMatchObject({
+      kind: 'chain',
+      message: 'waits for lib:later to be filed (row lib:later has no Issue yet)',
+    })
+
+    // lib's row files: the pending edge becomes an edge to its Issue, and the Issue waits for it like any other
+    await ship(await filedIssue('lib', 'first'))
+    value(await planningPass(world.deps))
+    const later = await filedIssue('lib', 'later')
+    const edges = await world.db.sql`SELECT after_issue, kind FROM factory.planning_edges WHERE issue_id = ${pending}`
+    expect(edges).toEqual([{ after_issue: later, kind: 'after' }])
+    const [resolved] = await world.db.sql`
+      SELECT reason FROM factory.edge_events WHERE issue_id = ${pending} AND target = 'lib:later' AND op = 'removed'`
+    expect(resolved?.reason).toBe(`lib:later filed as ${later}`)
+    expect(value(await queueView(world.deps)).queue.find((q) => q.issue === pending)?.reason?.message).toBe(
+      `waits for Issue ${issueNumber(later)} to close`,
+    )
+    // the history still replays to the table
+    value(await world.deps.uow.run(async ({ planning }) => ok(await planning.edgeEvents())))
+  })
+
+  test('the same rows under ready in a twin repo reach the same Issues, each filed as it became filable', async () => {
+    world.source.add('app', { project: PROJECT('app', '{"plan":{"filing":"merge"}}'), folder: folder('c1', SIX) })
+    world.source.add('twin', { project: PROJECT('twin'), folder: folder('c1', SIX) })
+    world.source.add('lib', { project: PROJECT('lib'), plan: LIB })
+    const batches: string[][] = []
+    const twinFiled = async () => {
+      const filed = value(await planningPass(world.deps))
+        .filed.filter((f) => f.project === 'twin')
+        .map((f) => f.row)
+      batches.push(filed)
+    }
+    await twinFiled()
+    await ship(await filedIssue('twin', 'cross'))
+    await twinFiled()
+    await ship(await filedIssue('twin', 'after-row'))
+    await twinFiled()
+    world.clock.set(new Date('2026-11-10T12:00:01Z'))
+    await twinFiled()
+    await ship(await filedIssue('lib', 'first'))
+    await twinFiled()
+    await ship(await filedIssue('lib', 'later'))
+    await twinFiled()
+    expect(batches).toEqual([['cross', 'owner-gated'], ['after-row'], [], ['dated', 'needs-days'], [], ['pending']])
+    expect(await rowSheets('twin')).toEqual(await rowSheets('app'))
+  })
+
+  test('a cycle files none of its rows and names them; a row behind it files, held by the row', async () => {
+    world.source.add('app', {
+      project: PROJECT('app', '{"plan":{"filing":"merge"}}'),
+      folder: folder('c1', {
+        'docs/plan/loop/plan.md': '---\nproduct: app\ntitle: loop\n---\n',
+        'docs/plan/loop/a.yaml': rowFile('A', 'after: [b]'),
+        'docs/plan/loop/b.yaml': rowFile('B', 'needs: [a]'),
+        'docs/plan/loop/c.yaml': rowFile('C', 'after: [a]'),
+        'docs/plan/loop/d.yaml': rowFile('D', 'after: [ghost]'),
+      }),
+    })
+    const pass = value(await planningPass(world.deps))
+    expect(pass.filed.map((f) => f.row)).toEqual(['c', 'd'])
+    expect(pass.errors).toEqual(['app: cycle: app:a -> app:b -> app:a'])
+    const rows = (await states())[0]?.plan?.rows
+    expect(rows?.filter((r) => r.state === 'waiting').map((r) => [r.key, r.reason])).toEqual([
+      ['a', 'cycle: app:a -> app:b -> app:a'],
+      ['b', 'cycle: app:a -> app:b -> app:a'],
+    ])
+    // an unknown reference files the row with an edge that holds it, and says so (fail closed)
+    const d = await filedIssue('app', 'd')
+    await world.send(d, 'settled', 'settled', {})
+    await world.send(await filedIssue('app', 'c'), 'settled', 'settled', {})
+    const queue = value(await queueView(world.deps)).queue
+    expect(queue.find((q) => q.issue === d)?.reason?.message).toBe(
+      'waits for app:ghost to be filed (no plan names row app:ghost)',
+    )
+    expect(queue.find((q) => q.issue === issueId(1))?.reason?.message).toBe(
+      'waits for app:a to be filed (row app:a has no Issue yet)',
+    )
+  })
+
+  test('flipping the setting twice files no row twice; ready files the rest by the old path', async () => {
+    const rows = {
+      'docs/plan/flip/plan.md': '---\nproduct: app\ntitle: flip\n---\n',
+      'docs/plan/flip/x.yaml': rowFile('X'),
+      'docs/plan/flip/y.yaml': rowFile('Y', 'after: [x]'),
+      'docs/plan/flip/z.yaml': rowFile('Z', 'after: [y]'),
+    }
+    world.source.add('app', { project: PROJECT('app'), folder: folder('c1', rows) })
+    expect(value(await planningPass(world.deps)).filed.map((f) => f.row)).toEqual(['x'])
+    world.source.set('app', { project: PROJECT('app', '{"plan":{"filing":"merge"}}') })
+    expect(value(await planningPass(world.deps)).filed.map((f) => f.row)).toEqual(['y', 'z'])
+    world.source.set('app', { project: PROJECT('app') })
+    expect(value(await planningPass(world.deps)).filed).toEqual([])
+    world.source.set('app', { project: PROJECT('app', '{"plan":{"filing":"merge"}}') })
+    expect(value(await planningPass(world.deps)).filed).toEqual([])
+    expect(await issues()).toEqual(['issue_1:settling', 'issue_2:settling', 'issue_3:settling'])
+    const filed = await world.db.sql`SELECT row_key FROM factory.planning_filed_rows ORDER BY row_key`
+    expect(filed.map((f: { row_key: string }) => f.row_key)).toEqual(['x', 'y', 'z'])
   })
 })

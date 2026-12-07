@@ -41,6 +41,8 @@ export interface OpenIssue {
   plan?: string | undefined
   /** its plan is paused or shelved: no candidate until the owner resumes it; absent: neither */
   planHold?: PlanHold | undefined
+  /** what its row file waits for that has no Issue yet (`PendingEdge`): each holds it, with why; absent: none */
+  pending?: readonly { target: string; reason: string | null }[] | undefined
 }
 
 /** Why a queued Issue is not a candidate this round, in the words of the chain. */
@@ -96,7 +98,7 @@ export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge
   for (const issue of open) {
     if (!isFix(issue) || issue.project === null) continue
     if (issue.state !== 'queued' && issue.state !== 'working') continue
-    if (issue.finalizing || openBlockers(edges, issue.id).length > 0) continue
+    if (issue.finalizing || openBlockers(edges, issue.id).length > 0 || (issue.pending?.length ?? 0) > 0) continue
     if (issue.state === 'queued' && (issue.planHold || heldUntil(issue, now) || openGates(issue).length > 0)) continue
     if (!stopped.has(issue.project)) stopped.set(issue.project, issue.id)
   }
@@ -211,6 +213,10 @@ export function orderQueue(input: {
   return placed
 }
 
+/** What an Issue's pending edges say: the row or Issue each waits for, and why it has no Issue yet. */
+const pendingWords = (issue: OpenIssue): string[] =>
+  (issue.pending ?? []).map((p) => `waits for ${p.target} to be filed${p.reason ? ` (${p.reason})` : ''}`)
+
 function reasonOf(
   issue: OpenIssue,
   edges: readonly Edge[],
@@ -255,8 +261,9 @@ function reasonOf(
           `Issue ${issueNumber(e.after)} closed; its hold of ${e.days} days ends ${(e.releaseAt as Date).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
       ),
     ]
-    return { kind: 'chain', message: parts.join('; '), waitsFor: blockers }
+    return { kind: 'chain', message: [...parts, ...pendingWords(issue)].join('; '), waitsFor: blockers }
   }
+  if ((issue.pending?.length ?? 0) > 0) return { kind: 'chain', message: pendingWords(issue).join('; '), waitsFor: [] }
   const until = heldUntil(issue, now)
   if (until) {
     const time = until.toISOString().slice(0, 16).replace('T', ' ')

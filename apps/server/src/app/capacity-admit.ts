@@ -40,7 +40,7 @@ import {
   WAKE_RETRY_MS,
 } from '../domains/capacity/claims.ts'
 import { planWaits, type SeenWait } from '../domains/capacity/waits.ts'
-import type { Edge } from '../domains/planning/chain.ts'
+import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
@@ -162,6 +162,8 @@ interface Snapshot {
   planOf: ReadonlyMap<IssueId, string>
   /** the slate order: the rank of each ranked plan */
   planRanks: ReadonlyMap<string, number>
+  /** the holding pending edges of each Issue: a row file's wait on a target with no Issue yet */
+  pending: ReadonlyMap<IssueId, { target: string; reason: string | null }[]>
 }
 
 /** The minute samples a host reading looks back on. */
@@ -339,7 +341,16 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     planHolds: planHolds(planOf, planEvents),
     planOf,
     planRanks: await planRanksOf(stores.planning, planEvents),
+    pending: pendingByIssue(await stores.planning.pendingEdges()),
   }
+}
+
+/** The pending edges that hold, by Issue (`follows` and `supersedes` hold nothing). */
+function pendingByIssue(edges: readonly PendingEdge[]): Map<IssueId, { target: string; reason: string | null }[]> {
+  const out = new Map<IssueId, { target: string; reason: string | null }[]>()
+  for (const edge of edges)
+    if (holds(edge)) out.set(edge.issue, [...(out.get(edge.issue) ?? []), { target: edge.target, reason: edge.reason }])
+  return out
 }
 
 /** The claims that stand: an Issue's own (`keepsClaim`); a closed Issue has none. */
@@ -475,6 +486,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     loop: i.loop,
     plan: snap.planOf.get(i.id),
     planHold: snap.planHolds.get(i.id),
+    pending: snap.pending.get(i.id),
   }))
   const ordered = orderQueue({
     open,

@@ -371,6 +371,8 @@ list's entry, `<name>` a map's key.
 | `signals.github.author` | string | — | every new issue this login opens is filed without the label; set together with `since` |
 | `signals.github.since` | string | — | issues of `author` opened before this are never filed; set together with `author` |
 | `signals.launchd` | list of string | — | LaunchAgent labels on the mini whose crash or failed exit is filed as a signal on this repo |
+| `plan` | object | `{"filing":"ready"}` | how the rows of the plan folder (`docs/plan/`) become Issues |
+| `plan.filing` | `ready`, `merge` | `"ready"` | `ready`: a folder row is filed when every row it waits for is done and its time has come. `merge`: every open folder row is filed on the first planning pass after its file lands, in dependency order, its `after`, `needs`, `follows` and `supersedes` written as the Issue's edges and its `gates` as its gates; a wait on a row not filed yet holds the Issue until that row files. Rows of `docs/plan.yaml` file as `ready` either way. Switching back files the rest the old way and no row twice |
 | `heal` | list of object | `[]` | alerts that wait for their own recovery before they are filed |
 | `heal[].when` | string | required | `<source>.down`: the alert this rule settles |
 | `heal[].grace` | duration | required | how long the `down` waits for its `up` before it is filed (at most 1d) |
