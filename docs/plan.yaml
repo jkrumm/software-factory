@@ -3784,15 +3784,15 @@ rows:
       why: |-
         Read of 30 November to 7 December 2026 (Issue 5395's Report): all five Errands that a check closed as no longer needed had a check that could never answer "needed": prose instead of a command (it exited 2 or 7), or the success test the wrong way round (exit 1 while the step was missing). The step was still missing, so the owner was asked again. A check runs for the first time minutes after the raise, and any exit from 1 to 125 closes the Errand.
       what: |-
-        apps/server/src/domains/errands/request.ts (checkVerdict), apps/server/src/app/loops/errands.ts (runCheck), apps/server/src/app/loops/desk.ts, apps/server/src/app/checkpoints.ts (the raise, the request intake and the owner's done), apps/server/src/adapters/postgres/errand-store.ts, a new migration in apps/server/migrations, apps/server/test/errands/, apps/cli/src/filing.ts (the --check words of the errand raise help).
+        apps/server/src/domains/errands/request.ts (checkVerdict), apps/server/src/app/loops/errands.ts (runCheck), apps/server/src/app/loops/desk.ts, apps/server/src/app/checkpoints.ts (the raise, the request intake and the owner's done), apps/server/src/app/checkpoints-errands.ts (tellCheckBroken, whose words today say a command was not found; resolveErrand), apps/server/src/api/checkpoints.ts and the raise reply in packages/contract (step 5), apps/server/src/adapters/postgres/errand-store.ts, a new migration in apps/server/migrations, apps/server/test/errands/, apps/cli/src/filing.ts (the --check words of the errand raise help).
       change: |-
         1. Store on an Errand when its check first exited 0 (a new column, expand only).
         2. Run the check once right after an Errand or a request that has one is stored, outside any transaction. The raise is accepted whatever it answers.
         3. A check that has never exited 0 never closes its Errand: a non-zero exit is the broken-check path that exists today (the note on the Errand, the lead told once with the exit and the output, the owner's done still closes it).
         4. A check that has exited 0 once closes the Errand on a later exit from 1 to 125, as today.
-        5. The answer of the raise names a check that did not exit 0, with its exit and output, so the lead can close that Errand as not needed and raise it again with a working check.
+        5. The answer of the raise names a check that did not exit 0, with its exit and output, so the lead can close that Errand as not needed and raise it again with a working check under a new --call (without one, the same summary in the same attempt replays the closed Errand and nothing new reaches the owner).
       acceptance: |-
-        bun test apps/server/test/errands passes with cases: a check that exits 2 at the raise leaves the Errand open and tells the lead; an inverted check (exit 1 at the raise) leaves it open; a check that exits 0 and later 1 closes it not_needed. make check-fast passes.
+        bun test apps/server/test/errands passes with cases: a check that exits 2 at the raise leaves the Errand open and tells the lead; an inverted check (exit 1 at the raise) leaves it open; a check that exits 0 and later 1 closes it not_needed; a closed Errand raised again with the same summary under a new --call is a new open Errand, and the answer of step 5 names --call. make check-fast passes.
       decided: |-
         No refusal at the raise and no new required field: the Errand reaches the owner either way, only a check that proved nothing loses the power to close it. This plan's.
         A step that was already done when it was raised stays open until its lead or the owner closes it. This plan's.
