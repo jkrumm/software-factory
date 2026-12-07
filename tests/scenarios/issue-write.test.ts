@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { passIssueRows } from '../../apps/server/src/adapters/postgres/issue-rows.ts'
 import { loopReads } from '../../apps/server/src/read/loops.ts'
 import { admit, fileIssue, must, run, settle } from './flow.ts'
 import { type LeadsWorld, startLeadsWorld } from './leads/support.ts'
@@ -365,4 +366,37 @@ test('an unknown edge kind is a 422 that names the four', async () => {
   expect(refused.code).not.toBe(0)
   expect(refused.err).toContain('an edge kind is after, needs, follows, supersedes')
   expect(refused.err).toContain('unknown_kind')
+})
+
+test('--plan files an Issue into a plan; a shelved or unknown plan files nothing', async () => {
+  const sql = w.world.db.sql
+  await sql`
+    INSERT INTO factory.plans (id, project, plan, blob, commit, synced_at)
+    VALUES ('elsewhere/upkeep', 'elsewhere', 'upkeep', 'blob', 'commit', now())`
+  const args = ['issue', 'new', '--repo', 'example', '--title', 'planned work', '--key', 'plan-1']
+  const filed = await must(w, [...args, '--plan', 'elsewhere/upkeep'])
+  expect(filed.json).toMatchObject({ filed: true, plan: { id: 'elsewhere/upkeep', rank: null } })
+  const issue = (filed.json as { issue: string }).issue
+  expect((await must(w, ['issue', 'show', issue])).json).toMatchObject({ plan: 'elsewhere/upkeep' })
+  // the row is the fold of its events: a replay of the log rebuilds the plan
+  expect((await passIssueRows(sql, { repair: false, kept: true })).mismatches).toEqual([])
+
+  const plain = await must(w, ['issue', 'new', '--repo', 'example', '--title', 'no plan', '--key', 'plan-2'])
+  expect(plain.json).not.toHaveProperty('plan')
+  const outside = (plain.json as { issue: string }).issue
+  expect((await must(w, ['issue', 'show', outside])).json).toMatchObject({ plan: null })
+
+  const count = async () => (await sql`SELECT count(*)::int AS n FROM factory.issues`)[0]?.n
+  const before = await count()
+  const unknown = await run(w, ['issue', 'new', '--repo', 'example', '--title', 'x', '--plan', 'elsewhere/none'])
+  expect(unknown.code).not.toBe(0)
+  expect(unknown.err).toContain('unknown_plan')
+  await sql`
+    INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('elsewhere/upkeep', 'shelved', 'owner', now())`
+  const shelved = await run(w, ['issue', 'new', '--repo', 'example', '--title', 'x', '--plan', 'elsewhere/upkeep'])
+  expect(shelved.code).not.toBe(0)
+  expect(shelved.err).toContain('is shelved')
+  expect(await count()).toBe(before)
+  // a key filed while the plan was open still answers with its Issue
+  expect((await must(w, [...args, '--plan', 'elsewhere/upkeep'])).json).toMatchObject({ issue, filed: false })
 })

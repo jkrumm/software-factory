@@ -1,5 +1,6 @@
 import { cleanText, type Filer, notBeforeMs, parseSeat, type ResolvedSeat } from '@software-factory/contract'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
+import { planStatus } from '../domains/planning/slate.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { factsOf, type Sheet, sheetText } from '../kernel/sheet.ts'
@@ -39,6 +40,8 @@ export interface NewIssueInput {
   alone?: boolean | undefined
   /** dated work, in a plan row's `not_before` format: stored as its instant, and no lead is admitted before it */
   notBefore?: string | undefined
+  /** the plan it belongs to, as `<project>/<plan>`: it must be synced and neither shelved nor closed */
+  plan?: string | undefined
   /** who files it: the owner, the orchestrator for him, a member as itself (a filing is not a touch either way), or a loop of the factory */
   actor: CollabActor | 'factory'
   /** the calling session, as the request said it; absent when it said none */
@@ -47,7 +50,11 @@ export interface NewIssueInput {
 
 export type NewIssueError =
   /** the repo is not a directory inside the allowed roots (`realpath` on both sides): nothing is stored */
-  { kind: 'repo_outside_roots'; detail: string } | SeatRefused | PlanningError | IssueWriteError
+  | { kind: 'repo_outside_roots'; detail: string }
+  | { kind: 'unknown_plan' | 'plan_not_open'; detail: string }
+  | SeatRefused
+  | PlanningError
+  | IssueWriteError
 
 export interface NewIssued {
   issue: Issue
@@ -95,6 +102,17 @@ export const requestSheet = (input: Pick<NewIssueInput, 'text' | 'facts'>): Shee
   body: input.text ? cleanText(input.text) : '',
   facts: factsOf(input.facts ?? {}),
 })
+
+/** Why no Issue can be filed into this plan, or null when it takes one. */
+async function planRefusal(planning: PlanningStores['planning'], id: string): Promise<NewIssueError | null> {
+  if (!(await planning.plans()).some((plan) => plan.id === id)) {
+    return { kind: 'unknown_plan', detail: `no plan ${id}: a plan is <project>/<folder under docs/plan>` }
+  }
+  const status = planStatus(await planning.planEvents(id))
+  return status === 'shelved' || status === 'closed'
+    ? { kind: 'plan_not_open', detail: `plan ${id} is ${status}: it takes no new Issue` }
+    : null
+}
 
 /**
  * The owner files an Issue by hand, the way a plan row files one: `filed` under a key (idempotent), the edges it waits
@@ -159,6 +177,7 @@ export async function fileNewIssue(
           ...(input.after.length > 0 || input.alone ? { edges: 'stated' as const } : {}),
           ...filer,
           ...(input.notBefore ? { notBefore: new Date(notBeforeMs(input.notBefore)).toISOString() } : {}),
+          ...(input.plan ? { plan: input.plan } : {}),
         },
         actor: input.actor,
       },
@@ -171,6 +190,11 @@ export async function fileNewIssue(
         : {}
     if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice })
     const issue = filed.value.issue
+    // after the replay answer, so a key filed before its plan was shelved still answers; an error rolls the filing back
+    if (input.plan) {
+      const refused = await planRefusal(stores.planning, input.plan)
+      if (refused) return err(refused)
+    }
     const edges = await addEdges(stores, deps, issue.id, input.after, { actor: input.actor, source: 'verb' })
     if (!edges.ok) return edges
     if (deps.setup && viaAllow) {

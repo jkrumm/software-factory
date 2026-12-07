@@ -1066,7 +1066,7 @@ rows:
       what: apps/server/src/domains/planning/slate.ts (new), apps/server/src/app/planning-slate.ts (new), apps/server/src/api/planning.ts, apps/server/src/api/policy.ts, packages/contract/src/planning.ts, apps/cli/src/generated/operations.ts (generated), apps/server/test/planning/slate.test.ts (new).
       change: |-
         1. `factory plan rank <plan> --above <plan> | --top | --below <plan> --reason "..."`, `plan pause|resume|shelve|close <plan> --reason "..."`. Each appends a `plan_events` row (actor from the token); a plan is `<project>/<plan>`. `--reason` is required: his words go in it.
-        2. `slate.ts`: the pure fold of the events into each plan's status (`active`, `paused`, `shelved`, `closed`) and the one rank order across all repos. A plan synced and never ranked is `active` at the bottom and is shown unranked.
+        2. `slate.ts`: the pure fold of the events into each plan's status (`active`, `paused`, `shelved`, `closed`) and the one rank order across all repos. A plan synced and never ranked is `active` at the bottom and is shown unranked. `planStatus` in `slate.ts` is the status fold already; the `plan.rank` of `issue new --plan`'s answer (null today, `api/issues.ts`) comes from this order.
         3. `close` marks the plan closed and cancels its unstarted Issues as the factory with the reason; started ones run on. `shelve` takes the plan out of every count and holds its Issues as stranded (ch-ready-explain names them); its rows stay.
         4. A paused or shelved plan's queued Issues are no candidates: `reasonOf` answers `plan <name> is paused`.
         5. Routes and policy rows (owner-class); the operations file is regenerated.

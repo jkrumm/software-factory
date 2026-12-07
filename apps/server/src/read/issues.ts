@@ -55,6 +55,7 @@ interface IssueRow {
   /** the seat asked for at filing or by a later `seated` */
   seat: unknown
   checkpoint: string | null
+  plan: string | null
   /** the `filed` payload, for what the Issue row does not hold */
   filed: { seat?: unknown; lane?: unknown; filer?: unknown } | null
   created_at: Date
@@ -85,7 +86,7 @@ const UPDATED_AT = (sql: SQL) => sql`CASE WHEN i.filed_at IS NOT NULL THEN i.upd
   (SELECT max(e.at) FROM factory.issue_events e WHERE e.issue_id = i.id AND e.result = 'applied') END`
 
 const ISSUE_COLUMNS = (sql: SQL) => sql`
-  i.id, i.repo, i.state, i.wait_reason, i.outcome, f.payload AS filed,
+  i.id, i.repo, i.state, i.wait_reason, i.outcome, i.plan, f.payload AS filed,
   CASE WHEN i.state = 'waiting' AND i.wait_reason = 'timer' THEN
     CASE WHEN i.filed_at IS NOT NULL THEN i.wait->>'detail' ELSE
       (SELECT w.wait->>'detail' FROM factory.issue_events w WHERE w.issue_id = i.id AND w.result = 'applied' ORDER BY w.version DESC LIMIT 1) END
@@ -538,6 +539,7 @@ export async function issueDetail(
   return {
     ...card,
     filer: filer.success ? filer.data : null,
+    plan: row.plan,
     ranOn: ranOn && {
       tier: ranOn.tier,
       effort: ranOn.effort,

@@ -188,6 +188,10 @@ function fileFailure(error: NewIssueError | PortError): Response {
       return refusedFiling(error.detail, 'repo_outside_roots')
     case 'seat_refused':
       return refusedFiling(`${error.field}: ${error.detail}`, 'seat_refused')
+    case 'unknown_plan':
+      return Response.json(failure(error.detail, 'unknown_plan'), { status: 404 })
+    case 'plan_not_open':
+      return Response.json(failure(error.detail, 'plan_not_open'), { status: 409 })
     case 'unknown_issue': {
       const named = 'issue' in error ? error.issue : error.issueId
       return refusedFiling(`after: no Issue ${named}`, 'unknown_after')
@@ -309,6 +313,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           after,
           alone: body.alone,
           notBefore: body.notBefore,
+          plan: body.plan,
           actor: collabActorOf(request),
           filer: callerFilerOf(request),
         })
@@ -329,12 +334,14 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
             ...(seatCost ? { seatCost } : {}),
             ...(filed.value.notice ? { notice: filed.value.notice } : {}),
             ...(advice.length > 0 ? { advice } : {}),
+            // unranked until the slate's rank verbs exist (plan row ch-slate)
+            ...(filed.value.issue.plan ? { plan: { id: filed.value.issue.plan, rank: null } } : {}),
           }),
         )
       },
       {
         body: NewIssueBody,
-        response: { 200: NewIssueAnswer, ...errorResponses(400, 409, 422, 503) },
+        response: { 200: NewIssueAnswer, ...errorResponses(400, 404, 409, 422, 503) },
         detail: {
           operationId: 'issue.new',
           summary:
