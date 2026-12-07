@@ -269,6 +269,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'the project packet for a planning sitting',
     example: 'factory plan context --repo software-factory --format plain',
   },
+  'plan ready': {
+    task: 'read',
+    line: 'ready Issues; --explain names every root wait',
+    example: 'factory plan ready --repo software-factory --explain --format plain',
+    index: ['owner', 'orchestrator'],
+  },
   'plan show': {
     task: 'read',
     line: "one project's plan rows and their state",
@@ -428,6 +434,11 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'the factory pulse, flow and holds',
     example: 'factory read pulse --format plain',
+  },
+  'read ready': {
+    task: 'read',
+    line: 'ready work and why the rest waits',
+    example: 'factory read ready --explain --format plain',
   },
   'read retro': {
     task: 'read',

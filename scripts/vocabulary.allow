@@ -9,3 +9,4 @@ apps/console/src/components/pulse/work.tsx waiting  # the Pulse's four states (R
 apps/console/src/lib/roadmap-page.ts waiting  # the board's plan strip classes plan rows, not Issues: ready, waiting on the factory, held (docs/language.md "Where work stands"; RoadmapStrip)
 apps/console/src/lib/roadmap-page.ts ready  # the board's plan strip classes plan rows, not Issues: ready, waiting on the factory, held (docs/language.md "Where work stands"; RoadmapStrip)
 apps/console/src/lib/roadmap-page.ts held  # the board's plan strip classes plan rows, not Issues: ready, waiting on the factory, held (docs/language.md "Where work stands"; RoadmapStrip)
+apps/cli/src/plain-forms.ts ready  # `read ready` heads with ready and blocked, the words of the verb and of plan row ch-ready-explain

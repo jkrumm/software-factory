@@ -4,6 +4,7 @@ import { Headline } from './headline.ts'
 import { NeedNext, NEEDS_NEXT_MAX } from './needs-next.ts'
 import { IssueRef } from './planning.ts'
 import { EFFORTS, LeadSeat, OPEN_WHEN, TIERS } from './roles.ts'
+import { READY_CLASSES } from './roadmap.ts'
 import { TEAM_END_STATES } from './team.ts'
 import {
   ISSUE_KINDS,
@@ -3234,3 +3235,75 @@ export const PacketQuery = z.object({
       "an earlier shift's number or an ISO instant with its offset; default: the start of the last closed shift, else 24 hours ago",
     ),
 })
+
+// -- ready ----------------------------------------------------------------------------------------------------------------
+
+export const ReadyQuery = z.object({
+  /** a plan: `<project>/<plan>`, or the plan's own name */
+  plan: z.string().min(1).max(200).optional(),
+  repo: z.string().min(1).max(200).optional(),
+  product: z.string().min(1).max(200).optional(),
+  /** every waiting Issue with its root, and the critical path */
+  explain: z.enum(['true']).optional(),
+})
+export type ReadyQuery = z.infer<typeof ReadyQuery>
+
+const ReadyClassCounts = z.strictObject({
+  work: z.number().int().min(0),
+  gate: z.number().int().min(0),
+  owner: z.number().int().min(0),
+  held: z.number().int().min(0),
+  stranded: z.number().int().min(0),
+})
+
+export const ReadyIssue = z.strictObject({
+  issue: z.string(),
+  /** the plan row's key; null for an Issue no row filed */
+  key: z.string().nullable(),
+  repo: z.string().nullable(),
+  title: z.string(),
+})
+export type ReadyIssue = z.infer<typeof ReadyIssue>
+
+export const ReadyRoot = z.strictObject({
+  /** an Issue's id, `row:<project>:<key>`, or `cycle:<first node>` */
+  ref: z.string(),
+  class: z.enum(READY_CLASSES),
+  key: z.string().nullable(),
+  repo: z.string().nullable(),
+  title: z.string(),
+  /** why it is the root, in words built in code */
+  why: z.string(),
+  gate: z.strictObject({ kind: z.string(), ref: z.string().nullable(), nextCheck: z.string().nullable() }).nullable(),
+  /** since when it stands; null for a plan row and a cycle */
+  since: z.string().nullable(),
+  /** the waiting Issues whose root this is, the root itself among them when it waits: their number adds up to `counts.waiting` */
+  issues: z.array(z.string()),
+  /** the waiting plan rows behind it, not yet filed, as `project:key` */
+  rows: z.array(z.string()),
+})
+export type ReadyRoot = z.infer<typeof ReadyRoot>
+
+export const ReadyModel = z
+  .strictObject({
+    at,
+    /** false: the capacity read gave no queue reasons, so a held Issue may read as ready */
+    queueRead: z.boolean(),
+    counts: z.strictObject({
+      ready: z.number().int().min(0),
+      running: z.number().int().min(0),
+      /** open Issues that are neither: the Pulse's waiting and held */
+      waiting: z.number().int().min(0),
+      classes: ReadyClassCounts,
+    }),
+    /** in queue order */
+    ready: z.array(ReadyIssue),
+    /** with `explain`: grouped by root, the one that holds the most first */
+    roots: z.array(ReadyRoot).optional(),
+    /** with `explain`: each cycle of waits, as the nodes in order */
+    cycles: z.array(z.array(z.string())).optional(),
+    /** with `explain`: the longest chain of open waits, its root first; empty when nothing waits on another */
+    criticalPath: z.array(z.string()).optional(),
+  })
+  .meta({ id: 'ReadyModel' })
+export type ReadyModel = z.infer<typeof ReadyModel>

@@ -798,6 +798,7 @@ async function serve(booted: Booted): Promise<void> {
       slots,
       seatTable,
       reviewerRows,
+      queueOrder: async () => (await queueView())?.map((entry) => entry.issue) ?? null,
       openState: async () => ({
         when: leadSettings.openWhen,
         claudeShort: (await open.openSeat?.claudeShort?.().catch(() => null)) ?? null,

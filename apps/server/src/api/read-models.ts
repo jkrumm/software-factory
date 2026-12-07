@@ -30,6 +30,8 @@ import {
   MachineModel,
   MachinesModel,
   PulseModel,
+  ReadyModel,
+  ReadyQuery,
   StaleWaitsModel,
   TeamModel,
   LetterModel,
@@ -67,6 +69,7 @@ import type { CiTimes } from '../domains/improve/ports.ts'
 import { finders } from '../app/loops/finders.ts'
 import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.ts'
 import { readChain } from '../read/chain.ts'
+import { readReady } from '../read/ready.ts'
 import { readProjectDigests } from '../read/digests.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProjectIndex } from '../read/project-index.ts'
@@ -118,6 +121,8 @@ export interface ReadModelDeps {
   sql: SQL
   /** why each queued Issue stays queued; absent or failing, the Flow screen shows the Issues without a reason */
   queueReasons?: () => Promise<QueueReasons | null>
+  /** the open queue in admission order, for `read ready`; absent: Issue order */
+  queueOrder?: () => Promise<readonly string[] | null>
   /** the role table's lead row, for the seat badge of an Issue with no lead yet; absent or null, such an Issue shows none */
   seatTable?: SeatTable
   /** the accounts' reset ledger for the figure `quota_at_reset` beside `queue_wait_p90` (`packages/accounts`); absent, that figure is left out */
@@ -222,12 +227,38 @@ const noHost = () =>
  */
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
+const READY_SUMMARY =
+  "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
+
 /** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
 const FOLLOW_UPS_DAYS = 30
 
 export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (request: Request) => Caller = callerOf) => {
   const now = () => (deps?.now ?? (() => new Date()))()
   const days = (query: { days?: string | undefined }) => (query.days === undefined ? DEFAULT_DAYS : Number(query.days))
+  /** `read ready` and `plan ready` are one read under both nouns */
+  const ready = async (request: Request, query: ReadyQuery) => {
+    if (!deps) return unavailable
+    const [queue, queueOrder, groups, productsFile] = await Promise.all([
+      deps.queueReasons?.().catch(() => null),
+      deps.queueOrder?.().catch(() => null),
+      readProjectGroups(deps.projectGroupsFile),
+      readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+    ])
+    const model = await readReady(deps.sql, {
+      now: now(),
+      queue,
+      queueOrder,
+      redact: caller(request) === 'read',
+      plan: query.plan,
+      repo: query.repo,
+      product: query.product,
+      explain: query.explain === 'true',
+      groups,
+      productsFile,
+    })
+    return Response.json(ReadyModel.parse(model))
+  }
   return new Elysia({ prefix: '/v1' })
     .get(
       '/needs',
@@ -693,6 +724,16 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         },
       },
     )
+    .get('/ready', ({ request, query }) => ready(request, query), {
+      query: ReadyQuery,
+      response: { 200: ReadyModel, ...errorResponses(422, 503) },
+      detail: { operationId: 'read.ready', summary: READY_SUMMARY },
+    })
+    .get('/planning/ready', ({ request, query }) => ready(request, query), {
+      query: ReadyQuery,
+      response: { 200: ReadyModel, ...errorResponses(422, 503) },
+      detail: { operationId: 'plan.ready', summary: READY_SUMMARY },
+    })
     .get(
       '/chain',
       async ({ request, query }) => {

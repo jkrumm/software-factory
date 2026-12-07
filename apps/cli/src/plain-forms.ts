@@ -22,6 +22,8 @@ import type {
   PlanContextRoot,
   PlanRowView,
   PulseModel,
+  ReadyModel,
+  ReadyRoot,
   RoadmapModel,
   ProjectPlanModel,
   ProjectSyncAnswer,
@@ -270,6 +272,43 @@ export function issueShowPlain(data: unknown): string {
   const ship = shipOf(issue)
   if (ship) lines.push(`ship:\t${ship}`)
   lines.push('more:\tsessions, triage, notes and artifacts: --format json')
+  return lines.join('\n')
+}
+
+const holdsOfRoot = (root: ReadyRoot): string => {
+  const behind = root.issues.filter((id) => id !== root.ref).length
+  return [
+    ...(behind > 0 ? [`${behind} ${behind === 1 ? 'Issue' : 'Issues'}`] : []),
+    ...(root.rows.length > 0 ? [`${root.rows.length} ${root.rows.length === 1 ? 'row' : 'rows'}`] : []),
+  ].join(', ')
+}
+
+const numbered = (id: string): string => (id.startsWith('issue_') ? `#${id.slice(6)}` : id.replace(/^row:/, ''))
+
+/**
+ * `read ready --format plain`: the counts, the ready Issues in queue order, then with `--explain` one line per root with
+ * what it holds, the cycles and the critical path.
+ */
+export function readyPlain(data: unknown): string {
+  const model = data as ReadyModel
+  const { counts } = model
+  const classes = Object.entries(counts.classes)
+    .filter(([, n]) => n > 0)
+    .map(([cls, n]) => `${cls} ${n}`)
+  const lines = [
+    [`ready ${counts.ready}`, `running ${counts.running}`, `blocked ${counts.waiting}`, ...classes].join(' · '),
+    ...(model.queueRead ? [] : ['queue reasons unread: a held Issue may read as ready']),
+    ...model.ready.map((r) => [numbered(r.issue), r.key ?? '-', r.repo ?? '-', r.title].join('\t')),
+  ]
+  for (const root of model.roots ?? []) {
+    const named = root.ref.startsWith('cycle:')
+      ? ''
+      : `${[root.key, root.ref.startsWith('issue_') ? numbered(root.ref) : null].filter(Boolean).join(' ') || numbered(root.ref)}: `
+    const holds = holdsOfRoot(root)
+    lines.push(`Root ${named}${root.class}, ${root.why}${holds ? `; holds ${holds}` : ''}`)
+  }
+  const path = model.criticalPath ?? []
+  if (path.length > 1) lines.push(`critical path (${path.length}): ${path.map(numbered).join(' -> ')}`)
   return lines.join('\n')
 }
 
