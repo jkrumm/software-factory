@@ -13,6 +13,7 @@ import { REVIEWS_LOOP } from './reviews.ts'
 import type { LoopDeclaration } from './runner.ts'
 import { SCREEN_LOOP } from './screen.ts'
 import { SELFWATCH_LOOP } from './selfwatch.ts'
+import { SHIFTS_LOOP } from './shifts.ts'
 import { STEWARD_LOOP } from './steward.ts'
 import { TEAM_LOOP } from './team.ts'
 import { TELEMETRY_REVIEW_LOOP } from './telemetry-review.ts'
@@ -47,4 +48,5 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   BASALT_DRIFT_LOOP,
   TELEMETRY_REVIEW_LOOP,
   TEAM_LOOP,
+  SHIFTS_LOOP,
 ]

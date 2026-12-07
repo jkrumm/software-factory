@@ -555,6 +555,12 @@ async function serve(booted: Booted): Promise<void> {
     return (key: string) => figureOf(key, { kpis: model.kpis, capacity, friction: model.friction })
   }
   const { runner, pushDesk, deskOnReturn, hostTop } = composeLoops({
+    team: {
+      members: settings.team,
+      wakesPerDay,
+      checkBudget: (member) => wakes.checkBudget(member),
+      queueReasons: () => queueReasons(),
+    },
     retroFigures,
     sql,
     roles,

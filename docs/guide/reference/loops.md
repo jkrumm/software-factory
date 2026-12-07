@@ -26,4 +26,5 @@ Every loop, its default interval and the agw workflows its code asks. Generated 
 | `throughput` | 24 h | none |
 | `basalt-drift` | 1 h | none |
 | `telemetry-review` | 24 h | `telemetry-review` |
-| `team` | 1 min | none |
+| `team` | 45 s | none |
+| `shifts` | 10 s | none |

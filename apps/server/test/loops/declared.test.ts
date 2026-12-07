@@ -35,7 +35,8 @@ test('the default intervals, read from the declarations, are the ones the loops 
     throughput: 24 * hour,
     'basalt-drift': hour,
     'telemetry-review': 24 * hour,
-    team: minute,
+    team: 45_000,
+    shifts: 10_000,
   })
 })
 

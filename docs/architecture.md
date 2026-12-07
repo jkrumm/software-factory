@@ -316,7 +316,8 @@ docs-check` fails when it is stale):
 | `throughput` | 24 h | none |
 | `basalt-drift` | 1 h | none |
 | `telemetry-review` | 24 h | `telemetry-review` |
-| `team` | 1 min | none |
+| `team` | 45 s | none |
+| `shifts` | 10 s | none |
 
 <!-- loops-table:end -->
 
@@ -324,7 +325,7 @@ The rules each loop applies (what it decides and files), dated work, edges, the 
 
 ## The team
 
-A team member is a charter, a figure and a refusal list. The charter is `team/<member>.md`: the system prompt of the member's standing tab and the owner's lever, which he edits in planning. It has eight headings, in this order: Mandate, Figure, Wakes on, Shift, Verbs, Refuses, Character, Kill rule. The file's name is the member's name (`MEMBER_NAMES`).
+A team member is a charter, a figure and a refusal list. The server runs the members `FACTORY_TEAM` names (none by default): the `team` loop wakes the Queue Manager and the `shifts` loop runs its tab (`docs/operations.md` "The Queue Manager"). The charter is `team/<member>.md`: the system prompt of the member's standing tab and the owner's lever, which he edits in planning. It has eight headings, in this order: Mandate, Figure, Wakes on, Shift, Verbs, Refuses, Character, Kill rule. The file's name is the member's name (`MEMBER_NAMES`).
 
 - **A rule held only by the charter is lost at the first compaction.** `scripts/charters.ts` (a step of `make check-quick`, covered by `apps/server/test/team/charters.test.ts`) holds it to the code. It fails on a missing, extra or misplaced heading; on a verb of Verbs that is no command of the CLI or that the member's row in `apps/server/src/api/policy.ts` refuses; on a verb of Refuses that the row allows; and on the word steward naming a member.
 - **A bullet names its verb first, in backticks:** `issue cancel`, two words. A refusal the server enforces inside a route the member may call is written with a qualifier (`issue note --wake`) and listed in `NARROWED` with the words of `policy.ts` that carry it. The team's own verbs wait in `NOT_BUILT` until the CLI has them; the entry fails once it has.

@@ -56,7 +56,9 @@ import {
 import { SCREEN_LOOP, screenLoop } from './app/loops/screen.ts'
 import { SELFWATCH_LOOP, selfwatchLoop } from './app/loops/selfwatch.ts'
 import { DEFAULT_STEWARD_RULES, type LoopSettings } from './app/loops/settings.ts'
+import { SHIFTS_LOOP, shiftsLoop } from './app/loops/shifts.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
+import { TEAM_LOOP, teamLoop } from './app/loops/team.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
 import { THROUGHPUT_LOOP, projectBudgets as readProjectBudgets, throughputLoop } from './app/loops/throughput.ts'
 import { TRIAGE_LOOP, triageLoop } from './app/loops/triage.ts'
@@ -80,9 +82,13 @@ import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { pause } from './kernel/pass-stop.ts'
 import { err, ok, portError } from './kernel/result.ts'
+import type { MemberName } from './kernel/events.ts'
 import { WORKFLOWS } from './kernel/workflows.ts'
 import { alreadyOwned } from './read/lines.ts'
 import { readReachedErrands } from './read/errand-repeats.ts'
+import type { QueueReasons } from './read/flow.ts'
+import { readStaleWaits } from './read/stale-waits.ts'
+import { readFiledSince, readLastReadyAt } from './read/team-wake-facts.ts'
 import { readFriction, readFrictionRefusalNewest } from './read/friction.ts'
 import { readJudgments } from './read/judgments.ts'
 import { kpisOfWindow } from './read/kpis.ts'
@@ -96,6 +102,13 @@ import type { leadCheckoutOf } from './app/quality-checkout.ts'
 
 /** What the loops are composed from: the server's stores, ports and settings, built once in `main.ts`. */
 export interface LoopContext {
+  /** the team: the members to run (`FACTORY_TEAM`, none by default) and what their wake check needs */
+  team: {
+    members: readonly MemberName[]
+    wakesPerDay: number
+    checkBudget: (member: MemberName) => Promise<unknown>
+    queueReasons: () => Promise<QueueReasons | null>
+  }
   /** the figures a retro finding names, read again (`readRetro`): built only when a closed retro finding is due */
   retroFigures: Parameters<typeof frictionLoop>[1]['retroFigures']
   sql: SQL
@@ -465,7 +478,28 @@ export function composeLoops(ctx: LoopContext) {
       graceMs: loopSettings.reaperGraceMs,
       protect: [1, process.pid],
     }),
+    ...teamSpecs(),
   ]
+
+  // The team is off until `FACTORY_TEAM` names a member: no loop, so no wake and no tab. The wake check is the Queue Manager's.
+  function teamSpecs(): LoopSpec[] {
+    const { members, wakesPerDay, checkBudget, queueReasons } = ctx.team
+    if (members.length === 0) return []
+    const shifts = shiftsLoop(wiring(SHIFTS_LOOP), { members, pass: (member) => leads.team.pass(member) })
+    if (!members.includes('queue-manager')) return [shifts]
+    const wakeCheck = teamLoop(wiring(TEAM_LOOP), {
+      uow,
+      clock: ctx.clock,
+      wakesPerDay,
+      checkBudget,
+      errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),
+      filedSince: (since) => readFiledSince(sql, since),
+      lastReadyAt: (now) => readLastReadyAt(sql, now),
+      staleWaits: async (now) =>
+        (await readStaleWaits(sql, { now, queue: await queueReasons(), redact: false })).entries,
+    })
+    return [wakeCheck, shifts]
+  }
 
   const runner: LoopRunner = createLoopRunner({
     loops: specs,
