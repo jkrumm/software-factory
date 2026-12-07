@@ -182,6 +182,43 @@ describe('events', () => {
     ])
   })
 
+  test('re-finds of one Issue do not make a finder or repo burst', async () => {
+    const w = world()
+    w.facts.filed = [1, 1, 1].map((n, i) => filedAt(n, local(6, 23, 40 + i), { finder: 'hygiene:probe' }))
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([])
+  })
+
+  test('a finder burst counts and names each Issue once', async () => {
+    const w = world()
+    w.facts.filed = [1, 2, 3, 4, 5, 6, 1, 2, 3].map((n, i) =>
+      filedAt(n, local(6, 23, 40 + i), { finder: 'hygiene:probe' }),
+    )
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([
+      {
+        wake: 'burst:issue_1,issue_2,issue_3,issue_4,issue_5,issue_6',
+        reason:
+          '6 Issues from the finder hygiene:probe within 30 minutes: issue_1, issue_2, issue_3, issue_4, issue_5, issue_6',
+      },
+    ])
+  })
+
+  test('an Issue announced by one finder is not counted again by another', async () => {
+    const w = world()
+    w.facts.filed = [
+      ...[1, 2, 3].map((n) => filedAt(n, local(6, 23, 40), { finder: 'first:probe' })),
+      ...[1, 4, 5].map((n) => filedAt(n, local(6, 23, 41), { finder: 'second:probe' })),
+    ]
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([
+      {
+        wake: 'burst:issue_1,issue_2,issue_3',
+        reason: '3 Issues from the finder first:probe within 30 minutes: issue_1, issue_2, issue_3',
+      },
+    ])
+  })
+
   test("the owner's note wakes once; a member's does not", async () => {
     const w = world()
     for (const member of ['owner', 'basalt-maintainer']) {

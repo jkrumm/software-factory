@@ -85,8 +85,8 @@ function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], 
       subjectOf,
     )
     for (const [subject, issues] of groups) {
-      if (subject === null || issues.length < BURST_MIN) continue
-      const ids = issues.map((issue) => issue.issue)
+      const ids = [...new Set(issues.map((issue) => issue.issue).filter((id) => !taken.has(id)))]
+      if (subject === null || ids.length < BURST_MIN) continue
       for (const id of ids) taken.add(id)
       wakes.push({
         wake: `${BURST_PREFIX}${ids.join(',')}`,
