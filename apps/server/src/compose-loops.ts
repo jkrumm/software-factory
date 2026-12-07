@@ -391,6 +391,7 @@ export function composeLoops(ctx: LoopContext) {
     basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), {
       uow,
       clock: ctx.clock,
+      wakesPerDay: ctx.team.wakesPerDay,
       sources: createBasaltSources({ repos }),
       filing: { ...writes, locate, roles: ctx.roles, blobs: fileBlobStore(ctx.checkpointSettings.blobDir) },
     }),

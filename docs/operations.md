@@ -469,7 +469,7 @@ there with the script; its failure message says what to do.
 
 ## The Queue Manager
 
-The team's first member (charter `team/queue-manager.md`). It runs only while `FACTORY_TEAM=queue-manager` is in `~/.config/factory/env` (comma-separated
+The team's first member (charter `team/queue-manager.md`). It runs only while `FACTORY_TEAM` in `~/.config/factory/env` names `queue-manager` (comma-separated
 for more members); `make deploy` restarts the server when that file changed. Its tab starts on its first wake, never before.
 
 - **Read the tab:** it is `Queue Manager` in the factory's space of the Herdr app; `hc ls` names the terminal `team-queue-manager`, and `hc attach <address>` with that row's address opens it.
@@ -480,6 +480,15 @@ for more members); `make deploy` restarts the server when that file changed. Its
   `factory.team_events`. `factory loop list` shows the `team` and `shifts` loops.
 - **Off:** pause the member first and let its running shift close (`factory read team`): without the loops nothing ends a shift or interrupts the session.
   Then delete the line and `make deploy`. Delete it before rolling back to a release older than the setting, whose launch refuses an unknown key.
+
+## The Basalt Maintainer
+
+The second member (charter `team/basalt-maintainer.md`), a shift in a tab: it runs while `FACTORY_TEAM` names `basalt-maintainer` too. No clock starts it.
+The `basalt-drift` loop wakes it (once a day, only for what moved: a quiet night writes no shift), as do a referral and `factory team refer --to basalt-maintainer`.
+Its packet marks each consumer whose basalt diff is not empty `explore`, and the shift sends one Haiku Explore subagent into each.
+
+- **Read the tab:** `Basalt Maintainer` (`team-basalt-maintainer`) exists only while a shift runs; it is closed once the line is written and nothing is due. `factory read team` and `factory read packet basalt-maintainer` are the record.
+- **Stop it and take it off:** as for the Queue Manager, with `--member basalt-maintainer`; its weekly budget is `config/team.json`.
 
 ## Rebasing a plan file
 

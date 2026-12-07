@@ -393,16 +393,17 @@ export class HcTerminals implements Terminals {
     }
   }
 
-  async holdsDraft(key: string): Promise<Result<boolean>> {
+  async holdsDraft(key: string, { owner = false } = {}): Promise<Result<boolean>> {
     const budget = this.budget()
     try {
       const live = (await this.findAll(key, budget)).find(
         (terminal) => terminal.state === 'live' && this.isAgent(terminal),
       )
       const program = live ? this.programOf(live) : undefined
-      if (!live || !program?.inputText) return ok(false)
+      const readsBox = program?.inputText !== undefined || (owner && program?.boxText !== undefined)
+      if (!live || !program || !readsBox) return ok(false)
       const { text } = await this.rpc('terminal.read', { terminal: live.address }, Screen, budget)
-      return ok(program.inputText(text).trim() !== '')
+      return ok((program.inputText?.(text) ?? program.boxText?.(text) ?? '').trim() !== '')
     } catch (error) {
       return err(asPortError(error))
     }

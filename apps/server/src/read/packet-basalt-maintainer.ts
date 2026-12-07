@@ -58,6 +58,11 @@ export interface BasaltDriftFacts {
   waivers: DriftParts['waivers']
 }
 
+/** The mark of a consumer the shift sends an explorer into, and the line that says what it means (row tm-bm-live). */
+const EXPLORE = '; explore'
+const EXPLORERS =
+  '- explorers: one Explore subagent on Haiku (model haiku) for each consumer marked explore, in ~/SourceRoot/<name>, with the question of your charter; wait for all before your line'
+
 const DiffKey = /^(npm|pin|head|waivers|library|issue|handoff)\/([^/]*)\/?(.*)$/
 
 /** The project a changed part belongs to, when it is a consumer's. */
@@ -109,15 +114,18 @@ const pinSection = (drift: BasaltDriftFacts | null, repos: Repos): string[] => {
 function changedSection(drift: BasaltDriftFacts | null, repos: Repos): string[] {
   if (!drift || drift.moved.first) return []
   const byConsumer = Map.groupBy(drift.moved.changes, consumerOf)
-  return [...byConsumer].flatMap(([project, changes]) => {
+  const lines = [...byConsumer].flatMap(([project, changes]) => {
     if (project === null || !repos.open(project) || !changes.some((c) => c.at.startsWith('head/'))) return []
     const parts = changes.map((change) => {
       const [, kind, , library] = DiffKey.exec(change.at) ?? []
       if (kind === 'head') return `head ${short(change.from)} -> ${short(change.to)}`
       return `${kind === 'pin' ? `pin ${library}` : 'waivers'} ${change.from ?? 'nothing'} -> ${change.to ?? 'nothing'}`
     })
-    return [`- ${project}: ${parts.join('; ')}`]
+    // a basalt diff with commits to read: a consumer seen for the first time or gone has none
+    const explore = changes.some((c) => c.at.startsWith('head/') && c.from !== null && c.to !== null)
+    return [`- ${project}: ${parts.join('; ')}${explore ? EXPLORE : ''}`]
   })
+  return lines.some((line) => line.endsWith(EXPLORE)) ? [EXPLORERS, ...lines] : lines
 }
 
 function waiverSection(drift: BasaltDriftFacts | null, repos: Repos): string[] {
