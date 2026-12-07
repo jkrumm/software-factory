@@ -67,8 +67,8 @@ export interface TeamShiftDeps {
   clearAboveTokens: number
   /** the member's derived token (`kernel/member-token.ts`) */
   token(member: MemberName): string
-  /** the shift's packet (row tm-packet-qm); absent: the wake section alone (`wakePacket`) */
-  packet?(input: { member: MemberName; shift: string; wakes: readonly Wake[] }): Promise<Result<string>>
+  /** the shift's packet; absent: the wake section alone (`wakePacket`) */
+  packet?: ShiftPacket
   /** `MEMBER_IDLE_MS` unless a test says otherwise */
   idleMs?: number
 }
@@ -87,7 +87,13 @@ export type ShiftPass =
   /** `/clear` was typed after shift `shift` */
   | { did: 'cleared'; shift: string }
 
-/** The packet before row tm-packet-qm: the shift's wakes, as facts. */
+export type ShiftPacket = (input: {
+  member: MemberName
+  shift: string
+  wakes: readonly Wake[]
+}) => Promise<Result<string>>
+
+/** The packet of a member that has none of its own: the shift's wakes, as facts. */
 export function wakePacket(input: { member: MemberName; shift: string; wakes: readonly Wake[] }): string {
   const lines = input.wakes.map((wake) => `- ${wake.reason} (\`${wake.key}\`, ${wake.kind} ${wake.at.toISOString()})`)
   return [`# Shift ${input.shift} of ${input.member}`, '', '## Wake', '', ...lines, ''].join('\n')
@@ -348,7 +354,14 @@ export function teamShifts(deps: TeamShiftDeps) {
   }
 
   async function fail(member: MemberName, shift: string, line: string): Promise<Result<ShiftPass>> {
-    const closed = await deps.log({ member, shift, endState: 'failed', line: line.slice(0, 280), issues: [] })
+    const closed = await deps.log({
+      member,
+      shift,
+      endState: 'failed',
+      line: line.slice(0, 280),
+      issues: [],
+      byServer: true,
+    })
     if (!closed.ok) return err(portError('refused', `the failed line was not written: ${JSON.stringify(closed.error)}`))
     quiet.delete(member)
     pending.delete(member)

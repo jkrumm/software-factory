@@ -53,6 +53,7 @@ import { githubMeter } from './adapters/github/meter.ts'
 import { routeTimer } from './api/route-timer.ts'
 import { postgresRefusalSink } from './adapters/postgres/refusal-sink.ts'
 import { MainCheckoutLines } from './app/loops/checkout-lines.ts'
+import { packetReader, shiftPacket } from './compose-packet.ts'
 import { composeRead } from './compose-read.ts'
 import { loadIntakeEnv } from './adapters/intake/settings.ts'
 import { composeIssues } from './compose-issues.ts'
@@ -396,6 +397,25 @@ async function serve(booted: Booted): Promise<void> {
   // One outbox runs every effect: the leads' tick, with quality's port for the Watch.
   const readProcesses = async () =>
     (await reaperProcessTable.read())?.map(({ pid, ppid, comm, session }) => ({ pid, ppid, comm, session })) ?? null
+  // The members' packets, for the route and the shift runner; what it reads of the running process is defined below and
+  // asked only when a packet is built.
+  const packet = packetReader({
+    sql,
+    now: () => clock.now(),
+    cap: wakesPerDay,
+    queueReasons: () => queueReasons(),
+    machine: () => machine(),
+    slots: () => slots(),
+    capacity: async () => {
+      const state = await planning.capacity.state()
+      return state.ok ? state.value : null
+    },
+    stepHostReadings: () => planning.stepHostReadings(),
+    miniSlots: planningEnv.slots,
+    longWaitMs: needsSettings.longWaitMs,
+    seatTable,
+    epoch,
+  })
   const leads = composeLeads({
     light,
     open,
@@ -415,6 +435,7 @@ async function serve(booted: Booted): Promise<void> {
       uow,
       clearAboveTokens,
       ownerToken: settings.tokens.owner,
+      packet: shiftPacket(packet),
     },
     host: {
       // One read answers a minute of passes (never longer than the threshold itself): `ps -E` and a host-wide `lsof` are too much for every tick of a lead that stays a candidate.
@@ -733,6 +754,7 @@ async function serve(booted: Booted): Promise<void> {
       stepHostReadings: () => planning.stepHostReadings(),
       queueReasons,
       teamCap: wakesPerDay,
+      packet,
       slots,
       seatTable,
       reviewerRows,

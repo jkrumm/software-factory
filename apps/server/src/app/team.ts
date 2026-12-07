@@ -32,7 +32,8 @@ export type TeamError =
 const REFERRAL_WAKE = 'referral'
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
-const WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+/** An instant with its offset. */
+export const WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 
 /** A referral's by-date: a date is the end of that day UTC, an instant needs its offset; null when it is neither. */
 function parseBy(text: string): Date | null {
@@ -66,6 +67,7 @@ export function teamUses(deps: TeamDeps) {
       endState: EndState
       line: string
       issues: string[]
+      byServer?: boolean
     }) => {
       const contextTokens = input.endState === 'failed' ? null : await contextOf(input.member)
       return run(async (team) => {
@@ -81,6 +83,7 @@ export function teamUses(deps: TeamDeps) {
             line: input.line,
             issues: input.issues,
             ...(contextTokens === null ? {} : { contextTokens }),
+            ...(input.byServer ? { byServer: true } : {}),
           },
         })
         return ok({ member: input.member, shift, endState: input.endState, replayed: !stored })

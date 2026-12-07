@@ -144,6 +144,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/projects/:name/hygiene', READ),
   rule('GET', '/v1/projects/:name/setup', READ),
   rule('GET', '/v1/schema/project', READ),
+  // a member's packet repeats the team's words, which the read token never sees
+  rule('GET', '/v1/packet/:member', COLLAB),
   rule('GET', '/v1/*', READ),
 
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------

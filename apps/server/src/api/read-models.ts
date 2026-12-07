@@ -32,6 +32,8 @@ import {
   PulseModel,
   StaleWaitsModel,
   TeamModel,
+  PacketModel,
+  PacketQuery,
   RetroModel,
   ThroughputModel,
   SINCE_FROM_MAX_DAYS,
@@ -57,6 +59,7 @@ import * as z from 'zod'
 import type { UnitOfWork } from '../app/unit-of-work.ts'
 import { PROJECT_SCHEMA } from '../app/project-schema.ts'
 import { teamOf } from '../app/team-read.ts'
+import type { PacketRead } from '../compose-packet.ts'
 import { registerVisit, type VisitStore } from '../app/visit.ts'
 import type { CiTimes } from '../domains/improve/ports.ts'
 import { finders } from '../app/loops/finders.ts'
@@ -147,6 +150,8 @@ export interface ReadModelDeps {
   ciTimes?: CiTimes
   /** shifts a team member may begin in a day (`config/team.json`); absent, `GET /v1/team` says no cap */
   teamCap?: number
+  /** a team member's packet (`compose-packet.ts`); absent, `GET /v1/packet/:member` is 503 */
+  packet?: PacketRead
   /** the settings in force the capacity loop tunes; absent, `GET /v1/capacity-loop` is 503 */
   capacityConstants?: CapacityConstants
   /** the transcript archive: `GET /v1/retro` names an archived transcript where Claude's own is gone */
@@ -338,6 +343,27 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.team',
           summary:
             "each team member: state, last line and end state, shifts and wakes today against the cap, the share of shifts of 7 days that ended nothing, its open and overdue referrals, its acts of 24 hours that someone else undid, and the figure of its charter; the read token gets none of the members' words",
+        },
+      },
+    )
+    .get(
+      '/packet/:member',
+      async ({ params, query }) => {
+        if (!deps?.packet) return unavailable
+        const packet = await deps.packet({ member: params.member, since: query.since })
+        if (packet.ok) return Response.json(PacketModel.parse(packet.value))
+        const [status, code] =
+          packet.error.kind === 'no_packet' ? ([404, 'not_found'] as const) : ([422, 'invalid_window'] as const)
+        return Response.json(ErrorBody.parse({ error: packet.error.detail, code }), { status })
+      },
+      {
+        params: z.object({ member: z.string() }),
+        query: PacketQuery,
+        response: { 200: PacketModel, ...errorResponses(404, 422, 503) },
+        detail: {
+          operationId: 'read.packet',
+          summary:
+            "a team member's packet for one shift: a Markdown text of twelve capped sections (7,400 tokens in all) built in code from the factory's reads; a work repo contributes counts and no words",
         },
       },
     )

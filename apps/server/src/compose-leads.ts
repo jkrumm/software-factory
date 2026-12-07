@@ -34,7 +34,7 @@ import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { memberToken } from './kernel/member-token.ts'
 import { memberHooks, type TeamUow } from './app/team-hooks.ts'
-import { teamShifts, type TeamShifts } from './app/team-shifts.ts'
+import { type ShiftPacket, teamShifts, type TeamShifts } from './app/team-shifts.ts'
 import type { TeamUses } from './app/team.ts'
 import type { TeamWakes } from './app/team-wakes.ts'
 import type { ArchiveTidy } from './kernel/transcript-archive.ts'
@@ -120,6 +120,7 @@ export function composeLeads(input: {
     uow: TeamUow
     clearAboveTokens: number
     ownerToken: string
+    packet?: ShiftPacket
   }
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
@@ -243,6 +244,7 @@ export function composeLeads(input: {
       home: () => deps.repos.locate(SELF_REPO),
       account: input.capacity.freshAccount,
       token: (member) => memberToken(input.team.ownerToken, member),
+      ...(input.team.packet ? { packet: input.team.packet } : {}),
     }),
     listen: () =>
       listenOnSocket(s.socket, {

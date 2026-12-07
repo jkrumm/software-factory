@@ -48,18 +48,12 @@ interface MemberWakes {
 
 const WAKE_KINDS = { wake_queued: 'queued', wake_folded: 'folded', wake_capped: 'capped' } as const
 
-/** What a member's record says about its wakes. Order-free except for the pending list, so a tie in time cannot change a count. */
-function memberWakes(events: readonly TeamEvent[], member: string, now: Date): MemberWakes {
-  const day = localDay(now)
-  const taken = new Set<string>()
+/** Every wake that ever arrived for the member, oldest first. */
+export function arrivedWakes(events: readonly TeamEvent[], member: string): Wake[] {
   const arrived: Wake[] = []
-  let startedToday = 0
   for (const event of events) {
     if (event.member !== member) continue
-    if (event.kind === 'shift_started') {
-      for (const wake of event.payload.wakes ?? []) taken.add(wake)
-      if (localDay(event.at) === day) startedToday += 1
-    } else if (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') {
+    if (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') {
       arrived.push({
         key: event.payload.wake ?? event.key,
         reason: event.payload.reason,
@@ -68,10 +62,25 @@ function memberWakes(events: readonly TeamEvent[], member: string, now: Date): M
       })
     }
   }
-  const pending = arrived
-    .filter((wake) => !taken.has(wake.key))
-    .sort((a, b) => a.at.getTime() - b.at.getTime() || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-  return { running: shiftRunning(events.filter((event) => event.member === member)), startedToday, pending }
+  return arrived.sort((a, b) => a.at.getTime() - b.at.getTime() || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+}
+
+/** The wakes no shift has taken, oldest first, whether or not a shift is due for them now. */
+export function pendingWakes(events: readonly TeamEvent[], member: string): Wake[] {
+  const taken = new Set(
+    events.flatMap((event) =>
+      event.member === member && event.kind === 'shift_started' ? (event.payload.wakes ?? []) : [],
+    ),
+  )
+  return arrivedWakes(events, member).filter((wake) => !taken.has(wake.key))
+}
+
+/** What a member's record says about its wakes. Order-free except for the pending list, so a tie in time cannot change a count. */
+function memberWakes(events: readonly TeamEvent[], member: string, now: Date): MemberWakes {
+  const day = localDay(now)
+  const own = events.filter((event) => event.member === member)
+  const startedToday = own.filter((event) => event.kind === 'shift_started' && localDay(event.at) === day).length
+  return { running: shiftRunning(own), startedToday, pending: pendingWakes(own, member) }
 }
 
 export type WakeDecision =

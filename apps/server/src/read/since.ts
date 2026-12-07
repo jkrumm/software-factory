@@ -58,7 +58,8 @@ export async function readSince(sql: SQL, options: { now: Date; since: Date; red
   const open = options.redact ? await loadOpenProjects(sql) : []
   const item = (row: Row, title: string): SinceItem => ({
     issue: row.issue_id,
-    title: options.redact && isWorkRepo(row.repo, open) ? REDACTED_TITLE : plain(title, 120),
+    // a request no Issue raised names no repo, so it may be about a work repo (the needs' rule)
+    title: options.redact && (row.repo === null || isWorkRepo(row.repo, open)) ? REDACTED_TITLE : plain(title, 120),
     repo: row.repo,
     at: row.at.toISOString(),
   })
