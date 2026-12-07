@@ -10,7 +10,9 @@ const TIMEOUT_MS = 10_000
 const Metadata = z.object({ versions: z.record(z.string(), z.unknown()), time: z.record(z.string(), z.unknown()) })
 
 /** The npm registry's public metadata of one package, with no credentials. */
-export function npmRegistry(deps: { fetch?: typeof fetch; timeoutMs?: number } = {}): PackageRegistry {
+export function npmRegistry(
+  deps: { fetch?: typeof fetch; timeoutMs?: number; url?: string | undefined } = {},
+): PackageRegistry {
   const doFetch = deps.fetch ?? fetch
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS
   return {
@@ -18,7 +20,7 @@ export function npmRegistry(deps: { fetch?: typeof fetch; timeoutMs?: number } =
       const timeout = AbortSignal.timeout(timeoutMs)
       const stop = passStop()
       try {
-        const response = await doFetch(`${REGISTRY}/${name.replace('/', '%2F')}`, {
+        const response = await doFetch(`${deps.url ?? REGISTRY}/${name.replace('/', '%2F')}`, {
           signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
         })
         if (!response.ok) {

@@ -171,6 +171,10 @@ export async function readChain(
       WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
     ) e ON true
     WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'`
+  const gateRows: { issue_id: string; kind: string; ref: string; passed: boolean }[] = await sql`
+    SELECT g.issue_id, g.kind, g.ref, g.passed_at IS NOT NULL AS passed
+    FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+    ORDER BY g.issue_id, g.kind, g.ref`
   const filedRows: unknown[] = await sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
   const projectRows: unknown[] = await sql`
     SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects WHERE plan IS NOT NULL ORDER BY name`
@@ -279,9 +283,13 @@ export async function readChain(
         waitReason: row.wait_reason,
         queueKind: options.queue?.get(row.id)?.kind ?? null,
       }
+      const gates = gateRows
+        .filter((gate) => gate.issue_id === row.id)
+        .map(({ kind, ref, passed }) => ({ kind, ref: hidden(row.repo) ? null : ref, passed }))
       return {
         id: row.id,
         kind: 'issue',
+        ...(gates.length > 0 ? { gates } : {}),
         repo: repoOf(row.repo),
         title: titleOf(row.repo, row.title),
         state: row.state,
@@ -333,7 +341,7 @@ export async function readChain(
 
   const blocking: Record<string, string[]> = {}
   for (const node of issueNodes) {
-    if (node.state !== 'queued') continue
+    if (node.state !== 'queued' && !(node.state === 'waiting' && node.waitReason === 'dependency')) continue
     blocking[node.id] = unique.filter((edge) => edge.from === node.id && !edge.closed).map((edge) => edge.to)
   }
   // A hint for a planner: nothing here adds an edge or holds a node.

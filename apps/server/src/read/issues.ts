@@ -392,12 +392,18 @@ export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['
     satisfied,
     held,
   })
+  // a lead's wait has an edge of its own (`recordDeferral`): the pair is shown once, as the wait
+  const waiting = new Set(waits.filter((wait) => wait.id !== id).map((wait) => wait.id))
   const after = [
-    ...stored.filter((e) => e.side === 'after').map((e) => line(e.other, 'edge', e.open, e.satisfied, e.held)),
+    ...stored
+      .filter((e) => e.side === 'after' && !own.includes(e.other))
+      .map((e) => line(e.other, 'edge', e.open, e.satisfied, e.held)),
     ...own.map((issue) => line(issue, 'wait', states.get(issue) ?? false, false)),
   ]
   const before = [
-    ...stored.filter((e) => e.side === 'before').map((e) => line(e.other, 'edge', true, e.satisfied, e.held)),
+    ...stored
+      .filter((e) => e.side === 'before' && !waiting.has(e.other))
+      .map((e) => line(e.other, 'edge', true, e.satisfied, e.held)),
     ...waits.filter((wait) => wait.id !== id).map((wait) => line(wait.id, 'wait', true, false)),
   ]
   const order = (a: ReadEdgeLine, b: ReadEdgeLine) => issueNumberOf(a.issue) - issueNumberOf(b.issue)

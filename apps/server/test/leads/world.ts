@@ -5,6 +5,9 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { postgresLeadStore } from '../../src/adapters/leads/store.ts'
+import { postgresCapacityStore } from '../../src/adapters/postgres/capacity-store.ts'
+import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
+import { readIssues } from '../../src/read/planning.ts'
 import { fileIn, recordIn } from '../../src/app/issues.ts'
 import type { LeadDeps, LeadsUow } from '../../src/app/leads.ts'
 import type {
@@ -335,6 +338,9 @@ export async function startWorld(): Promise<World> {
     work: postgresWorkStore(tx),
     leads: postgresLeadStore(tx),
     quality: postgresQualityStore(tx),
+    planning: postgresPlanningStore(tx),
+    capacity: postgresCapacityStore(tx),
+    reads: readIssues(tx),
   }))
   const repos: Repos = {
     locate: async (repo) => (world.repoError ? err(world.repoError) : ok(`/roots/${repo}`)),

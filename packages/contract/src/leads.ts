@@ -61,6 +61,16 @@ export const DATED_WORK_NOTICE =
 export const DATED_DEFER_CUT_NOTICE =
   'a dated wait is taken as 30 days at most: ask again with the later date once it is within 30 days, or file the rest as a plan row with not_before.'
 
+/** The most gates one `issue defer` names. */
+export const MAX_DEFER_GATES = 10
+
+/** One gate of a lead's own wait: a published release (`release:<package>@<range>`) or a pull request (`pr:<url or #number>`). */
+const DeferGate = z
+  .string()
+  .trim()
+  .max(500)
+  .regex(/^(release:.+@.+|pr:(https?:\/\/\S+|#?\d+))$/, 'a gate is release:<package>@<range> or pr:<url or #number>')
+
 export const DeferBody = z
   .object({
     attempt: z.number().int().min(1),
@@ -68,6 +78,8 @@ export const DeferBody = z
     after: z.array(IssueRefInput).min(1).max(MAX_AFTER_IDS).optional(),
     /** a pull request or merge request that waits on a required review by someone else: its URL or `#<number>`; the factory polls it and wakes the lead */
     review: z.string().trim().min(1).max(500).optional(),
+    /** releases or pull requests to wait for; with `after`, the wait ends when both have */
+    gate: z.array(DeferGate).min(1).max(MAX_DEFER_GATES).optional(),
     /** why it waits, in a sentence: shown as the wait's words */
     reason: Reason.optional(),
     /** `until` names a dated event (given in `reason`) that ends the wait: the 24 hour cap becomes `DEFER_DATED_MAX_DAYS` */
@@ -79,8 +91,8 @@ export const DeferBody = z
     'dated needs until and reason: the date and the event it waits for',
   )
   .refine(
-    (body) => [body.until, body.after, body.review].filter((given) => given !== undefined).length === 1,
-    'give exactly one of until, after or review',
+    (body) => [body.until, body.after ?? body.gate, body.review].filter((given) => given !== undefined).length === 1,
+    'give exactly one of until, review, or after and gate',
   )
   .meta({ id: 'DeferBody' })
 export type DeferBody = z.infer<typeof DeferBody>

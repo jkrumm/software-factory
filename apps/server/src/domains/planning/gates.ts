@@ -57,19 +57,21 @@ export function releaseRef(ref: string): { name: string; range: string } | null 
 const DAY_MS = 86_400_000
 const majorOf = (version: string): string => version.slice(0, version.indexOf('.'))
 
-/** Whether the registry lists a version in the range that is old enough to take. */
-function released(ref: string, versions: readonly PublishedVersion[], now: Date): boolean {
+/** The newest version the registry lists in the range that is old enough to take; undefined while there is none. */
+function released(ref: string, versions: readonly PublishedVersion[], now: Date): string | undefined {
   const wanted = releaseRef(ref)
-  if (!wanted) return false
-  const matching = versions.filter((v) => Bun.semver.satisfies(v.version, wanted.range))
-  if (OWN_PACKAGES.includes(wanted.name)) return matching.length > 0
+  if (!wanted) return undefined
+  const matching = versions
+    .filter((v) => Bun.semver.satisfies(v.version, wanted.range))
+    .toSorted((a, b) => Bun.semver.order(b.version, a.version))
+  if (OWN_PACKAGES.includes(wanted.name)) return matching[0]?.version
   const age = (v: PublishedVersion) => now.getTime() - v.publishedAt.getTime()
-  return matching.some((candidate) => {
+  return matching.find((candidate) => {
     if (age(candidate) < COOLDOWN_DAYS * DAY_MS) return false
     // a young major holds every version of its line, so a patch of it is never taken before the major itself
     const stable = versions.filter((v) => !v.version.includes('-') && majorOf(v.version) === majorOf(candidate.version))
     return Math.max(age(candidate), ...stable.map(age)) >= MAJOR_COOLDOWN_DAYS * DAY_MS
-  })
+  })?.version
 }
 
 /** Where a gate's Issue lives, for a port that has to look in its repo. */
@@ -107,7 +109,20 @@ export function passes(gate: Pick<PlanningGate, 'kind' | 'ref'>, reading: Readin
     case 'pr':
       return reading.state !== 'open' || reading.approved
     case 'release':
-      return released(gate.ref, reading.versions, reading.now)
+      return released(gate.ref, reading.versions, reading.now) !== undefined
+  }
+}
+
+/** What a reading that ends a gate found, as the woken lead reads it; null for a date, which says it itself. */
+export function outcomeOf(gate: Pick<PlanningGate, 'kind' | 'ref'>, reading: Reading): string | null {
+  if (!passes(gate, reading)) return null
+  switch (reading.kind) {
+    case 'date':
+      return null
+    case 'pr':
+      return reading.state === 'open' ? 'approved' : reading.state === 'merged' ? 'merged' : 'closed without merging'
+    case 'release':
+      return `released ${released(gate.ref, reading.versions, reading.now)}`
   }
 }
 

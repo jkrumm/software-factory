@@ -343,6 +343,7 @@ async function serve(booted: Booted): Promise<void> {
     gates: { pr: prGatePort(prReview({ workGhConfigDir: loopSettings.ghConfigDirWork })) },
     settings: planningEnv,
     release: settings.version,
+    npmRegistry: settings.npmRegistry,
     doctor,
     signals: disagreementSignals,
   })

@@ -7,6 +7,7 @@ import {
   ISSUE_SIZES,
   LaneName,
   MAX_AFTER_IDS,
+  MAX_DEFER_GATES,
   SEAT_WHY_MAX,
   TIERS,
 } from '@software-factory/contract'
@@ -182,12 +183,16 @@ export const PAYLOADS = {
       reason: text.optional(),
     }),
     // `why` is the steward's: it defers a holder behind the Issue that waits for the claim the holder keeps
-    z.object({
-      attempt,
-      after: z.array(issueRef).min(1).max(MAX_AFTER_IDS),
-      why: text.optional(),
-      reason: text.optional(),
-    }),
+    z
+      .object({
+        attempt,
+        after: z.array(issueRef).max(MAX_AFTER_IDS),
+        /** `issue defer --gate`: `release:<package>@<range>` or `pr:<ref>`; the wait ends once these have passed too */
+        gates: z.array(text).min(1).max(MAX_DEFER_GATES).optional(),
+        why: text.optional(),
+        reason: text.optional(),
+      })
+      .refine((payload) => payload.after.length > 0 || payload.gates !== undefined, 'name an Issue or a gate'),
     // a pull request or merge request, named by its URL or `#<number>`; the review poll wakes the wait
     z.object({ attempt, review: text, reason: text.optional() }),
   ]),

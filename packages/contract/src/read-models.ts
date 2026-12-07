@@ -344,6 +344,8 @@ export const ChainNode = z
     notBefore: z.string().nullable(),
     /** the seat of an Issue's lead (`LeadSeat`); null for a row and for an Issue with none known */
     seat: LeadSeat.nullable(),
+    /** the gates of an open Issue (a release, a pull request, a date), passed or not; absent with none. A work repo's `ref` is dropped for the read token */
+    gates: z.array(z.strictObject({ kind: z.string(), ref: z.string().nullable(), passed: z.boolean() })).optional(),
     /** with `paths=true`: the repo-relative file paths its facts name, at most 40; empty for a closed Issue and for work the reader may not see */
     paths: z.array(z.string()).optional(),
   })
@@ -377,7 +379,7 @@ export const ChainModel = z
     at,
     nodes: z.array(ChainNode),
     edges: z.array(ChainEdge),
-    /** per queued node, the nodes that block it right now */
+    /** per queued node, and per Issue whose lead waits on others, the nodes that block it right now (its gates are on the node) */
     blocking: z.record(z.string(), z.array(z.string())),
     /** with `paths=true`: per repo, each path two or more open nodes name, the most shared first */
     overlaps: z.array(ChainOverlap).optional(),

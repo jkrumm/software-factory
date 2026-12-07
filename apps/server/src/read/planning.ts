@@ -25,7 +25,7 @@ const OpenRow = z.object({
 
 const WaitRow = z.object({
   id: z.string(),
-  wait: z.object({ since: z.number().int(), after: z.array(z.string()) }),
+  wait: z.object({ since: z.number().int(), after: z.array(z.string()), gates: z.array(z.string()).optional() }),
 })
 
 const TimerRow = z.object({
@@ -168,7 +168,12 @@ export function readIssues(tx: SQL): IssueReads {
         WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'`
       return rows.map((raw): DependencyWait => {
         const row = WaitRow.parse(raw)
-        return { issue: idOf(row.id), since: row.wait.since, after: row.wait.after.map(idOf) }
+        return {
+          issue: idOf(row.id),
+          since: row.wait.since,
+          after: row.wait.after.map(idOf),
+          gates: row.wait.gates ?? [],
+        }
       })
     },
 

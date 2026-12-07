@@ -27,10 +27,11 @@ import type { MemberName } from '../kernel/events.ts'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import type { IssueWriteError } from './issues.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
+import type { DeferStores } from './planning-chain.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** The stores the leads' use cases use in one transaction: the Issue's events, the lead's own tables, and (read only) what the Issue shipped. */
-export type LeadsUow = UnitOfWork<{ work: WorkStore; leads: LeadStore; quality: QualityStore }>
+export type LeadsUow = UnitOfWork<DeferStores & { leads: LeadStore; quality: QualityStore }>
 
 /** Everything the leads' use cases need; `main.ts` composes it, the scenarios and tests bring fakes of the ports. */
 export interface LeadDeps {

@@ -53,6 +53,8 @@ export interface PlanningStore {
     source?: EdgeSource
     actor?: string
     reason?: string
+    /** a lead's own wait: an edge stored before is opened again, as stated (no `days`, nobody inferred it) */
+    rearm?: boolean
   }): Promise<boolean>
   /**
    * Keeps what an open edge the factory added carries (who inferred it, when it was added) with the reason it is taken
@@ -128,9 +130,12 @@ export interface PlanningStore {
   removePlanRow(row: { project: string; key: string }): Promise<void>
   /** the gates of one Issue, or of every Issue */
   gates(issue?: IssueId): Promise<PlanningGate[]>
-  /** false when the gate is stored already */
+  /** false when the gate is stored already; `rearm` (a lead's own wait) opens a stored one again instead */
   saveGate(
-    gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'due' | 'source' | 'createdAt'> & { issue: IssueId },
+    gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'due' | 'source' | 'createdAt'> & {
+      issue: IssueId
+      rearm?: boolean
+    },
   ): Promise<boolean>
   /** sets the times it names, never clears one; false when no such gate */
   markGate(gate: {
@@ -140,6 +145,8 @@ export interface PlanningStore {
     checkedAt?: Date
     passedAt?: Date
     defaultedAt?: Date
+    /** what the passing look found (`merged`, `released 3.2.0`) */
+    outcome?: string
   }): Promise<boolean>
 
   /** the project's Replan whose Issue is not closed, if any */
@@ -174,6 +181,8 @@ export interface DependencyWait {
   /** the version that began the wait: a wake must name it */
   since: number
   after: IssueId[]
+  /** the gates the wait names, as `<kind>:<ref>` */
+  gates: string[]
 }
 
 /** An Issue that waits for a time, as its events made it: a lead's deferral, or the owner's pause that gave a time. */

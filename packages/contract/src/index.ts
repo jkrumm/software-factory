@@ -188,6 +188,7 @@ export {
   HookEventBody,
   LeadSession,
   LeadVerbAnswer,
+  MAX_DEFER_GATES,
   SESSION_STATES,
   StopCheck,
   StopCheckBody,

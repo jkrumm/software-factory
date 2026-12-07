@@ -7,19 +7,19 @@ import {
   DEFER_MAX_HOURS,
   type DeferBody,
 } from '@software-factory/contract'
-import type { AnyIssueEvent } from '../domains/work/events.ts'
+import type { AnyIssueEvent, IssueEvent } from '../domains/work/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { QualityStore } from '../domains/quality/store.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
-import type { IssueWriteError, IssueWrites, Recorded, WriteDeps } from './issues.ts'
-import { recordIn, recordIssueEvent } from './issues.ts'
+import type { IssueWriteError, Recorded, WriteDeps } from './issues.ts'
+import { recordIn } from './issues.ts'
 import { moveUpIfDue } from './move-up.ts'
+import { type DeferStores, recordDeferral } from './planning-chain.ts'
 import { annotationsOwed } from './quality-ship.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
-type Deps = WriteDeps & { uow: IssueWrites }
 type CloseDeps = WriteDeps & { uow: UnitOfWork<{ work: WorkStore; quality: QualityStore }> }
 type Written = Result<Recorded, IssueWriteError | PortError>
 
@@ -28,20 +28,6 @@ type Written = Result<Recorded, IssueWriteError | PortError>
  * speaks for. The call id (or one made now) is in the key, so a repeated call is one event; a verb of an earlier
  * attempt is refused by the machine. Ship and the evidence belong to quality, Decisions and Errands to checkpoints.
  */
-function verb(
-  deps: Deps,
-  issueId: IssueId,
-  name: string,
-  attempt: number,
-  call: string | undefined,
-  event: AnyIssueEvent,
-): Promise<Written> {
-  return recordIssueEvent(deps, {
-    issueId,
-    key: key(issueId, attempt, name, call ?? deps.ids.next('call')),
-    event,
-  })
-}
 
 /**
  * The lead ends its work without a watch: done (nothing to deploy) or dropped. A close as done is held to what a ship
@@ -65,18 +51,18 @@ export function closeIssue(deps: CloseDeps, issueId: IssueId, body: CloseBody): 
 }
 
 /**
- * The lead waits until a time, or until other Issues close. A time more than `DEFER_MAX_HOURS` ahead is taken as that many
+ * The lead waits until a time, on a review, or until other Issues close and the gates it names pass (`recordDeferral`). A time more than `DEFER_MAX_HOURS` ahead is taken as that many
  * hours (longer waits are dated work, a plan row's), and the answer says so; nothing is refused. `dated` (with a `reason` that names the event) lifts the cap to `DEFER_DATED_MAX_DAYS`: an Issue that is filed and waits on a dated event keeps its place in its chain, and a plan row stays open.
  */
 export async function deferIssue(
-  deps: Deps,
+  deps: WriteDeps & { uow: UnitOfWork<DeferStores> },
   issueId: IssueId,
   body: DeferBody,
 ): Promise<Result<Recorded & { notice?: string }, IssueWriteError | PortError>> {
   const latest = deps.clock.now().getTime() + (body.dated ? DEFER_DATED_MAX_DAYS * 24 : DEFER_MAX_HOURS) * 3_600_000
   const cut = body.until !== undefined && Date.parse(body.until) > latest
   const why = body.reason === undefined ? {} : { reason: body.reason }
-  const written = await verb(deps, issueId, 'defer', body.attempt, body.call, {
+  const event: IssueEvent<'deferred'> = {
     kind: 'deferred',
     payload: body.until
       ? {
@@ -87,9 +73,16 @@ export async function deferIssue(
         }
       : body.review
         ? { attempt: body.attempt, review: body.review, ...why }
-        : { attempt: body.attempt, after: (body.after ?? []) as IssueId[], ...why },
+        : {
+            attempt: body.attempt,
+            after: (body.after ?? []) as IssueId[],
+            ...(body.gate ? { gates: body.gate } : {}),
+            ...why,
+          },
     actor: 'lead',
-  })
+  }
+  const eventKey = key(issueId, body.attempt, 'defer', body.call ?? deps.ids.next('call'))
+  const written = await deps.uow.run((stores) => recordDeferral(stores, deps, { issueId, key: eventKey, event }))
   if (!cut || !written.ok || written.value.result === 'refused') return written
   return ok({ ...written.value, notice: body.dated ? DATED_DEFER_CUT_NOTICE : DATED_WORK_NOTICE })
 }

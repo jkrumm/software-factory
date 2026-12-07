@@ -304,28 +304,47 @@ async function noteReopenedBlockers(stores: PlanningStores, deps: PlanningDeps):
 const WAKE_REASONS_MAX = 1200
 
 /**
- * Wakes the Issues whose dependency wait is over: every Issue they deferred to has closed, in any outcome, and the lead
- * is told each outcome with its reason (a deferred lead waits on closes, not on shipping). `woken`
- * names the wait by the version that began it, so a late wake of an older wait changes nothing, and its key makes a
- * replayed pass wake once.
+ * Wakes the Issues whose dependency wait is over: each `after` edge it waits on is released (or a person removed it) and
+ * every gate it names has passed. The lead is told each outcome with its reason (a deferred lead waits on closes, not on
+ * shipping). `woken` names the wait by the version that began it, so a late wake of an older wait changes nothing, and its
+ * key makes a replayed pass wake once.
  */
 async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promise<Result<IssueId[], PortError>> {
   const waits = await stores.reads.dependencyWaits()
   if (waits.length === 0) return ok([])
-  const states = await stores.reads.statesOf(waits.flatMap((w) => w.after))
-  const closures = await stores.reads.closuresOf(waits.flatMap((w) => w.after))
+  const blockers = waits.flatMap((w) => w.after)
+  const states = await stores.reads.statesOf(blockers)
+  const closures = await stores.reads.closuresOf(blockers)
+  const edges = (await stores.planning.edges()).filter((e) => (e.kind ?? 'after') === 'after')
+  const gates = await stores.planning.gates()
   const woken: IssueId[] = []
   for (const wait of waits) {
-    if (!wait.after.every((id) => states.get(id) === 'closed')) continue
+    const passed = wait.gates.map((name) =>
+      gates.find((g) => g.issue === wait.issue && `${g.kind}:${g.ref}` === name && g.passedAt !== null),
+    )
+    if (passed.includes(undefined)) continue
+    const edgeOf = (after: IssueId) => edges.find((e) => e.issue === wait.issue && e.after === after)
+    if (wait.after.some((after) => edgeOf(after)?.satisfied === false)) continue
+    // An open Issue with no edge left holds the wait unless someone took the edge away.
+    const loose = wait.after.filter((after) => !edgeOf(after) && states.get(after) !== 'closed')
+    if (loose.length > 0) {
+      const history = await stores.planning.edgeEvents(wait.issue)
+      const lastOp = (after: IssueId) => history.findLast((e) => e.target === after && e.kind === 'after')?.op
+      if (loose.some((after) => lastOp(after) !== 'removed')) continue
+    }
     // The lead is told how each Issue it waited for closed, so a dropped one is not read as a shipped one.
     // Every outcome stays whole; only the reasons share what is left of the budget, so a long wait never reads a dropped Issue as shipped.
-    const reasonRoom = Math.floor(WAKE_REASONS_MAX / wait.after.length)
-    const told = wait.after
-      .map((id) => {
+    const reasonRoom = Math.floor(WAKE_REASONS_MAX / Math.max(1, wait.after.length))
+    const told = [
+      ...wait.after.map((id) => {
         const closure = closures.get(id)
-        return `Issue ${issueNumber(id)} ${closure ? closedText(closure, reasonRoom) : 'closed'}`
-      })
-      .join('; ')
+        const how = closure ? closedText(closure, reasonRoom) : states.get(id) === 'closed' ? 'closed' : null
+        return `Issue ${issueNumber(id)} ${how ?? 'is still open, and the wait for it was removed'}`
+      }),
+      ...passed.flatMap((gate) =>
+        gate ? [`${gate.kind} gate ${gate.ref} passed${gate.outcome ? `: ${gate.outcome}` : ''}`] : [],
+      ),
+    ].join('; ')
     const recorded = await recordIn(stores.work, deps, {
       issueId: wait.issue,
       key: key('woken', wait.issue, 'dependency', wait.since),

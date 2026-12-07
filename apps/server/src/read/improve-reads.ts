@@ -112,6 +112,7 @@ const WaitRowSchema = z.object({
     since: z.number().int(),
     until: z.string().optional(),
     after: z.array(z.string()).optional(),
+    gates: z.array(z.string()).optional(),
   }),
   since_at: z.date().nullable(),
 })
@@ -224,6 +225,15 @@ export function improveReads(tx: SQL): ImproveReads {
           FROM factory.issues i WHERE i.state = 'closed' AND i.id IN ${tx(afters)}`
         for (const row of closes) if (row.closed_at) closed.set(row.id, row.closed_at)
       }
+      const gated = waits.filter((w) => w.wait.gates?.length).map((w) => w.id)
+      const gates: { issue_id: string; name: string; passed_at: Date | null }[] =
+        gated.length === 0
+          ? []
+          : await tx`
+              SELECT issue_id, kind || ':' || ref AS name, passed_at FROM factory.planning_gates
+              WHERE issue_id IN ${tx(gated)}`
+      const passedAt = (issue: string, name: string): Date | null =>
+        gates.find((g) => g.issue_id === issue && g.name === name)?.passed_at ?? null
       return waits.map((w) => ({
         issue: w.id,
         title: w.title,
@@ -231,7 +241,10 @@ export function improveReads(tx: SQL): ImproveReads {
         since: w.wait.since,
         sinceAt: w.since_at ?? new Date(0),
         until: w.wait.until ?? null,
-        after: (w.wait.after ?? []).map((id) => ({ issue: id, closedAt: closed.get(id) ?? null })),
+        after: [
+          ...(w.wait.after ?? []).map((id) => ({ issue: id, closedAt: closed.get(id) ?? null })),
+          ...(w.wait.gates ?? []).map((name) => ({ issue: name, closedAt: passedAt(w.id, name) })),
+        ],
       }))
     },
 

@@ -137,6 +137,7 @@ const GateRow = z.object({
   checked_at: z.date().nullable(),
   passed_at: z.date().nullable(),
   defaulted_at: z.date().nullable(),
+  outcome: z.string().nullable(),
 })
 
 const jsonOf = (value: unknown): string | null => (value == null ? null : JSON.stringify(value))
@@ -239,13 +240,18 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       return events
     },
 
-    async addEdge({ issue, after, at, inferredBy, kind = 'after', days = null, source, actor, reason }) {
+    async addEdge({ issue, after, at, inferredBy, kind = 'after', days = null, source, actor, reason, rearm }) {
       const from = source ?? legacyEdgeSource(inferredBy)
       const rows: unknown[] = await tx`
         WITH added AS (
           INSERT INTO factory.planning_edges (issue_id, after_issue, kind, days, created_at, inferred_by)
           VALUES (${issue}, ${after}, ${kind}, ${days}, ${at}, ${inferredBy ?? null})
-          ON CONFLICT DO NOTHING RETURNING *
+          ${
+            rearm
+              ? tx`ON CONFLICT (issue_id, after_issue, kind) DO UPDATE SET days = EXCLUDED.days, created_at = EXCLUDED.created_at,
+                  inferred_by = EXCLUDED.inferred_by, satisfied_at = NULL, held_at = NULL, ready_since = NULL`
+              : tx`ON CONFLICT DO NOTHING`
+          } RETURNING *
         )
         INSERT INTO factory.edge_events (issue_id, target, kind, days, op, source, actor, reason, at, inferred_by)
         SELECT issue_id, after_issue, kind, days, 'added', ${from},
@@ -466,23 +472,29 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           checkedAt: row.checked_at,
           passedAt: row.passed_at,
           defaultedAt: row.defaulted_at,
+          ...(row.outcome === null ? {} : { outcome: row.outcome }),
         }
       })
     },
 
-    async saveGate({ issue, kind, ref, defaultAnswer, due, source, createdAt }) {
+    async saveGate({ issue, kind, ref, defaultAnswer, due, source, createdAt, rearm }) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.planning_gates (issue_id, kind, ref, default_answer, due, source, created_at)
         VALUES (${issue}, ${kind}, ${ref}, ${defaultAnswer}, ${due}, ${source}, ${createdAt})
-        ON CONFLICT DO NOTHING RETURNING issue_id`
+        ${
+          rearm
+            ? tx`ON CONFLICT (issue_id, kind, ref) DO UPDATE SET source = EXCLUDED.source, created_at = EXCLUDED.created_at,
+                checked_at = NULL, passed_at = NULL, outcome = NULL`
+            : tx`ON CONFLICT DO NOTHING`
+        } RETURNING issue_id`
       return rows.length === 1
     },
 
-    async markGate({ issue, kind, ref, checkedAt, passedAt, defaultedAt }) {
+    async markGate({ issue, kind, ref, checkedAt, passedAt, defaultedAt, outcome }) {
       const rows: unknown[] = await tx`
         UPDATE factory.planning_gates SET
           checked_at = COALESCE(${checkedAt ?? null}, checked_at), passed_at = COALESCE(${passedAt ?? null}, passed_at),
-          defaulted_at = COALESCE(${defaultedAt ?? null}, defaulted_at)
+          defaulted_at = COALESCE(${defaultedAt ?? null}, defaulted_at), outcome = COALESCE(${outcome ?? null}, outcome)
         WHERE issue_id = ${issue} AND kind = ${kind} AND ref = ${ref} RETURNING issue_id`
       return rows.length === 1
     },

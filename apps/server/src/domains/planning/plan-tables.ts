@@ -64,4 +64,6 @@ export interface PlanningGate {
   checkedAt: Date | null
   passedAt: Date | null
   defaultedAt: Date | null
+  /** what the passing look found (`merged`, `released 3.2.0`); null or absent while open and for a date */
+  outcome?: string | null
 }

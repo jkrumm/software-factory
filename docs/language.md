@@ -171,7 +171,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Attempt** | Lead number *n* of an Issue | |
 | **Session state** | What a lead's session is, derived from its hook events: `starting` (no hook yet), `working` (a turn is running), `idle` (its last turn ended), `compacted` (its context was just compacted, no turn since), `walled` (its account hit a limit), `gone` (its session ended or its terminal is gone) | |
 | **Delivery** | What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice | |
-| **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close, or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). An `--until` more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's `not_before`; `--dated` with a `--reason` naming the event, for a filed Issue that waits on it, allows 30 days), and `--reason` says why, shown as the wait's words. The event is `deferred` | The old verb `wait` |
+| **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close (`--after`, each an `after` edge of the chain) and a release or pull request has passed (`--gate`, each a gate on the Issue; both are the `dependency` wait), or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). An `--until` more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's `not_before`; `--dated` with a `--reason` naming the event, for a filed Issue that waits on it, allows 30 days), and `--reason` says why, shown as the wait's words. The event is `deferred` | The old verb `wait` |
 | **Program** | The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles | |
 | **Steward** | The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision | "Never a model" |
 | **Judge** | The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of `judge` are from when one did | Ask judge |
@@ -318,7 +318,7 @@ checkpoint is for that one only: a late one the factory sent is ignored, and a l
 | `errand_done` | The owner did the Errand (or his delegate, the orchestrator, closed it on its operator's confirmation: `confirmedBy`, never an approval Errand), or something ended its wait without his hands: the screen turned it away (`turnedAway`: the reason; with `awaits` the Issue then waits on that pull request's review), or the desk pass found its check no longer needed (`resolved`). A lead may close an Errand its own Issue raised or joined as not needed, with a note: the Errand stores `closed_by: lead` and the event is sent as `factory` | owner, orchestrator, factory, judge, team:queue-manager, team:basalt-maintainer |
 | `paused` | The owner paused a started Issue: the `paused` wait, which only his word or the time he gave ends; the steward and the lead leave it alone | owner, orchestrator |
 | `errand_turned_back` | The owner or the orchestrator turned the Errand back: not done, and `note` says what to do instead; the lead hears it as its next turn | owner, orchestrator, team:queue-manager, team:basalt-maintainer |
-| `deferred` | The lead waits until a time, or until other Issues close; the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why | lead, steward |
+| `deferred` | The lead waits until a time, until other Issues close, or until a release or pull request it names (`--gate`); the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why | lead, steward |
 | `stalled` | A machine cause stopped the work: `wall`, `unreported`, `blocked`; a lead's block may say it is out of its depth (`depth`) | lead, factory |
 | `moved_up` | A light lead, or a lead on a lead-row seat filed with `moveUp`, struggled (a second stall, a block out of its depth, a second refused ship, a regression of its first watch): its attempt ends and the Issue queues again for a lead on the `lead` row, or, from the lead row, on the `strong` row (`to`) with the lead's handover (`handover`, or `ask` when the factory asks the leaving lead for it); one step each, never twice | factory |
 | `woken` | A wait that needs no person ended; it names the wait | owner, orchestrator, factory, steward |
@@ -389,7 +389,7 @@ The waits:
 | Wait | Exit | Stall | Ends |
 |-|-|-|-|
 | `timer` | no person | no | woken by the clock at the time the lead deferred to, or the end of a backoff the factory gave it |
-| `dependency` | no person | no | woken by the chain once every Issue it is after has closed |
+| `dependency` | no person | no | woken by the chain once every Issue it is after has closed and every gate it names has passed |
 | `wall` | no person | yes | woken when the account's window opens again |
 | `unreported` | no person | yes | woken by the lead's next turn or the steward |
 | `blocked` | no person | yes | woken by the steward after it re-checks the cause |

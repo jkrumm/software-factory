@@ -4,6 +4,7 @@ import {
   type GatePorts,
   type GateKind,
   isOpen,
+  outcomeOf,
   type PackageRegistry,
   passes,
   type Reading,
@@ -116,6 +117,7 @@ export async function checkGates(deps: PlanningDeps & { gates?: GatePorts }): Pr
         ref: gate.ref,
         checkedAt: now,
         ...(done ? { passedAt: now } : {}),
+        ...(done && reading.ok ? { outcome: outcomeOf(current, reading.value) ?? undefined } : {}),
       })
       if (done) passed.push({ issue: gate.issue as IssueId, kind: gate.kind, ref: gate.ref })
     }
