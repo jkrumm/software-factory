@@ -1063,10 +1063,10 @@ rows:
     after_needs: shipped
     facts:
       why: "Priority has no plan level: free-planning-poker writes `prio: 1` on all 60 rows \"because the factory has no priority per project\", the project priority was never set, and weatherorb's 46 rows sit behind a drained project nobody can name as stopped. The owner ranks plans once; the factory orders and holds by that."
-      what: apps/server/src/domains/planning/slate.ts (new), apps/server/src/app/planning-slate.ts (new), apps/server/src/api/planning.ts, apps/server/src/api/policy.ts, packages/contract/src/planning.ts, apps/cli/src/generated/operations.ts (generated), apps/server/test/planning/slate.test.ts (new).
+      what: apps/server/src/domains/planning/slate.ts, apps/server/src/app/planning-slate.ts (new), apps/server/src/api/planning.ts, apps/server/src/api/policy.ts, packages/contract/src/planning.ts, apps/cli/src/generated/operations.ts (generated), apps/server/test/planning/slate.test.ts (new).
       change: |-
         1. `factory plan rank <plan> --above <plan> | --top | --below <plan> --reason "..."`, `plan pause|resume|shelve|close <plan> --reason "..."`. Each appends a `plan_events` row (actor from the token); a plan is `<project>/<plan>`. `--reason` is required: his words go in it.
-        2. `slate.ts`: the pure fold of the events into each plan's status (`active`, `paused`, `shelved`, `closed`) and the one rank order across all repos. A plan synced and never ranked is `active` at the bottom and is shown unranked.
+        2. `slate.ts`: the pure fold of the events into each plan's status (`active`, `paused`, `shelved`, `closed`) and the one rank order across all repos. A plan synced and never ranked is `active` at the bottom and is shown unranked. `planStatus` in `slate.ts` is the status fold already; the `plan.rank` of `issue new --plan`'s answer (null today, `api/issues.ts`) comes from this order. Appending a plan event takes the capacity lock, which `issue new --plan` and `issue refile` hold while they read the status.
         3. `close` marks the plan closed and cancels its unstarted Issues as the factory with the reason; started ones run on. `shelve` takes the plan out of every count and holds its Issues as stranded (ch-ready-explain names them); its rows stay.
         4. A paused or shelved plan's queued Issues are no candidates: `reasonOf` answers `plan <name> is paused`.
         5. Routes and policy rows (owner-class); the operations file is regenerated.

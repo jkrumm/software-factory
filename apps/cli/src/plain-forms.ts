@@ -253,6 +253,7 @@ export function issueShowPlain(data: unknown): string {
       seat,
     ].join('\t'),
   ]
+  if (issue.plan) lines.push(`plan:\t${issue.plan}`)
   const waits = waitsOf(issue)
   if (waits) lines.push(`waits:\t${waits}`)
   for (const ask of issue.asks) if (ask.status === 'open') lines.push(`ask:\t${ask.id}\t${cut(ask.question)}`)

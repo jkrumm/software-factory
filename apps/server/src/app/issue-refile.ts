@@ -7,7 +7,7 @@ import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { changedFacts, currentSheet, type Sheet, sheetText, STEWARD_KEY } from '../kernel/sheet.ts'
-import { ALERT_NOTICE, type NewIssueDeps } from './issue-new.ts'
+import { ALERT_NOTICE, type NewIssueDeps, type NewIssueError, planRefusal } from './issue-new.ts'
 import { fileIn, type IssueWriteError, recordIn } from './issues.ts'
 import { supersedeIn } from './planning-chain.ts'
 import type { PlanningError, PlanningStores } from './planning-deps.ts'
@@ -25,7 +25,11 @@ export interface RefileInput {
   filer?: Filer | undefined
 }
 
-export type RefileError = SeatRefused | PlanningError | IssueWriteError
+export type RefileError =
+  | SeatRefused
+  | PlanningError
+  | IssueWriteError
+  | Extract<NewIssueError, { kind: 'plan_not_open' }>
 
 export interface Refiled {
   issue: Issue
@@ -175,6 +179,9 @@ export async function refileIssue(
     if (!replayed) {
       const refused = await refusal(stores, old)
       if (refused) return err(refused)
+      // a shelved or closed plan takes no new Issue; a plan whose folder is gone does not hold a refile back
+      const plan = old.plan ? await planRefusal(stores.planning, old.plan) : null
+      if (plan?.kind === 'plan_not_open') return err(plan)
     }
     const was = filedBy(history)
     const planRow = was.filer?.plan

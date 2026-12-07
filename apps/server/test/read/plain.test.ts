@@ -202,6 +202,7 @@ describe('the read token', () => {
     const detail: ReadIssueDetail = {
       ...card(true),
       filer: { session: 's-1', folder: 'work-repo-1' },
+      plan: 'work-repo-1/upkeep',
       ranOn: null,
       edges: { after: [], before: [] },
       errands: [
@@ -295,6 +296,8 @@ describe('the read token', () => {
     }
     const red = redactIssueDetail(detail)
     expect(red.filer).toBeNull()
+    expect(red.plan).toBeNull()
+    expect(redactIssueDetail({ ...detail, visible: false }).plan).toBeNull()
     // an open repo's Issue keeps its words, never its filer: the folder may be a work repo's name
     expect(redactIssueDetail({ ...detail, visible: false }).filer).toBeNull()
     expect(JSON.stringify(red)).not.toContain('secret')

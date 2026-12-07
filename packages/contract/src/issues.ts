@@ -58,6 +58,8 @@ export const NewIssueBody = z
     alone: z.boolean().optional(),
     /** dated work, as a plan row's `not_before` (an ISO date or datetime, UTC without an offset): queued and no lead until then */
     notBefore: NotBefore.optional(),
+    /** the running plan the work belongs to, as `<project>/<plan>` (404 `unknown_plan`; shelved or closed: 409 `plan_not_open`) */
+    plan: z.string().trim().min(1).max(512).optional(),
   })
   .meta({ id: 'NewIssueBody' })
 
@@ -78,6 +80,8 @@ export const NewIssueAnswer = z
     notice: z.string().optional(),
     /** what the filing leaves its lead without (`filingAdvice`); the Issue is filed all the same; absent when there is nothing to say */
     advice: z.array(z.string()).optional(),
+    /** the plan the Issue is in and its rank among all plans (null: unranked); absent outside a plan */
+    plan: z.object({ id: z.string(), rank: z.number().int().positive().nullable() }).optional(),
   })
   .meta({ id: 'NewIssueAnswer' })
 
