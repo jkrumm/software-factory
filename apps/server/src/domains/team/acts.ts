@@ -1,7 +1,6 @@
 import { TEAM_ACT_WINDOW_MS } from '@software-factory/contract'
 import { isMemberActor, type MemberName, memberActor } from '../../kernel/events.ts'
 
-
 /** A member's acts of the last 24 hours, and those someone else undid since. */
 interface ActCount {
   total: number

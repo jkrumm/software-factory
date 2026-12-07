@@ -7,7 +7,6 @@ import type { FieldWrite } from '../domains/team/acts.ts'
 import type { QueueReasons } from './flow.ts'
 import { readStaleWaits } from './stale-waits.ts'
 
-
 const EventRow = z.object({
   issue_id: z.string(),
   actor: z.string(),
