@@ -461,6 +461,7 @@ test('the budget, the no-gos and the week of a plan.md', () => {
   const proseWithPath = 'apps/api/src/mail.ts (outbound)'
   expect(noGoOf(['apps/api/src/mail.ts'], [proseWithPath], [])).toBe(proseWithPath)
   expect(noGoOf(['apps/web/src/checkout.ts'], [proseWithPath], [])).toBeNull()
+  expect(noGoOf(['src/client/app.ts'], ['the client/server split'], [])).toBe('the client/server split')
   expect(upkeepBoundsOf('## Appetite\n\n- Issues a week: 2\n\n## Bounds\n\n1. auth\n')).toBe(
     'its Bounds list no "- <no-go>" item',
   )

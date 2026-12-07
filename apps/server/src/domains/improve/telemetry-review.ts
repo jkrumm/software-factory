@@ -52,7 +52,10 @@ export function upkeepBoundsOf(body: string): UpkeepBounds | string {
 
 /** A no-go that says "any file an open row ... names" stands for those rows' paths, not for its words. */
 const OPEN_ROWS = /\bopen row\b/i
-const FILLER = new Set(['a', 'an', 'the', 'any', 'all', 'and', 'of', 'data', 'file', 'files', 'path', 'paths'])
+/** Words that name no area: articles, and the scaffolding every path has. */
+const FILLER = new Set(
+  'a an the any all and or of data file files path paths apps packages src lib ts tsx js json md yaml yml'.split(' '),
+)
 /** Words too common in paths to name an area alone: an entry made of these only needs one path that names them all. */
 const GENERIC = new Set(['api', 'public', 'send', 'gate', 'health', 'ingestion', 'code', 'service', 'flow', 'logic'])
 
@@ -82,13 +85,14 @@ const PATH_IN_TEXT =
 export const pathsNamedIn = (text: string): string[] => (text.match(PATH_IN_TEXT) ?? []).map(trimmedPath)
 
 /**
- * Whether one path falls under a no-go that is not the open-row one. A path the entry names is a prefix; its other words
- * are matched on the wide side (an idea too many costs less than an Issue in a no-go area): any word that names an area
- * (`the Garmin health ingestion path`: `garmin`), else every word (`a public API`).
+ * Whether one path falls under a no-go that is not the open-row one, matched on the wide side (an idea too many costs less
+ * than an Issue in a no-go area): the path lies under one the entry names, or names any area word of the entry
+ * (`the Garmin health ingestion path`: `garmin`), or, for an entry of common words only, all of them (`a public API`).
+ * No word is ever taken out for looking like a path: `client/server` still names `client`.
  */
 function under(path: string, noGo: string): boolean {
   if (pathsNamedIn(noGo).some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true
-  const words = wordsOf(noGo.replace(PATH_IN_TEXT, ' ')).filter((word) => !FILLER.has(word))
+  const words = wordsOf(noGo).filter((word) => !FILLER.has(word))
   if (words.length === 0) return false
   const inPath = wordsOf(path)
   const named = (word: string): boolean => inPath.some((other) => names(word, other))
