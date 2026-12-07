@@ -580,7 +580,7 @@ const ageOf = (ms: number): string => {
 }
 
 /**
- * `read needs --format plain`, a digest: the counts line, the load line, then one line per item and per thing he set
+ * `read needs --format plain`, a digest: the counts line, the load line, what is next, then one line per item and per thing he set
  * himself, each cut to what tells them apart. The rest (command, Judge, seat, holds) is in `--format json`.
  */
 export function needsPlain(data: unknown): string {
@@ -590,6 +590,11 @@ export function needsPlain(data: unknown): string {
     `yours\t${counts.yours}\tdecision ${counts.decision}, review ${counts.review}, errand ${counts.errand}\tintake ${counts.intake}\tquarantined ${counts.held_signal}, long wait ${counts.long_wait}`,
     `load\t${load.days}d\t${load.ownerActs.acts} acts on ${load.ownerActs.shipped} shipped\t${load.errandsReached.perDay.toFixed(1)} errands a day`,
   ]
+  for (const line of needs.next) {
+    const holds = `holds ${line.holds.rows} rows, ${line.holds.issues} Issues`
+    const words = cut(line.words, 90) + (line.tried ? `; ${cut(line.tried, 90)}` : '')
+    lines.push(['next', line.kind, line.ref, holds, words].join('\t'))
+  }
   for (const item of needs.items) {
     lines.push(
       [

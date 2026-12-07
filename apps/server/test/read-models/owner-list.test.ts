@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { NeedsModel } from '@software-factory/contract'
+import type { ChainModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
@@ -36,8 +37,6 @@ async function issue(id: string, state: string, wait: Record<string, unknown> | 
 beforeAll(async () => {
   db = await startMigratedCluster()
   sql = db.sql
-  await sql`INSERT INTO factory.planning_projects (name, repo, project, source, updated_at)
-    VALUES ('app', '/src/app', '{}'::jsonb, 'file', ${NOW})`.catch(() => undefined)
   await issue('issue_1', 'waiting', { reason: 'paused', detail: 'The owner waits for the release', since: 2 })
   await issue('issue_2', 'working', null)
   await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, detail, raised_at, reached_owner_at, source)
@@ -64,4 +63,72 @@ test('a quarantined signal is intake, a 30-hour-old Errand is counted, and what 
   })
   // the overview counts with the same queries
   expect(await countYours(sql)).toBe(needs.counts.yours)
+})
+
+/** A chain of the edges alone: what waits behind what is all the owner's list asks of it. */
+const chainOf = (held: Record<string, readonly string[]>): ChainModel => ({
+  at: NOW.toISOString(),
+  nodes: [],
+  edges: Object.entries(held).flatMap(([to, from]) => from.map((id) => ({ from: id, to, closed: false }))),
+  blocking: {},
+})
+const numbered = (count: number, name: (n: number) => string): string[] =>
+  Array.from({ length: count }, (_, n) => name(n + 1))
+
+test('next is ordered by rows plus Issues held, ends with the product to plan, and leaves items in kind order', async () => {
+  // the first test's Errand and pause are over, so what follows is all there is
+  await sql`UPDATE factory.errands SET done_at = ${NOW} WHERE id = 'errand_1'`
+  await sql`UPDATE factory.issues SET state = 'working', wait_reason = NULL WHERE id = 'issue_1'`
+  await issue('issue_3', 'working', null)
+  await issue('issue_4', 'queued', null)
+  // stored as a path, as an old row may be: the drain of 'app' keeps it out all the same
+  await sql`UPDATE factory.issues SET repo = '/src/app' WHERE id = 'issue_4'`
+  await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at, run_status, run_exit, run_head, run_at, run_attempts)
+    VALUES ('errand_2', 'key_errand_2', 'issue_2', 1, 'Run the install', ${ago(3)}, ${ago(3)}, 'failed', 1,
+      'fix the sudoers.d/colima mode first', ${ago(2)}, 1)`
+  await sql`INSERT INTO factory.decisions
+    (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at)
+    VALUES ('decision_1', 'key_decision_1', 'issue_3', 'app', 1, 'Which logger?', 'Use pino', 'checked', '[]'::jsonb,
+      '{"consequence":"x","default":"pino","waitMinutes":2880}'::jsonb, ${ago(1)})`
+  await sql`INSERT INTO factory.planning_projects (name, repo, project, source)
+    VALUES ('app', '/src/app', '{}'::jsonb, 'file'), ('argo', '/src/argo', '{}'::jsonb, 'file')`
+
+  const needs = await readNeeds(sql, NOW, {
+    chain: chainOf({
+      issue_2: numbered(3, (n) => `issue_10${n}`),
+      issue_3: numbered(17, (n) => `row:app:decided-${n}`),
+      issue_4: [...numbered(24, (n) => `issue_2${n}`), ...numbered(49, (n) => `row:app:drained-${n}`)],
+    }),
+    queue: new Map([['issue_4', { kind: 'drain', message: 'app is set to drain', opensAt: null }]]),
+    roadmap: {
+      plans: async () => [
+        {
+          project: 'argo',
+          pruned: 0,
+          rows: [{ key: 'one', state: 'filable', issue: null, reason: null, outcome: null, target: 'argo' }],
+        },
+      ],
+      groups: { order: ['Other'], of: () => 'Other' },
+      productsFile: null,
+    },
+  })
+  const model = NeedsModel.parse(needsModel(needs, { redact: false }))
+
+  expect(model.next.map((line) => [line.kind, line.ref, line.holds])).toEqual([
+    ['switch', 'switch:app', { rows: 49, issues: 25 }],
+    ['decision', 'decision_1', { rows: 17, issues: 0 }],
+    ['errand', 'errand_2', { rows: 0, issues: 3 }],
+    ['planning', 'argo', { rows: 0, issues: 0 }],
+  ])
+  expect(model.next[2]?.tried).toContain('fix the sudoers.d/colima mode first')
+  expect(model.next[3]?.words).toBe('plan argo, 1 day left, /plan argo')
+  expect(model.items.filter((item) => item.kind !== 'held_signal').map((item) => item.kind)).toEqual([
+    'decision',
+    'errand',
+  ])
+
+  // the read token hears no word of a work repo here either
+  await sql`UPDATE factory.planning_projects SET project = '{"work": true}'::jsonb WHERE name = 'app'`
+  const redacted = needsModel(await readNeeds(sql, NOW), { redact: true })
+  expect(JSON.stringify(redacted.next)).not.toMatch(/logger|install|sudoers|app is set/)
 })

@@ -230,10 +230,17 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       '/needs',
       async ({ request }) => {
         if (!deps) return unavailable
+        const [queue, groups, productsFile] = await Promise.all([
+          deps.queueReasons?.().catch(() => null),
+          readProjectGroups(deps.projectGroupsFile),
+          readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+        ])
         const needs = await readNeeds(deps.sql, now(), {
           longWaitMs: deps.longWaitMs,
           seatTable: deps.seatTable,
           epoch: deps.epoch,
+          queue,
+          roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
         })
         return Response.json(NeedsModel.parse(needsModel(needs, { redact: caller(request) === 'read' })))
       },
@@ -242,7 +249,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.needs',
           summary:
-            "the owner's list: open Decisions, artifacts awaiting a verdict and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest",
+            "the owner's list: open Decisions, artifacts awaiting a verdict and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan",
         },
       },
     )
