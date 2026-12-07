@@ -1,7 +1,7 @@
 import { PLAN_LIMITS, PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
 import { findCycle, notBeforeMs, type PlanFile, type PlanRow } from '@software-factory/contract/plan'
 import { type IssueId, issueId, issueNumber } from '../../kernel/ids.ts'
-import { type FiledText, reusesKey } from '../../kernel/row-facts.ts'
+import { type FiledText, reusesKey, storedRef } from '../../kernel/row-facts.ts'
 
 export { PlanFile, PlanRow, parsePlan } from '@software-factory/contract/plan'
 export {
@@ -88,8 +88,7 @@ const resolveRef = (project: string, ref: string): string => (ref.includes(':') 
 
 /** The plan's `after` refs with its own yaml name read as its storage name, so a row has one ref whichever way it is named. */
 const storedRefs = ({ project, name, plan }: PlanOf): PlanOf => {
-  const own = `${name}:`
-  const asStored = (on: string): string => (on.startsWith(own) ? refOf(project, on.slice(own.length)) : on)
+  const asStored = (on: string): string => storedRef(project, name, on)
   return {
     project,
     name,
