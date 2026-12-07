@@ -3777,3 +3777,24 @@ rows:
       acceptance: "bun test scripts/test/deploy-restart.test.ts passes with a case where a child of the server outlives it: the stop returns once the server is gone, names the child and writes `left_running=1`; a case where the server itself is still alive still waits. make check-fast passes. After the deploy the ship note quotes the `stopped_s` of that deploy and says that a week of `deploys.log` is still to count."
       decided: "Leave the survivor running, kill nothing: a crash leaves it today too, and every effect has a deterministic key. This plan's."
       not: "Fewer restarts or a handover without a gap; the 10 s limit on cut passes; the server's drain; HerdrCore."
+  - key: errand-check-proven-first
+    kind: bug
+    title: "An Errand's check closes it only after it has once said the step is missing"
+    facts:
+      why: |-
+        Read of 30 November to 7 December 2026 (Issue 5395's Report): all five Errands that a check closed as no longer needed had a check that could never answer "needed": prose instead of a command (it exited 2 or 7), or the success test the wrong way round (exit 1 while the step was missing). The step was still missing, so the owner was asked again. A check runs for the first time minutes after the raise, and any exit from 1 to 125 closes the Errand.
+      what: |-
+        apps/server/src/domains/errands/request.ts (checkVerdict), apps/server/src/app/loops/errands.ts (runCheck), apps/server/src/app/loops/desk.ts, apps/server/src/app/checkpoints.ts (the raise, the request intake and the owner's done), apps/server/src/adapters/postgres/errand-store.ts, a new migration in apps/server/migrations, apps/server/test/errands/, apps/cli/src/filing.ts (the --check words of the errand raise help).
+      change: |-
+        1. Store on an Errand when its check first exited 0 (a new column, expand only).
+        2. Run the check once right after an Errand or a request that has one is stored, outside any transaction. The raise is accepted whatever it answers.
+        3. A check that has never exited 0 never closes its Errand: a non-zero exit is the broken-check path that exists today (the note on the Errand, the lead told once with the exit and the output, the owner's done still closes it).
+        4. A check that has exited 0 once closes the Errand on a later exit from 1 to 125, as today.
+        5. The answer of the raise names a check that did not exit 0, with its exit and output, so the lead can close that Errand as not needed and raise it again with a working check.
+      acceptance: |-
+        bun test apps/server/test/errands passes with cases: a check that exits 2 at the raise leaves the Errand open and tells the lead; an inverted check (exit 1 at the raise) leaves it open; a check that exits 0 and later 1 closes it not_needed. make check-fast passes.
+      decided: |-
+        No refusal at the raise and no new required field: the Errand reaches the owner either way, only a check that proved nothing loses the power to close it. This plan's.
+        A step that was already done when it was raised stays open until its lead or the owner closes it. This plan's.
+      not: |-
+        Testing an Errand's command before he runs it. Any new grant on the mini or on the tailnet (sudo lines, the tailnet policy credentials): those are the owner's questions, named in Issue 5395's Report.
