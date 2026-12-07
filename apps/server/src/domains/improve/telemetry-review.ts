@@ -2,14 +2,115 @@ import { MAX_TEXT_CHARS } from '@software-factory/contract'
 import type { WorkflowAnswer } from '../../kernel/workflows.ts'
 
 /**
- * The telemetry review's rules, with no I/O: which products are asked, the week a call belongs to, what a finding is called
+ * The telemetry review's rules, with no I/O: what an upkeep plan lets it file, the week a call belongs to, what a finding is called
  * and what its signal says. `app/loops/telemetry-review.ts` makes the calls and files.
  */
 
 export type TelemetryFinding = WorkflowAnswer<'telemetryReview'>['findings'][number]
 
-/** The products the loop reviews, by project name: an opt-in list until the upkeep plans name them. */
-export const TELEMETRY_PRODUCTS: readonly string[] = ['free-planning-poker', 'argo', 'email-gateway']
+/** The plan folder that opts a product in: a project is reviewed while `docs/plan/upkeep/plan.md` is on its default branch. */
+export const UPKEEP_PLAN = 'upkeep'
+export const upkeepPlanId = (project: string): string => `${project}/${UPKEEP_PLAN}`
+
+/** What the loop reads of an upkeep plan's `plan.md`: the owner sets both, never the code. */
+export interface UpkeepBounds {
+  /** Issues a week the member may file into the plan (Appetite), at most `TELEMETRY_MAX_FINDINGS` */
+  budget: number
+  /** the list items of Bounds, as written */
+  noGos: string[]
+}
+
+/** The lines under `## <name>` up to the next heading of that level; null when the body has no such heading. */
+function sectionOf(body: string, name: string): string[] | null {
+  const lines = body.split(/\r?\n/)
+  const start = lines.findIndex((line) => line.trim().toLowerCase() === `## ${name.toLowerCase()}`)
+  if (start < 0) return null
+  const rest = lines.slice(start + 1)
+  const end = rest.findIndex((line) => /^##?\s/.test(line))
+  return end < 0 ? rest : rest.slice(0, end)
+}
+
+/** The weekly budget and the no-gos of a `plan.md` body; a string says what cannot be read, and then nothing is filed. */
+export function upkeepBoundsOf(body: string): UpkeepBounds | string {
+  const budget = sectionOf(body, 'Appetite')
+    ?.map((line) => /^\s*[-*]\s*Issues a week:\s*(\d+)/i.exec(line)?.[1])
+    .find(Boolean)
+  if (budget === undefined) return 'its Appetite names no "Issues a week: <n>"'
+  const bounds = sectionOf(body, 'Bounds')
+  if (bounds === null) return 'it has no Bounds section'
+  const noGos: string[] = []
+  let inItem = false
+  for (const line of bounds) {
+    const item = /^[-*]\s+(.+)$/.exec(line)?.[1]
+    if (item) noGos.push(item.trim())
+    else if (inItem && /^\s+\S/.test(line)) noGos[noGos.length - 1] += ` ${line.trim()}`
+    inItem = item !== undefined || (inItem && /^\s+\S/.test(line))
+  }
+  return { budget: Math.min(Number(budget), TELEMETRY_MAX_FINDINGS), noGos }
+}
+
+/** A no-go that says "any file an open row ... names" stands for those rows' paths, not for its words. */
+const OPEN_ROWS = /\bopen row\b/i
+const FILLER = new Set(['a', 'an', 'the', 'any', 'all', 'and', 'of', 'data', 'file', 'files', 'path', 'paths'])
+
+const wordsOf = (text: string): string[] =>
+  text
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+
+/** `payments` also names `payment`; a word of four letters or more also names what starts with it (`auth`, `authz`). */
+function names(word: string, pathWord: string): boolean {
+  const stem = word.length > 3 ? word.replace(/s$/, '') : word
+  return stem.length >= 4 ? pathWord.startsWith(stem) : pathWord === stem
+}
+
+const trimmedPath = (path: string): string => path.replace(/^\.\//, '').replace(/(\/\*+)?[/.,:;]*$/, '')
+
+/** Whether one path is the other or lies under it. */
+const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+
+/** The paths a plan row's free text names: words with a slash or a file ending. */
+export const pathsNamedIn = (text: string): string[] =>
+  (
+    text.match(
+      /[\w@.-]+(?:\/[\w@.*-]+)+\/?|\b[\w-]+\.(?:ts|tsx|js|json|md|yaml|yml|sql|go|py|sh|css|astro|swift)\b/g,
+    ) ?? []
+  ).map(trimmedPath)
+
+/**
+ * The no-go a finding's paths fall under, or null. An entry with a slash is a path; any other is words, all of which one
+ * path must name (`data migrations`: a path with `migrations`); the open-row entry stands for `owned`. A finding with no
+ * path falls under none: the request carried the no-gos to the workflow too.
+ */
+export function noGoOf(paths: readonly string[], noGos: readonly string[], owned: readonly string[]): string | null {
+  const seen = paths.map(trimmedPath).filter(Boolean)
+  const ownedPaths = owned.map(trimmedPath).filter(Boolean)
+  for (const noGo of noGos) {
+    if (OPEN_ROWS.test(noGo)) {
+      if (seen.some((path) => ownedPaths.some((other) => overlaps(path, other)))) return noGo
+      continue
+    }
+    const entry = noGo.replace(/`/g, '').trim()
+    if (/^\S+\/\S*$/.test(entry)) {
+      const prefix = trimmedPath(entry)
+      if (seen.some((path) => path === prefix || path.startsWith(`${prefix}/`))) return noGo
+      continue
+    }
+    const words = wordsOf(entry).filter((word) => !FILLER.has(word))
+    if (words.length === 0) continue
+    if (seen.some((path) => words.every((word) => wordsOf(path).some((other) => names(word, other))))) return noGo
+  }
+  return null
+}
+
+/** Monday 00:00 UTC of the ISO week `at` lies in: the weekly budget counts from here. */
+export function isoWeekStart(at: Date): Date {
+  const day = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() || 7) - 1))
+  return day
+}
 
 /** The days a review reads. */
 const TELEMETRY_WINDOW_DAYS = 7

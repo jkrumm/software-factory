@@ -16,8 +16,15 @@ export const ACTORS = [
   'plan-steward',
   'team:queue-manager',
   'team:basalt-maintainer',
+  'team:production-analyst',
 ] as const
 export type Actor = (typeof ACTORS)[number]
+
+/**
+ * The Production Analyst's actor. Its acts are the telemetry-review loop's filings into a product's upkeep plan: no tab and
+ * no token, so it is no `MEMBER_NAMES` entry.
+ */
+export const PRODUCTION_ANALYST = 'team:production-analyst' satisfies Actor
 
 /** The two principals that hold the owner's rights over an Issue: the owner himself and his delegate agent. */
 export type OwnerActor = Extract<Actor, 'owner' | 'orchestrator'>

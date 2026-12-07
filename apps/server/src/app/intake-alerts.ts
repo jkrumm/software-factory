@@ -12,6 +12,7 @@ import { closedWithoutChange, QUIET_RULE, quietUntil } from '../domains/intake/q
 import { groupOf, issueKindOf, monitorOf, type Topology, workflowGroupOf } from '../domains/intake/rules.ts'
 import { type Issue } from '../domains/work/issue.ts'
 import { type IssueId } from '../kernel/ids.ts'
+import { type Actor } from '../kernel/events.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
 import { fileIn, recordIn } from './issues.ts'
@@ -165,6 +166,10 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       loop?: string
       /** the Issue whose lead signalled this: the new Issue `follows` it and joins its plan */
       follows?: Issue | null
+      /** the plan the finding's loop files into */
+      plan?: string
+      /** who files it, when the loop acts under its own actor */
+      actor?: Actor
     },
   ): Out<Triaged> {
     const now = clock.now()
@@ -181,8 +186,9 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           filer: { source: signal.source },
           ...(options.loop ? { loop: options.loop } : {}),
           ...(options.follows?.plan ? { plan: options.follows.plan } : {}),
+          ...(options.plan ? { plan: options.plan } : {}),
         },
-        actor: actorOf(r),
+        actor: options.actor ?? actorOf(r),
       },
     })
     if (!filed.ok) return filed

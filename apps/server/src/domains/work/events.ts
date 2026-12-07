@@ -12,7 +12,7 @@ import {
   TIERS,
 } from '@software-factory/contract'
 import * as z from 'zod'
-import { type Actor, MEMBER_NAMES, memberActor } from '../../kernel/events.ts'
+import { type Actor, MEMBER_NAMES, memberActor, PRODUCTION_ANALYST } from '../../kernel/events.ts'
 import { idOf, type IssueId } from '../../kernel/ids.ts'
 import { ChangedFact, Sheet } from '../../kernel/sheet.ts'
 
@@ -270,7 +270,7 @@ const MEMBERS: readonly Actor[] = MEMBER_NAMES.map(memberActor)
 
 /** Who may send each event; anyone else is refused. The owner is never the only way out of a machine wait. */
 export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
-  filed: ['factory', 'owner', 'orchestrator', ...MEMBERS],
+  filed: ['factory', 'owner', 'orchestrator', PRODUCTION_ANALYST, ...MEMBERS],
   settled: ['factory'],
   admitted: ['factory'],
   lead_started: ['factory'],

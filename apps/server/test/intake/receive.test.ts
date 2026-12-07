@@ -2573,3 +2573,25 @@ describe('the window of an alert', () => {
     }
   })
 })
+
+describe("a finding filed into a member's upkeep plan", () => {
+  test('the new Issue joins the plan and is filed under the member', async () => {
+    const finding = {
+      loop: 'telemetry' as const,
+      class: 'telemetry',
+      subject: 'telemetry:fix:argo:slow',
+      plan: 'argo/upkeep',
+      actor: 'team:production-analyst' as const,
+    }
+    const filed = done(
+      await intake.file(
+        { from: 'agent:argo', kind: 'request', title: 'The API is slow', text: 'p95 rose', repo: 'argo', probe: false },
+        'agent',
+        finding,
+      ),
+    )
+    const rows: unknown[] = await db.sql`
+      SELECT actor, payload->>'plan' AS plan FROM factory.issue_events WHERE issue_id = ${filed.issue} AND kind = 'filed'`
+    expect(rows).toEqual([{ actor: 'team:production-analyst', plan: 'argo/upkeep' }])
+  })
+})

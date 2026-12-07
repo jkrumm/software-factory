@@ -205,6 +205,8 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
       groupKey: null,
       stateKey: null,
       loop: finding.loop,
+      ...(finding.plan ? { plan: finding.plan } : {}),
+      ...(finding.actor ? { actor: finding.actor } : {}),
       // The retro lead's finding is a lead's; the other loops that name an Issue (the steward) are not.
       follows: finding.loop === 'retro' && filer ? await loadIssue(s.work, filer) : null,
     })

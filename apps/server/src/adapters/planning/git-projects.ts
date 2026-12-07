@@ -31,6 +31,26 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 export { parseYamlText }
 
+/** The text of one blob a sync stored (a plan's `plan.md`), as the repo holds it. */
+export const gitBlobText =
+  (options: { timeoutMs: number }) =>
+  async (repo: string, blob: string): Promise<Result<string, PortError>> => {
+    try {
+      const done = await gitIn(repo, ['cat-file', 'blob', blob], {
+        timeoutMs: options.timeoutMs,
+        group: true,
+        env: { LC_ALL: 'C' },
+      })
+      return done.exitCode === 0
+        ? ok(done.stdout)
+        : err(portError('gone', `git cat-file blob in ${repo}: ${(done.stderr ?? '').split('\n')[0]}`))
+    } catch (error) {
+      if (error instanceof GitTimeout) return err(portError('timeout', `git cat-file blob in ${repo}: timed out`))
+      if (error instanceof CannotExecute) return err(portError('gone', error.message))
+      throw error
+    }
+  }
+
 /**
  * Reads `project.yaml`, `docs/plan.yaml` and the `docs/plan/` folder from the default branch of git repos, as last fetched: a feature branch
  * checked out, an edit not committed, or a checkout that is behind is not what the factory runs on.

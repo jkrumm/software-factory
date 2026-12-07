@@ -5,6 +5,9 @@ import {
   figureOf,
   findingKey,
   isoWeekOf,
+  isoWeekStart,
+  noGoOf,
+  pathsNamedIn,
   PROBE_MAX_FINDINGS,
   probeEndedBetween,
   probeShipOf,
@@ -15,13 +18,20 @@ import {
   TELEMETRY_MAX_COST_USD,
   TELEMETRY_MAX_FINDINGS,
   TELEMETRY_OPEN_LIMIT,
-  TELEMETRY_PRODUCTS,
   type EndedWatch,
+  type UpkeepBounds,
+  upkeepBoundsOf,
+  upkeepPlanId,
   weeklyRanRecently,
   windowOf,
   dayOf,
+  UPKEEP_PLAN,
 } from '../../domains/improve/telemetry-review.ts'
 import type { CallPolicy } from '../../domains/planning/calls.ts'
+import type { PlanningStore } from '../../domains/planning/ports.ts'
+import { planStatus } from '../../domains/planning/slate.ts'
+import { parsePlanMd } from '@software-factory/contract/plan-folder'
+import { PRODUCTION_ANALYST } from '../../kernel/events.ts'
 import { AGW_CALL_LEASE_MS, type AgwPort } from '../../kernel/agw.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -45,13 +55,19 @@ export interface TelemetryProject {
 }
 
 export interface TelemetryReviewDeps {
-  uow: UnitOfWork<{ loops: LoopStore; loopReads: LoopReads }>
+  uow: UnitOfWork<{
+    loops: LoopStore
+    loopReads: LoopReads
+    planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents'>
+  }>
   clock: Clock
   agw: AgwPort
   /** a read-only checkout of the product's default branch, removed when `use` returns */
   checker: Pick<HygieneChecker, 'withCheckout'>
-  /** the followed projects; the pass reviews those of `TELEMETRY_PRODUCTS` */
+  /** the followed projects; the pass reviews those with an upkeep plan */
   projects(): Promise<TelemetryProject[]>
+  /** the text of one blob of a repo: the `plan.md` the plans' sync read */
+  planText(repo: string, blob: string): Promise<Result<string, PortError>>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
   file(body: SignalRequest, finding: LoopFinding): Promise<Result<Triaged, IntakeError>>
   /** how long after a call that came to nothing the product is asked again */
@@ -72,6 +88,8 @@ export interface TelemetryReviewPass {
   filed: { product: string; key: string; issue: string | null }[]
   /** findings the finder gate held back (muted, held for the key, or on probation with an Issue open), by key */
   held: string[]
+  /** findings under a no-go or over the week's budget: no Issue, kept for the next sitting in the summary and the call's answer */
+  ideas: { product: string; title: string; why: string }[]
   failed: { key: string; reason: string }[]
   notes: string[]
 }
@@ -83,6 +101,12 @@ interface Review {
   keyFor(round: number): Key
   ship: EndedWatch | null
   max: number
+}
+
+/** What a product's upkeep plan allows: its bounds, and the paths the open rows of its other plans name. */
+interface Upkeep extends UpkeepBounds {
+  plan: string
+  owned: string[]
 }
 
 /** The most ended watches one probe read looks at. */
@@ -104,43 +128,89 @@ const policyOf = (deps: TelemetryReviewDeps): CallPolicy => ({
  * One daily pass of the telemetry-review loop: each product of the list is asked once per ISO week (the call is claimed under
  * the week, so a repeated pass of the week finds the claim or the answer and asks nothing). After that, a product whose Issue's
  * watch ended 24 to 48 hours ago is asked once more as a probe, at most once a day and never within 24 hours of a weekly call.
- * The findings that come back pass the
- * one finder gate and are filed through intake as signals, each with its figure and direction in the ledger. A call that fails
+ * A product is a followed project with an upkeep plan that is not shelved or closed. A finding under one of the plan's
+ * no-gos, or past the week's budget, is an idea in the pass and no Issue. The others pass the
+ * one finder gate and are filed through intake into the plan as `team:production-analyst`, each with its figure and direction in the ledger. A call that fails
  * or comes back unavailable files nothing and is noted as failed; the next pass after `retryMs` asks again, up to the workflow's
  * tries. The checkout and the call run outside any transaction.
  */
 export async function telemetryReviewPass(deps: TelemetryReviewDeps): Promise<Result<TelemetryReviewPass, PortError>> {
   const now = deps.clock.now()
-  const pass: TelemetryReviewPass = { week: isoWeekOf(now), asked: [], filed: [], held: [], failed: [], notes: [] }
+  const pass: TelemetryReviewPass = {
+    week: isoWeekOf(now),
+    asked: [],
+    filed: [],
+    held: [],
+    ideas: [],
+    failed: [],
+    notes: [],
+  }
   const gated = await readGate(deps, { loop: 'telemetry', now })
   if (!gated.ok) return gated
-  const projects = await deps.projects()
-  for (const name of TELEMETRY_PRODUCTS) {
-    const project = projects.find((p) => p.project === name)
-    if (!project) {
-      pass.notes.push(`${name} is not a followed project`)
-      continue
-    }
-    const done = await reviewProduct(deps, gated.value, project, pass)
+  for (const project of await deps.projects()) {
+    const upkeep = await upkeepOf(deps, project, pass)
+    if (!upkeep.ok) return upkeep
+    if (upkeep.value === null) continue
+    const done = await reviewProduct(deps, gated.value, project, upkeep.value, pass)
     if (!done.ok) return done
-    const probed = await probeProduct(deps, gated.value, project, pass)
+    const probed = await probeProduct(deps, gated.value, project, upkeep.value, pass)
     if (!probed.ok) return probed
   }
   return ok(pass)
 }
 
+/**
+ * The upkeep plan of a project as the plans' sync stored it, its `plan.md` read by that blob; null when the project has none,
+ * when the plan is shelved or closed, or when its bounds cannot be read (noted: nothing is filed without a bound).
+ */
+async function upkeepOf(
+  deps: TelemetryReviewDeps,
+  project: TelemetryProject,
+  pass: TelemetryReviewPass,
+): Promise<Result<Upkeep | null, PortError>> {
+  const id = upkeepPlanId(project.project)
+  const stored = await deps.uow.run(async ({ planning, loopReads }) => {
+    const plan = (await planning.plans(project.project)).find((p) => p.id === id)
+    if (!plan) return ok(null)
+    const status = planStatus(await planning.planEvents(id))
+    const repo = (await planning.projects()).find((p) => p.name === project.project)?.repo ?? project.repo
+    const rows = await loopReads.openRowTexts(project.project, UPKEEP_PLAN)
+    return ok({ blob: plan.blob, status, repo, rows })
+  })
+  if (!stored.ok) return stored
+  if (stored.value === null) return ok(null)
+  const { blob, status, repo, rows } = stored.value
+  if (status === 'shelved' || status === 'closed') {
+    pass.notes.push(`${id} is ${status}: not reviewed`)
+    return ok(null)
+  }
+  const text = await deps.planText(repo, blob)
+  const parsed = text.ok ? parsePlanMd(text.value) : null
+  const bounds = !text.ok ? errorText(text.error) : !parsed?.ok ? parsed?.message : upkeepBoundsOf(parsed.body)
+  if (typeof bounds !== 'object') {
+    pass.failed.push({ key: id, reason: `not reviewed: ${bounds}`.slice(0, 300) })
+    return ok(null)
+  }
+  const owned = rows.flatMap((row) => [...row.paths, ...pathsNamedIn(row.what)])
+  return ok({ ...bounds, plan: id, owned })
+}
+
+/** The most findings a call asks for: the week's budget, and at least one so that a spent budget still collects ideas. */
+const askedFor = (upkeep: Upkeep, most: number): number => Math.max(1, Math.min(most, upkeep.budget))
+
 function reviewProduct(
   deps: TelemetryReviewDeps,
   gate: FinderGate,
   project: TelemetryProject,
+  upkeep: Upkeep,
   pass: TelemetryReviewPass,
 ): Promise<Result<void, PortError>> {
-  return askProduct(deps, gate, project, pass, {
+  return askProduct(deps, gate, project, upkeep, pass, {
     trigger: 'weekly',
     subject: pass.week,
     keyFor: (round) => WORKFLOWS.telemetryReview.key(project.project, pass.week, round),
     ship: null,
-    max: TELEMETRY_MAX_FINDINGS,
+    max: askedFor(upkeep, TELEMETRY_MAX_FINDINGS),
   })
 }
 
@@ -152,6 +222,7 @@ async function probeProduct(
   deps: TelemetryReviewDeps,
   gate: FinderGate,
   project: TelemetryProject,
+  upkeep: Upkeep,
   pass: TelemetryReviewPass,
 ): Promise<Result<void, PortError>> {
   const now = deps.clock.now()
@@ -162,12 +233,12 @@ async function probeProduct(
   })
   if (!due.ok) return due
   if (due.value === null) return ok(undefined)
-  return askProduct(deps, gate, project, pass, {
+  return askProduct(deps, gate, project, upkeep, pass, {
     trigger: 'probe',
     subject: probeSubject(now),
     keyFor: (round) => WORKFLOWS.telemetryReview.key(project.project, 'probe', dayOf(now), round),
     ship: due.value,
-    max: PROBE_MAX_FINDINGS,
+    max: askedFor(upkeep, PROBE_MAX_FINDINGS),
   })
 }
 
@@ -175,6 +246,7 @@ async function askProduct(
   deps: TelemetryReviewDeps,
   gate: FinderGate,
   project: TelemetryProject,
+  upkeep: Upkeep,
   pass: TelemetryReviewPass,
   review: Review,
 ): Promise<Result<void, PortError>> {
@@ -220,7 +292,7 @@ async function askProduct(
     open,
     max: review.max,
     maxCostUsd: TELEMETRY_MAX_COST_USD,
-    noGos: [],
+    noGos: upkeep.noGos.slice(0, 20).map((noGo) => noGo.slice(0, 300)),
   })
   const asked = await unlessStopped(
     deps.checker.withCheckout(project.repo, null, (checkout) =>
@@ -250,7 +322,8 @@ async function askProduct(
   })
   // Filed before the call is finished: a pass that stops in between is retaken under the same key and files the rest, and
   // intake folds what it filed before into the Issue it opened.
-  await fileFindings(deps, gate, project, reviewed, pass, review.max)
+  const sent = await fileFindings(deps, gate, project, upkeep, reviewed, pass, review.max)
+  if (!sent.ok) return sent
   return deps.uow.run(async ({ loops }) => {
     await loops.finishCall(plan.key, {
       outcome: 'answered',
@@ -266,16 +339,32 @@ async function fileFindings(
   deps: TelemetryReviewDeps,
   gate: FinderGate,
   project: TelemetryProject,
+  upkeep: Upkeep,
   reviewed: WorkflowAnswer<'telemetryReview'>,
   pass: TelemetryReviewPass,
   max: number,
-): Promise<void> {
+): Promise<Result<void, PortError>> {
+  const spent = await deps.uow.run(async ({ loopReads }) =>
+    ok(await loopReads.filedIntoPlan(upkeep.plan, PRODUCTION_ANALYST, isoWeekStart(deps.clock.now()))),
+  )
+  if (!spent.ok) return spent
+  let left = upkeep.budget - spent.value
   const seen = new Set<string>()
   let filed = 0
   for (const finding of reviewed.findings.slice(0, max)) {
     const key = findingKey(finding, project.project)
     if (seen.has(key)) continue
     seen.add(key)
+    const noGo = noGoOf(finding.paths, upkeep.noGos, upkeep.owned)
+    const why = noGo
+      ? `under the no-go "${noGo.slice(0, 80)}"`
+      : left <= 0
+        ? `the week's budget of ${upkeep.budget} is spent`
+        : null
+    if (why !== null) {
+      pass.ideas.push({ product: project.project, title: signalTitle(finding), why })
+      continue
+    }
     if (filed >= MAX_SIGNALS_PER_PASS) {
       pass.notes.push(`${key} left for a later week: over the pass's signal budget`)
       continue
@@ -294,7 +383,7 @@ async function fileFindings(
         repo: project.repo,
         probe: false,
       },
-      { loop: 'telemetry', class: 'telemetry', subject: key },
+      { loop: 'telemetry', class: 'telemetry', subject: key, plan: upkeep.plan, actor: PRODUCTION_ANALYST },
     )
     if (!sent.ok) {
       pass.failed.push({ key, reason: reasonOf(sent.error).slice(0, 300) })
@@ -306,6 +395,8 @@ async function fileFindings(
       continue
     }
     filed++
+    // only a new Issue spends the budget: a repeat of an open one is a note on it
+    if (outcome === 'filed' && detail === 'new') left--
     pass.filed.push({ product: project.project, key, issue })
     const { figure, direction } = figureOf(finding)
     const unrecorded = await gate.record(issue, key, project.repo, {
@@ -316,6 +407,7 @@ async function fileFindings(
     })
     if (unrecorded !== null) pass.failed.push({ key, reason: `not recorded: ${unrecorded}`.slice(0, 300) })
   }
+  return ok(undefined)
 }
 
 const telemetryReviewSummary = (pass: TelemetryReviewPass): string =>
@@ -325,6 +417,7 @@ const telemetryReviewSummary = (pass: TelemetryReviewPass): string =>
     `filed ${pass.filed.length}`,
     pass.held.length > 0 ? `${pass.held.length} held by the finder gate` : null,
     pass.failed.length > 0 ? `${pass.failed.length} failed` : null,
+    ...pass.ideas.map((idea) => `idea (${idea.product}, ${idea.why}): ${idea.title.slice(0, 120)}`),
     ...pass.notes,
   ]
     .filter(Boolean)
@@ -336,7 +429,7 @@ export const TELEMETRY_REVIEW_LOOP = declareLoop({
   fixedMs: 24 * 3_600_000,
 })
 
-/** Once a day, one agw call per product and ISO week: its telemetry read against its code, the findings filed as signals through the finder gate. */
+/** Once a day, one agw call per product and ISO week: its telemetry read against its code, the findings filed into its upkeep plan through the finder gate. */
 export const telemetryReviewLoop = (wiring: LoopWiring, deps: TelemetryReviewDeps): LoopSpec =>
   passLoop(wiring, {
     loop: TELEMETRY_REVIEW_LOOP,

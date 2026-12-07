@@ -1,4 +1,5 @@
 import type { Signal, SignalAck } from '@software-factory/contract'
+import type { Actor } from '../../kernel/events.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 
@@ -45,6 +46,10 @@ export interface LoopFinding {
    * fingerprint window, counted from when the Issue was filed.
    */
   repeatWindowMs?: number
+  /** the plan (`<project>/<plan>`) a new Issue of this finding joins */
+  plan?: string
+  /** who a new Issue of this finding is filed as; absent: the factory */
+  actor?: Actor
 }
 
 /** A loop's finding with the key intake matches it by (`findingKeyOf`). */
