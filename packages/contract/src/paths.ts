@@ -1,6 +1,7 @@
 /**
- * Which words of a text are paths: one rule for the chain's overlap read and the filing advice. Pure functions over
- * text, so a path is what the words look like, never what a tree holds.
+ * Which words of a text are paths: `namedPaths` (files) for the chain's overlap read and the filing advice,
+ * `scopedPaths` (files and directories) for the plan packet's duplicate chains, whose rows name an area. Pure functions
+ * over text, so a path is what the words look like, never what a tree holds.
  */
 
 const PATHS_PER_NODE = 40
@@ -42,6 +43,25 @@ export function namedPaths(facts: unknown): string[] {
       found.add(path)
       if (found.size === PATHS_PER_NODE) return [...found]
     }
+  }
+  return [...found]
+}
+
+/**
+ * The files and directories of `repo` a text names, in the order named: a leading repo name is dropped and a glob or
+ * brace is cut to its directory. A bare name, an npm scope, an absolute or `~` path and a URL are not paths.
+ */
+export function scopedPaths(text: string, repo: string): string[] {
+  const found = new Set<string>()
+  // here a ':' or '#' inside a word ends the path too (`packages/server:src/x.ts`, `src/x.ts#name`)
+  for (const word of bareWords(text).flatMap((bare) => (bare.includes('://') ? [] : bare.split(/[:#]/)))) {
+    if (/^[@~/]/.test(word) || HOST.test(word)) continue
+    let segments = word.split('/')
+    if (segments[0] === repo) segments = segments.slice(1)
+    const glob = segments.findIndex((segment) => segment.includes('*'))
+    if (glob >= 0) segments = segments.slice(0, glob)
+    const path = segments.join('/').replace(/\/+$/, '')
+    if (path.includes('/') && !segments.includes('..')) found.add(path)
   }
   return [...found]
 }

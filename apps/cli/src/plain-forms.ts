@@ -495,6 +495,10 @@ export function planContextPlain(data: unknown): string {
     const key = row.plan === project.name ? row.key : `${row.plan}:${row.key}`
     lines.push(['row', key, row.state, row.reason ?? '-', rootsWords(row.roots), row.title ?? '-'].join('\t'))
   }
+  const named = ({ items, cut }: { items: string[]; cut: number }): string =>
+    `${items.join(' ')}${cut > 0 ? ` +${cut}` : ''}`
+  for (const overlap of work.overlaps.items)
+    lines.push(['overlap', overlap.repo, named(overlap.left), named(overlap.right), named(overlap.paths)].join('\t'))
   for (const hold of c.holds.items)
     lines.push(
       [
@@ -514,6 +518,7 @@ export function planContextPlain(data: unknown): string {
     ['issues', work.issues.list.cut],
     ['filable', work.rows.filable.cut],
     ['waiting', work.rows.waiting.cut],
+    ['overlaps', work.overlaps.cut],
     ['holds', c.holds.cut],
     ['handovers', c.handovers.cut],
     ['follow-ups', c.followUps.list.cut],

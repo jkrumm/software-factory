@@ -80,6 +80,18 @@ export const PlanContextRow = z
   .meta({ id: 'PlanContextRow' })
 export type PlanContextRow = z.infer<typeof PlanContextRow>
 
+/** Two chains of unfinished plan rows that file into one repo, name the same paths and do not wait for each other. */
+export const PlanContextOverlap = z
+  .strictObject({
+    repo: z.string(),
+    /** the rows of each chain, as `<plan>:<key>` */
+    left: listOf(z.string()),
+    right: listOf(z.string()),
+    paths: listOf(z.string()),
+  })
+  .meta({ id: 'PlanContextOverlap' })
+export type PlanContextOverlap = z.infer<typeof PlanContextOverlap>
+
 export const PlanContextHold = z
   .strictObject({
     kind: z.enum(['drain', 'date', 'gate', 'chain', 'spec', 'plan_paused', 'plan_shelved']),
@@ -263,6 +275,8 @@ export const PlanContext = z
         filable: listOf(PlanContextRow),
         waiting: listOf(PlanContextRow),
       }),
+      /** likely duplicate chains that touch this project's plan or repo, the closest match first */
+      overlaps: listOf(PlanContextOverlap),
     }),
     queue: PlanContextQueue,
     holds: listOf(PlanContextHold),

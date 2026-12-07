@@ -28,6 +28,7 @@ import { readChain } from './chain.ts'
 import { holdsOf, nodeName, rootsOf } from './holds.ts'
 import { readMergeWindows } from './merge-windows.ts'
 import { type PlanContextRecord, readPlanContextRecord } from './plan-context-record.ts'
+import { duplicateChainsOf, type PlanRowIn } from './plan-overlaps.ts'
 import { type Project, loadProjects } from './project-page.ts'
 import { readPulse, type PulseHost, type SlotsReading } from './pulse.ts'
 import type { QueueReasons } from './flow.ts'
@@ -44,6 +45,8 @@ const WORD_MAX = 200
 const TITLE_MAX = 120
 const ROOTS_PER_ITEM = 3
 const ROOTS_PER_HOLD = 3
+/** The rows of a side, and the shared paths, an overlap names. */
+const OVERLAP_NAMES = 4
 /** The caps tried in turn until the packet fits its entries and bytes: the standard first, then fewer. */
 const CAPS = [PLAN_CONTEXT_LIST, 6, 3, 1] as const
 
@@ -73,19 +76,13 @@ export interface CiRuns {
   failedRuns: number
 }
 
-/** A plan row of another project that files into this repo, with the project whose plan holds it. */
-export interface ForeignRow {
-  plan: string
-  row: ProjectPlanModel['rows'][number]
-}
-
 export interface PlanContextFacts {
   now: Date
   project: Project
   /** the project's plan as `plan show` gives it, masked for the reader */
   plan: ProjectPlanModel
-  /** other projects' plan rows that file into this repo (`repo:`), each with the plan it is in; a work project's, for the read token, is left out */
-  foreign: readonly ForeignRow[]
+  /** other projects' plan rows, each with the plan it is in; a work project's, for the read token, is left out */
+  foreign: readonly PlanRowIn[]
   chain: Pick<Parameters<typeof rootsOf>[0], 'edges'> & { nodes: readonly ChainNode[] }
   /** the Pulse's holds, every repo's */
   holds: readonly PulseHold[]
@@ -171,6 +168,7 @@ const entriesOf = (context: PlanContext): number =>
   context.work.issues.list.items.length +
   context.work.rows.filable.items.length +
   context.work.rows.waiting.items.length +
+  context.work.overlaps.items.length +
   context.holds.items.length +
   context.holds.items.reduce((sum, hold) => sum + hold.held.items.length, 0)
 
@@ -236,10 +234,16 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   // the project's own rows first, then the rows other plans file into this repo
   const listed = (state: 'filable' | 'waiting'): PlanContextRow[] => [
     ...plan.rows.filter((row) => row.state === state).map((row) => rowOf(project.name, row)),
-    ...facts.foreign.filter(({ row }) => row.state === state).map(({ plan: holder, row }) => rowOf(holder, row)),
+    ...facts.foreign
+      .filter(({ row }) => row.target === project.name && row.state === state)
+      .map(({ plan: holder, row }) => rowOf(holder, row)),
   ]
   const filable = listed('filable')
   const waiting = listed('waiting')
+  const overlaps = duplicateChainsOf(
+    [...plan.rows.map((row) => ({ plan: project.name, row })), ...facts.foreign],
+    project.name,
+  )
 
   // -- the holds: a drain, a date and a Spec are set (or not) by someone; a chain wait is the root's, not a hold ---------
   const groups = new Map<string, PulseHold[]>()
@@ -386,6 +390,15 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
         filable: capped(filable, cap),
         waiting: capped(waiting, cap),
       },
+      overlaps: {
+        ...capped(overlaps, cap),
+        items: overlaps.slice(0, cap).map(({ repo, left, right, paths }) => ({
+          repo,
+          left: capped(left, OVERLAP_NAMES),
+          right: capped(right, OVERLAP_NAMES),
+          paths: capped(paths, OVERLAP_NAMES),
+        })),
+      },
     },
     queue: {
       waitingOnHost: { issues: onHost.length, repos: capped(hostByRepo, cap) },
@@ -471,15 +484,10 @@ export async function readPlanContext(
     readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
     readCloses(sql, options.now),
   ])
-  // the other projects' rows that file into this repo; a work project's stay with its reader (NL18)
+  // the other projects' rows; a work project's stay with its reader (NL18)
   const foreign = projects
     .filter((other) => other.name !== project.name && !(options.redact && other.work))
-    .flatMap((other) =>
-      options
-        .plan(other)
-        .rows.filter((row) => row.target === project.name)
-        .map((row) => ({ plan: other.name, row })),
-    )
+    .flatMap((other) => options.plan(other).rows.map((row) => ({ plan: other.name, row })))
   return planContextOf({
     now: options.now,
     project,
