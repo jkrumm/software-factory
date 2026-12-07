@@ -243,5 +243,47 @@ export function unneededDoneRows(project: string, plans: readonly PlanOf[], stat
     .map((s) => s.key)
 }
 
+/** A held row (`heldBy`) that rows not yet done wait for: its holds, and those rows (`project:key`). */
+export interface BlockingHold {
+  row: string
+  heldBy: string[]
+  blocks: string[]
+}
+
+/**
+ * The held rows of one project's plan that rows not yet done wait for: a hold no one is told of blocks every row behind it
+ * until a plan change. `statuses` are `rowStatuses` of the same `plans`.
+ */
+export function blockingHolds(
+  project: string,
+  plans: readonly PlanOf[],
+  statuses: readonly RowStatus[],
+): BlockingHold[] {
+  const stateOf = new Map(statuses.map((status) => [refOf(status.project, status.key), status.state]))
+  const dependents = new Map<string, string[]>()
+  for (const { project: of, plan } of plans.map(storedRefs))
+    for (const row of plan.rows) {
+      const ref = refOf(of, row.key)
+      if (stateOf.get(ref) === 'done') continue
+      for (const on of row.after ?? []) {
+        const blocked = resolveRef(of, on)
+        dependents.set(blocked, [...(dependents.get(blocked) ?? []), ref])
+      }
+    }
+  return statuses
+    .filter(
+      (s) =>
+        s.project === project &&
+        s.state === 'waiting' &&
+        s.heldBy.length > 0 &&
+        dependents.has(refOf(s.project, s.key)),
+    )
+    .map((s) => ({
+      row: s.key,
+      heldBy: s.heldBy.map((h) => `${h.row} (${h.issue} closed ${h.outcome})`),
+      blocks: [...new Set(dependents.get(refOf(s.project, s.key)))].sort(),
+    }))
+}
+
 /** The rows a pass files, in plan order. */
 export const filable = (statuses: readonly RowStatus[]): RowStatus[] => statuses.filter((s) => s.state === 'filable')

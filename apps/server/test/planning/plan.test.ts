@@ -9,6 +9,7 @@ import {
   parsePlan,
   type PlanFile,
   rowStatuses,
+  blockingHolds,
   unneededDoneRows,
 } from '../../src/domains/planning/plan.ts'
 import { issueId } from '../../src/kernel/ids.ts'
@@ -344,6 +345,16 @@ describe('row states', () => {
 
     test.each(['done', 'healed', 'shipped_elsewhere'])('a %s predecessor releases the row', (outcome) => {
       expect(stateOf(at(outcome), 'app', 'b')).toMatchObject({ state: 'filable', heldBy: [] })
+    })
+
+    test('a held row that a row not yet done waits for is a blocking hold; no hold, no block', () => {
+      const chain = [row('a'), row('b', { after: ['a'], after_needs: 'shipped' }), row('e', { after: ['b'] })]
+      const plans = [{ project: 'app', name: 'app', plan: plan(chain) }]
+      const held = rowStatuses(facts({ app: plan(chain) }, { 'app:a': 1 }, [[1, 'closed']], [], [[1, 'cancelled']]))
+      expect(blockingHolds('app', plans, held)).toEqual([
+        { row: 'b', heldBy: ['app:a (issue_1 closed cancelled)'], blocks: ['app:e'] },
+      ])
+      expect(blockingHolds('app', plans, rowStatuses(facts({ app: plan(chain) })))).toEqual([])
     })
 
     test('an open predecessor keeps the usual reason, and a held one wins over an unmet one', () => {

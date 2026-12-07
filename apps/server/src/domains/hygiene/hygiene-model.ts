@@ -153,11 +153,20 @@ export interface SweepReport {
   candidatesError?: string
 }
 
+/** A held row of the plan and the rows not yet done that wait for it (the keys of the project's own plan). */
+export interface HeldRowRead {
+  row: string
+  heldBy: readonly string[]
+  blocks: readonly string[]
+}
+
 /** The row states of a project's plan, as the `project` probe reads them (`SweepOptions.plan`). */
 export interface PlanRowsRead {
   /** the name `factory project show` takes */
   project: string
   unneededDone: readonly string[]
+  /** the held rows that rows not yet done wait for */
+  held: readonly HeldRowRead[]
 }
 
 /** A detached, throwaway worktree of the repo at `ref`. */

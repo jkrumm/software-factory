@@ -290,6 +290,8 @@ interface Extra {
   stale?: { path: string; why: string }[]
   /** what a sweep reports once the first has run: the findings and runs of a second reading of `only` probes */
   again?: { findings: ProbeFinding[]; runs: ProbeRun[] }
+  /** how each closed Issue closed, by id: a planned row's after Issue read as closed in this outcome */
+  outcomes?: [string, string][]
 }
 
 function world(
@@ -366,7 +368,7 @@ function world(
           work: {} as never,
           reads: {
             statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),
-            outcomesOf: async () => new Map(),
+            outcomesOf: async () => new Map(extra.outcomes ?? []),
             filedTextsOf: async () => new Map(),
           } as never,
         }),
@@ -469,6 +471,31 @@ test("a red doctor skips the project's check with its lines, so hygiene.check ne
   ])
 })
 
+test('the sweep is handed the held plan rows that rows not yet done wait for', async () => {
+  const planned = {
+    ...project('a-planned'),
+    plan: {
+      version: 1,
+      rows: [
+        { key: 'stub', issue: 2 },
+        { key: 'held', title: 'Held', facts: { why: 'x' }, after: ['stub'], after_needs: 'shipped' },
+        { key: 'next', title: 'Next', facts: { why: 'x' }, after: ['held'] },
+      ],
+    },
+  } as unknown as StoredProject
+  const w = world([], new Set(), [planned, project('b-plain')], { outcomes: [['issue_2', 'dropped']] })
+  await hygienePass(w.deps)
+  await hygienePass(w.deps)
+  expect(w.planReads).toEqual([
+    {
+      project: 'a-planned',
+      unneededDone: [],
+      held: [{ row: 'held', heldBy: ['a-planned:stub (issue_2 closed dropped)'], blocks: ['a-planned:next'] }],
+    },
+    undefined,
+  ])
+})
+
 test('the probes a project declares are handed to its sweep; one that declares none passes none', async () => {
   const declared = [{ name: 'demo', target: 'demo-check' }]
   const w = world([], new Set(), [project('lab', { check: true, probes: declared }), project('plain')])
@@ -492,7 +519,7 @@ test("the sweep is handed the stored plan's done rows that nothing waits for; a 
   const w = world([], new Set(), [planned, project('b-plain')])
   await hygienePass(w.deps)
   await hygienePass(w.deps)
-  expect(w.planReads).toEqual([{ project: 'a-planned', unneededDone: ['old'] }, undefined])
+  expect(w.planReads).toEqual([{ project: 'a-planned', unneededDone: ['old'], held: [] }, undefined])
 
   // another project's plan that does not parse may name any of them in `after`: nothing is judged
   const broken = { ...project('b-broken'), plan: null, planError: { message: 'bad', sha: null } } as StoredProject
