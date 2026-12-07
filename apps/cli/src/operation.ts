@@ -80,8 +80,6 @@ export interface Operation {
   bodySchema?: z.ZodType
   /** the contract schema of every answer it declares, by status */
   responses: Readonly<Record<number, z.ZodType>>
-  /** the agent caller (a lead's session) may call it: `apps/server/src/api/policy.ts` has a row that lists `agent`; absent means it may not */
-  agent?: boolean
   /** the caller classes the policy table lists for the route (every class for a public one): the source of `VERB_CALLERS` */
   callers?: readonly CallerClass[]
 }

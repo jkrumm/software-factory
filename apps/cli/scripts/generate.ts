@@ -71,8 +71,6 @@ interface Generated {
   body: boolean
   bodyFields: BodyField[]
   args: string[]
-  /** the agent caller may call it: the row of `apps/server/src/api/policy.ts` for this route lists `agent` (or is public) */
-  agent: boolean
   /** the caller classes the policy row of this route lists (every class for a public route): who may call it */
   callers: Caller[]
   /** the contract schema of the request body */
@@ -325,7 +323,6 @@ export function operationsOf(document: unknown): Generated[] {
         body: op.requestBody !== undefined,
         bodyFields,
         args,
-        agent: callers.includes('agent'),
         callers,
         bodySchema: bodyName && contractSchema(bodyName) ? bodyName : null,
         responses,
@@ -389,7 +386,6 @@ export function render(operations: Generated[]): string {
       ...(op.queryBounds.length ? [`    queryBounds: [${op.queryBounds.map(boundText).join(', ')}],`] : []),
       `    bodyFields: [${op.bodyFields.map(fieldText).join(', ')}],`,
       `    args: ${list(op.args)},`,
-      ...(op.agent ? ['    agent: true,'] : []),
       `    callers: ${list(op.callers)},`,
       ...(op.bodySchema ? [`    bodySchema: ${op.bodySchema},`] : []),
       `    responses: { ${op.responses.map(([status, name]) => `${status}: ${name}`).join(', ')} },`,

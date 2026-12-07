@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
   CALLER_CLASSES,
+  callersOfVerb,
+  listedVerbs,
   VERB_CALLERS,
   VERB_DOCS,
   VERB_LINE_MAX,
@@ -178,15 +180,15 @@ describe('verbIndex', () => {
     const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
     expect(Buffer.byteLength(lines.join('\n'))).toBeLessThanOrEqual(4000)
     for (const line of lines.filter((item) => item.startsWith('  '))) {
-      const command = line.slice(2).split(':')[0] ?? ''
-      const doc = VERB_DOCS.find((entry) => entry.command === command)
-      expect((doc?.callers ?? VERB_CALLERS[doc?.callersLike ?? command])?.includes('agent')).toBe(true)
+      const doc = VERB_DOCS.find((entry) => line.startsWith(`  ${entry.example.slice('factory '.length)}  # `))
+      expect(doc && callersOfVerb(doc, VERB_CALLERS).includes('agent')).toBe(true)
     }
   })
 
   test('every agent-callable stop, wait, decide and file verb is in the agent index', () => {
     const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
-    const commands = lines.filter((line) => line.startsWith('  ')).map((line) => line.slice(2).split(':')[0])
+    const commands = listedVerbs({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
+    expect(lines.filter((line) => line.startsWith('  ')).length).toBe(commands.length)
     const owed = VERB_DOCS.filter(
       (doc) =>
         ['stop', 'wait', 'decide', 'file'].includes(doc.task) &&
@@ -205,35 +207,31 @@ describe('verbIndex', () => {
   ]
   const callers = { 'issue show': ['owner', 'agent'], 'issue ship': ['owner', 'agent'], 'queue order': ['owner'] }
 
+  const commandsOf = (input: Parameters<typeof listedVerbs>[0]) => listedVerbs(input).map((doc) => doc.command)
+
   test("an agent's index is by task and leaves out what policy refuses it", () => {
     expect(verbIndex({ caller: 'agent', docs, callers })).toEqual([
       'read:',
-      '  issue show: one line',
+      '  issue show  # one line',
       'land:',
-      '  issue ship: one line',
-      '  land: one line',
+      '  issue ship  # one line',
+      '  land  # one line',
     ])
   })
 
-  test("an owner's index is by noun and only lists what its entries name", () => {
-    expect(verbIndex({ caller: 'owner', docs, callers })).toEqual([
-      'issue:',
-      '  issue show: one line',
-      'queue:',
-      '  queue order: one line',
-    ])
+  test("an owner's index only lists what its entries name", () => {
+    expect(commandsOf({ caller: 'owner', docs, callers })).toEqual(['issue show', 'queue order'])
   })
 
   test('a hand-written verb follows the callers of the generated verb it names', () => {
     const like: VerbDoc[] = [entry('retro', { index: ['agent', 'read'], callersLike: 'read retro' })]
     const retro = { 'read retro': ['owner', 'read'] }
-    expect(verbIndex({ caller: 'agent', docs: like, callers: retro })).toEqual([])
-    expect(verbIndex({ caller: 'read', docs: like, callers: retro })).toEqual(['retro:', '  retro: one line'])
+    expect(commandsOf({ caller: 'agent', docs: like, callers: retro })).toEqual([])
+    expect(commandsOf({ caller: 'read', docs: like, callers: retro })).toEqual(['retro'])
   })
 
   test('a hand-written verb with no source of callers is listed to nobody', () => {
-    const lines = verbIndex({ caller: 'agent', docs, callers })
-    expect(lines).not.toContain('  merge-lock: one line')
+    expect(commandsOf({ caller: 'agent', docs, callers })).not.toContain('merge-lock')
   })
 
   test('a class no entry names gets nothing', () => {

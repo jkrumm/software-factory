@@ -1,5 +1,15 @@
 import { type ParseArgsOptionsConfig, parseArgs } from 'node:util'
-import { entryOf, type RoleEntry } from '@software-factory/contract'
+import {
+  CALLER_CLASSES,
+  type CallerClass,
+  callersOfVerb,
+  entryOf,
+  listedVerbs,
+  type RoleEntry,
+  VERB_CALLERS,
+  VERB_DOCS,
+  verbIndex,
+} from '@software-factory/contract'
 import pkg from '../package.json' with { type: 'json' }
 import { bodyJsonSchema, fieldNotes, KIND_HINT } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
@@ -180,12 +190,42 @@ const generatedEntries = (operations: readonly Operation[]): Entry[] =>
   }))
 
 /** Every verb of the CLI, hand-written and generated: what the guide's command reference is written from. */
-export const commandList = (): { group: string; usage: string; summary: string }[] => entriesOf(OPERATIONS, false)
+export const commandList = (): { group: string; usage: string; summary: string }[] => entriesOf(OPERATIONS)
 
-/** The verbs a help lists: every verb, or only those the agent caller may call (the generated ones carry `agent`). */
-function entriesOf(operations: readonly Operation[], agentOnly: boolean): Entry[] {
-  const generated = generatedEntries(agentOnly ? operations.filter((op) => op.agent === true) : operations)
-  return [...handWrittenEntries(), ...generated]
+/** The verbs a help lists: every verb, or every hand-written one and the generated ones `caller` may call. */
+function entriesOf(operations: readonly Operation[], caller?: CallerClass): Entry[] {
+  const own = caller ? operations.filter((op) => op.callers?.includes(caller)) : operations
+  return [...handWrittenEntries(), ...generatedEntries(own)]
+}
+
+/** The words of a usage line that name the verb: those before its first flag or placeholder. */
+const commandOf = (usage: string): string => {
+  const words = usage.split(' ')
+  const stop = words.findIndex((word) => /^[<[-]/.test(word))
+  return (stop === -1 ? words : words.slice(0, stop)).join(' ')
+}
+
+/**
+ * `factory schema --index`: one JSON line per verb, offline. A verb with no entry in the verb table has its summary, an
+ * empty example and task, and the callers its policy row gives (none for a hand-written one).
+ */
+function schemaIndex(operations: readonly Operation[]): string {
+  const docs = new Map(VERB_DOCS.map((doc) => [doc.command, doc]))
+  const generated = new Map(operations.map((op) => [op.command.join(' '), op.callers ?? []]))
+  return entriesOf(operations)
+    .map(({ usage, summary }) => {
+      const command = commandOf(usage)
+      const doc = docs.get(command)
+      return `${JSON.stringify({
+        command,
+        summary: doc?.line ?? summary,
+        usage: `${BIN} ${usage}`,
+        example: doc?.example ?? '',
+        task: doc?.task ?? '',
+        callers: doc ? callersOfVerb(doc, VERB_CALLERS) : (generated.get(command) ?? []),
+      })}\n`
+    })
+    .join('')
 }
 
 /** `text` wrapped at `width` columns on its `, ` joints, continuation lines indented by `indent`. */
@@ -243,15 +283,36 @@ function groupHelp(group: string, entries: readonly Entry[]): string | null {
   ].join('\n')
 }
 
-/** Whether this session lists only what the agent caller may call: a lead's session names itself in FACTORY_SESSION. */
-const agentView = (io: Io, all: boolean): boolean => !all && (io.env.FACTORY_SESSION ?? '') !== ''
+/**
+ * Whose index the help prints, from the environment alone, so it works with the server down: a session the factory started
+ * (FACTORY_SESSION) is an agent, else FACTORY_CALLER when it names a class of the policy table, else the owner.
+ */
+function callerOf(env: Io['env']): CallerClass {
+  if (env.FACTORY_SESSION) return 'agent'
+  return CALLER_CLASSES.find((name) => name === env.FACTORY_CALLER) ?? 'owner'
+}
 
-const help = (operations: readonly Operation[], agentOnly: boolean, all: boolean): string =>
+/** An agent's help: the calls it may make by task, short enough to sit in a lead's context. */
+const agentHelp = (lines: readonly string[]): string =>
   [
+    `usage: ${BIN} [--format json|plain] <command>. Each line below is a call, "${BIN}" left out, then # what it does.`,
+    '',
+    ...lines,
+    '',
+    `${BIN} <group> <verb> --help: flags; --help --all: every verb; schema --index: JSON lines. A value '-' is stdin,`,
+    "'@path' a file. Failures are one JSON line on stderr.",
+    '',
+  ].join('\n')
+
+/** The help by noun: the verbs of the caller's index, or with `--all` every verb and the aliases. */
+function nounHelp(operations: readonly Operation[], caller: CallerClass, all: boolean): string {
+  const listed = new Set(listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command))
+  const entries = entriesOf(operations)
+  return [
     `usage: ${BIN} [--format json|plain] <command>`,
     '',
-    agentOnly ? 'verbs this session may call (--all lists every verb; the rest answer 403):' : 'verbs:',
-    ...verbList(entriesOf(operations, agentOnly)),
+    all ? 'verbs:' : 'verbs (--all lists every verb):',
+    ...verbList(all ? entries : entries.filter((entry) => listed.has(commandOf(entry.usage)))),
     '',
     ...(all
       ? ['aliases (each answers as its target and prints a notice naming the new words):', ...aliasHelp(operations), '']
@@ -268,6 +329,7 @@ const help = (operations: readonly Operation[], agentOnly: boolean, all: boolean
     "                      with neither set, on the host a token is resolved from the deployed release's .env.tpl",
     "                      through secrets-run: the owner's, in a session the factory started (FACTORY_SESSION) the",
     "                      agent's, never the owner's (offline commands never resolve one)",
+    '  FACTORY_CALLER      whose verbs --help lists outside a session (default owner)',
     '  FACTORY_ROOT        the deployed releases (default ~/.software-factory)',
     '  FACTORY_ROLES_FILE  the role table (default: config/roles.json of this checkout or release)',
     '',
@@ -275,6 +337,15 @@ const help = (operations: readonly Operation[], agentOnly: boolean, all: boolean
     '3 auth, 4 not found, 5 conflict, 7 network, 8 rate limited, 9 contract mismatch).',
     '',
   ].join('\n')
+}
+
+/** `factory --help`: the index of the caller's class; a class with no entries reads the owner's. */
+function help(operations: readonly Operation[], env: Io['env'], all: boolean): string {
+  const named = callerOf(env)
+  const index = { docs: VERB_DOCS, callers: VERB_CALLERS }
+  const caller = listedVerbs({ ...index, caller: named }).length ? named : 'owner'
+  return !all && caller === 'agent' ? agentHelp(verbIndex({ ...index, caller })) : nounHelp(operations, caller, all)
+}
 
 function formatOf(value: string | undefined): Format {
   const format = value ?? 'json'
@@ -522,6 +593,11 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)
     if (argv[0] === 'project' && (argv[1] === 'schema' || argv[1] === 'check'))
       return await projectVerb(argv.slice(1), io)
+    if (argv[0] === 'schema' && argv[1] === '--index') {
+      if (argv.length > 2) throw usage(`usage: ${BIN} schema --index`)
+      io.out(schemaIndex(operations))
+      return EXIT.ok
+    }
     if (argv[0] === 'plan' && argv[1] === 'merge') return planMergeVerb(argv.slice(2), io)
     if (argv[0] === 'door' && argv[1] === 'token') return doorTokenVerb(argv.slice(2), io)
     // Stage 1 finds the command; flags it does not know are left for stage 2, which knows the command's own.
@@ -584,9 +660,11 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     }
     const words = parsed.positionals
     if (parsed.values.help || !words.length) {
-      const agentOnly = agentView(io, parsed.values.all === true)
-      const group = words.length === 1 ? groupHelp(words[0] ?? '', entriesOf(operations, agentOnly)) : null
-      io.out(group ?? help(operations, agentOnly, parsed.values.all === true))
+      const all = parsed.values.all === true
+      // A group lists a lead only what it may call.
+      const own = !all && callerOf(io.env) === 'agent' ? 'agent' : undefined
+      const group = words.length === 1 ? groupHelp(words[0] ?? '', entriesOf(operations, own)) : null
+      io.out(group ?? help(operations, io.env, all))
       return EXIT.ok
     }
     const format = formatOf(parsed.values.format)
