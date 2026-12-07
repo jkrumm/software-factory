@@ -404,8 +404,10 @@ the Capacity page shows beside their details. Each read has a test in `apps/serv
 The reads: `GET /v1/kpis` (`read/kpis.ts`), `/v1/seats` (`read/seats.ts`), `/v1/capacity-loop` (`read/capacity-loop.ts`), `/v1/retro` (`read/retro.ts`; the read
 token gets no transcript path and no words), `/v1/throughput` (`read/throughput.ts`), `/v1/sessions` and `/v1/projects` (`read/project-index.ts`).
 
-- **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line, then candidates by `prio`, the project's priority (`factory queue
-  prio`; owed leads never enter the order), then by number. Inside one project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind
+- **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line, then candidates by effective plan rank
+  (`effectiveRanks`, `slate.ts`: the best of the plan's slate rank and of every open Issue that waits on it through `after`
+  or `needs`; no ranked active plan is upkeep, after the second plan), `prio`, the project's priority (`factory queue
+  prio`; owed leads never enter the order), then by number. Inside one rank, project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind
   for `LOOP_BEHIND_MS` unless it is a bug or incident, then by size, aged one size per `AGEING_STEP_MS`, then the lower Issue number. Blockers and `prio` are
   never changed by a loop. `PUT /queue/prio` is owner only and not on the Console's `WRITES` list.
 - **Edges come back out** when both Issues shipped with no shared path, or the blocker waited on the owner past `OWNER_WAIT_MS`

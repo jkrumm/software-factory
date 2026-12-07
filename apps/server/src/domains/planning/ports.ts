@@ -189,7 +189,7 @@ export interface PlanningStore {
 }
 
 /** An open Issue before its repo is resolved to a project. */
-export type OpenIssueRow = Omit<OpenIssue, 'project'> & {
+export type OpenIssueRow = Omit<OpenIssue, 'project' | 'plan'> & {
   repo: string
   /** the resource it was filed in; null: none */
   lane: string | null

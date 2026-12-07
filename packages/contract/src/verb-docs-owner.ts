@@ -88,7 +88,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'issue prio': {
     task: 'steer',
-    line: "set an Issue's priority: higher runs first in its class",
+    line: "set an Issue's priority: higher runs first in its plan rank",
     example: 'factory issue prio issue_5301 5',
     index: ['owner', 'orchestrator'],
   },

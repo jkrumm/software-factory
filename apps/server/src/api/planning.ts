@@ -828,7 +828,7 @@ export const planningRoutes = (
         response: { 200: PrioAnswer, ...errorResponses(400, 404, 409, 422, 503) },
         detail: {
           operationId: 'issue.prio',
-          summary: "set an Issue's priority, the owner's: higher runs first within its class",
+          summary: "set an Issue's priority, the owner's: higher runs first within its plan rank",
           'x-cli': { args: ['value'] },
         },
       },

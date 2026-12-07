@@ -548,7 +548,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['issue', 'prio'],
     method: 'POST',
     path: '/issues/{id}/prio',
-    summary: "set an Issue's priority, the owner's: higher runs first within its class",
+    summary: "set an Issue's priority, the owner's: higher runs first within its plan rank",
     pathParams: ['id'],
     queryParams: [],
     body: true,
@@ -1090,7 +1090,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'PUT',
     path: '/queue/prio',
     summary:
-      "set a project's priority, the owner's: among queued Issues of one Issue priority, a higher project starts first",
+      "set a project's priority, the owner's: among queued Issues of one plan rank and Issue priority, a higher project starts first",
     pathParams: [],
     queryParams: [],
     body: true,

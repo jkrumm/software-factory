@@ -7,7 +7,7 @@ import { key } from '../../src/kernel/keys.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
 /**
- * The admission order for throughput, through the real admission pass and Postgres: within one project and one priority
+ * The admission order for throughput, through the real admission pass and Postgres: within one rank, project and priority
  * what finishes sooner starts first, an Issue that waited long enough is not starved, the filing order breaks the
  * ties after that, and the owner's prio stays absolute.
  */

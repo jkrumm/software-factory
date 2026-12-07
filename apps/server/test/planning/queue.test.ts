@@ -319,3 +319,78 @@ describe('the queue order', () => {
     expect(stoppedProjects([issue(1), issue(2, { kind: 'incident' })], []).size).toBe(1)
   })
 })
+
+describe('the effective plan rank', () => {
+  const needs = (from: number, to: number): Edge => ({ ...edge(from, to), kind: 'needs' })
+  const planRank = new Map([
+    ['app/first', 1],
+    ['app/second', 2],
+    ['app/third', 3],
+  ])
+  const sorted = (open: OpenIssue[], extra: Partial<Parameters<typeof orderQueue>[0]> = {}) =>
+    orderQueue({ open, edges: [], prio: new Map(), planRank, ...extra }).map((row) => issueNumber(row.issue.id))
+
+  test('an Issue of plan rank 1 runs before rank 2 at equal prio', () => {
+    expect(sorted([issue(1, { plan: 'app/second' }), issue(2, { plan: 'app/first' })])).toEqual([2, 1])
+  })
+
+  test('upkeep, in no plan or an unranked one, sorts below the second plan and above the third', () => {
+    expect(
+      sorted([
+        issue(1, { plan: 'app/third' }),
+        issue(2),
+        issue(3, { plan: 'app/unranked' }),
+        issue(4, { plan: 'app/second' }),
+      ]),
+    ).toEqual([4, 2, 3, 1])
+  })
+
+  test('a library Issue in no plan that a rank-1 Issue needs sorts as rank 1, through two hops', () => {
+    const open = [
+      issue(1, { plan: 'app/second' }),
+      issue(2, { project: 'lib' }),
+      issue(3, { project: 'lib' }),
+      issue(4, { plan: 'app/first' }),
+    ]
+    expect(sorted(open, { edges: [needs(4, 3), edge(3, 2)] })).toEqual([2, 1, 3, 4])
+  })
+
+  test('a satisfied or follows edge hands no rank on, and a cycle ends', () => {
+    const open = [issue(1, { plan: 'app/second' }), issue(2), issue(3, { plan: 'app/first', state: 'working' })]
+    const none: Edge[] = [edge(3, 2, true), { ...edge(3, 2), kind: 'follows' }]
+    expect(sorted(open, { edges: none })).toEqual([1, 2])
+    expect(sorted(open, { edges: [needs(3, 2), needs(2, 3)] })).toEqual([1, 2])
+    expect(sorted(open, { edges: [needs(3, 2)] })).toEqual([2, 1])
+  })
+
+  test('an Issue of a held plan hands on only what waits on it, never its own rank', () => {
+    const planHold = { plan: 'app/first', status: 'paused' as const, by: 'owner', since: new Date(0) }
+    const held = issue(1, { plan: 'app/first', planHold })
+    const open = [held, issue(2), issue(3, { plan: 'app/third' })]
+    expect(sorted(open, { edges: [needs(1, 3)] })).toEqual([2, 3, 1])
+    const top = issue(4, { plan: 'app/second', state: 'working' })
+    expect(sorted([...open, top], { edges: [needs(4, 1), needs(1, 3)] })).toEqual([3, 2, 1])
+  })
+
+  test('the rank stands before prio; prio orders inside a rank; a fix of a stopped line stands before both', () => {
+    const open = [
+      issue(1),
+      issue(2, { plan: 'app/first' }),
+      issue(3, { plan: 'app/first' }),
+      issue(4, { kind: 'incident', project: 'other' }),
+    ]
+    const prio = new Map([
+      [id(1), 100],
+      [id(3), 1],
+    ])
+    expect(sorted(open, { prio })).toEqual([4, 3, 2, 1])
+  })
+
+  test('ageing lifts a large old Issue inside its rank, never across ranks', () => {
+    const NOW = new Date('2026-11-17T12:00:00Z')
+    const large = issue(1, { size: 'large', since: new Date(NOW.getTime() - 12 * 3_600_000) })
+    const small = issue(2, { size: 'small', since: NOW })
+    expect(sorted([large, small], { now: NOW })).toEqual([1, 2])
+    expect(sorted([large, { ...small, plan: 'app/first' }], { now: NOW })).toEqual([2, 1])
+  })
+})

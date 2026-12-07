@@ -44,7 +44,7 @@ export const PlanRow = z
     seat: PlanSeat.optional(),
     /** the resource its Issue runs in; the target project's `lanes:` caps how many of a lane run at once */
     lane: LaneName.optional(),
-    /** the queue priority its Issue is filed with, as `factory issue prio` sets it: higher runs first among the queued; default 0 */
+    /** the queue priority its Issue is filed with, as `factory issue prio` sets it: higher runs first among the queued of one plan rank; default 0 */
     prio: z.number().int().min(-1000).max(1000).optional(),
     /** `gate`: the row's lead owes a one-page Spec and waits for the owner's verdict; `spec` is read as none */
     checkpoint: CheckpointName.optional(),
