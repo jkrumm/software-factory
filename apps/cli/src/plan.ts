@@ -241,7 +241,7 @@ async function checkFolderVerb(input: {
     ...(ok && legacy ? [`ok: ${legacyLabel}, ${legacy.rows} rows`] : []),
     ...(ok ? [`ok: ${arg}, ${folder.rows} rows, ${folder.done} done`] : []),
     ...plans.flatMap(({ plan, report }) => [
-      seatLine(report.summary, `seats (plan ${plan})`),
+      seatLine(report.summary, plan === '(root)' ? 'seats (root rows)' : `seats (plan ${plan})`),
       ...seatRowLines(report.seats),
     ]),
   ]
