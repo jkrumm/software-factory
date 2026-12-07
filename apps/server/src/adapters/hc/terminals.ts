@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { basename } from 'node:path'
+import { existsSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import * as z from 'zod'
 import {
   DEFAULT_PROGRAM,
@@ -115,6 +116,13 @@ function asPortError(error: unknown): PortError {
     return portError(error.message.includes('timed out') ? 'timeout' : 'gone', error.message)
   }
   throw error
+}
+
+/** The checkout a folder is part of: the nearest folder at or above it that holds `.git`. */
+function checkoutOf(folder: string): string | null {
+  if (existsSync(join(folder, '.git'))) return folder
+  const parent = dirname(folder)
+  return parent === folder ? null : checkoutOf(parent)
 }
 
 /** The label that names a terminal's program; a terminal without it (one started before profiles) ran `DEFAULT_PROGRAM`. */
@@ -458,7 +466,7 @@ export class HcTerminals implements Terminals {
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
     if (worked && !resume && !input.member) return { terminal: worked, proven: true }
     const program = this.programFor(input, resume ? found : [])
-    if (input.member) await this.checkMember(program, input.member)
+    if (input.member) await this.checkMember(program, input.member, input.cwd)
     const env = await this.environment(program, input)
 
     const root = real(input.space)
@@ -497,9 +505,12 @@ export class HcTerminals implements Terminals {
 
   /**
    * A member runs only where its refusals hold: on a program that puts the charter and the refused tools in its arguments,
-   * with the charter on disk. Either missing is no start, for good: a member without them would act outside its policy.
+   * with the charter on disk, in a folder of no checkout (its shell may write where it starts). Anything else is no start,
+   * for good: a member without them would act outside its policy.
    */
-  private async checkMember(program: LeadProgram, member: MemberSession): Promise<void> {
+  private async checkMember(program: LeadProgram, member: MemberSession, cwd: string): Promise<void> {
+    const checkout = checkoutOf(real(cwd))
+    if (checkout) throw new Permanent(`a team member cannot start in the checkout ${checkout}`)
     if (!program.members)
       throw new Permanent(`${program.id} cannot run a team member: it takes no charter or refused tools`)
     if (!(await Bun.file(member.charter).exists())) throw new Permanent(`no charter at ${member.charter}`)

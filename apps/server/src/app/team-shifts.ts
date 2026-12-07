@@ -14,8 +14,8 @@ import type { UnitOfWork } from './unit-of-work.ts'
 
 /**
  * A team member's shifts (rows tm-member-runtime and tm-member-keep). A member is one Claude Code session in its own tab of the factory's space,
- * started on its first wake and never before: its charter is the system prompt, the edit tools are refused by Claude Code,
- * and it calls the API with its own derived token. A shift is one message typed into it, "Shift N. Wake: <reasons>.
+ * started on its first wake and never before, in a folder of its own and never a checkout: its charter is the system prompt,
+ * the edit tools are refused by Claude Code, what its shell writes lands in that folder, and it calls the API with its own derived token. A shift is one message typed into it, "Shift N. Wake: <reasons>.
  * Packet: <path>.", the packet a file put beside the tab; the member ends it with `factory team log`.
  *
  * Keeping it alive: a shift with no hook event and no screen change for the idle limit is closed as failed (an idle
@@ -32,7 +32,10 @@ const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
   'basalt-maintainer': 'Basalt Maintainer',
 }
 
-/** What a member may not do with Claude Code's own tools: it reads and calls `factory`, it never edits a file. */
+/**
+ * What a member may not do with Claude Code's own tools: it reads and calls `factory`, it never edits a file. Its shell stays
+ * a write path, which is why it starts in a folder of its own.
+ */
 const MEMBER_DISALLOWED_TOOLS = ['Edit', 'Write', 'NotebookEdit'] as const
 
 /** The role row a member runs on (`config/roles.json`), and its usage lane is its key. */
@@ -59,8 +62,10 @@ export interface TeamShiftDeps {
   uow: UnitOfWork<{ team: TeamStore }>
   /** a row of the role table (`member-<name>`) */
   role(name: string): Promise<Result<{ tier: Tier; effort: Effort; program?: string }>>
-  /** the factory's main checkout: the tab's folder and space, and where the charters are */
+  /** the factory's main checkout: the tab's space, and where the charters are read from; never a member's folder */
   home(): Promise<Result<string>>
+  /** an empty folder outside every checkout, which a fresh session starts in (`adapters/leads/member-folder.ts`) */
+  folder(member: MemberName): Promise<Result<string>>
   /** the account a fresh session starts on, never `except` (the one at its wall); null when none is open */
   account(except: string | null): Promise<Result<string | null>>
   /** `config/team.json`: the context a closed shift may leave in the session before it is cleared */
@@ -162,9 +167,12 @@ export function teamShifts(deps: TeamShiftDeps) {
       const closed = await deps.terminals.close(key)
       if (!closed.ok) return closed
     }
+    // Only now: no session runs in the folder that is emptied.
+    const folder = await deps.folder(member)
+    if (!folder.ok) return folder
     const started = await deps.terminals.start({
       key,
-      cwd: home.value,
+      cwd: folder.value,
       space: home.value,
       prompt: '',
       tier: role.value.tier,

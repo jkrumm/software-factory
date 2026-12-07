@@ -1,0 +1,22 @@
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { MemberName } from '../../kernel/events.ts'
+import { err, ok, portError, type Result } from '../../kernel/result.ts'
+
+/**
+ * The folder a team member's session starts in: `<dataDir>/members/<member>`, part of no checkout and read by nothing, so
+ * what its shell writes there (a redirect, `sed -i`, `git commit`) harms nothing. Emptied for every fresh session: what the
+ * last one left, a `CLAUDE.md` or a repo of its own, is not the next one's.
+ */
+export const memberFolder =
+  (dataDir: string) =>
+  async (member: MemberName): Promise<Result<string>> => {
+    const folder = join(dataDir, 'members', member)
+    try {
+      await rm(folder, { recursive: true, force: true })
+      await mkdir(folder, { recursive: true })
+      return ok(folder)
+    } catch (cause) {
+      return err(portError('gone', `the member folder ${folder}: ${String(cause)}`))
+    }
+  }

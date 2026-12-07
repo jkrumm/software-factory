@@ -45,6 +45,7 @@ function world() {
     uow,
     role: async () => ok({ tier: 'opus' as const, effort: 'high' as const }),
     home: async () => ok('/factory'),
+    folder: async (member) => ok(`/members/${member}`),
     account: async (except) => ok(accounts.open.find((account) => account !== except) ?? null),
     token: () => 'token',
     clearAboveTokens: 175_000,

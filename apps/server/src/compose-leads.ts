@@ -10,6 +10,7 @@ import { rootedRepos } from './adapters/git/repos.ts'
 import { HcTerminals } from './adapters/hc/terminals.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
+import { memberFolder } from './adapters/leads/member-folder.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
 import { fileTranscripts, fileTranscriptTails } from './adapters/leads/transcripts.ts'
@@ -73,7 +74,7 @@ export function openReaders(sql: SQL, clock: Clock, when: OpenWhen): Pick<LeadDe
   }
 }
 
-/** The factory's own repo: its main checkout holds the members' charters (`team/<member>.md`) and their tabs' space. */
+/** The factory's own repo: its main checkout holds the members' charters (`team/<member>.md`) and names their tabs' space. */
 const SELF_REPO = 'software-factory'
 
 /** How long one reading of the light seat's tripwire serves the starts. */
@@ -120,6 +121,8 @@ export function composeLeads(input: {
     uow: TeamUow
     clearAboveTokens: number
     ownerToken: string
+    /** the factory's data directory: the members' folders are under it */
+    dataDir: string
     packet?: ShiftPacket
   }
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
@@ -242,6 +245,7 @@ export function composeLeads(input: {
       clearAboveTokens: input.team.clearAboveTokens,
       role: (name) => deps.roles.role(name),
       home: () => deps.repos.locate(SELF_REPO),
+      folder: memberFolder(input.team.dataDir),
       account: input.capacity.freshAccount,
       token: (member) => memberToken(input.team.ownerToken, member),
       ...(input.team.packet ? { packet: input.team.packet } : {}),

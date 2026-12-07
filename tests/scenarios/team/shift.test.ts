@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { HcTerminals } from '../../../apps/server/src/adapters/hc/terminals.ts'
+import { memberFolder } from '../../../apps/server/src/adapters/leads/member-folder.ts'
 import { fileRoles } from '../../../apps/server/src/adapters/leads/roles.ts'
 import { claudeCode } from '../../../apps/server/src/adapters/programs/claude-code.ts'
 import { teamUses } from '../../../apps/server/src/app/team.ts'
@@ -50,6 +51,7 @@ function world() {
     terminals: new HcTerminals({ bin: join(dir, 'hc'), programs, deliverWaitMs: 50, pollMs: 10 }),
     role: (name) => fileRoles(ROLES, ['claude-code']).role(name),
     home: async () => ok(dir),
+    folder: memberFolder(join(dir, 'data')),
     account: async () => ok('default'),
     token: (member) => memberToken(OWNER_TOKEN, member),
     idleMs: IDLE_MS,
@@ -135,7 +137,9 @@ describe('a member tab', () => {
       USAGE_LANE: KEY,
       FACTORY_ROLE: `member-${MEMBER}`,
     })
-    expect(tab.cwd).toBe(dir)
+    // never the factory's checkout (`dir`, where the charter is read from): a folder of its own, so a shell write harms nothing
+    expect(tab.cwd).toBe(join(dir, 'data', 'members', MEMBER))
+    expect(readdirSync(tab.cwd)).toEqual([])
     expect(tab.labels['factory.tab_name']).toBe('Queue Manager')
 
     // one message, never a positional prompt; the packet lies beside the tab
@@ -207,6 +211,35 @@ describe('a member tab', () => {
     expect(tab.address).not.toBe(first)
     expect(tab.argv).not.toContain('--resume')
     expect(tab.sent).toEqual([expect.stringMatching(/^Shift 2\. Wake: another referral\. Packet: /)])
+  })
+
+  test('a fresh session finds its folder empty, whatever the last one wrote there', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.uses.log({ member: MEMBER, shift: undefined, endState: 'nothing', line: 'quiet', issues: [] })
+    const first = liveTab()
+    writeFileSync(join(first.cwd, 'CLAUDE.md'), 'left behind')
+    await withState(statePath, (state) => {
+      const terminal = state.terminals[first.address]
+      if (terminal) Object.assign(terminal, { state: 'finished', status: null, exit_code: 137 })
+    })
+
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'sent' })
+    expect(liveTab().cwd).toBe(first.cwd)
+    expect(readdirSync(first.cwd)).toEqual([])
+  })
+
+  test('a folder that is part of a checkout starts no member', async () => {
+    const w = world()
+    mkdirSync(join(dir, '.git'))
+    await w.wake('referral:1', 'a referral')
+    expect(await w.pass()).toMatchObject({
+      did: 'waiting',
+      why: expect.stringContaining('cannot start in the checkout'),
+    })
+    expect(tabs()).toHaveLength(0)
   })
 
   test('a paused member gets no tab', async () => {
