@@ -147,7 +147,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory loop list` | every loop: its interval, what it ran, when it last ended ok, and the kicks the loop guard dropped |
-| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team); a pass already running is waited for, not started again |
+| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts); a pass already running is waited for, not started again |
 
 ## merge-lock
 
