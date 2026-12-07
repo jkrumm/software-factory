@@ -3148,6 +3148,21 @@ export const TeamModel = z
   .meta({ id: 'TeamModel' })
 export type TeamModel = z.infer<typeof TeamModel>
 
+// -- letter --------------------------------------------------------------------------------------------------------------
+
+/** The owner's daily letter (`GET /v1/letter`): the text built that morning; `sentAt` null until the ntfy line took it. */
+export const LetterModel = z
+  .strictObject({
+    /** null before the first letter, or on a day with none */
+    letter: z.strictObject({ day: z.iso.date(), at, sentAt: at.nullable(), text: z.string() }).nullable(),
+  })
+  .meta({ id: 'LetterModel' })
+export type LetterModel = z.infer<typeof LetterModel>
+
+export const LetterQuery = z.object({
+  day: z.iso.date().optional().describe('a host-local day, YYYY-MM-DD; default: the newest letter'),
+})
+
 // -- packet --------------------------------------------------------------------------------------------------------------
 
 /** What a member's packet may be, in tokens estimated at 4 characters each. */

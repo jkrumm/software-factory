@@ -1,0 +1,87 @@
+import { isQuiet, redact } from '../../domains/checkpoints/page.ts'
+import type { Line } from '../../domains/checkpoints/ports.ts'
+import { letterOf, type QueuePause } from '../../domains/team/letter.ts'
+import type { Letter, LetterStore, TeamStore } from '../../domains/team/ports.ts'
+import { type Clock, localDay } from '../../kernel/clock.ts'
+import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import type { UnitOfWork } from '../unit-of-work.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+
+export interface LetterDeps {
+  uow: UnitOfWork<{ letters: LetterStore; team: Pick<TeamStore, 'events'> }>
+  clock: Clock
+  /** the owner's line */
+  notifier: Line
+  /** where a tap on the message goes: the Console */
+  link: string
+  /** the Pulse's headline line (`read/pulse-headline.ts`) */
+  headline(now: Date): Promise<string>
+  /** the queue switches that are not `run` */
+  queuePauses(now: Date): Promise<QueuePause[]>
+}
+
+export type LetterPass =
+  | { outcome: 'not_due' | 'done' }
+  | { outcome: 'sent'; day: string }
+  | { outcome: 'unsent'; day: string; problem: string }
+
+/** Today's stored letter; builds and stores it when there is none, the reads outside any transaction. */
+async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter, PortError>> {
+  const day = localDay(now)
+  const found = await deps.uow.run(async ({ letters, team }) => {
+    const stored = await letters.of(day)
+    return ok(stored ? { stored } : { stored, events: await team.events() })
+  })
+  if (!found.ok) return found
+  const { stored, events } = found.value
+  if (stored) return ok(stored)
+  // a headline that cannot be read costs its line, not the letter
+  const headline = await deps.headline(now).catch(() => null)
+  const queuePauses = await deps.queuePauses(now)
+  // the members' lines and the reasons are somebody's words: redacted as a page's are
+  const text = letterOf({ now, headline, events: events ?? [], queuePauses }, redact)
+  return deps.uow.run(async ({ letters }) => ok(await letters.keep({ day, text, at: now })))
+}
+
+/**
+ * The daily letter: from 07:00 host time (the end of the quiet hours) until they begin again, today's letter is built once,
+ * stored, and sent until the line takes it. At-least-once, as a page is: a crash between the send and its record sends it
+ * again. A day the line stayed down all day is not sent later; `factory read letter` has it.
+ */
+export async function letterPass(deps: LetterDeps): Promise<Result<LetterPass, PortError>> {
+  const now = deps.clock.now()
+  if (isQuiet(now)) return ok({ outcome: 'not_due' })
+  const letter = await todaysLetter(deps, now)
+  if (!letter.ok) return letter
+  const { day, text, sentAt } = letter.value
+  if (sentAt) return ok({ outcome: 'done' })
+  const sent = await deps.notifier.send({
+    title: `Factory ${day}`,
+    body: text,
+    link: deps.link,
+    kind: 'letter',
+    actions: [],
+  })
+  if (!sent.ok) return ok({ outcome: 'unsent', day, problem: `${sent.error.kind}: ${sent.error.detail}` })
+  const recorded = await deps.uow.run(async ({ letters }) => ok(await letters.sent(day, deps.clock.now())))
+  if (!recorded.ok) return recorded
+  return ok({ outcome: 'sent', day })
+}
+
+/** A tick every five minutes whatever the tick is: the letter goes out within five minutes of 07:00. */
+export const LETTER_LOOP = declareLoop({ name: 'letter', fixedMs: 5 * 60_000 })
+
+const SUMMARIES = { not_due: 'not due: from 07:00 host time', done: "today's letter is sent" } as const
+
+export const letterLoop = (wiring: LoopWiring, deps: LetterDeps): LoopSpec =>
+  passLoop(wiring, {
+    loop: LETTER_LOOP,
+    pass: () => letterPass(deps),
+    active: (pass) => pass.outcome === 'sent',
+    problems: (pass) => (pass.outcome === 'unsent' ? [`the letter of ${pass.day} is not sent: ${pass.problem}`] : []),
+    summary: (pass) => {
+      if (pass.outcome === 'sent') return `the letter of ${pass.day} sent`
+      if (pass.outcome === 'unsent') return `the letter of ${pass.day} is not sent`
+      return SUMMARIES[pass.outcome]
+    },
+  })

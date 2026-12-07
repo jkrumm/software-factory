@@ -1,4 +1,11 @@
-import { FILING, PLAN_LIMITS, SIGNAL_TEXT_GUIDE, SPEC_BUILD_LINES, SPEC_VISIBLE_MAX } from '@software-factory/contract'
+import {
+  FILING,
+  type LetterModel,
+  PLAN_LIMITS,
+  SIGNAL_TEXT_GUIDE,
+  SPEC_BUILD_LINES,
+  SPEC_VISIBLE_MAX,
+} from '@software-factory/contract'
 import { commandLine, shellWord } from './fix.ts'
 import type { FixContext, OperationExtension } from './operation.ts'
 import {
@@ -270,6 +277,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.packet': {
     help: "A Markdown text of twelve sections, each capped (7,400 tokens in all, 4 characters a token): wake, since your last shift, flow now, stale waits, the owner's list, repeated Errands, blocked chain, horizon, capacity, team, your acts of 24 hours (reversed, stood: its Issue closed, pending: still open), owner notes. Sections not built yet say so. --since is an earlier shift's number or an ISO instant. A work repo contributes counts and ids, no words. --format plain prints the text; --all prints it past 8 KB.",
     plain: (data) => (data as { text: string }).text.trimEnd(),
+  },
+  'read.letter': {
+    help: '--day is a host-local day (YYYY-MM-DD); without it, the newest letter. A letter is built once a day from 07:00 host time and sent on the ntfy line (sentAt null: the line has not taken it). --format plain prints the text.',
+    plain: (data) => (data as LetterModel).letter?.text ?? 'no letter',
   },
   'read.team': {
     help: "One entry per member. state: warm (it has logged a shift, none runs), in_shift, paused, parked (its budget), restarting; null before its first shift. idle: closed shifts of the last 7 days that ended nothing; over half means the wake rule is too loose. acts: its notes, amends, seats and priorities of the last 24 hours, reversed when the owner, the orchestrator, a lead or another member wrote the same field of that Issue again. figure: stale waits for the queue manager; release lag per library and waivers without an upstream id for the basalt maintainer (null before the drift job's first run). listDollars is null until a budget prices shifts. --format plain prints one line per member.",

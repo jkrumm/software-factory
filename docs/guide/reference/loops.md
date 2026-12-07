@@ -28,3 +28,4 @@ Every loop, its default interval and the agw workflows its code asks. Generated 
 | `telemetry-review` | 24 h | `telemetry-review` |
 | `team` | 45 s | none |
 | `shifts` | 10 s | none |
+| `letter` | 5 min | none |

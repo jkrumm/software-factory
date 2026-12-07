@@ -26,6 +26,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read packet queue-manager --format plain --all',
     index: ['owner', 'orchestrator', 'member'],
   },
+  'read letter': {
+    task: 'read',
+    line: 'the daily letter, as built and sent',
+    example: 'factory read letter --format plain',
+    index: ['owner', 'orchestrator'],
+  },
   'read team': {
     task: 'read',
     line: 'each team member: figure, last line, referrals, wakes',

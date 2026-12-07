@@ -8,6 +8,7 @@ import { FIX_CAUSES_LOOP } from './fix-causes.ts'
 import { FRICTION_LOOP } from './friction.ts'
 import { HOST_LOOP } from './host.ts'
 import { HYGIENE_LOOP } from './hygiene.ts'
+import { LETTER_LOOP } from './letter.ts'
 import { REAPER_LOOP } from './reaper.ts'
 import { REVIEWS_LOOP } from './reviews.ts'
 import type { LoopDeclaration } from './runner.ts'
@@ -49,4 +50,5 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   TELEMETRY_REVIEW_LOOP,
   TEAM_LOOP,
   SHIFTS_LOOP,
+  LETTER_LOOP,
 ]

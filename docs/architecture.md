@@ -318,6 +318,7 @@ docs-check` fails when it is stale):
 | `telemetry-review` | 24 h | `telemetry-review` |
 | `team` | 45 s | none |
 | `shifts` | 10 s | none |
+| `letter` | 5 min | none |
 
 <!-- loops-table:end -->
 

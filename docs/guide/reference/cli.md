@@ -153,7 +153,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory loop list` | every loop: its interval, what it ran, when it last ended ok, and the kicks the loop guard dropped |
-| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts); a pass already running is waited for, not started again |
+| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter); a pass already running is waited for, not started again |
 
 ## merge-lock
 
@@ -217,6 +217,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read host` | the host over the last 24 hours as one-minute samples (load, memory and swap use, a failed reading null), its top 8 processes by cpu and by resident memory, GitHub's core rate limit per hour with the server's own requests by caller, and the server's version and start time |
 | `factory read judgments` | what became of each judge's answers over the last days (1 to 90, default 30, as an answer needs up to 14 to count as stood): the steward, triage, the screen and the two Errand checks, each with its answers, how many were decided, how many stood, were overruled or came back, the share that did not stand and the three newest that did not; a repeated alert counts once |
 | `factory read kpis` | the KPIs of the catalogue over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch |
+| `factory read letter` | the owner's daily letter as it was built and sent: the newest, or the one of --day; null before the first |
 | `factory read machine` | the host's 1-minute load and swap use with the ceilings above which no new lead is admitted; a reading that failed is null |
 | `factory read machines` | every machine that runs work, the mini first: state with its reason, CPU and memory with its pressure, load against its ceiling, swap, the test steps running and waiting, and the last contact |
 | `factory read needs` | the owner's list: open Decisions, artifacts awaiting a verdict, open owner gates and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan |

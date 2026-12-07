@@ -8,12 +8,19 @@ import {
 import { type DriftRecord, MAINTAINER } from '../domains/basalt/drift.ts'
 import { actsOf, type FieldWrite } from '../domains/team/acts.ts'
 import type { Spend } from '../domains/team/budget.ts'
-import { BUDGET, foldTeam, pausedBy, shiftRunning, type TeamEvent, type TeamFold } from '../domains/team/record.ts'
+import {
+  BUDGET,
+  foldTeam,
+  idleShifts,
+  pausedBy,
+  shiftRunning,
+  type TeamEvent,
+  type TeamFold,
+} from '../domains/team/record.ts'
 import { localDay } from '../kernel/clock.ts'
 import { MEMBER_NAMES, type MemberName } from '../kernel/events.ts'
 
 const DAY_MS = 86_400_000
-const IDLE_WINDOW_MS = 7 * DAY_MS
 
 /** An Issue id as the factory numbers them: anything else in a line's list is the writer's words (`idOf` takes any `issue_<word>`). */
 const NUMBERED_ISSUE = /^issue_[1-9][0-9]*$/
@@ -93,14 +100,8 @@ function memberView(facts: TeamFacts, fold: TeamFold, member: MemberName, figure
   const words = (text: string): string | null => (redact ? null : text)
   const stop = pausedBy(fold.pause, member)
   const line = fold.lastLines[member]
-  const from = now.getTime() - IDLE_WINDOW_MS
-  const closed = events.flatMap((event) =>
-    event.member === member && event.kind === 'shift_logged' && event.at.getTime() >= from
-      ? [event.payload.endState]
-      : [],
-  )
-  const nothing = closed.filter((endState) => endState === 'nothing').length
-  const share = closed.length === 0 ? null : nothing / closed.length
+  const { shifts, nothing } = idleShifts(events, member, now)
+  const share = shifts === 0 ? null : nothing / shifts
   return {
     member,
     state: stateOf(events, member, stop?.by ?? null),
@@ -116,7 +117,7 @@ function memberView(facts: TeamFacts, fold: TeamFold, member: MemberName, figure
       : null,
     shiftsToday: fold.days[localDay(now)]?.[member]?.started ?? 0,
     wakesToday: fold.wakesToday[member] ?? { queued: 0, folded: 0, capped: 0 },
-    idle: { shifts: closed.length, nothing, share, tooLoose: share !== null && share > TEAM_IDLE_SHARE_MAX },
+    idle: { shifts, nothing, share, tooLoose: share !== null && share > TEAM_IDLE_SHARE_MAX },
     referrals: fold.openReferrals
       .filter((referral) => referral.to === member)
       .map((referral) => ({

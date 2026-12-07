@@ -32,6 +32,8 @@ import {
   PulseModel,
   StaleWaitsModel,
   TeamModel,
+  LetterModel,
+  LetterQuery,
   PacketModel,
   PacketQuery,
   RetroModel,
@@ -82,8 +84,9 @@ import { readMachines, redactMachines, type StepHostReading } from '../read/mach
 import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
-import { readHeadline } from '../read/headline.ts'
-import { readPulse, type SlotsReading } from '../read/pulse.ts'
+import { readLetter } from '../read/letter.ts'
+import type { SlotsReading } from '../read/pulse.ts'
+import { readPulseModel } from '../read/pulse-headline.ts'
 import { readProductsFile, type RoadmapPlans } from '../read/roadmap.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 import { readStaleWaits } from '../read/stale-waits.ts'
@@ -285,26 +288,14 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       '/pulse',
       async ({ request }) => {
         if (!deps) return unavailable
-        const [queue, host, slots] = await Promise.all([
-          deps.queueReasons?.().catch(() => null),
-          deps.machine?.().catch(() => null),
-          deps.slots?.().catch(() => null),
-        ])
-        const at = now()
-        const pulse = await readPulse(deps.sql, { now: at, queue, host, slots, redact: caller(request) === 'read' })
-        const [groups, productsFile] = await Promise.all([
-          readProjectGroups(deps.projectGroupsFile),
-          readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-        ])
-        const headline = await readHeadline(deps.sql, {
-          now: at,
-          limit: pulse.limit,
-          plans: deps.roadmapPlans ?? (async () => []),
-          queue,
-          groups,
-          productsFile,
-        })
-        return Response.json(PulseModel.parse({ ...pulse, headline }))
+        const sources = {
+          ...deps,
+          machine: deps.machine,
+          productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
+        }
+        return Response.json(
+          PulseModel.parse(await readPulseModel(sources, { now: now(), redact: caller(request) === 'read' })),
+        )
       },
       {
         response: { 200: PulseModel, ...errorResponses(503) },
@@ -332,6 +323,22 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.stale-waits',
           summary:
             "the Issues held or waiting for 72 hours or more with no act on them in that time (an act: any applied event of an actor that is not one of the factory's own loops), grouped by project, kind (drain, timer, gate, dependency, review, paused, stalled) and setter, with the root each wait names, the hours and the last act; the read token gets counts and no words for a work project",
+        },
+      },
+    )
+    .get(
+      '/letter',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        return Response.json(LetterModel.parse(await readLetter(deps.sql, query.day)))
+      },
+      {
+        query: LetterQuery,
+        response: { 200: LetterModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.letter',
+          summary:
+            "the owner's daily letter as it was built and sent: the newest, or the one of --day; null before the first. Never for the read token: it quotes the team's own words",
         },
       },
     )

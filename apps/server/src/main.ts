@@ -23,6 +23,8 @@ import { shellCheckRunner } from './adapters/shell/check-runner.ts'
 import { macbookCheckRunner } from './adapters/shell/macbook-check-runner.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
 import { makeNotifier } from './adapters/ntfy/ntfy.ts'
+import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
+import { readPulseModel } from './read/pulse-headline.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
 import { issueRowsLine, passIssueRows } from './adapters/postgres/issue-rows.ts'
@@ -562,6 +564,24 @@ async function serve(booted: Booted): Promise<void> {
       queueReasons: () => queueReasons(),
     },
     retroFigures,
+    letter: {
+      notifier: makeNotifier(checkpointSettings.line),
+      headline: async (now) =>
+        (
+          await readPulseModel(
+            {
+              sql,
+              queueReasons,
+              machine,
+              slots,
+              roadmapPlans: plansOfRoadmap,
+              projectGroupsFile: settings.projectGroupsFile,
+              productsFile: DEFAULT_PRODUCTS_FILE,
+            },
+            { now, redact: false },
+          )
+        ).headline.line,
+    },
     sql,
     roles,
     uow,

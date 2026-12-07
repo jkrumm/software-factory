@@ -136,6 +136,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/throughput', SHARED),
   // test, suite and branch names are a repo's own words, a work repo's too
   rule('GET', '/v1/test-failures', SHARED),
+  // the daily letter quotes the members' words and the reasons of pauses and drains
+  rule('GET', '/v1/letter', SHARED),
 
   // -- read ----------------------------------------------------------------------------------------------------------
   rule('GET', '/v1/projects/digests', READ),
