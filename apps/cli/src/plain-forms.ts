@@ -1,8 +1,11 @@
 import {
   CI_AFTER_PUSH,
+  emptyWorkCounts,
+  OPEN_ISSUE_STATES,
   PLAN_SHIPPED_OUTCOMES,
   PRODUCT_HEALTH,
   REASON_COUNT_WORDS,
+  sumWorkCounts,
   UPKEEP_CLASSES,
 } from '@software-factory/contract'
 import type {
@@ -11,6 +14,7 @@ import type {
   ChainModel,
   DecidedModel,
   DoneModel,
+  FlowModel,
   FollowUpsModel,
   NeedsModel,
   PlanContext,
@@ -541,4 +545,51 @@ export function needsPlain(data: unknown): string {
   }
   lines.push('more:\tsummary, command, Judge, seat and holds of each item: --format json')
   return lines.join('\n')
+}
+
+/**
+ * `read flow --format plain`: the window, a count per stored state, one line per project, the three counts, the trend and
+ * the five oldest waits. The Issue lists are in `--format json`. The three counts are summed over `perProject`, so under
+ * `--repo` they are that repo's; the trend is the factory's.
+ */
+export function flowPlain(data: unknown): string {
+  const flow = data as FlowModel
+  const at = Date.parse(flow.at)
+  const shipped = flow.closedRecently.filter((issue) => issue.outcome === 'done' || issue.outcome === 'healed')
+  const work = flow.perProject.reduce((sum, project) => sumWorkCounts(sum, project.work), emptyWorkCounts())
+  const repos = [...new Set([...flow.perProject, ...shipped].map((entry) => entry.repo))].toSorted()
+  const reasons = Object.entries(work.reasons)
+    .filter(([, count]) => count > 0)
+    .map(([word, count]) => `${word} ${count}`)
+  return [
+    `window\t24h to ${flow.at.slice(0, 16).replace('T', ' ')}Z\tclosed ${flow.closedRecently.length}, shipped ${shipped.length}\tqueue ${flow.queueStates.global}`,
+    ...OPEN_ISSUE_STATES.map((state) => `${state}\t${flow.states[state].count}`),
+    'project\topen\trunning\tqueued\tshipped-24h',
+    ...repos.map((repo) => {
+      const project = flow.perProject.find((entry) => entry.repo === repo)
+      return [
+        repo,
+        project?.open ?? 0,
+        project?.work.running ?? 0,
+        flow.states.queued.issues.filter((issue) => issue.repo === repo).length,
+        shipped.filter((issue) => issue.repo === repo).length,
+      ].join('\t')
+    }),
+    `work\tnot started ${work.notStarted}, in work ${work.inWork} (running ${work.running}), checking ${work.checking}\t${reasons.join(', ') || '-'}`,
+    `trend\tshipped per day, all repos, oldest first: ${flow.trend.shipped.join(' ')} (the 7 days before: ${flow.trend.shippedBefore})`,
+    // the server lists a state's Issues longest in it first
+    ...flow.states.waiting.issues
+      .slice(0, 5)
+      .map((issue) =>
+        [
+          'wait',
+          issue.id,
+          issue.repo,
+          ageOf(at - Date.parse(issue.since)),
+          issue.waitReason ?? '-',
+          cut(issue.title, 80),
+        ].join('\t'),
+      ),
+    'more:\tevery Issue by state and what closed: --format json',
+  ].join('\n')
 }
