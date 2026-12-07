@@ -58,6 +58,14 @@ describe('team/queue-manager.md', () => {
   })
 })
 
+describe('team/basalt-maintainer.md', () => {
+  const text = readFileSync(join(ROOT, 'team', 'basalt-maintainer.md'), 'utf8')
+
+  test('exits 0 on the file', () => {
+    expect(run('basalt-maintainer', text)).toEqual({ code: 0, output: 'charters ok: basalt-maintainer.md\n' })
+  })
+})
+
 describe('scripts/charters.ts on fixtures', () => {
   test('exits 1 on a missing heading', () => {
     const result = run('queue-manager', CHARTER.replace('## Kill rule\n', ''))
