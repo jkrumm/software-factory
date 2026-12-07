@@ -1,4 +1,4 @@
-import type { PulseModel, ThroughputModel } from '@software-factory/contract'
+import { limitInSentence, type PulseModel, type ThroughputModel } from '@software-factory/contract'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { GraphIcon } from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
@@ -11,7 +11,6 @@ import {
   LIMIT_SERIES_TITLE,
   limitHeadline,
   limitHolds,
-  limitName,
   limitSeries,
   type LimitSeries,
   runwayWords,
@@ -85,9 +84,7 @@ const seriesState = (query: { isError: boolean; isPending: boolean }, title: str
 
 /** The resources with figures that are within their line, as one fact. */
 const notLimitWords = (pulse: PulseModel): string =>
-  pulse.notLimits.length === 0
-    ? 'none read'
-    : pulse.notLimits.map((n) => limitName(n.reason).replace(/^(The|Host) /, (word) => word.toLowerCase())).join(', ')
+  pulse.notLimits.length === 0 ? 'none read' : pulse.notLimits.map((n) => limitInSentence(n.reason)).join(', ')
 
 /**
  * The likely limit: what holds the most ready Issues, in words, its figure over the window, and beside it the ready work

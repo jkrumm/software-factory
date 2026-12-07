@@ -1,4 +1,4 @@
-import type { CapacityLoopModel, ThroughputModel } from '@software-factory/contract'
+import { type CapacityLoopModel, limitName, type ThroughputModel } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 import { Facts, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
@@ -23,7 +23,6 @@ import {
   msWords,
   percentWords,
   perDayWords,
-  queueWords,
   secondsWords,
   splitRows,
   stampWords,
@@ -185,7 +184,7 @@ const REASON_COLUMNS = [
 function Reasons({ model }: { model: Model }) {
   const rows = model.answers.queue.byReason.map((r) => ({
     kind: r.kind,
-    reason: queueWords(r.kind),
+    reason: limitName(r.kind),
     hours: hoursWords(r.hours),
     issues: r.issues,
   }))

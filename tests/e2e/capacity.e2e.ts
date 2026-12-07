@@ -1,8 +1,14 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type { CapacityLoopModel, MachinesModel, PulseModel, ThroughputModel } from '@software-factory/contract'
+import {
+  type CapacityLoopModel,
+  limitName,
+  type MachinesModel,
+  type PulseModel,
+  type ThroughputModel,
+} from '@software-factory/contract'
 import { limitHeadline, STATE_WORDS } from '../../apps/console/src/lib/capacity.ts'
-import { classRows, hoursWords, mibWords, queueWords, windowName } from '../../apps/console/src/lib/throughput.ts'
+import { classRows, hoursWords, mibWords, windowName } from '../../apps/console/src/lib/throughput.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
@@ -148,7 +154,7 @@ test('the queue detail lists each reason with its hours', async ({ page, apiUrl 
   const rows = table(page, 'Hours in the queue by reason').locator('tbody tr')
   await expect(rows).toHaveCount(model.answers.queue.byReason.length)
   for (const reason of model.answers.queue.byReason) {
-    const line = rows.filter({ hasText: queueWords(reason.kind) })
+    const line = rows.filter({ hasText: limitName(reason.kind) })
     await expect(line).toContainText(hoursWords(reason.hours))
   }
   if (model.lead.closed === 0) await expect(page.getByText('No Issue with a lead closed in this window.')).toBeVisible()

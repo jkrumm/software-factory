@@ -10,7 +10,6 @@ import {
   msWords,
   percentWords,
   progress,
-  queueWords,
   splitRows,
 } from '../src/lib/throughput.ts'
 
@@ -98,9 +97,7 @@ test('progress is the share of the way to the target, null without an after', ()
   expect(progress(finding(50, 50, 40))).toBeNull()
 })
 
-test('the queue and epoch words: a reason by name, hours with a decimal, a day short, and what a cut window says', () => {
-  expect(queueWords('memory')).toBe('Host memory')
-  expect(queueWords('unheard')).toBe('unheard')
+test('the epoch words: hours with a decimal, a day short, and what a cut window says', () => {
   expect(hoursWords(9)).toBe('9.0 h')
   const epoch = (cut: boolean) =>
     ({

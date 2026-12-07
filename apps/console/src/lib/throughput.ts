@@ -148,28 +148,6 @@ export const progress = (
   return (finding.before - finding.after) / (finding.before - finding.target)
 }
 
-/** What a queue reason is, as a name for a table row (the kind's own word is `queued for` plus this); `settling` is no queue reason but is named where one is. */
-const QUEUE_WORDS: Record<string, string> = {
-  settling: 'Being filed',
-  memory: 'Host memory',
-  load: 'Host load',
-  aim: "The host's lead count",
-  window: 'An account whose window is closed',
-  cap: 'An account at its lead cap',
-  lane: "A lane's cap",
-  claim: 'A free claim in the repo',
-  drain: 'A drain',
-  plan_paused: 'A paused plan',
-  plan_shelved: 'A shelved plan',
-  boot: 'The boot grace',
-  disk: 'Free disk',
-  doctor: 'A red doctor',
-  line: 'A stopped line',
-  unknown_project: 'An unknown project',
-  finalizing: 'Attempts finishing',
-}
-export const queueWords = (kind: string): string => QUEUE_WORDS[kind] ?? kind
-
 /** Hours with one decimal: "9.0 h". */
 export const hoursWords = (hours: number): string => `${format.number(hours, { digits: 1 })} h`
 
