@@ -74,7 +74,7 @@ const EdgeEventRow = FoldedEdgeRow.extend({
   op: z.enum(['added', 'removed', 'relaxed', 'broken', 'healed']),
   source: z.union([
     z.templateLiteral(['file:', z.string()]),
-    z.enum(['defer', 'verb', 'owner', 'triage', 'queue', 'sweep']),
+    z.enum(['defer', 'verb', 'owner', 'triage', 'queue', 'sweep', 'signal']),
   ]),
   actor: z.string(),
   reason: z.string().nullable(),

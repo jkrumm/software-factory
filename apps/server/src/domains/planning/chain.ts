@@ -51,7 +51,7 @@ export const closedText = (closure: Pick<Closure, 'outcome' | 'reason'>, reasonM
 
 export type EdgeKind = 'after' | 'needs' | 'follows' | 'supersedes'
 export type EdgeOp = 'added' | 'removed' | 'relaxed' | 'broken' | 'healed'
-export type EdgeSource = `file:${string}` | 'defer' | 'verb' | 'owner' | 'triage' | 'queue' | 'sweep'
+export type EdgeSource = `file:${string}` | 'defer' | 'verb' | 'owner' | 'triage' | 'queue' | 'sweep' | 'signal'
 
 export interface EdgeEvent {
   id: bigint

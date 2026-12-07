@@ -163,6 +163,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       stateKey?: Key | null
       /** the loop whose finding it is: kept on the `filed` event for the queue order */
       loop?: string
+      /** the Issue whose lead signalled this: the new Issue `follows` it and joins its plan */
+      follows?: Issue | null
     },
   ): Out<Triaged> {
     const now = clock.now()
@@ -178,6 +180,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           origin: signal.origin,
           filer: { source: signal.source },
           ...(options.loop ? { loop: options.loop } : {}),
+          ...(options.follows?.plan ? { plan: options.follows.plan } : {}),
         },
         actor: actorOf(r),
       },
@@ -185,6 +188,18 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     if (!filed.ok) return filed
     const issue = filed.value.issue
     if (filed.value.result === 'replayed') return ok(triaged('filed', 'replayed', issue.id))
+    // `follows` annotates and never holds, so it takes no cycle check.
+    if (options.follows) {
+      await s.planning.addEdge({
+        issue: issue.id,
+        after: options.follows.id,
+        kind: 'follows',
+        source: 'signal',
+        actor: 'lead',
+        key: '',
+        at: now,
+      })
+    }
     const stored = await store(
       s,
       r,
