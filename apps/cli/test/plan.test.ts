@@ -597,6 +597,30 @@ describe('factory plan check on a folder', () => {
     expect(both.out).toContain(`${folder}/one/a.yaml:1:1: key a is also in ${root}/docs/plan.yaml`)
   })
 
+  test('a plan checked from inside its folder or from its done/ counts and warns as from the repo root', async () => {
+    const { root } = await repo('inside', {
+      'docs/plan/one/plan.md': planMd,
+      'docs/plan/one/a.yaml': rowFile(['needs: [ghost]']),
+      'docs/plan/one/done/z.yaml': doneFile(),
+      'docs/plan/two/plan.md': planMd,
+      'docs/plan/two/b.yaml': rowFile(),
+    })
+    const plan = join(root, 'docs', 'plan', 'one')
+    const counts = async (arg: string, cwd?: string) => {
+      const result = await cli(['plan', 'check', arg, '--format', 'json'], {}, cwd)
+      return JSON.parse(result.out) as { rows: number; done: number; warnings: string[] }
+    }
+    const fromRoot = await counts(plan)
+    expect(fromRoot).toMatchObject({ rows: 1, done: 1 })
+    expect(fromRoot.warnings).toHaveLength(1)
+    for (const cwd of [plan, join(plan, 'done')]) {
+      const inside = await counts('.', cwd)
+      expect(inside).toMatchObject({ rows: fromRoot.rows, done: fromRoot.done })
+      expect(inside.warnings).toHaveLength(1)
+      expect(inside.warnings[0]).toContain('names unknown key ghost')
+    }
+  })
+
   test('a directory outside docs/plan is not read as a folder; a file that cannot be read is named', async () => {
     const { folder, root } = await repo('edges', { 'docs/plan/one/a.yaml': rowFile() })
     const outside = await cli(['plan', 'check', root])

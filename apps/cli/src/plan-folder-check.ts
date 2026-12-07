@@ -88,10 +88,9 @@ function placed(text: string | undefined, problem: PlanProblem): FolderProblem[]
   return [{ file: problem.file, ...at, path, message: problem.message }]
 }
 
-/** Row files, and the `plan.md` of each plan, as the path a problem names to the text read. */
+/** Row files, and the `plan.md` of each plan, keyed by absolute path: the path a problem names, and the text read. */
 async function folderFiles(
   root: string,
-  show: (path: string) => string,
   read: (path: string) => Promise<string>,
 ): Promise<{ files: Map<string, string>; misplaced: PlanProblem[]; unreadable: FolderProblem[] }> {
   const names = isDirectory(root) ? readdirSync(root, { recursive: true, encoding: 'utf8' }) : []
@@ -102,14 +101,14 @@ async function folderFiles(
     if (!/(\.ya?ml|(^|\/)plan\.md)$/.test(name)) continue
     const path = join(root, name)
     if (isDirectory(path)) continue
-    // placed by its name below the folder: the shown path may be relative to a directory inside it
+    // placed by its name below the folder
     if (!/(^|\/)plan\.md$/.test(name) && !rowPlace(name))
-      misplaced.push({ file: show(path), level: 'error', message: MISPLACED_ROW })
+      misplaced.push({ file: path, level: 'error', message: MISPLACED_ROW })
     try {
-      files.set(show(path), await read(path))
+      files.set(path, await read(path))
     } catch (error) {
       const message = `cannot read the file: ${error instanceof Error ? error.message : String(error)}`
-      unreadable.push({ file: show(path), line: 1, column: 1, path: [], message })
+      unreadable.push({ file: path, line: 1, column: 1, path: [], message })
     }
   }
   return { files, misplaced, unreadable }
@@ -118,23 +117,22 @@ async function folderFiles(
 /**
  * Checks a plan folder with the one parse of it (`parsePlanFolder`). The whole folder is read even for one plan, because a
  * key and a wait span plans: every error prints, whatever plan it sits in; counts and warnings are the target's.
+ * Every path here is absolute, as the target's: the caller shows them relative to its own directory when it prints.
  */
 export async function checkFolder(input: {
   target: PlanTarget
-  /** the path as a problem names it */
-  show: (path: string) => string
   read: (path: string) => Promise<string>
   /** the rows of the legacy file beside the folder; none when there is no file or it did not parse */
   legacyRows: readonly PlanRow[]
 }): Promise<FolderCheck> {
-  const { target, show, read, legacyRows } = input
-  const { files, misplaced, unreadable } = await folderFiles(target.root, show, read)
+  const { target, read, legacyRows } = input
+  const { files, misplaced, unreadable } = await folderFiles(target.root, read)
   const isPlanMd = (path: string) => basename(path) === 'plan.md'
   const folder = parsePlanFolder({
     files: new Map([...files].filter(([path]) => !isPlanMd(path))),
     legacyKeys: legacyRows.map((row) => row.key),
     legacyEdges: new Map(legacyRows.map((row) => [row.key, row.after ?? []])),
-    legacyFile: show(target.legacy),
+    legacyFile: target.legacy,
   })
   // one plan.md a plan: each is parsed alone, as the parser reads one plan's
   const planMds = [...files].filter(([path]) => isPlanMd(path))
@@ -143,7 +141,7 @@ export async function checkFolder(input: {
     ...folder.problems,
     ...planMds.flatMap((entry) => parsePlanFolder({ files: new Map([entry]) }).problems),
   ]
-  const scope = target.plan === null ? '' : `${show(target.plan)}${sep}`
+  const scope = target.plan === null ? '' : `${target.plan}${sep}`
   const place = (level: PlanProblem['level']) =>
     found
       .filter((problem) => problem.level === level && (level === 'error' || problem.file.startsWith(scope)))

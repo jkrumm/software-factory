@@ -9,7 +9,7 @@ import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
 import type { Io } from './operation.ts'
-import { checkFolder, isDirectory, type PlanTarget, planTarget } from './plan-folder-check.ts'
+import { checkFolder, type FolderProblem, isDirectory, type PlanTarget, planTarget } from './plan-folder-check.ts'
 import { freeAtLanding, planGraph, planSvg, rowSeat } from './plan-graph.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import { type Problem, problemLines, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
@@ -208,15 +208,18 @@ async function checkFolderVerb(input: {
   const legacy = existsSync(target.legacy)
     ? await check(await read(target.legacy), () => projectOf(target.legacy, io), reposBeside(target.legacy, io))
     : null
-  const folder = await checkFolder({ target, show, read, legacyRows: legacy?.plan?.rows ?? [] })
-  const problems = [...(legacy?.problems ?? []).map((p) => ({ file: legacyLabel, ...p })), ...folder.problems]
+  const folder = await checkFolder({ target, read, legacyRows: legacy?.plan?.rows ?? [] })
+  const at = (p: FolderProblem): FolderProblem => ({ ...p, file: show(p.file) })
+  const folderProblems = folder.problems.map(at)
+  const folderWarnings = folder.warnings.map(at)
+  const problems = [...(legacy?.problems ?? []).map((p) => ({ file: legacyLabel, ...p })), ...folderProblems]
   // the legacy file's warnings are no plan's, so a check of one plan leaves them out
   const legacyWarnings =
     target.plan === null ? (legacy?.warnings ?? []).map((w) => `${legacyLabel}: warning: ${w}`) : []
   const ok = problems.length === 0
   // the seats of the open rows, one report per plan; only a folder that reads gets one
   const project = (await projectOf(target.legacy, io)).name
-  const plans = ok ? folderPlans(folder.open, show(target.root), project) : []
+  const plans = ok ? folderPlans(folder.open, target.root, project) : []
   const opus = plans.flatMap(({ plan, report }) => {
     const message = opusWarning(report.summary)
     const label = plan === '(root)' ? show(target.root) : show(join(target.root, plan))
@@ -225,7 +228,7 @@ async function checkFolderVerb(input: {
   const lines = [
     ...problems.flatMap((p) => problemLines(p.file, [p])),
     ...legacyWarnings,
-    ...folder.warnings.flatMap((p) => problemLines(p.file, [p], 'warning')),
+    ...folderWarnings.flatMap((p) => problemLines(p.file, [p], 'warning')),
     ...opus.map(({ label, message }) => `${label}: warning: ${message}`),
     ...(ok && legacy ? [`ok: ${legacyLabel}, ${legacy.rows} rows`] : []),
     ...(ok ? [`ok: ${arg}, ${folder.rows} rows, ${folder.done} done`] : []),
@@ -236,7 +239,7 @@ async function checkFolderVerb(input: {
   ]
   const warnings = [
     ...legacyWarnings,
-    ...folder.warnings.map((p) => `${p.file}:${p.line}:${p.column}: warning: ${p.message}`),
+    ...folderWarnings.map((p) => `${p.file}:${p.line}:${p.column}: warning: ${p.message}`),
     ...opus.map(({ message }) => message),
   ]
   io.out(
