@@ -1,6 +1,11 @@
 import type { VerbEntry } from './verb-docs.ts'
 
-/** The verbs of the owner and the orchestrator, by command (`queue order`). Filled by plan row cli-verb-docs-owner. */
+/**
+ * The verbs the owner's and the orchestrator's index lists, by command (`queue order`): the generated verbs whose policy row
+ * leaves out the lead's agents, and the hand-written verbs. Each is indexed to the owner and the orchestrator; the index drops
+ * a class its policy row refuses. Exceptions: `read team` is indexed to a member too, and `read open-for-you` is callable by an
+ * agent. The policy row is the caller's truth, not this file. Filled by plan row cli-verb-docs-owner.
+ */
 export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'plan graph': {
     task: 'plan',
@@ -20,5 +25,289 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     line: 'each team member: figure, last line, referrals, wakes',
     example: 'factory read team --format plain',
     index: ['owner', 'orchestrator', 'member'],
+  },
+  'capacity admit': {
+    task: 'steer',
+    line: 'admit queued Issues that nothing keeps out now',
+    example: 'factory capacity admit',
+    index: ['owner', 'orchestrator'],
+  },
+  'capacity refresh': {
+    task: 'steer',
+    line: 'poll the account picker now and store the readings',
+    example: 'factory capacity refresh',
+    index: ['owner', 'orchestrator'],
+  },
+  'door report': {
+    task: 'read',
+    line: 'what the door says about a source: start, refused, accepted',
+    example: 'factory door report --kind start --sources github',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue new': {
+    task: 'file',
+    line: 'file an Issue: repo, title, facts, lead seat, waits-for',
+    example: 'factory issue new --repo software-factory --title "Keep the queue order stable"',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue answer': {
+    task: 'decide',
+    line: 'answer the open Decision on an Issue',
+    example: 'factory issue answer issue_5301 "Option A"',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue cancel': {
+    task: 'stop',
+    line: 'end an Issue: its lead, worktree and claim are finalized',
+    example: 'factory issue cancel issue_5301 --reason "superseded by issue_5310"',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue pause': {
+    task: 'wait',
+    line: 'pause a started Issue until a time or the owner says so',
+    example: 'factory issue pause issue_5301 --reason "mini maintenance" --until 2026-12-08T09:00:00Z',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue prio': {
+    task: 'steer',
+    line: "set an Issue's priority: higher runs first in its class",
+    example: 'factory issue prio issue_5301 5',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue reopen': {
+    task: 'steer',
+    line: 'reopen a closed Issue, within 30 days',
+    example: 'factory issue reopen issue_5301 --call reopen-5301-1 --reason "regressed on master"',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue seat': {
+    task: 'steer',
+    line: 'set the lead seat of an Issue no lead has started',
+    example: 'factory issue seat issue_5301 --tier standard --effort high --why "touches the queue"',
+    index: ['owner', 'orchestrator'],
+  },
+  'issue amend': {
+    task: 'steer',
+    line: 'change what an Issue was filed with: facts or text',
+    example: 'factory issue amend issue_5301 --text "Also cover the Errand view." --reason "scope note"',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan after': {
+    task: 'plan',
+    line: 'make a queued Issue wait for others to close (no cycles)',
+    example: 'factory plan after --issue issue_5301 --after issue_5299',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan pass': {
+    task: 'plan',
+    line: 'sync projects, file due plan rows, wake finished chains',
+    example: 'factory plan pass',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan replan': {
+    task: 'plan',
+    line: "file a project's Replan: an Issue proposing plan changes",
+    example: 'factory plan replan software-factory --ask "split the console row"',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan settle': {
+    task: 'plan',
+    line: 'settle a settling Issue once its after edges are known',
+    example: 'factory plan settle --issue issue_5301 --after issue_5299',
+    index: ['owner', 'orchestrator'],
+  },
+  'plan unafter': {
+    task: 'plan',
+    line: 'remove stored after edges from an open Issue',
+    example: 'factory plan unafter --issue issue_5301 --after issue_5299',
+    index: ['owner', 'orchestrator'],
+  },
+  'queue set': {
+    task: 'steer',
+    line: 'run or drain a queue; a drain takes an end time and a reason',
+    example:
+      'factory queue set drain --project software-factory --until 2026-12-08T06:00:00Z --reason "mini maintenance"',
+    index: ['owner', 'orchestrator'],
+  },
+  'queue order': {
+    task: 'read',
+    line: 'the queued Issues in the order they are looked at, with why',
+    example: 'factory queue order',
+    index: ['owner', 'orchestrator'],
+  },
+  'queue prio': {
+    task: 'steer',
+    line: "set a project's priority among queued Issues",
+    example: 'factory queue prio 5 --project software-factory',
+    index: ['owner', 'orchestrator'],
+  },
+  'signal dismiss': {
+    task: 'decide',
+    line: 'turn a quarantined signal away, with a reason',
+    example: 'factory signal dismiss signal_0142 --reason "duplicate of issue_5290"',
+    index: ['owner', 'orchestrator'],
+  },
+  'signal promote': {
+    task: 'decide',
+    line: 'let a quarantined signal become work',
+    example: 'factory signal promote signal_0142 --repo software-factory',
+    index: ['owner', 'orchestrator'],
+  },
+  'accounts mode': {
+    task: 'steer',
+    line: 'set an account mode: normal, drain, reserve, paused',
+    example: 'factory accounts mode max-2 drain --why "quota resets Friday"',
+    index: ['owner', 'orchestrator'],
+  },
+  'artifact collection-read': {
+    task: 'read',
+    line: 'the owner read mark on a collection and its pages',
+    example: 'factory artifact collection-read artifact_0031',
+    index: ['owner', 'orchestrator'],
+  },
+  'artifact annotate': {
+    task: 'steer',
+    line: 'comment on an artifact, anchored by a quote or a picture',
+    example: 'factory artifact annotate artifact_0031 --path "Summary" --quote "the cheap seat" --comment "say why"',
+    index: ['owner', 'orchestrator'],
+  },
+  'artifact read': {
+    task: 'read',
+    line: 'mark an artifact read at the revision the owner saw',
+    example: 'factory artifact read artifact_0031 --revision 3',
+    index: ['owner', 'orchestrator'],
+  },
+  'artifact verdict': {
+    task: 'decide',
+    line: 'an artifact verdict: looks_good, with_notes or changes',
+    example: 'factory artifact verdict artifact_0031 --verdict with_notes --note "shorten the intro"',
+    index: ['owner', 'orchestrator'],
+  },
+  'decision answer': {
+    task: 'decide',
+    line: "the owner's answer to a Decision",
+    example: 'factory decision answer decision_0088 A --note "the cheaper seat"',
+    index: ['owner', 'orchestrator'],
+  },
+  'desk push': {
+    task: 'steer',
+    line: 'push the MacBook commands waiting on the desk, now',
+    example: 'factory desk push',
+    index: ['owner', 'orchestrator'],
+  },
+  'errand approve': {
+    task: 'decide',
+    line: 'the yes on an approval Errand; its command runs on the mini',
+    example: 'factory errand approve errand_0199',
+    index: ['owner', 'orchestrator'],
+  },
+  'errand turn-back': {
+    task: 'steer',
+    line: 'turn an Errand back, not done, with a note to the lead',
+    example: 'factory errand turn-back errand_0199 --note "use the staging key"',
+    index: ['owner', 'orchestrator'],
+  },
+  'loop run': {
+    task: 'steer',
+    line: 'run one loop pass now and wait for it',
+    example: 'factory loop run watch',
+    index: ['owner', 'orchestrator'],
+  },
+  'read since-visit': {
+    task: 'read',
+    line: 'record the owner Console visit; moves the visit marker',
+    example: 'factory read since-visit',
+    index: ['owner', 'orchestrator'],
+  },
+  'team decline': {
+    task: 'decide',
+    line: 'decline a referral, with the reason',
+    example: 'factory team decline --referral ref_0007 --reason "no access to that repo"',
+    index: ['owner', 'orchestrator'],
+  },
+  'team log': {
+    task: 'file',
+    line: "a member's closing line of a shift: end state and Issues",
+    example: 'factory team log --end-state acted --line "reviewed the queue" --issues issue_5301',
+    index: ['owner', 'orchestrator'],
+  },
+  'team note': {
+    task: 'file',
+    line: 'free words in the team record; a note wakes no one',
+    example: 'factory team note --text "the mini was quiet tonight"',
+    index: ['owner', 'orchestrator'],
+  },
+  'team pause': {
+    task: 'wait',
+    line: 'stop one member or the whole team, with a reason',
+    example: 'factory team pause --all --reason "mini maintenance"',
+    index: ['owner', 'orchestrator'],
+  },
+  'team refer': {
+    task: 'steer',
+    line: 'ask a member for one thing about an Issue, by a date',
+    example: 'factory team refer --to reviewer-two --about issue_5301 --ask review --by 2026-12-08',
+    index: ['owner', 'orchestrator'],
+  },
+  'team resume': {
+    task: 'steer',
+    line: "lift a member's stop, or every stop",
+    example: 'factory team resume --all',
+    index: ['owner', 'orchestrator'],
+  },
+  'team take': {
+    task: 'decide',
+    line: 'take a referral (its key from refer)',
+    example: 'factory team take --referral ref_0007',
+    index: ['owner', 'orchestrator'],
+  },
+  'door token new': {
+    task: 'steer',
+    line: 'a fresh door token for a source, printed once',
+    example: 'factory door token new github --rotate',
+    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
+  'project schema': {
+    task: 'read',
+    line: "the project file's author page, docs/project.md",
+    example: 'factory project schema',
+    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
+  'plan schema': {
+    task: 'read',
+    line: "the plan file's format page, docs/plan.md",
+    example: 'factory plan schema',
+    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
+  retro: {
+    task: 'read',
+    line: "the weekly retro's bundle as JSON",
+    example: 'factory retro --days 7',
+    index: ['owner', 'orchestrator'],
+    callersLike: 'read retro',
+  },
+  'role list': {
+    task: 'read',
+    line: 'the role table: role, tier, effort',
+    example: 'factory role list',
+    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
+  'role get': {
+    task: 'read',
+    line: 'one role as JSON: role, tier, effort',
+    example: 'factory role get lead',
+    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
+  version: {
+    task: 'read',
+    line: "the CLI's version",
+    example: 'factory version',
+    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
 }
