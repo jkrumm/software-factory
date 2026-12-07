@@ -41,6 +41,8 @@ export interface ErrandRecord {
   checkAt: Date | null
   checkNote: string | null
   checkFails: number
+  /** the first time the check exited 0: only from then on does a non-zero exit close the Errand; null until it has */
+  checkNeededAt: Date | null
   /** the last look of the still-needed workflow */
   neededAt: Date | null
   /** the last pushed run that came back unsuccessful, and how many have (`run.ts`); the output as its first and last lines */
@@ -103,8 +105,11 @@ export interface ErrandStore {
   ): Promise<boolean>
   /** an approved run that succeeded but left the Errand open (its check still says it is needed): the `running` mark goes */
   clearRun(id: ErrandId): Promise<boolean>
-  /** what the last run of an Errand's check came to: `fails` is the runs in a row that could not answer */
-  recordCheck(id: ErrandId, run: { at: Date; note: string; fails: number }): Promise<boolean>
+  /**
+   * what the last run of an Errand's check came to: `fails` is the runs in a row that could not answer, `needed` that it
+   * exited 0 (the first such time is kept, `checkNeededAt`)
+   */
+  recordCheck(id: ErrandId, run: { at: Date; note: string; fails: number; needed?: boolean }): Promise<boolean>
   /** the still-needed workflow looked and kept it */
   recordNeeded(id: ErrandId, run: { at: Date; note: string }): Promise<boolean>
   /** the desk pass pushed the Errand's command to the MacBook; false when it is done already */

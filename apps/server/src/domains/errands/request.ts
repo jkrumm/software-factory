@@ -10,7 +10,7 @@ export { type Host, HOSTS, hostOf }
 /**
  * A standalone Errand: a request for the owner's hands that no Issue raised. `ask-human.sh` posts one,
  * and so can an agent. It carries what a lead's Errand does not: the command to run, a `check` that exits 0 while it is
- * still needed, an expiry and a key that replaces an older open request with the same key.
+ * still needed (it closes the Errand only after it has once exited 0), an expiry and a key that replaces an older open request with the same key.
  */
 
 const MAX_TEXT = 4000
@@ -126,22 +126,33 @@ export interface CheckRun {
 /** A shell's own line for a missing command: `sh: sysctl: command not found`, `sh: 1: sysctl: not found`. */
 const NOT_FOUND = /(?:^|\n)[^\n]*\b[\w.+-]+: (?:command )?not found[^\n]*(?:\n|$)/
 
+const saysNotFound = (run: CheckRun): boolean =>
+  run.exit === 127 || (run.exit !== null && run.exit !== 126 && run.exit < 128 && NOT_FOUND.test(run.output))
+
 /**
  * A command that is missing (127), not executable (126), killed by a signal (128 and up), timed out or never started says
  * nothing about the need: the Errand stays open and the run is noted. A check that ran and exited 0 or 1..125 but whose
  * output says a command was not found is `broken`: `[ "$(sysctl -n x)" != 1 ]` exits 0 with an empty string when `sysctl`
- * is not on the PATH, and "still needed" would be a lie. Only a check that ran and answered non-zero closes an Errand.
+ * is not on the PATH, and "still needed" would be a lie.
+ *
+ * `proven`: the check has once exited 0, so it can say the step is missing. Only such a check closes an Errand when it
+ * answers non-zero. One that never did may be prose or the success test the wrong way round: it is `broken` too.
  */
-export function checkVerdict(run: CheckRun): CheckVerdict {
+export function checkVerdict(run: CheckRun, proven: boolean): CheckVerdict {
   if (run.timedOut || run.exit === null) return 'unrunnable'
-  if (run.exit === 127 || (run.exit !== 126 && run.exit < 128 && NOT_FOUND.test(run.output))) return 'broken'
+  if (saysNotFound(run)) return 'broken'
   if (run.exit === 0) return 'needed'
-  return run.exit >= 126 ? 'unrunnable' : 'not_needed'
+  if (run.exit >= 126) return 'unrunnable'
+  return proven ? 'not_needed' : 'broken'
 }
 
-/** The first line of a check's output that says a command was not found (or the output's first line). */
-export const brokenLine = (output: string): string =>
-  (output.split('\n').find((line) => /not found/i.test(line)) ?? output.split('\n')[0] ?? '').trim().slice(0, 160)
+/** What is wrong with a `broken` check, in one line: the command that was not found, or an exit that proves nothing. */
+export function brokenLine(run: CheckRun): string {
+  const lines = run.output.split('\n')
+  const first = (lines.find((line) => /not found/i.test(line)) ?? lines[0] ?? '').trim().slice(0, 160)
+  if (saysNotFound(run)) return first || `exit ${run.exit}`
+  return `it has never exited 0, so its exit ${run.exit} proves nothing${first ? `: ${first}` : ''}`
+}
 
 export const CHECK_TIMEOUT_MS = 30_000
 /** The text of a check that never ran, cut. A ran check's output is kept as its first and last lines (`kernel/run.ts`). */

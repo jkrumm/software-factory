@@ -479,35 +479,6 @@ export async function resolveErrand(deps: CheckpointLoopDeps, id: ErrandId, why:
 }
 
 /**
- * The Errand's check cannot answer (a command in it is not found): the lead whose Issue waits on it, and every Issue that
- * joined it, get it once as a note on their record (a waiting lead reads it at its next turn; it does not wake it), so the check is fixed or the Errand raised again without one. The owner reads the same
- * words as the Errand's check note on Needs you. A request has no lead; its note is its asker's.
- */
-export async function tellCheckBroken(deps: CheckpointLoopDeps, errand: ErrandRecord, line: string): Step<null> {
-  return deps.uow.run<null, CheckpointError>(async (stores) => {
-    const said = `The check of your Errand "${errand.summary}" is broken (${line || 'a command was not found'}): it cannot say whether the Errand is still needed, so it stays open until the owner marks it done. Raise it again with a working check if you can.`
-    const tell = async (issueId: IssueId): Promise<Result<unknown, CheckpointError>> =>
-      applied(
-        await recordIn(stores.work, deps, {
-          issueId,
-          key: key('noted', 'check_broken', errand.id, issueId),
-          event: { kind: 'noted', payload: { text: said }, actor: 'factory' },
-        }),
-        'noted',
-      )
-    if (errand.issueId) {
-      const issue = await issueOf(stores.work, errand.issueId)
-      if (issue && waitingOn(issue, 'errand', errand.id)) {
-        const told = await tell(errand.issueId)
-        if (!told.ok) return told
-      }
-    }
-    const joined = await eachJoined(stores, errand, tell)
-    return joined.ok ? ok(null) : joined
-  })
-}
-
-/**
  * An open Errand whose command already came back unsuccessful `MAX_RUN_TRIES` times (a run recorded before the second failure
  * ended it, or one the desk pass finds): it ends, and its lead or asker is told to correct the command. False when it closed
  * under the call or its runs are not that many.

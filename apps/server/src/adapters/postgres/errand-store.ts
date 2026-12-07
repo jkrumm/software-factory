@@ -48,6 +48,7 @@ const ErrandRow = z.object({
   check_at: z.date().nullable(),
   check_note: z.string().nullable(),
   check_fails: z.number().int(),
+  check_needed_at: z.date().nullable(),
   needed_at: z.date().nullable(),
   run_attempts: z.number().int(),
   run_status: z.enum(RUN_STATUSES).nullable(),
@@ -99,6 +100,7 @@ const errandOf = (raw: unknown): ErrandRecord => {
     checkAt: row.check_at,
     checkNote: row.check_note,
     checkFails: row.check_fails,
+    checkNeededAt: row.check_needed_at,
     neededAt: row.needed_at,
     runAttempts: row.run_attempts,
     runStatus: row.run_status,
@@ -171,7 +173,8 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
 
     async recordCheck(id, run) {
       const rows: unknown[] = await tx`
-        UPDATE factory.errands SET check_at = ${run.at}, check_note = ${run.note}, check_fails = ${run.fails}
+        UPDATE factory.errands SET check_at = ${run.at}, check_note = ${run.note}, check_fails = ${run.fails},
+            check_needed_at = COALESCE(check_needed_at, ${run.needed ? run.at : null}::timestamptz)
         WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
     },

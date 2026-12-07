@@ -48,7 +48,7 @@ export interface ErrandsPass {
   /** the open standalone Errands the pass looked at */
   looked: number
   expired: number
-  /** closed because their check exited 1..125 */
+  /** closed because their check, once exit 0, exited 1..125 */
   checkedOut: number
   /** closed because the still-needed workflow said so */
   judgedOut: number
@@ -85,9 +85,15 @@ async function close(
   return done.ok && done.value
 }
 
-async function noteCheck(deps: CheckDeps, errand: ErrandRecord, note: string, fails: number): Promise<void> {
+async function noteCheck(
+  deps: CheckDeps,
+  errand: ErrandRecord,
+  note: string,
+  fails: number,
+  needed = false,
+): Promise<void> {
   await deps.uow.run(async ({ errands }) =>
-    ok(await errands.recordCheck(errand.id, { at: deps.clock.now(), note, fails })),
+    ok(await errands.recordCheck(errand.id, { at: deps.clock.now(), note, fails, needed })),
   )
 }
 
@@ -99,12 +105,12 @@ export async function runCheck(
   pass: Pick<ErrandsPass, 'kept' | 'checkedOut' | 'unrunnable' | 'problems'>,
 ): Promise<void> {
   const run = await deps.checks.run(command)
-  const verdict = checkVerdict(run)
+  const verdict = checkVerdict(run, errand.checkNeededAt !== null)
   if (verdict === 'needed') {
     pass.kept++
     // an owner's done that the check overruled keeps saying so until the Errand closes
     const kept = errand.checkNote?.startsWith(STILL_NEEDED_NOTE) ? errand.checkNote : 'the check exited 0: still needed'
-    await noteCheck(deps, errand, kept, 0)
+    await noteCheck(deps, errand, kept, 0, true)
     deps.stillNeeded?.(errand, run)
     return
   }
@@ -119,14 +125,10 @@ export async function runCheck(
   pass.unrunnable++
   const fails = errand.checkFails + 1
   if (verdict === 'broken') {
-    const line = brokenLine(run.output)
-    await noteCheck(
-      deps,
-      errand,
-      `${CHECK_BROKEN_NOTE}: ${line || `exit ${run.exit}`}; the owner's done still closes it`,
-      fails,
-    )
-    if (fails === 1) await deps.broken?.(errand, line)
+    const line = brokenLine(run)
+    await noteCheck(deps, errand, `${CHECK_BROKEN_NOTE}: ${line}; the owner's done still closes it`, fails)
+    // told once: a note that already says broken was told (the tell's key keeps a repeat quiet too)
+    if (!errand.checkNote?.startsWith(CHECK_BROKEN_NOTE)) await deps.broken?.(errand, line)
     if (fails === 1 || fails === CHECK_FAILS_NOTED)
       pass.problems.push(
         fails === 1
@@ -208,8 +210,9 @@ async function lookAt(
  * outcome is recorded in a transaction of its own that finds the Errand open or does nothing.
  *
  * - past its expiry: closed `expired` (an Errand with no check and no expiry of its own got 7 days at intake);
- * - with a check: the check runs (30 s, 20 a pass); exit 0 keeps it, exit 1..125 closes it `not_needed` with the output, a
- *   check that could not run (missing command, timeout, signal) leaves it open with a note;
+ * - with a check: the check runs (30 s, 20 a pass); exit 0 keeps it, exit 1..125 closes it `not_needed` with the output once
+ *   the check has exited 0 before (until then the exit marks it broken), a check that could not run (missing command,
+ *   timeout, signal) leaves it open with a note;
  * - with no check, after a day and again every day: the `factory-errand-needed` workflow reads the request and what the
  *   factory holds about the source's other requests; only a `not_needed` with a reason closes it (5 looks a pass).
  *

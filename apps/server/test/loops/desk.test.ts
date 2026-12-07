@@ -555,13 +555,13 @@ describe('the desk pass', () => {
     await raise(otherIssue, { summary: 'Click the portal' })
     value(await screenErrands(deps))
 
-    // no desk pass yet: the next check is due at once
+    // the raise ran it once; no desk pass yet: the next check is due at once
     const first = await loadErrands(db.sql, issueId, clock.now())
     expect(first.map((line) => line.summary)).toEqual(['Install the profile'])
     expect(first[0]).toMatchObject({
       state: 'open',
       hasCheck: true,
-      lastCheckedAt: null,
+      lastCheckedAt: clock.now().toISOString(),
       nextCheckAt: clock.now().toISOString(),
     })
     expect((await loadErrands(db.sql, otherIssue, clock.now()))[0]).toMatchObject({

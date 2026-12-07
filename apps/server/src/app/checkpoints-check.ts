@@ -2,8 +2,8 @@ import type { ErrandCheckReply } from '@software-factory/contract'
 import type { ErrandId } from '../domains/errands/errand.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
 import { err, ok } from '../kernel/result.ts'
-import type { CheckpointResult } from './checkpoints.ts'
-import { resolveErrand, tellCheckBroken } from './checkpoints-errands.ts'
+import { type CheckpointResult, tellCheckBroken } from './checkpoints.ts'
+import { resolveErrand } from './checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './checkpoints-loop.ts'
 import { runCheck } from './loops/errands.ts'
 import { CHECK_BROKEN_NOTE } from '../domains/errands/request.ts'
@@ -16,8 +16,9 @@ export interface ErrandChecked {
 }
 
 /**
- * Runs one Errand's check now, the way the desk pass does and outside any transaction: exit 1..125 closes the Errand and
- * ends its Issue's wait (the lead hears that nothing is left to do), exit 0 keeps it, a check that could not run is noted.
+ * Runs one Errand's check now, the way the desk pass does and outside any transaction: exit 1..125 of a check that
+ * has exited 0 before closes the Errand and ends its Issue's wait (the lead hears that nothing is left to do), exit 0 keeps
+ * it, a check that could not run or has never exited 0 is noted.
  * The lead's way to settle an Errand its check already answers, without waiting for the owner's return or the next pass.
  */
 export async function checkErrandNow(

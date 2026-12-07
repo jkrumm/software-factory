@@ -39,7 +39,7 @@ export const LANGUAGE = {
   change:
     'One row of the change stream: a kind, ids and states, never words. Its cursor (<txid>.<seq>) resumes the stream without losing or doubling a change',
   check:
-    'A shell command a request carries that exits 0 while the request is still needed. The errands loop runs it every hour (30 s, no model): exit 1 to 125 closes the request as not_needed with the output, anything that could not answer (missing command, timeout, signal) keeps it open with a note',
+    "A shell command a request carries that exits 0 while the request is still needed. It runs once at intake and the errands loop runs it every hour (30 s, no model): exit 1 to 125 closes the request as not_needed with the output, but only once the check has exited 0; until then that exit marks it broken. Anything that could not answer (missing command, timeout, signal) keeps it open with a note. A lead's Errand takes the same check, run by the desk pass",
   checking:
     'Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other',
   checkpoint:
@@ -51,7 +51,7 @@ export const LANGUAGE = {
   class:
     "The group a host process works for: lead, step, tenant, factory, system, owner, other (Memory by class on Capacity). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
-    'An Errand that ended with no action from the owner: its check found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
+    'An Errand that ended with no action from the owner: its check, which had said it was needed before, found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
   compacted: 'Session state: its context was just compacted, no turn since',
   concept:
     "A direction for a whole product, UX or architecture, before building. Three or four per project, ever. Its result goes into the project's DESIGN.md",
