@@ -148,6 +148,9 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/packet/:member', COLLAB),
   rule('GET', '/v1/*', READ),
 
+  // -- the daily letter: it quotes the members' words, so the read token has no row --------------------------------
+  rule('GET', '/v1/letter', SHARED),
+
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------
   rule('POST', '/issues', COLLAB),
   rule('POST', '/v1/issues/:id/amend', COLLAB),

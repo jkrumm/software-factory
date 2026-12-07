@@ -6,7 +6,7 @@ import type { PortError, Result } from '../../kernel/result.ts'
 import type { ArtifactId, ArtifactKind, CollectionId, Disposition, Format, Verdict } from './artifact.ts'
 import type { ChangeFact, SeenMark } from './seen.ts'
 import type { DecisionForm, DecisionId, Answerer, StepName } from './decision.ts'
-import type { Page } from './page.ts'
+import type { Message, Page } from './page.ts'
 import type { Recheck, RecheckCandidate, ReviewWait } from './recheck.ts'
 
 /**
@@ -336,5 +336,5 @@ export interface BlobStore {
 
 /** The owner's line. One call, never inside a transaction. */
 export interface Notifier {
-  send(page: Page): Promise<Result<void>>
+  send(message: Message): Promise<Result<void>>
 }

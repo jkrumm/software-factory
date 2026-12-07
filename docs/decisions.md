@@ -28,7 +28,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
 - **NL17 Steward and Judge are deterministic first and call dedicated agw workflows** for judgment, each with its own prompt, tools and skills.
 - **NL18 Work repos hear only the owner's signals;** no monitoring files work into them. Amended 2026-11-29 (this plan's, under the owner's direction of 27 November 2026): the lead of an Issue speaks for him, so its own signal for a work repo is filed like an agent's; outside text and machine sources stay refused.
 - **NL19 Modular monolith:** domains without I/O behind ports, Elysia with OpenAPI, a generated CLI, `apps/` and `packages/`, unit, scenario and Playwright tests on Bun with oxlint and oxfmt. Amended 2026-12-01 (this plan's): the Eden client is removed; the Console calls the API with its own fetch helpers.
-- **NL20 Usage and cost come from the `usage` schema by join;** Argo's collectors are not rebuilt. ntfy carries checkpoints only.
+- **NL20 Usage and cost come from the `usage` schema by join;** Argo's collectors are not rebuilt. ntfy carries checkpoints only. Amended 2026-12-07 (plan row tm-letter): and the one daily letter, built in code.
 - **NL21 Argo's Slack proxy is deleted** (Issue 177).
 - **NL22 Work-repo text may go to agw.** The rule that a work repo's text never leaves the machine's token API ends with the rewrite; work repos still hear only the owner's signals (NL18).
 - **NL23 The factory trusts the lead's review.** Ship is no longer refused for missing review coverage; a review is recorded as evidence when it exists, the brief requires one per ship range, and the friction loop counts ships without one.

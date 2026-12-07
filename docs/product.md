@@ -55,7 +55,7 @@ rollback machinery, or personal analytics (Argo keeps those).
 | Iris | A Hermes interface. Later it renders UI components, so an artifact can appear inside it |
 | Hermes | Conversation: files signals, reads state, never decides the factory's work |
 | Argo | Personal dashboards and deep data. The factory reads its usage schema, it does not copy it |
-| ntfy | The line to the owner when away, for checkpoints only. Work the factory settles never pages |
+| ntfy | The line to the owner when away, for checkpoints and the one daily letter. Work the factory settles never pages |
 
 ## How we know it works
 

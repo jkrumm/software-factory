@@ -13,6 +13,8 @@ export const BUDGET = 'budget'
 /** A shift's closing line. */
 const LINE_MAX = 280
 
+const IDLE_WINDOW_MS = 7 * 86_400_000
+
 const text = z.string().trim().min(1)
 const iso = z.iso.datetime({ offset: true })
 /** `week`: its Monday, host time; `spent` and `budget`: list dollars. */
@@ -226,6 +228,21 @@ export function shiftsByDay(events: readonly TeamEvent[]): Record<string, Record
 export function shiftRunning(own: readonly TeamEvent[]): boolean {
   const logged = new Set(own.flatMap((event) => (event.kind === 'shift_logged' ? [event.payload.shift] : [])))
   return own.some((event) => event.kind === 'shift_started' && !logged.has(event.payload.shift))
+}
+
+/** A member's closed shifts of the last 7 days, and those that ended `nothing`. */
+export function idleShifts(
+  events: readonly TeamEvent[],
+  member: string,
+  now: Date,
+): { shifts: number; nothing: number } {
+  const from = now.getTime() - IDLE_WINDOW_MS
+  const closed = events.flatMap((event) =>
+    event.member === member && event.kind === 'shift_logged' && event.at.getTime() >= from
+      ? [event.payload.endState]
+      : [],
+  )
+  return { shifts: closed.length, nothing: closed.filter((endState) => endState === 'nothing').length }
 }
 
 export interface Wakes {

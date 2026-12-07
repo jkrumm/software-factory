@@ -2,7 +2,7 @@ import { DECISION_LIMITS } from '@software-factory/contract'
 import type { Host, Need } from '../../kernel/hands.ts'
 import { type Key, key } from '../../kernel/keys.ts'
 
-/** What the owner's line carries: a checkpoint, and nothing else (NL20). Work the factory settles never pages. */
+/** What a page carries: a checkpoint (NL20; the daily letter is the one other message). Work the factory settles never pages. */
 const PAGE_KINDS = ['decision', 'review', 'errand'] as const
 export type PageKind = (typeof PAGE_KINDS)[number]
 
@@ -20,6 +20,9 @@ export interface Page {
   /** the answers the message itself can give, one button each; empty when it is answered at the link only */
   actions: PageAction[]
 }
+
+/** What the line itself needs of a message: a page, or the daily letter (`app/loops/letter.ts`). */
+export type Message = Pick<Page, 'title' | 'body' | 'link' | 'actions'> & { kind: PageKind | 'letter' }
 
 /** A button on a message: a JSON `POST` of `body` to `url`. */
 export interface PageAction {
