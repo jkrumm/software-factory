@@ -192,7 +192,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'Issues by newest activity',
     example: 'factory issue list --repo software-factory --state open --format plain',
-    index: ['agent', 'owner', 'orchestrator'],
+    index: ['agent', 'owner', 'orchestrator', 'read'],
   },
   'issue note': {
     task: 'steer',
@@ -226,7 +226,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'one Issue, its timeline, asks and Errands',
     example: 'factory issue show 5128 --format plain',
-    index: ['agent', 'owner', 'orchestrator'],
+    index: ['agent', 'owner', 'orchestrator', 'read'],
   },
   'issue withdraw': {
     task: 'stop',
@@ -274,7 +274,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: "one project's plan rows and their state",
     example: 'factory plan show software-factory --format plain',
-    index: ['agent'],
+    index: ['agent', 'read'],
   },
   'project check': {
     task: 'read',
@@ -389,7 +389,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'work machines and their capacity',
     example: 'factory read machines --format plain',
   },
-  'read needs': { task: 'read', line: 'what needs the owner', example: 'factory read needs --format plain' },
+  'read needs': {
+    task: 'read',
+    line: 'what needs the owner',
+    example: 'factory read needs --format plain',
+    index: ['read'],
+  },
   'read overview': {
     task: 'read',
     line: 'counts, health and open Issues',
@@ -485,13 +490,13 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'file',
     line: 'file follow-up work for another lead',
     example: 'factory signal file --from agent:software-factory --title "Fix check" --text @facts.md',
-    index: ['agent', 'owner', 'orchestrator'],
+    index: ['agent', 'owner', 'orchestrator', 'signal'],
   },
   'signal list': {
     task: 'read',
     line: 'stored signals by state',
     example: 'factory signal list --state held --format plain',
-    index: ['agent'],
+    index: ['agent', 'read'],
   },
   'slot run': {
     task: 'land',

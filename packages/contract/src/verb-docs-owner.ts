@@ -2,8 +2,8 @@ import type { VerbEntry } from './verb-docs.ts'
 
 /**
  * The verbs the owner's and the orchestrator's index lists, by command (`queue order`): the generated verbs whose policy row
- * leaves out the lead's agents, and the hand-written verbs. Each is indexed to the owner and the orchestrator; the index drops
- * a class its policy row refuses. Exceptions: `read team` is indexed to a member too, and `read open-for-you` is callable by an
+ * leaves out the lead's agents, and the hand-written verbs. Each is indexed to the owner and the orchestrator, bar a verb
+ * whose policy row is the owner's alone (`apps/cli/test/index-callable.test.ts` refuses a class the row does). Exceptions: `read team` is indexed to a member too, and `read open-for-you` is callable by an
  * agent. The policy row is the caller's truth, not this file. Filled by plan row cli-verb-docs-owner.
  */
 export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
@@ -48,7 +48,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'what the door says about a source: start, refused, accepted',
     example: 'factory door report --kind start --sources github',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'machine'],
   },
   'issue new': {
     task: 'file',
@@ -175,19 +175,19 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'the owner read mark on a collection and its pages',
     example: 'factory artifact collection-read artifact_0031',
-    index: ['owner', 'orchestrator'],
+    index: ['owner'],
   },
   'artifact annotate': {
     task: 'steer',
     line: 'comment on an artifact, anchored by a quote or a picture',
     example: 'factory artifact annotate artifact_0031 --path "Summary" --quote "the cheap seat" --comment "say why"',
-    index: ['owner', 'orchestrator'],
+    index: ['owner'],
   },
   'artifact read': {
     task: 'read',
     line: 'mark an artifact read at the revision the owner saw',
     example: 'factory artifact read artifact_0031 --revision 3',
-    index: ['owner', 'orchestrator'],
+    index: ['owner'],
   },
   'artifact verdict': {
     task: 'decide',
@@ -211,7 +211,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'decide',
     line: 'the yes on an approval Errand; its command runs on the mini',
     example: 'factory errand approve errand_0199',
-    index: ['owner', 'orchestrator'],
+    index: ['owner'],
   },
   'errand turn-back': {
     task: 'steer',
@@ -229,7 +229,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'record the owner Console visit; moves the visit marker',
     example: 'factory read since-visit',
-    index: ['owner', 'orchestrator'],
+    index: ['owner'],
   },
   'team decline': {
     task: 'decide',

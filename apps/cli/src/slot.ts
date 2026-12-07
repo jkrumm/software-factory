@@ -913,6 +913,11 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
 
 /** `slot run [--quick] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
+  return slotRun(slotArgs(words), io)
+}
+
+/** The flags and command of `slot run`, from the words after `slot`; an unknown one is a usage error. */
+export function slotArgs(words: readonly string[]): { name?: string; quick: boolean; command: string[] } {
   const [verb, ...rest] = words
   if (verb !== 'run') throw usage(SLOT_USAGE)
   const split = rest.indexOf('--')
@@ -927,5 +932,5 @@ export async function slotVerb(words: readonly string[], io: Io): Promise<number
     else if (word?.startsWith('--name=')) name = word.slice('--name='.length)
     else throw usage(`slot run: unknown argument ${word}`, SLOT_USAGE)
   }
-  return slotRun({ ...(name === undefined ? {} : { name }), quick, command }, io)
+  return { ...(name === undefined ? {} : { name }), quick, command }
 }

@@ -182,7 +182,7 @@ async function refuseOverwrite(out: string, split: Split, io: Io): Promise<void>
   }
 }
 
-function argumentsOf(argv: readonly string[]) {
+export function argumentsOf(argv: readonly string[]) {
   try {
     return parseArgs({
       args: [...argv],

@@ -192,7 +192,7 @@ export async function followVerb(argv: readonly string[], io: Io): Promise<numbe
   }
 }
 
-function parseFollow(argv: readonly string[]) {
+export function parseFollow(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
     options: {

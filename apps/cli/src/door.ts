@@ -12,9 +12,9 @@ const USAGE = 'usage: door token new <source> [--rotate] [--format json|plain]'
  * `door token`.
  */
 export function doorTokenVerb(argv: readonly string[], io: Io): number {
-  let parsed: ReturnType<typeof parse>
+  let parsed: ReturnType<typeof parseDoorToken>
   try {
-    parsed = parse(argv)
+    parsed = parseDoorToken(argv)
   } catch (error) {
     throw usage(`door token: ${error instanceof Error ? error.message : String(error)}`, USAGE)
   }
@@ -33,7 +33,7 @@ export function doorTokenVerb(argv: readonly string[], io: Io): number {
   }
 }
 
-function parse(argv: readonly string[]) {
+export function parseDoorToken(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
     options: { rotate: { type: 'boolean' }, format: { type: 'string' } },

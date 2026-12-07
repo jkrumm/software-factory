@@ -293,6 +293,11 @@ async function holdAndRun(
 
 /** `deploy-lock` / `merge-lock --project <name> -- <cmd> [args…]`: the words after the verb, split at the first `--`. */
 export async function deployLockVerb(words: readonly string[], io: Io, kind: LockKind = 'deploy'): Promise<number> {
+  return deployLock(lockArgs(words, kind), io)
+}
+
+/** The project and command of a lock verb, from the words after it; an unknown flag is a usage error. */
+export function lockArgs(words: readonly string[], kind: LockKind) {
   const verb = kind === 'merge' ? 'merge-lock' : 'deploy-lock'
   const help = kind === 'merge' ? MERGE_USAGE : USAGE
   const split = words.indexOf('--')
@@ -306,5 +311,5 @@ export async function deployLockVerb(words: readonly string[], io: Io, kind: Loc
     else throw usage(`${verb}: unknown argument ${word}`, help)
   }
   if (project === undefined) throw usage(`${verb}: --project is required`, help)
-  return deployLock({ project, command, kind }, io)
+  return { project, command: [...command], kind }
 }

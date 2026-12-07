@@ -73,7 +73,7 @@ async function existing(repo: string, io: Io) {
   return { root, files, legacyKeys }
 }
 
-function argumentsOf(argv: readonly string[]) {
+export function argumentsOf(argv: readonly string[]) {
   try {
     return parseArgs({
       args: [...argv],
