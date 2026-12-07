@@ -14,6 +14,8 @@ import { pausedBy, pauseState, shiftRunning, type TeamEvent } from './record.ts'
 const TeamFile = z.strictObject({
   /** shifts a member may begin in one host-local day; further wakes wait for the next day's first shift */
   wakesPerDay: z.number().int().min(1),
+  /** a closed shift that left more context than this has its session cleared (`app/team-shifts.ts`) */
+  clearAboveTokens: z.number().int().min(1).default(175_000),
 })
 export type TeamConfig = z.infer<typeof TeamFile>
 
@@ -142,6 +144,22 @@ export function runningShift(events: readonly TeamEvent[], member: string): Runn
     }
   }
   return running
+}
+
+/** The wakes shift `shift` took, as `nextShift` listed them: what a session started again for it is sent. */
+export function shiftWakes(events: readonly TeamEvent[], member: string, shift: string): Wake[] {
+  const taken = new Set<string>()
+  for (const event of events)
+    if (event.member === member && event.kind === 'shift_started' && event.payload.shift === shift)
+      for (const wake of event.payload.wakes ?? []) taken.add(wake)
+  return events.flatMap((event) => {
+    if (event.member !== member) return []
+    if (event.kind !== 'wake_queued' && event.kind !== 'wake_folded' && event.kind !== 'wake_capped') return []
+    const wake = event.payload.wake ?? event.key
+    return taken.has(wake)
+      ? [{ key: wake, reason: event.payload.reason, kind: WAKE_KINDS[event.kind], at: event.at }]
+      : []
+  })
 }
 
 /**

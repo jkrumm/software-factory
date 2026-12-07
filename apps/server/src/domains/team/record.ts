@@ -30,7 +30,15 @@ const PAYLOADS = {
     endState: z.enum(END_STATES),
     line: text.max(LINE_MAX),
     issues: z.array(text).default([]),
+    /** the context the member's session held when it closed the shift: its last model call's input and cache tokens */
+    contextTokens: z.number().int().nonnegative().optional(),
   }),
+  /** one hook event of a member's session (`keep.ts`): how a wall, a hung shift and the transcript are known */
+  hooked: z.object({ hook: text, transcriptPath: text.optional() }),
+  /** the server started a member's session on `account`; `shift`: for a shift that was running */
+  tab_started: z.object({ account: text, why: z.enum(['wake', 'wall', 'gone', 'hung']), shift: text.optional() }),
+  /** the server cleared the session's context after shift `shift` */
+  cleared: z.object({ shift: text, contextTokens: z.number().int().nonnegative() }),
   /** the writer asks `to` for one thing about a subject, by a date; the event's key names the referral */
   referred: z.object({ to: MemberName, about: text, ask: text, by: iso, evidence: text.optional() }),
   taken: z.object({ referral: referralKey }),

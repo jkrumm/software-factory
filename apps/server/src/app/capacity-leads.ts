@@ -29,10 +29,10 @@ export function capacityForLeads(
   claims: Claims
   windows: Windows
   /** the account a team member's fresh session starts on (`pickFreshAccount`); null when none is open */
-  freshAccount: () => Promise<Result<string | null, PortError>>
+  freshAccount: (except: string | null) => Promise<Result<string | null, PortError>>
 } {
   return {
-    freshAccount: () => pickFreshAccount(deps),
+    freshAccount: (except) => pickFreshAccount(deps, except),
     seats: {
       seat: async ({ issue, attempt }) => {
         const account = await accountOf(deps, issue, attempt)

@@ -91,6 +91,8 @@ export function toEvent(
       return {
         kind: 'turn_ended',
         payload: pick({
+          // Where the session's context size is read from (a team member's tab is cleared by it).
+          transcriptPath: text(input.transcript_path, 1024),
           stopHookActive: input.stop_hook_active === true || undefined,
           backgroundTasks: backgroundTasks(input) || undefined,
         }),

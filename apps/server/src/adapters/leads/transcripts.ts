@@ -279,6 +279,22 @@ export function fileTranscriptTails(options: {
       }
     },
 
+    async contextTokens(path) {
+      try {
+        for (const entry of (await tail(path)) ?? []) {
+          // a subagent's call is not the session's context, and an API error line made no call
+          if (entry.type !== 'assistant' || entry.isSidechain === true || entry.isApiErrorMessage === true) continue
+          const usage = (entry.message as { usage?: Record<string, unknown> } | undefined)?.usage
+          if (!usage) continue
+          const count = (name: string) => (typeof usage[name] === 'number' ? usage[name] : 0)
+          const total = count('input_tokens') + count('cache_read_input_tokens') + count('cache_creation_input_tokens')
+          if (total > 0) return ok(total)
+        }
+        return ok(null)
+      } catch (cause) {
+        return err(portError('gone', `transcript tail of ${path}: ${String(cause)}`))
+      }
+    },
     async apiError(path) {
       try {
         const entries = await tail(path)

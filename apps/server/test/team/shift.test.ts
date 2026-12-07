@@ -3,56 +3,17 @@ import { teamUses } from '../../src/app/team.ts'
 import { shiftLine, teamShifts, wakePacket, type TeamShiftDeps } from '../../src/app/team-shifts.ts'
 import { teamWakes } from '../../src/app/team-wakes.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { StartTerminal, TerminalInfo } from '../../src/domains/leads/ports.ts'
+import type { TerminalInfo } from '../../src/domains/leads/ports.ts'
 import type { TeamStore } from '../../src/domains/team/ports.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
-import { err, ok, portError, type PortError, type Result } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
 import { nextShiftNumber } from '../../src/domains/team/wakes.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { fakeTerminals } from '../support/member-terminals.ts'
 import { memoryTeamStore } from '../support/team-memory-store.ts'
 
 const MEMBER = 'queue-manager'
-
-const info = (address: string): TerminalInfo => ({
-  address,
-  live: true,
-  agent: true,
-  reported: true,
-  status: 'idle',
-  turn: 0,
-  exitCode: null,
-  tab: 'tb-1',
-  tabName: 'Queue Manager',
-  space: 'sp-1',
-})
-
-/** herdr-core as the runner sees it: one terminal per key, typing answers scripted per call. */
-function fakeTerminals() {
-  const fake = {
-    live: new Map<string, TerminalInfo>(),
-    started: [] as StartTerminal[],
-    typed: [] as string[],
-    typeAnswers: [] as Result<'typed' | 'busy'>[],
-    startError: null as PortError | null,
-    find: async (key: string) => ok(fake.live.has(key) ? [fake.live.get(key) as TerminalInfo] : []),
-    start: async (input: StartTerminal) => {
-      if (fake.startError) return err(fake.startError)
-      fake.started.push(input)
-      const made = info(`t${fake.started.length}`)
-      fake.live.set(input.key, made)
-      return ok(made)
-    },
-    type: async (input: { terminal: string; text: string }) => {
-      const answer = fake.typeAnswers.shift() ?? ok('typed' as const)
-      if (answer.ok && answer.value === 'typed') fake.typed.push(input.text)
-      return answer
-    },
-    put: async (input: { name: string }) => ok(`/beside/${input.name}`),
-    nameTab: async () => {},
-  }
-  return fake
-}
 
 function world(options: { account?: string | null; log?: boolean } = {}) {
   const store = memoryTeamStore()
@@ -74,6 +35,8 @@ function world(options: { account?: string | null; log?: boolean } = {}) {
     account: async () => ok(options.account === undefined ? 'max-1' : options.account),
     token: (member) => `token-of-${member}`,
     idleMs: 20 * 60_000,
+    uow,
+    clearAboveTokens: 175_000,
   }
   const shifts = teamShifts(deps)
   const pass = async () => {
@@ -124,6 +87,8 @@ describe('the shift runner', () => {
     await w.wake('referral:2', 'another referral')
     expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '2' })
     for (let hour = 0; hour < 5; hour++) {
+      // its spinner moves: a screen that changes is output
+      w.terminals.shows = `working for ${hour}h`
       w.clock.advance(60 * 60_000)
       expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '2' })
     }
@@ -184,12 +149,13 @@ describe('the shift runner', () => {
     ])
   })
 
-  test('a session gone during a shift counts as no output: the watchdog closes the shift', async () => {
+  test('a session gone during a shift with no account open is closed by the watchdog', async () => {
     const w = world()
     await w.wake('referral:1', 'a referral')
     await w.pass()
     w.terminals.live.clear()
-    expect(await w.pass()).toEqual({ did: 'running', shift: '1' })
+    w.terminals.startError = portError('gone', 'the core is down')
+    expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '1' })
     w.clock.advance(20 * 60_000)
     expect(await w.pass()).toEqual({ did: 'failed', shift: '1' })
   })
@@ -201,6 +167,8 @@ describe('the shift runner', () => {
     const terminal = w.terminals.live.get('team-queue-manager') as TerminalInfo
     terminal.status = 'working'
     for (let hour = 0; hour < 5; hour++) {
+      // its spinner moves: a screen that changes is output
+      w.terminals.shows = `working for ${hour}h`
       w.clock.advance(60 * 60_000)
       expect(await w.pass()).toEqual({ did: 'running', shift: '1' })
     }

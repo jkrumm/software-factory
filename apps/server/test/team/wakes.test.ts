@@ -229,7 +229,7 @@ describe('the daily cap', () => {
 
 describe('the config', () => {
   test('the tracked file says 12 shifts a day', async () => {
-    expect(await loadTeamConfig()).toEqual({ wakesPerDay: 12 })
+    expect(await loadTeamConfig()).toEqual({ wakesPerDay: 12, clearAboveTokens: 175_000 })
   })
 
   test('a cap below one, a fraction or an unknown key is refused; a missing file names itself', async () => {

@@ -95,6 +95,7 @@ describe('the payload becomes the §3 event', () => {
     ],
     ['stop', { stop_hook_active: false, last_assistant_message: 'long text' }, { kind: 'turn_ended' }],
     ['stop', { stop_hook_active: true }, { kind: 'turn_ended', payload: { stopHookActive: true } }],
+    ['stop', { transcript_path: '/p/s1.jsonl' }, { kind: 'turn_ended', payload: { transcriptPath: '/p/s1.jsonl' } }],
     // Only whether work is in flight, never what: the entries hold commands and descriptions.
     [
       'stop',

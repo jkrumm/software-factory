@@ -1,20 +1,29 @@
 import type { Effort, Tier } from '@software-factory/contract'
 import type { TerminalInfo, Terminals } from '../domains/leads/ports.ts'
-import type { RunningShift, Wake } from '../domains/team/wakes.ts'
+import { clearDue, lastHookAt, memberAccount, memberKey, memberWall, restartsOf } from '../domains/team/keep.ts'
+import type { TeamStore } from '../domains/team/ports.ts'
+import { type Pause, pausedBy, pauseState, type TeamEvent } from '../domains/team/record.ts'
+import { type RunningShift, shiftWakes, type Wake } from '../domains/team/wakes.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { MemberName } from '../kernel/events.ts'
+import { key as eventKey } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { TeamWakes } from './team-wakes.ts'
 import type { TeamUses } from './team.ts'
+import type { UnitOfWork } from './unit-of-work.ts'
 
 /**
- * A team member's shifts (row tm-member-runtime). A member is one Claude Code session in its own tab of the factory's space,
+ * A team member's shifts (rows tm-member-runtime and tm-member-keep). A member is one Claude Code session in its own tab of the factory's space,
  * started on its first wake and never before: its charter is the system prompt, the edit tools are refused by Claude Code,
  * and it calls the API with its own derived token. A shift is one message typed into it, "Shift N. Wake: <reasons>.
- * Packet: <path>.", the packet a file put beside the tab; the member ends it with `factory team log`. A shift whose last
- * turn ended without that line is closed as failed once the tab has shown no output for the idle limit: an idle watchdog,
- * never a turn or a wall-clock cap. A lost session is never resumed: the next shift starts it fresh, and the record is its
- * memory. No model is called here.
+ * Packet: <path>.", the packet a file put beside the tab; the member ends it with `factory team log`.
+ *
+ * Keeping it alive: a shift with no hook event and no screen change for the idle limit is closed as failed (an idle
+ * watchdog, never a turn or a wall-clock cap), and one whose turn never ended is interrupted and its session replaced. A
+ * session that is gone, or refused by its account's wall, starts again (the wall on another account) and is sent the
+ * running shift's line. After a shift that left more context than the bound, `/clear` is typed before the next one, never
+ * during one. A pause interrupts the running shift and starts nothing, so whoever runs the pass runs it at least every
+ * 30 seconds. A session is never resumed and never compacted: the record is its memory. No model is called here.
  */
 
 /** The tab each member gets in the factory's space. */
@@ -26,14 +35,16 @@ const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
 /** What a member may not do with Claude Code's own tools: it reads and calls `factory`, it never edits a file. */
 const MEMBER_DISALLOWED_TOOLS = ['Edit', 'Write', 'NotebookEdit'] as const
 
-/** The terminal key of a member's tab: its label `factory.key` and its `FACTORY_SESSION`. */
-const memberKey = (member: MemberName): string => `team-${member}`
 /** The role row a member runs on (`config/roles.json`), and its usage lane is its key. */
 const memberRole = (member: MemberName): string => `member-${member}`
 /** The member's charter in the factory's checkout. */
 const charterPath = (home: string, member: MemberName): string => `${home}/team/${member}.md`
 
-/** No output this long after a shift's last turn closes the shift as failed. */
+/** How long a wall's account is left out by name: by then the picker's own readings carry the mark on it. */
+const WALL_EXCLUDE_MS = 15 * 60_000
+/** How often the sessions of one shift are started again before the shift is closed as failed. */
+const MAX_RESTARTS = 3
+/** No hook event and no screen change this long closes the shift as failed. */
 const MEMBER_IDLE_MS = 20 * 60_000
 /** How long the core may hold a shift's line for the owner's draft in the tab (its `draft_wait` is 60 s), and its quiet pause. */
 const OWNER_DRAFT_HOLD_MS = 75_000
@@ -43,13 +54,17 @@ export interface TeamShiftDeps {
   wakes: Pick<TeamWakes, 'next' | 'open' | 'running'>
   /** `team log`: the watchdog closes a silent shift with it */
   log: TeamUses['log']
-  terminals: Pick<Terminals, 'find' | 'start' | 'type' | 'put' | 'nameTab'>
+  terminals: Pick<Terminals, 'find' | 'start' | 'type' | 'put' | 'nameTab' | 'screen' | 'interrupt' | 'close'>
+  /** the team record: the member's hooks, starts and clears */
+  uow: UnitOfWork<{ team: TeamStore }>
   /** a row of the role table (`member-<name>`) */
   role(name: string): Promise<Result<{ tier: Tier; effort: Effort; program?: string }>>
   /** the factory's main checkout: the tab's folder and space, and where the charters are */
   home(): Promise<Result<string>>
-  /** the account a fresh session starts on; null when none is open */
-  account(): Promise<Result<string | null>>
+  /** the account a fresh session starts on, never `except` (the one at its wall); null when none is open */
+  account(except: string | null): Promise<Result<string | null>>
+  /** `config/team.json`: the context a closed shift may leave in the session before it is cleared */
+  clearAboveTokens: number
   /** the member's derived token (`kernel/member-token.ts`) */
   token(member: MemberName): string
   /** the shift's packet (row tm-packet-qm); absent: the wake section alone (`wakePacket`) */
@@ -67,8 +82,10 @@ export type ShiftPass =
   | { did: 'waiting'; shift: string | null; why: string }
   /** the shift runs and the tab shows output, or not for long enough */
   | { did: 'running'; shift: string }
-  /** the watchdog closed the shift as failed */
+  /** the server closed the shift as failed: silent, hung, paused or started again too often */
   | { did: 'failed'; shift: string }
+  /** `/clear` was typed after shift `shift` */
+  | { did: 'cleared'; shift: string }
 
 /** The packet before row tm-packet-qm: the shift's wakes, as facts. */
 export function wakePacket(input: { member: MemberName; shift: string; wakes: readonly Wake[] }): string {
@@ -87,7 +104,7 @@ interface Pending {
 
 interface Quiet {
   shift: string
-  /** what the tab showed: its terminal, turn and status; a change is output */
+  /** what the tab showed (terminal, turn, status, screen) and when its hooks last spoke; a change is output */
   seen: string
   since: number
 }
@@ -98,21 +115,47 @@ interface Quiet {
  */
 export function teamShifts(deps: TeamShiftDeps) {
   const idleMs = deps.idleMs ?? MEMBER_IDLE_MS
+  const minutes = Math.round(idleMs / 60_000)
   const pending = new Map<MemberName, Pending>()
   const quiet = new Map<MemberName, Quiet>()
 
-  /** The member's live session, else a fresh one: never a resume. */
-  async function session(member: MemberName): Promise<Result<TerminalInfo>> {
+  const record = (): Promise<Result<TeamEvent[]>> => deps.uow.run(async ({ team }) => ok(await team.events()))
+  const write = (event: TeamEvent): Promise<Result<boolean>> =>
+    deps.uow.run(async ({ team }) => ok(await team.append(event)))
+
+  /** The member's running agent, if any. */
+  async function liveTab(member: MemberName): Promise<Result<TerminalInfo | undefined>> {
+    const found = await deps.terminals.find(memberKey(member))
+    return found.ok ? ok(found.value.find((terminal) => terminal.live && terminal.agent)) : found
+  }
+
+  /**
+   * The member's live session, else a fresh one: never a resume. A session at its account's wall is closed and started on
+   * another account; with none open it is left as it is. `shift`: the running shift it is started again for.
+   */
+  async function session(
+    member: MemberName,
+    { shift, hung }: { shift?: string; hung?: boolean } = {},
+  ): Promise<Result<TerminalInfo>> {
     const key = memberKey(member)
-    const found = await deps.terminals.find(key)
-    if (!found.ok) return found
-    const live = found.value.find((terminal) => terminal.live && terminal.agent)
-    if (live) return ok(live)
-    const [home, role, account] = await Promise.all([deps.home(), deps.role(memberRole(member)), deps.account()])
+    const [live, events] = await Promise.all([liveTab(member), record()])
+    if (!live.ok) return live
+    if (!events.ok) return events
+    const wall = memberWall(events.value, member)
+    if (live.value && !wall) return ok(live.value)
+    const [home, role, account] = await Promise.all([
+      deps.home(),
+      deps.role(memberRole(member)),
+      deps.account(wall && deps.clock.now().getTime() - wall.at.getTime() < WALL_EXCLUDE_MS ? wall.account : null),
+    ])
     if (!home.ok) return home
     if (!role.ok) return role
     if (!account.ok) return account
     if (account.value === null) return err(portError('refused', 'no account is open for a fresh session'))
+    if (live.value) {
+      const closed = await deps.terminals.close(key)
+      if (!closed.ok) return closed
+    }
     const started = await deps.terminals.start({
       key,
       cwd: home.value,
@@ -131,15 +174,27 @@ export function teamShifts(deps: TeamShiftDeps) {
         role: memberRole(member),
       },
     })
-    if (started.ok && started.value.tab)
-      await deps.terminals.nameTab({ tab: started.value.tab, name: MEMBER_TABS[member] })
-    return started
+    if (!started.ok) return started
+    if (started.value.tab) await deps.terminals.nameTab({ tab: started.value.tab, name: MEMBER_TABS[member] })
+    const at = deps.clock.now()
+    const recorded = await write({
+      key: eventKey('tab', member, started.value.address, at.getTime()),
+      member,
+      at,
+      kind: 'tab_started',
+      payload: {
+        account: account.value,
+        why: hung ? 'hung' : wall ? 'wall' : memberAccount(events.value, member) === null ? 'wake' : 'gone',
+        ...(shift ? { shift } : {}),
+      },
+    })
+    return recorded.ok ? started : recorded
   }
 
   /** Puts the packet beside the tab and types the line; a busy agent or a missing session leaves it for the next pass. */
   async function deliver(member: MemberName, shift: Pending): Promise<Result<ShiftPass>> {
     const waiting = (why: string) => ok<ShiftPass>({ did: 'waiting', shift: shift.shift, why })
-    const terminal = await session(member)
+    const terminal = await session(member, { shift: shift.shift })
     if (!terminal.ok) return waiting(terminal.error.detail)
     const text = deps.packet
       ? await deps.packet({ member, shift: shift.shift, wakes: shift.wakes })
@@ -165,34 +220,109 @@ export function teamShifts(deps: TeamShiftDeps) {
   }
 
   /**
-   * How long the member's tab has shown no output during `shift`: its terminal, turn and status unchanged and not working.
-   * A change, or a working agent, starts the count again; a missing session is one unchanging state.
+   * How long the member has shown no output during `shift`: the same terminal, turn, status and screen, and no hook event.
+   * A change starts the count again; a missing session is one unchanging state.
    */
-  async function quietFor(member: MemberName, shift: string): Promise<Result<{ ms: number; live: boolean }>> {
-    const found = await deps.terminals.find(memberKey(member))
-    if (!found.ok) return found
-    const live = found.value.find((terminal) => terminal.live && terminal.agent)
-    const seen = live ? `${live.address}:${live.turn}:${live.status ?? 'none'}` : 'no session'
+  async function quietFor(member: MemberName, shift: string): Promise<Result<number>> {
+    const [live, events] = await Promise.all([liveTab(member), record()])
+    if (!live.ok) return live
+    if (!events.ok) return events
+    const screen = live.value ? await deps.terminals.screen(live.value.address) : ok('')
+    if (!screen.ok) return screen
+    const tab = live.value ? [live.value.address, live.value.turn, live.value.status] : []
+    const seen = JSON.stringify([...tab, screen.value, lastHookAt(events.value, member)])
     const now = deps.clock.now().getTime()
     const last = quiet.get(member)
-    if (!last || last.shift !== shift || last.seen !== seen || live?.status === 'working') {
+    if (!last || last.shift !== shift || last.seen !== seen) {
       quiet.set(member, { shift, seen, since: now })
-      return ok({ ms: 0, live: live !== undefined })
+      return ok(0)
     }
-    return ok({ ms: now - last.since, live: live !== undefined })
+    return ok(now - last.since)
   }
 
-  /** A shift whose tab showed nothing for the idle limit since its last turn ended is closed as failed. */
+  /**
+   * A running shift whose line was typed. A session that is gone or at its wall is started again and sent the line; a
+   * shift with no output for the idle limit is closed as failed, and a turn that never ended takes its session with it.
+   */
   async function watch(member: MemberName, running: RunningShift): Promise<Result<ShiftPass>> {
+    const [live, events] = await Promise.all([liveTab(member), record()])
+    if (!live.ok) return live
+    if (!events.ok) return events
+    if (!live.value || memberWall(events.value, member)) {
+      const owed = { shift: running.shift, wakes: shiftWakes(events.value, member, running.shift) }
+      pending.set(member, owed)
+      return deliverOrFail(member, owed)
+    }
     const quietMs = await quietFor(member, running.shift)
     if (!quietMs.ok) return quietMs
-    if (quietMs.value.ms < idleMs) return ok({ did: 'running', shift: running.shift })
-    const minutes = Math.round(idleMs / 60_000)
-    return fail(
+    if (quietMs.value < idleMs) return ok({ did: 'running', shift: running.shift })
+    const silent = `Closed by the server: no closing line and no output for ${minutes} minutes`
+    if (live.value.status === 'idle' || live.value.status === 'done')
+      return fail(member, running.shift, `${silent} (its last turn ended).`)
+    const stopped = await stop(member, live.value.address)
+    if (!stopped.ok) return stopped
+    const closed = await deps.terminals.close(memberKey(member))
+    if (!closed.ok) return closed
+    const failed = await fail(member, running.shift, `${silent} (hung; its session was replaced).`)
+    // The replacement is best effort: the next wake starts one if this does not.
+    if (failed.ok) await session(member, { hung: true })
+    return failed
+  }
+
+  /** Interrupts the session's turn; one that works on after the stop key is closed. */
+  async function stop(member: MemberName, terminal: string): Promise<Result<void>> {
+    const interrupted = await deps.terminals.interrupt(terminal)
+    if (!interrupted.ok) return interrupted
+    return interrupted.value === 'still_working' ? deps.terminals.close(memberKey(member)) : ok(undefined)
+  }
+
+  /** A paused member's running shift is interrupted and closed; nothing is started. */
+  async function halt(member: MemberName, running: RunningShift, pause: Pause): Promise<Result<ShiftPass>> {
+    const live = await liveTab(member)
+    if (!live.ok) return live
+    if (live.value) {
+      const stopped = await stop(member, live.value.address)
+      if (!stopped.ok) return stopped
+    }
+    return fail(member, running.shift, `Closed by the server: paused by ${pause.by} (${pause.reason}).`)
+  }
+
+  /**
+   * Types `/clear` when the last closed shift left more context than the bound, before any next shift: null when there is
+   * nothing to clear. A tab that takes no text and shows nothing for the idle limit is closed instead: a fresh one is empty.
+   */
+  async function clear(member: MemberName): Promise<Result<ShiftPass | null>> {
+    const events = await record()
+    if (!events.ok) return events
+    const due = clearDue(events.value, member, deps.clearAboveTokens)
+    if (!due || memberWall(events.value, member)) return ok(null)
+    const live = await liveTab(member)
+    if (!live.ok) return live
+    if (!live.value) return ok(null)
+    const typed = await deps.terminals.type({
+      terminal: live.value.address,
+      text: '/clear',
+      force: false,
+      idle: true,
+      holdMs: OWNER_DRAFT_HOLD_MS,
+    })
+    const uncertain = !typed.ok && typed.error.detail.startsWith('uncertain')
+    if (!uncertain && (!typed.ok || typed.value === 'busy')) {
+      const quietMs = await quietFor(member, `clear-${due.shift}`)
+      if (!quietMs.ok) return quietMs
+      const why = typed.ok ? 'the member is not at its prompt' : typed.error.detail
+      if (quietMs.value < idleMs) return ok({ did: 'waiting', shift: null, why })
+      const closed = await deps.terminals.close(memberKey(member))
+      return closed.ok ? ok(null) : closed
+    }
+    const written = await write({
+      key: eventKey('cleared', member, due.shift),
       member,
-      running.shift,
-      `Closed by the server: no closing line and no output for ${minutes} minutes (${quietMs.value.live ? 'its last turn ended' : 'no session'}).`,
-    )
+      at: deps.clock.now(),
+      kind: 'cleared',
+      payload: due,
+    })
+    return written.ok ? ok({ did: 'cleared', shift: due.shift }) : written
   }
 
   /**
@@ -200,23 +330,25 @@ export function teamShifts(deps: TeamShiftDeps) {
    * session stuck on a dialog, a put that keeps failing, no session at all). A member that works on is never closed.
    */
   async function deliverOrFail(member: MemberName, owed: Pending): Promise<Result<ShiftPass>> {
+    const [live, events] = await Promise.all([liveTab(member), record()])
+    if (!live.ok) return live
+    if (!events.ok) return events
+    const needsStart = !live.value || memberWall(events.value, member) !== null
+    if (needsStart && restartsOf(events.value, member, owed.shift) >= MAX_RESTARTS)
+      return fail(member, owed.shift, `Closed by the server: its session was started again ${MAX_RESTARTS} times.`)
     const delivered = await deliver(member, owed)
     if (!delivered.ok || delivered.value.did !== 'waiting') return delivered
     const quietMs = await quietFor(member, owed.shift)
-    if (!quietMs.ok || quietMs.value.ms < idleMs) return delivered
-    const minutes = Math.round(idleMs / 60_000)
+    if (!quietMs.ok || quietMs.value < idleMs) return delivered
     return fail(
       member,
       owed.shift,
-      `Closed by the server: its line was not typed and the tab showed no output for ${minutes} minutes (${delivered.value.why}).`.slice(
-        0,
-        280,
-      ),
+      `Closed by the server: its line was not typed and the tab showed no output for ${minutes} minutes (${delivered.value.why}).`,
     )
   }
 
   async function fail(member: MemberName, shift: string, line: string): Promise<Result<ShiftPass>> {
-    const closed = await deps.log({ member, shift, endState: 'failed', line, issues: [] })
+    const closed = await deps.log({ member, shift, endState: 'failed', line: line.slice(0, 280), issues: [] })
     if (!closed.ok) return err(portError('refused', `the failed line was not written: ${JSON.stringify(closed.error)}`))
     quiet.delete(member)
     pending.delete(member)
@@ -225,17 +357,28 @@ export function teamShifts(deps: TeamShiftDeps) {
 
   return {
     /**
-     * One pass for one member: a running shift is delivered or watched; else, when a wake is due, the session is made
-     * ready, the shift opened with every wake due, and its line typed. A member with no wake gets no tab.
+     * One pass for one member: a paused one only has its running shift ended; a running shift is delivered or watched; else
+     * a context past the bound is cleared; else, when a wake is due, the session is made ready, the shift opened with every
+     * wake due, and its line typed. A member with no wake gets no tab.
      */
     async pass(member: MemberName): Promise<Result<ShiftPass, PortError>> {
+      const events = await record()
+      if (!events.ok) return events
+      const paused = pausedBy(pauseState(events.value), member)
       const running = await deps.wakes.running(member)
       if (!running.ok) return running
+      if (paused) {
+        if (running.value) return halt(member, running.value, paused)
+        return ok({ did: 'idle' })
+      }
       if (running.value) {
         const owed = pending.get(member)
         if (owed?.shift === running.value.shift) return deliverOrFail(member, owed)
         return watch(member, running.value)
       }
+      const cleared = await clear(member)
+      if (!cleared.ok) return cleared
+      if (cleared.value) return ok(cleared.value)
       const due = await deps.wakes.next(member)
       if (!due.ok) return due
       if (!due.value) return ok({ did: 'idle' })

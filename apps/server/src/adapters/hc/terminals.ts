@@ -62,6 +62,7 @@ type Terminal = z.infer<typeof Terminal>
 const TerminalList = z.object({ terminals: z.array(Terminal) }).loose()
 const Empty = z.object({}).loose()
 const Put = z.object({ path: z.string() }).loose()
+const Interrupted = z.object({ outcome: z.string() }).loose()
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12)
 
@@ -350,6 +351,24 @@ export class HcTerminals implements Terminals {
           ),
         )
       }
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
+  async screen(terminal: string): Promise<Result<string>> {
+    try {
+      return ok((await this.rpc('terminal.read', { terminal }, Screen, this.budget())).text)
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
+  async interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>> {
+    try {
+      const { outcome } = await this.rpc('terminal.interrupt', { terminal }, Interrupted, this.budget())
+      // `unknown` (a program that reports no status) is no stop that was seen: the caller treats it as one that went on.
+      return ok(outcome === 'stopped' || outcome === 'exited' ? 'stopped' : 'still_working')
     } catch (error) {
       return err(asPortError(error))
     }

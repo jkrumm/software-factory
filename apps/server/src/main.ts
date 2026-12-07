@@ -279,8 +279,7 @@ async function serve(booted: Booted): Promise<void> {
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
   const routes = routeTimer()
   const leadSettings = loadLeadSettings(env, { agentToken: settings.tokens.agent, port: settings.port })
-  const { wakesPerDay } = await loadTeamConfig()
-  const team = teamUses({ uow, clock, ids: systemIds, wakesPerDay })
+  const { wakesPerDay, clearAboveTokens } = await loadTeamConfig()
   const loopSettings = loadLoopSettings(env)
   // The one way to ask agw for a judgment: every workflow in `WORKFLOWS` goes through it.
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
@@ -288,6 +287,16 @@ async function serve(booted: Booted): Promise<void> {
     archiveDir: leadSettings.archiveDir,
     projectsDirs: () =>
       claudeCode({ accountsFile: leadSettings.accountsFile, home: leadSettings.home }).transcriptDirs(),
+  })
+  const team = teamUses({
+    uow,
+    clock,
+    ids: systemIds,
+    wakesPerDay,
+    contextTokens: async (transcript) => {
+      const read = await tails.contextTokens(transcript)
+      return read.ok ? read.value : null
+    },
   })
   const agw = casedAgw(agwPort({ bin: settings.agwBin }), {
     read: (subject) => readCaseFile(sql, subject, undefined, undefined, leadSettings.archiveDir),
@@ -403,6 +412,8 @@ async function serve(booted: Booted): Promise<void> {
     team: {
       uses: team,
       wakes: teamWakes({ uow, clock, wakesPerDay }),
+      uow,
+      clearAboveTokens,
       ownerToken: settings.tokens.owner,
     },
     host: {

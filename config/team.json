@@ -1,3 +1,4 @@
 {
-  "wakesPerDay": 12
+  "wakesPerDay": 12,
+  "clearAboveTokens": 175000
 }
