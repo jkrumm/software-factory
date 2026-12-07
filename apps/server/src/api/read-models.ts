@@ -249,7 +249,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.needs',
           summary:
-            "the owner's list: open Decisions, artifacts awaiting a verdict and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan",
+            "the owner's list: open Decisions, artifacts awaiting a verdict, open owner gates and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan",
         },
       },
     )

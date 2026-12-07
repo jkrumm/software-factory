@@ -394,6 +394,8 @@ describe('an owner gate', () => {
 
     await later(30 * 24 * 3_600_000)
     expect(value(await planningPass(world.deps)).gatesPassed).toEqual([])
+    const queue = value(await admissionPass(world.deps)).queue
+    expect(queue.find((entry) => entry.issue === older)?.reason).toMatchObject({ gate: 'owner', opensAt: null })
     const model = await needs()
     expect(model.counts).toMatchObject({ gate: 2, yours: 2 })
     expect(model.items.map((item) => item.issue)).toEqual([older, newer])

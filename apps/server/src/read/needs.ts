@@ -296,7 +296,7 @@ export async function countYours(sql: SQL): Promise<number> {
 }
 
 /**
- * Everything on the owner's list; within a kind, the item that holds the most first (`holds`), then newest. Three groups:
+ * Everything on the owner's list; within a kind, the item that holds the most first (`holds`), then newest (owner gates: oldest first). Three groups:
  * what is his (`readYoursRows`), intake (held signals, and the long timed waits other Issues wait behind, `longWaitMs` and
  * up, whose time has passed) and what he set himself (`set-by-you.ts`, never counted). Read-only SQL.
  */

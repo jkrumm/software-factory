@@ -110,7 +110,7 @@ function NeedsYou() {
     <Alert tone="neutral">{sent}</Alert>
   ) : null
 
-  if (total === 0 && data.setByYou.length === 0) {
+  if (total === 0 && data.setByYou.length === 0 && (data.defaulted ?? []).length === 0) {
     return (
       <Page fluid>
         <PageHeader title="Needs you" />
@@ -239,7 +239,7 @@ function NeedsYou() {
           {yours === 0 && !only && !project ? (
             <p className="text-sm text-muted-foreground">Nothing waits on you.</p>
           ) : null}
-          {visible.length === 0 && settings.length === 0 && (only || project) ? (
+          {visible.length === 0 && settings.length === 0 && defaulted.length === 0 && (only || project) ? (
             <EmptyState
               title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
               cause="Clear the filter to see the rest."

@@ -429,7 +429,7 @@ export const ReadOverviewCounts = z
   .object({
     /** the open Issues by the three counts with their reasons: they add up to the open Issues */
     work: WorkCounts,
-    /** what is the owner's to act on, the same number as `read needs` `counts.yours`: Decisions, artifacts awaiting a verdict, Errands; every surface shows this one */
+    /** what is the owner's to act on, the same number as `read needs` `counts.yours`: Decisions, artifacts awaiting a verdict, owner gates, Errands; every surface shows this one */
     yours: z.number().int(),
     /** Decisions and artifacts awaiting a verdict; kept one release for installed clients, `yours` replaces it */
     asks: z.number().int(),

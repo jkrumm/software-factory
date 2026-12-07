@@ -45,8 +45,8 @@ export type ChainReason =
   | { kind: 'finalizing'; message: string }
   /** `opensAt`: the clock ends this one, nobody acts */
   | { kind: 'date'; message: string; opensAt: Date }
-  /** a gate outside the chain is open (`gate` and `ref` name the first); `opensAt` is the next time the pass reads it */
-  | { kind: 'gate'; message: string; gate: GateKind; ref: string; opensAt: Date }
+  /** a gate outside the chain is open (`gate` and `ref` name the first); `opensAt` is when it may end next, null for one only an answer ends */
+  | { kind: 'gate'; message: string; gate: GateKind; ref: string; opensAt: Date | null }
   | { kind: 'unknown_project'; message: string }
 
 export interface Ordered {
@@ -244,7 +244,8 @@ function reasonOf(
         const how = at ? `its default is taken ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'no default'
         return `owner's answer to ${gateRef(gate.id ?? 0)} (${how})`
       }
-      const next = nextCheck(gate, now ?? new Date(0))
+      // only an owner gate has none, and it returned above
+      const next = nextCheck(gate, now ?? new Date(0)) as Date
       return `${gate.kind} gate ${gate.ref} (next check ${next.toISOString().slice(0, 16).replace('T', ' ')} UTC)`
     })
     const first = gates[0] as OpenGate

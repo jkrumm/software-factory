@@ -229,7 +229,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   for (const hold of facts.holds) {
     const node = nodes.get(hold.issue)
     if (hold.kind === 'chain' || !node || !mine.includes(node)) continue
-    const key = [hold.kind, hold.project ?? '', hold.setBy ?? '', hold.until ?? ''].join('|')
+    const key = [hold.kind, hold.project ?? '', hold.setBy ?? '', hold.until ?? '', hold.release ?? ''].join('|')
     groups.set(key, [...(groups.get(key) ?? []), hold])
   }
   const holdsOut = [...groups.values()].map((held): PlanContextHold => {
@@ -245,9 +245,11 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
           : `project ${first.project}`
         : first.kind === 'date'
           ? `not before ${first.until ?? 'a filed date'}`
-          : first.kind === 'gate'
-            ? `a gate outside the chain, read next at ${first.until ?? 'the next pass'}`
-            : "a Spec's verdict"
+          : first.kind === 'gate' && first.release
+            ? 'an owner gate'
+            : first.kind === 'gate'
+              ? `a gate outside the chain, read next at ${first.until ?? 'the next pass'}`
+              : "a Spec's verdict"
     const endsBy =
       first.kind === 'drain'
         ? first.until !== null
@@ -257,9 +259,11 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
             : 'only a word'
         : first.kind === 'date'
           ? `the clock at ${first.until ?? 'its date'}`
-          : first.kind === 'gate'
-            ? 'the planning pass reading the gate'
-            : "the owner's verdict on its Spec"
+          : first.kind === 'gate' && first.release
+            ? `${first.until ? `its default at ${first.until}, or an answer` : 'only an answer'}: ${first.release}`
+            : first.kind === 'gate'
+              ? 'the planning pass reading the gate'
+              : "the owner's verdict on its Spec"
     return {
       kind: first.kind,
       subject,

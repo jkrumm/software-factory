@@ -160,12 +160,19 @@ export function checkDue(gate: Pick<PlanningGate, 'kind' | 'checkedAt'>, now: Da
   return now.getTime() - gate.checkedAt.getTime() >= GATE_CHECK_MS
 }
 
-/** When the pass looks at this gate next: a date's own time, an owner gate's default date, any other kind's last look plus `GATE_CHECK_MS`, and now for one never looked at (never before `now`). */
+/**
+ * When this gate may end next: a date's own time, an owner gate's default date, any other kind's last look plus
+ * `GATE_CHECK_MS`, and now for one never looked at (never before `now`). Null for an owner gate with no default or no
+ * date: only an answer ends it.
+ */
 export function nextCheck(
   gate: Pick<OpenGate, 'kind' | 'ref' | 'checkedAt' | 'defaultAnswer' | 'due'>,
   now: Date,
-): Date {
-  if (gate.kind === 'owner') return new Date(Math.max(defaultsAt(gate)?.getTime() ?? 0, now.getTime()))
+): Date | null {
+  if (gate.kind === 'owner') {
+    const at = defaultsAt(gate)
+    return at === null ? null : new Date(Math.max(at.getTime(), now.getTime()))
+  }
   if (gate.kind === 'date') {
     const at = notBeforeMs(gate.ref)
     return new Date(Number.isNaN(at) ? now.getTime() : Math.max(at, now.getTime()))

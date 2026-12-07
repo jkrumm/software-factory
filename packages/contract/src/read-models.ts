@@ -160,7 +160,7 @@ export const NeedsModel = z
     /** open owner gates are items of kind `gate`, oldest first; the defaults taken are here, newest first, never counted */
     defaulted: z.array(NeedDefaulted).optional(),
     load: OwnerLoad,
-    /** within a kind, the item that holds the most first (`holds`: Issues and plan rows), then newest; kinds in the order of `counts` */
+    /** within a kind, the item that holds the most first (`holds`: Issues and plan rows), then newest, except owner gates, oldest first; kinds in the order of `counts` */
     items: z.array(NeedItem),
     counts: z.strictObject({
       decision: z.number().int(),
@@ -2847,7 +2847,7 @@ export const PulseHold = z
     reason: z.string().nullable(),
     /** a drain's project; null for the whole queue and for every other kind */
     project: z.string().nullable(),
-    /** a drain's release command; null for every other kind */
+    /** the command that lifts it: a drain's release, an owner gate's answer; null for every other kind */
     release: z.string().nullable(),
     /** a date hold's date, or the date a drain's setter gave for its end: the clock ends it; null for every other kind and for a drain with no end */
     until: at.nullable(),
