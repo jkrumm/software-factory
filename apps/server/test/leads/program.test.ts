@@ -81,7 +81,7 @@ beforeEach(() => {
 })
 
 describe('a lead program', () => {
-  test('an OpenCode lead is briefed with the same verb index and no order to read help first', () => {
+  test('a brief with the OpenCode section keeps the verb index and no order to read help first', () => {
     const verbs = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n')
     const opencode = openCode({ bin: '/opt/oc-lead', pluginDir: '/plugin', dbDir: '/db' })
     const brief = buildBrief({

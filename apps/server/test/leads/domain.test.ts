@@ -300,6 +300,11 @@ describe('the note a lead is typed', () => {
     expect(good).not.toContain('revise')
   })
 
+  test('a regression names the new --call a second ship needs', () => {
+    const text = noteText(issueId(12), [{ kind: 'regressed', payload: { detail: 'a probe failed' }, at, version: 1 }])
+    expect(text).toContain('ship-<attempt>-2')
+  })
+
   test('an empty range still says there is news; a long one is cut', () => {
     expect(noteText(issueId(12), [])).toContain('there is news')
     const long = noteText(issueId(12), [{ kind: 'noted', payload: { text: 'x'.repeat(10_000) }, at, version: 1 }])
