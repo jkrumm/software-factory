@@ -93,5 +93,5 @@ export async function readTeamFacts(sql: SQL, options: { now: Date; queue?: Queu
     readStaleWaits(sql, { now, queue: options.queue, redact: options.redact }),
     readDrift(sql),
   ])
-  return { now, events, writes, drift, staleWaits: { count: stale.count, queueRead: stale.queueRead } }
+  return { now, events, writes, drift, stale, staleWaits: { count: stale.count, queueRead: stale.queueRead } }
 }
