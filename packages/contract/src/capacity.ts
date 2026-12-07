@@ -166,7 +166,7 @@ export const QueueStatesView = z
   .object({
     global: z.enum(['run', 'drain']),
     projects: z.record(z.string(), z.enum(['run', 'drain'])),
-    /** the owner's priority per project: the order of projects among Issues of one priority; higher starts first */
+    /** the owner's priority per project: the order of projects among Issues of one plan rank and priority; higher starts first */
     prios: z.record(z.string(), z.number().int()).default({}),
     /** per scope somebody set: its state, when, by whom and why. `queue` is the whole queue's; absent or null: never set */
     switches: z

@@ -8,7 +8,7 @@ import { key } from '../../src/kernel/keys.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
 /**
- * A project's priority, the owner's setting of the moment: among queued Issues of one Issue priority a higher project goes
+ * A project's priority, the owner's setting of the moment: among queued Issues of one plan rank and Issue priority a higher project goes
  * first; the Issue's own priority outranks it; owed leads and the fix of a stopped line keep their places. Through the real
  * queue order and Postgres.
  */

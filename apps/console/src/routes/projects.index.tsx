@@ -48,7 +48,7 @@ function Projects() {
         <ProjectTable model={index.data} now={now} />
         <p className="text-xs text-muted-foreground">
           Set from a terminal: <code className="font-mono">factory queue prio 5 --project &lt;name&gt;</code> (a higher
-          project starts first among Issues of one priority) and{' '}
+          project starts first among Issues of one plan rank and priority) and{' '}
           <code className="font-mono">factory queue set drain --project &lt;name&gt; --reason "&lt;why&gt;"</code> (
           <code className="font-mono">run</code> starts it again).
         </p>
