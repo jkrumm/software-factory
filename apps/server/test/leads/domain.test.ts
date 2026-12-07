@@ -557,6 +557,19 @@ describe('the brief', () => {
     expect(buildBrief({ ...input, mergeGuard: null })).toBe(buildBrief(input))
   })
 
+  test('a light and a filed move-up seat hand over only for a red of their own change; the lead row is not told', () => {
+    const sentence =
+      'A red check hands over only when your own change causes it: before you hand over for one, run the failing step without your change.'
+    for (const seat of [{ light: 'kind:docs' }, { moveUp: true }]) {
+      const brief = buildBrief({ ...input, ...seat })
+      expect(brief).toContain(sentence)
+      expect(brief).toContain('Red there too is not depth')
+      expect(brief.indexOf(sentence)).toBeLessThan(brief.indexOf('do not push on: run'))
+      expect(brief).not.toContain('or you cannot make the check pass')
+    }
+    expect(buildBrief({ ...input, moveUp: true, handoverTo: true })).not.toContain(sentence)
+  })
+
   test('the merging section names who merges and lists the rules paths, only where the project states them', () => {
     const person = buildBrief({ ...input, merge: { merger: 'person', rules: [] } })
     expect(headings(person)).toContain('## Merging in this project')
