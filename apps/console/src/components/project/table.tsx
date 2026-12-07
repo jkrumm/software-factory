@@ -170,7 +170,7 @@ const HEADS: Record<ColumnId, { title: string; hint?: InfoWord; width: string; a
   },
   queue: {
     title:
-      'The queue state that applies (run, drain) and the project priority: a higher project starts first among Issues of one priority',
+      'The queue state that applies (run, drain) and the project priority: a higher project starts first among Issues of one plan rank and priority',
     width: '7.5rem',
     align: 'right',
   },

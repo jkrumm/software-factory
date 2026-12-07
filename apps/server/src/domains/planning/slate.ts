@@ -110,31 +110,34 @@ export const UPKEEP_RANK = 2.5
 /**
  * The effective rank of every given open Issue (lower runs first): the best of its plan's rank and the effective rank of
  * each open Issue that waits on it through an unsatisfied `after` or `needs` edge, however many hops away. An Issue with
- * no rank of its own is upkeep. Derived on every look, never stored.
+ * no rank of its own is upkeep. An Issue its paused or shelved plan holds hands on nothing of its own, only the better
+ * rank something waiting on it gave it. Derived on every look, never stored.
  */
 export function effectiveRanks(
-  open: readonly { id: IssueId; plan?: string | undefined }[],
+  open: readonly { id: IssueId; plan?: string | undefined; planHold?: PlanHold | undefined }[],
   edges: readonly Edge[],
   planRank: ReadonlyMap<string, number>,
 ): Map<IssueId, number> {
-  const ranks = new Map(
-    open.map((issue) => [issue.id, (issue.plan ? planRank.get(issue.plan) : undefined) ?? UPKEEP_RANK]),
-  )
+  const own = (issue: (typeof open)[number]): number =>
+    (issue.plan ? planRank.get(issue.plan) : undefined) ?? UPKEEP_RANK
+  // a held one starts with no rank, so it hands on only what a waiter gives it
+  const ranks = new Map(open.map((issue) => [issue.id, issue.planHold ? Infinity : own(issue)]))
   const waitsFor = new Map<IssueId, IssueId[]>()
   for (const edge of edges) {
     if (edge.satisfied || !holds(edge)) continue
     waitsFor.set(edge.issue, [...(waitsFor.get(edge.issue) ?? []), edge.after])
   }
   // every step lowers a rank, so a cycle ends too
-  const pending = [...ranks.keys()]
+  const pending = open.filter((issue) => !issue.planHold).map((issue) => issue.id)
   for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
     const rank = ranks.get(at) as number
     for (const blocker of waitsFor.get(at) ?? []) {
-      const own = ranks.get(blocker)
-      if (own === undefined || own <= rank) continue
+      const current = ranks.get(blocker)
+      if (current === undefined || current <= rank) continue
       ranks.set(blocker, rank)
       pending.push(blocker)
     }
   }
+  for (const issue of open) if (ranks.get(issue.id) === Infinity) ranks.set(issue.id, own(issue))
   return ranks
 }

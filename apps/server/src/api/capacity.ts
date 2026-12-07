@@ -430,7 +430,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         detail: {
           operationId: 'queue.prio',
           summary:
-            "set a project's priority, the owner's: among queued Issues of one Issue priority, a higher project starts first",
+            "set a project's priority, the owner's: among queued Issues of one plan rank and Issue priority, a higher project starts first",
           'x-cli': { args: ['prio'] },
         },
       },

@@ -124,6 +124,18 @@ describe('the rank order', () => {
   })
 })
 
+describe('the queue order by the slate', () => {
+  test('the stored ranks and plan membership order the queue, before the lower number', async () => {
+    const second = await planned('sample/b')
+    const upkeep = await world.queued({ repo: 'sample' })
+    const first = await planned('sample/a')
+    await rank('sample/a', { kind: 'top' })
+    await rank('sample/b', { kind: 'below', other: 'sample/a' })
+    const queue = value(await queueView(world.deps)).queue.map((entry) => entry.issue)
+    expect(queue).toEqual([first, second, upkeep])
+  })
+})
+
 describe('a held plan', () => {
   test('pause holds its queued Issue with the reason and resume releases it', async () => {
     const issue = await planned('sample/a')

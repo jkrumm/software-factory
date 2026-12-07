@@ -160,7 +160,7 @@ interface Snapshot {
   planHolds: Map<IssueId, PlanHold>
   /** the plan of each open Issue that has one */
   planOf: ReadonlyMap<IssueId, string>
-  /** the slate order: the rank of each ranked active plan (a paused one keeps its number and ranks nothing) */
+  /** the slate order: the rank of each ranked plan */
   planRanks: ReadonlyMap<string, number>
 }
 
@@ -302,7 +302,7 @@ function gatesByIssue(gates: readonly PlanningGate[]): Map<IssueId, PlanningGate
   return by
 }
 
-/** The slate ranks that count for the queue order. */
+/** The rank of every ranked plan on the slate. */
 async function planRanksOf(
   planning: PlanningStores['planning'],
   events: Parameters<typeof slateOf>[1],
@@ -311,7 +311,7 @@ async function planRanksOf(
     (await planning.plans()).map((plan) => plan.id),
     events,
   )
-  return new Map(slate.flatMap((e) => (e.rank !== null && e.status === 'active' ? [[e.plan, e.rank] as const] : [])))
+  return new Map(slate.flatMap((e) => (e.rank === null ? [] : [[e.plan, e.rank] as const])))
 }
 
 async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> {

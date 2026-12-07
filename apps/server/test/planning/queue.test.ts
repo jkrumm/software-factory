@@ -363,6 +363,15 @@ describe('the effective plan rank', () => {
     expect(sorted(open, { edges: [needs(3, 2)] })).toEqual([2, 1])
   })
 
+  test('an Issue of a held plan hands on only what waits on it, never its own rank', () => {
+    const planHold = { plan: 'app/first', status: 'paused' as const, by: 'owner', since: new Date(0) }
+    const held = issue(1, { plan: 'app/first', planHold })
+    const open = [held, issue(2), issue(3, { plan: 'app/third' })]
+    expect(sorted(open, { edges: [needs(1, 3)] })).toEqual([2, 3, 1])
+    const top = issue(4, { plan: 'app/second', state: 'working' })
+    expect(sorted([...open, top], { edges: [needs(4, 1), needs(1, 3)] })).toEqual([3, 2, 1])
+  })
+
   test('the rank stands before prio; prio orders inside a rank; a fix of a stopped line stands before both', () => {
     const open = [
       issue(1),
