@@ -137,7 +137,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     if (finding && !alert) {
       return uow.run(async (s) => {
         await s.intake.lock(finding.key)
-        return findingIn(s, r, finding)
+        return findingIn(s, r, finding, filer)
       })
     }
     const info = found.value as RepoSignals

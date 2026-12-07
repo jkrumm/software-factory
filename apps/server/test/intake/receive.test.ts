@@ -2239,6 +2239,18 @@ describe("a lead's finding follows the Issue it came from", () => {
     })
   })
 
+  test("the retro lead's keyed finding follows too; another loop's does not", async () => {
+    await filerIssue()
+    const finding = (loop: 'retro' | 'hygiene') => ({ loop, class: loop, subject: `${loop}:logs` })
+    const retro = done(await intake.file(request('The host drops its logs', 'issue_1'), 'agent', finding('retro')))
+    expect(retro).toMatchObject({ outcome: 'filed' })
+    const other = done(await intake.file(request('The disk fills up', 'issue_1'), 'agent', finding('hygiene')))
+    expect(other).toMatchObject({ outcome: 'filed' })
+    expect(await follows()).toEqual([{ issue_id: retro.issue, after_issue: 'issue_1', kind: 'follows' }])
+    expect(await planOf(retro.issue as string)).toBe('x/y')
+    expect(await planOf(other.issue as string)).toBeNull()
+  })
+
   test('a finding with no filer has neither', async () => {
     await filerIssue()
     const out = done(await intake.file(request('The host drops its logs'), 'agent'))

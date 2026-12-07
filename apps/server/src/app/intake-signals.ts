@@ -168,7 +168,7 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
    * and closed counts it as a repeat, else it is a new Issue. No text match and no workflow: the key alone decides, so a
    * finding is never folded into an Issue of another subject. A replay finds the amend it made by its key.
    */
-  async function findingIn(s: Stores, r: Received, finding: KeyedFinding): Out<Triaged> {
+  async function findingIn(s: Stores, r: Received, finding: KeyedFinding, filer: IssueId | null): Out<Triaged> {
     const { signal } = r
     const { key: findingKey, repeatWindowMs } = finding
     const now = clock.now()
@@ -205,6 +205,8 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
       groupKey: null,
       stateKey: null,
       loop: finding.loop,
+      // The retro lead's finding is a lead's; the other loops that name an Issue (the steward) are not.
+      follows: finding.loop === 'retro' && filer ? await loadIssue(s.work, filer) : null,
     })
     if (!filed.ok || filed.value.outcome !== 'filed' || !filed.value.issue) return filed
     await keepFingerprint(s, signal, filed.value.issue, findingKey)
