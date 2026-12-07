@@ -5,7 +5,7 @@ import { arrivedWakes, nextShiftNumber, pendingWakes, runningShift, type Wake } 
 import { localDay } from '../kernel/clock.ts'
 import type { MemberName } from '../kernel/events.ts'
 import { err, ok, type Result } from '../kernel/result.ts'
-import type { PacketTeamFacts } from '../read/packet-queue-manager.ts'
+import type { PacketTeamFacts } from '../read/packet-team.ts'
 import { WITH_OFFSET } from './team.ts'
 
 /** The team record's part of a member's packet. Pure over the record, so the same events give the same facts. */

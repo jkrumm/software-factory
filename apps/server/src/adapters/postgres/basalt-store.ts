@@ -20,20 +20,24 @@ const Row = z.object({ at: z.date(), hash: z.string(), parts: z.unknown(), diff:
 /** The driver hands jsonb back as text (`team-store.ts`); a parsed value passes. */
 const jsonOf = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
+const runOf = (raw: unknown): DriftRecord => {
+  const row = Row.parse(raw)
+  return { at: row.at, hash: row.hash, parts: DriftParts.parse(jsonOf(row.parts)), diff: Diff.parse(jsonOf(row.diff)) }
+}
+
+/** The run that stood at `at`: the newest stored no later than it, null before the first. */
+export async function driftRunAt(sql: SQL, at: Date): Promise<DriftRecord | null> {
+  const rows: unknown[] = await sql`SELECT at, hash, parts, diff FROM factory.basalt_drift
+    WHERE at <= ${at} ORDER BY at DESC, id DESC LIMIT 1`
+  return rows[0] === undefined ? null : runOf(rows[0])
+}
+
 export function postgresDriftStore(tx: SQL): DriftStore {
   return {
     async latest() {
       const rows: unknown[] =
         await tx`SELECT at, hash, parts, diff FROM factory.basalt_drift ORDER BY at DESC, id DESC LIMIT 1`
-      const raw = rows[0]
-      if (raw === undefined) return null
-      const row = Row.parse(raw)
-      return {
-        at: row.at,
-        hash: row.hash,
-        parts: DriftParts.parse(jsonOf(row.parts)),
-        diff: Diff.parse(jsonOf(row.diff)),
-      }
+      return rows[0] === undefined ? null : runOf(rows[0])
     },
 
     async record(run: DriftRecord) {

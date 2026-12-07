@@ -26,8 +26,8 @@ import type { UnitOfWork } from './unit-of-work.ts'
  * 30 seconds. A session is never resumed and never compacted: the record is its memory. No model is called here.
  */
 
-/** The tab each member gets in the factory's space. */
-const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
+/** Each member's display name: its tab in the factory's space and its packet's heading. */
+export const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
   'queue-manager': 'Queue Manager',
   'basalt-maintainer': 'Basalt Maintainer',
 }
@@ -98,7 +98,7 @@ export type ShiftPacket = (input: {
   wakes: readonly Wake[]
 }) => Promise<Result<string>>
 
-/** The packet of a member that has none of its own: the shift's wakes, as facts. */
+/** The packet of a runner given no packet reader: the shift's wakes, as facts. */
 export function wakePacket(input: { member: MemberName; shift: string; wakes: readonly Wake[] }): string {
   const lines = input.wakes.map((wake) => `- ${wake.reason} (\`${wake.key}\`, ${wake.kind} ${wake.at.toISOString()})`)
   return [`# Shift ${input.shift} of ${input.member}`, '', '## Wake', '', ...lines, ''].join('\n')

@@ -1,13 +1,17 @@
-import { PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
+import { BASALT_PACKET_TOKEN_CAP, PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
 import type { SQL } from 'bun'
+import { driftRunAt } from './adapters/postgres/basalt-store.ts'
+import { basaltPacketFacts, LIBRARIES, MAINTAINER } from './app/basalt-packet.ts'
 import type { CapacityState } from './app/capacity-view.ts'
 import { packetTeamFacts } from './app/team-packet.ts'
-import { type ShiftPacket, wakePacket } from './app/team-shifts.ts'
+import { MEMBER_TABS, type ShiftPacket } from './app/team-shifts.ts'
 import { groupKeyOf } from './domains/errands/match.ts'
-import type { MemberName } from './kernel/events.ts'
+import { MEMBER_NAMES, type MemberName } from './kernel/events.ts'
 import { err, ok, portError, type Result } from './kernel/result.ts'
 import type { QueueReasons } from './read/flow.ts'
+import type { PacketTeamFacts } from './read/packet-team.ts'
 import type { StepHostReading } from './read/machines.ts'
+import { readBasaltMaintainerPacket } from './read/packet-basalt-maintainer.ts'
 import { type PacketCapacity, readQueueManagerPacket } from './read/packet-queue-manager.ts'
 import { renderPacket } from './read/packet.ts'
 import type { PulseHost, SlotsReading } from './read/pulse.ts'
@@ -37,6 +41,8 @@ export interface PacketDeps {
   epoch?: Date | null
 }
 
+type TeamRecord = Awaited<ReturnType<typeof readTeamFacts>>
+
 export type PacketError = { kind: 'no_packet' | 'invalid_since'; detail: string }
 
 export type PacketRead = (input: {
@@ -45,8 +51,7 @@ export type PacketRead = (input: {
   shift?: Parameters<ShiftPacket>[0]
 }) => Promise<Result<PacketModel, PacketError>>
 
-/** The members with a packet; the Basalt Maintainer's is row tm-packet-bm. */
-const BUILT: MemberName = 'queue-manager'
+const isMember = (name: string): name is MemberName => (MEMBER_NAMES as readonly string[]).includes(name)
 
 function capacityOf(state: CapacityState): PacketCapacity {
   const { states } = state
@@ -80,37 +85,21 @@ function capacityOf(state: CapacityState): PacketCapacity {
 }
 
 export function packetReader(deps: PacketDeps): PacketRead {
-  return async ({ member, since, shift }) => {
-    if (member !== BUILT) return err({ kind: 'no_packet', detail: `no packet for ${member}: ${BUILT} has one` })
-    const now = deps.now()
-    const [queue, host, slots, capacity, stepHosts] = await Promise.all([
-      deps.queueReasons?.().catch(() => null),
+  /** The Queue Manager's twelve sections, which also read what the running process holds. */
+  async function queueManager(now: Date, record: TeamRecord, team: PacketTeamFacts, queue: QueueReasons | null) {
+    const [host, slots, capacity, stepHosts] = await Promise.all([
       deps.machine?.().catch(() => null),
       deps.slots?.().catch(() => null),
       deps.capacity?.().catch(() => null),
       deps.stepHostReadings?.().catch(() => []),
     ])
-    const record = await readTeamFacts(deps.sql, { now, queue, redact: true })
-    const week = record.spend?.[BUILT].week
-    const of = deps.weeklyBudgetUsd?.[BUILT]
-    const team = packetTeamFacts({
-      budget: week === undefined || of === undefined ? null : { week, of },
-      events: record.events,
-      writes: record.writes,
-      member: BUILT,
+    return readQueueManagerPacket(deps.sql, {
       now,
-      cap: deps.cap,
-      ...(shift ? { shift } : {}),
-      ...(since === undefined ? {} : { since }),
-    })
-    if (!team.ok) return err({ kind: 'invalid_since', detail: team.error })
-    const sections = await readQueueManagerPacket(deps.sql, {
-      now,
-      team: team.value,
+      team,
       groupKeyOf,
       staleWaits: record.stale,
       facts: {
-        queue: queue ?? null,
+        queue,
         host: host ?? null,
         slots: slots ?? null,
         capacity: capacity ? capacityOf(capacity) : null,
@@ -121,9 +110,44 @@ export function packetReader(deps: PacketDeps): PacketRead {
       seatTable: deps.seatTable,
       epoch: deps.epoch,
     })
+  }
+
+  return async ({ member, since, shift }) => {
+    if (!isMember(member))
+      return err({ kind: 'no_packet', detail: `no packet for ${member}: ${MEMBER_NAMES.join(' and ')} have one` })
+    const now = deps.now()
+    const queue = (await deps.queueReasons?.().catch(() => null)) ?? null
+    const record = await readTeamFacts(deps.sql, { now, queue, redact: true })
+    const week = record.spend?.[member].week
+    const of = deps.weeklyBudgetUsd?.[member]
+    const team = packetTeamFacts({
+      budget: week === undefined || of === undefined ? null : { week, of },
+      events: record.events,
+      writes: record.writes,
+      member,
+      now,
+      cap: deps.cap,
+      ...(shift ? { shift } : {}),
+      ...(since === undefined ? {} : { since }),
+    })
+    if (!team.ok) return err({ kind: 'invalid_since', detail: team.error })
+    const [cap, sections] =
+      member === MAINTAINER
+        ? [
+            BASALT_PACKET_TOKEN_CAP,
+            await readBasaltMaintainerPacket(deps.sql, {
+              now,
+              team: team.value,
+              drift: basaltPacketFacts(record.drift, await driftRunAt(deps.sql, team.value.since), now),
+              libraries: LIBRARIES,
+              seatTable: deps.seatTable,
+              epoch: deps.epoch,
+            }),
+          ]
+        : [PACKET_TOKEN_CAP, await queueManager(now, record, team.value, queue)]
     const rendered = renderPacket({
-      head: `# Queue Manager packet: shift ${team.value.shift}\n\nAs of ${now.toISOString()}, since ${team.value.since.toISOString()}. Facts only.`,
-      cap: PACKET_TOKEN_CAP,
+      head: `# ${MEMBER_TABS[member]} packet: shift ${team.value.shift}\n\nAs of ${now.toISOString()}, since ${team.value.since.toISOString()}. Facts only.`,
+      cap,
       sections,
     })
     return ok(
@@ -132,17 +156,16 @@ export function packetReader(deps: PacketDeps): PacketRead {
         member,
         shift: team.value.shift,
         since: team.value.since.toISOString(),
-        cap: PACKET_TOKEN_CAP,
+        cap,
         ...rendered,
       }),
     )
   }
 }
 
-/** The shift runner's packet: the member's own where one is built, else its wakes alone. */
+/** The shift runner's packet. */
 export function shiftPacket(read: PacketRead): ShiftPacket {
   return async (shift) => {
-    if (shift.member !== BUILT) return ok(wakePacket(shift))
     try {
       const packet = await read({ member: shift.member, shift })
       return packet.ok ? ok(packet.value.text) : err(portError('refused', packet.error.detail))

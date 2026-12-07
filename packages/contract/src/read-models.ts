@@ -3132,6 +3132,8 @@ export type TeamModel = z.infer<typeof TeamModel>
 
 /** What a member's packet may be, in tokens estimated at 4 characters each. */
 export const PACKET_TOKEN_CAP = 7_400
+/** The Basalt Maintainer's is smaller: its subject is narrower. */
+export const BASALT_PACKET_TOKEN_CAP = 6_000
 
 export const PacketSectionInfo = z
   .strictObject({

@@ -30,6 +30,37 @@ export const releaseTag = (library: Library, version: string): string =>
 
 type Triple = readonly [number, number, number]
 
+/** One pinned version of a consumer and how far npm is past it, in words. */
+export interface Pin {
+  library: Library
+  pin: string
+  /** `current`, `2 minor behind`, or `lag unknown` when the pin or npm's version is no `x.y.z` to compare */
+  lag: string
+}
+
+function lagOf(pin: string, npm: string): string {
+  const [at, newest] = [triple(pin), triple(npm)]
+  if (!at || !newest) return 'lag unknown'
+  if (order(at, newest) >= 0) return 'current'
+  const place = [0, 1, 2].find((i) => at[i] !== newest[i]) ?? 2
+  return `${(newest[place] ?? 0) - (at[place] ?? 0)} ${['major', 'minor', 'patch'][place]} behind`
+}
+
+/** The pin table: every consumer with each pin of a library it does not publish itself, by name; one with none is left out. */
+export function pinTable(parts: Pick<DriftParts, 'npm' | 'pins'>): { project: string; pins: Pin[] }[] {
+  return Object.keys(parts.pins)
+    .toSorted()
+    .flatMap((project) => {
+      const pins = LIBRARIES.filter((library) => !PUBLISHES[project]?.includes(library)).flatMap((library) =>
+        (parts.pins[project]?.[library] ?? '')
+          .split(',')
+          .filter(Boolean)
+          .map((pin): Pin => ({ library, pin, lag: lagOf(pin, parts.npm[library] ?? '') })),
+      )
+      return pins.length > 0 ? [{ project, pins }] : []
+    })
+}
+
 /** A stable `x.y.z`, else null: `workspace:*`, a path or a prerelease is no pin to bump. */
 function triple(version: string): Triple | null {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)

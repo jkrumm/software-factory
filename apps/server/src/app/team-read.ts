@@ -22,7 +22,11 @@ const NUMBERED_ISSUE = /^issue_[1-9][0-9]*$/
  * The Basalt Maintainer's figure from the drift job's stored runs, newest first. A run is stored only when something
  * moved, so a change has waited since the oldest run of the unbroken newest ones that saw one waiting.
  */
-function basaltFigure(latest: DriftRecord, history: NonNullable<TeamFacts['drift']>['history'], now: Date): TeamFigure {
+export function basaltFigure(
+  latest: DriftRecord,
+  history: NonNullable<TeamFacts['drift']>['history'],
+  now: Date,
+): TeamFigure {
   const lagDays = (library: string): number => {
     let since: Date | null = null
     for (const run of history) {
