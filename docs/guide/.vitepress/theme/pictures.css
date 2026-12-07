@@ -65,6 +65,27 @@
   fill: var(--basalt-line);
 }
 
+.sf-picture .heavy {
+  fill: none;
+  stroke: var(--basalt-line);
+  stroke-width: 4;
+}
+
+.sf-picture .dashed {
+  fill: none;
+  stroke: var(--basalt-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+.sf-picture .path {
+  fill: none;
+  stroke: var(--basalt-brand-fill);
+  stroke-width: 14;
+  stroke-linejoin: round;
+  opacity: 0.35;
+}
+
 .sf-picture .loop {
   fill: none;
   stroke: var(--basalt-brand);

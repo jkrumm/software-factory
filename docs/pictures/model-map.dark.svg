@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" width="960" height="660" role="img" aria-labelledby="t d">
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+.title { font-size: 0.9375rem; font-weight: 600; fill: #e5e5e9 }
+.sub { font-size: 0.8125rem; fill: #d4d4d8 }
+.name { font-size: 0.8125rem; font-weight: 600; fill: #e5e5e9 }
+.cap { font-size: 0.8125rem; font-weight: 600; fill: #a7a7aa }
+.on-accent { fill: #ffffff }
+.step { fill: #38383b; stroke: rgba(229, 229, 233, 0.09) }
+.card { fill: #323235; stroke: rgba(229, 229, 233, 0.09) }
+.zone { fill: #27272a; stroke: #969699; stroke-dasharray: 5 4 }
+.edge { fill: #4374a6 }
+.bar { fill: #a2c3f0 }
+.flow { fill: none; stroke: #969699; stroke-width: 1.5 }
+.head { fill: #969699 }
+.heavy { fill: none; stroke: #969699; stroke-width: 4 }
+.dashed { fill: none; stroke: #969699; stroke-width: 1.5; stroke-dasharray: 3 4 }
+.path { fill: none; stroke: #4374a6; stroke-width: 14; stroke-linejoin: round; opacity: 0.35 }
+.loop { fill: none; stroke: #a2c3f0; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #a2c3f0 }
+</style>
+  <title id="t">The map</title>
+  <desc id="d">Five bands from you down: you hold sittings; a sitting (packet, beyond, rounds, slice, page) lands rows; plans in each repo make Issues joined by edges and gates; the core takes them through triage, admission, leads, land and ship and watch, with loops under it and three members of the team beside it acting by verbs; it deploys to the libraries and the apps. A letter, the Pulse and Errands go back up to you.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <rect class="zone" x="140" y="20" width="805" height="78" rx="10"/>
+  <text class="cap" x="152" y="40">You</text>
+  <rect class="zone" x="140" y="110" width="805" height="84" rx="10"/>
+  <text class="cap" x="152" y="130">Planning</text>
+  <rect class="zone" x="140" y="206" width="805" height="128" rx="10"/>
+  <text class="cap" x="152" y="226">Plans and the chain</text>
+  <rect class="zone" x="140" y="346" width="805" height="170" rx="10"/>
+  <text class="cap" x="152" y="366">The core</text>
+  <rect class="zone" x="140" y="538" width="805" height="78" rx="10"/>
+  <text class="cap" x="152" y="558">Libraries and products</text>
+
+  <rect class="card" x="15" y="20" width="110" height="596" rx="8"/>
+  <text class="cap" x="70" y="44" text-anchor="middle">Surfaces</text>
+  <rect class="step" x="25" y="70" width="90" height="56" rx="8"/>
+  <text class="name" x="70" y="93" text-anchor="middle">Pulse</text>
+  <text class="sub" x="70" y="111" text-anchor="middle">home screen</text>
+  <rect class="step" x="25" y="210" width="90" height="56" rx="8"/>
+  <text class="name" x="70" y="233" text-anchor="middle">letter</text>
+  <text class="sub" x="70" y="251" text-anchor="middle">at 07:00</text>
+  <rect class="step" x="25" y="350" width="90" height="56" rx="8"/>
+  <text class="name" x="70" y="373" text-anchor="middle">Reports</text>
+  <text class="sub" x="70" y="391" text-anchor="middle">to read</text>
+  <rect class="step" x="25" y="490" width="90" height="56" rx="8"/>
+  <text class="name" x="70" y="513" text-anchor="middle">CLI</text>
+  <text class="sub" x="70" y="531" text-anchor="middle">every verb</text>
+  <rect class="edge" x="430" y="32" width="150" height="54" rx="8"/>
+  <text class="name on-accent" x="505" y="54" text-anchor="middle">You</text>
+  <text class="sub on-accent" x="505" y="72" text-anchor="middle">taste, direction, hands</text>
+  <path class="flow" d="M450 86 V128" marker-end="url(#flow-head)"/>
+  <text class="sub" x="442" y="112" text-anchor="end">sittings</text>
+  <rect class="card" x="250" y="128" width="560" height="56" rx="8"/>
+  <text class="name" x="264" y="161">Sitting</text>
+  <rect class="step" x="335" y="141" width="82" height="30" rx="8"/>
+  <text class="sub" x="376" y="160" text-anchor="middle">packet</text>
+  <rect class="step" x="428" y="141" width="82" height="30" rx="8"/>
+  <text class="sub" x="469" y="160" text-anchor="middle">beyond</text>
+  <rect class="step" x="521" y="141" width="82" height="30" rx="8"/>
+  <text class="sub" x="562" y="160" text-anchor="middle">rounds</text>
+  <rect class="step" x="614" y="141" width="82" height="30" rx="8"/>
+  <text class="sub" x="655" y="160" text-anchor="middle">slice</text>
+  <rect class="step" x="707" y="141" width="82" height="30" rx="8"/>
+  <text class="sub" x="748" y="160" text-anchor="middle">page</text>
+  <path class="flow" d="M500 184 V228" marker-end="url(#flow-head)"/>
+  <text class="sub" x="508" y="212">rows land</text>
+  <rect class="card" x="165" y="236" width="92" height="34" rx="8"/>
+  <text class="sub" x="211" y="257" text-anchor="middle">plan · a</text>
+  <rect class="card" x="270" y="236" width="92" height="34" rx="8"/>
+  <text class="sub" x="316" y="257" text-anchor="middle">plan · b</text>
+  <rect class="card" x="375" y="236" width="92" height="34" rx="8"/>
+  <text class="sub" x="421" y="257" text-anchor="middle">plan · c</text>
+  <path class="flow" d="M211 270 V286" marker-end="url(#flow-head)"/>
+  <rect class="step" x="180" y="288" width="62" height="14" rx="3"/>
+  <rect class="step" x="180" y="306" width="62" height="14" rx="3"/>
+  <path class="flow" d="M316 270 V286" marker-end="url(#flow-head)"/>
+  <rect class="step" x="285" y="288" width="62" height="14" rx="3"/>
+  <rect class="step" x="285" y="306" width="62" height="14" rx="3"/>
+  <path class="flow" d="M421 270 V286" marker-end="url(#flow-head)"/>
+  <rect class="step" x="390" y="288" width="62" height="14" rx="3"/>
+  <rect class="step" x="390" y="306" width="62" height="14" rx="3"/>
+  <path class="flow" d="M560 262 L630 240"/>
+  <path class="flow" d="M560 262 L640 300"/>
+  <path class="flow" d="M630 240 L715 268"/>
+  <path class="flow" d="M640 300 L715 268"/>
+  <path class="flow" d="M715 268 L790 238"/>
+  <path class="flow" d="M715 268 L800 302"/>
+  <path class="dashed" d="M790 238 L875 268"/>
+  <path class="dashed" d="M800 302 L875 268"/>
+  <circle class="edge" cx="560" cy="262" r="11"/>
+  <circle class="edge" cx="630" cy="240" r="11"/>
+  <circle class="edge" cx="640" cy="300" r="11"/>
+  <circle class="step" cx="715" cy="268" r="11"/>
+  <circle class="step" cx="790" cy="238" r="11"/>
+  <circle class="card" cx="800" cy="302" r="11"/>
+  <circle class="card" cx="875" cy="268" r="11"/>
+  <text class="sub" x="715" y="296" text-anchor="middle">a date</text>
+  <text class="sub" x="790" y="222" text-anchor="middle">you</text>
+  <text class="sub" x="900" y="296" text-anchor="middle">Issues</text>
+  <path class="flow" d="M500 334 V356" marker-end="url(#flow-head)"/>
+  <rect class="step" x="160" y="376" width="100" height="70" rx="8"/>
+  <text class="name" x="210" y="415" text-anchor="middle">triage</text>
+  <rect class="step" x="272" y="376" width="100" height="70" rx="8"/>
+  <text class="name" x="322" y="415" text-anchor="middle">admission</text>
+  <path class="flow" d="M260 411 H271" marker-end="url(#flow-head)"/>
+  <rect class="step" x="384" y="376" width="100" height="70" rx="8"/>
+  <text class="name" x="434" y="415" text-anchor="middle">leads</text>
+  <path class="flow" d="M372 411 H383" marker-end="url(#flow-head)"/>
+  <rect class="step" x="496" y="376" width="100" height="70" rx="8"/>
+  <text class="name" x="546" y="415" text-anchor="middle">land and ship</text>
+  <path class="flow" d="M484 411 H495" marker-end="url(#flow-head)"/>
+  <rect class="step" x="608" y="376" width="100" height="70" rx="8"/>
+  <text class="name" x="658" y="415" text-anchor="middle">watch</text>
+  <path class="flow" d="M596 411 H607" marker-end="url(#flow-head)"/>
+  <rect class="card" x="160" y="458" width="548" height="40" rx="8"/>
+  <text class="sub" x="434" y="483" text-anchor="middle">loops: timers and events that move work, ask, find waste and repair</text>
+  <rect class="card" x="768" y="356" width="165" height="44" rx="8"/>
+  <text class="name" x="850.5" y="373" text-anchor="middle">Queue Manager</text>
+  <text class="sub" x="850.5" y="391" text-anchor="middle">amend · seat · cancel</text>
+  <path class="loop" d="M766 378 H712" marker-end="url(#loop-head)"/>
+  <rect class="card" x="768" y="408" width="165" height="44" rx="8"/>
+  <text class="name" x="850.5" y="425" text-anchor="middle">Basalt Maintainer</text>
+  <text class="sub" x="850.5" y="443" text-anchor="middle">releases · asks · order</text>
+  <path class="loop" d="M766 430 H712" marker-end="url(#loop-head)"/>
+  <rect class="card" x="768" y="460" width="165" height="44" rx="8"/>
+  <text class="name" x="850.5" y="477" text-anchor="middle">Production Analyst</text>
+  <text class="sub" x="850.5" y="495" text-anchor="middle">files faults</text>
+  <path class="loop" d="M766 482 H712" marker-end="url(#loop-head)"/>
+  <rect class="edge" x="160" y="564" width="108" height="40" rx="8"/>
+  <text class="name on-accent" x="214" y="588" text-anchor="middle">basalt-ui</text>
+  <rect class="edge" x="280" y="564" width="108" height="40" rx="8"/>
+  <text class="name on-accent" x="334" y="588" text-anchor="middle">basalt-server</text>
+  <rect class="edge" x="400" y="564" width="108" height="40" rx="8"/>
+  <text class="name on-accent" x="454" y="588" text-anchor="middle">basalt-config</text>
+  <rect class="card" x="528" y="564" width="108" height="40" rx="8"/>
+  <text class="sub" x="582" y="588" text-anchor="middle">an app</text>
+  <rect class="card" x="648" y="564" width="108" height="40" rx="8"/>
+  <text class="sub" x="702" y="588" text-anchor="middle">an app</text>
+  <rect class="card" x="768" y="564" width="108" height="40" rx="8"/>
+  <text class="sub" x="822" y="588" text-anchor="middle">an app</text>
+  <path class="flow" d="M420 516 V536" marker-end="url(#flow-head)"/>
+  <text class="sub" x="412" y="531" text-anchor="end">deploy</text>
+  <path class="loop" d="M640 536 V518" marker-end="url(#loop-head)"/>
+  <text class="sub" x="650" y="531">alerts, faults</text>
+  <path class="loop" d="M945 450 H952 V59 H582" marker-end="url(#loop-head)"/>
+  <text class="sub" x="760" y="50" text-anchor="middle">letter · Pulse · Errands</text>
+  <text class="name" x="480" y="645" text-anchor="middle">You decide in planning; the factory owns everything below it.</text>
+</svg>

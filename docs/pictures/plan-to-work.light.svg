@@ -13,6 +13,9 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 .bar { fill: #306495 }
 .flow { fill: none; stroke: #77777a; stroke-width: 1.5 }
 .head { fill: #77777a }
+.heavy { fill: none; stroke: #77777a; stroke-width: 4 }
+.dashed { fill: none; stroke: #77777a; stroke-width: 1.5; stroke-dasharray: 3 4 }
+.path { fill: none; stroke: #4374a6; stroke-width: 14; stroke-linejoin: round; opacity: 0.35 }
 .loop { fill: none; stroke: #306495; stroke-width: 1.5; stroke-dasharray: 6 4 }
 .loop-head { fill: #306495 }
 </style>

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 382" width="960" height="382" role="img" aria-labelledby="t d">
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+.title { font-size: 0.9375rem; font-weight: 600; fill: #e5e5e9 }
+.sub { font-size: 0.8125rem; fill: #d4d4d8 }
+.name { font-size: 0.8125rem; font-weight: 600; fill: #e5e5e9 }
+.cap { font-size: 0.8125rem; font-weight: 600; fill: #a7a7aa }
+.on-accent { fill: #ffffff }
+.step { fill: #38383b; stroke: rgba(229, 229, 233, 0.09) }
+.card { fill: #323235; stroke: rgba(229, 229, 233, 0.09) }
+.zone { fill: #27272a; stroke: #969699; stroke-dasharray: 5 4 }
+.edge { fill: #4374a6 }
+.bar { fill: #a2c3f0 }
+.flow { fill: none; stroke: #969699; stroke-width: 1.5 }
+.head { fill: #969699 }
+.heavy { fill: none; stroke: #969699; stroke-width: 4 }
+.dashed { fill: none; stroke: #969699; stroke-width: 1.5; stroke-dasharray: 3 4 }
+.path { fill: none; stroke: #4374a6; stroke-width: 14; stroke-linejoin: round; opacity: 0.35 }
+.loop { fill: none; stroke: #a2c3f0; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #a2c3f0 }
+</style>
+  <title id="t">Where you come in</title>
+  <desc id="d">Two timelines. A day at home: the 07:00 letter, Next for you, Open for you, and a sitting when a product runs low. Weeks away: a sitting first settles logins, gates and drains; while away the plan runs and gates take their defaults; one letter a day and a page only for what cannot default; on return, Reports and ideas open the next sitting. Between them: only a Decision, an owner gate or an Errand reaches you.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <text class="title" x="20" y="28">A day at home</text>
+  <rect class="edge" x="20" y="44" width="212" height="76" rx="8"/>
+  <text class="name on-accent" x="126" y="68" text-anchor="middle">07:00 letter</text>
+  <text class="sub on-accent" x="126" y="86" text-anchor="middle">what shipped and</text>
+  <text class="sub on-accent" x="126" y="104" text-anchor="middle">what waits on you</text>
+  <rect class="step" x="256" y="44" width="212" height="76" rx="8"/>
+  <text class="name" x="362" y="68" text-anchor="middle">Next for you</text>
+  <text class="sub" x="362" y="86" text-anchor="middle">ordered by what</text>
+  <text class="sub" x="362" y="104" text-anchor="middle">each one holds</text>
+  <path class="flow" d="M234 82 H254" marker-end="url(#flow-head)"/>
+  <rect class="step" x="492" y="44" width="212" height="76" rx="8"/>
+  <text class="name" x="598" y="68" text-anchor="middle">Open for you</text>
+  <text class="sub" x="598" y="86" text-anchor="middle">Reports to read</text>
+  <text class="sub" x="598" y="104" text-anchor="middle">and annotate</text>
+  <path class="flow" d="M470 82 H490" marker-end="url(#flow-head)"/>
+  <rect class="edge" x="728" y="44" width="212" height="76" rx="8"/>
+  <text class="name on-accent" x="834" y="68" text-anchor="middle">A sitting</text>
+  <text class="sub on-accent" x="834" y="86" text-anchor="middle">when a product runs</text>
+  <text class="sub on-accent" x="834" y="104" text-anchor="middle">low on rows</text>
+  <path class="flow" d="M706 82 H726" marker-end="url(#flow-head)"/>
+  <rect class="zone" x="20" y="150" width="920" height="92" rx="10"/>
+  <text class="name" x="480" y="176" text-anchor="middle">Before the work and after it; in between, only your hands and what nothing can default.</text>
+  <rect class="card" x="250" y="192" width="140" height="34" rx="8"/>
+  <text class="name" x="320" y="213" text-anchor="middle">Decision</text>
+  <rect class="card" x="410" y="192" width="140" height="34" rx="8"/>
+  <text class="name" x="480" y="213" text-anchor="middle">Owner gate</text>
+  <rect class="card" x="570" y="192" width="140" height="34" rx="8"/>
+  <text class="name" x="640" y="213" text-anchor="middle">Errand</text>
+  <text class="title" x="20" y="270">Weeks away</text>
+  <rect class="edge" x="20" y="286" width="212" height="76" rx="8"/>
+  <text class="name on-accent" x="126" y="310" text-anchor="middle">A sitting first</text>
+  <text class="sub on-accent" x="126" y="328" text-anchor="middle">logins, gates answered</text>
+  <text class="sub on-accent" x="126" y="346" text-anchor="middle">or dated, drains ended</text>
+  <rect class="step" x="256" y="286" width="212" height="76" rx="8"/>
+  <text class="name" x="362" y="310" text-anchor="middle">While away</text>
+  <text class="sub" x="362" y="328" text-anchor="middle">the plan runs; a dated</text>
+  <text class="sub" x="362" y="346" text-anchor="middle">gate takes its default</text>
+  <path class="flow" d="M234 324 H254" marker-end="url(#flow-head)"/>
+  <rect class="step" x="492" y="286" width="212" height="76" rx="8"/>
+  <text class="name" x="598" y="310" text-anchor="middle">One letter a day</text>
+  <text class="sub" x="598" y="328" text-anchor="middle">and a page only for</text>
+  <text class="sub" x="598" y="346" text-anchor="middle">what cannot default</text>
+  <path class="flow" d="M470 324 H490" marker-end="url(#flow-head)"/>
+  <rect class="edge" x="728" y="286" width="212" height="76" rx="8"/>
+  <text class="name on-accent" x="834" y="310" text-anchor="middle">Back</text>
+  <text class="sub on-accent" x="834" y="328" text-anchor="middle">Reports and ideas</text>
+  <text class="sub on-accent" x="834" y="346" text-anchor="middle">open the next sitting</text>
+  <path class="flow" d="M706 324 H726" marker-end="url(#flow-head)"/>
+</svg>
