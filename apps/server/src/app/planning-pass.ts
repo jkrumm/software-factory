@@ -39,7 +39,9 @@ export interface PlanView {
 export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads'>, now: Date): Promise<PlanView[]> {
   const projects = await stores.planning.projects()
   const withPlan = projects.filter((p) => p.plan !== null || p.planError !== null)
-  const plans: PlanOf[] = withPlan.flatMap((p) => (p.plan ? [{ project: p.name, plan: p.plan }] : []))
+  const plans: PlanOf[] = withPlan.flatMap((p) =>
+    p.plan ? [{ project: p.name, name: p.project.name, plan: p.plan }] : [],
+  )
   const filed = await stores.planning.filedRows()
   const adopted = plans.flatMap(({ plan }) =>
     plan.rows.flatMap((row) => (row.issue === undefined ? [] : [issueIdOf(row.issue)])),

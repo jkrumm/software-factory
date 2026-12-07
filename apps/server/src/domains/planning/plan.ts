@@ -51,7 +51,10 @@ export interface RowStatus {
 
 /** A project's plan as stored. */
 export interface PlanOf {
+  /** the storage name: a row's ref is `project:key` with it */
   project: string
+  /** the project's yaml name, the prefix its own rows may be named by (`x:b` in a project stored as `x~<hash>`) */
+  name: string
   plan: PlanFile
 }
 
@@ -83,6 +86,17 @@ const refOf = (project: string, key: string): string => `${project}:${key}`
 /** `key` or `project:key`, resolved against the plan it is written in. */
 const resolveRef = (project: string, ref: string): string => (ref.includes(':') ? ref : refOf(project, ref))
 
+/** The plan's `after` refs with its own yaml name read as its storage name, so a row has one ref whichever way it is named. */
+const storedRefs = ({ project, name, plan }: PlanOf): PlanOf => {
+  const own = `${name}:`
+  const asStored = (on: string): string => (on.startsWith(own) ? refOf(project, on.slice(own.length)) : on)
+  return {
+    project,
+    name,
+    plan: { ...plan, rows: plan.rows.map((row) => (row.after ? { ...row, after: row.after.map(asStored) } : row)) },
+  }
+}
+
 /**
  * Every row of every plan with its state: `done` (its Issue is closed, whatever the outcome: a stopped row releases
  * what waits for it, RS14), `open` (it has an Issue that is not closed), `filable` (no Issue yet, every `after` row
@@ -95,7 +109,7 @@ const resolveRef = (project: string, ref: string): string => (ref.includes(':') 
  */
 export function rowStatuses(facts: PlanFacts): RowStatus[] {
   const rows = new Map<string, { project: string; row: PlanRow }>()
-  for (const { project, plan } of facts.plans)
+  for (const { project, plan } of facts.plans.map(storedRefs))
     for (const row of plan.rows) rows.set(refOf(project, row.key), { project, row })
 
   const reused = new Map<string, IssueId>()
@@ -217,11 +231,13 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
 export function unneededDoneRows(project: string, plans: readonly PlanOf[], statuses: readonly RowStatus[]): string[] {
   const stateOf = new Map(statuses.map((status) => [refOf(status.project, status.key), status.state]))
   const needed = new Set(
-    plans.flatMap(({ project: of, plan }) =>
-      plan.rows.flatMap((row) =>
-        stateOf.get(refOf(of, row.key)) === 'done' ? [] : (row.after ?? []).map((on) => resolveRef(of, on)),
+    plans
+      .map(storedRefs)
+      .flatMap(({ project: of, plan }) =>
+        plan.rows.flatMap((row) =>
+          stateOf.get(refOf(of, row.key)) === 'done' ? [] : (row.after ?? []).map((on) => resolveRef(of, on)),
+        ),
       ),
-    ),
   )
   return statuses
     .filter((s) => s.project === project && s.state === 'done' && !needed.has(refOf(project, s.key)))
