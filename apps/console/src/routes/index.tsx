@@ -3,6 +3,7 @@ import { CardGrid } from 'basalt-ui/page'
 import { lazy, Suspense } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page, PageHeader } from '@/components/page'
+import { Board } from '@/components/pulse/board'
 import { MachinesCard, SubscriptionsCard } from '@/components/pulse/capacity'
 import { DoneCard } from '@/components/pulse/done'
 import { NeedsBanner, PulseHead } from '@/components/pulse/head'
@@ -109,6 +110,7 @@ function Pulse() {
             <MachinesCard view={machinesQuery.data} query={machinesQuery} />
           </CardGrid>
         </div>
+        <Board />
         <DoneCard now={now} />
         <Suspense fallback={<Skeleton height={304} />}>
           <PulseChart flow={data} query={flowQuery} />

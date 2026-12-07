@@ -125,7 +125,7 @@ describe('affected', () => {
       const source = await Bun.file(dir + file).text()
       for (const block of source.split(/liveQuery\(/).slice(1)) {
         const root = /queryKey: \['([a-z-]+)'/.exec(block)?.[1]
-        const freshness = /\b(streamFed|streamFedUnlessMissing|streamInvalidated)\b|class: 'pushed'/.exec(
+        const freshness = /\b(streamFed|streamFedUnlessMissing|streamInvalidated|debounced)\b|class: 'pushed'/.exec(
           block.split(/\n(?:export )?(?:const|function) /)[0] ?? '',
         )
         if (root && freshness) declared.add(root)

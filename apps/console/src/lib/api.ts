@@ -36,6 +36,7 @@ import {
   NeedsModel,
   PulseModel,
   ReadIssueCards,
+  RoadmapModel,
   ReadIssueDetail,
   SignalAck,
   SignalDismissed,
@@ -138,6 +139,8 @@ async function getJson<T>(path: string, schema: Schema<T>, signal?: AbortSignal)
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal)
 /** The factory's pulse (`GET /v1/pulse`): the header's flow line. */
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
+/** One row per product with its plan strip, horizon and health. */
+export const fetchRoadmap = (signal?: AbortSignal) => getJson('/v1/roadmap', RoadmapModel, signal)
 /** The running endeavours and the night since the visit marker; moves no marker. */
 export const fetchEndeavours = (signal?: AbortSignal) => getJson('/v1/endeavours', EndeavoursModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */

@@ -70,6 +70,28 @@ test('shipped and the runway carry their hints', async ({ page }) => {
   await expectHint(page.getByTestId('pulse-runway'), 'runway', 'Runway')
 })
 
+test('a row of the board opens Work on the projects of its product', async ({ page, apiUrl }) => {
+  const roadmap = await api<{ groups: { products: { name: string; homeProjects: string[] }[] }[] }>(
+    apiUrl,
+    '/v1/roadmap',
+  )
+  const products = roadmap.groups.flatMap((group) => group.products)
+  await page.goto('/')
+  const rows = page.getByTestId('board-row')
+  await expect(rows).toHaveCount(products.length)
+  const product = products[0]
+  expect(product).toBeDefined()
+  await rows.getByRole('link', { name: product?.name ?? '', exact: true }).click()
+  await expect(page).toHaveURL(/\/work\?project=/)
+  expect(new URL(page.url()).searchParams.get('project')).toBe((product?.homeProjects ?? []).join(','))
+  const filters = page.getByRole('list', { name: 'Active filters' })
+  await expect(filters).toContainText(`Project is ${product?.homeProjects[0]}`)
+  // a product with two projects names both in one filter
+  await page.goto('/work?project=argo,orion')
+  await expect(filters).toContainText('argo')
+  await expect(filters).toContainText('orion')
+})
+
 interface Reach {
   scrollWidth: number
   innerWidth: number
