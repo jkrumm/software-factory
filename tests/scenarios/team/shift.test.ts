@@ -44,20 +44,22 @@ function world() {
   const uses = teamUses({ uow, clock, ids: sequentialIds(), wakesPerDay: 12 })
   const wakes = teamWakes({ uow, clock, wakesPerDay: 12 })
   const programs = [claudeCode({ accountsFile: join(dir, 'no-accounts.json'), home: dir })]
-  const shifts = teamShifts({
-    clock,
-    wakes,
-    log: uses.log,
-    terminals: new HcTerminals({ bin: join(dir, 'hc'), programs, deliverWaitMs: 50, pollMs: 10 }),
-    role: (name) => fileRoles(ROLES, ['claude-code']).role(name),
-    home: async () => ok(dir),
-    folder: memberFolder(join(dir, 'data')),
-    account: async () => ok('default'),
-    token: (member) => memberToken(OWNER_TOKEN, member),
-    idleMs: IDLE_MS,
-    uow,
-    clearAboveTokens: 175_000,
-  })
+  const compose = () =>
+    teamShifts({
+      clock,
+      wakes,
+      log: uses.log,
+      terminals: new HcTerminals({ bin: join(dir, 'hc'), programs, deliverWaitMs: 50, pollMs: 10 }),
+      role: (name) => fileRoles(ROLES, ['claude-code']).role(name),
+      home: async () => ok(dir),
+      folder: memberFolder(join(dir, 'data')),
+      account: async () => ok('default'),
+      token: (member) => memberToken(OWNER_TOKEN, member),
+      idleMs: IDLE_MS,
+      uow,
+      clearAboveTokens: 175_000,
+    })
+  let shifts = compose()
   const must = async <T>(result: Promise<{ ok: true; value: T } | { ok: false; error: unknown }>): Promise<T> => {
     const out = await result
     if (!out.ok) throw new Error(`not ok: ${JSON.stringify(out.error)}`)
@@ -68,6 +70,10 @@ function world() {
     clock,
     uses,
     pass: () => must(shifts.pass(MEMBER)),
+    /** a new server process: the record stays, what the runner held in memory does not */
+    restart: () => {
+      shifts = compose()
+    },
     wake: (wake: string, reason: string) => must(wakes.enqueue({ member: MEMBER, wake, reason })),
   }
 }
@@ -191,6 +197,35 @@ describe('a member tab', () => {
     expect(closed?.kind === 'shift_logged' && closed.payload).toMatchObject({ shift: '1', endState: 'failed' })
     // no turn or wall-clock cap: the session stays, and the next wake goes to it
     expect(liveTab().address).toBe(address)
+  })
+
+  test('restarts closer together than the idle limit do not keep a silent shift open', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await withState(statePath, (state) => {
+      Object.assign(state.terminals[liveTab().address] as FakeTerminal, { status: { state: 'done' } })
+    })
+    // the process that typed the line counts from its first look, however long the line took to type
+    w.clock.advance(IDLE_MS)
+    expect(await w.pass()).toEqual({ did: 'running', shift: '1' })
+    w.restart()
+    expect(await w.pass()).toEqual({ did: 'failed', shift: '1' })
+  })
+
+  test('a restart counts an ended turn from the shift start, not from the restart', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await withState(statePath, (state) => {
+      Object.assign(state.terminals[liveTab().address] as FakeTerminal, { status: { state: 'done' } })
+    })
+    w.clock.advance(IDLE_MS - 60_000)
+    w.restart()
+    expect(await w.pass()).toEqual({ did: 'running', shift: '1' })
+    w.clock.advance(60_000)
+    w.restart()
+    expect(await w.pass()).toEqual({ did: 'failed', shift: '1' })
   })
 
   test('a killed session comes back fresh on the next wake, never resumed', async () => {
