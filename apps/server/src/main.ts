@@ -435,6 +435,7 @@ async function serve(booted: Booted): Promise<void> {
       uow,
       clearAboveTokens,
       ownerToken: settings.tokens.owner,
+      dataDir: factoryDataDir(env, { home: leadSettings.home }),
       packet: shiftPacket(packet),
     },
     host: {

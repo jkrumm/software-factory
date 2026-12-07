@@ -32,6 +32,7 @@ function world(options: { account?: string | null; log?: boolean } = {}) {
     terminals,
     role: async () => ok({ tier: 'opus', effort: 'high' }),
     home: async () => ok('/factory'),
+    folder: async (member) => ok(`/members/${member}`),
     account: async () => ok(options.account === undefined ? 'max-1' : options.account),
     token: (member) => `token-of-${member}`,
     idleMs: 20 * 60_000,
@@ -133,7 +134,7 @@ describe('the shift runner', () => {
     expect(w.terminals.started).toEqual([
       {
         key: 'team-queue-manager',
-        cwd: '/factory',
+        cwd: `/members/${MEMBER}`,
         space: '/factory',
         prompt: '',
         tier: 'opus',

@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { HcTerminals } from '../../../apps/server/src/adapters/hc/terminals.ts'
+import { memberFolder } from '../../../apps/server/src/adapters/leads/member-folder.ts'
 import { fileRoles } from '../../../apps/server/src/adapters/leads/roles.ts'
 import { fileTranscriptTails } from '../../../apps/server/src/adapters/leads/transcripts.ts'
 import { claudeCode } from '../../../apps/server/src/adapters/programs/claude-code.ts'
@@ -61,6 +62,7 @@ function world() {
     uow,
     role: (name) => fileRoles(ROLES, ['claude-code']).role(name),
     home: async () => ok(dir),
+    folder: memberFolder(join(dir, 'data')),
     account: async (except) => {
       const account = except === 'max-1' ? 'max-2' : 'max-1'
       accounts.push(account)
