@@ -11,8 +11,12 @@ import {
   type EndedWatch,
   findingKey,
   isoWeekOf,
+  isoWeekStart,
+  noGoOf,
+  pathsNamedIn,
   probeShipOf,
   signalText,
+  upkeepBoundsOf,
 } from '../../src/domains/improve/telemetry-review.ts'
 import type { CallRow } from '../../src/domains/planning/calls.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
@@ -65,8 +69,39 @@ const proven = [closed('done', 1), closed('done', 2), closed('done', 3)]
 /** a finder whose Issues were mostly dropped: muted until two weeks after the last close */
 const noisy = [1, 2, 3, 4].map((n) => ({ ...closed('dropped', n), closedAt: new Date(MONDAY.getTime() - n * DAY) }))
 
+/** A `plan.md` in the template's shape, with a budget and the template's no-gos. */
+const planMd = (
+  budget: number | string = 5,
+  noGos = ['auth', 'data migrations', "any file an open row of the repo's other plans names"],
+) =>
+  [
+    '---',
+    'product: p',
+    'title: Upkeep plan',
+    '---',
+    '',
+    '## Appetite',
+    '',
+    `- Issues a week: ${budget}, at most 5. Default: 3.`,
+    '',
+    '## Bounds',
+    '',
+    'No-gos: a member files no Issue that touches these.',
+    '',
+    ...noGos.map((noGo) => `- ${noGo}`),
+    '',
+    '## Members',
+    '',
+    '- Production Analyst: files the findings.',
+  ].join('\n')
+
 function world(
   options: {
+    /** the `plan.md` of each project that has an upkeep plan; default: every project of `projects`, budget 5 */
+    plans?: Record<string, string>
+    shelved?: string[]
+    /** the open rows of the repo's other plans */
+    rows?: { paths: string[]; what: string }[]
     findings?: Finding[]
     classes?: FinderIssue[]
     projects?: string[]
@@ -97,6 +132,9 @@ function world(
   const filed: { body: SignalRequest; finding: LoopFinding }[] = []
   const recorded: { issue: string | null; key: string; repo: string; filed: Record<string, unknown> }[] = []
   const checkouts: string[] = []
+  const projectNames = options.projects ?? ['free-planning-poker', 'argo', 'email-gateway']
+  const plans = options.plans ?? Object.fromEntries(projectNames.map((name) => [name, planMd()]))
+  const filedAt: Date[] = []
   let handler: () => ReturnType<NonNullable<Parameters<typeof fakeAgw>[0]['telemetryReview']>> = () =>
     ok(answerOf(options.findings ?? [finding(1)]))
   const stores = {
@@ -126,7 +164,20 @@ function world(
         recorded.push({ issue: row.issue, key: row.key, repo: row.repo, filed: row })
       },
     },
+    planning: {
+      plans: async (project?: string) =>
+        Object.keys(plans)
+          .filter((name) => project === undefined || name === project)
+          .map((name) => ({ id: `${name}/upkeep`, project: name, plan: 'upkeep', blob: name })),
+      planEvents: async (plan?: string) =>
+        (options.shelved ?? []).some((name) => `${name}/upkeep` === plan) ? [{ kind: 'shelved' }] : [],
+      projects: async () => projectNames.map((name) => ({ name, repo: `/src/${name}` })),
+    },
     loopReads: {
+      filedIntoPlan: async (plan: string, actor: string, since: Date) =>
+        filed.filter((f, i) => f.finding.plan === plan && f.finding.actor === actor && (filedAt[i] as Date) >= since)
+          .length,
+      openRowTexts: async () => options.rows ?? [],
       classIssues: async () => ({ telemetry: options.classes ?? proven }),
       endedWatches: async (span: { from: Date; to: Date }) =>
         (options.watches ?? []).filter((w) => w.endedAt >= span.from && w.endedAt <= span.to),
@@ -151,10 +202,11 @@ function world(
         return ok(await use({ path: '/tmp/checkout', ref: '0123456789abcdef', source: '/src' }))
       },
     },
-    projects: async () =>
-      (options.projects ?? ['free-planning-poker', 'argo', 'email-gateway']).map((p) => ({ project: p, repo: p })),
+    projects: async () => projectNames.map((p) => ({ project: p, repo: p })),
+    planText: async (_repo, blob) => ok(plans[blob] ?? ''),
     file: async (body, finding) => {
       filed.push({ body, finding })
+      filedAt.push(now)
       issueNo++
       const value: Triaged = {
         outcome: 'filed',
@@ -176,6 +228,10 @@ function world(
     checkouts,
     at: (next: Date) => {
       now = next
+    },
+    /** a watch that ended before the next pass */
+    watch: (ended: EndedWatch) => {
+      options.watches = [...(options.watches ?? []), ended]
     },
     answer: (next: typeof handler) => {
       handler = next
@@ -224,6 +280,8 @@ test('a first pass of the week asks each product once and files one signal per a
   })
   expect(w.filed[0]?.body.text).toContain('q1 returned 10 rows')
   expect(w.filed[0]?.finding).toEqual({
+    plan: 'argo/upkeep',
+    actor: 'team:production-analyst',
     loop: 'telemetry',
     class: 'telemetry',
     subject: 'telemetry:alert:svc-1:error-rows-rise-on-service-1',
@@ -322,14 +380,98 @@ test('a finder with no closed Issue is on probation: one signal in the pass, wha
   expect(pass.held).toHaveLength(3)
 })
 
-test('a project that is not followed is a note, never a call', async () => {
-  const w = world({ projects: ['argo'] })
+test('a product with no plan.md is not reviewed, nor one whose upkeep plan is shelved', async () => {
+  const w = world({
+    projects: ['argo', 'email-gateway', 'rb'],
+    plans: { argo: planMd(), 'email-gateway': planMd() },
+    shelved: ['email-gateway'],
+  })
   const pass = await run(w)
-  expect(pass.notes).toEqual([
-    'free-planning-poker is not a followed project',
-    'email-gateway is not a followed project',
-  ])
   expect(w.checkouts).toEqual(['argo'])
+  expect(pass.notes).toEqual(['email-gateway/upkeep is shelved: not reviewed'])
+})
+
+test('a plan whose bounds cannot be read is not reviewed and is a failed note', async () => {
+  const w = world({ projects: ['argo'], plans: { argo: planMd('<n>') } })
+  const pass = await run(w)
+  expect(w.asked).toEqual([])
+  expect(pass.failed).toEqual([
+    { key: 'argo/upkeep', reason: 'not reviewed: its Appetite names no "Issues a week: <n>"' },
+  ])
+})
+
+test("a finding in budget joins the upkeep plan under the member, and the request carries the plan's budget and no-gos", async () => {
+  const w = world({ projects: ['argo'], plans: { argo: planMd(3, ['auth', 'payments']) } })
+  await run(w)
+  expect(w.asked[0]?.request).toMatchObject({ max: 3, noGos: ['auth', 'payments'] })
+  expect(w.filed.map((f) => [f.finding.plan, f.finding.actor])).toEqual([['argo/upkeep', 'team:production-analyst']])
+})
+
+test('a fix under a no-go becomes an idea and no Issue', async () => {
+  const w = world({
+    projects: ['argo'],
+    findings: [
+      finding(1, { type: 'fix', paths: ['apps/api/src/auth/session.ts'] }),
+      finding(2, { type: 'fix', paths: ['apps/web/src/pages/home.tsx'] }),
+      finding(3, { type: 'fix', paths: ['apps/api/src/mail.ts'] }),
+    ],
+    rows: [{ paths: ['apps/web/src/pages'], what: '' }],
+  })
+  const pass = await run(w)
+  expect(w.filed.map((f) => f.body.title)).toEqual(['Error rows rise on service 3'])
+  expect(pass.ideas.map((idea) => idea.why)).toEqual([
+    'under the no-go "auth"',
+    'under the no-go "any file an open row of the repo\'s other plans names"',
+  ])
+})
+
+test('the sixth finding of a week with a budget of 5 is an idea; the next week files again', async () => {
+  const w = world({ projects: ['email-gateway'], findings: [1, 2, 3, 4, 5].map((n) => finding(n)) })
+  await run(w)
+  expect(w.filed).toHaveLength(5)
+  w.watch(watchOf())
+  w.answer(() => ok(answerOf([finding(6)])))
+  w.at(WEDNESDAY)
+  const probe = await run(w)
+  expect(probe.asked.map((a) => a.trigger)).toEqual(['probe'])
+  expect(w.filed).toHaveLength(5)
+  expect(probe.ideas).toEqual([
+    { product: 'email-gateway', title: 'Error rows rise on service 6', why: "the week's budget of 5 is spent" },
+  ])
+  w.at(new Date(MONDAY.getTime() + 7 * DAY))
+  await run(w)
+  expect(w.filed).toHaveLength(6)
+})
+
+test('the budget, the no-gos and the week of a plan.md', () => {
+  expect(upkeepBoundsOf(planMd(9, ['auth']).split('---')[2] as string)).toEqual({ budget: 5, noGos: ['auth'] })
+  expect(upkeepBoundsOf('## Appetite\n\n- Issues a week: 2\n')).toBe('it has no Bounds section')
+  expect(noGoOf(['db/migrations/0001.sql'], ['data migrations'], [])).toBe('data migrations')
+  expect(noGoOf(['src/api/users.ts'], ['a public API'], [])).toBeNull()
+  expect(noGoOf(['src/ses/send.ts'], ['the SES send path'], [])).toBe('the SES send path')
+  expect(noGoOf(['src/paymentClient.ts'], ['payments'], [])).toBe('payments')
+  expect(noGoOf(['infra/prod/db.tf'], ['infra/prod'], [])).toBe('infra/prod')
+  expect(noGoOf([], ['auth'], [])).toBeNull()
+  expect(noGoOf(['src/a.ts:42'], ['files the open rows name'], ['src/a.ts'])).toBe('files the open rows name')
+  expect(noGoOf(['apps/api/src/garmin/sync.ts'], ['the Garmin health ingestion path'], [])).toBe(
+    'the Garmin health ingestion path',
+  )
+  expect(noGoOf(['src/imap/client.ts'], ['the IMAP credentials'], [])).toBe('the IMAP credentials')
+  expect(noGoOf(['src/spam/score.ts'], ['the spam gate'], [])).toBe('the spam gate')
+  expect(noGoOf(['src/mailer/out.ts'], ['the send path (`src/mailer`)'], [])).toBe('the send path (`src/mailer`)')
+  const proseWithPath = 'apps/api/src/mail.ts (outbound)'
+  expect(noGoOf(['apps/api/src/mail.ts'], [proseWithPath], [])).toBe(proseWithPath)
+  expect(noGoOf(['apps/web/src/checkout.ts'], [proseWithPath], [])).toBeNull()
+  expect(noGoOf(['src/client/app.ts'], ['the client/server split'], [])).toBe('the client/server split')
+  expect(upkeepBoundsOf('## Appetite\n\n- Issues a week: 2\n\n## Bounds\n\n1. auth\n')).toBe(
+    'its Bounds list no "- <no-go>" item',
+  )
+  expect(pathsNamedIn('apps/api/src/mail.ts, docs/plan/*, and Makefile. See package.json.')).toEqual([
+    'apps/api/src/mail.ts',
+    'docs/plan',
+    'package.json',
+  ])
+  expect(isoWeekStart(new Date('2026-12-13T23:00:00Z')).toISOString()).toBe('2026-12-07T00:00:00.000Z')
 })
 
 test('the finding key is the type, the service its query names (else the product) and a slug of the title', () => {
@@ -419,9 +561,10 @@ test('a watch that ended more than 48 hours ago is left to the weekly review', a
   expect(w.asked).toEqual([])
 })
 
-test('a repo not on the product list gives no probe', async () => {
+test('a repo with no upkeep plan gives no probe', async () => {
   const w = probeWorld([watchOf({ repo: 'some-other-repo' })], {
     projects: ['email-gateway', 'argo', 'some-other-repo'],
+    plans: { 'email-gateway': planMd(), argo: planMd() },
   })
   await run(w)
   expect(w.asked).toEqual([])

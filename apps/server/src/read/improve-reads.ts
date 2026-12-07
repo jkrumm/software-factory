@@ -88,6 +88,9 @@ const HostCpuSplitRow = z.object({
   sys: z.coerce.number().nullable(),
 })
 
+const CountRow = z.object({ count: z.coerce.number() })
+const OpenRowText = z.object({ paths: z.array(z.string()), what: z.string() })
+
 const EndedWatchRow = z.object({
   issue_id: z.string(),
   repo: z.string(),
@@ -362,6 +365,28 @@ export function improveReads(tx: SQL): ImproveReads {
           endedAt: row.ended_at,
         }
       })
+    },
+
+    async filedIntoPlan(plan, actor, since) {
+      const rows: unknown[] = await tx`
+        SELECT count(*) AS count FROM factory.issue_events
+        WHERE kind = 'filed' AND result = 'applied' AND actor = ${actor} AND payload->>'plan' = ${plan} AND at >= ${since}`
+      return CountRow.parse(rows[0]).count
+    },
+
+    async openRowTexts(project, exceptPlan) {
+      // the plan folder's open rows, and the rows of docs/plan.yaml whose Issue (the adopted one, else the filed one) is not closed
+      const rows: unknown[] = await tx`
+        SELECT to_json(r.paths) AS paths, concat_ws(' ', r.facts->>'what', r.facts->>'change') AS what
+        FROM factory.plan_rows r WHERE r.project = ${project} AND r.plan <> ${exceptPlan} AND r.open
+        UNION ALL
+        SELECT '[]'::json, concat_ws(' ', l.row->'facts'->>'what', l.row->'facts'->>'change')
+        FROM factory.planning_projects p
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(p.plan->'rows', '[]'::jsonb)) AS l(row)
+        LEFT JOIN factory.planning_filed_rows f ON f.project = p.name AND f.row_key = l.row->>'key'
+        LEFT JOIN factory.issues i ON i.id = COALESCE('issue_' || (l.row->>'issue'), f.issue_id)
+        WHERE p.name = ${project} AND (i.id IS NULL OR i.state <> 'closed')`
+      return rows.map((raw) => OpenRowText.parse(raw))
     },
 
     async classCpu(since) {

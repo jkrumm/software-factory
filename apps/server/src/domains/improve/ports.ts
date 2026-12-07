@@ -352,4 +352,8 @@ export interface ImproveReads {
   classCpu(since: Date): Promise<ClassCpuWindow>
   /** the watches that ended passed or regressed in `[from, to]`, newest first, each with its ship's commit (the telemetry probe) */
   endedWatches(span: { from: Date; to: Date }, limit: number): Promise<EndedWatch[]>
+  /** the Issues `actor` filed into `plan` since `since` (the weekly budget of an upkeep plan) */
+  filedIntoPlan(plan: string, actor: string, since: Date): Promise<number>
+  /** the open rows of a project's plans but `exceptPlan`: the paths each names, and its `what` and `change` words */
+  openRowTexts(project: string, exceptPlan: string): Promise<{ paths: string[]; what: string }[]>
 }

@@ -61,6 +61,7 @@ import { LETTER_LOOP, type LetterDeps, letterLoop } from './app/loops/letter.ts'
 import { readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { TEAM_LOOP, teamLoop } from './app/loops/team.ts'
+import { gitBlobText } from './adapters/planning/git-projects.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
 import { THROUGHPUT_LOOP, projectBudgets as readProjectBudgets, throughputLoop } from './app/loops/throughput.ts'
 import { TRIAGE_LOOP, triageLoop } from './app/loops/triage.ts'
@@ -398,6 +399,7 @@ export function composeLoops(ctx: LoopContext) {
       agw: ctx.agw,
       checker: hygieneChecker,
       projects: async () => (await projectBudgets()).map((b) => ({ project: b.project, repo: b.repo })),
+      planText: gitBlobText({ timeoutMs: planningEnv.gitTimeoutMs }),
       file,
       retryMs: WORKFLOWS.telemetryReview.retry.backoffMs,
     }),
