@@ -1,6 +1,13 @@
 import type { PlanRow } from '@software-factory/contract/plan'
 import { type Fact, factsOf, type Sheet, sheetText } from './sheet.ts'
 
+/**
+ * A row's `after` ref with its project's own yaml name read as its storage name: `x:b` in a project stored as
+ * `x~<hash>` is `x~<hash>:b`, so a row has one ref whichever way it is named. Any other ref is unchanged.
+ */
+export const storedRef = (project: string, yamlName: string, ref: string): string =>
+  ref.startsWith(`${yamlName}:`) ? `${project}${ref.slice(yamlName.length)}` : ref
+
 /** What an Issue was filed with: its title at filing and the facts notes the factory has put on it, oldest first. */
 export interface FiledText {
   title: string

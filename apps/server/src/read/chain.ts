@@ -4,7 +4,7 @@ import * as z from 'zod'
 import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf } from '@software-factory/contract'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { IssueId } from '../kernel/ids.ts'
-import { reusesKey } from '../kernel/row-facts.ts'
+import { reusesKey, storedRef } from '../kernel/row-facts.ts'
 import { overlapsOf } from './chain-paths.ts'
 import { readFiledTexts } from './filed-text.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
@@ -67,7 +67,7 @@ const Plan = z.object({
     }),
   ),
 })
-const PlanProject = z.object({ name: z.string(), plan: z.unknown() })
+const PlanProject = z.object({ name: z.string(), yaml_name: z.string(), plan: z.unknown() })
 
 const rowId = (project: string, key: string): string => `row:${project}:${key}`
 
@@ -173,7 +173,7 @@ export async function readChain(
     WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'`
   const filedRows: unknown[] = await sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
   const projectRows: unknown[] = await sql`
-    SELECT name, plan FROM factory.planning_projects WHERE plan IS NOT NULL ORDER BY name`
+    SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects WHERE plan IS NOT NULL ORDER BY name`
   const open = parse(IssueRow, openRows)
   const stored = parse(EdgeRow, storedRows)
   const waits = parse(WaitRow, waitRows)
@@ -200,7 +200,11 @@ export async function readChain(
   // The rows not yet filed, with the node or Issue each `after` names.
   const plans = projects.flatMap((project) => {
     const parsed = Plan.safeParse(project.plan)
-    return parsed.success ? parsed.data.rows.map((row) => ({ project: project.name, row })) : []
+    if (!parsed.success) return []
+    return parsed.data.rows.map((row) => ({
+      project: project.name,
+      row: row.after ? { ...row, after: row.after.map((ref) => storedRef(project.name, project.yaml_name, ref)) } : row,
+    }))
   })
   // A row whose key was filed for another row that has closed has no Issue of its own (`rowStatuses`).
   const reused = await reusedRows(sql, plans, filedIssue)
