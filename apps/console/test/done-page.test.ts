@@ -29,17 +29,18 @@ test('groups the completions by product in name order, newest first', () => {
   expect(more).toBe(0)
 })
 
-test('lists the newest eight and counts the rest, a group total counting all of its own', () => {
-  const planned = [1, 2, 3, 4].map((n) => line(n, 'argo')).concat([5, 6, 7, 8, 9, 10, 11].map((n) => line(n, 'orion')))
-  const { groups, more } = doneGroups(planned)
+test('shares the eight rows between the products, so a busy one never crowds another out', () => {
+  const busy = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((n) => line(n, 'orion'))
+  const { groups, more } = doneGroups([line(1, 'argo'), line(2, 'argo'), ...busy])
   expect(groups.flatMap((group) => group.lines)).toHaveLength(DONE_SHOWN)
-  expect(more).toBe(3)
-  expect(groups.map((group) => [group.product, group.total, group.lines.length])).toEqual([
-    ['argo', 4, 1],
-    ['orion', 7, 7],
+  expect(more).toBe(4)
+  expect(groups.map((group) => [group.product, group.lines.length])).toEqual([
+    ['argo', 2],
+    ['orion', 6],
   ])
-  expect(groups.map(groupCount)).toEqual(['1 of 4', '7'])
-  expect(moreWords(more)).toBe('3 more in Work')
+  expect(groups.map(groupCount)).toEqual(['2', '6 of 10'])
+  expect(groups[1]?.lines[0]?.row).toBe('row-14')
+  expect(moreWords(more)).toBe('4 more in Work')
 })
 
 test('the upkeep line names the classes that are not zero, the largest first', () => {

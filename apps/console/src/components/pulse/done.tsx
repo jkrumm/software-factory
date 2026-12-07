@@ -51,7 +51,7 @@ export function DoneCard({ now }: { now: number }) {
           headingLevel={2}
           wrap
           {...(data ? { subtitle: totalWords(data.totals) } : {})}
-          info={`${data ? `${windowStart(data.from)}. ` : ''}What closed from 07:00 yesterday until now, read every 5 minutes: a fixed window, not your last visit. Planned work is listed by product, the newest eight; every other shipped Issue is upkeep, counted by where it came from. Failed counts the Issues whose watch found a regression.`}
+          info={`${data ? `${windowStart(data.from)}. ` : ''}What closed from 07:00 yesterday until now, read every 5 minutes: a fixed window, not your last visit. Planned work lists eight rows, the products taking turns with their newest; every other shipped Issue is upkeep, counted by where it came from. Failed counts the Issues whose watch found a regression.`}
         />
       </div>
       <CardPhase phase={query} className="flex flex-col" skeleton={{ height: compact ? 436 : 272 }}>
