@@ -1,0 +1,65 @@
+# A schema or interface change in three steps: add the new shape, move to it, remove the old one a week later.
+# factory plan new <project>/<plan> --template expand-contract --var subject='<what changes>' --var repo=<project>
+vars:
+  - name: subject
+    required: true
+    description: what changes, a few words
+  - name: repo
+    required: true
+    description: the project that holds it
+steps:
+  - key: expand
+    title: 'Expand: {{subject}}'
+    repo: '{{repo}}'
+    facts:
+      why: |-
+        <why {{subject}} changes>
+      what: |-
+        <exact paths>
+      change: |-
+        Add the new shape beside the old one. Writers fill both; every reader still reads the old one.
+      acceptance: |-
+        The new shape holds what the old one does, and the running version works unchanged. <the check command>
+      decided: |-
+        <each settled choice, with whose it is>
+      not: |-
+        No reader moves (the switch row) and nothing is removed (the contract row).
+  - key: switch
+    title: 'Switch: {{subject}}'
+    repo: '{{repo}}'
+    needs: [expand]
+    facts:
+      why: |-
+        The new shape of {{subject}} is filled; readers can move to it.
+      what: |-
+        <exact paths>
+      change: |-
+        Move every reader and writer to the new shape. The old one stays.
+      rollback: |-
+        <the one step that moves readers back to the old shape, and what keeps the old shape current until the contract>
+      acceptance: |-
+        Nothing reads the old shape, and the rollback is written here. <the check command>
+      decided: |-
+        <each settled choice, with whose it is>
+      not: |-
+        The old shape is not removed: the contract row does it.
+  - key: contract
+    title: 'Contract: {{subject}}'
+    kind: chore
+    repo: '{{repo}}'
+    needs:
+      - row: switch
+        days: 7
+    facts:
+      why: |-
+        {{subject}} has run on the new shape for 7 days; the old one is dead weight.
+      what: |-
+        <exact paths>
+      change: |-
+        Remove the old shape and the writes to it.
+      acceptance: |-
+        No code names the old shape. <the check command>
+      decided: |-
+        7 days after the switch shipped: past this there is no rollback.
+      not: |-
+        No change to the new shape.

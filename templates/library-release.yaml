@@ -1,0 +1,60 @@
+# A library release and the bump in every consumer. The plan lives in the library's repo; the planner names the consumers
+# from the projects that pin the library on the day.
+# factory plan new <library repo>/<plan> --template library-release --var library=<package> --var version=<x.y.z>
+#   --var consumers=<project> --var consumers=<project> --var major=yes|no
+vars:
+  - name: library
+    required: true
+    description: the package name the registry knows
+  - name: version
+    required: true
+    description: the version being released, like 3.0.0
+  - name: consumers
+    required: true
+    description: a project that pins the library; repeat the flag for each
+  - name: major
+    required: true
+    description: whether this is a major release, yes or no
+    values: ['yes', 'no']
+steps:
+  - key: release
+    title: 'Release {{library}} {{version}}'
+    kind: chore
+    gates:
+      - owner: release a major
+        when: { major: 'yes' }
+    facts:
+      why: |-
+        <what {{version}} gives its consumers ({{consumers}})>
+      what: |-
+        <exact paths of the release: the changeset, the version file, the publish step>
+      change: |-
+        1. Write the changeset: what changed, what a consumer has to do, what breaks.
+        2. Publish {{library}} {{version}}.
+      acceptance: |-
+        {{library}} {{version}} is on the registry with its changeset. <the command that shows it>
+      decided: |-
+        <each settled choice, with whose it is>
+      not: |-
+        The consumers' bumps: their own rows.
+  - key: 'bump-{{consumers}}'
+    each: consumers
+    title: 'Bump {{library}} to {{version}} in {{consumers}}'
+    kind: chore
+    repo: '{{consumers}}'
+    gates:
+      - release: '{{library}}@>={{version}}'
+    facts:
+      why: |-
+        {{consumers}} pins {{library}} and is behind {{version}}. <what it gains, or what breaks if it stays>
+      what: |-
+        package.json and the lockfile; <exact paths the changeset says have to change>
+      change: |-
+        1. Read the changeset of {{library}} up to {{version}} and do what it asks of a consumer.
+        2. Bump the pin. Keep the consumer's own tests: none is removed or weakened to get the bump through.
+      acceptance: |-
+        {{consumers}} pins {{library}} {{version}} and its own tests pass. <the check command>
+      decided: |-
+        <each settled choice, with whose it is>
+      not: |-
+        No change to {{library}}: a gap in it is filed on the library.

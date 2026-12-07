@@ -5,7 +5,8 @@ import { type Need, PlanRowFile } from './plan-folder.ts'
 /**
  * A plan template: `templates/<name>.yaml` holds `vars` and `steps`, row skeletons that `factory plan new` writes as real row
  * files. A step's `key` is relative (the row's key is `<plan>-<key>`), `{{var}}` is substituted in every string, `each: <var>`
- * repeats a step once per value, and an edge naming a step's `key` means that step's rows. A subpath export
+ * repeats a step once per value, an edge naming a step's `key` means that step's rows, and a gate with `when: {var: value}`
+ * is written only for that value. A subpath export
  * (`@software-factory/contract/plan-template`); pure, like the folder's parse.
  */
 
@@ -17,10 +18,20 @@ export const PlanTemplate = z.strictObject({
       name: VarName,
       required: z.boolean().optional(),
       description: z.string().trim().min(1).max(300),
+      /** the only values it takes */
+      values: z.array(z.string()).min(1).optional(),
     }),
   ),
   /** the fields beside `key` and `each` are a row file's; `PlanRowFile` judges them once substituted */
-  steps: z.array(z.looseObject({ key: z.string().trim().min(1).max(200), each: VarName.optional() })).min(1),
+  steps: z
+    .array(
+      z.looseObject({
+        key: z.string().trim().min(1).max(200),
+        each: VarName.optional(),
+        gates: z.array(z.looseObject({ when: z.record(VarName, z.string()).optional() })).optional(),
+      }),
+    )
+    .min(1),
 })
 export type PlanTemplate = z.output<typeof PlanTemplate>
 
@@ -105,13 +116,22 @@ function edgesOf(entries: readonly unknown[], row: Planned, rows: Rows): unknown
   })
 }
 
+/** The gates a row gets: one with `when` only where every named variable has that value, written without the `when`. */
+const gatesOf = (gates: NonNullable<Step['gates']>, scope: Scope): unknown[] =>
+  gates.flatMap(({ when, ...gate }) =>
+    Object.entries(when ?? {}).every(([name, value]) => scope.get(name)?.includes(value)) ? [gate] : [],
+  )
+
 /** The variables given, checked against the template's: none unknown, every required one set. */
 function scopeOf(
   template: PlanTemplate,
   vars: readonly (readonly [string, string])[],
 ): { ok: true; scope: Map<string, string[]> } | { ok: false; message: string } {
   const declared = new Set(template.vars.map((v) => v.name))
-  const used = namesIn(template.steps).concat(template.steps.flatMap((step) => step.each ?? []))
+  const used = namesIn(template.steps).concat(
+    template.steps.flatMap((step) => step.each ?? []),
+    template.steps.flatMap((step) => (step.gates ?? []).flatMap((gate) => Object.keys(gate.when ?? {}))),
+  )
   const undeclared = used.find((name) => !declared.has(name))
   if (undeclared !== undefined)
     return { ok: false, message: `the template uses {{${undeclared}}} and declares no such var` }
@@ -119,6 +139,10 @@ function scopeOf(
   for (const [name, value] of vars) {
     if (!declared.has(name))
       return { ok: false, message: `no var ${name}; the template takes ${[...declared].join(', ')}` }
+    const values = template.vars.find((v) => v.name === name)?.values
+    if (values !== undefined && !values.includes(value))
+      return { ok: false, message: `--var ${name} takes ${values.join(' or ')}, got: ${value}` }
+    if (values !== undefined && scope.has(name)) return { ok: false, message: `--var ${name} is given once` }
     if (value.trim() !== '') scope.set(name, [...(scope.get(name) ?? []), value])
   }
   const missing = template.vars.filter((v) => v.required && !scope.has(v.name))
@@ -168,8 +192,10 @@ export function instantiate(input: {
   }
   const rows: TemplateRow[] = []
   for (const row of planned) {
-    const { key: _key, each: _each, ...skeleton } = row.step
+    const { key: _key, each: _each, gates, ...skeleton } = row.step
     const raw: Record<string, unknown> = { ...skeleton }
+    const held = gatesOf(gates ?? [], row.scope)
+    if (held.length > 0) raw.gates = held
     for (const field of EDGES) {
       const entries = raw[field]
       if (!Array.isArray(entries)) continue

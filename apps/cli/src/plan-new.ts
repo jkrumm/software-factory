@@ -6,6 +6,9 @@ import { PlanKey, PROJECT_NAME, parseYamlText } from '@software-factory/contract
 import { parsePlanFolder, ROW_FIELD_ORDER } from '@software-factory/contract/plan-folder'
 import { instantiate, parseTemplate } from '@software-factory/contract/plan-template'
 import { stringify } from 'yaml'
+import cutoverTemplate from '../../../templates/cutover.yaml' with { type: 'text' }
+import expandContractTemplate from '../../../templates/expand-contract.yaml' with { type: 'text' }
+import libraryReleaseTemplate from '../../../templates/library-release.yaml' with { type: 'text' }
 import readTemplate from '../../../templates/read.yaml' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
 import type { Io } from './operation.ts'
@@ -15,7 +18,12 @@ import { isDirectory } from './plan-folder-check.ts'
 const USAGE = 'factory plan new <project>/<plan> [--template <name> --var k=v ...] [--format json|plain]'
 
 /** The templates this CLI carries, as the text its stamp is taken from. */
-export const TEMPLATES: Readonly<Record<string, string>> = { read: readTemplate }
+export const TEMPLATES: Readonly<Record<string, string>> = {
+  read: readTemplate,
+  'library-release': libraryReleaseTemplate,
+  'expand-contract': expandContractTemplate,
+  cutover: cutoverTemplate,
+}
 
 export const stampOf = (name: string, text: string): string =>
   `${name}@${new Bun.CryptoHasher('sha256').update(text).digest('hex').slice(0, 7)}`
