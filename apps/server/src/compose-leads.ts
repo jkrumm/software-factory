@@ -73,7 +73,7 @@ export function openReaders(sql: SQL, clock: Clock, when: OpenWhen): Pick<LeadDe
 }
 
 /** The factory's own repo: its main checkout holds the members' charters (`team/<member>.md`) and their tabs' space. */
-const FACTORY_REPO = 'software-factory'
+const SELF_REPO = 'software-factory'
 
 /** How long one reading of the light seat's tripwire serves the starts. */
 const LIGHT_GATE_FRESH_MS = 10 * 60_000
@@ -230,7 +230,7 @@ export function composeLeads(input: {
       log: input.team.uses.log,
       terminals: deps.terminals,
       role: (name) => deps.roles.role(name),
-      home: () => deps.repos.locate(FACTORY_REPO),
+      home: () => deps.repos.locate(SELF_REPO),
       account: input.capacity.freshAccount,
       token: (member) => memberToken(input.team.ownerToken, member),
     }),
