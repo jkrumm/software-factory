@@ -5,7 +5,7 @@ import { admitted } from '../flow.ts'
 import { bearer } from '../harness.ts'
 import { startVerbsWorld, type VerbsWorld } from './support.ts'
 
-/** What the lead is told: the alert behind its Issue, the verbs in their flag form, and the news that reaches it. */
+/** What the lead is told: the alert behind its Issue, the agent's verb index, and the news that reaches it. */
 let v: VerbsWorld
 let dir = ''
 
@@ -28,7 +28,7 @@ const post = (path: string, body: object, as: 'owner' | 'machine' = 'owner') =>
     body: JSON.stringify(body),
   })
 
-test("an alert Issue's brief carries the alert's title and facts as data, and every verb in its flag form", async () => {
+test("an alert Issue's brief carries the alert's title and facts as data, and its verbs as example calls", async () => {
   expect((await post('/door/routes', { source: 'kuma', monitor: 'billing', repo: 'example', graceMs: 0 })).status).toBe(
     200,
   )
@@ -58,11 +58,11 @@ test("an alert Issue's brief carries the alert's title and facts as data, and ev
   expect(brief).toContain('````\nsource: kuma')
 
   for (const form of [
-    'factory issue show <id>',
-    'factory issue ship <id>',
-    'factory artifact submit <id>',
-    'factory errand raise <id>',
-    'factory signal file --from agent:<repo>',
+    '  issue show 5128 --format plain',
+    '  issue ship 5128 --call ship-1 --met',
+    '  artifact submit 5128 --kind spec',
+    '  errand raise 5128 --need hands',
+    '  signal file --from agent:software-factory',
   ]) {
     expect(brief).toContain(form)
   }
