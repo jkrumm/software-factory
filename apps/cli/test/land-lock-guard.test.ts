@@ -26,8 +26,19 @@ describe('factory land', () => {
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
     const before = await masterOf()
-    const run = land()
-    await Bun.sleep(1_500)
+    const run = land([], {}, work, true)
+    if (!run.observedStderr) throw new Error('stderr observation was not enabled')
+    const reader = run.observedStderr.getReader()
+    const decoder = new TextDecoder()
+    let stderr = ''
+    const waiting = `merge lock for app: place 1 in line, the window is held by pid ${holder.pid}`
+    while (!stderr.includes(waiting)) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      stderr += decoder.decode(chunk.value, { stream: true })
+    }
+    reader.releaseLock()
+    expect(stderr).toContain(waiting)
     expect(run.proc.exitCode).toBeNull()
     expect(await masterOf()).toBe(before)
     holder.kill()
