@@ -769,6 +769,84 @@ test('a fix on another branch is evidence against that branch, and the evidence 
   expect(value(await read(repo, [await repo.git('rev-parse', 'master')])).base).toBeUndefined()
 })
 
+/** A base `v1` that diverged from master with one commit of its own, and a lead branch cut from master. */
+async function divergedV1(repo: GitRepo): Promise<{ cut: string; before: string }> {
+  await repo.git('checkout', '-q', '-b', 'v1')
+  await Bun.write(`${repo.path}/old.ts`, 'old\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'old v1 work')
+  const before = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'v1')
+  await repo.git('checkout', '-q', 'master')
+  const cut = await repo.commit('master.ts', 'master\n')
+  await repo.git('checkout', '-q', '-b', 'factory/1-1', 'origin/master')
+  return { cut, before }
+}
+
+for (const [how, args] of [
+  ['reset', ['reset', '-q', '--hard', 'origin/v1']],
+  ['reset by the local name', ['reset', '-q', '--hard', 'v1']],
+  ['checked out again', ['checkout', '-q', '-B', 'factory/1-1', 'origin/v1']],
+] as const) {
+  test(`a lead branch ${how} to a base that diverged leaves that base’s history out of the ship`, async () => {
+    const repo = await fresh()
+    const { cut, before } = await divergedV1(repo)
+    await repo.git(...args)
+    await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+    await repo.git('add', '-A')
+    await repo.git('commit', '-q', '-m', 'fix: v1')
+    const sha = await repo.git('rev-parse', 'HEAD')
+    await repo.git('push', '-q', 'origin', 'factory/1-1:v1')
+
+    const got = value(await read(repo, [sha], { branch: 'factory/1-1', cut, base: 'v1' }))
+    expect(got.commits).toEqual([sha])
+    expect(got.paths).toEqual(['fix.ts'])
+    expect(got.reviewRanges).toEqual([{ base: before, head: sha }])
+    expect(got.landedRange).toEqual({ base: before, head: sha })
+  })
+}
+
+test.each(['origin/master', 'master'])(
+  'a lead branch reset to %s leaves others’ landings out of the ship',
+  async (name) => {
+    const repo = await fresh()
+    const cut = await repo.git('rev-parse', 'HEAD')
+    await repo.git('branch', 'factory/1-1')
+    const theirs = await repo.commit('theirs.ts', 'x\n')
+    await repo.git('checkout', '-q', 'factory/1-1')
+    await repo.git('reset', '-q', '--hard', name)
+    await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+    await repo.git('add', '-A')
+    await repo.git('commit', '-q', '-m', 'fix')
+    const sha = await repo.git('rev-parse', 'HEAD')
+    await repo.git('push', '-q', 'origin', 'factory/1-1:master')
+
+    const got = value(await read(repo, [sha], { branch: 'factory/1-1', cut }))
+    expect(got.commits).toEqual([sha])
+    expect(got.reviewRanges).toEqual([{ base: theirs, head: sha }])
+  },
+)
+
+test('a squash onto a base that diverged is reviewed as the branch’s own commit', async () => {
+  const repo = await fresh()
+  const { cut, before } = await divergedV1(repo)
+  await repo.git('reset', '-q', '--hard', 'origin/v1')
+  await Bun.write(`${repo.path}/fix.ts`, 'fix\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'fix: v1')
+  const own = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', 'v1')
+  await repo.git('merge', '-q', '--squash', 'factory/1-1')
+  await repo.git('commit', '-q', '-m', 'fix: squashed')
+  const squashed = await repo.git('rev-parse', 'HEAD')
+  await repo.git('push', '-q', 'origin', 'v1')
+
+  const got = value(await read(repo, [squashed], { branch: 'factory/1-1', cut, base: 'v1' }))
+  expect(got.commits).toEqual([squashed, own])
+  expect(got.paths).toEqual(['fix.ts'])
+  expect(got.reviewRanges).toEqual([{ base: before, head: own }])
+})
+
 test('a ship that names no commit finds the landing on the base it names', async () => {
   const repo = await fresh()
   const { cut, sha } = await fixOnV1(repo)

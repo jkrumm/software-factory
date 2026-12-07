@@ -43,17 +43,19 @@ const lines = (text: string): string[] => text.split('\n').filter(Boolean)
 
 /**
  * A branch's reflog (`reflog show --format='%H %gs'`): the tips the lead made on it (a commit, a merge, a cherry-pick, a
- * revert, an am; never a fast-forward) and each rebase's finish, with what it was rebased onto, and the tips its
- * fast-forwards moved it to.
+ * revert, an am; never a fast-forward), each rebase's finish with what it was rebased onto, the tips its fast-forwards
+ * moved it to, and the tips it was pointed at by name (`reset`, `checkout -B`, a branch created from it).
  */
 function readReflog(stdout: string): {
   made: Set<string>
   rebased: { onto: string; tip: string }[]
   forwarded: string[]
+  pointed: { tip: string; to: string }[]
 } {
   const made = new Set<string>()
   const rebased: { onto: string; tip: string }[] = []
   const forwarded: string[] = []
+  const pointed: { tip: string; to: string }[] = []
   for (const entry of stdout.split('\n')) {
     const [tip, ...words] = entry.split(' ')
     if (!tip) continue
@@ -63,8 +65,12 @@ function readReflog(stdout: string): {
     const onto = /\(finish\): \S+ onto ([0-9a-f]{40})\b/.exec(message)?.[1]
     if (onto) rebased.push({ onto, tip })
     if (message.endsWith(': Fast-forward')) forwarded.push(tip)
+    const to = /^(?:reset: moving to|branch: Reset to|branch: Created from) (?:refs\/remotes\/)?(\S+)$/.exec(
+      message,
+    )?.[1]
+    if (to) pointed.push({ tip, to })
   }
-  return { made, rebased, forwarded }
+  return { made, rebased, forwarded, pointed }
 }
 
 /**
@@ -774,7 +780,9 @@ export class GitCommits implements Commits {
    * The lead's own commits on its branch since its worktree was cut. A branch rebased over what others landed holds
    * their commits too; its reflog says what it was rebased onto, and what that holds is theirs, except what sat on top
    * of an earlier onto and what was made on the branch. A merge of the default branch into the branch, or a
-   * fast-forward to it, and what it brought in, is theirs too. A reflog that cannot be read, or no rebase in it, leaves the whole range.
+   * fast-forward to it, and what it brought in, is theirs too, as is what a branch reset to the base by name then held:
+   * a worktree is cut from the default branch, so a lead of another base resets to it and takes in its whole history.
+   * A reflog that cannot be read, or neither a rebase nor such a reset in it, leaves the whole range.
    */
   private async branchCommits(repo: string, branch: string, cut: string, onto?: string): Promise<string[]> {
     const ref = `refs/heads/${branch}`
@@ -799,9 +807,13 @@ export class GitCommits implements Commits {
   ): Promise<Set<string> | undefined> {
     const reflog = await gitIn(repo, ['reflog', 'show', '--format=%H %gs', ref], this.options)
     if (reflog.exitCode !== 0) return undefined
-    const { made, rebased, forwarded } = readReflog(reflog.stdout)
-    if (rebased.length === 0) return undefined
-    const merged = await this.defaultMergedIn(repo, ref, cut, forwarded, onto)
+    const { made, rebased, forwarded, pointed } = readReflog(reflog.stdout)
+    const base = await originDefault(repo, this.options, onto)
+    const reset = pointed
+      .filter(({ tip, to }) => (to === base || to === base?.replace(/^origin\//, '')) && tip !== cut)
+      .map(({ tip }) => tip)
+    if (rebased.length === 0 && reset.length === 0) return undefined
+    const merged = await this.defaultMergedIn(repo, ref, cut, [...forwarded, ...reset], onto)
     if (!merged) return undefined
     const theirs = await gitIn(
       repo,
@@ -821,7 +833,7 @@ export class GitCommits implements Commits {
 
   /**
    * What the branch took in from the default branch after it was cut: the merge commits whose merged-in parent is on
-   * the remote's default branch, those parents, and the tips a fast-forward moved the branch to on the default branch.
+   * the remote's default branch, those parents, and the tips a fast-forward or a reset moved the branch to on it.
    * None of it is the lead's work, nor the commits behind it, though a rebase's `onto` does not reach them. Undefined
    * where git cannot say.
    */
@@ -829,7 +841,7 @@ export class GitCommits implements Commits {
     repo: string,
     ref: string,
     cut: string,
-    forwarded: readonly string[],
+    moved: readonly string[],
     onto?: string,
   ): Promise<{ merges: string[]; tips: string[] } | undefined> {
     const base = await originDefault(repo, this.options, onto)
@@ -843,7 +855,7 @@ export class GitCommits implements Commits {
     }
     const merges: string[] = []
     const tips: string[] = []
-    for (const tip of forwarded) {
+    for (const tip of moved) {
       const found = await onBase(tip)
       if (found === undefined) return undefined
       if (found) tips.push(tip)
