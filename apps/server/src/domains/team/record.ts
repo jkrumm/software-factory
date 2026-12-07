@@ -32,6 +32,8 @@ const PAYLOADS = {
     issues: z.array(text).default([]),
     /** the context the member's session held when it closed the shift: its last model call's input and cache tokens */
     contextTokens: z.number().int().nonnegative().optional(),
+    /** the server's watchdog closed it, not the member: no route sets it */
+    byServer: z.boolean().optional(),
   }),
   /** one hook event of a member's session (`keep.ts`): how a wall, a hung shift and the transcript are known */
   hooked: z.object({ hook: text, transcriptPath: text.optional() }),

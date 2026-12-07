@@ -3119,3 +3119,47 @@ export const TeamModel = z
   })
   .meta({ id: 'TeamModel' })
 export type TeamModel = z.infer<typeof TeamModel>
+
+// -- packet --------------------------------------------------------------------------------------------------------------
+
+/** What a member's packet may be, in tokens estimated at 4 characters each. */
+export const PACKET_TOKEN_CAP = 7_400
+
+export const PacketSectionInfo = z
+  .strictObject({
+    n: z.number().int().min(1),
+    title: z.string(),
+    cap: z.number().int(),
+    tokens: z.number().int(),
+    /** entries left out because the section reached its cap */
+    cut: z.number().int().min(0),
+  })
+  .meta({ id: 'PacketSectionInfo' })
+export type PacketSectionInfo = z.infer<typeof PacketSectionInfo>
+
+/** A team member's summary for one shift (`GET /v1/packet/:member`): facts only, as the Markdown text it reads. */
+export const PacketModel = z
+  .strictObject({
+    at,
+    member: z.string(),
+    /** the running shift's number, else the next one's */
+    shift: z.string(),
+    /** where "since your last shift" begins */
+    since: at,
+    tokens: z.number().int(),
+    cap: z.number().int(),
+    sections: z.array(PacketSectionInfo),
+    text: z.string(),
+  })
+  .meta({ id: 'PacketModel' })
+export type PacketModel = z.infer<typeof PacketModel>
+
+export const PacketQuery = z.object({
+  since: z
+    .string()
+    .max(40)
+    .optional()
+    .describe(
+      "an earlier shift's number or an ISO instant with its offset; default: the start of the last closed shift, else 24 hours ago",
+    ),
+})

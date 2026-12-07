@@ -31,33 +31,47 @@ function replaces(later: FieldWrite, act: FieldWrite): boolean {
   return act.act === 'prio' && later.value !== act.value
 }
 
+/** The member's acts since `from`, oldest first, each with the first write of someone else that undid it. */
+export function actList(writes: readonly FieldWrite[], member: MemberName, from: Date) {
+  const own = memberActor(member)
+  return writes
+    .filter((write) => write.actor === own && write.at.getTime() >= from.getTime())
+    .sort((a, b) => a.at.getTime() - b.at.getTime() || a.order - b.order || a.issue.localeCompare(b.issue))
+    .map((act) => {
+      const undo = writes
+        .filter(
+          (later) =>
+            later.issue === act.issue &&
+            later.act === act.act &&
+            (later.at.getTime() - act.at.getTime() || later.order - act.order) > 0 &&
+            undoes(later.actor, own) &&
+            replaces(later, act),
+        )
+        .sort((a, b) => a.at.getTime() - b.at.getTime() || a.order - b.order)[0]
+      return {
+        issue: act.issue,
+        act: act.act,
+        at: act.at,
+        reversed: undo ? { by: undo.actor, at: undo.at } : null,
+      }
+    })
+}
+
 /** The member's acts of the last 24 hours, and those someone else undid since (each once, by the first to do it). */
 export function actsOf(writes: readonly FieldWrite[], member: MemberName, now: Date): ActCount {
-  const own = memberActor(member)
-  const from = now.getTime() - TEAM_ACT_WINDOW_MS
-  const acts = writes.filter((write) => write.actor === own && write.at.getTime() >= from)
-  const reversed = acts.flatMap((act) => {
-    const undo = writes
-      .filter(
-        (later) =>
-          later.issue === act.issue &&
-          later.act === act.act &&
-          (later.at.getTime() - act.at.getTime() || later.order - act.order) > 0 &&
-          undoes(later.actor, own) &&
-          replaces(later, act),
-      )
-      .sort((a, b) => a.at.getTime() - b.at.getTime() || a.order - b.order)[0]
-    return undo
+  const acts = actList(writes, member, new Date(now.getTime() - TEAM_ACT_WINDOW_MS))
+  const reversed = acts.flatMap((act) =>
+    act.reversed
       ? [
           {
             issue: act.issue,
             act: act.act,
             at: act.at.toISOString(),
-            by: undo.actor,
-            reversedAt: undo.at.toISOString(),
+            by: act.reversed.by,
+            reversedAt: act.reversed.at.toISOString(),
           },
         ]
-      : []
-  })
-  return { total: acts.length, reversed: reversed.sort((a, b) => a.at.localeCompare(b.at)) }
+      : [],
+  )
+  return { total: acts.length, reversed }
 }

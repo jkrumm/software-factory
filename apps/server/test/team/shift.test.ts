@@ -70,6 +70,8 @@ describe('the shift runner', () => {
     expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '1' })
     w.clock.advance(60_000)
     expect(await w.pass()).toEqual({ did: 'failed', shift: '1' })
+    // the packet's window reads this: a shift the server closed may never have been read
+    expect(w.store.rows.find((row) => row.kind === 'shift_logged')?.payload).toMatchObject({ byServer: true })
     await w.wake('referral:2', 'another referral')
     expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
     expect(w.terminals.typed).toEqual(['Shift 2. Wake: another referral. Packet: /beside/shift-2.md.'])
