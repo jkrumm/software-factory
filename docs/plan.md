@@ -316,6 +316,26 @@ The server reads the default branch: a plan on a feature branch, or not yet push
 is listed under `broken` in the answer on every sync until it is fixed, and named on stderr (`broken: <project> <file>:
 <message>`); an empty `broken` means every file parsed.
 
+## Seeing the order
+
+```
+factory plan graph [file] [--format svg|json]
+```
+
+draws a plan file as one SVG, offline like `plan check` (default `docs/plan.yaml`, `-` is stdin; a file with a problem
+exits 2). It draws one file, not a plan folder. A lane per repo in first-appearance order, a card per row, left to right by depth (the longest `after` path).
+
+| Mark | Meaning |
+|-|-|
+| Bar colour and word on a card | The starting seat `plan check` estimates (`seat-light`, `seat-lead`, `seat-opus`); a filed seat prints its own word and adds `seat-set` |
+| Thin edge, thick edge | `after`; `after` with `after_needs: shipped` |
+| Stub above a card | An `after` on another project's row, labelled with it |
+| Heavy chain | The first longest chain by row count (`crit`) |
+| Dot, clock, face | Free at landing; `not_before` or `after_days`; `checkpoint: gate` |
+
+The SVG paints only through CSS custom properties (the Console's `--basalt-*` names), so it can be inlined in an HTML
+Report. `--format json` prints `nodes`, `edges`, `depth`, `crit` and `free`.
+
 ## Rebasing and replans
 
 Rebasing a plan file with the `plan` merge driver: `docs/operations.md` "Rebasing a plan file". A Replan, the lead's
