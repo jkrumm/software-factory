@@ -39,7 +39,7 @@ export const LANGUAGE = {
   change:
     'One row of the change stream: a kind, ids and states, never words. Its cursor (<txid>.<seq>) resumes the stream without losing or doubling a change',
   check:
-    'A shell command a request carries that exits 0 while the request is still needed. The errands loop runs it every hour (30 s, no model): exit 1 to 125 closes the request as not_needed with the output, anything that could not answer (missing command, timeout, signal) keeps it open with a note',
+    "A shell command a request carries that exits 0 while the request is still needed. It runs once at intake and the errands loop runs it every hour (30 s, no model): exit 1 to 125 closes the request as not_needed with the output, but only once the check has exited 0; until then that exit marks it broken. Anything that could not answer (missing command, timeout, signal) keeps it open with a note. A lead's Errand takes the same check, run by the desk pass",
   checking:
     'Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other',
   checkpoint:
