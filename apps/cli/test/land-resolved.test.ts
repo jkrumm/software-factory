@@ -33,20 +33,20 @@ describe('factory land', () => {
   })
 
   /** The branch edits README.md and pushes it; master edits the same line; the lead then resolves the rebase by hand. */
-  async function resolvedByHand(extra?: () => Promise<void>) {
-    await writeFile(join(work, 'README.md'), 'app\nmine\n')
+  async function resolvedByHand(extra?: () => Promise<void>, sides = { mine: 'mine\n', theirs: 'theirs\n' }) {
+    await writeFile(join(work, 'README.md'), `app\n${sides.mine}`)
     await git(work, 'add', '.')
     await git(work, 'commit', '--quiet', '-m', 'docs: the readme')
     await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
     const tip = await git(work, 'rev-parse', 'HEAD')
     const other = join(dir, 'other')
     await git(other, 'pull', '--quiet', 'origin', 'master')
-    await writeFile(join(other, 'README.md'), 'app\ntheirs\n')
+    await writeFile(join(other, 'README.md'), `app\n${sides.theirs}`)
     await git(other, 'commit', '--quiet', '-am', 'docs: theirs')
     await git(other, 'push', '--quiet', 'origin', 'master')
     await git(work, 'fetch', '--quiet', 'origin', 'master')
     await git(work, 'rebase', 'origin/master').catch(() => '')
-    await writeFile(join(work, 'README.md'), 'app\nmine\n')
+    await writeFile(join(work, 'README.md'), `app\n${sides.mine}`)
     await git(work, 'add', '.')
     await git(work, '-c', 'core.editor=true', 'rebase', '--continue')
     await extra?.()
@@ -79,6 +79,19 @@ describe('factory land', () => {
       await writeFile(join(work, 'README.md'), 'app\ntheirs\nmine\n')
       await git(work, 'commit', '--quiet', '--amend', '-a', '--no-edit')
     })
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('a conflict-only resolution keeps the review of the pushed tip')
+  })
+
+  test('a reordered union of the conflicting lines keeps the review at land', async () => {
+    await resolvedByHand(
+      async () => {
+        await writeFile(join(work, 'README.md'), 'app\na\nb\nc\nd\n')
+        await git(work, 'commit', '--quiet', '--amend', '-a', '--no-edit')
+      },
+      { mine: 'b\nd\n', theirs: 'a\nc\n' },
+    )
     const result = await land().done
     expect(result.code).toBe(0)
     expect(result.err).toContain('a conflict-only resolution keeps the review of the pushed tip')

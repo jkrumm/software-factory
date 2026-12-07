@@ -25,6 +25,20 @@ describe('resolution', () => {
     expect(resolution(merged, 'one\nreviewed side\n', SIZE).ok).toBe(false)
   })
 
+  test('both sides may be interleaved without losing or adding lines', () => {
+    const conflict = `start\n<<<<<<< ours\na\nc\n=======\nb\nd\n>>>>>>> theirs\nend\n`
+    expect(resolution(conflict, 'start\na\nb\nc\nd\nend\n', SIZE).ok).toBe(true)
+    expect(resolution(conflict, 'start\na\nb\nb\nd\nend\n', SIZE).ok).toBe(false)
+    expect(resolution(conflict, 'start\na\nb\nc\nd\nextra\nend\n', SIZE).ok).toBe(false)
+    expect(resolution(conflict, 'start\na\nb\nc\nd\nchanged\n', SIZE).ok).toBe(false)
+  })
+
+  test('repeated lines keep their multiplicity', () => {
+    const conflict = `<<<<<<< ours\na\na\n=======\nb\nc\n>>>>>>> theirs\n`
+    expect(resolution(conflict, 'a\nb\na\nc\n', SIZE).ok).toBe(true)
+    expect(resolution(conflict, 'a\nb\nb\nc\n', SIZE).ok).toBe(false)
+  })
+
   test('a conflict that never closes matches nothing', () => {
     expect(resolution(`one\n${'<'.repeat(SIZE)} ours\nbase side\n`, 'one\n', SIZE).ok).toBe(false)
   })
