@@ -338,7 +338,7 @@ describe('over the database', () => {
     const before = PlanContext.parse(await read(plan)).queue.closesPerDay
     const day = 86_400_000
     const closed = async (id: string, at: Date) => {
-      await issue(id, 'app', 'queued', at)
+      await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'app', 'closed', 'done', 2)`
       await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
         VALUES (${`ev_${++keys}`}, ${id}, ${`k_${keys}`}, 'closed', '{}'::jsonb, 'factory', ${at}, 'applied', 2, 'queued', 'closed')`
     }
