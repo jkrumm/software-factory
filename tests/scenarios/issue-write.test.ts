@@ -307,6 +307,24 @@ test('refile files a dropped Issue again with its facts, and its dependent waits
   const again = await run(w, ['issue', 'refile', old])
   expect(again.code).not.toBe(0)
   expect(again.err).toContain(`superseded by Issue ${next.slice(6)}`)
+
+  // a replacement dropped too is the one to file again: it holds the dependent now
+  await must(w, ['issue', 'cancel', next, '--reason', 'still too big'])
+  const stale = await run(w, ['issue', 'refile', old])
+  expect(stale.code).not.toBe(0)
+  expect(stale.err).toContain(`factory issue refile ${next.slice(6)}`)
+})
+
+test('refile points a copied needs edge at the replacement of a blocker that was filed again', async () => {
+  const [head, middle] = [await queued('chain-head'), await queued('chain-middle')]
+  await must(w, ['issue', 'link', middle, '--needs', head])
+  await must(w, ['issue', 'cancel', head, '--cascade', '--reason', 'cut again'])
+  const first = (await must(w, ['issue', 'refile', head])).json as { id: string }
+  const second = (await must(w, ['issue', 'refile', middle])).json as { id: string }
+  expect(await edgesOf(second.id)).toEqual([
+    { after_issue: first.id, kind: 'needs', broken: false, satisfied: false },
+    { after_issue: middle, kind: 'supersedes', broken: false, satisfied: false },
+  ])
 })
 
 test('cancel --cascade cancels the queued dependents transitively and leaves the started one', async () => {

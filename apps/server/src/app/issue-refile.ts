@@ -1,4 +1,5 @@
 import { cleanText, type Filer, parseSeat, PLAN_SHIPPED_OUTCOMES, type ResolvedSeat } from '@software-factory/contract'
+import { replacementOf } from '../domains/planning/chain.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { CollabActor } from '../kernel/events.ts'
@@ -124,7 +125,7 @@ async function carryFacts(
   return amended.ok ? ok(undefined) : amended
 }
 
-/** Why the old Issue cannot be filed again, or null: it must be closed without shipping and not replaced already. */
+/** Why the old Issue cannot be filed again, or null: it must be closed without shipping and never replaced. */
 async function refusal(stores: PlanningStores, from: Issue): Promise<PlanningError | null> {
   const n = issueNumber(from.id)
   const wrong = (detail: string): PlanningError => ({ kind: 'wrong_state', issue: from.id, detail })
@@ -135,14 +136,13 @@ async function refusal(stores: PlanningStores, from: Issue): Promise<PlanningErr
   if (PLAN_SHIPPED_OUTCOMES.includes(outcome)) {
     return wrong(`Issue ${n} closed ${outcome}: it shipped; file new work with factory issue new`)
   }
-  for (const edge of await stores.planning.edges()) {
-    if (edge.kind !== 'supersedes' || edge.after !== from.id) continue
-    const by = (await stores.reads.closuresOf([edge.issue])).get(edge.issue)
-    // a replacement that was itself dropped is the one to file again
-    if (by && !PLAN_SHIPPED_OUTCOMES.includes(by.outcome)) continue
-    return wrong(`Issue ${n} is superseded by Issue ${issueNumber(edge.issue)} already`)
-  }
-  return null
+  const by = replacementOf(await stores.planning.edges(), from.id)
+  if (by === from.id) return null
+  // what needed it, its plan row and its priority are the replacement's now: that one is filed again, if it is gone too
+  const closure = (await stores.reads.closuresOf([by])).get(by)
+  const gone = closure && !PLAN_SHIPPED_OUTCOMES.includes(closure.outcome)
+  const again = gone ? `: factory issue refile ${issueNumber(by)}` : ''
+  return wrong(`Issue ${n} is superseded by Issue ${issueNumber(by)} already${again}`)
 }
 
 /**
@@ -181,7 +181,8 @@ export async function refileIssue(
     // only a monitor or the owner stops a repo with an incident (`filedAs`)
     const lowered = old.kind === 'incident' && input.actor !== 'owner'
     const filer = { ...input.filer, ...(planRow ? { plan: planRow } : {}) }
-    const open = (await stores.planning.edges()).filter((edge) => edge.issue === from && !edge.satisfied)
+    const edges = await stores.planning.edges()
+    const open = edges.filter((edge) => edge.issue === from && !edge.satisfied)
     const notBefore =
       was.notBefore && Date.parse(was.notBefore) > deps.clock.now().getTime() ? was.notBefore : undefined
     const filed = await fileIn(stores.work, deps, {
@@ -214,7 +215,8 @@ export async function refileIssue(
     for (const edge of open) {
       await stores.planning.addEdge({
         issue: issue.id,
-        after: edge.after,
+        // a blocker that was filed again is needed in its replacement
+        after: edge.kind === 'needs' ? replacementOf(edges, edge.after) : edge.after,
         key: '',
         at,
         kind: edge.kind ?? 'after',
