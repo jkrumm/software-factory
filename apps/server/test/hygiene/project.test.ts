@@ -94,7 +94,16 @@ describe('projectProbe', () => {
   const rowsRead = (done: number) => ({
     project: 'repo-a',
     unneededDone: Array.from({ length: done }, (_, i) => `done-${i}`),
+    held: [],
   })
+  const heldPlan = [
+    'version: 1',
+    'rows:',
+    '  - { key: stub, issue: 2 }',
+    '  - { key: held, title: Held, facts: { why: x }, after: [stub], after_needs: shipped }',
+    '  - { key: next, title: Next, facts: { why: x }, after: [held] }',
+    '',
+  ].join('\n')
   const planRepo = (done: number) => repo({ 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': planOf(done) })
 
   test('a plan with 21 done rows nothing waits for is a finding that names the count and the keys', async () => {
@@ -122,10 +131,48 @@ describe('projectProbe', () => {
     expect(pruned.unjudged).toBeUndefined()
   })
 
+  test('a held row that rows not yet done wait for is a finding that names it and what it blocks', async () => {
+    const files = { 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': heldPlan }
+    const held = {
+      project: 'repo-a',
+      unneededDone: [],
+      held: [{ row: 'held', heldBy: ['stub (issue_2 closed dropped)'], blocks: ['next'] }],
+    }
+    const outcome = await projectProbe(TOOLS, repo(files), held)
+    expect(outcome.outcome).toBe('found')
+    expect(outcome.findings).toEqual([
+      expect.objectContaining({
+        key: 'project:docs/plan.yaml:held',
+        count: 1,
+        reproduce: 'factory plan show repo-a --format plain',
+      }),
+    ])
+    expect(outcome.findings[0]?.plan).toEqual(['held is held by stub (issue_2 closed dropped); blocks next'])
+  })
+
+  test('no held row, or one the checkout no longer holds, is no finding', async () => {
+    const files = { 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': heldPlan }
+    expect((await projectProbe(TOOLS, repo(files), { project: 'repo-a', unneededDone: [], held: [] })).outcome).toBe(
+      'clean',
+    )
+    const gone = {
+      project: 'repo-a',
+      unneededDone: [],
+      held: [{ row: 'gone', heldBy: ['stub (issue_2 closed dropped)'], blocks: ['next'] }],
+    }
+    expect((await projectProbe(TOOLS, repo(files), gone)).outcome).toBe('clean')
+  })
+
   test('a plan the server holds no rows of, or that does not parse, is not judged; no plan file is clean', async () => {
-    expect((await projectProbe(TOOLS, planRepo(21))).unjudged).toEqual(['project:docs/plan.yaml'])
+    expect((await projectProbe(TOOLS, planRepo(21))).unjudged).toEqual([
+      'project:docs/plan.yaml',
+      'project:docs/plan.yaml:held',
+    ])
     const broken = repo({ 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': 'version: 1\nrows: 3\n' })
-    expect((await projectProbe(TOOLS, broken, rowsRead(21))).unjudged).toEqual(['project:docs/plan.yaml'])
+    expect((await projectProbe(TOOLS, broken, rowsRead(21))).unjudged).toEqual([
+      'project:docs/plan.yaml',
+      'project:docs/plan.yaml:held',
+    ])
     const none = await projectProbe(TOOLS, repo({ 'project.yaml': GOOD, Makefile: MAKEFILE }))
     expect(none.outcome).toBe('clean')
     expect(none.unjudged).toBeUndefined()

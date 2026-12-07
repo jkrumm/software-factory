@@ -45,7 +45,7 @@ import type { HygieneJudgment, HygienePassRecord } from '../../domains/hygiene/p
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import { type DoctorReader, doctorMessage } from '../../domains/capacity/doctor.ts'
-import { unneededDoneRows } from '../../domains/planning/plan.ts'
+import { blockingHolds, unneededDoneRows } from '../../domains/planning/plan.ts'
 import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
 import { watchOwnsRed } from '../../domains/planning/signals.ts'
@@ -660,7 +660,11 @@ async function planRows(
     const views = await planViews(stores, deps.clock.now())
     const plans = projects.flatMap((p) => (p.plan ? [{ project: p.name, name: p.project.name, plan: p.plan }] : []))
     const statuses = views.flatMap((view) => view.rows)
-    return ok({ project: project.name, unneededDone: unneededDoneRows(project.name, plans, statuses) })
+    return ok({
+      project: project.name,
+      unneededDone: unneededDoneRows(project.name, plans, statuses),
+      held: blockingHolds(project.name, plans, statuses),
+    })
   })
 }
 

@@ -218,7 +218,7 @@ The repo's own retired-words check (`scripts/retired-words.ts`) over the living 
 
 ### project
 
-The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them.
+The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them. And its held rows: a row with `after_needs: shipped` that waits held (an `after` row closed `dropped` or `cancelled`) while rows not yet done wait for it is one finding that names it and what it blocks.
 
 - **Default:** on when detection finds what it reads: the repo has a `project.yaml`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
