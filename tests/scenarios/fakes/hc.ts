@@ -123,6 +123,13 @@ async function handle(request: Request): Promise<unknown> {
         writeFileSync(landed, bytes)
         return { path: landed, bytes: bytes.length }
       }
+      case 'terminal.interrupt': {
+        if (terminal?.state !== 'live') throw new Refusal('finished', `${address} has finished`)
+        ;(terminal.keys ??= []).push(['interrupt'])
+        const stopped = terminal.status !== null
+        if (stopped) terminal.status = { state: 'idle' }
+        return { outcome: stopped ? 'stopped' : 'unknown', key: stopped ? 'esc' : 'ctrl+c' }
+      }
       case 'terminal.kill':
         if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)
         terminal.state = 'finished'

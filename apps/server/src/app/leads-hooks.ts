@@ -3,6 +3,7 @@ import type { SpoolLine } from '@software-factory/contract/spool'
 import { parseLeadKey } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { decideStop, reportedSince, sendBackMessage } from '../domains/leads/stop.ts'
+import { memberOfKey } from '../domains/team/keep.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
@@ -11,7 +12,7 @@ import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
 /**
  * Stores one hook event of a lead's session and reacts to it in the same transaction, so a fact and the Issue event it
  * caused are both there or both not. The key (session, event, turn) makes a replay, from the socket or the spool, one
- * event. A line of a session that is no lead's is dropped.
+ * event. A team member's line goes to the team record (`memberHook`); a line of any other session is dropped.
  *
  * Reactions: a turn that starts ends an `unreported` or `wall` stall of that attempt (`woken`), and a `limit_stop` is
  * a `wall` stall and marks its account limit-hit until the window it ran into resets (`windows.hit`). Nothing else the hooks say moves the Issue; the session's state is derived when read.
@@ -20,11 +21,14 @@ export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Resul
   // The socket checks a line with this schema; a spool line gets the same check, so a row of a kind the reads cannot parse is never stored.
   if (!HookEventBody.safeParse(line).success) return ok({ recorded: false, reacted: null })
   const lead = parseLeadKey(line.session)
+  const member = deps.memberHook ? memberOfKey(line.session) : null
   // `pane_gone` and `runner_restarted` are the factory's own findings: a session never reports them.
-  if (!lead || line.kind === 'pane_gone' || line.kind === 'runner_restarted')
+  if ((!lead && !member) || line.kind === 'pane_gone' || line.kind === 'runner_restarted')
     return ok({ recorded: false, reacted: null })
   const at = new Date(line.at)
   if (Number.isNaN(at.getTime())) return ok({ recorded: false, reacted: null })
+  if (member && deps.memberHook) return deps.memberHook(member, line)
+  if (!lead) return ok({ recorded: false, reacted: null })
 
   // A port is never called inside a transaction: the window is read first.
   let wall = 'the account hit its window'

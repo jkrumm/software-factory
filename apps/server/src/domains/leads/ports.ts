@@ -173,6 +173,10 @@ export interface Terminals {
     /** how long the core may hold the text for a draft the owner is typing (its `draft_wait`) before it answers */
     holdMs?: number
   }): Promise<Result<'typed' | 'busy'>>
+  /** what the terminal's screen shows now */
+  screen(terminal: string): Promise<Result<string>>
+  /** presses the terminal's stop key (`hc interrupt`); `still_working`: the program went on */
+  interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>>
   /** sends a file beside the terminal (`hc put`): the path it landed at, as the terminal's machine sees it */
   put(input: { terminal: string; name: string; text: string }): Promise<Result<string>>
   /**
@@ -385,6 +389,8 @@ export interface TranscriptTails {
   apiError(path: string): Promise<Result<TranscriptApiError | null>>
   /** the session's last assistant words, newest last, at most `max` characters; null when it said nothing readable */
   lastWords(path: string, max: number): Promise<Result<string | null>>
+  /** the context of the session's last model call: its input, cache read and cache creation tokens; null when none reads */
+  contextTokens(path: string): Promise<Result<number | null>>
   /** when the session last wrote its transcript (an OpenCode database: or its write-ahead log); null when the path is not one */
   lastWrite(path: string): Promise<Result<Date | null>>
 }

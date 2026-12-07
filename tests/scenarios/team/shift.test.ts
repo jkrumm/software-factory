@@ -53,6 +53,8 @@ function world() {
     account: async () => ok('default'),
     token: (member) => memberToken(OWNER_TOKEN, member),
     idleMs: IDLE_MS,
+    uow,
+    clearAboveTokens: 175_000,
   })
   const must = async <T>(result: Promise<{ ok: true; value: T } | { ok: false; error: unknown }>): Promise<T> => {
     const out = await result

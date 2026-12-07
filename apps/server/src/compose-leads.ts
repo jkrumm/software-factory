@@ -33,6 +33,7 @@ import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { memberToken } from './kernel/member-token.ts'
+import { memberHooks, type TeamUow } from './app/team-hooks.ts'
 import { teamShifts, type TeamShifts } from './app/team-shifts.ts'
 import type { TeamUses } from './app/team.ts'
 import type { TeamWakes } from './app/team-wakes.ts'
@@ -110,10 +111,16 @@ export function composeLeads(input: {
   open: Pick<LeadDeps, 'openSeat'>
   capacity: Pick<LeadDeps, 'seats' | 'claims' | 'windows'> & {
     /** the account a team member's fresh session starts on; null when none is open */
-    freshAccount: () => Promise<Result<string | null, PortError>>
+    freshAccount: (except: string | null) => Promise<Result<string | null, PortError>>
   }
   /** the team record's verbs and wake queue, and the owner's token the members' tokens derive from */
-  team: { uses: TeamUses; wakes: TeamWakes; ownerToken: string }
+  team: {
+    uses: TeamUses
+    wakes: TeamWakes
+    uow: TeamUow
+    clearAboveTokens: number
+    ownerToken: string
+  }
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
@@ -180,6 +187,7 @@ export function composeLeads(input: {
       processes: input.host.processes,
       slotCwds: input.host.slotCwds,
     },
+    memberHook: memberHooks({ uow: input.team.uow, hit: (account, at) => input.capacity.windows.hit(account, at) }),
     apiErrors: apiErrorPorts({
       tails: fileTranscriptTails({
         archiveDir: s.archiveDir,
@@ -229,6 +237,8 @@ export function composeLeads(input: {
       wakes: input.team.wakes,
       log: input.team.uses.log,
       terminals: deps.terminals,
+      uow: input.team.uow,
+      clearAboveTokens: input.team.clearAboveTokens,
       role: (name) => deps.roles.role(name),
       home: () => deps.repos.locate(SELF_REPO),
       account: input.capacity.freshAccount,

@@ -5,6 +5,7 @@ import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import { type EndState, type Pause, pausedBy, type PauseState, pauseState } from '../domains/team/record.ts'
 import { runningShift } from '../domains/team/wakes.ts'
+import { memberTranscript } from '../domains/team/keep.ts'
 import { queueWake } from './team-wakes.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -14,6 +15,8 @@ export interface TeamDeps {
   ids: IdSource
   /** `config/team.json`: shifts a member may begin in a host-local day */
   wakesPerDay: number
+  /** the context size a transcript's last model call held; null when it does not read */
+  contextTokens?: (transcript: string) => Promise<number | null>
 }
 
 /** What the record refuses; the route turns each into its status. */
@@ -45,23 +48,44 @@ export function teamUses(deps: TeamDeps) {
   const run = <T>(work: (team: TeamStore) => Promise<Result<T, TeamError>>) =>
     uow.run<T, TeamError>(({ team }) => work(team))
 
+  /** Read before the closing line's transaction opens: a port is never called inside one. */
+  const contextOf = async (member: string): Promise<number | null> => {
+    if (!deps.contextTokens) return null
+    const path = await uow.run(async ({ team }) => ok(memberTranscript(await team.events(), member)))
+    return path.ok && path.value ? deps.contextTokens(path.value) : null
+  }
+
   return {
     /**
      * A shift's closing line. The same shift logged twice is one line (the first stays). A line that names no shift closes
      * the member's running one (the shift the server sent it), else it stands alone.
      */
-    log: (input: { member: string; shift: string | undefined; endState: EndState; line: string; issues: string[] }) =>
-      run(async (team) => {
+    log: async (input: {
+      member: string
+      shift: string | undefined
+      endState: EndState
+      line: string
+      issues: string[]
+    }) => {
+      const contextTokens = input.endState === 'failed' ? null : await contextOf(input.member)
+      return run(async (team) => {
         const shift = input.shift ?? runningShift(await team.events(), input.member)?.shift ?? ids.next('shift')
         const stored = await team.append({
           key: key('shift', input.member, shift, 'logged'),
           member: input.member,
           at: clock.now(),
           kind: 'shift_logged',
-          payload: { shift, endState: input.endState, line: input.line, issues: input.issues },
+          payload: {
+            shift,
+            endState: input.endState,
+            line: input.line,
+            issues: input.issues,
+            ...(contextTokens === null ? {} : { contextTokens }),
+          },
         })
         return ok({ member: input.member, shift, endState: input.endState, replayed: !stored })
-      }),
+      })
+    },
 
     /** A referral to one member; it queues a wake of the receiver and no one else's, unless the receiver is paused. */
     refer: (input: {

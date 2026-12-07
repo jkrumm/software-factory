@@ -1,4 +1,4 @@
-import type { OpenWhen } from '@software-factory/contract'
+import type { HookEventAnswer, OpenWhen } from '@software-factory/contract'
 import type { Rung } from '../domains/leads/light.ts'
 import type {
   ApiErrorPorts,
@@ -22,7 +22,9 @@ import type { Issue } from '../domains/work/issue.ts'
 import { replay, type AppliedRecord } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
-import { portError, type PortError } from '../kernel/result.ts'
+import { portError, type PortError, type Result } from '../kernel/result.ts'
+import type { MemberName } from '../kernel/events.ts'
+import type { SpoolLine } from '@software-factory/contract/spool'
 import type { IssueWriteError } from './issues.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -32,6 +34,8 @@ export type LeadsUow = UnitOfWork<{ work: WorkStore; leads: LeadStore; quality: 
 
 /** Everything the leads' use cases need; `main.ts` composes it, the scenarios and tests bring fakes of the ports. */
 export interface LeadDeps {
+  /** takes a hook line of a team member's session (`team-hooks.ts`); absent: it is dropped */
+  memberHook?: (member: MemberName, line: SpoolLine) => Promise<Result<HookEventAnswer, PortError>>
   uow: LeadsUow
   clock: Clock
   ids: IdSource

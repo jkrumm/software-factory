@@ -1074,10 +1074,15 @@ function accountLoad(snap: Snapshot): { loaded: Set<string>; leads: Map<string, 
  * The account a team member's fresh session starts on: the one a new lead would get, with no project's list (a member holds
  * no repo claim). Read only. Null: no account is open.
  */
-export async function pickFreshAccount(deps: PlanningDeps): Promise<Result<string | null, PortError>> {
+export async function pickFreshAccount(
+  deps: PlanningDeps,
+  /** never this one: the account whose wall the session sits at, which a reading may still show open */
+  except: string | null = null,
+): Promise<Result<string | null, PortError>> {
   return deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
-    const pick = pickAccount({ readings: snap.readings, ...accountLoad(snap), now: snap.now })
+    const readings = snap.readings.filter((r) => r.account !== except)
+    const pick = pickAccount({ readings, ...accountLoad(snap), now: snap.now })
     return ok(pick.picked?.account ?? null)
   })
 }
