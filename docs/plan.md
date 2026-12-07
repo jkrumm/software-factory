@@ -235,7 +235,8 @@ repeated) on a settling or queued Issue; `link` also takes `--days <n>` and `--r
 `needs` is released only by a close that shipped and otherwise breaks; `follows` and `supersedes` hold nothing.
 `factory issue link <id> --relax <blocker>` turns an open or broken `needs` edge into `after`. For a duplicate, name the
 Issue that keeps the work: `factory issue supersede <closed> --by <keeper>`, or `factory issue cancel <open> --by <keeper>`
-for one still open; both move the dependents' `after` and `needs` edges to the keeper.
+for one still open; both move the dependents' `after` and `needs` edges to the keeper. The edge of a lead's own `issue defer --after` stays:
+that lead wakes on the close and is told which Issue keeps the work.
 
 The Issue's edges are not in `factory issue show`; `factory read chain --issue <id> --format plain` lists what an Issue
 is blocked by and what it blocks.
