@@ -37,12 +37,14 @@
   <!-- A fail-closed launch (exit 78) retries at this pace, not in a tight loop. -->
   <key>ThrottleInterval</key>
   <integer>30</integer>
-  <!-- launchd sends SIGTERM, then SIGKILL after ExitTimeOut. The new core ends itself within its own 30 s drain deadline
-       (apps/server/src/shutdown.ts, DRAIN_DEADLINE_MS): draining aborts a lead start in flight instead of waiting for
-       it, the steps run in order, and the deadline exits 1 wherever the stop is stuck. 240 s stays as the outer bound, for a process
-       that outlives its own deadline (a bug): the runbook then reads the PID before the stop and kills that PID, never a pattern. -->
+  <!-- launchd sends SIGTERM, then SIGKILL after ExitTimeOut. launchd caps ExitTimeOut at 60 s (a larger value is logged as
+       "ExitTimeOut is larger than the maximum allowed. Changing it to 60"), so 60 is the real bound. The new core ends itself
+       within its own 30 s drain deadline (apps/server/src/shutdown.ts, DRAIN_DEADLINE_MS): draining aborts a lead start in flight
+       instead of waiting for it, the steps run in order, and the deadline exits 1 wherever the stop is stuck. 60 s stays as the outer
+       bound, for a process that outlives its own deadline (a bug): the runbook then reads the PID before the stop and kills that PID,
+       never a pattern. -->
   <key>ExitTimeOut</key>
-  <integer>240</integer>
+  <integer>60</integer>
 
   <!-- Interactive, because launchd throttles a job with no ProcessType (CPU and I/O, priority 20 on the mini) and the leads'
        work runs unthrottled under herdr-core (31): with every core busy the control plane starved first. On 2026-11-14 at
