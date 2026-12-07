@@ -155,6 +155,7 @@ export const ProjectMerge = z
     /** merge-lock calls that got the window, and of those the ones whose command exited 0 */
     windows: z.number().int().min(0),
     merges: z.number().int().min(0),
+    /** over every held window, merged or not; throughput's `mergeLock.holdMedianMinutes` takes the merged ones only */
     holdMedianMinutes: z.number().min(0),
     waitMedianMinutes: z.number().min(0),
     waitP90Minutes: z.number().min(0),

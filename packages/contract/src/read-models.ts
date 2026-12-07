@@ -2495,13 +2495,16 @@ export const ThroughputModel = z
           /** got the window, held it 20 s or longer and did not merge, and the minutes they held it */
           burned: z.number().int(),
           burnedMinutes: z.number(),
-          /** the share of acquired windows whose head had green CI on entry, over those that said; null when none did */
+          /**
+           * The share of acquired windows whose head had green CI on entry, over those that said (a `--no-ci` call counts as
+           * not green); null when none did
+           */
           enteredGreen: nullableNumber,
           /** calls during whose wait a later request got the window first */
           overtaken: z.number().int(),
           /** calls that never got the window */
           gaveUp: z.number().int(),
-          /** the median hold of the merged windows, null when none merged */
+          /** the median hold of the merged windows only (`ProjectMerge`'s takes every held window), null when none merged */
           holdMedianMinutes: nullableNumber,
           /**
            * Acquired windows whose head was not one proven green before the wait, and their hold: a rebase moved it, or none
@@ -2509,7 +2512,7 @@ export const ThroughputModel = z
            */
           headMoved: z.number().int(),
           headMovedHoldMinutes: z.number(),
-          /** pull request CI runs per merged lead branch, null when no merged window is a lead's with a run */
+          /** pull request CI runs per merged lead branch that has a stored run, null when no merged window is such a lead's */
           ciRunsPerMerge: nullableNumber,
           /** the calls a `factory land` step refused, by step */
           refusedBy: z.record(z.string(), z.number().int()),
