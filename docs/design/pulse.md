@@ -23,8 +23,8 @@ States: every card keeps its slots while it reads; a figure nobody counted is a 
 nothing in flight is one empty state. The night's digest and the running endeavours show above the bar on the first visit
 between 05:00 and noon, for half an hour.
 
-Done since 07:00 yesterday sits above the time chart: the totals shipped, dropped and failed, the newest eight planned
-completions as rows under their product, and the upkeep as one line with its classes. Its window is the server's
+Done since 07:00 yesterday sits above the time chart: the totals shipped, dropped and failed, eight planned
+completions as rows under their product (the products take turns, each with its newest), and the upkeep as one line with its classes. Its window is the server's
 (`GET /v1/done`), fixed rather than a visit, read every 5 minutes; the title's hover says where it starts. Its
 completions flow into two columns where the block is wide, and at 390 it keeps its rows rather than folding to a sentence.
 

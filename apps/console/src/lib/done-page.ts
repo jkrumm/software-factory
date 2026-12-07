@@ -19,15 +19,22 @@ export interface DoneGroup {
   lines: DoneLine[]
 }
 
-/** The newest `DONE_SHOWN` completions grouped by product (products by name), and how many are not listed. */
+/**
+ * Up to `DONE_SHOWN` completions grouped by product (products by name), and how many are not listed. The products take
+ * turns, each giving its newest left, so a busy one never crowds the others out of the block.
+ */
 export function doneGroups(planned: readonly DoneLine[]): { groups: DoneGroup[]; more: number } {
-  const shown = planned.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, DONE_SHOWN)
-  const products = [...new Set(shown.map((line) => line.product))].toSorted((a, b) => a.localeCompare(b, 'en'))
-  const groups = products.map((product) => ({
-    product,
-    total: planned.filter((line) => line.product === product).length,
-    lines: shown.filter((line) => line.product === product),
-  }))
+  const newest = planned.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const queues = Map.groupBy(newest, (line) => line.product)
+  const turns = Math.max(0, ...[...queues.values()].map((lines) => lines.length))
+  const shown = Array.from({ length: turns }, (_, turn) => [...queues.values()].flatMap((lines) => lines[turn] ?? []))
+    .flat()
+    .slice(0, DONE_SHOWN)
+  const products = [...queues.keys()].toSorted((a, b) => a.localeCompare(b, 'en'))
+  const groups = products.flatMap((product) => {
+    const lines = shown.filter((line) => line.product === product)
+    return lines.length ? [{ product, total: queues.get(product)?.length ?? 0, lines }] : []
+  })
   return { groups, more: planned.length - shown.length }
 }
 
