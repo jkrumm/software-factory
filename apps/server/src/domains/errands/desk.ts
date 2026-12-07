@@ -1,17 +1,17 @@
 import { DESK_EVERY_MS, type ScreenWait } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES, needOf } from './need.ts'
 import type { ErrandRecord } from './ports.ts'
+import { ASK_HUMAN_SOURCE } from './request.ts'
 
 /** The owner is back at the desk after this long without a Console read. */
 const PRESENCE_GAP_MS = 2 * 3_600_000
 /** While he is away, a pushed command is pushed again no sooner than this (it waits in a dialog until then). */
 const PUSH_AGAIN_MS = 6 * 3_600_000
 /**
- * `ask-human.sh ask` shows the dialog itself as soon as the factory holds its request: a push beside it is a second dialog
- * and a second run of its command.
+ * How long the push of `ask-human.sh ask` can still be open: its dialog (10 minutes) and then its command's run (15
+ * minutes). It shows that dialog as soon as the factory holds its request, so a push beside it is a second dialog and a
+ * second run.
  */
-const ASKER_PUSHES = 'ask-human'
-/** How long the asker's own push can still be open: its dialog (10 minutes) and then its command's run (15 minutes). */
 const ASKER_HOLD_MS = 30 * 60_000
 /** Checks, re-screens and pushes one pass makes. */
 export const DESK_CHECKS = 30
@@ -123,11 +123,11 @@ export function pushQueue(
 
 /** When its command last went to the MacBook: the desk's push, else the run its asker's own push came back with. */
 const lastPush = (errand: ErrandRecord): Date | null =>
-  errand.pushedAt ?? (errand.source === ASKER_PUSHES ? errand.runAt : null)
+  errand.pushedAt ?? (errand.source === ASK_HUMAN_SOURCE ? errand.runAt : null)
 
 /** Whether the asker's own push of this request may still be open on the MacBook. */
 const askerHolds = (errand: ErrandRecord, now: Date): boolean =>
-  errand.source === ASKER_PUSHES &&
+  errand.source === ASK_HUMAN_SOURCE &&
   errand.pushedAt === null &&
   now.getTime() - errand.raisedAt.getTime() < ASKER_HOLD_MS
 

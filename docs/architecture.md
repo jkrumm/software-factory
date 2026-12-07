@@ -228,7 +228,7 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
   report (`MACBOOK_REPORTS`, `adapters/shell/macbook-check-runner.ts`); an unreachable MacBook is `unrunnable`.
 - The desk pass (`app/loops/desk.ts`) pushes MacBook dialogs for `secret` and `hands` only, through the dotfiles' ask-human script. A `place` waits on
   Needs you; an `approval` never goes to the MacBook. A push still pending (`PUSH_PENDING`) sets the Errand's `screen_wait` until the screen comes back
-  (`screenBack`).
+  (`screenBack`). A request of `ask-human` shows its own dialog, so the pass leaves it for 30 minutes (`ASKER_HOLD_MS`).
 - A done is checked: `finishErrand` reopens an Errand whose check still says needed. A command that fails twice ends (`retireFailed`, `MAX_RUN_TRIES`).
   `approve` (`app/checkpoints-approve.ts`) is recorded consent, not a barrier.
 - Turn back closes the Errand `turned_back`. The orchestrator's done needs `confirmedBy` and is never for an `approval`.
