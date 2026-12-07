@@ -81,6 +81,7 @@ function world() {
     },
     clock,
     wakesPerDay: 12,
+    checkBudget: async () => {},
     errands: async () => facts.errands,
     filedSince: async (since) => facts.filed.filter((issue) => issue.at > since),
     lastReadyAt: async (now) => (facts.lastReady === 'now' ? now : facts.lastReady),
