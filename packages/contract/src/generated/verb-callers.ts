@@ -97,6 +97,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read machine': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read machines': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read needs': ['owner', 'orchestrator', 'agent', 'read', 'member'],
+  'read open-for-you': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read overview': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'plan context': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read project-index': ['owner', 'orchestrator', 'agent', 'read', 'member'],
