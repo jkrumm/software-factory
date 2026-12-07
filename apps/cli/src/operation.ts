@@ -8,7 +8,7 @@ import { restartPatience } from './restart-wait.ts'
 import { repoNameOfCheckout } from './checkout.ts'
 import { FactoryError, kindForStatus, noticeLine, usage } from './exit.ts'
 import { OPERATION_EXTENSIONS } from './filing.ts'
-import { issueIdOf, normalizeBody, validateBody } from './body-schema.ts'
+import { issueIdOf, normalizeBody, unknownBodyKeys, validateBody } from './body-schema.ts'
 import { commandLine } from './fix.ts'
 import { capPlain, type Format, plain, render } from './output.ts'
 
@@ -458,6 +458,20 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   if (op.body) {
     body = normalizeBody(op, body)
     validateBody(op, body)
+    const dropped = unknownBodyKeys(op, body)
+    if (dropped.length) {
+      const flags = dropped
+        .filter((key) => extensionOf(op)?.flags?.some((flag) => flag.name === key))
+        .map((key) => `--${key}`)
+      const one = dropped.length === 1
+      io.err(
+        `${noticeLine({
+          kind: 'correction',
+          message: `${commandOf(op)}: ${dropped.map((key) => `"${key}"`).join(', ')} ${one ? 'is not a body key' : 'are not body keys'} of this command, so nothing is stored for ${one ? 'it' : 'them'}${flags.length ? `; ${flags.join(', ')} ${flags.length === 1 ? 'is' : 'are'} the flag form` : ''}`,
+          fix: '',
+        })}\n`,
+      )
+    }
     body = namedBody(op, body)
   }
   return { path, query, body }

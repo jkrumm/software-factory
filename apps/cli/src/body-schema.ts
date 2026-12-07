@@ -208,6 +208,14 @@ export function validateBody(op: Operation, body: unknown): void {
   )
 }
 
+/** The top-level keys of a body the contract does not name: the server strips them, so nothing is stored for them. */
+export function unknownBodyKeys(op: Operation, body: unknown): string[] {
+  const found = rootOf(op)
+  if (!found || !isJson(body) || !isJson(found.body.properties)) return []
+  const known = found.body.properties
+  return Object.keys(body).filter((key) => !Object.hasOwn(known, key))
+}
+
 /** The JSON Schema of the body as the server reads it, the root reference followed. */
 export function bodyJsonSchema(op: Operation): Json {
   const found = rootOf(op)
