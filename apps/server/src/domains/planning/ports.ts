@@ -227,7 +227,7 @@ export interface IssueReads {
   repoStatesOf(ids: readonly IssueId[]): Promise<Map<IssueId, { repo: string; state: 'open' | 'closed' }>>
   /** the Issues waiting on a dependency */
   dependencyWaits(): Promise<DependencyWait[]>
-  /** of the open Issues not in a dependency wait, what a `defer` left behind */
+  /** of the open Issues, what a `defer` stored that no current dependency wait names */
   abandonedDeferWaits(): Promise<AbandonedWaits>
   /** the Issues waiting for a time */
   timerWaits(): Promise<TimerWait[]>

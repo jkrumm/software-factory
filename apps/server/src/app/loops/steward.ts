@@ -1062,6 +1062,8 @@ async function breakClaimDeadlocks(deps: StewardDeps, pass: StewardPass): Promis
 async function deferHolder(deps: StewardDeps, holder: ClaimHolder): Out<boolean> {
   return deps.uow.run(async (stores) => {
     const { work } = stores
+    // before the first write on the Issue, as every writer of an edge takes it
+    await stores.capacity.lock()
     const history = await work.history(holder.issue)
     if (!history) return ok(false)
     const issue = replay(holder.issue, history)

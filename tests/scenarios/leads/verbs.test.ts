@@ -157,6 +157,15 @@ test('a wait the owner ends by waking the lead leaves no edge and no gate behind
   await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', blocker, '--after', stated, '--gate', gate])
   await w.note(issue, 'go on without it', { wake: true })
   expect(await stateOf(issue)).toEqual(['working', null])
+  // deferred again before a pass ran: the new wait keeps what it names, the rest of the old one goes
+  const other = await w.admitted()
+  await w.tick()
+  await w.cli(['issue', 'defer', issue, '--attempt', '1', '--after', other])
+  expect((await w.cli(['plan', 'pass'])).code).toBe(0)
+  const kept = await w.world.db.sql`
+    SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue} ORDER BY created_at`
+  expect([...kept]).toEqual([{ after_issue: stated }, { after_issue: other }])
+  await w.note(issue, 'and without that one', { wake: true })
   expect((await w.cli(['plan', 'pass'])).code).toBe(0)
   const edges = await w.world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue}`
   expect([...edges]).toEqual([{ after_issue: stated }])

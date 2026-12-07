@@ -179,19 +179,31 @@ export function readIssues(tx: SQL): IssueReads {
     },
 
     async abandonedDeferWaits() {
+      // what the Issue's current dependency wait names, null in any other state
+      const current = tx`
+        LEFT JOIN LATERAL (
+          SELECT x.wait FROM factory.issue_events x
+          WHERE i.wait_reason = 'dependency' AND x.issue_id = i.id AND x.result = 'applied'
+          ORDER BY x.version DESC LIMIT 1
+        ) w ON true`
       const edges: { issue_id: string; after_issue: string }[] = await tx`
         SELECT e.issue_id, e.after_issue
         FROM factory.planning_edges e
-        JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed' AND i.wait_reason IS DISTINCT FROM 'dependency'
-        WHERE e.kind = 'after' AND e.satisfied_at IS NULL AND 'defer' = (
-          SELECT a.source FROM factory.edge_events a
-          WHERE a.issue_id = e.issue_id AND a.target = e.after_issue AND a.kind = e.kind AND a.op = 'added'
-          ORDER BY a.id DESC LIMIT 1)`
+        JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
+        ${current}
+        WHERE e.kind = 'after' AND e.satisfied_at IS NULL
+          AND NOT COALESCE(w.wait->'after' @> to_jsonb(e.after_issue), false)
+          AND 'defer' = (
+            SELECT a.source FROM factory.edge_events a
+            WHERE a.issue_id = e.issue_id AND a.target = e.after_issue AND a.kind = e.kind AND a.op = 'added'
+            ORDER BY a.id DESC LIMIT 1)`
       const gates: { issue_id: string; kind: GateKind; ref: string }[] = await tx`
         SELECT g.issue_id, g.kind, g.ref
         FROM factory.planning_gates g
-        JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed' AND i.wait_reason IS DISTINCT FROM 'dependency'
-        WHERE g.source = 'defer' AND g.passed_at IS NULL`
+        JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+        ${current}
+        WHERE g.source = 'defer' AND g.passed_at IS NULL
+          AND NOT COALESCE(w.wait->'gates' @> to_jsonb(g.kind || ':' || g.ref), false)`
       return {
         edges: edges.map((e) => ({ issue: idOf(e.issue_id), after: idOf(e.after_issue) })),
         gates: gates.map((g) => ({ issue: idOf(g.issue_id), kind: g.kind, ref: g.ref })),
