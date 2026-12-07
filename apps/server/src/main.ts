@@ -565,7 +565,7 @@ async function serve(booted: Booted): Promise<void> {
     },
     retroFigures,
     letter: {
-      line: makeNotifier(checkpointSettings.line),
+      notifier: makeNotifier(checkpointSettings.line),
       headline: async (now) =>
         (
           await readPulseModel(

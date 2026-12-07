@@ -57,9 +57,8 @@ import { SCREEN_LOOP, screenLoop } from './app/loops/screen.ts'
 import { SELFWATCH_LOOP, selfwatchLoop } from './app/loops/selfwatch.ts'
 import { DEFAULT_STEWARD_RULES, type LoopSettings } from './app/loops/settings.ts'
 import { SHIFTS_LOOP, shiftsLoop } from './app/loops/shifts.ts'
-import { LETTER_LOOP, letterLoop } from './app/loops/letter.ts'
+import { LETTER_LOOP, type LetterDeps, letterLoop } from './app/loops/letter.ts'
 import { readQueuePauses } from './read/letter.ts'
-import type { Line } from './domains/checkpoints/ports.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { TEAM_LOOP, teamLoop } from './app/loops/team.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
@@ -113,7 +112,7 @@ export interface LoopContext {
     queueReasons: () => Promise<QueueReasons | null>
   }
   /** what the daily letter reads besides the record: the Pulse's headline line */
-  letter: { headline: (now: Date) => Promise<string>; line: Line }
+  letter: Pick<LetterDeps, 'headline' | 'notifier'>
   /** the figures a retro finding names, read again (`readRetro`): built only when a closed retro finding is due */
   retroFigures: Parameters<typeof frictionLoop>[1]['retroFigures']
   sql: SQL
@@ -487,7 +486,7 @@ export function composeLoops(ctx: LoopContext) {
     letterLoop(wiring(LETTER_LOOP), {
       uow,
       clock: ctx.clock,
-      notifier: ctx.letter.line,
+      notifier: ctx.letter.notifier,
       link: ctx.checkpointSettings.line.consoleUrl,
       headline: ctx.letter.headline,
       queuePauses: (now) => readQueuePauses(sql, now),
