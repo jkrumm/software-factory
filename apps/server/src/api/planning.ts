@@ -1,7 +1,14 @@
 import {
   AfterAnswer,
   AfterBody,
+  EDGE_KINDS,
   ErrorBody,
+  LinkAnswer,
+  LinkBody,
+  SupersedeAnswer,
+  SupersedeBody,
+  UnlinkAnswer,
+  UnlinkBody,
   FetchQuery,
   PlanContext,
   PlanContextQuery,
@@ -29,6 +36,7 @@ import { projectJsonSchema } from '@software-factory/contract/project'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { RowState } from '../domains/planning/plan.ts'
+import type { EdgeTargets, SupersedeInput } from '../app/planning-chain.ts'
 import type { PlanningError } from '../app/planning-deps.ts'
 import type { ReplanApplyInput, ReplanOpResult, Replanned } from '../app/planning-replan.ts'
 import type { PassResult } from '../app/planning-pass.ts'
@@ -81,6 +89,21 @@ export interface PlanningApi {
     filer?: Filer | undefined
   }): Promise<Result<Replanned, PlanningError | PortError>>
   applyReplan(input: ReplanApplyInput): Promise<Result<ReplanOpResult[], PlanningError | PortError>>
+  link(input: {
+    issue: IssueId
+    targets: EdgeTargets
+    relax?: IssueId | undefined
+    days?: number | undefined
+    reason?: string | undefined
+    actor: CollabActor
+  }): Promise<Result<{ added: number; relaxed: number }, PlanningError | PortError>>
+  unlink(input: {
+    issue: IssueId
+    targets: EdgeTargets
+    reason?: string | undefined
+    actor: CollabActor
+  }): Promise<Result<{ removed: number }, PlanningError | PortError>>
+  supersede(input: SupersedeInput): Promise<Result<{ moved: number }, PlanningError | PortError>>
   prio(input: {
     issue: IssueId
     value: number
@@ -94,10 +117,32 @@ const failure = (error: string, code: string, details?: Record<string, unknown>)
 
 type Failure = { status: 404 | 409 | 503; body: ErrorBody }
 
+type TargetBody = Partial<Record<(typeof EDGE_KINDS)[number], string[] | undefined>>
+
+/** The targets of `link` and `unlink` as Issue ids; null when one is not an Issue id. */
+function targetsOf(body: TargetBody): EdgeTargets | null {
+  const targets: EdgeTargets = {}
+  for (const kind of EDGE_KINDS) {
+    const ids = (body[kind] ?? []).map(issueOf)
+    if (ids.includes(null)) return null
+    if (ids.length > 0) targets[kind] = ids.filter((id): id is IssueId => id !== null)
+  }
+  return targets
+}
+
+/** The 422 for a body key that is no edge kind (or other field of the verb); null when every key is known. */
+function unknownKind(body: object, fields: Readonly<Record<string, unknown>>): ErrorBody | null {
+  const unknown = Object.keys(body).filter((name) => !Object.hasOwn(fields, name))
+  if (unknown.length === 0) return null
+  return failure(`unknown edge kind ${unknown.join(', ')}: an edge kind is ${EDGE_KINDS.join(', ')}`, 'unknown_kind', {
+    fields: unknown,
+  })
+}
+
 const nameOf = (issue: IssueId) => `Issue ${issueNumber(issue)}`
 
 /** Every way a planning verb says no, as the status and the body a person reads. */
-function failureOf(error: PlanningError | PortError): Failure {
+export function failureOf(error: PlanningError | PortError): Failure {
   switch (error.kind) {
     case 'unknown_issue':
       return { status: 404, body: failure(`no ${nameOf(error.issue)}`, 'not_found') }
@@ -115,7 +160,12 @@ function failureOf(error: PlanningError | PortError): Failure {
     case 'unknown_edge':
       return {
         status: 404,
-        body: failure(`${nameOf(error.issue)} does not wait for ${nameOf(error.after)} by a stored edge`, 'not_found'),
+        body: failure(
+          error.edge
+            ? `${nameOf(error.issue)} has no open ${error.edge} edge to ${nameOf(error.after)}`
+            : `${nameOf(error.issue)} does not wait for ${nameOf(error.after)} by a stored edge`,
+          'not_found',
+        ),
       }
     case 'unknown_project':
       return { status: 404, body: failure(`no project ${error.project}`, 'not_found') }
@@ -580,6 +630,104 @@ export const planningRoutes = (
           operationId: 'issue.replan',
           summary:
             'the Replan lead applies its approved Spec to its own project: body {"attempt":1,"edges":{"add":[{"issue":"issue_7","after":["issue_5"]}],"remove":[]},"cancel":[{"issue":"issue_9","reason":"..."}]}',
+        },
+      },
+    )
+    .post(
+      '/issues/:id/link',
+      async ({ params, body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const refused = unknownKind(body, LinkBody.shape)
+        if (refused) return status(422, refused)
+        const issue = issueRef(params.id)
+        if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
+        const targets = targetsOf(body)
+        const relax = body.relax === undefined ? undefined : issueOf(body.relax)
+        if (!targets || relax === null) return status(404, failure('a target is not an Issue id', 'not_found'))
+        if (!relax && Object.keys(targets).length === 0) {
+          return status(422, failure(`give one of ${EDGE_KINDS.join(', ')} or relax`, 'refused'))
+        }
+        if (body.days !== undefined && !targets.after && !targets.needs) {
+          return status(422, failure('days holds an after or needs edge: give one', 'refused'))
+        }
+        const linked = await api.link({
+          issue,
+          targets,
+          relax,
+          days: body.days,
+          reason: body.reason,
+          actor: collabActorOf(request),
+        })
+        if (!linked.ok) {
+          const out = failureOf(linked.error)
+          return status(out.status, out.body)
+        }
+        return status(200, LinkAnswer.parse({ issue, ...linked.value }))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        body: LinkBody,
+        response: { 200: LinkAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'issue.link',
+          summary:
+            'add edges of any kind to a queued or settling Issue (after, needs, follows, supersedes; refuses a cycle), or --relax a needs edge into after',
+        },
+      },
+    )
+    .post(
+      '/issues/:id/unlink',
+      async ({ params, body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const refused = unknownKind(body, UnlinkBody.shape)
+        if (refused) return status(422, refused)
+        const issue = issueRef(params.id)
+        if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
+        const targets = targetsOf(body)
+        if (!targets) return status(404, failure('a target is not an Issue id', 'not_found'))
+        if (Object.keys(targets).length === 0) {
+          return status(422, failure(`give one of ${EDGE_KINDS.join(', ')}`, 'refused'))
+        }
+        const unlinked = await api.unlink({ issue, targets, reason: body.reason, actor: collabActorOf(request) })
+        if (!unlinked.ok) {
+          const out = failureOf(unlinked.error)
+          return status(out.status, out.body)
+        }
+        return status(200, UnlinkAnswer.parse({ issue, ...unlinked.value }))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        body: UnlinkBody,
+        response: { 200: UnlinkAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'issue.unlink',
+          summary: 'remove open edges of any kind from a queued or settling Issue (refuses an edge it does not have)',
+        },
+      },
+    )
+    .post(
+      '/issues/:id/supersede',
+      async ({ params, body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const issue = issueRef(params.id)
+        if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
+        const by = issueOf(body.by)
+        if (!by) return status(404, failure(`no ${body.by}`, 'not_found'))
+        const superseded = await api.supersede({ issue, by, reason: body.reason, actor: collabActorOf(request) })
+        if (!superseded.ok) {
+          const out = failureOf(superseded.error)
+          return status(out.status, out.body)
+        }
+        return status(200, SupersedeAnswer.parse({ issue, by, ...superseded.value }))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        body: SupersedeBody,
+        response: { 200: SupersedeAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'issue.supersede',
+          summary:
+            "move a closed Issue's open after and needs dependents to the Issue that replaces it, and record that it supersedes it",
         },
       },
     )

@@ -1,3 +1,4 @@
+import { VERB_DOCS_EDGES } from './verb-docs-edges.ts'
 import { VERB_DOCS_LEAD } from './verb-docs-lead.ts'
 import { VERB_DOCS_OWNER } from './verb-docs-owner.ts'
 
@@ -53,7 +54,7 @@ const assemble = (...tables: readonly Readonly<Record<string, VerbEntry>>[]): re
   )
 }
 
-export const VERB_DOCS: readonly VerbDoc[] = assemble(VERB_DOCS_LEAD, VERB_DOCS_OWNER)
+export const VERB_DOCS: readonly VerbDoc[] = assemble(VERB_DOCS_LEAD, VERB_DOCS_OWNER, VERB_DOCS_EDGES)
 
 /**
  * The lines of one caller's index. A verb is listed when its entry names the caller and the server's policy lets the caller

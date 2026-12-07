@@ -108,10 +108,17 @@ export const PauseBody = z
 /** `issue cancel`: the owner ends an Issue; the machine finalizes its lead, worktree and claim. */
 export const CancelBody = z
   .strictObject({
-    reason: z.string().trim().min(1).max(4_000),
+    /** why; absent only with `by`, which says it */
+    reason: z.string().trim().min(1).max(4_000).optional(),
     /** the work shipped outside the factory (the reason says where): an `after_needs: shipped` row that waited for it is released */
     shippedElsewhere: z.boolean().optional(),
+    /** the Issue that keeps the work of this open duplicate: its dependents move there, as `issue supersede` does */
+    by: IssueRefInput.optional(),
     call: Call.optional(),
+  })
+  .refine((body) => body.reason !== undefined || body.by !== undefined, {
+    message: 'give reason, or by naming the Issue that keeps the work',
+    path: ['reason'],
   })
   .meta({ id: 'CancelBody' })
 

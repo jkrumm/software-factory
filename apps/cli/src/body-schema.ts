@@ -150,7 +150,10 @@ export function fieldNotes(op: Operation, field: BodyField): { hint: string; not
   return { hint: hintOf(node, root, field), notes }
 }
 
-/** The body with every bare Issue number (`559`) written as the id the server names (`issue_559`); nothing else changes. */
+/**
+ * The body with every bare Issue number (`559`) written as the id the server names (`issue_559`), and a list of Issue ids
+ * split at commas (`--after 5,6`); nothing else changes.
+ */
 export function normalizeBody(op: Operation, body: unknown): unknown {
   const found = rootOf(op)
   if (!found || !isJson(body) || !isJson(found.body.properties)) return body
@@ -159,7 +162,8 @@ export function normalizeBody(op: Operation, body: unknown): unknown {
     const value = out[name]
     if (!isJson(schema) || !isIssueId(flat(schema, found.root), found.root)) continue
     const fix = (item: unknown) => (typeof item === 'string' ? issueIdOf(item) : item)
-    out[name] = Array.isArray(value) ? value.map(fix) : fix(value)
+    const items = (item: unknown) => (typeof item === 'string' ? item.split(',').map((part) => part.trim()) : [item])
+    out[name] = Array.isArray(value) ? value.flatMap(items).map(fix) : fix(value)
   }
   return out
 }

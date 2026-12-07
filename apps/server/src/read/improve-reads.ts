@@ -175,7 +175,7 @@ export function improveReads(tx: SQL): ImproveReads {
         SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, i.wait_reason, i.outcome,
           COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind,
           COALESCE(s.at, f.at) AS at,
-          COALESCE((SELECT array_agg(e.after_issue ORDER BY e.after_issue) FROM factory.planning_edges e WHERE e.issue_id = i.id AND e.satisfied_at IS NULL), '{}') AS after
+          COALESCE((SELECT array_agg(e.after_issue ORDER BY e.after_issue) FROM factory.planning_edges e WHERE e.issue_id = i.id AND e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')), '{}') AS after
         FROM factory.issues i
         JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
         LEFT JOIN LATERAL (

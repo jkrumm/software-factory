@@ -65,6 +65,17 @@ export interface PlanningStore {
     reason: string
     at: Date
   }): Promise<boolean>
+  /**
+   * An open `needs` edge (broken or not) becomes `after`, keeping when it was added; an `after` edge the pair has already
+   * stays as it is. False when no open `needs` edge was stored.
+   */
+  relaxEdge(edge: {
+    issue: IssueId
+    after: IssueId
+    at: Date
+    actor: string
+    reason?: string | undefined
+  }): Promise<boolean>
   /** false when no open (unsatisfied) edge was stored */
   removeEdge(edge: {
     issue: IssueId

@@ -492,7 +492,8 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   (`domains/planning/edge-need.ts`), swept by the planning pass (`sweepInferredEdges`, `app/planning-pass.ts`); an edge stored with `inferred_by` `queue: …` is swept the same way. A kind of edge stops on the measure `readEdgeNeed` (`EDGE_STOP_MIN`, `EDGE_STOP_SHARE`, `kernel/edge-need.ts`); a shared
   file is a proxy for need. Each sweep removal is kept in `factory.queue_edge_removals`. Edge changes also append to
   `factory.edge_events` in the transaction that changes `factory.planning_edges`. The queue still reads the table. An edge has a kind: `after` is released by any close, `needs` only by a close that shipped (`done`, `healed`, cancelled shipped elsewhere) and otherwise breaks (`held_at`, a `broken` event with the outcome and the blocker's reason; the dependent stays queued with a `broken:` reason until a person mends it), `follows` and `supersedes` never hold, and `days` holds a release until that many days after the close. Edges stored before the kinds are `after` edges. The history reader refuses a mismatch, such as a write by a release that predates the ledger
-  after rollback. `ready_since` is an admission measurement, not an edge event.
+  after rollback. `ready_since` is an admission measurement, not an edge event. By hand, `issue link|unlink|supersede` and
+  `issue cancel --by` change edges of any kind (`app/planning-chain.ts`).
 - **Plan tables** (`migrations/*_plan_tables.sql`, expand only): `factory.plans`, `plan_events` (append-only; a plan's rank and status are its fold, never
   columns), `plan_rows` (one row per file, a broken file holds only its own `parse_error`; GIN on `paths`) and `planning_gates` (`default_answer` and `due`
   from the start), plus a nullable `plan` on `planning_filed_rows` and on `issues`, where it is the fold of the `filed` event's `plan`.

@@ -127,7 +127,7 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
         FROM factory.planning_edges e
         JOIN factory.issues h ON h.id = e.issue_id AND h.state = ANY(${tx.array([...LEAD_ACTIVE_ISSUE_STATES], 'TEXT')})
         JOIN factory.issues b ON b.id = e.after_issue AND b.state = 'queued' AND b.repo = h.repo
-        WHERE e.satisfied_at IS NULL AND b.id IN ${tx([...queued])}
+        WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs') AND b.id IN ${tx([...queued])}
         GROUP BY h.id, h.state
         ORDER BY h.id LIMIT ${limit}`
       return rows.map((raw) => {

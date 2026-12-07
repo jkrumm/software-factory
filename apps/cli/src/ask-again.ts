@@ -27,6 +27,8 @@ export const NAMED_BY: Readonly<Record<string, 'call' | 'key'>> = {
  * `key` replaces the content as the identity, and the same ask in a later run would be filed a second time.
  */
 export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
+  // a repeat finds nothing left to move and its `supersedes` edge stored
+  'issue.supersede',
   'artifact.collection-new',
   'artifact.new',
   // a read mark is idempotent: a repeat moves nothing back
@@ -69,6 +71,8 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'errand.done': NO_NAME,
   'errand.turn-back': NO_NAME,
   'issue.answer': 'the server ignores its call: a repeat could answer another open Decision with the same words',
+  'issue.link': NO_NAME,
+  'issue.unlink': NO_NAME,
   'issue.replan': 'a removed edge asked again answers unknown_edge, so an applied removal would read as failed',
   'loop.run': 'it runs the loop again',
   'plan.after': NO_NAME,

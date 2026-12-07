@@ -35,10 +35,12 @@ import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { Written } from './written.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
 import { type CollabActor, memberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
-import { idOf, type IssueId } from '../kernel/ids.ts'
+import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
+import type { SupersedeRefused } from '../app/planning-chain.ts'
 import { callerOf, collabActorOf, memberOf, ownerActorOf } from './auth.ts'
+import { failureOf as planningFailure } from './planning.ts'
 import { callerFilerOf } from './filer.ts'
 import { decisionView, failed as checkpointFailure, summaryOf } from './checkpoints.ts'
 import { errorResponses } from './errors.ts'
@@ -98,9 +100,10 @@ export interface IssueApi {
     reason: string
     actor: CollabActor
     shippedElsewhere?: boolean | undefined
+    by?: IssueId | undefined
     call?: string | undefined
     filer?: Filer | undefined
-  }): Promise<Written>
+  }): Promise<Result<Recorded, IssueWriteError | SupersedeRefused | PortError>>
   amend(input: AmendInput): Promise<Result<Recorded, AmendRefused | IssueWriteError | PortError>>
   pause(input: {
     issueId: IssueId
@@ -459,16 +462,23 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
       async ({ params, body, request }) => {
         const issueId = issueRef(params.id)
         if (!issueId) return unknownIssue(params.id)
-        return verbResponse(
-          await api.cancel({
-            issueId,
-            reason: body.reason,
-            actor: collabActorOf(request),
-            shippedElsewhere: body.shippedElsewhere,
-            call: body.call,
-            filer: callerFilerOf(request),
-          }),
-        )
+        const by = body.by === undefined ? undefined : issueRef(body.by)
+        if (by === null) return unknownIssue(body.by ?? '')
+        const cancelled = await api.cancel({
+          issueId,
+          // the contract lets `reason` be absent only with `by`
+          reason: body.reason ?? `a duplicate: Issue ${issueNumber(by as IssueId)} keeps the work`,
+          actor: collabActorOf(request),
+          shippedElsewhere: body.shippedElsewhere,
+          by,
+          call: body.call,
+          filer: callerFilerOf(request),
+        })
+        if (!cancelled.ok && cancelled.error.kind === 'supersede_refused') {
+          const out = planningFailure(cancelled.error.error)
+          return Response.json(out.body, { status: out.status })
+        }
+        return verbResponse(cancelled as Written)
       },
       {
         params: Params,
@@ -477,7 +487,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         detail: {
           operationId: 'issue.cancel',
           summary:
-            'the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released',
+            'the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there',
         },
       },
     )

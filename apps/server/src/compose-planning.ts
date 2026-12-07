@@ -24,7 +24,15 @@ import { getQueueStates, setProjectPrio, setQueueState, switchesFor } from './ap
 import { giveSlotBack, recordMergeWindow, recordStepCost, type SignalFiler, touchSlot } from './app/capacity-slots.ts'
 import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-view.ts'
 import { capacityState, refreshState } from './app/capacity-view.ts'
-import { addAfter, removeAfter, settleIssue, setPrio } from './app/planning-chain.ts'
+import {
+  addAfter,
+  linkIssue,
+  removeAfter,
+  settleIssue,
+  setPrio,
+  supersedeIssue,
+  unlinkIssue,
+} from './app/planning-chain.ts'
 import type { PlanningDeps } from './app/planning-deps.ts'
 import { releaseGatePort } from './app/planning-gates.ts'
 import { planningPass } from './app/planning-pass.ts'
@@ -191,6 +199,9 @@ export function composePlanning(input: {
       settle: (request) => settleIssue(writes, request),
       after: (request) => addAfter(writes, { ...request, running: true }),
       unafter: (request) => removeAfter(writes, request),
+      link: (request) => linkIssue(writes, request),
+      unlink: (request) => unlinkIssue(writes, request),
+      supersede: (request) => supersedeIssue(writes, request),
       replan: (request) => fileReplan(writes, { ...request, trigger: 'owner' }),
       applyReplan: (request) => applyReplan(writes, request),
       prio: (request) =>

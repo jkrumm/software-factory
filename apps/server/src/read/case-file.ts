@@ -121,9 +121,9 @@ async function openPart(tx: SQL, repo: string, excluding: string | null) {
           WHERE n.issue_id = i.id AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1),
         '') AS summary,
       COALESCE((SELECT array_agg(e.after_issue ORDER BY e.after_issue) FROM factory.planning_edges e
-        WHERE e.issue_id = i.id AND e.satisfied_at IS NULL), '{}') AS after,
+        WHERE e.issue_id = i.id AND e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')), '{}') AS after,
       COALESCE((SELECT array_agg(e.issue_id ORDER BY e.issue_id) FROM factory.planning_edges e
-        WHERE e.after_issue = i.id AND e.satisfied_at IS NULL), '{}') AS before
+        WHERE e.after_issue = i.id AND e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')), '{}') AS before
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     WHERE i.repo = ${repo} AND i.state <> 'closed' AND i.id <> ${excluding ?? ''}

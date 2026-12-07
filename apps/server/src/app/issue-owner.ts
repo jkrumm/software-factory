@@ -21,23 +21,31 @@ import {
 
 type Deps = WriteDeps & { uow: IssueWrites }
 
+export interface CancelInput {
+  issueId: IssueId
+  reason: string
+  actor: CollabActor
+  shippedElsewhere?: boolean | undefined
+  call?: string | undefined
+  filer?: Filer | undefined
+}
+
 /**
  * The owner ends an Issue. The machine records `cancelled`, and its effects finalize the lead, the worktree and the
  * claim (`shippedElsewhere`: the work shipped outside the factory, so plan rows that need it shipped are released); a closed Issue refuses with the machine's reason. The call id (or one made now) is in the key, so a repeated
  * call is one event. A member cancels an Issue a plan row filed only as shipped elsewhere: cancelling an unshipped plan
  * row harms when agents race (`api/policy.ts`), so the rest is `forbidden`, naming the row.
  */
-export function cancelIssue(
-  deps: Deps,
-  input: {
-    issueId: IssueId
-    reason: string
-    actor: CollabActor
-    shippedElsewhere?: boolean | undefined
-    call?: string | undefined
-    filer?: Filer | undefined
-  },
-): Promise<Result<Recorded, IssueWriteError | PortError>> {
+export function cancelIssue(deps: Deps, input: CancelInput): Promise<Result<Recorded, IssueWriteError | PortError>> {
+  return deps.uow.run<Recorded, IssueWriteError>(({ work }) => cancelIn(work, deps, input))
+}
+
+/** `cancelIssue` inside a transaction the caller holds. */
+export async function cancelIn(
+  work: WorkStore,
+  deps: WriteDeps,
+  input: CancelInput,
+): Promise<Result<Recorded, IssueWriteError>> {
   const eventKey = key('cancelled', input.issueId, input.call ?? deps.ids.next('call'))
   const event = {
     kind: 'cancelled',
@@ -48,22 +56,18 @@ export function cancelIssue(
     },
     actor: input.actor,
   } as const
-  if (!isMemberActor(input.actor) || input.shippedElsewhere) {
-    return recordIssueEvent(deps, { issueId: input.issueId, key: eventKey, event })
-  }
-  const actor = input.actor
-  return deps.uow.run<Recorded, IssueWriteError>(async ({ work }) => {
+  if (isMemberActor(input.actor) && !input.shippedElsewhere) {
     const history = await work.history(input.issueId)
     if (!history) return err({ kind: 'unknown_issue', issueId: input.issueId })
     const row = planRowOf(history)
     if (row) {
       return err({
         kind: 'forbidden',
-        detail: `${input.issueId} was filed by plan row ${row}: ${actor} cancels it only as shipped elsewhere (--shipped-elsewhere); an unshipped plan row's cancel is the owner's`,
+        detail: `${input.issueId} was filed by plan row ${row}: ${input.actor} cancels it only as shipped elsewhere (--shipped-elsewhere); an unshipped plan row's cancel is the owner's`,
       })
     }
-    return recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
-  })
+  }
+  return recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
 }
 
 /** The plan row that filed an Issue (`project:key`, from its `filed` event's filer), or null when no plan row did. */

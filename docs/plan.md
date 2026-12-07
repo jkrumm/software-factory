@@ -218,7 +218,14 @@ state):
 | Row state | Change the edge by |
 |-|-|
 | `waiting` or `filable` (no Issue yet) | editing the row's `after` in `docs/plan.yaml`, `factory plan check`, push, `factory project sync --fetch true` (a lead may call it too) |
-| `open` (its Issue exists) | `factory plan after --issue <id> --after <id>` / `factory plan unafter --issue <id> --after <id>` on the Issue; editing the row's `after` changes nothing now |
+| `open` (its Issue exists) | `factory issue link <id> --after <id>` / `factory issue unlink <id> --after <id>` on a settling or queued Issue; once a lead has started it, `factory plan after --issue <id> --after <id>` / `plan unafter`. Editing the row's `after` changes nothing now |
+
+`issue link <id>` and `issue unlink <id>` take `--after`, `--needs`, `--follows` or `--supersedes` (ids, comma-separated or
+repeated) on a settling or queued Issue; `link` also takes `--days <n>` and `--reason`, and refuses a cycle with its path.
+`needs` is released only by a close that shipped and otherwise breaks; `follows` and `supersedes` hold nothing.
+`factory issue link <id> --relax <blocker>` turns an open or broken `needs` edge into `after`. For a duplicate, name the
+Issue that keeps the work: `factory issue supersede <closed> --by <keeper>`, or `factory issue cancel <open> --by <keeper>`
+for one still open; both move the dependents' `after` and `needs` edges to the keeper.
 
 The Issue's edges are not in `factory issue show`; `factory read chain --issue <id> --format plain` lists what an Issue
 is blocked by and what it blocks.

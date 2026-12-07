@@ -20,6 +20,7 @@ import {
   withdrawIssue,
   type WithdrawWrites,
 } from './app/issue-owner.ts'
+import { cancelBy } from './app/planning-chain.ts'
 import type { CheckpointUses } from './app/checkpoints-uses.ts'
 import type { WriteDeps } from './app/issues.ts'
 
@@ -62,7 +63,8 @@ export function composeIssues(input: {
     newCollection: (request) => newCollection(filing, request),
     editCollection: (request) => editCollection(filing, request),
     pinCollection: (request) => pinCollection(filing, request),
-    cancel: (request) => cancelIssue(writes, request),
+    // `by` moves edges too, so it runs on the planning stores filing uses
+    cancel: ({ by, ...request }) => (by ? cancelBy(filing, { ...request, by }) : cancelIssue(writes, request)),
     amend: (request) => amendIssue(writes, request),
     pause: (request) => pauseIssue(writes, request),
     withdraw: (request) => withdrawIssue(writes, request),
