@@ -1,4 +1,4 @@
-import { parsePlanFolder } from '@software-factory/contract/plan-folder'
+import { MISPLACED_ROW, parsePlanFolder, rowPlace } from '@software-factory/contract/plan-folder'
 import type { PlanRecord, PlanRowRecord } from './plan-tables.ts'
 
 /**
@@ -22,14 +22,14 @@ export interface PlanFolderRead {
   files: PlanFolderFile[]
 }
 
-/** A key in two files is no fault of one blob: such a row is read again every time, until the other file is gone. */
-const DUPLICATE = 'duplicate key: '
-
-/** The blob stored for each path of the folder: what the next read may skip. */
+/**
+ * The blob stored for each path of the folder: what the next read may skip. A file with a `parseError` is read again every
+ * time: a newer release may take what this one refused, and a key in two files is no fault of either blob.
+ */
 export function knownBlobs(plans: readonly PlanRecord[], rows: readonly PlanRowRecord[]): Map<string, string> {
   return new Map([
-    ...plans.map((plan) => [`${PLAN_FOLDER}/${plan.plan}/plan.md`, plan.blob] as const),
-    ...rows.filter((row) => !row.parseError?.startsWith(DUPLICATE)).map((row) => [row.path, row.blob] as const),
+    ...plans.filter((plan) => !plan.parseError).map((p) => [`${PLAN_FOLDER}/${p.plan}/plan.md`, p.blob] as const),
+    ...rows.filter((row) => !row.parseError).map((row) => [row.path, row.blob] as const),
   ])
 }
 
@@ -43,29 +43,30 @@ interface Placed {
 }
 
 function placed(file: PlanFolderFile): Placed {
-  const parts = file.path.slice(PLAN_FOLDER.length + 1).split('/')
-  const done = parts.length === 3 && parts[1] === 'done'
-  const inPlan = parts.length === 2 || done
-  return {
-    file,
-    plan: inPlan ? (parts[0] ?? '') : '',
-    done,
-    misplaced: inPlan ? null : `a row file lives in ${PLAN_FOLDER}/<plan>/ or its done/`,
-  }
+  const at = rowPlace(file.path.slice(PLAN_FOLDER.length + 1))
+  return { file, plan: at?.plan ?? '', done: at?.done ?? false, misplaced: at ? null : MISPLACED_ROW }
 }
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
-/** What Postgres can hold: a NUL character, which a YAML escape can write, would fail the whole sync's transaction. */
+/** A string Postgres holds: no NUL and no lone surrogate, both of which a YAML escape can write. */
+const heldText = (text: string): boolean => !text.includes('\u0000') && text.isWellFormed()
+
+/** What Postgres can hold; anything else would fail the whole sync's transaction. */
 function storable(value: unknown): boolean {
+  let held = true
   try {
-    return !JSON.stringify(value ?? null).includes('\\u0000')
+    JSON.stringify(value ?? null, (key, found: unknown) => {
+      if (!heldText(key) || (typeof found === 'string' && !heldText(found))) held = false
+      return found
+    })
   } catch {
     return false
   }
+  return held
 }
 
-const cleanMessage = (message: string): string => message.replaceAll('\u0000', '').slice(0, 600)
+const cleanMessage = (message: string): string => message.replaceAll('\u0000', '').slice(0, 600).toWellFormed()
 
 type Parsed = { ok: true; folder: ReturnType<typeof parsePlanFolder> } | { ok: false; message: string }
 
@@ -74,7 +75,8 @@ function parsedAlone(path: string, text: string): Parsed {
   const folder = parsePlanFolder({ files: { [path]: text } })
   const errors = folder.problems.filter((problem) => problem.level === 'error')
   if (errors.length > 0) return { ok: false, message: errors.map((problem) => problem.message).join('; ') }
-  if (!storable([folder.rows, folder.plan])) return { ok: false, message: 'the file holds a NUL character' }
+  if (!storable([folder.rows, folder.plan]))
+    return { ok: false, message: 'the file holds a NUL character or a lone surrogate' }
   return { ok: true, folder }
 }
 
@@ -181,7 +183,7 @@ function syncedRow(input: {
   })
 
   const other = sorted.find((one) => one !== at)
-  if (other) return broken(`${DUPLICATE}${key} is also in ${other.file.path}: a key is one file, open or done`)
+  if (other) return broken(`duplicate key: ${key} is also in ${other.file.path}: a key is one file, open or done`)
   if (file.state === 'unchanged') {
     // nothing was read: only a file that came back after it was gone changes. A blob the store no longer holds for this
     // path (another sync wrote in between) is read next time.

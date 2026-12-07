@@ -553,6 +553,7 @@ describe('factory plan check on a folder', () => {
   test('a bad key, a duplicate in done/ and a cycle each print with their file and line and exit 2', async () => {
     const { folder } = await repo('broken', {
       'docs/plan/one/Bad_Key.yaml': rowFile(),
+      'docs/plan/loose.yaml': rowFile(),
       'docs/plan/one/twice.yaml': rowFile(),
       'docs/plan/one/done/twice.yaml': doneFile(),
       'docs/plan/one/a.yaml': rowFile(['after:', '  - b']),
@@ -563,6 +564,7 @@ describe('factory plan check on a folder', () => {
     const result = await cli(['plan', 'check', folder])
     expect(result.code).toBe(2)
     expect(result.out).toContain(`${folder}/one/Bad_Key.yaml:1:1: file name Bad_Key.yaml is not a key`)
+    expect(result.out).toContain(`${folder}/loose.yaml:1:1: a row file lives in`)
     expect(result.out).toContain(`${folder}/one/twice.yaml:1:1: key twice is also in ${folder}/one/done/twice.yaml`)
     expect(result.out).toContain(`${folder}/one/a.yaml:3:5: after and needs form a cycle: a -> b -> a`)
     expect(linesOf(result.out, `${folder}/two/plan.md`)).toContain(3)

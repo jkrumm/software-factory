@@ -279,9 +279,10 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     expect(found.get('nul')?.parseError).toContain('NUL')
     expect(await store.plans('app')).toMatchObject([{ product: 'a product' }])
     expect((await store.plans('app'))[0]?.parseError).toContain('frontmatter')
+    // only the broken files are read again: one, three, nul and plan.md
     blobsRead = 0
     await sync()
-    expect(blobsRead).toBe(0)
+    expect(blobsRead).toBe(4)
 
     // a deleted row file stays as a closed row; one key in two files marks that row until one is gone
     await commit(path, {

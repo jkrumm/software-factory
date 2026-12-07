@@ -2,12 +2,14 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
+  MISPLACED_ROW,
   PlanDoneFile,
   PlanMdFront,
   PlanRowFile,
   type FolderRow,
   type PlanProblem,
   parsePlanFolder,
+  rowPlace,
 } from '@software-factory/contract/plan-folder'
 import { positionOf, type Problem, schemaProblems, yamlProblems } from '@software-factory/project-lint/yaml-problems'
 import { LineCounter, parseDocument } from 'yaml'
@@ -132,7 +134,11 @@ export async function checkFolder(input: {
   })
   // one plan.md a plan: each is parsed alone, as the parser reads one plan's
   const planMds = [...files].filter(([path]) => isPlanMd(path))
+  const misplaced = [...files.keys()]
+    .filter((path) => !isPlanMd(path) && !rowPlace(path.slice(show(target.root).length + 1).replaceAll(sep, '/')))
+    .map((file): PlanProblem => ({ file, level: 'error', message: MISPLACED_ROW }))
   const found = [
+    ...misplaced,
     ...folder.problems,
     ...planMds.flatMap((entry) => parsePlanFolder({ files: new Map([entry]) }).problems),
   ]
