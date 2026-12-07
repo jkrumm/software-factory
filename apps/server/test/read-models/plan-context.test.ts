@@ -396,6 +396,7 @@ describe('the size of a packet', () => {
       projects: [{ name: 'app', repo: '/src/app' }],
       ci: { runs: 0, failedRuns: 0 },
       window: null,
+      closes: [0, 0, 0, 0, 0, 0, 0],
       record: {
         seats: seatsOf([], null),
         handovers: { total: 0, items: [] },
@@ -437,5 +438,66 @@ describe('the size of a packet', () => {
     })
     expect(roots('c')).toEqual(['a', 'y'])
     expect(roots('a')).toEqual([])
+  })
+})
+
+describe('the queue', () => {
+  const host = (id: string, repo: string): ChainNode => ({
+    id,
+    kind: 'issue',
+    repo,
+    title: id,
+    state: 'queued',
+    planned: null,
+    stands: { count: 'notStarted', reason: 'the host' },
+    issueKind: 'feature',
+    since: ago(5).toISOString(),
+    waitReason: null,
+    notBefore: null,
+    seat: null,
+  })
+
+  test('the Issues the host holds back, by repo, and the closes of each day', () => {
+    const drained: ChainNode = { ...host('issue_4', 'app'), stands: { count: 'notStarted', reason: 'drain' } }
+    const closed: ChainNode = { ...host('issue_5', 'app'), state: 'closed', stands: null }
+    const facts: PlanContextFacts = {
+      now: NOW,
+      project: projectOf('app'),
+      plan: planOf('app', []),
+      foreign: [],
+      chain: {
+        nodes: [host('issue_1', 'app'), host('issue_2', 'app'), host('issue_3', 'web'), drained, closed],
+        edges: [],
+      },
+      holds: [],
+      projects: [{ name: 'app', repo: '/src/app' }],
+      ci: { runs: 0, failedRuns: 0 },
+      window: null,
+      closes: [0, 1, 0, 2, 0, 0, 3],
+      record: {
+        seats: seatsOf([], null),
+        handovers: { total: 0, items: [] },
+        redSteps: [],
+        fixFollow: { days: 14, ships: 0, due72h: 0, followed72h: 0, share72h: null },
+        followUps: { summary: { ships: 0, followUps: 0, per100Ships: null, onPlanRows: 0 }, entries: [] },
+        decided: { total: 0, entries: [] },
+        ideas: { total: 0, entries: [] },
+      },
+    }
+    const context = planContextOf(facts)
+    expect(PlanContext.parse(context)).toEqual(context)
+    expect(context.queue.waitingOnHost).toEqual({
+      issues: 3,
+      repos: {
+        total: 2,
+        cut: 0,
+        items: [
+          { repo: 'app', issues: 2 },
+          { repo: 'web', issues: 1 },
+        ],
+      },
+    })
+    expect(context.queue.closeDays).toBe(7)
+    expect(context.queue.closesPerDay).toEqual([0, 1, 0, 2, 0, 0, 3])
   })
 })

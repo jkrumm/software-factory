@@ -453,7 +453,7 @@ const rootsWords = (roots: readonly PlanContextRoot[]): string =>
 
 /**
  * `plan context --format plain`: compact lines of the packet. `project`, `merge` and `ci` lines state the setup and the merge price;
- * `issues` counts the open Issues by state, `oldest` names the longest wait; then one tab-separated line per entry:
+ * `issues` counts the open Issues by state, `oldest` names the longest wait, `queue` names the Issues the host holds back by repo and the closes of each day; then one tab-separated line per entry:
  * `issue	<id>	<state>	<word>	<since>	<roots>	<title>`, `row	<key>	<state>	<reason>	<roots>	<title>` and
  * `hold	<kind>	<subject>	<setter or "no setter">	<since>	<what ends it>	<Issues under it>	<issues behind>	<rows behind>`. The
  * record follows: `seats`, `fix-follow` and `follow-ups` lines state their figures; `handover	<id>	<seat>	<reason>	<title>`,
@@ -478,6 +478,7 @@ export function planContextPlain(data: unknown): string {
     `ci ${mergePrice.ci.days}d runs=${mergePrice.ci.runs} failed=${mergePrice.ci.failedRuns} merges=${mergePrice.ci.merges} perMerge=${mergePrice.ci.runsPerMerge ?? '-'}`,
     `issues open=${work.issues.open}: ${pairs(work.issues.byState)}`,
     `rows: ${pairs(work.rows.byState)}`,
+    `queue host=${c.queue.waitingOnHost.issues}: ${pairs(Object.fromEntries(c.queue.waitingOnHost.repos.items.map((r) => [r.repo, r.issues])))} closes ${c.queue.closeDays}d: ${c.queue.closesPerDay.join(' ')}`,
   ]
   const oldest = work.issues.oldestWait
   if (oldest)
@@ -518,6 +519,7 @@ export function planContextPlain(data: unknown): string {
     ['follow-ups', c.followUps.list.cut],
     ['decided', c.decided.cut],
     ['ideas', c.ideas.cut],
+    ['host repos', c.queue.waitingOnHost.repos.cut],
   ].filter(([, n]) => n !== 0)
   if (cuts.length > 0) lines.push(`cut: ${cuts.map(([name, n]) => `${name}=${n}`).join(' ')}`)
   return lines.join('\n')

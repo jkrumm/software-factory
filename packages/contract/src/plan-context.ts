@@ -19,6 +19,8 @@ export const PLAN_CONTEXT_BYTES = 24_000
 export const PLAN_CONTEXT_DAYS = 14
 /** The days of Decided and Idea lines the record reads. */
 export const PLAN_CONTEXT_DECIDED_DAYS = 30
+/** The days the queue's closes count: one figure per day, oldest first. */
+export const PLAN_CONTEXT_CLOSE_DAYS = 7
 /** The record shows at most this many handovers and follow-ups, this many red steps, and this many lines of each kind. */
 export const PLAN_CONTEXT_HANDOVERS = 10
 export const PLAN_CONTEXT_FOLLOW_UPS = 10
@@ -180,6 +182,21 @@ export const PlanContextLine = z
   .meta({ id: 'PlanContextLine' })
 export type PlanContextLine = z.infer<typeof PlanContextLine>
 
+/** The queue: the open Issues the host holds back (the reason `the host`) by repo, and the Issues closed each day of the week. */
+export const PlanContextQueue = z
+  .strictObject({
+    waitingOnHost: z.strictObject({
+      issues: z.number().int().min(0),
+      /** most Issues first; `cut` counts the repos left out */
+      repos: listOf(z.strictObject({ repo: z.string(), issues: z.number().int().min(0) })),
+    }),
+    closeDays: z.number().int(),
+    /** the Issues closed on each of the `closeDays` days, oldest first; a day with none is 0 */
+    closesPerDay: z.array(z.number().int().min(0)),
+  })
+  .meta({ id: 'PlanContextQueue' })
+export type PlanContextQueue = z.infer<typeof PlanContextQueue>
+
 export const PlanContext = z
   .strictObject({
     at,
@@ -247,6 +264,7 @@ export const PlanContext = z
         waiting: listOf(PlanContextRow),
       }),
     }),
+    queue: PlanContextQueue,
     holds: listOf(PlanContextHold),
     seats: PlanContextSeats,
     /** newest first */
