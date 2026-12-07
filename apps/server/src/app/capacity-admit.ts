@@ -1063,6 +1063,13 @@ export async function moveSpent(
   })
 }
 
+/** What the pick weighs besides the readings: every claim and owed lead per account, and the accounts loaded since their sample. */
+function accountLoad(snap: Snapshot): { loaded: Set<string>; leads: Map<string, number> } {
+  const taken = new Set(snap.claims.map((c) => c.issue))
+  const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id))
+  return { loaded: loadedAccounts(snap), leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts) }
+}
+
 /**
  * The account a team member's fresh session starts on: the one a new lead would get, with no project's list (a member holds
  * no repo claim). Read only. Null: no account is open.
@@ -1070,14 +1077,7 @@ export async function moveSpent(
 export async function pickFreshAccount(deps: PlanningDeps): Promise<Result<string | null, PortError>> {
   return deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
-    const taken = new Set(snap.claims.map((c) => c.issue))
-    const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id))
-    const pick = pickAccount({
-      readings: snap.readings,
-      loaded: loadedAccounts(snap),
-      leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts),
-      now: snap.now,
-    })
+    const pick = pickAccount({ readings: snap.readings, ...accountLoad(snap), now: snap.now })
     return ok(pick.picked?.account ?? null)
   })
 }
@@ -1088,15 +1088,12 @@ async function reassignElsewhere(
   snap: Snapshot,
   latest: Assignment,
 ): Promise<AccountMove | null> {
-  const taken = new Set(snap.claims.map((c) => c.issue))
-  const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id))
   const projectName = snap.issues.find((i) => i.id === latest.issue)?.project
   const project = snap.projects.find((p) => p.name === projectName)
   const pick = pickAccount({
     readings: snap.readings.filter((r) => r.account !== latest.account),
     allowed: project?.project.accounts ?? null,
-    loaded: loadedAccounts(snap),
-    leads: leadsOnAccounts(snap.claims, owed, snap.owedAccounts),
+    ...accountLoad(snap),
     now: snap.now,
   })
   if (!pick.picked) return null

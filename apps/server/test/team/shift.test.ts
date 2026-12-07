@@ -97,6 +97,20 @@ describe('the shift runner', () => {
     expect(w.terminals.started).toHaveLength(1)
   })
 
+  test('a line that cannot be typed for the idle limit closes its shift failed, and the next wake opens the next', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    w.terminals.typeAnswers.push(ok('busy'), ok('busy'), ok('busy'))
+    expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '1' })
+    w.clock.advance(19 * 60_000)
+    expect(await w.pass()).toMatchObject({ did: 'waiting', shift: '1' })
+    w.clock.advance(60_000)
+    expect(await w.pass()).toEqual({ did: 'failed', shift: '1' })
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
+    expect(w.terminals.typed).toEqual(['Shift 2. Wake: another referral. Packet: /beside/shift-2.md.'])
+  })
+
   test('an uncertain send is not typed again', async () => {
     const w = world()
     await w.wake('referral:1', 'a referral')

@@ -178,17 +178,35 @@ export function teamShifts(deps: TeamShiftDeps) {
     }
     if (now - last.since < idleMs) return ok({ did: 'running', shift: running.shift })
     const minutes = Math.round(idleMs / 60_000)
-    const closed = await deps.log({
+    return fail(
       member,
-      shift: running.shift,
-      endState: 'failed',
-      line: `Closed by the server: no closing line and no output for ${minutes} minutes (${live ? 'its last turn ended' : 'no session'}).`,
-      issues: [],
-    })
+      running.shift,
+      `Closed by the server: no closing line and no output for ${minutes} minutes (${live ? 'its last turn ended' : 'no session'}).`,
+    )
+  }
+
+  /**
+   * A shift whose line could not be typed for the idle limit since it opened is closed as failed: a session stuck on a dialog
+   * or a put that keeps failing never holds the member's wakes for good.
+   */
+  async function deliverOrFail(member: MemberName, owed: Pending, running: RunningShift): Promise<Result<ShiftPass>> {
+    const delivered = await deliver(member, owed)
+    if (!delivered.ok || delivered.value.did !== 'waiting') return delivered
+    if (deps.clock.now().getTime() - running.at.getTime() < idleMs) return delivered
+    const minutes = Math.round(idleMs / 60_000)
+    return fail(
+      member,
+      running.shift,
+      `Closed by the server: its line was not typed in ${minutes} minutes (${delivered.value.why}).`.slice(0, 280),
+    )
+  }
+
+  async function fail(member: MemberName, shift: string, line: string): Promise<Result<ShiftPass>> {
+    const closed = await deps.log({ member, shift, endState: 'failed', line, issues: [] })
     if (!closed.ok) return err(portError('refused', `the failed line was not written: ${JSON.stringify(closed.error)}`))
     quiet.delete(member)
     pending.delete(member)
-    return ok({ did: 'failed', shift: running.shift })
+    return ok({ did: 'failed', shift })
   }
 
   return {
@@ -201,7 +219,7 @@ export function teamShifts(deps: TeamShiftDeps) {
       if (!running.ok) return running
       if (running.value) {
         const owed = pending.get(member)
-        if (owed?.shift === running.value.shift) return deliver(member, owed)
+        if (owed?.shift === running.value.shift) return deliverOrFail(member, owed, running.value)
         return watch(member, running.value)
       }
       const due = await deps.wakes.next(member)
