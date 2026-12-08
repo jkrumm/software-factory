@@ -661,6 +661,31 @@ test('github CI: a red commit is cleared by a later commit of the branch that co
   expect(await ciOfCommits(log, { red }).clearedBy(asked)).toMatchObject({ ok: false })
 })
 
+test('agw review: only a covered commit at standard or deep makes a range with a light leftover reviewed', async () => {
+  const sha = (c: string) => c.repeat(40)
+  const statusOf = async (required: string) => {
+    const review = agw({
+      route: { exitCode: 0, stdout: JSON.stringify({ tier: required }) },
+      covered: {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          covered: false,
+          commits: [
+            { sha: sha('a'), subject: 'x', required, coveredBy: 'rv_1' },
+            { sha: sha('c'), subject: 'z', required: 'light', coveredBy: null },
+          ],
+          uncovered: [sha('c')],
+        }),
+      },
+    })
+    const read = await review.read({ repo: '/r', ranges: [range] })
+    return reviewOf({ ranges: [range], read: read.ok ? read.value : null, problem: null }).status
+  }
+  expect(await statusOf('deep')).toBe('covered')
+  expect(await statusOf('standard')).toBe('covered')
+  expect(await statusOf('light')).toBe('not_required')
+})
+
 test('agw review: the covering jobs of a range are named, each once, and each thread’s record is read from the ledger', async () => {
   const sha = (c: string) => c.repeat(40)
   const review = agw({
@@ -785,7 +810,10 @@ const keptLand = async (extra: Record<string, string> = {}) => {
 test('agw review: a landed range that differs from the reviewed one only in generated files is covered', async () => {
   const land = await keptLand()
   const read = await land.read(7)
-  expect(read).toEqual({ ok: true, value: { tier: 'standard', covered: true, uncovered: [], jobs: ['rv_1'] } })
+  expect(read).toEqual({
+    ok: true,
+    value: { tier: 'standard', covered: true, uncovered: [], reviewed: true, jobs: ['rv_1'] },
+  })
   const ranges = [{ base: land.base, head: land.head }]
   expect(reviewOf({ ranges, read: read.ok ? read.value : null, problem: null }).status).toBe('covered')
   // another Issue's record keeps nothing

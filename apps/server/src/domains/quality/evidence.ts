@@ -53,6 +53,8 @@ export interface ReviewRead {
   tier: string
   covered: boolean
   uncovered: UncoveredCommit[]
+  /** whether a review covers a commit of the range that owes one (standard or deep); absent: none does */
+  reviewed?: boolean
   /** the reviews that cover the range's commits, as agw's job ids (`coveredBy`), each once; absent when none is named */
   jobs?: string[]
 }
@@ -249,7 +251,8 @@ export function reviewOf(input: {
   // Fail closed: only a non-empty list of light or none commits is no absence; an empty list or an unknown tier still is.
   const owed = read.uncovered.filter((c) => !FREE_TIERS.includes(c.required))
   if (read.uncovered.length > 0 && owed.length === 0) {
-    return { status: 'not_required', tier: read.tier, ranges, uncovered: [], reason: null }
+    // a reviewed change with an unreviewed light commit beside it was reviewed, not exempt
+    return { status: read.reviewed ? 'covered' : 'not_required', tier: read.tier, ranges, uncovered: [], reason: null }
   }
   const named = owed.map((c) => `${c.sha.slice(0, 12)} ${c.subject} (needs ${c.required})`).join('; ')
   return {
