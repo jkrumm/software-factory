@@ -528,7 +528,8 @@ export function servedFolderRows(rows: readonly StoredRowFile[], legacyKeys: Rea
       .map((ref) => adopted.get(ref) ?? ref)
       .filter((ref) => !ref.startsWith('#'))
     const after = waits.length > 0 ? waits : undefined
-    const row = set<PlanRow>(named, { repo: head.repo, after })
+    // the owner gate still counts: a Replan that touches the row waits for him
+    const row = set<PlanRow>(named, { repo: head.repo, after, checkpoint: head.checkpoint })
     return parseError === null && stored.open
       ? { ...served(row, null), ...filed }
       : served(row, parseError ?? legacy.message)

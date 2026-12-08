@@ -1,12 +1,14 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { CASE_OUTCOMES } from '@software-factory/contract'
+import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { CaseRead, CaseSubject } from '../kernel/case-file.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
 import { boundedRead } from './bounded.ts'
 import { callAnswer } from '../adapters/postgres/call-store.ts'
 import { callOutcome, edgeOutcomes, outcomeOf } from './judgments.ts'
+import { readFolderRows } from './plan-rows.ts'
 
 /**
  * The case file's parts the database holds (`docs/architecture.md` §Loops and agw, "The case file"): the Issue as filed, the
@@ -168,14 +170,19 @@ async function planPart(tx: SQL, issue: string): Promise<string | undefined> {
     WHERE r.issue_id = ${issue}`
   if (!raw) return undefined
   const filed = FiledRow.parse(raw)
-  const rows = isRecord(filed.plan) && Array.isArray(filed.plan.rows) ? filed.plan.rows.filter(isRecord) : []
-  const own = rows.find((row) => row.key === filed.row_key)
-  if (!own) return undefined
+  const legacy = isRecord(filed.plan) && Array.isArray(filed.plan.rows) ? filed.plan.rows.filter(isRecord) : []
+  const folderRows = await readFolderRows(tx, filed.project)
+  const folder = servedFolderRows(folderRows.get(filed.project) ?? [], new Set(legacy.map((row) => String(row.key))))
+  const served = [...legacyServed(legacy), ...folder.map((s) => ({ ...s, row: s.row as Record<string, unknown> }))]
+  const rows = served.map((s) => s.row)
+  const ownServed = served.find((s) => s.row.key === filed.row_key)
+  if (!ownServed) return undefined
+  const own = ownServed.row
   const after = new Set(Array.isArray(own.after) ? own.after.map(String) : [])
   const before = rows.filter((row) => Array.isArray(row.after) && row.after.map(String).includes(filed.row_key))
   const neighbours = [...rows.filter((row) => after.has(String(row.key))), ...before]
   const parts = [
-    `The plan of ${filed.project} (docs/plan.yaml), the row this Issue was filed from and its neighbours:`,
+    `The plan of ${filed.project} (${ownServed.path}), the row this Issue was filed from and its neighbours:`,
     rowText(own, CUT.planRow, ' (this Issue)'),
     ...neighbours.map((row) =>
       rowText(row, 0, after.has(String(row.key)) ? ' (this Issue waits for it)' : ' (waits for this Issue)'),

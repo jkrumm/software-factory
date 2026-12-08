@@ -1,5 +1,7 @@
+import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { readFolderRows } from '../../read/plan-rows.ts'
 import {
   ARTIFACT_KINDS,
   DISPOSITIONS,
@@ -299,6 +301,28 @@ const RecheckRow = z.object({
 
 const pageStatus = (row: z.infer<typeof PageRow>): PageRecord['status'] =>
   row.sent_at ? 'sent' : row.cancelled_at ? 'cancelled' : row.error !== null ? 'failing' : 'pending'
+
+const ReplanPlan = z.object({ project: z.string(), rows: z.unknown() })
+const LegacyGate = z.array(z.object({ key: z.string(), checkpoint: z.unknown().optional() }))
+
+/** The keys of the rows marked `checkpoint: gate` in the plan a Replan Issue replans, in either layout. */
+async function replanGateRows(tx: SQL, issue: string | null): Promise<string[]> {
+  const [raw]: unknown[] = await tx`
+    SELECT p.project, pp.plan->'rows' AS rows
+    FROM factory.replans p
+    JOIN factory.planning_projects pp ON pp.name = p.project
+    WHERE p.issue_id = ${issue}`
+  if (!raw) return []
+  const { project, rows } = ReplanPlan.parse(raw)
+  const legacy = LegacyGate.parse(rows ?? [])
+  const folder = servedFolderRows(
+    (await readFolderRows(tx, project)).get(project) ?? [],
+    new Set(legacy.map((row) => row.key)),
+  )
+  return [...legacy, ...folder.map((served) => served.row)].flatMap((row) =>
+    row.checkpoint === 'gate' ? [row.key] : [],
+  )
+}
 
 /** The checkpoints domain's tables on one transaction's connection. */
 export function postgresCheckpointStore(tx: SQL): CheckpointStore {
@@ -668,17 +692,9 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
             SELECT 1 FROM factory.issue_events e
             WHERE e.issue_id = ${artifact.issueId} AND e.kind = 'filed' AND e.result = 'applied'
               AND e.payload->>'checkpoint' = 'gate'
-          ) AS gate,
-          ARRAY(
-            SELECT r.value->>'key'
-            FROM factory.replans p
-            JOIN factory.planning_projects pp ON pp.name = p.project
-            CROSS JOIN LATERAL jsonb_array_elements(pp.plan->'rows') r
-            WHERE p.issue_id = ${artifact.issueId} AND r.value->>'checkpoint' = 'gate'
-          ) AS gate_rows`
-      const facts = z
-        .object({ replan: z.boolean(), triaged: z.boolean(), gate: z.boolean(), gate_rows: z.array(z.string()) })
-        .parse(origin)
+          ) AS gate`
+      const facts = z.object({ replan: z.boolean(), triaged: z.boolean(), gate: z.boolean() }).parse(origin)
+      const gateRows = await replanGateRows(tx, artifact.issueId)
       const verdicts: unknown[] = await tx`
         SELECT * FROM factory.verdicts WHERE artifact_id = ${id} ORDER BY revision`
       const all = verdicts.map(verdictOf)
@@ -691,7 +707,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           replan: facts.replan,
           triaged: facts.triaged,
           gate: facts.gate,
-          gateRows: facts.gate_rows,
+          gateRows,
         },
         answered: all.some((v) => v.revision === revision),
         recorded: pathRow ? specPathRowOf(pathRow) : null,

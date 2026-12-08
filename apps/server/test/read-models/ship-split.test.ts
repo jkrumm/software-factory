@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { emptyUpkeep, UPKEEP_CLASSES, type UpkeepCounts } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
+import { insertFolderRow } from '../support/folder-rows.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { readProjectGroups } from '../../src/read/project-groups.ts'
 import { loadProjects } from '../../src/read/project-page.ts'
@@ -113,6 +114,14 @@ test('every Issue is counted once, planned or in one upkeep class, by its UTC da
     expect(project.planned).toBe(project.days.reduce((n, d) => n + d.planned, 0))
   }
   expect(UPKEEP_CLASSES.every((c) => app?.upkeep[c] !== undefined)).toBe(true)
+})
+
+test('a done folder row that adopts the Issue counts as the same planned row', async () => {
+  const read = async () => readShipSplit(db.sql, { now: NOW, days: 7, projects: await loadProjects(db.sql) })
+  const legacy = await read()
+  await db.sql`UPDATE factory.planning_projects SET plan = NULL WHERE name = 'app'`
+  await insertFolderRow(db.sql, { project: 'app', key: 'adopt', head: { issue: 2 } })
+  expect(await read()).toEqual(legacy)
 })
 
 test('planned plus the upkeep classes is the project index done7d, per project', async () => {

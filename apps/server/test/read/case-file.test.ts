@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { CASE_MAX_CHARS, caseChars, type JudgeCase } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { insertFolderRow } from '../support/folder-rows.ts'
 import { gitAgentsHead } from '../../src/adapters/git/agents-head.ts'
 import { directoryThere } from '../../src/adapters/git/directory-there.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
@@ -239,6 +240,19 @@ describe('the case file', () => {
     for (const name of ['settle', 'amend'] as const) expect(caseOf(sent, name).pane).toBeUndefined()
     // the hygiene judge takes no case
     expect(sent.get('hygiene')).not.toHaveProperty('case')
+  })
+
+  test('the rows of a plan folder give the same plan part as the same rows of docs/plan.yaml', async () => {
+    const w = await world('example')
+    const legacy = caseOf(await sendAll('example', w), 'steward').plan
+    const [{ plan }] = await db.sql`SELECT plan FROM factory.planning_projects WHERE name = 'example'`
+    await db.sql`UPDATE factory.planning_projects SET plan = NULL WHERE name = 'example'`
+    for (const { key: row, facts, ...head } of plan.rows)
+      await insertFolderRow(db.sql, { project: 'example', key: row, head, facts })
+    const folder = caseOf(await sendAll('example', w), 'steward').plan
+    expect(folder).toContain('- key: log-format (this Issue waits for it)')
+    expect(folder?.split('\n').slice(1).sort()).toEqual(legacy?.split('\n').slice(1).sort())
+    expect(folder).toContain('docs/plan/v2/logging.yaml')
   })
 
   test("the steward's request names the checkout and a live worktree, an Errand's the checkout", async () => {

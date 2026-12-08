@@ -653,12 +653,12 @@ async function planRows(
   deps: HygieneDeps,
   project: StoredProject,
 ): Promise<Result<PlanRowsRead | undefined, PortError>> {
-  if (!project.plan) return ok(undefined)
   return deps.uow.run(async (stores) => {
     const projects = await stores.planning.projects()
     if (projects.some((p) => p.planError)) return ok(undefined)
-    const views = await planViews(stores, deps.clock.now())
     const plans = await servedPlans(stores.planning)
+    if (!plans.some((p) => p.project === project.name)) return ok(undefined)
+    const views = await planViews(stores, deps.clock.now())
     const statuses = views.flatMap((view) => view.rows)
     return ok({
       project: project.name,
