@@ -6,7 +6,7 @@ import {
   type PlanGraphModel,
   type PlanGraphNode,
 } from '@software-factory/contract'
-import { isDonePath, type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
+import { type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
 import { readChain } from './chain.ts'
 import { factsOf } from './kpis-seats.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
@@ -95,31 +95,33 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
   const hidden = (repo: string): boolean => redact && isWorkRepo(repo, openProjects)
   if (hidden(project)) return null
 
-  const folderRows = await readFolderRows(sql)
-  const stored = (folderRows.get(project) ?? []).filter(
-    (row) => row.plan === name && (row.open || isDonePath(row.path)),
-  )
-  const filedInto: { id: string }[] = await sql`SELECT id FROM factory.issues WHERE plan = ${id} ORDER BY id`
-  if (stored.length === 0 && filedInto.length === 0) return null
-
   const roots = new Map<string, NonNullable<PlanGraphNode['root']>>()
+  let served: ReadonlySet<string> = new Set()
   let resolve: (project: string, ref: string) => string | null = () => null
-  const [chain] = await Promise.all([
+  const [chain, folderRows] = await Promise.all([
     readChain(sql, now, {
       seatTable: options.seatTable,
-      onResolve: (chainResolve) => {
-        resolve = chainResolve
+      onPlans: (plans) => {
+        served = plans.folderRows
+        resolve = plans.resolve
       },
     }),
+    readFolderRows(sql),
     readReady(sql, {
       ...options,
       explain: false,
       onRoot: (node, root) => roots.set(node, { class: root.class, why: root.why }),
     }),
   ])
+  // which folder rows exist is the chain's one rule
+  const stored = (folderRows.get(project) ?? []).filter(
+    (row) => row.plan === name && served.has(`${project}:${row.key}`),
+  )
+  const filedInto: { id: string }[] = await sql`SELECT id FROM factory.issues WHERE plan = ${id} ORDER BY id`
+  if (stored.length === 0 && filedInto.length === 0) return null
+
   const unfiled = new Map(chain.nodes.flatMap((node) => (node.kind === 'row' ? [[node.id, node.repo] as const] : [])))
   const rows = stored.map((row) => {
-    // a row the chain does not serve (its key is the legacy file's) stands as a row
     const node = resolve(project, row.key) ?? `row:${project}:${row.key}`
     return {
       key: row.key,

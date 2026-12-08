@@ -140,6 +140,10 @@ describe('GET /v1/plan-graph', () => {
     const owner = PlanGraphModel.parse(await (await get('plan=app%2Ftables')).json())
     expect(owner.edges).toContainEqual(expect.objectContaining({ from: 'issue_4', to: 'row:app:after-legacy' }))
     expect(owner.nodes.map((node) => node.key)).toContain('hidden-row')
+    // a folder row whose key the legacy file holds is that file's: not a second node of this plan
+    await row('legacy-a', { after: ['first'] })
+    const shadowed = PlanGraphModel.parse(await (await get('plan=app%2Ftables')).json())
+    expect(shadowed.nodes.map((node) => node.key)).not.toContain('legacy-a')
     expect(await (await get('plan=app%2Ftables', TOKENS.read)).text()).not.toContain('hidden-row')
   })
 

@@ -144,8 +144,13 @@ export async function readChain(
     /** why each queued Issue stays queued */ queue?: QueueReasons
     /** the role table's lead row, for the seat of an Issue with no lead yet */ seatTable?: SeatTable
     /** the paths each node's facts name, and the overlaps between open nodes */ paths?: boolean
-    /** told how this read resolves a ref of a project's rows: the node it names, null for a row no plan holds */
-    onResolve?: (resolve: (project: string, ref: string) => string | null) => void
+    /** told which rows this read serves from plan folders, and how it resolves a ref of a project's rows */
+    onPlans?: (plans: {
+      /** `project:key` of each folder row served: not one whose key the legacy file holds */
+      folderRows: ReadonlySet<string>
+      /** the node a ref names; null for a row no plan holds */
+      resolve: (project: string, ref: string) => string | null
+    }) => void
   } = {},
 ): Promise<ChainModel> {
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
@@ -225,10 +230,12 @@ export async function readChain(
   }
   /** the folder rows that are not filed: a broken row file, a shelved or closed plan */
   const blocked = new Set<string>()
+  const served = new Set<string>()
   const plans = projects.flatMap((project) => {
     const parsed = project.plan == null ? null : Plan.safeParse(project.plan)
     const legacy = parsed?.success ? parsed.data.rows : []
     const folder = servedFolderRows(folderRows.get(project.name) ?? [], new Set(legacy.map((row) => row.key)))
+    for (const { row } of folder) served.add(`${project.name}:${row.key}`)
     for (const { row, plan, error } of folder)
       if (error !== null || shut(`${project.name}/${plan}`)) blocked.add(`${project.name}:${row.key}`)
     return [...legacyServed(legacy), ...folder].map(({ row }) => ({
@@ -253,9 +260,12 @@ export async function readChain(
     if (plan?.row.issue !== undefined) return `issue_${plan.row.issue}`
     return filedIssue.get(full) ?? rowId(owner ?? project, key)
   }
-  options.onResolve?.((project, written) => {
-    const yamlName = projects.find((p) => p.name === project)?.yaml_name ?? project
-    return resolve(project, storedRef(project, yamlName, written))
+  options.onPlans?.({
+    folderRows: served,
+    resolve: (project, written) => {
+      const yamlName = projects.find((p) => p.name === project)?.yaml_name ?? project
+      return resolve(project, storedRef(project, yamlName, written))
+    },
   })
   const rowEdges = unfiled.flatMap(({ project, row }) =>
     (row.after ?? []).flatMap((ref) => {
