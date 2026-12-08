@@ -285,6 +285,8 @@ const ArtifactSummary = z.object({
   format: z.enum(['markdown', 'html']),
   author: z.enum(['lead', 'factory']),
   createdAt: iso,
+  /** a Report that asks for the owner's comments (`--comments-within`): from this time its author may take its defaults; null for one that asks nothing */
+  commentsBy: iso.nullable().default(null),
   /** when `artifact retire` hid it from the list; null while it is shown (its address works either way) */
   retiredAt: iso.nullable().default(null),
   /** the collection it belongs to (`artifact collection`), at most one; null while it stands alone */
@@ -298,6 +300,12 @@ const ArtifactSummary = z.object({
   revisions: z.array(RevisionView),
 })
 
+/**
+ * A Report only: it asks for the owner's comments, and its author takes its defaults once he has opened it or after this
+ * many hours. It is on Needs you until he opens it and holds nothing. 24 or more puts a morning letter inside the time.
+ */
+const CommentsWithin = z.number().int().min(1).max(720).optional()
+
 export const SubmitBody = z
   .object({
     attempt: z.number().int().min(1),
@@ -306,6 +314,7 @@ export const SubmitBody = z
     /** `markdown` (the default) or `html`; not `format`, which is the CLI's own flag */
     contentFormat: z.enum(['markdown', 'html']).optional(),
     content: z.string().optional(),
+    commentsWithin: CommentsWithin,
   })
   .meta({ id: 'SubmitBody' })
 
@@ -323,6 +332,7 @@ export const NewArtifactBody = z
     content: z.string().optional(),
     issue: z.array(IssueRefInput).max(MAX_AFTER_IDS).optional(),
     key: z.string().trim().min(1).max(200).optional(),
+    commentsWithin: CommentsWithin,
   })
   .meta({ id: 'NewArtifactBody' })
 

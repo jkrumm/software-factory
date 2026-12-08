@@ -431,7 +431,17 @@ test.describe('nothing waits', () => {
         json: {
           at: new Date().toISOString(),
           items: [],
-          counts: { decision: 0, review: 0, gate: 0, errand: 0, held_signal: 0, long_wait: 0, yours: 0, intake: 0 },
+          counts: {
+            decision: 0,
+            review: 0,
+            comment: 0,
+            gate: 0,
+            errand: 0,
+            held_signal: 0,
+            long_wait: 0,
+            yours: 0,
+            intake: 0,
+          },
           load: {
             days: 7,
             ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
@@ -446,6 +456,20 @@ test.describe('nothing waits', () => {
     await expect(page.getByText('Nothing waits on you')).toBeVisible()
     await expect(page.locator('article')).toHaveCount(0)
   })
+})
+
+test('a comment ask opens as the full page, which is the read mark that ends it', async ({ page, apiUrl }) => {
+  const title = 'Look review: comment if you disagree'
+  const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title,
+    content: '# Look\n\nThe defaults.',
+    commentsWithin: 24,
+  })
+  await open(page, title)
+  await page.getByRole('link', { name: 'Open the full page' }).click()
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${artifact.id}`))
+  await expect.poll(async () => (await needs(apiUrl)).map((need) => need.id)).not.toContain(artifact.id)
 })
 
 test('a write the allow-list refuses stays refused through the listener, and a cross-site answer too', async ({

@@ -132,12 +132,13 @@ function parseNeeds(text) {
   const counts = {
     decision: num(c.decision),
     review: num(c.review),
+    comment: num(c.comment),
     errand: num(c.errand),
     held_signal: num(c.held_signal),
     long_wait: num(c.long_wait),
   }
   // The owner's one number and the intake's; a server older than them sends neither, and the kinds give the same sums.
-  counts.yours = Number.isFinite(c.yours) ? c.yours : counts.decision + counts.review + counts.errand
+  counts.yours = Number.isFinite(c.yours) ? c.yours : counts.decision + counts.review + counts.comment + counts.errand
   counts.intake = Number.isFinite(c.intake) ? c.intake : counts.held_signal + counts.long_wait
   // Only what a row draws or links: no title, summary or text of an item is kept.
   const items = d.items

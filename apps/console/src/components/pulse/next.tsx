@@ -1,4 +1,5 @@
 import {
+  ChatTextIcon,
   FileTextIcon,
   FlagIcon,
   FunnelIcon,
@@ -24,6 +25,7 @@ const KIND: Record<NextLine['kind'], { icon: Icon; word: string }> = {
   decision: { icon: SignpostIcon, word: 'Decision' },
   review: { icon: FileTextIcon, word: 'Review' },
   gate: { icon: FlagIcon, word: 'Gate' },
+  comment: { icon: ChatTextIcon, word: 'Comment ask' },
   switch: { icon: FunnelIcon, word: 'Queue switch' },
   pause: { icon: PauseIcon, word: 'Paused Issue' },
   planning: { icon: MapTrifoldIcon, word: 'Planning' },

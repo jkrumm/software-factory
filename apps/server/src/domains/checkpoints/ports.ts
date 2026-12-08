@@ -72,6 +72,8 @@ export interface ArtifactRecord {
   format: Format
   author: 'lead' | 'factory'
   createdAt: Date
+  /** a Report that asks for the owner's comments: from when its author may take its defaults; null when it asks nothing */
+  commentsBy?: Date | null
   /** when it was retired (hidden from the list, still readable); null while it is shown */
   retiredAt?: Date | null
   /** the collection it belongs to (at most one); null while it stands alone */

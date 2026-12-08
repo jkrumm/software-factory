@@ -230,7 +230,7 @@ const HOST_CLASSES: readonly HostClass[] = [
     names:
       /\bverdict\b.*\bpointer\b|\bpointer\b.*\bverdict\b|\bneeds you\b.*\b(?:not|n't|never)\b.*\b(?:show|appear|list)|\b(?:does not|doesn't|did not|didn't)\s+(?:show|appear)\b.*\bneeds you\b/,
     route:
-      'a Report that does not show in Needs you is a defect of the factory, not a person\'s hands: `factory signal file --from agent:<your repo> --repo software-factory --title "..." --text "the Report id, what Needs you shows"`, and ship',
+      'a Report shows in Needs you when it was filed with `--comments-within <hours>` (`artifact submit` and `artifact new`): file it so, and ship. One that was and does not show is a defect of the factory, not a person\'s hands: `factory signal file --from agent:<your repo> --repo software-factory --title "..." --text "the Report id, what Needs you shows"`',
   },
   VAULT_SECRET,
 ]

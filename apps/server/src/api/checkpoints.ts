@@ -34,7 +34,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { type CheckpointError, type ErrandWritten, PLAN_ANSWER } from '../app/checkpoints.ts'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
-import { ARTIFACT_KINDS, type ArtifactId } from '../domains/checkpoints/artifact.ts'
+import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer } from '../domains/checkpoints/artifact.ts'
 import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
 import {
@@ -110,6 +110,7 @@ export const summaryOf = (
   format: artifact.format,
   author: artifact.author,
   createdAt: iso(artifact.createdAt),
+  commentsBy: artifact.commentsBy ? iso(artifact.commentsBy) : null,
   retiredAt: artifact.retiredAt ? iso(artifact.retiredAt) : null,
   collectionId: artifact.collectionId ?? null,
   issueClosed: artifact.issueClosed ?? null,
@@ -383,13 +384,14 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         const result = await uses.submit({ issueId, attempt, raw })
         if (!result.ok) return failed(result.error)
         const { artifact, revisions, issue } = result.value
+        const next = result.value.plan ? PLAN_ANSWER : commentsAnswer(artifact)
         return Response.json(
           ArtifactReply.parse({
             result: result.value.result,
             artifact: summaryOf(artifact, revisions, result.value.links),
             verdict: null,
             issue,
-            ...(result.value.plan ? { next: PLAN_ANSWER } : {}),
+            ...(next ? { next } : {}),
           }),
         )
       },
@@ -400,7 +402,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'artifact.submit',
           summary:
-            "the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits); a Report no Issue owns is `artifact new`",
+            "the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits; --comments-within <hours> puts it on Needs you until he opens it); a Report no Issue owns is `artifact new`",
         },
       },
     )

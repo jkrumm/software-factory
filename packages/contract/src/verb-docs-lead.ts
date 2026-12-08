@@ -54,7 +54,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'artifact new': {
     task: 'file',
-    line: 'file a Report no Issue owns',
+    line: 'Report with no Issue; --comments-within 24 asks',
     example: 'factory artifact new --repo software-factory --title "Findings" --content @report.md',
     index: ['agent'],
   },
@@ -78,7 +78,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'artifact submit': {
     task: 'file',
-    line: 'hand over an Issue artifact',
+    line: 'hand over an artifact; --comments-within asks',
     example: 'factory artifact submit 5128 --kind spec --title "Build" --content @spec.md',
     index: ['agent'],
   },

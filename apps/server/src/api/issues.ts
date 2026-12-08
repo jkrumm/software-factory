@@ -39,7 +39,7 @@ import type { Written } from './written.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
 import { type CollabActor, memberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
-import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
+import { type ArtifactId, type CollectionId, commentsAnswer } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
 import type { Cascade, SupersedeRefused } from '../app/planning-chain.ts'
 import { callerOf, collabActorOf, memberOf, ownerActorOf } from './auth.ts'
@@ -261,19 +261,25 @@ function answerFailure(error: IssueAnswerError | PortError): Response {
 const Params = z.object({ id: z.string() })
 
 /** A standalone artifact write as the HTTP answer: the artifact with the Issues it is linked to, no Issue moved. */
-function standaloneResponse(result: Result<StandaloneArtifact, StandaloneArtifactError | PortError>): Response {
+function standaloneResponse(
+  result: Result<StandaloneArtifact, StandaloneArtifactError | PortError>,
+  /** the filing's answer: it says what the author of a Report that asks for comments does next */
+  options: { asks?: boolean } = {},
+): Response {
   if (!result.ok) {
     return result.error.kind === 'repo_outside_roots'
       ? Response.json(failure(result.error.detail, 'repo_outside_roots'), { status: 422 })
       : checkpointFailure(result.error)
   }
   const { artifact, revisions, links } = result.value
+  const next = options.asks ? commentsAnswer(artifact) : null
   return Response.json(
     ArtifactReply.parse({
       result: result.value.result,
       artifact: summaryOf(artifact, revisions, links),
       verdict: null,
       issue: null,
+      ...(next ? { next } : {}),
     }),
   )
 }
@@ -362,7 +368,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           issues.push(id)
         }
         const { repo, issue: _issues, key, ...raw } = body
-        return standaloneResponse(await api.newArtifact({ repo: repo ?? '', raw, issues, key }))
+        return standaloneResponse(await api.newArtifact({ repo: repo ?? '', raw, issues, key }), { asks: true })
       },
       {
         body: NewArtifactBody,
@@ -370,7 +376,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         detail: {
           operationId: 'artifact.new',
           summary:
-            'a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one)',
+            'a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one; --comments-within <hours> puts it on Needs you until he opens it)',
         },
       },
     )

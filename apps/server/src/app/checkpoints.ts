@@ -13,6 +13,7 @@ import {
   type Verdict,
   VERDICTS,
   waitsForReview,
+  commentsByOf,
 } from '../domains/checkpoints/artifact.ts'
 import {
   type DecisionForm,
@@ -747,7 +748,10 @@ export async function submitArtifact(
     'submit',
     input.issueId,
     input.attempt,
-    digest(`${submission.kind}\n${submission.title}\n${blob.value.sha256}`),
+    // a hand-over that asks for comments is not the one that did not: filing it again with the ask is not a replay
+    digest(
+      `${submission.kind}\n${submission.title}\n${blob.value.sha256}${submission.commentsWithin === null ? '' : `\n${submission.commentsWithin}`}`,
+    ),
   )
 
   return deps.uow.run(async ({ work, checkpoints }) => {
@@ -770,6 +774,7 @@ export async function submitArtifact(
       format: submission.format,
       author: 'lead',
       createdAt: at,
+      commentsBy: commentsByOf(submission, at),
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
     await checkpoints.insertRevision({

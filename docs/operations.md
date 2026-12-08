@@ -473,6 +473,10 @@ there with the script; its failure message says what to do.
   redaction would change, there is no button and the lines in the body still say the options.
 - From 23:00 to 07:00 in the host's local time only a page of an Issue of kind `incident` is sent; every other one, a
   retry among them, goes at 07:00. There is no setting. A held page reads `pending`.
+- A Report that asks for his comments (`artifact new|submit --comments-within <hours>`) sends no page. It is a line of
+  Needs you with the time from which its defaults may be taken, counted in `counts.yours`, and a line of the morning
+  letter, until he opens it (`artifact read`, or its page in the Console) or it is retired. Nothing waits on it and the
+  factory takes no default: the author does, after his read mark (`artifact list`, narrowed by `--issue` or `--limit`: `changedSinceSeen.seenAt`) or that time.
 
 ## The Queue Manager
 

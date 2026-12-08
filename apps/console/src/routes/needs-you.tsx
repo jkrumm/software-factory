@@ -41,6 +41,7 @@ interface NeedsSearch {
 /** The words an InfoHint defines for a kind's heading. */
 const KIND_HINT = {
   review: 'review',
+  comment: 'comment ask',
   decision: 'decision',
   errand: 'errand',
   held_signal: 'quarantined signal',

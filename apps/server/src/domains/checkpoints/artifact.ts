@@ -45,6 +45,24 @@ export interface Submission {
   title: string
   format: Format
   content: string
+  /** a Report that asks for the owner's comments: the hours after which its author may take its defaults; null for no ask */
+  commentsWithin: number | null
+}
+
+/** From when the author of a Report that asks for comments may take its defaults, if it was handed over at `at`. */
+export const commentsByOf = (submission: Submission, at: Date): Date | null =>
+  submission.commentsWithin === null ? null : new Date(at.getTime() + submission.commentsWithin * 3_600_000)
+
+/** What `artifact submit` and `artifact new` tell the author of a Report that asks for comments. */
+export const commentsAnswer = (artifact: {
+  id: string
+  issueId: string | null
+  commentsBy?: Date | null
+}): string | null => {
+  if (!artifact.commentsBy) return null
+  // the list is cut at 50 by default: narrow it so the Report stays on it
+  const narrowed = artifact.issueId ? `--issue ${artifact.issueId}` : '--kind report --limit 500'
+  return `On Needs you until the owner opens it; it holds nothing. Take its defaults only once he has opened it (\`factory artifact list ${narrowed} --format json\`: ${artifact.id} has \`changedSinceSeen.seenAt\`) or after ${artifact.commentsBy.toISOString()}.`
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -71,8 +89,12 @@ export function readSubmission(raw: unknown): Result<Submission, MissingFields> 
   const format =
     body.contentFormat === undefined ? 'markdown' : FORMATS.find((candidate) => candidate === body.contentFormat)
   if (!format) problems.push(`contentFormat (${FORMATS.join(', ')})`)
+  const commentsWithin = typeof body.commentsWithin === 'number' ? body.commentsWithin : null
+  if (commentsWithin !== null && kind && kind !== 'report') {
+    problems.push('kind (report: only a Report takes commentsWithin, a Concept or Spec has its verdict)')
+  }
   if (problems.length > 0 || !kind || !format) return refused(problems, 'an artifact')
-  return ok({ kind, title, format, content })
+  return ok({ kind, title, format, content, commentsWithin })
 }
 
 /** The text kept either side of a quote to tell equal passages apart: about 32 characters, never more than this. */

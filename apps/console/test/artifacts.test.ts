@@ -19,6 +19,7 @@ const artifact = (id: string, issueId: string | null, kind: Artifact['kind'], cr
   issueId,
   repo: issueId ? null : 'brain',
   links: [],
+  commentsBy: null,
   retiredAt: null,
   collectionId: null,
   issueClosed: null,

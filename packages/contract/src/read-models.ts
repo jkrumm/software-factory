@@ -27,10 +27,10 @@ const at = z.string().describe('an ISO timestamp')
 
 // -- needs ---------------------------------------------------------------------------------------------------------------
 
-export const NEED_KINDS = ['decision', 'review', 'gate', 'errand', 'held_signal', 'long_wait'] as const
+export const NEED_KINDS = ['decision', 'review', 'comment', 'gate', 'errand', 'held_signal', 'long_wait'] as const
 export type NeedKind = (typeof NEED_KINDS)[number]
 /** The kinds that are the owner's to act on: `counts.yours`. */
-export const YOURS_KINDS = ['decision', 'review', 'gate', 'errand'] as const satisfies readonly NeedKind[]
+export const YOURS_KINDS = ['decision', 'review', 'comment', 'gate', 'errand'] as const satisfies readonly NeedKind[]
 /** The kinds that wait in intake, shown apart and counted apart: `counts.intake`. */
 export const INTAKE_KINDS = ['held_signal', 'long_wait'] as const satisfies readonly NeedKind[]
 
@@ -47,7 +47,7 @@ export const NeedItem = z
     ageMs: z.number().int().min(0),
     /** waiting longer than 24 hours */
     stale: z.boolean(),
-    /** when the factory takes the Decision's default; null for everything that has none */
+    /** when the factory takes the Decision's default, or from when a comment ask's author may take its own; null for everything that has none */
     defaultAt: at.nullable(),
     /** the Judge's reason for passing a Decision on, plain and cut; null for everything else and for a work-repo item the caller may not read */
     judge: z.string().nullable(),
@@ -174,6 +174,7 @@ export const NeedsModel = z
     counts: z.strictObject({
       decision: z.number().int(),
       review: z.number().int(),
+      comment: z.number().int(),
       gate: z.number().int(),
       errand: z.number().int(),
       held_signal: z.number().int(),

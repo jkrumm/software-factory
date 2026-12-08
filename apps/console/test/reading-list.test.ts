@@ -33,6 +33,7 @@ const artifact = (id: string, createdAt: string, seen: Seen, repo = 'argo'): Art
   issueId: null,
   repo,
   links: [],
+  commentsBy: null,
   retiredAt: null,
   collectionId: null,
   issueClosed: null,

@@ -165,6 +165,8 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
       return stats
     },
 
+    // A Report that asks for comments and he has never opened gets no mark here: a collection's page lists it without
+    // showing it, and its mark is what ends the ask and lets its author take the defaults.
     async markCollectionSeen(id, at) {
       await tx`
         INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
@@ -176,6 +178,7 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
         FROM factory.artifacts a
         CROSS JOIN LATERAL (SELECT max(r.n) AS n FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) latest
         WHERE a.collection_id = ${id} AND a.retired_at IS NULL AND latest.n IS NOT NULL
+          AND (a.comments_by IS NULL OR EXISTS (SELECT 1 FROM factory.artifact_seen s WHERE s.subject_id = a.id))
         ON CONFLICT (subject_id) DO UPDATE SET
           revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
           seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),

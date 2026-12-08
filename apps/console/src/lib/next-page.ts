@@ -63,7 +63,10 @@ export function nextLines({ next, items }: Pick<NeedsModel, 'next' | 'items'>): 
       words: questions.get(line.ref) ?? line.words,
       holds: holds ? { words: holds, tone: WAITS_ON_HIM.has(line.kind) ? 'warn' : 'neutral' } : null,
       since: line.since,
-      defaultWords: defaultAt ? `Default applies ${format.date(new Date(defaultAt), 'day')}` : null,
+      // a comment ask applies nothing itself: its author may take its defaults from that day
+      defaultWords: defaultAt
+        ? `${line.kind === 'comment' ? 'Defaults may be taken from' : 'Default applies'} ${format.date(new Date(defaultAt), 'day')}`
+        : null,
       tried: line.tried,
       target: targetOf(line),
     }
