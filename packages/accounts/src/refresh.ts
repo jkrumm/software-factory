@@ -19,6 +19,7 @@ import {
   weeklyNeedsEndpoint,
   usable,
   dueIds,
+  nextBackoff,
   endpointOutcome,
   withoutSessionWindows,
 } from './policy.ts'
@@ -30,7 +31,9 @@ import {
   loadCache,
   markExhausted,
   markVerified,
+  clearBackoff,
   recordEndpoint,
+  writeBackoff,
   readVerified,
   releaseClaim,
   saveSample,
@@ -47,6 +50,8 @@ export interface RefreshDeps extends KeychainDeps {
   now: () => number
   /** Accounts to refresh. They are already claimed (budget stamped) by the caller. */
   ids: string[]
+  /** `refresh --ids`, a person asking: the GET is made even inside a 429 backoff. */
+  manualRetry?: boolean
   /** The peer machine's `claude-account usage --json` body (parsed), fetched once per run; throws or answers null when unreachable. Absent = no import. */
   peerUsage?: PeerUsage
   /** The mode override state file (default: modesPath()); the peer's newer overrides are adopted into it. */
@@ -63,7 +68,8 @@ export interface RefreshDeps extends KeychainDeps {
  * proves anything about the login. The one exception to "just fail" is HTTP 401: the access token of an idle
  * account expires and nothing renews it, but `claude mcp list` (0 tokens; `claude auth status` no longer does) makes
  * the binary renew it in the Keychain, so a 401 runs it under the account's `env`, re-reads the token and retries the
- * GET once. The login verdict stays `claude auth status`. The token is never logged or stored.
+ * GET once. The login verdict stays `claude auth status`. The token is never logged or stored. A 429 is remembered: until
+ * its backoff ends no GET is made and the call answers as last recorded; a 200 forgets it.
  */
 async function oauthSample(
   d: RefreshDeps,
@@ -71,13 +77,20 @@ async function oauthSample(
   env: Record<string, string>,
 ): Promise<{ sample: Sample | null; call: EndpointCall }> {
   const at = d.now()
+  const cache = loadCache(d.dir)
+  const backoff = cache.backoff?.[id]
+  if (!d.manualRetry && backoff && backoff.until > at) {
+    d.log?.(`refresh ${id}: usage endpoint not asked, rate limited until ${new Date(backoff.until).toISOString()}`)
+    return { sample: null, call: cache.endpoint?.[id] ?? { at, status: 429, outcome: 'http' } }
+  }
   const noToken = { sample: null, call: { at, status: null, outcome: 'no-token' } as const }
   const token = keychainToken(d, id)
   if (!token) return noToken
-  const done = (r: { sample: Sample | null; status: number | null }) => ({
-    sample: r.sample,
-    call: { at, status: r.status, outcome: endpointOutcome(r.status, r.sample) },
-  })
+  const done = (r: Awaited<ReturnType<typeof fetchUsage>>) => {
+    if (r.status === 429) writeBackoff(id, nextBackoff(backoff, r.retryAfterS, d.now()), d.dir)
+    else if (r.status === 200) clearBackoff(id, d.dir)
+    return { sample: r.sample, call: { at, status: r.status, outcome: endpointOutcome(r.status, r.sample) } }
+  }
   const first = await fetchUsage(d, id, token)
   if (first.status !== 401) return done(first)
   d.log?.(`refresh ${id}: usage endpoint HTTP 401, renewing the access token via \`claude mcp list\``)

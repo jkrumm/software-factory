@@ -46,6 +46,7 @@ import {
   pickLine,
   recordSample,
   refreshBeforePick,
+  retryAfterSeconds,
   refreshEnv,
   releaseClaim,
   runRefresh,
@@ -1390,6 +1391,84 @@ describe('OAuth usage source', () => {
         NOW,
       ),
     ).toMatchObject({ s: 3, w: null }) // one bad window does not drop the good one
+  })
+})
+
+describe('usage endpoint 429 backoff', () => {
+  const kc: SpawnResult = { status: 0, stdout: `${CREDS}\n`, stderr: '' }
+  const auth: SpawnResult = { status: 0, stdout: JSON.stringify({ loggedIn: true }), stderr: '' }
+  const MIN = 60_000
+
+  /** One cache dir, a clock the test moves, and an endpoint that answers what the test says. */
+  function world() {
+    const dir = tmp()
+    const w = { dir, at: NOW, gets: 0, status: 429, retryAfterS: null as number | null }
+    const run = (manualRetry = false) =>
+      runRefresh({
+        modesPath: join(dir, 'modes.json'),
+        reg: reg(),
+        claudeBin: 'claude',
+        baseEnv: { USER: 'owner' },
+        now: () => w.at,
+        ids: ['iu'],
+        manualRetry,
+        dir,
+        spawn: (cmd) => (cmd === '/usr/bin/security' ? kc : auth),
+        httpGet: async () => {
+          w.gets++
+          return { status: w.status, json: w.status === 200 ? OAUTH_BODY : null, retryAfterS: w.retryAfterS }
+        },
+      })
+    return Object.assign(w, { run, backoff: () => loadCache(dir).backoff?.iu })
+  }
+
+  test('Retry-After 120: no GET at 119 s, one at 121 s', async () => {
+    const w = world()
+    w.retryAfterS = 120
+    await w.run()
+    w.at = NOW + 119_000
+    expect(await w.run()).toEqual({ iu: 'stale' }) // the login verdict still runs
+    expect(w.gets).toBe(1)
+    expect(loadCache(w.dir).endpoint?.iu).toEqual({ at: NOW, status: 429, outcome: 'http' })
+    w.at = NOW + 121_000
+    await w.run()
+    expect(w.gets).toBe(2)
+  })
+  test('without a header: 15, 30, 60, 60 minutes, and a 200 starts the ladder again', async () => {
+    const w = world()
+    for (const minutes of [15, 30, 60, 60]) {
+      await w.run()
+      expect(w.backoff()?.until).toBe(w.at + minutes * MIN)
+      w.at += minutes * MIN
+    }
+    w.status = 200
+    await w.run()
+    expect(w.backoff()).toBeUndefined()
+    w.status = 429
+    await w.run()
+    expect(w.backoff()).toEqual({ until: w.at + 15 * MIN, step: 0 })
+  })
+  test('a Retry-After above 60 minutes is cut to 60', async () => {
+    const w = world()
+    w.retryAfterS = 7200
+    await w.run()
+    expect(w.backoff()?.until).toBe(NOW + 60 * MIN)
+  })
+  test('the manual retry asks inside the backoff, dueIds leaves the account out while it lasts', async () => {
+    const w = world()
+    await w.run()
+    const due = (at: number) => dueIds(reg(), loadCache(w.dir), at)
+    expect(due(NOW)).not.toContain('iu')
+    expect(due(NOW + 15 * MIN)).toContain('iu')
+    expect(claimRefresh(reg(), ['iu'], NOW, loadCache(w.dir), w.dir, true)).toEqual(['iu'])
+    await w.run(true)
+    expect(w.gets).toBe(2)
+  })
+  test('retryAfterSeconds reads integer seconds and an HTTP date, nothing else', () => {
+    expect(retryAfterSeconds('120', NOW)).toBe(120)
+    expect(retryAfterSeconds(new Date(NOW + 90_000).toUTCString(), Math.floor(NOW / 1000) * 1000)).toBe(90)
+    expect(retryAfterSeconds(new Date(NOW - 90_000).toUTCString(), NOW)).toBe(0)
+    for (const v of [null, '', 'soon', '1.5', '-1', '2026-12-08']) expect(retryAfterSeconds(v, NOW)).toBeNull()
   })
 })
 

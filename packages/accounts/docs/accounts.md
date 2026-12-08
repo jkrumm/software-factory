@@ -18,7 +18,7 @@ lists the verbs, `claude-account <verb> --help` one in full; `claude-account --v
 | What | Where |
 |-|-|
 | Registry | `$CLAUDE_ACCOUNTS_REGISTRY`, else `~/.config/claude-accounts/registry.json` when it exists, else the dotfiles checkout's `config/claude-accounts.json` |
-| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.refresh.claim`, `.relogin-ask.json`, `.relogin-push.json`; `feeds.jsonl` (one line per statusline feed: account, the config dir and how it resolved, session id and pid, the figures, `w_refused`; 256 KiB, then `feeds.jsonl.1`) |
+| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.backoff.json`, `.refresh.claim`, `.relogin-ask.json`, `.relogin-push.json`; `feeds.jsonl` (one line per statusline feed: account, the config dir and how it resolved, session id and pid, the figures, `w_refused`; 256 KiB, then `feeds.jsonl.1`) |
 | Pick log | `~/.local/share/claude-accounts/picks.jsonl` (`$CLAUDE_ACCOUNTS_PICKS`); usage tracker, the browser extension and the dashboards read it |
 | History | `~/.local/share/claude-accounts/` (`$CLAUDE_ACCOUNTS_HISTORY` is the directory): `samples-YYYY-MM.jsonl` and `resets.jsonl` (§History) |
 | Mode overrides | `~/.local/share/claude-accounts/modes.json` (`$CLAUDE_ACCOUNTS_MODES`) and its audit `modes.jsonl` (§Modes) |
@@ -129,7 +129,7 @@ claude-account remove <id>
 ## Quota sources
 
 **Quota sources: read-only use of the account's own token for one GET, plus a peer import.** Four feeds; **one weekly figure per account** (§One weekly figure; no usable reading from any source is still `no-sample`), all
-written into `~/.cache/claude-accounts/` as one small file per account and kind (`<id>.sample.json`, `<id>.exhausted.json`, `<id>.auth.json`, `<id>.refresh.claim`; no lock, each writer replaces only its own file atomically, windows carry their own timestamps):
+written into `~/.cache/claude-accounts/` as one small file per account and kind (`<id>.sample.json`, `<id>.exhausted.json`, `<id>.auth.json`, `<id>.backoff.json`, `<id>.refresh.claim`; no lock, each writer replaces only its own file atomically, windows carry their own timestamps):
 
 1. **Statusline (live, free):** every render gets native `rate_limits` for the
    session's own account; a hook feeds them in with `claude-account record`. While any session runs on an account,
@@ -157,7 +157,9 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    `me` idle 8 h, every GET 401, the sample aged out and the keepalive went red hourly), so it stays the run's login verdict
    only (never run twice) and the auth mark logic is unchanged: only a verdict, a sample or a statusline record moves it, and no token reaches a log or a file. A refresh runs
    only when an account's newest sample is older than 10 minutes, or a feed holds the weekly figure above the endpoint's last read, or a held-out reading newer than it (§One weekly figure), at most once every 5 minutes per account (the claim,
-   unchanged), because the endpoint rate-limits per token (a 429 can block for up to an hour: claude-swap, ClaudeBar). `claude -p "/usage"` was the source until Claude
+   unchanged), because the endpoint rate-limits per token. A 429 is remembered per account (`<id>.backoff.json`, `{until, step}`): no GET before `until`,
+   which is the `Retry-After` (seconds or HTTP date, cut to 60 minutes) or, without one, 15, 30, then 60 minutes per consecutive 429; any 200 clears it. A backed-off
+   account is not due, a `--all` run still imports the peer and asks `claude auth status`, and `refresh --ids` (the manual retry) asks anyway. `claude -p "/usage"` was the source until Claude
    Code 2.1.310; it now prints an analysis and no longer updates `cachedUsageUtilization`, so it is gone.
    `readClaudeJson` still merges whatever `cachedUsageUtilization` the binary writes during real sessions (newest
    timestamp wins).

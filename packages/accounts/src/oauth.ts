@@ -53,6 +53,15 @@ export function sampleFromOAuthUsage(json: unknown, nowMs: number): Sample | nul
   return { ...sample, limits, ...(shares ? { scoped_shares: shares } : {}), limits_ts: nowMs }
 }
 
+/** `Retry-After` in seconds: integer seconds, or an HTTP date (a past one is 0); anything else is null. */
+export function retryAfterSeconds(header: string | null, nowMs: number): number | null {
+  const v = header?.trim() ?? ''
+  if (/^\d+$/.test(v)) return Number(v)
+  if (!/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(v)) return null
+  const at = Date.parse(v)
+  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - nowMs) / 1000))
+}
+
 /** The real HttpGet: a hard timeout, no redirects, an unreadable body is just "no sample". */
 export const httpGet: HttpGet = async (url, headers, timeoutMs) => {
   const r = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
@@ -62,7 +71,7 @@ export const httpGet: HttpGet = async (url, headers, timeoutMs) => {
   } catch {
     // an unreadable body is just "no sample"
   }
-  return { status: r.status, json }
+  return { status: r.status, json, retryAfterS: retryAfterSeconds(r.headers.get('retry-after'), Date.now()) }
 }
 
 export interface UsageDeps {
@@ -71,19 +80,19 @@ export interface UsageDeps {
   log?: (msg: string) => void
 }
 
-/** One GET of the usage endpoint; the status is kept so the caller can tell an expired token (401) from the rest. */
+/** One GET of the usage endpoint; the status is kept so the caller can tell an expired token (401) and a rate limit (429) from the rest. */
 export async function fetchUsage(
   d: UsageDeps,
   id: string,
   token: string,
-): Promise<{ sample: Sample | null; status: number | null }> {
+): Promise<{ sample: Sample | null; status: number | null; retryAfterS: number | null }> {
   try {
     const r = await d.httpGet(OAUTH_USAGE_URL, oauthUsageHeaders(token), OAUTH_TIMEOUT_MS)
     const sample = r.status === 200 ? sampleFromOAuthUsage(r.json, d.now()) : null
     if (!sample) d.log?.(`refresh ${id}: usage endpoint gave no sample (HTTP ${r.status})`)
-    return { sample, status: r.status }
+    return { sample, status: r.status, retryAfterS: r.retryAfterS ?? null }
   } catch (e) {
     d.log?.(`refresh ${id}: usage endpoint failed: ${e instanceof Error ? e.name : typeof e}`) // name only: never echo a message that could carry request details
-    return { sample: null, status: null }
+    return { sample: null, status: null, retryAfterS: null }
   }
 }

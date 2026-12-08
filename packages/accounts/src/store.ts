@@ -16,6 +16,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  type Backoff,
   type Cache,
   type EndpointCall,
   type ObservedReset,
@@ -54,7 +55,7 @@ export function writeAtomic(path: string, data: string): void {
 }
 
 // ── Per-account cache files ────────────────────────────────────────────────────────────────────────────────────
-// <id>.sample.json · <id>.exhausted.json · <id>.auth.json · <id>.statusline.json (last statusline feed) · <id>.refresh.claim. Every writer replaces only its own
+// <id>.sample.json · <id>.exhausted.json · <id>.auth.json · <id>.statusline.json (last statusline feed) · <id>.backoff.json · <id>.refresh.claim. Every writer replaces only its own
 // small file atomically, so there is no lock: two accounts or two kinds never contend, and a lost update on one
 // file only costs freshness (the next feed rewrites it).
 
@@ -79,7 +80,7 @@ export function loadCache(dir = cacheDir()): Cache {
     return c
   }
   for (const name of names) {
-    const [, id, kind] = /^([A-Za-z0-9_-]+)\.(sample|exhausted|auth|reset|endpoint)\.json$/.exec(name) ?? []
+    const [, id, kind] = /^([A-Za-z0-9_-]+)\.(sample|exhausted|auth|reset|endpoint|backoff)\.json$/.exec(name) ?? []
     if (!id || !kind) continue
     const j = readJson(join(dir, name)) as Record<string, unknown> | null
     if (!j) continue
@@ -87,6 +88,8 @@ export function loadCache(dir = cacheDir()): Cache {
       if (isSample(j)) c.samples[id] = settleWeekly(j) // a malformed file is dropped, the next feed rewrites it
     } else if (kind === 'endpoint') {
       if (isEndpointCall(j)) (c.endpoint ??= {})[id] = j
+    } else if (kind === 'backoff') {
+      if (isNum(j.until) && isNum(j.step)) (c.backoff ??= {})[id] = { until: j.until, step: j.step }
     } else if (kind === 'reset') {
       if (isNum(j.at)) (c.resets ??= {})[id] = j as unknown as ObservedReset
     } else if (kind === 'exhausted' && isNum(j.until)) c.exhausted[id] = j.until
@@ -253,6 +256,18 @@ export function recordEndpoint(id: string, call: EndpointCall, dir = cacheDir())
   writeAtomic(file(dir, id, 'endpoint.json'), JSON.stringify(call))
 }
 
+export function writeBackoff(id: string, b: Backoff, dir = cacheDir()): void {
+  writeAtomic(file(dir, id, 'backoff.json'), JSON.stringify(b))
+}
+
+export function clearBackoff(id: string, dir = cacheDir()): void {
+  try {
+    unlinkSync(file(dir, id, 'backoff.json'))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
+}
+
 /** Records the auth verdict; a no-op when it already says the same. */
 export function setAuthFailed(id: string, failed: boolean, nowMs: number, dir = cacheDir()): void {
   const path = file(dir, id, 'auth.json')
@@ -352,7 +367,7 @@ export function claimRefresh(
   nowMs: number,
   cache: Cache,
   dir = cacheDir(),
-  ignoreAuthMark = false,
+  manualRetry = false,
   all = false,
 ): string[] {
   mkdirSync(dir, { recursive: true })
@@ -370,7 +385,7 @@ export function claimRefresh(
   // `all` (the daily login keepalive): every enabled account, whatever its sample age; the claim budget still applies.
   const candidates = all
     ? Object.keys(reg.accounts).filter((id) => required(reg.accounts, id).enabled)
-    : dueIds(reg, cache, nowMs, ignoreAuthMark)
+    : dueIds(reg, cache, nowMs, manualRetry)
   return candidates.filter((id) => {
     if (!ids.includes(id)) return false
     const path = file(dir, id, 'refresh.claim')
