@@ -3,7 +3,7 @@ import { useSearch } from '@tanstack/react-router'
 import { shotState } from 'basalt-ui/data'
 import { useSizeClass } from 'basalt-ui/page'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
-import { BoardRow, COLUMNS, NameRow, Segments, SPAN } from '@/components/pulse/board-row'
+import { BoardRow, COLUMNS, NameRow, PlanSwatch, SPAN } from '@/components/pulse/board-row'
 import { busiestDay, foldedLine, openProducts, STRIP_PARTS } from '@/lib/roadmap-page'
 import { useRoadmap } from '@/queries/roadmap'
 
@@ -36,21 +36,21 @@ function Key({ target }: { target: number }) {
         <span className="font-semibold">Plan rows</span>
         {STRIP_PARTS.map((part) => (
           <span key={part.key} className="flex items-center gap-1">
-            <Segments parts={[{ key: part.key, x: 0, width: 100 }]} className="size-2.5" />
+            <PlanSwatch part={part.key} label={part.label} />
             {part.label}
           </span>
         ))}
       </li>
       <li className="flex items-center gap-1">
         <span className="font-semibold">Horizon</span>
-        <Swatch fill="var(--basalt-brand)" tick />
+        <Swatch fill="var(--basalt-ink)" tick />
         Target {target} d
       </li>
       <li className="flex items-center gap-1">
         <span className="font-semibold">Shipped a day</span>
-        <Swatch fill="var(--basalt-ink)" />
+        <Swatch fill="var(--basalt-ink)" opacity={0.8} />
         Planned
-        <Swatch fill="var(--basalt-ink-faint)" opacity={0.45} />
+        <Swatch fill="var(--basalt-ink)" opacity={0.36} />
         Upkeep
       </li>
       <li className="basis-full @regular:hidden">

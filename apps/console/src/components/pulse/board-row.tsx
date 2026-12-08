@@ -1,17 +1,20 @@
 import { PRODUCT_HEALTH, type RoadmapModel, type RoadmapProduct } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
+import { MiniBars } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
 import { Badge } from 'basalt-ui/ui/badge'
 import { InfoHint } from 'basalt-ui/ui/info-hint'
+import { Meter, type MeterPart } from 'basalt-ui/ui/meter'
 import { CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
 import type { MouseEvent } from 'react'
 import { ProductPlan } from '@/components/pulse/product-plan'
 import { isPlainClick, openPeek, peekSearch } from '@/lib/peek'
 import {
   healthTone,
+  HORIZON_BANDS,
   holdsLines,
-  horizonMark,
   horizonSentence,
+  horizonWords,
   reposLine,
   type StripPart,
   stripSegments,
@@ -38,146 +41,74 @@ export const SPAN = {
 } as const
 
 /** Done is faint, in work the brand, ready its outline, a wait on the factory a faint warn, yours warn, held bad. */
-const PAINT: Record<StripPart, { fill: string; fillOpacity?: number; stroke?: string; transform?: string }> = {
-  done: { fill: 'var(--basalt-ink-faint)', fillOpacity: 0.4 },
-  // edged in the surface colour, so it never fuses with the outline of "ready" beside it
-  inWork: { fill: 'var(--basalt-brand)', stroke: 'var(--basalt-card)' },
-  // 2 px to the right, so a gap parts it from "in work"
-  ready: { fill: 'transparent', stroke: 'var(--basalt-brand)', transform: 'translate(2 0)' },
-  waitingFactory: { fill: 'var(--basalt-warn)', fillOpacity: 0.35 },
-  onYou: { fill: 'var(--basalt-warn)' },
-  held: { fill: 'var(--basalt-bad)' },
+const PAINT: Record<StripPart, Pick<MeterPart, 'tone' | 'quiet' | 'outline'>> = {
+  done: { tone: 'neutral' },
+  inWork: { tone: 'accent' },
+  ready: { tone: 'accent', outline: true },
+  waitingFactory: { tone: 'warn', quiet: true },
+  onYou: { tone: 'warn' },
+  held: { tone: 'bad' },
 }
 
-/** The segments of a strip, or the one swatch of its key, on a track as wide as its box. */
-export function Segments({
-  parts,
-  label,
-  className,
-}: {
-  parts: readonly { key: StripPart; x: number; width: number }[]
-  /** the accessible name; without one the track is decoration */
-  label?: string
-  className: string
-}) {
+/** One part's swatch for the board's key, drawn as the strip draws it; the word beside it names it. */
+export function PlanSwatch({ part, label }: { part: StripPart; label: string }) {
   return (
-    <svg {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={className}>
-      {parts.map((part) => (
-        // oxlint-disable-next-line basalt/primitive-bypass -- Meter's parts take no outlined segment, which "ready" is drawn as
-        <rect
-          key={part.key}
-          x={`${part.x}%`}
-          width={`${part.width}%`}
-          y="0.5"
-          height="9"
-          strokeWidth="1"
-          {...PAINT[part.key]}
-        />
-      ))}
-    </svg>
+    <span aria-hidden="true" className="w-6 shrink-0">
+      <Meter sentence={label} caption="" parts={[{ label, value: 1, ...PAINT[part] }]} />
+    </span>
   )
 }
+
+/* The marks take no pointer: the row's link is stretched under them, and a positioned mark would cover it. */
 
 function Strip({ product }: { product: RoadmapProduct }) {
   return (
     <div className="flex items-center gap-2">
-      <Segments
-        parts={stripSegments(product.plan)}
-        label={stripSentence(product)}
-        className="h-2.5 min-w-0 flex-1 overflow-visible"
-      />
+      <div className="pointer-events-none min-w-0 flex-1">
+        <Meter
+          sentence={stripSentence(product)}
+          caption=""
+          max={100}
+          parts={stripSegments(product.plan).map(({ key, label, width }) => ({ label, value: width, ...PAINT[key] }))}
+        />
+      </div>
       <span className="w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{product.plan.label}</span>
     </div>
   )
 }
 
-const BAND_OPACITY = [0.34, 0.2, 0.1]
-
 function Horizon({ product, target }: { product: RoadmapProduct; target: RoadmapModel['target'] }) {
-  const mark = horizonMark(product.horizon, target)
-  const ends = [0, ...mark.bands, 100]
   return (
-    <div className="flex items-center gap-2" title={product.horizon.days === null ? 'No planned supply' : undefined}>
-      <svg role="img" aria-label={horizonSentence(product, target)} className="h-3.5 min-w-0 flex-1 overflow-visible">
-        {BAND_OPACITY.map((opacity, at) => (
-          // oxlint-disable-next-line basalt/primitive-bypass -- Meter draws no bands behind a bar with a target and no off-scale caret
-          <rect
-            key={opacity}
-            x={`${ends[at]}%`}
-            width={`${(ends[at + 1] ?? 100) - (ends[at] ?? 0)}%`}
-            height="100%"
-            fill="var(--basalt-ink-faint)"
-            fillOpacity={opacity}
-          />
-        ))}
-        <rect y="5" height="4" width={`${mark.bar}%`} fill="var(--basalt-ink)" />
-        <line
-          x1={`${mark.target}%`}
-          x2={`${mark.target}%`}
-          y1="0"
-          y2="100%"
-          strokeWidth="4"
-          stroke="var(--basalt-card)"
+    <div className="flex items-center gap-2">
+      <div className="pointer-events-none min-w-0 flex-1">
+        <Meter
+          bare
+          sentence={horizonSentence(product, target)}
+          value={product.horizon.days}
+          max={target.scaleDays}
+          target={target.home}
+          bands={HORIZON_BANDS}
+          format={(days) => `${days} d`}
         />
-        <line
-          x1={`${mark.target}%`}
-          x2={`${mark.target}%`}
-          y1="0"
-          y2="100%"
-          strokeWidth="2"
-          stroke="var(--basalt-brand)"
-        />
-        {mark.offScale ? (
-          <svg x="100%" className="overflow-visible">
-            <path d="M2 3 L8 7 L2 11 Z" fill="var(--basalt-ink)" />
-          </svg>
-        ) : null}
-      </svg>
-      <span className="w-11 shrink-0 text-right text-xs tabular-nums">{mark.words}</span>
+      </div>
+      <span className="w-11 shrink-0 text-right text-xs tabular-nums">{horizonWords(product.horizon)}</span>
     </div>
   )
 }
 
-const SLOT = 100 / 7
-
-/** Each day as a baseline, its planned ships from the bottom and the upkeep on them. */
-const dayRects = (week: RoadmapProduct['week'], most: number) =>
-  weekBars(week, most).flatMap((day, at) => {
-    const slot = { x: `${at * SLOT}%`, width: `${SLOT * 0.75}%` }
-    return [
-      { ...slot, key: `${day.day}-base`, y: '95%', height: '5%', fill: 'var(--basalt-ink-faint)', fillOpacity: 0.4 },
-      {
-        ...slot,
-        key: `${day.day}-planned`,
-        y: `${100 - day.planned}%`,
-        height: `${day.planned}%`,
-        fill: 'var(--basalt-ink)',
-        fillOpacity: 1,
-      },
-      {
-        ...slot,
-        key: `${day.day}-upkeep`,
-        y: `${100 - day.planned - day.upkeep}%`,
-        height: `${day.upkeep}%`,
-        fill: 'var(--basalt-ink-faint)',
-        fillOpacity: 0.45,
-      },
-    ]
-  })
-
 function Week({ product, most }: { product: RoadmapProduct; most: number }) {
   return (
     <div className="flex items-center gap-1.5">
-      <svg
-        role="img"
-        aria-label={`${product.name}: ${product.shipped7d} shipped in 7 days, ${product.planned7d} planned`}
-        className="h-5 w-9 shrink-0 @wide:w-12"
-      >
-        {dayRects(product.week, most).map(({ key, ...rect }) => (
-          // oxlint-disable-next-line basalt/primitive-bypass -- MiniBars stacks no second series: planned under upkeep
-          <rect key={key} {...rect} />
-        ))}
-      </svg>
+      <div className="pointer-events-none w-9 shrink-0 @wide:w-12">
+        <MiniBars
+          points={weekBars(product.week, most).map((day) => ({ value: day.planned, stack: day.upkeep }))}
+          max={most}
+          height={20}
+          sentence={`${product.name}: ${product.shipped7d} shipped in 7 days, ${product.planned7d} planned`}
+          // the strip's own summary would read out the raised bars as counts
+          summary=""
+        />
+      </div>
       <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{weekWords(product)}</span>
     </div>
   )

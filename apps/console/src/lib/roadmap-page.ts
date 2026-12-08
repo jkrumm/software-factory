@@ -26,8 +26,6 @@ export interface StripSegment {
   key: StripPart
   label: string
   count: number
-  /** percent of the track from its left edge */
-  x: number
   /** percent of the track */
   width: number
 }
@@ -46,13 +44,10 @@ export function stripSegments(plan: RoadmapProduct['plan']): StripSegment[] {
   const raw = held.map((part) => (part.count / total) * 100)
   const lifted = raw.reduce((sum, share) => sum + Math.max(0, LEAST_PERCENT - share), 0)
   const room = raw.reduce((sum, share) => sum + Math.max(0, share - LEAST_PERCENT), 0)
-  let x = 0
   return held.map((part, at) => {
     const share = raw[at] ?? 0
     const width = share <= LEAST_PERCENT ? LEAST_PERCENT : share - (lifted * (share - LEAST_PERCENT)) / room
-    const segment = { ...part, x, width }
-    x += width
-    return segment
+    return { ...part, width }
   })
 }
 
@@ -64,33 +59,10 @@ export const stripSentence = (product: RoadmapProduct): string =>
     .join('')}`
 
 /** The days the bands behind the horizon bar end at. */
-const HORIZON_BANDS = [1, 2] as const
+export const HORIZON_BANDS = [1, 2] as const
 
-export interface HorizonMark {
-  /** percent of the scale the bar fills; 0 when nothing is supply */
-  bar: number
-  /** percent of the scale the target sits at */
-  target: number
-  /** the ends of the bands, in percent */
-  bands: number[]
-  /** the horizon ends past the scale: the bar is full and a caret says so */
-  offScale: boolean
-  /** "4.6 d", or a dash */
-  words: string
-}
-
-const share = (days: number, scale: number): number => Math.min(100, Math.max(0, (days / scale) * 100))
-
-export function horizonMark(horizon: RoadmapProduct['horizon'], target: RoadmapModel['target']): HorizonMark {
-  const { days } = horizon
-  return {
-    bar: days === null ? 0 : share(days, target.scaleDays),
-    target: share(target.home, target.scaleDays),
-    bands: HORIZON_BANDS.map((end) => share(end, target.scaleDays)),
-    offScale: horizon.offScale,
-    words: days === null ? '—' : `${days} d`,
-  }
-}
+/** "4.6 d", or a dash. */
+export const horizonWords = ({ days }: RoadmapProduct['horizon']): string => (days === null ? '—' : `${days} d`)
 
 export const horizonSentence = (product: RoadmapProduct, target: RoadmapModel['target']): string =>
   product.horizon.days === null
@@ -103,7 +75,7 @@ export const healthTone = (health: ProductHealthKind): 'warn' | 'neutral' =>
 
 export interface WeekBar {
   day: string
-  /** percent of the bar's height, from the baseline */
+  /** ships as drawn, on the board's scale */
   planned: number
   upkeep: number
 }
@@ -117,16 +89,14 @@ export const busiestDay = (model: RoadmapModel): number =>
     ),
   )
 
-/** The least a part with a ship in it is drawn, in percent of the height. */
-const LEAST_BAR = 8
-const heightOf = (count: number, most: number): number => (count === 0 ? 0 : Math.max(LEAST_BAR, (count / most) * 100))
+/** The least a part with a ship in it is drawn, as a share of the board's busiest day. */
+const LEAST_BAR = 0.08
 
-/** The seven days of one product on the board's scale: planned from the baseline, upkeep on it. */
-export const weekBars = (week: RoadmapProduct['week'], most: number): WeekBar[] =>
-  week.map((day) => {
-    const planned = heightOf(day.planned, most)
-    return { day: day.day, planned, upkeep: Math.min(100 - planned, heightOf(day.upkeep, most)) }
-  })
+/** The seven days of one product, a lone ship raised far enough to be seen beside the busiest day. */
+export const weekBars = (week: RoadmapProduct['week'], most: number): WeekBar[] => {
+  const drawn = (count: number): number => (count === 0 ? 0 : Math.max(most * LEAST_BAR, count))
+  return week.map((day) => ({ day: day.day, planned: drawn(day.planned), upkeep: drawn(day.upkeep) }))
+}
 
 export const weekWords = (product: RoadmapProduct): string => `${product.shipped7d} · ${product.planned7d} planned`
 
