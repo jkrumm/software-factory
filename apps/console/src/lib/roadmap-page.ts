@@ -95,7 +95,11 @@ const LEAST_BAR = 0.08
 /** The seven days of one product, a lone ship raised far enough to be seen beside the busiest day. */
 export const weekBars = (week: RoadmapProduct['week'], most: number): WeekBar[] => {
   const drawn = (count: number): number => (count === 0 ? 0 : Math.max(most * LEAST_BAR, count))
-  return week.map((day) => ({ day: day.day, planned: drawn(day.planned), upkeep: drawn(day.upkeep) }))
+  return week.map((day) => {
+    const planned = drawn(day.planned)
+    // a raised bar never lifts its day past the top of the scale, where it would read as off scale
+    return { day: day.day, planned, upkeep: Math.min(most - planned, drawn(day.upkeep)) }
+  })
 }
 
 export const weekWords = (product: RoadmapProduct): string => `${product.shipped7d} · ${product.planned7d} planned`

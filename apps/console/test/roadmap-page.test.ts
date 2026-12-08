@@ -87,6 +87,7 @@ test('the week shares the board’s busiest day, a lone ship still seen', () => 
     { day: '2026-12-01', planned: 20, upkeep: 60 },
     { day: '2026-12-02', planned: 6.4, upkeep: 0 },
   ])
+  expect(weekBars([{ day: '2026-12-03', planned: 1, upkeep: 79 }], 80)[0]).toMatchObject({ planned: 6.4, upkeep: 73.6 })
   expect(busiestDay({ groups: [{ group: 'g', folded: null, products: [product({ week })] }] } as never)).toBe(80)
   expect(weekWords(product())).toBe('89 · 31 planned')
 })
