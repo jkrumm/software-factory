@@ -399,7 +399,7 @@ describe('the aim pass and the grant', () => {
       return value(await touchSlot(slotDeps, { id: 'c', name: 'c' }))
     }
     // too few minute samples for the tripwire: the instant against the load ceiling
-    expect((await wait(40)).why).toContain('load 40 is over 36 (the load ceiling, too few minute samples')
+    expect((await wait(40)).why).toContain('the load now is over 36 (the load ceiling, too few minute samples')
     // five minutes on end over the ceiling: the tripwire
     // (it holds a base slot too: one step at a time, so the second waits as the third does)
     expect((await wait(40, [41, 40, 39, 38, 37])).why).toContain(

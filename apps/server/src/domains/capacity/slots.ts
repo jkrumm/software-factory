@@ -231,7 +231,7 @@ function decide(
     const over =
       fit.loadWhy ??
       (fit.load != null && fit.extraLoad !== undefined
-        ? `load ${fit.load} is over ${fit.extraLoad}${fit.extraLoadFrom ? ` (${fit.extraLoadFrom})` : ''}`
+        ? `the load now is over ${fit.extraLoad}${fit.extraLoadFrom ? ` (${fit.extraLoadFrom})` : ''}`
         : 'load is too high')
     return { grant: false, kind: 'load', why: `${over} for a slot beyond the first ${base}` }
   }

@@ -819,7 +819,7 @@ describe('test slots', () => {
         holders: 2,
         fit: { freeMib: 60_000, loadOk: false, load: 14, extraLoad: 12 },
         granted: false,
-        why: 'load 14 is over 12',
+        why: 'the load now is over 12',
       },
       {
         name: 'a slot beyond the base needs a known peak',
