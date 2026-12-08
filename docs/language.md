@@ -65,7 +65,6 @@ Retired by the December design. A word joins the retired-word check only once no
 | Plan steward | the Queue Manager, a member | code still uses it |
 | Endeavour | none named in lens D5 | code still uses it |
 | Replan | none named in lens D5 | code still uses it |
-| runway | horizon | code still uses it |
 
 ## Work
 

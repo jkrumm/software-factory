@@ -24,8 +24,8 @@ const OPEN = ['running', 'waiting', 'ready', 'held'] as const
 const NAMED = 3
 
 /**
- * The count of each state, each a filter of the list, with one verdict: for Waiting and Held how many of them the Pulse
- * calls stuck, for the others the longest time in the state.
+ * The count of each state, each a filter of the list, with one verdict: for Waiting how many of them the Pulse calls
+ * stalled, for the others the longest time in the state.
  */
 function StateCounts({
   rows,
@@ -41,7 +41,6 @@ function StateCounts({
 }) {
   const counts = rows ? stateCounts(rows) : null
   const numbers = new Set(stuck?.map((entry) => entry.number))
-  const drains = stuck?.filter((entry) => entry.number === null).length ?? 0
   const phase = rows ? 'ready' : failed ? ({ tag: 'error', message: 'Not loaded' } as const) : 'loading'
   return (
     <StatGroup variant="strip" label="Open Issues by state">
@@ -50,8 +49,7 @@ function StateCounts({
         const longest = rows ? oldestOf(rows, state) : null
         const named = rows && stuck ? rows.filter((row) => row.state === state && numbers.has(row.number)).length : null
         const age = longest === null ? null : `longest ${longest < 60_000 ? '<1 min' : spanWords(longest)}`
-        const verdict =
-          stuckVerdict(state, named, drains) ?? (age ? ({ tone: 'neutral', label: age } as const) : undefined)
+        const verdict = stuckVerdict(state, named) ?? (age ? ({ tone: 'neutral', label: age } as const) : undefined)
         return (
           <StatCell
             key={state}
@@ -141,19 +139,15 @@ export function WorkSummary({
           >
             {stuck.length === 0 ? NOTHING_STUCK : 'Stuck: '}
             {stuck.slice(0, NAMED).map((entry, at) => (
-              <span key={entry.number ?? entry.words}>
+              <span key={entry.number}>
                 {at > 0 ? ', ' : ''}
-                {entry.number === null ? null : (
-                  <>
-                    <Link
-                      to="/issues/$id"
-                      params={{ id: String(entry.number) }}
-                      className={cn(LINK, 'font-medium underline underline-offset-4')}
-                    >
-                      #{entry.number}
-                    </Link>{' '}
-                  </>
-                )}
+                <Link
+                  to="/issues/$id"
+                  params={{ id: String(entry.number) }}
+                  className={cn(LINK, 'font-medium underline underline-offset-4')}
+                >
+                  #{entry.number}
+                </Link>{' '}
                 <span className="text-muted-foreground">{entry.words}</span>
               </span>
             ))}

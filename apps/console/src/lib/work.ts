@@ -158,38 +158,28 @@ export function readyBreakdown(rows: readonly Pick<WorkRow, 'state' | 'reason'>[
     .join(', ')
 }
 
-/** One thing the Pulse calls stuck; a drain holds many Issues, so it names none. */
+/** One lead the Pulse calls stalled. */
 export interface Stuck {
-  number: number | null
+  number: number
   words: string
 }
 
-/**
- * What the server itself calls stuck: a stalled lead, or a chain, Spec or drain hold older than a week. A date hold ends
- * by the clock and is never one; a production incident is not stuck work.
- */
+/** What the server itself calls stuck: a stalled lead. A hold is no exception, and an incident is not stuck work. */
 export const stuckOf = (exceptions: PulseModel['exceptions']): Stuck[] =>
   exceptions.flatMap((entry) =>
-    entry.kind === 'stalled' || entry.kind === 'hold'
-      ? [{ number: entry.issue ? numberOf(entry.issue) : null, words: entry.words }]
-      : [],
+    entry.kind === 'stalled' && entry.issue ? [{ number: numberOf(entry.issue), words: entry.words }] : [],
   )
 
-/** The verdict of a state's cell: only Waiting (a stalled lead) and Held (an old hold, a drain included) can be stuck. */
+/** The verdict of a state's cell: only Waiting (a stalled lead) can be stuck. */
 export function stuckVerdict(
   state: WorkState,
   named: number | null,
-  drains: number,
 ): { tone: 'warn' | 'good'; label: string } | undefined {
-  if (named === null) return undefined
-  if (state === 'waiting')
-    return { tone: named > 0 ? 'warn' : 'good', label: named > 0 ? `${named} stalled` : 'none stalled' }
-  if (state !== 'held') return undefined
-  if (named > 0) return { tone: 'warn', label: `${named} stuck` }
-  return drains > 0 ? { tone: 'warn', label: 'an old drain' } : { tone: 'good', label: 'none stuck' }
+  if (named === null || state !== 'waiting') return undefined
+  return { tone: named > 0 ? 'warn' : 'good', label: named > 0 ? `${named} stalled` : 'none stalled' }
 }
 
-export const NOTHING_STUCK = 'No stalled lead, and no chain, Spec or drain hold older than a week'
+export const NOTHING_STUCK = 'No stalled lead'
 
 const IN_WORK_REASONS = [
   'working',

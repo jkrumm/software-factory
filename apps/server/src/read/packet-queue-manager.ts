@@ -132,14 +132,13 @@ function horizonSection(horizon: HorizonModel): string[] {
 }
 
 function flowSection(pulse: PulseReading, staleWaits: StaleWaitsModel | null): string[] {
-  const { states, flow, limit, runway } = pulse
+  const { states, flow, limit } = pulse
   return [
     `- running ${states.running.count}; ready ${states.ready.count}${bracketed(states.ready.reasons)}; waiting ${states.waiting.count}${bracketed(states.waiting.reasons)}; held ${states.held.count}${bracketed(states.held.reasons)}`,
     `- pace: ${flow.line}; ${flow.shippedLast24h} shipped in 24 h`,
     ...(staleWaits ? [`- stale waits: ${staleWaits.count}${staleWaits.queueRead ? '' : ' (held Issues unread)'}`] : []),
     ...(limit ? [`- limit: ${limit.reasons.join(' and ')} holds ${limit.issues} of ${limit.ready} ready`] : []),
     ...(flow.trend ? [`- ${flow.trend.words}`] : []),
-    `- runway: ${runway.hours === null ? 'nothing shipped to measure by' : `${runway.hours} h of ready work`}`,
     ...(pulse.stale ? ['- the host reading or the queue read is old: these figures are not current'] : []),
     ...pulse.exceptions.map((exception) => `- ${exception.issue ? `${exception.issue}: ` : ''}${exception.words}`),
   ]

@@ -38,30 +38,6 @@ export function ageShort(since: string, now: number): string {
   return `${Math.floor(ms / 60_000)} min`
 }
 
-// -- the exceptions -------------------------------------------------------------------------------------------------------
-
-export interface ExceptionCounts {
-  stalled: number
-  /** projects red in production */
-  incidents: number
-  holds: number
-}
-
-export function exceptionCounts(pulse: Pick<PulseModel, 'exceptions'>): ExceptionCounts {
-  const by = { stalled: 0, red: 0, hold: 0 } satisfies Record<PulseModel['exceptions'][number]['kind'], number>
-  for (const exception of pulse.exceptions) by[exception.kind] += 1
-  return { stalled: by.stalled, incidents: by.red, holds: by.hold }
-}
-
-export const EXCEPTION_KINDS = ['stalled', 'incidents', 'holds'] as const satisfies readonly (keyof ExceptionCounts)[]
-
-/** "1 stalled lead", "2 projects red", "1 old hold" */
-export const exceptionWords = {
-  stalled: (n: number) => plural(n, 'stalled lead'),
-  incidents: (n: number) => `${plural(n, 'project')} red`,
-  holds: (n: number) => plural(n, 'old hold'),
-} as const satisfies Record<keyof ExceptionCounts, (n: number) => string>
-
 // -- the likely limit ------------------------------------------------------------------------------------------------------
 
 /** The ready work the limit holds, as one sentence; with no limit, that none is held. */

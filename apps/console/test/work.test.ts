@@ -51,18 +51,14 @@ test('with no limit the Ready work is counted by reason, and the stuck Issues ar
       { kind: 'red', issue: null, project: 'argo', words: 'argo has 1 open incident in production' },
     ]),
   ).toEqual([{ number: 12, words: 'the lead has stalled for 3 h' }])
-  // a drain names no Issue, and still keeps the Held cell from saying all is well
-  expect(stuckOf([{ kind: 'hold', issue: null, project: 'argo', words: 'argo drains 3 Issues' }])).toEqual([
-    { number: null, words: 'argo drains 3 Issues' },
-  ])
-  expect(stuckVerdict('held', 0, 1)).toEqual({ tone: 'warn', label: 'an old drain' })
-  expect(stuckVerdict('held', 0, 0)).toEqual({ tone: 'good', label: 'none stuck' })
+  expect(stuckVerdict('waiting', 1)).toEqual({ tone: 'warn', label: '1 stalled' })
+  // a hold is no exception: the Held cell gets no verdict
+  expect(stuckVerdict('held', 0)).toBeUndefined()
 })
 
 test('what the Pulse can call stuck sits in the state whose cell counts it', () => {
-  // a stall is always the stored state `waiting`; a hold that names its Issue is a chain or a Spec
+  // a stall is always the stored state `waiting`
   expect(pulseStateOf({ state: 'waiting', queueKind: null })).toBe('waiting')
-  for (const queueKind of ['chain', 'spec'] as const) expect(pulseStateOf({ state: 'queued', queueKind })).toBe('held')
 })
 
 test('an old Pulse address is a view of Work; the bare Pulse is itself', () => {

@@ -2859,9 +2859,6 @@ export const pulseReasonOf = (issue: {
   return issue.queueKind ?? (issue.state === 'settling' ? 'settling' : 'none')
 }
 
-/** A hold older than this, or a drain nobody is recorded as having set, is an exception. */
-export const PULSE_HOLD_EXCEPTION_DAYS = 7
-
 /** A reading older than this makes the Pulse stale. */
 export const PULSE_STALE_MS = 5 * 60_000
 
@@ -2911,7 +2908,7 @@ export const PulseStateCount = z
 
 export const PulseException = z
   .strictObject({
-    kind: z.enum(['stalled', 'red', 'hold']),
+    kind: z.enum(['stalled', 'red']),
     issue: IssueRef.nullable(),
     project: z.string().nullable(),
     words: z.string(),
@@ -2975,18 +2972,6 @@ export const PulseModel = z
       .nullable(),
     /** the resources with figures that are not the limit */
     notLimits: z.array(PulseEvidence),
-    runway: z.strictObject({
-      /** ready Issues now */
-      ready: z.number().int().min(0),
-      shippedLast24h: z.number().int().min(0),
-      /** ready divided by the last 24 hours' shipped rate, in hours; null with nothing shipped */
-      hours: z.number().min(0).nullable(),
-      /** the figure is a stock: new arrivals are not in it */
-      basis: z.literal('before new arrivals'),
-      /** per day over the last 7 days, oldest first, the last ending at `at` */
-      filedPerDay: z.array(z.number().int()).length(7),
-      shippedPerDay: z.array(z.number().int()).length(7),
-    }),
   })
   .meta({ id: 'PulseModel' })
 export type PulseModel = z.infer<typeof PulseModel>

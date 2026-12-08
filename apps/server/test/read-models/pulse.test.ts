@@ -34,7 +34,6 @@ const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
   switches: { queue: null, projects: {} },
   blockers: new Map(),
   shippedHourly: quiet,
-  filedPerDay: Array<number>(7).fill(0),
   readingAt: ago(0.01),
   production: [],
   tests: null,
@@ -78,7 +77,6 @@ describe('the four states', () => {
     const model = parse(pulseOf(facts()))
     expect(model.states.ready.count).toBe(0)
     expect(model.limit).toBeNull()
-    expect(model.runway.hours).toBeNull()
   })
 })
 
@@ -143,40 +141,11 @@ describe('holds', () => {
     expect(model.exceptions).toEqual([])
   })
 
-  test("two hidden drains stay two switches under the read token's one name", () => {
-    const issues = [queued('drain', { repo: 'a' }), queued('drain', { repo: 'b' })]
-    const switches = {
-      queue: null,
-      projects: {
-        a: {
-          state: 'drain' as const,
-          setAt: ago(2).toISOString(),
-          setBy: 'owner' as const,
-          reason: null,
-          until: null,
-          lapsed: false,
-        },
-        b: {
-          state: 'drain' as const,
-          setAt: ago(24 * 9).toISOString(),
-          setBy: 'orchestrator' as const,
-          reason: null,
-          until: null,
-          lapsed: false,
-        },
-      },
-    }
-    const model = parse(pulseOf(facts({ issues, switches, hidden: () => true, nameOf: () => 'private' })))
-    expect(model.exceptions).toHaveLength(1)
-    expect(model.exceptions[0]?.words).toContain('set by the orchestrator')
-    expect(model.exceptions[0]?.words).not.toContain('a drains')
-  })
-
-  test('a drain with no setter older than 7 days is an exception', () => {
+  test('a hold is no exception, however old: a drain with no setter, a chain or a Spec', () => {
     const model = parse(
       pulseOf(
         facts({
-          issues: [queued('drain'), queued('drain')],
+          issues: [queued('drain'), queued('chain', { since: ago(24 * 10) }), queued('spec', { since: ago(24 * 10) })],
           switches: {
             queue: {
               state: 'drain',
@@ -191,37 +160,9 @@ describe('holds', () => {
         }),
       ),
     )
-    expect(model.exceptions).toHaveLength(1)
-    expect(model.exceptions[0]).toMatchObject({ kind: 'hold', project: null })
-    expect(model.exceptions[0]?.words).toContain('no setter recorded')
+    expect(model.exceptions).toEqual([])
     expect(model.holds[0]).toMatchObject({ setBy: null, project: null, release: 'factory queue set run' })
     expect(model.limit).toBeNull()
-  })
-
-  test('an old drain with a setter is an exception, a young one with a setter is not', () => {
-    const drain = (days: number) =>
-      parse(
-        pulseOf(
-          facts({
-            issues: [queued('drain')],
-            switches: {
-              queue: null,
-              projects: {
-                alpha: {
-                  state: 'drain',
-                  setAt: ago(24 * days).toISOString(),
-                  setBy: 'orchestrator',
-                  reason: 'x',
-                  until: null,
-                  lapsed: false,
-                },
-              },
-            },
-          }),
-        ),
-      ).exceptions
-    expect(drain(8)).toHaveLength(1)
-    expect(drain(6)).toHaveLength(0)
   })
 
   test('a date, a chain and a Spec hold say what ends them', () => {
@@ -231,8 +172,6 @@ describe('holds', () => {
     const model = parse(pulseOf(facts({ issues: [date, chain], blockers: new Map([[chain.id, 'issue_900']]) })))
     expect(model.holds.find((hold) => hold.kind === 'date')?.until).toBe(ago(-5).toISOString())
     expect(model.holds.find((hold) => hold.kind === 'chain')?.after).toBe('issue_900')
-    // a chain older than 7 days is an exception, a date hold ends by the clock
-    expect(model.exceptions.map((e) => e.issue)).toEqual([chain.id])
   })
 
   test('the three oldest waits or holds, oldest first', () => {
@@ -324,25 +263,6 @@ describe('the likely limit', () => {
     const model = parse(pulseOf(facts({ issues: [issue('queued'), issue('settling')] })))
     expect(model.limit).toBeNull()
     expect(model.states.ready.count).toBe(2)
-  })
-})
-
-describe('the runway', () => {
-  test('59 ready Issues at 172 shipped in 24 h is about 8 h, before new arrivals', () => {
-    const shipped = [...Array<number>(144).fill(0), ...Array<number>(24).fill(0)]
-    for (let i = 0; i < 24; i++) shipped[144 + i] = i < 4 ? 8 : 7 // 4 x 8 + 20 x 7 = 172
-    const model = parse(
-      pulseOf(facts({ issues: Array.from({ length: 59 }, () => queued('claim')), shippedHourly: shipped })),
-    )
-    expect(model.runway).toMatchObject({ ready: 59, shippedLast24h: 172, basis: 'before new arrivals' })
-    expect(model.runway.hours).toBeCloseTo(8.2, 1)
-    expect(model.runway.shippedPerDay).toHaveLength(7)
-    expect(model.runway.shippedPerDay[6]).toBe(172)
-  })
-
-  test('filed and shipped per day come through', () => {
-    const model = parse(pulseOf(facts({ filedPerDay: [1, 2, 3, 4, 5, 6, 7] })))
-    expect(model.runway.filedPerDay).toEqual([1, 2, 3, 4, 5, 6, 7])
   })
 })
 
@@ -545,7 +465,7 @@ describe('over the database', () => {
     expect(without.headline.line).toContain('planned supply is unread · nothing limits the engine')
   })
 
-  test('open Issues, a drain, a chain edge, a filed day and a ship are read', async () => {
+  test('open Issues, an old drain and a ship are read', async () => {
     const { sql } = db
     const event = (id: string, version: number, kind: string, at: Date, to: string, payload: object = {}) =>
       sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome)
@@ -579,11 +499,8 @@ describe('over the database', () => {
     expect(model.states.held.issues).toEqual(['issue_1'])
     expect(model.states.ready.issues).toEqual(['issue_2'])
     expect(model.holds[0]).toMatchObject({ setBy: 'owner', project: 'alpha' })
-    expect(model.exceptions.map((e) => e.kind)).toEqual(['hold'])
+    expect(model.exceptions).toEqual([])
     expect(model.limit?.reasons).toEqual(['tests'])
     expect(model.flow.shippedLastHour).toBe(1)
-    expect(model.runway.shippedPerDay[6]).toBe(1)
-    expect(model.runway.filedPerDay[6]).toBe(3)
-    expect(model.runway.filedPerDay[5]).toBe(1)
   })
 })
