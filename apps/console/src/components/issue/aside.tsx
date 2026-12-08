@@ -1,7 +1,7 @@
 import { useFormat } from 'basalt-ui'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
-import { Facts } from 'basalt-ui/page'
+import { Facts, Section as PageSection } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit/lozenge'
 import { SeatBadge } from '@/components/kit/seat-badge'
 import { MeterBar } from '@/components/kit/meter-bar'
@@ -116,15 +116,13 @@ function LinkRow({ link }: { link: ChainLink }) {
 function Group({ label, links }: { label: string; links: ChainLink[] }) {
   if (links.length === 0) return null
   return (
-    <div>
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- a quiet label over a short list inside a Section; a Section here would title it as large as the part that holds it; upstream:5764 */}
-      <h3 className="text-xs text-muted-foreground">{label}</h3>
+    <PageSection title={label} headingLevel={3}>
       <ul className="flex flex-col">
         {links.map((link) => (
           <LinkRow key={link.node.id} link={link} />
         ))}
       </ul>
-    </div>
+    </PageSection>
   )
 }
 

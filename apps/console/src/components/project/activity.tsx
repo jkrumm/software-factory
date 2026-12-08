@@ -1,4 +1,5 @@
 import { useFormat } from 'basalt-ui'
+import { Section as PageSection } from 'basalt-ui/page'
 import { CheckCircleIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import type { FlowModel, PlanRowView, ProjectPageModel } from '@software-factory/contract'
@@ -129,11 +130,7 @@ export function ShippedHistory({
       ) : (
         <div className="grid gap-5">
           {[...days].map(([day, rows]) => (
-            <div key={day} className="grid min-w-0 gap-1">
-              {/* oxlint-disable-next-line basalt/primitive-bypass -- Day headings are navigation anchors inside one history list, not separate page sections. */}
-              <h3 className="text-sm font-medium text-muted-foreground">
-                {day} <span className="tabular-nums">{rows.length}</span>
-              </h3>
+            <PageSection key={day} title={day} summary={String(rows.length)} headingLevel={3}>
               <ul className="grid">
                 {rows.map((item) => (
                   <ItemRow
@@ -149,7 +146,7 @@ export function ShippedHistory({
                   />
                 ))}
               </ul>
-            </div>
+            </PageSection>
           ))}
         </div>
       )}
@@ -270,11 +267,7 @@ function IssueList({
   now: number
 }) {
   return (
-    <div className="grid min-w-0 content-start gap-2">
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- Each production list has a compact heading with its own count inside the Production section; upstream:5764. */}
-      <h3 className="text-sm font-medium text-muted-foreground">
-        {label} <span className="tabular-nums">{items.length}</span>
-      </h3>
+    <PageSection title={label} summary={String(items.length)} headingLevel={3}>
       {items.length === 0 ? (
         <None>{empty}</None>
       ) : (
@@ -294,7 +287,7 @@ function IssueList({
           ))}
         </ul>
       )}
-    </div>
+    </PageSection>
   )
 }
 

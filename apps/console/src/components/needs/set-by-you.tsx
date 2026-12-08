@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { issueNumber, setWords } from '@/lib/needs'
 import { cn } from 'basalt-ui/core/cn'
 import { Card } from 'basalt-ui/ui/card'
-import { GroupHeading } from './headings'
+import { NeedGroup } from './headings'
 
 const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -30,8 +30,7 @@ function SettingTitle({ setting }: { setting: SetByYou }) {
 export function SetByYouList({ settings, now }: { settings: readonly SetByYou[]; now: number }) {
   if (settings.length === 0) return null
   return (
-    <section aria-labelledby="needs-set-by-you" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
-      <GroupHeading id="needs-set-by-you" label="Set by you" count={settings.length} hint="set by you" />
+    <NeedGroup label="Set by you" count={settings.length} hint="set by you">
       <Card flush>
         {/* oxlint-disable-next-line basalt/primitive-bypass -- a switch's summary wraps over as many lines as it needs; RowList cuts each row's words to one line; upstream:5791 */}
         <ul className="divide-y px-3">
@@ -58,6 +57,6 @@ export function SetByYouList({ settings, now }: { settings: readonly SetByYou[];
           ))}
         </ul>
       </Card>
-    </section>
+    </NeedGroup>
   )
 }

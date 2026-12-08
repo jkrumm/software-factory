@@ -23,7 +23,7 @@ import { numberOf } from '@/lib/flow'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { Alert } from 'basalt-ui/ui/alert'
-import { Facts } from 'basalt-ui/page'
+import { Facts, Section as PageSection } from 'basalt-ui/page'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table as StaticTable, TableBody, TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
@@ -213,60 +213,58 @@ export function HygieneSection({ model, now }: { model: ProjectHygieneModel; now
             />
           </div>
         </Fold>
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- The findings table is a subsection of Hygiene with a compact count heading; upstream:5764. */}
-        <h3 className="text-sm font-medium text-muted-foreground">
-          Findings of the newest pass <span className="tabular-nums">{model.findings.length}</span>
-        </h3>
-        {model.findings.length === 0 ? (
-          <None>{lastPass ? 'The newest pass found nothing.' : 'Nothing found yet.'}</None>
-        ) : (
-          <Table
-            label="Findings"
-            head={
-              <>
-                <th className={TH}>Finding</th>
-                <th className={TH}>Probe</th>
-                <th className={TH}>Issue</th>
-                <th className={TH}>How it ended</th>
-              </>
-            }
-          >
-            {model.findings.map((finding) => (
-              <tr key={finding.key}>
-                <td className={cn(TD, 'wrap-anywhere')}>
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span>{finding.title}</span>
-                    {finding.count > 1 ? (
-                      <span className="text-xs text-muted-foreground tabular-nums">{finding.count} items</span>
-                    ) : null}
-                  </div>
-                  <div>
-                    <Mono className="text-muted-foreground">{finding.key}</Mono>
-                  </div>
-                </td>
-                <td className={TD}>
-                  <Mono>{finding.probe}</Mono>
-                </td>
-                <td className={TD}>
-                  {finding.issue ? (
-                    <Link to="/issues/$id" params={{ id: String(numberOf(finding.issue)) }} className={LINK}>
-                      {finding.issueState ? ISSUE_STATE_WORDS[finding.issueState] : 'Issue'} · #
-                      {numberOf(finding.issue)}
-                    </Link>
-                  ) : (
-                    <span className="text-muted-foreground">None</span>
-                  )}
-                </td>
-                <td className={TD} title={FINDING_WHY[finding.status]}>
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <Lozenge tone={FINDING_TONES[finding.status]}>{FINDING_WORDS[finding.status]}</Lozenge>
-                    {finding.reason ? <span className="text-muted-foreground">{finding.reason}</span> : null}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
+        <PageSection title="Findings of the newest pass" summary={String(model.findings.length)} headingLevel={3}>
+          {model.findings.length === 0 ? (
+            <None>{lastPass ? 'The newest pass found nothing.' : 'Nothing found yet.'}</None>
+          ) : (
+            <Table
+              label="Findings"
+              head={
+                <>
+                  <th className={TH}>Finding</th>
+                  <th className={TH}>Probe</th>
+                  <th className={TH}>Issue</th>
+                  <th className={TH}>How it ended</th>
+                </>
+              }
+            >
+              {model.findings.map((finding) => (
+                <tr key={finding.key}>
+                  <td className={cn(TD, 'wrap-anywhere')}>
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span>{finding.title}</span>
+                      {finding.count > 1 ? (
+                        <span className="text-xs text-muted-foreground tabular-nums">{finding.count} items</span>
+                      ) : null}
+                    </div>
+                    <div>
+                      <Mono className="text-muted-foreground">{finding.key}</Mono>
+                    </div>
+                  </td>
+                  <td className={TD}>
+                    <Mono>{finding.probe}</Mono>
+                  </td>
+                  <td className={TD}>
+                    {finding.issue ? (
+                      <Link to="/issues/$id" params={{ id: String(numberOf(finding.issue)) }} className={LINK}>
+                        {finding.issueState ? ISSUE_STATE_WORDS[finding.issueState] : 'Issue'} · #
+                        {numberOf(finding.issue)}
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground">None</span>
+                    )}
+                  </td>
+                  <td className={TD} title={FINDING_WHY[finding.status]}>
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <Lozenge tone={FINDING_TONES[finding.status]}>{FINDING_WORDS[finding.status]}</Lozenge>
+                      {finding.reason ? <span className="text-muted-foreground">{finding.reason}</span> : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </PageSection>
         {model.lifecycle.length > 0 ? (
           <Fold title="What the passes did to findings already filed" count={model.lifecycle.length}>
             <div className="pt-3">

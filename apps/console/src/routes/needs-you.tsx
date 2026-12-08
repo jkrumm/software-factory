@@ -8,7 +8,7 @@ import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { pick } from '@/lib/pick-control'
 import { useState } from 'react'
 import { InfoHint, type InfoWord } from '@/components/kit'
-import { GroupHeading } from '@/components/needs/headings'
+import { NeedGroup } from '@/components/needs/headings'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { OwnerLoadLine } from '@/components/needs/owner-load'
@@ -261,7 +261,7 @@ function NeedsYou() {
                   const items = visible.filter((i) => i.kind === kind)
                   if (items.length === 0) return null
                   return (
-                    <section key={kind} aria-labelledby={`needs-${kind}`} className="grid min-w-0 gap-2">
+                    <div key={kind} className="grid min-w-0 gap-2">
                       {kind === firstIntake ? (
                         <div className="flex items-center gap-1 border-t pt-6">
                           <p className="text-base font-semibold tracking-tight">
@@ -270,24 +270,20 @@ function NeedsYou() {
                           <InfoHint word="intake" />
                         </div>
                       ) : null}
-                      <GroupHeading
-                        id={`needs-${kind}`}
-                        label={KIND_LABEL[kind]}
-                        count={items.length}
-                        hint={KIND_HINT[kind]}
-                      />
-                      {items.map((i) => (
-                        <NeedCard
-                          key={i.id}
-                          item={i}
-                          issueTitle={issueTitleOf(i)}
-                          open={openId === i.id}
-                          search={{ ...filters, ...needsFilters.field.item.link(openId === i.id ? '' : i.id).search }}
-                          onVisit={() => setSent(null)}
-                          focusSelection={!sheet}
-                        />
-                      ))}
-                    </section>
+                      <NeedGroup label={KIND_LABEL[kind]} count={items.length} hint={KIND_HINT[kind]}>
+                        {items.map((i) => (
+                          <NeedCard
+                            key={i.id}
+                            item={i}
+                            issueTitle={issueTitleOf(i)}
+                            open={openId === i.id}
+                            search={{ ...filters, ...needsFilters.field.item.link(openId === i.id ? '' : i.id).search }}
+                            onVisit={() => setSent(null)}
+                            focusSelection={!sheet}
+                          />
+                        ))}
+                      </NeedGroup>
+                    </div>
                   )
                 })}
                 <DefaultedList lines={defaulted} />

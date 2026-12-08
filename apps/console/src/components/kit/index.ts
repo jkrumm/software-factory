@@ -1,6 +1,6 @@
 export { EmptyState } from './empty-state'
 export { Fold } from './fold'
-export { InfoHint, type InfoWord } from './info-hint'
+export { InfoHint, infoOf, type InfoWord } from './info-hint'
 export { Lozenge } from './lozenge'
 export { Section } from './section'
 export { SeatBadge } from './seat-badge'
