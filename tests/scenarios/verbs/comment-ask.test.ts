@@ -54,6 +54,18 @@ test('a Report with the flag is on Needs you with its default time until he open
   expect((await needs()).counts).toMatchObject({ comment: 0, yours: 0 })
 })
 
+test('opening a collection it is in is not opening it', async () => {
+  const asked = idOf(await file('A page', '--comments-within', '24'))
+  const made = await v.run(['artifact', 'collection-new', '--title', 'Evidence', '--repo', 'example', '--add', asked])
+  expect(made.code).toBe(0)
+  const collection = (made.json as { collection: { id: string } }).collection.id
+  expect((await v.run(['artifact', 'collection-read', collection])).code).toBe(0)
+  expect((await needs()).counts.comment).toBe(1)
+
+  expect((await v.run(['artifact', 'read', asked])).code).toBe(0)
+  expect((await needs()).counts.comment).toBe(0)
+})
+
 test("a lead's Report asks the same way and its Issue does not wait; a Spec takes no ask", async () => {
   const filed = await v.run(['issue', 'new', '--repo', 'example', '--title', 'A build', '--alone'])
   const issue = String(filed.json?.issue)

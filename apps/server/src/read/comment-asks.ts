@@ -25,7 +25,7 @@ export interface CommentAsk {
 
 /**
  * Every open comment ask, the one whose time comes first first: Needs you and the morning letter draw them. His read mark
- * (`artifact_seen`) or a retire ends one; neither its time nor its Issue's close does, and nothing waits on one.
+ * (`artifact_seen`, made by opening the Report, never by opening a collection it is in) or a retire ends one; neither its time nor its Issue's close does, and nothing waits on one.
  * Read-only SQL.
  */
 export async function readCommentAsks(sql: SQL): Promise<CommentAsk[]> {
