@@ -400,9 +400,11 @@ export function couldNotStart(input: {
   return said.length === 1 && CANNOT_OPEN.test(said[0] ?? '')
 }
 
-/** A name lookup that failed, as node, curl, git and the C library word it. */
-const NO_NAME_LOOKUP =
-  /getaddrinfo (?:EAI_AGAIN|ENOTFOUND)|Could not resolve host|Temporary failure in name resolution|EAI_AGAIN .*getaddrinfo/
+/**
+ * A name lookup with no resolver to ask, as node, curl, git and the C library word it. Not node's `ENOTFOUND`: a resolver
+ * answered it, and tests print it on purpose.
+ */
+const NO_NAME_LOOKUP = /getaddrinfo EAI_AGAIN|Could not resolve host|Temporary failure in name resolution/
 
 /**
  * The first output line of a red step that says a name could not be looked up, else null. In a container with no network

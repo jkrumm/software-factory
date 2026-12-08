@@ -84,6 +84,8 @@ describe('what a step has shown off the mini', () => {
     expect(standing.state).toBe('mini-only')
     expect(standing.why).toContain('needed the network off the mini (Error: getaddrinfo EAI_AGAIN cdn.example.com)')
     expect(standingOf({ declared: true, events: [offline], now: AT }).state).toBe('benched')
+    // another step image may carry what was downloaded: its revision ends the hold
+    expect(miniOnlyOf([{ ...offline, imageRevision: STEP_IMAGE_REVISION - 1 }])).toBeNull()
   })
 
   test('declared is proven, a bench shows as benched', () => {

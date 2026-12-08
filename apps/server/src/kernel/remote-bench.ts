@@ -135,7 +135,10 @@ export interface MiniOnly {
 export function miniOnlyOf(events: readonly LedgerEvent[]): MiniOnly | null {
   const disagreed = events.filter((e) => e.kind === 'disagreed')
   const atOnce = (e: LedgerEvent): boolean => (e.wrote?.length ?? 0) > 0 || e.offline !== undefined
-  const single = disagreed.filter(atOnce).sort((a, b) => b.at.getTime() - a.at.getTime())[0]
+  // a red of an older image holds nothing; a run that only wrote files judged no image
+  const single = disagreed
+    .filter((e) => atOnce(e) && !(e.offline !== undefined && onOldImage(e)))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
   const red = disagreed.filter((e) => !atOnce(e) && !onOldImage(e)).sort((a, b) => a.at.getTime() - b.at.getTime())
   let found: MiniOnly | null = null
   for (let i = MINI_ONLY_DISAGREEMENTS - 1; i < red.length; i++) {

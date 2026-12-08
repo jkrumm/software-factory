@@ -242,6 +242,8 @@ export interface Disagreement {
   firstError?: string | undefined
   /** the factory's step image the red ran on (`STEP_IMAGE_REVISION`); absent: none recorded */
   imageRevision?: number | undefined
+  /** the output line of a red for want of a network (`StepDisagreement.offline`) */
+  offline?: string | undefined
 }
 
 /** One reading of a step host's production pressure (`factory.remote_samples`). */
