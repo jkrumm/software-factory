@@ -147,6 +147,19 @@ describe('GET /v1/plan-graph', () => {
     expect(await (await get('plan=app%2Ftables', TOKENS.read)).text()).not.toContain('hidden-row')
   })
 
+  test('a row the planning pass filed keeps the waits its file writes: the pass stores none', async () => {
+    await issue('issue_7', 'closed', 'done')
+    await issue('issue_8', 'queued')
+    await row('built', {})
+    await row('next', { needs: ['built'] })
+    await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan) VALUES
+      ('app', 'built', 'issue_7', ${NOW}, 'app/tables'), ('app', 'next', 'issue_8', ${NOW}, 'app/tables')`
+    const model = PlanGraphModel.parse(await (await get('plan=app%2Ftables')).json())
+    expect(model.edges).toContainEqual(
+      expect.objectContaining({ from: 'issue_7', to: 'issue_8', kind: 'needs', held: false, satisfied: true }),
+    )
+  })
+
   test('an unknown plan is 404', async () => {
     expect((await get('plan=app%2Fnone')).status).toBe(404)
     expect((await get('plan=none')).status).toBe(422)

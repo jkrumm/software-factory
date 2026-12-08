@@ -7,6 +7,7 @@ import {
   type PlanGraphNode,
 } from '@software-factory/contract'
 import { type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
+import { SPEC_APPROVED_SQL } from '../kernel/spec-approval.ts'
 import { readChain } from './chain.ts'
 import { factsOf } from './kpis-seats.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
@@ -127,7 +128,6 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
       key: row.key,
       head: headOf(row.head),
       id: node,
-      filed: node.startsWith('issue_'),
       done: !row.open,
     }
   })
@@ -147,6 +147,20 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
           SELECT issue_id, after_issue, kind, days, satisfied_at, held_at FROM factory.planning_edges
           WHERE issue_id IN ${sql(issueIds)} ORDER BY issue_id, after_issue, kind`
   const storedEdges = edgeRows.map((row) => EdgeRow.parse(row))
+  // The planning pass files a row without storing its waits. A pair the store has ever held (added, relaxed, removed)
+  // is the store's; any other wait of a filed row is the one its file writes.
+  const history: { issue_id: string; target: string }[] =
+    issueIds.length === 0
+      ? []
+      : await sql`
+          SELECT issue_id, target FROM factory.edge_events
+          WHERE issue_id IN ${sql(issueIds)} AND kind IN ('after', 'needs')`
+  const storedWaits = new Set([
+    ...history.map((row) => `${row.issue_id}>${row.target}`),
+    ...storedEdges.flatMap((edge) =>
+      edge.kind === 'after' || edge.kind === 'needs' ? [`${edge.issue_id}>${edge.after_issue}`] : [],
+    ),
+  ])
 
   const named = [
     ...new Set([
@@ -186,13 +200,12 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
       .catch(() => null)
     if (found) roleSeats.set(role, found)
   }
-  const approved: { issue_id: string }[] =
+  const approved: { id: string }[] =
     issueIds.length === 0
       ? []
       : await sql`
-          SELECT DISTINCT a.issue_id FROM factory.artifacts a JOIN factory.verdicts v ON v.artifact_id = a.id
-          WHERE a.kind = 'spec' AND v.verdict IN ('looks_good', 'with_notes') AND a.issue_id IN ${sql(issueIds)}`
-  const specPassed = new Set(approved.map((row) => row.issue_id))
+          SELECT i.id FROM factory.issues i WHERE i.id IN ${sql(issueIds)} AND ${sql.unsafe(SPEC_APPROVED_SQL)}`
+  const specPassed = new Set(approved.map((row) => row.id))
   const lead = options.seatTable ? await options.seatTable.lead().catch(() => null) : null
   const facts = await factsOf(sql, windowOf(now, WEIGHT_DAYS), now)
   const medianMinutes = (tier: string | null): number | null => {
@@ -254,8 +267,10 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
   }
   const declared = rows.flatMap((row) =>
     rowEdges(row.head)
-      // a filed Issue's waits are the stored edges; `follows` and `supersedes` of its row are stored only at times
-      .filter((edge) => !row.filed || edge.kind === 'follows' || edge.kind === 'supersedes')
+      .filter(
+        (edge) =>
+          edge.kind === 'follows' || edge.kind === 'supersedes' || !storedWaits.has(`${row.id}>${idOf(edge.ref)}`),
+      )
       .map((edge): PlanGraphEdge => {
         const from = idOf(edge.ref)
         const blocker = blockerOf(from)
