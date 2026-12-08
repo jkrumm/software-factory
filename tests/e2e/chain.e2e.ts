@@ -246,7 +246,9 @@ test('a project without a dependency says so', async ({ page }) => {
 
 test('the schedule axis labels do not touch each other or Now', async ({ page }) => {
   await page.goto('/work?as=chain')
-  const axis = schedule(page).locator('div[aria-hidden="true"] > div.font-mono')
+  const axis = schedule(page).locator(
+    'div[aria-hidden="true"] > div.font-mono, div[aria-hidden="true"] > div > div.font-mono',
+  )
   await expect(axis.first()).toBeVisible()
   const boxes = (
     await Promise.all(

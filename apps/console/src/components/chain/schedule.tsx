@@ -144,9 +144,9 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                   >
                     Now
                   </div>
-                  <div className="absolute inset-x-0 bottom-(--below) h-4 font-mono">
+                  <div className="absolute inset-x-0 bottom-(--below) h-4">
                     {axis.ticks.filter(clearOfNow).map((tick) => (
-                      <div key={tick.value.getTime()} {...tick.label}>
+                      <div key={tick.value.getTime()} {...tick.label} className={cn(tick.label.className, 'font-mono')}>
                         {tick.text}
                       </div>
                     ))}
