@@ -107,7 +107,7 @@ export const AccountView = z.object({
   exhaustedUntil: z.string().nullable(),
   sampledAt: z.string().nullable(),
   readAt: z.string(),
-  /** false once the poll has not confirmed it for 10 minutes: it admits nothing */
+  /** false once its usage sample is older than 30 minutes, or there is none: it admits nothing */
   fresh: z.boolean(),
   /** whether it takes a new lead now, and if not why */
   open: z.boolean(),
@@ -224,7 +224,7 @@ export const CapacityView = z
         lane: z.string(),
         at: z.string(),
         readAt: z.string(),
-        /** false once the poll has not confirmed it for 10 minutes: new leads are ordered by most room left */
+        /** false once the newest usage sample behind it is older than 30 minutes, or there is none: no reading admits */
         fresh: z.boolean(),
         order: z.array(z.object({ account: z.string(), reason: z.string(), weight: z.number().nullable() })),
       })

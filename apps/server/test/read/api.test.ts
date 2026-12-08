@@ -61,9 +61,9 @@ beforeAll(async () => {
     INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at)
     VALUES ('errand_1', 'ek', 'issue_1', 1, 'Approve the portal step', ${NOW}, ${NOW})`
   await sql`
-    INSERT INTO factory.capacity_readings (account, read_at, enabled, auth_ok, five_hour_used, weekly_used, exhausted_until,
+    INSERT INTO factory.capacity_readings (account, read_at, sampled_at, enabled, auth_ok, five_hour_used, weekly_used, exhausted_until,
       bulk_open, bulk_position, bulk_reason)
-    VALUES ('max1', ${NOW}, true, true, 40, 50, '2026-11-07T13:00:00.000Z', true, 1, 'home')`
+    VALUES ('max1', ${NOW}, ${NOW}, true, true, 40, 50, '2026-11-07T13:00:00.000Z', true, 1, 'home')`
 
   const read = createReader({
     sql,
@@ -234,20 +234,22 @@ describe('as the owner', () => {
 
   test('a stale reading or one the package closed carries no rank', async () => {
     try {
-      await db.sql`UPDATE factory.capacity_readings SET read_at = '2026-11-07T11:00:00.000Z'`
-      expect((await readAccounts(db.sql, new Date(NOW)))[0]).toMatchObject({
-        fresh: false,
-        rank: null,
-        rankReason: null,
-      })
-      await db.sql`UPDATE factory.capacity_readings SET read_at = ${NOW}, bulk_open = false, bulk_position = NULL`
+      const sampledAgo = async (minutes: number) => {
+        const sampledAt = new Date(new Date(NOW).getTime() - minutes * 60_000)
+        await db.sql`UPDATE factory.capacity_readings SET sampled_at = ${sampledAt}`
+        return (await readAccounts(db.sql, new Date(NOW)))[0]
+      }
+      expect(await sampledAgo(29)).toMatchObject({ fresh: true, rank: 1 })
+      // the poll just read it: only the sample's age counts
+      expect(await sampledAgo(31)).toMatchObject({ fresh: false, rank: null, rankReason: null })
+      await db.sql`UPDATE factory.capacity_readings SET sampled_at = ${NOW}, bulk_open = false, bulk_position = NULL`
       expect((await readAccounts(db.sql, new Date(NOW)))[0]).toMatchObject({
         fresh: true,
         rank: null,
         rankReason: null,
       })
     } finally {
-      await db.sql`UPDATE factory.capacity_readings SET read_at = ${NOW}, bulk_open = true, bulk_position = 1`
+      await db.sql`UPDATE factory.capacity_readings SET sampled_at = ${NOW}, bulk_open = true, bulk_position = 1`
     }
   })
 

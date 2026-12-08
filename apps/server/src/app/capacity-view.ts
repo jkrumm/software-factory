@@ -1,4 +1,4 @@
-import { type AccountReading, isFresh, orderOf, RANK_LANE, READING_MAX_AGE_MS } from '../domains/capacity/accounts.ts'
+import { type AccountReading, isFresh, orderOf, RANK_LANE } from '../domains/capacity/accounts.ts'
 import type { Claim } from '../domains/capacity/claims.ts'
 import type { MemoryReading } from '../domains/capacity/host.ts'
 import type { QueueStates } from '../domains/capacity/queue-state.ts'
@@ -33,7 +33,13 @@ const accountState = (reading: AccountReading, now: Date, leads: number): Accoun
 export interface CapacityState {
   accounts: AccountState[]
   /** the package's order of the open accounts for the bulk lane, as the newest poll read it; null: nothing read yet */
-  rank: { lane: string; at: Date; readAt: Date; order: { account: string; reason: string; weight: null }[] } | null
+  rank: {
+    lane: string
+    at: Date
+    readAt: Date
+    sampledAt: Date | null
+    order: { account: string; reason: string; weight: null }[]
+  } | null
   rankFresh: boolean
   host: { load: number | null; memory: MemoryReading | null; notes: string[] }
   claims: Claim[]
@@ -47,7 +53,11 @@ const leadsOn = (reading: AccountReading, claims: readonly Claim[]): number =>
 
 const rankOf = (readings: readonly AccountReading[]): CapacityState['rank'] => {
   const readAt = readings.reduce<Date | null>((newest, r) => (!newest || r.readAt > newest ? r.readAt : newest), null)
-  return readAt ? { lane: RANK_LANE, at: readAt, readAt, order: orderOf(readings) } : null
+  const sampledAt = readings.reduce<Date | null>(
+    (newest, r) => (r.sampledAt && (!newest || r.sampledAt > newest) ? r.sampledAt : newest),
+    null,
+  )
+  return readAt ? { lane: RANK_LANE, at: readAt, readAt, sampledAt, order: orderOf(readings) } : null
 }
 
 /** The poll, now: what `factory capacity refresh` runs. */
@@ -75,7 +85,7 @@ export async function capacityState(deps: CapacityDeps): Promise<Result<Capacity
     return ok<CapacityState>({
       accounts: readings.map((reading) => accountState(reading, now, leadsOn(reading, claims))),
       rank,
-      rankFresh: rank !== null && now.getTime() - rank.readAt.getTime() <= READING_MAX_AGE_MS,
+      rankFresh: rank !== null && isFresh(rank, now),
       host: { load: host.load, memory: host.memory, notes: [...notes, ...host.notes] },
       claims,
       states: await capacity.queueStates(now),

@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  type AccountReading,
-  claudeShort,
-  pickAccount,
-  READING_MAX_AGE_MS,
-} from '../../src/domains/capacity/accounts.ts'
+import { type AccountReading, claudeShort, pickAccount, readingFreshness } from '../../src/domains/capacity/accounts.ts'
 import { type AdmissionInputs, checkAdmission } from '../../src/domains/capacity/admission.ts'
 import { effectiveScope } from '../../src/domains/capacity/queue-state.ts'
 import { type Claimant, claimRoom, holdsClaim } from '../../src/domains/capacity/claims.ts'
@@ -107,7 +102,11 @@ describe('claudeShort: every Claude account closed on its weekly window', () => 
     expect(claudeShort([weekly('a'), reading('off', { enabled: false }), reading('out', { authOk: false })], now)).toBe(
       true,
     )
-    expect(claudeShort([weekly('a'), reading('old', { readAt: at(-READING_MAX_AGE_MS - 1) })], now)).toBe(true)
+    expect(claudeShort([weekly('a'), reading('old', { sampledAt: at(-31 * 60_000) })], now)).toBe(true)
+    expect(claudeShort([weekly('a'), reading('never', { sampledAt: null })], now)).toBe(true)
+    // an aging sample still counts: its open account keeps the accounts from being short
+    expect(claudeShort([weekly('a'), reading('aging', { sampledAt: at(-25 * 60_000) })], now)).toBe(false)
+    expect(claudeShort([weekly('a', { sampledAt: at(-25 * 60_000) })], now)).toBe(true)
     expect(claudeShort([reading('off', { enabled: false })], now)).toBe(false)
     expect(claudeShort([], now)).toBe(false)
   })
@@ -247,11 +246,29 @@ describe('accounts: the package decides, the server seats', () => {
     expect(pick).toMatchObject({ picked: null, opensAt: at(3_600_000) })
     expect(pick.picked === null && pick.why).toContain('a its 5 h window is at 91 %')
     expect(pick.picked === null && pick.why).toContain('b paused by its mode')
-    const stale = [reading('a', { readAt: at(-READING_MAX_AGE_MS - 1) })]
-    expect(pickAccount({ ...base, readings: stale })).toMatchObject({
-      picked: null,
-      why: 'no fresh usage reading of any account',
-    })
+  })
+
+  test('the tier of a reading is the age of its sample', () => {
+    const tierAt = (sampledAt: Date | null) => readingFreshness(reading('a', { sampledAt }), now)
+    expect([at(-10 * 60_000), at(-25 * 60_000), at(-31 * 60_000), null].map(tierAt)).toEqual([
+      'fresh',
+      'aging',
+      'stale',
+      'none',
+    ])
+  })
+
+  test('it judges the sample, not the poll: a fresh or aging sample admits, a stale or missing one does not', () => {
+    for (const minutes of [10, 25, 30]) {
+      const readings = [reading('a', { sampledAt: at(-minutes * 60_000) })]
+      expect(pickAccount({ ...base, readings })).toMatchObject({ picked: { account: 'a' } })
+    }
+    for (const sampledAt of [at(-31 * 60_000), null]) {
+      expect(pickAccount({ ...base, readings: [reading('a', { sampledAt })] })).toMatchObject({
+        picked: null,
+        why: 'no fresh usage reading of any account',
+      })
+    }
   })
 })
 

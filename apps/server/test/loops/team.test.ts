@@ -76,7 +76,9 @@ function world() {
       run: async (work) =>
         work({
           team: store,
-          capacity: { latestReadings: async () => [reading({ readAt: clock.now(), open: facts.room })] },
+          capacity: {
+            latestReadings: async () => [reading({ readAt: clock.now(), sampledAt: clock.now(), open: facts.room })],
+          },
         }),
       inTransaction: () => false,
     },

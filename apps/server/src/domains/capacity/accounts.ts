@@ -1,20 +1,16 @@
+import { type Freshness, freshnessOf } from '@software-factory/accounts/policy'
+
 /**
  * Whether an account takes new leads, why not, when it opens again and in what order is decided in one place:
  * `packages/accounts` (the picker's rule, `claude-account status`). The server does not keep limits or a weekly pace of its
  * own for accounts: each poll copies the package's verdict for the lane the factory uses (`RANK_LANE`) onto the reading.
  * What only the server knows stays here: one new lead per quota sample on an account whose 5-hour window is hot
- * (`pacedBySample`), and the age after which a reading admits nothing. No count of leads closes an account: its window
+ * (`pacedBySample`), and that a stale sample admits nothing (`isFresh`). No count of leads closes an account: its window
  * does, and how many leads run at once is the host's lead aim.
  */
 
 /** A 5-hour window above this share of its use paces an account: one new lead per quota sample. Below it, and with no 5-hour window, a lead takes the account at once. */
 const SAMPLE_PACE_ABOVE = 70
-
-/**
- * A reading the poll has not renewed for this long says nothing about the account now: a stopped poll, or an account
- * that left the registry, must not keep admitting on old numbers.
- */
-export const READING_MAX_AGE_MS = 10 * 60_000
 
 /** The poll runs at most this often; a pass reads again when the newest reading is older. */
 export const POLL_EVERY_MS = 60_000
@@ -105,8 +101,21 @@ export function hitUntil(reading: AccountReading, now: Date): Date | null {
   return resets.toSorted((a, b) => a.getTime() - b.getTime())[0] ?? null
 }
 
-export const isFresh = (reading: AccountReading, now: Date): boolean =>
-  now.getTime() - reading.readAt.getTime() <= READING_MAX_AGE_MS
+/** What a reading is judged by (`Pick` is this module's own type below). */
+type Sampled = { readonly sampledAt: Date | null }
+
+/** How old the account's sample is, by the package's one staleness rule; `none`: it was never sampled. */
+export const readingFreshness = ({ sampledAt }: Sampled, now: Date): Freshness =>
+  freshnessOf(sampledAt === null ? null : (now.getTime() - sampledAt.getTime()) / 1000)
+
+/**
+ * Whether the reading admits: its sample is `fresh` or `aging`. The sample's time, not the poll's: a poll that re-reads
+ * an old sample renews nothing, and a stopped poll or an account that left the registry stops admitting as it ages.
+ */
+export const isFresh = (reading: Sampled, now: Date): boolean => {
+  const tier = readingFreshness(reading, now)
+  return tier === 'fresh' || tier === 'aging'
+}
 
 /**
  * Whether the account is closed on its weekly window: the package's verdict is closed and its reason is the weekly ceiling or
