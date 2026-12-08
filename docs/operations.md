@@ -72,7 +72,7 @@ fails on any raw colour.
   the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. A set token always wins, so an
   interactive `claude` session on the mini (which starts with the orchestrator token set) is the orchestrator, not the owner:
   it may close an Errand its operator confirmed (`factory errand done <id> --confirmed-by "…"`, recorded as the orchestrator's),
-  but approve and verdicts stay the owner's. In that session `FACTORY_TOKEN= factory …` resolves
+  and on the owner's word it gives a gate's verdict, marks an artifact read and approves an Errand (recorded as relayed by it). In that session `FACTORY_TOKEN= factory …` resolves
   the owner token and is recorded as the owner: do not use it to close an Errand. In a lead's session it resolves the agent
   token. The owner's own shell has no `FACTORY_TOKEN` and resolves his. Offline verbs and `health get` never resolve one.
 - The CLI is the one vocabulary on the host: `rd` keeps only the owner's terminal verbs. An unknown role is exit 4.
@@ -418,7 +418,7 @@ there with the script; its failure message says what to do.
 - **CLI contract.** A role (`config/roles.json`) is a tier (`open-light|open-lead|open-strong|haiku|sonnet|opus`, never a model id) and an effort, and may name its `program` (a lead profile id, `claude-code` or `opencode`; `role get` never prints it); changed only on measured data. Only the rows `open-light`, `open-lead` and `open-strong` (one per rung of the role ladder) name the open model's tier words; the launcher (`FACTORY_OPENCODE_BIN`) maps each, no id lives in the repo. Commands are generated from the OpenAPI document (`apps/cli/src/generated/operations.ts`); `make check`
   fails when it is stale. The hand-written verbs and the credential rules: "The CLI" above.
 - **Tooling.** `.oxlintrc.repo.json` (the Makefile's lint; `.oxlintrc.json` adds the basalt-ui preset for `basalt-ui lint`), `oxfmt.config.ts` (`printWidth` 120, `sortPackageJson` off, the repo's ignore list as its only keys beyond the base) and `tsconfig.json` extend `basalt-config`; oxlint, oxfmt, oxlint-tsgolint and typescript sit at the base's exact versions. `bunfig.toml` sets `exact` and a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded from it, never a third-party package.
-- **Who may call what.** The orchestrator has the owner's rights bar the six owner-only routes of `policy.ts`'s header.
+- **Who may call what.** The orchestrator has the owner's rights bar the five owner-only routes of `policy.ts`'s header.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and

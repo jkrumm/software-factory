@@ -47,9 +47,13 @@ const PERSON_ROUTES = [
   ['POST', '/v1/artifacts/:id/annotations'],
   ['PATCH', '/v1/artifacts/:id/annotations/:annotationId'],
   ['DELETE', '/v1/artifacts/:id/annotations/:annotationId'],
-  ['POST', '/v1/artifacts/:id/read'],
   ['POST', '/v1/artifact-collections/:id/read'],
   ['POST', '/v1/since/visit'],
+] as const
+
+/** The owner's acts the orchestrator may record on his word, marked as relayed. */
+const RELAYED_ROUTES = [
+  ['POST', '/v1/artifacts/:id/read'],
   ['POST', '/v1/errands/:id/approve'],
 ] as const
 
@@ -227,6 +231,7 @@ describe('the policy table', () => {
       ['POST', '/v1/loops/:name/run'],
       ['POST', '/v1/artifacts/:id/verdict'],
       ['POST', '/v1/team/resume'],
+      ...RELAYED_ROUTES,
       ...RELEASE_ROUTES,
     ] as const) {
       expect(allowed(method, route)).toEqual(['owner', 'orchestrator'])
@@ -361,8 +366,8 @@ describe('the auth plugin over HTTP', () => {
     expect(await body('/signals/s1/promote', TOKENS.agent)).toBe(
       'the agent token may not use POST /signals/:id/promote: only the owner, orchestrator tokens may use it',
     )
-    expect(await body('/v1/errands/e1/approve', TOKENS.orchestrator)).toBe(
-      'the orchestrator token may not use POST /v1/errands/:id/approve: only the owner token may use it',
+    expect(await body('/v1/since/visit', TOKENS.orchestrator)).toBe(
+      'the orchestrator token may not use POST /v1/since/visit: only the owner token may use it',
     )
     expect(await body('/issues', TOKENS.agent)).toContain('(only the owner, orchestrator, member tokens may use it)')
   })
@@ -376,9 +381,14 @@ describe('the auth plugin over HTTP', () => {
   })
 
   test('the orchestrator is refused on a PERSON row over HTTP, and an unset token is no caller', async () => {
-    for (const path of ['/v1/artifacts/a1/annotations', '/v1/errands/e1/approve']) {
+    for (const path of ['/v1/artifacts/a1/annotations', '/v1/since/visit']) {
       const response = await call('POST', path, TOKENS.orchestrator)
       expect(response.status).toBe(403)
+    }
+    // the relayed rows pass for the orchestrator and stay shut to a lead
+    for (const path of ['/v1/artifacts/a1/read', '/v1/errands/e1/approve']) {
+      expect((await call('POST', path, TOKENS.orchestrator)).status).not.toBe(403)
+      expect((await call('POST', path, TOKENS.agent)).status).toBe(403)
     }
     // a verdict is an owner row since 2541: the orchestrator passes the plugin (the unwired route answers 503, never 403); a lead does not
     expect((await call('POST', '/v1/artifacts/a1/verdict', TOKENS.orchestrator)).status).not.toBe(403)

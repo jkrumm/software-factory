@@ -130,6 +130,7 @@ const verdictView = (v: VerdictRecord) => ({
   note: v.note,
   at: iso(v.at),
   by: v.by,
+  ...(v.relayedBy ? { relayedBy: v.relayedBy } : {}),
 })
 
 const annotationView = (a: AnnotationRecord) => ({
@@ -169,6 +170,7 @@ const errandView = (e: ErrandWritten['errand']) => ({
   host: e.host,
   need: e.need,
   approvedAt: e.approvedAt ? iso(e.approvedAt) : null,
+  ...(e.approvalRelayedBy ? { approvalRelayedBy: e.approvalRelayedBy } : {}),
   expiresAt: e.expiresAt ? iso(e.expiresAt) : null,
   requestKey: e.requestKey,
   closedKind: e.closedKind,
@@ -668,7 +670,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'artifact.verdict',
           summary:
-            "the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn. The orchestrator may give it for him on a Spec that is no owner gate (recorded as its own; his verdict on the same revision replaces it)",
+            "the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn. The orchestrator gives its own on a Spec that is no owner gate (recorded as its own); on an owner gate, a Concept or a Report it records the owner's, relayed on his word. His own verdict on the same revision replaces either",
         },
       },
     )
@@ -804,10 +806,11 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
     )
     .post(
       '/errands/:id/approve',
-      async ({ params }) => {
+      async ({ params, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
-        const result = await uses.approveErrand({ errandId: id })
+        const relayedBy = ownerActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
+        const result = await uses.approveErrand({ errandId: id, relayedBy })
         if (!result.ok) return failed(result.error)
         // answers at once: the command runs on and records what it came to
         void result.value.done
@@ -819,7 +822,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         detail: {
           operationId: 'errand.approve',
           summary:
-            "the owner's yes on an `approval` Errand: its command runs on the mini (server-side, secrets left out) and what it came to is recorded; his token only, an agent's and the orchestrator's are refused. Answers at once; the Errand closes by its check when the command exits 0",
+            "the owner's yes on an `approval` Errand: its command runs on the mini (server-side, secrets left out) and what it came to is recorded; the orchestrator gives it on his word (recorded as relayed by it), an agent's token is refused. Answers at once; the Errand closes by its check when the command exits 0",
         },
       },
     )

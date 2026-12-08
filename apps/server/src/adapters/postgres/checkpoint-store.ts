@@ -135,6 +135,7 @@ const VerdictRow = z.object({
   note: z.string().nullable(),
   at: z.date(),
   by: z.enum(['owner', 'factory', 'orchestrator']),
+  relayed_by: z.literal('orchestrator').nullable(),
 })
 
 const PageRow = z.object({
@@ -251,6 +252,7 @@ const verdictOf = (raw: unknown): VerdictRecord => {
     note: row.note,
     at: row.at,
     by: row.by,
+    relayedBy: row.relayed_by,
   }
 }
 
@@ -469,17 +471,20 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       return rows.map(artifactOf)
     },
 
-    async markArtifactSeen(artifact, revision, at) {
+    async markArtifactSeen(artifact, revision, at, relayedBy) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
+        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at, relayed_by)
         SELECT a.id, 'artifact',
-          LEAST(COALESCE(${revision}::int, latest.n), latest.n), ${at}
+          LEAST(COALESCE(${revision}::int, latest.n), latest.n), ${at}, ${relayedBy ?? null}
         FROM factory.artifacts a
         CROSS JOIN LATERAL (SELECT COALESCE(max(r.n), 0) AS n FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) latest
         WHERE a.id = ${artifact}
         ON CONFLICT (subject_id) DO UPDATE SET
           revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
-          seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at)
+          seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),
+          -- the mark that says what was seen says who: a look at an older revision changes neither
+          relayed_by = CASE WHEN EXCLUDED.revision_seen >= factory.artifact_seen.revision_seen
+            THEN EXCLUDED.relayed_by ELSE factory.artifact_seen.relayed_by END
         RETURNING subject_id`
       return rows.length === 1
     },
@@ -625,8 +630,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
 
     async insertVerdict(v) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.verdicts (artifact_id, revision, key, verdict, note, at, by)
-        VALUES (${v.artifactId}, ${v.revision}, ${v.key}, ${v.verdict}, ${v.note}, ${v.at}, ${v.by})
+        INSERT INTO factory.verdicts (artifact_id, revision, key, verdict, note, at, by, relayed_by)
+        VALUES (${v.artifactId}, ${v.revision}, ${v.key}, ${v.verdict}, ${v.note}, ${v.at}, ${v.by}, ${v.relayedBy ?? null})
         ON CONFLICT DO NOTHING
         RETURNING revision`
       return rows.length === 1
@@ -635,8 +640,9 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async replaceDelegatedVerdict(v) {
       const [row] = await tx`
         UPDATE factory.verdicts
-        SET verdict = ${v.verdict}, note = ${v.note}, at = ${v.at}, by = ${v.by}
-        WHERE artifact_id = ${v.artifactId} AND revision = ${v.revision} AND by = 'orchestrator'
+        SET verdict = ${v.verdict}, note = ${v.note}, at = ${v.at}, by = ${v.by}, relayed_by = NULL
+        WHERE artifact_id = ${v.artifactId} AND revision = ${v.revision}
+          AND (by = 'orchestrator' OR relayed_by IS NOT NULL)
         RETURNING *`
       return row ? verdictOf(row) : null
     },

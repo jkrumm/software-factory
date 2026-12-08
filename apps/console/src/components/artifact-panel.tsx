@@ -231,6 +231,7 @@ export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail
             <Lozenge tone={VERDICT_TONE[given.verdict]}>{VERDICT_WORDS[given.verdict]}</Lozenge>
             {given.by === 'factory' ? <Lozenge tone="neutral">By the factory</Lozenge> : null}
             {given.by === 'orchestrator' ? <Lozenge tone="neutral">By your delegate</Lozenge> : null}
+            {given.relayedBy ? <Lozenge tone="neutral">Relayed by your delegate</Lozenge> : null}
             <Ago iso={given.at} now={now} className="font-mono" />
           </PopoverTrigger>
           <PopoverContent aria-label={verdictOwnerWords(given.by)} align="end">
@@ -248,12 +249,17 @@ export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail
                   Your delegate gave this for you. Reopen it with your own verdict, and the lead hears so.
                 </p>
               ) : null}
+              {given.relayedBy ? (
+                <p className="text-xs text-muted-foreground">
+                  Your delegate recorded this on your word. Reopen it if it is not what you said.
+                </p>
+              ) : null}
               <p className="text-xs text-muted-foreground">{VERDICT_CONSEQUENCES[given.verdict]}</p>
               <p className="text-muted-foreground">{given.note ?? 'No note.'}</p>
             </div>
           </PopoverContent>
         </Popover>
-        {given.by === 'orchestrator' ? verdictForm('Reopen') : null}{' '}
+        {given.by === 'orchestrator' || given.relayedBy ? verdictForm('Reopen') : null}{' '}
       </div>
     )
   }

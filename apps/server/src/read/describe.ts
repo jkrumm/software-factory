@@ -64,7 +64,9 @@ export function describeEvent(kind: string, payload: unknown): string {
     case 'submitted':
       return 'Handed over for review.'
     case 'verdict_given':
-      return `Reviewed: ${VERDICT_WORDS[field(payload, 'verdict') ?? ''] ?? 'a verdict was given'}.`
+      return `Reviewed: ${VERDICT_WORDS[field(payload, 'verdict') ?? ''] ?? 'a verdict was given'}.${
+        field(payload, 'relayedBy') ? " The owner's verdict, relayed by the orchestrator." : ''
+      }`
     case 'errand_raised':
       return 'An errand for the owner was raised.'
     case 'errand_done': {

@@ -753,39 +753,48 @@ describe('artifacts', () => {
     expect(row).toMatchObject({ verdict: 'changes', by: 'owner' })
   })
 
-  test('the delegate gives no verdict on an owner gate, a Concept or a Report', async () => {
+  test('on an owner gate or a Concept the delegate relays his verdict, and his own replaces it', async () => {
     const gated = await workingIssue('example', { checkpoint: 'gate' })
     const gate = value(await submitArtifact(deps, { issueId: gated, attempt: 1, raw: SPEC }))
-    expect(
-      errorOf(
-        await giveVerdict(deps, {
-          artifactId: gate.artifact.id,
-          verdict: 'looks_good',
-          note: null,
-          revision: null,
-          by: 'orchestrator',
-        }),
-      ),
-    ).toMatchObject({ kind: 'invalid', detail: expect.stringContaining('owner gate') })
+    const relayed = value(
+      await giveVerdict(deps, {
+        artifactId: gate.artifact.id,
+        verdict: 'changes',
+        note: 'x',
+        revision: null,
+        by: 'orchestrator',
+      }),
+    )
+    expect(relayed.verdict).toMatchObject({ by: 'owner', relayedBy: 'orchestrator' })
+    const [event] =
+      await db.sql`SELECT actor, payload FROM factory.issue_events WHERE issue_id = ${gated} AND kind = 'verdict_given'`
+    expect(event).toMatchObject({ actor: 'owner', payload: { verdict: 'changes', relayedBy: 'orchestrator' } })
+
+    const own = value(
+      await giveVerdict(deps, { artifactId: gate.artifact.id, verdict: 'looks_good', note: null, revision: null }),
+    )
+    expect(own).toMatchObject({ result: 'applied', verdict: { verdict: 'looks_good', by: 'owner', relayedBy: null } })
 
     const issueId = await workingIssue()
     const concept = value(
       await submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'concept', title: 'A concept', content: '# C' } }),
     )
-    expect(
-      errorOf(
-        await giveVerdict(deps, {
-          artifactId: concept.artifact.id,
-          verdict: 'looks_good',
-          note: null,
-          revision: null,
-          by: 'orchestrator',
-        }),
-      ),
-    ).toMatchObject({ kind: 'invalid', detail: expect.stringContaining('Spec only') })
-    const [given] =
-      await db.sql`SELECT count(*)::int AS n FROM factory.verdicts WHERE artifact_id IN (${gate.artifact.id}, ${concept.artifact.id})`
-    expect(given).toMatchObject({ n: 0 })
+    const given = value(
+      await giveVerdict(deps, {
+        artifactId: concept.artifact.id,
+        verdict: 'looks_good',
+        note: null,
+        revision: null,
+        by: 'orchestrator',
+      }),
+    )
+    expect(given.verdict).toMatchObject({ by: 'owner', relayedBy: 'orchestrator' })
+
+    await deps.uow.run(async ({ checkpoints }) =>
+      ok(await checkpoints.markArtifactSeen(concept.artifact.id, null, deps.clock.now(), 'orchestrator')),
+    )
+    const [mark] = await db.sql`SELECT relayed_by FROM factory.artifact_seen WHERE subject_id = ${concept.artifact.id}`
+    expect(mark).toMatchObject({ relayed_by: 'orchestrator' })
   })
 
   test("a revision after the owner's Changes on a lead's plan does not wait; a stale verdict is refused", async () => {

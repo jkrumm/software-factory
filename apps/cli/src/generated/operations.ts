@@ -1583,7 +1583,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/artifacts/{id}/read',
     summary:
-      "the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since",
+      "the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since. The orchestrator marks it on his word (recorded as relayed by it)",
     pathParams: ['id'],
     queryParams: [],
     body: true,
@@ -1592,7 +1592,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'revision', flag: 'revision', kind: 'integer', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner'],
+    callers: ['owner', 'orchestrator'],
     bodySchema: ReadBody,
     responses: {
       200: ArtifactReply,
@@ -1668,7 +1668,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/artifacts/{id}/verdict',
     summary:
-      "the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn. The orchestrator may give it for him on a Spec that is no owner gate (recorded as its own; his verdict on the same revision replaces it)",
+      "the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn. The orchestrator gives its own on a Spec that is no owner gate (recorded as its own); on an owner gate, a Concept or a Report it records the owner's, relayed on his word. His own verdict on the same revision replaces either",
     pathParams: ['id'],
     queryParams: [],
     body: true,
@@ -2019,14 +2019,14 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/errands/{id}/approve',
     summary:
-      "the owner's yes on an `approval` Errand: its command runs on the mini (server-side, secrets left out) and what it came to is recorded; his token only, an agent's and the orchestrator's are refused. Answers at once; the Errand closes by its check when the command exits 0",
+      "the owner's yes on an `approval` Errand: its command runs on the mini (server-side, secrets left out) and what it came to is recorded; the orchestrator gives it on his word (recorded as relayed by it), an agent's token is refused. Answers at once; the Errand closes by its check when the command exits 0",
     pathParams: ['id'],
     queryParams: [],
     body: false,
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner'],
+    callers: ['owner', 'orchestrator'],
     responses: {
       200: ErrandApproveReply,
       400: ErrorBody,

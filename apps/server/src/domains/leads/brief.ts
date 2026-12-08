@@ -239,7 +239,7 @@ This Issue was filed with a document: Report \`${artifact}\`, ${JSON.stringify(t
   if (issue.checkpoint === 'gate') {
     parts.push(`## Checkpoint
 
-This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (its form: \`factory artifact submit --help --full\`) before you build, and \`factory issue ship\` is refused until a Spec is submitted. **The 24 hour default does not apply**: only the owner's own verdict ends the wait, the factory records none for him, and what is \`after\` this Issue is released only when it closes. State in the Spec that you wait for his verdict. Never build, ship or close before it; read it with \`factory artifact show\` (a verdict by \`factory\` is not his).`)
+This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (its form: \`factory artifact submit --help --full\`) before you build, and \`factory issue ship\` is refused until a Spec is submitted. **The 24 hour default does not apply**: only the owner's verdict ends the wait (given by him, or relayed by the orchestrator on his word), the factory records none for him, and what is \`after\` this Issue is released only when it closes. State in the Spec that you wait for his verdict. Never build, ship or close before it; read it with \`factory artifact show\` (a verdict by \`factory\` is not his).`)
   }
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))

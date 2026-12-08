@@ -4,7 +4,7 @@ import { startVerbsWorld, type VerbsWorld } from './support.ts'
 /**
  * The owner's read marks (`artifact read`, `artifact collection-read`): the artifact list and the collection list say
  * what changed since he looked (a new revision and its note, a lead's reply to his comment, a page added to a
- * collection), and only he may mark. Through the real CLI against the real server.
+ * collection). He marks, or the orchestrator on his word (recorded as relayed); a lead never. Through the real CLI against the real server.
  */
 let v: VerbsWorld
 let report = ''
@@ -60,19 +60,22 @@ test('an artifact he has not opened lists as new', async () => {
   expect(seen.changes).toMatchObject([{ kind: 'new', text: 'Not opened yet' }])
 })
 
-test('a lead and his delegate cannot mark; he can, and the list then has nothing new', async () => {
-  for (const caller of ['agent', 'orchestrator'] as const) {
-    const refused = await v.run(['artifact', 'read', report], caller)
-    expect(refused.code).not.toBe(0)
-    expect(refused.error?.code).toBe('forbidden')
-  }
+test('a lead cannot mark; the orchestrator marks on his word, and his own look replaces the relayed mark', async () => {
+  const refused = await v.run(['artifact', 'read', report], 'agent')
+  expect(refused.code).not.toBe(0)
+  expect(refused.error?.code).toBe('forbidden')
   expect((await listed(report)).seenAt).toBeNull()
+  const relayedBy = async () =>
+    (await v.w.world.db.sql`SELECT relayed_by FROM factory.artifact_seen WHERE subject_id = ${report}`)[0]?.relayed_by
 
-  const marked = await v.run(['artifact', 'read', report])
-  expect(marked.code).toBe(0)
+  expect((await v.run(['artifact', 'read', report], 'orchestrator')).code).toBe(0)
   const seen = await listed(report)
   expect(seen.seenAt).not.toBeNull()
   expect(seen.changes).toEqual([])
+  expect(await relayedBy()).toBe('orchestrator')
+
+  expect((await v.run(['artifact', 'read', report])).code).toBe(0)
+  expect(await relayedBy()).toBeNull()
 })
 
 test('a revision after the mark lists as revised with its note', async () => {

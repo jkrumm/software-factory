@@ -263,7 +263,7 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
   after Changes included. An owner gate's goes to the owner; a Replan's is settled by the factory unless a row its block names under `plan` is a
   gate, and a block that does not parse is refused at submit (`routeSpecs`). No workflow reads a Spec.
 - No verdict within `SPEC_WAIT_HOURS` (24 h, `packages/contract/src/lane.ts`): `recheckReviews` defaults it to `looks_good`, or to `no_longer_applies` when its Issue closed.
-- The orchestrator may give a Spec's verdict (`delegateRefusal`), never a gate's or a Report's.
+- The orchestrator's verdict on a Spec that is no gate is its own; on a gate, a Concept or a Report it relays the owner's (`relayedBy`, `relaysOwner`). His own verdict replaces either.
 - A document filed with an Issue (`factory issue new --spec`) is a Report keyed `filed-spec:<issue>`; the brief names it and nothing waits.
 
 **Reports and collections**: a Report with no Issue never waits or reaches Needs you; a collection's page belongs to at most one collection (`409 refused`).
@@ -367,8 +367,9 @@ A team member is a charter, a figure and a refusal list. The server runs the mem
   (`DEPLOY_ROUNDS`) and dry-runs the migrations in a rolled-back transaction (`apps/server/src/migrate-check.ts`) before stopping the old process.
   No gapless handover: `docs/decisions.md` NL31.
 - **Callers and tokens.** The bearer token alone decides the caller: `owner` (required), `orchestrator`, `agent` (a lead), `machine` (the door), `signal`
-  (Hermes) and `read`; a caller whose token is unset does not exist. The orchestrator has every owner row except four that are the owner's own judgment or
-  hands (an artifact's annotations with edit and delete, an Errand's approve). `ownerTouch` (`read/kpis.ts`) counts the owner alone.
+  (Hermes) and `read`; a caller whose token is unset does not exist. The orchestrator has every owner row except five
+  (an artifact's annotations with edit and delete, a collection's read mark, the visit mark). On the owner's word it records a verdict, a read mark
+  and an Approve as his, relayed by it. `ownerTouch` (`read/kpis.ts`) counts the owner alone, a relayed verdict among his.
 - **Reads** (`/v1/*`, `read/`): the Console's data and the change stream (`read/stream.ts`, resumes from an opaque cursor). `GET /v1/since` (`read/since.ts`) is the
   "since you were here" band; no read moves the `console_visit` marker: only the owner's `POST /v1/since/visit` does (`app/visit.ts`), and `GET /v1/since?from=` reads a fixed window.
   `GET /v1/endeavours` (`read/endeavours.ts`) is the morning view: each pinned collection and each project plan with a row not done, with figures from data (shipped since the marker, open, waiting and why, the next release of a waiting row, the last page change) and a living summary, and the night, whose counts are `read/since.ts`'s. The words are one `agw digest` call (`WORKFLOWS.endeavourWords`) made in the background by `app/endeavour-words.ts` after a read, only for a paragraph whose figures' hash changed and that is an hour old or missing, stored in `factory.endeavour_words`; a failed call stores nothing, the figures stand alone, and the call is not repeated for ten minutes. The read token gets no words of a work repo.

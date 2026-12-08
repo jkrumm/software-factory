@@ -154,8 +154,12 @@ export const PAYLOADS = {
   }),
   /** the lead handed a Concept or Spec over for review and waits for the verdict */
   submitted: z.object({ attempt, artifact: checkpoint }),
-  /** the owner's verdict on that artifact */
-  verdict_given: z.object({ artifact: text, verdict: z.enum(VERDICTS) }),
+  /** the owner's verdict on that artifact; `relayedBy` when his delegate recorded it on his word */
+  verdict_given: z.object({
+    artifact: text,
+    verdict: z.enum(VERDICTS),
+    relayedBy: z.literal('orchestrator').optional(),
+  }),
   /** the lead needs the owner's hands, or the steward does for a stall only they can end */
   errand_raised: z.object({ attempt, errand: checkpoint }),
   /**

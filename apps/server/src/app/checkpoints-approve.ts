@@ -31,11 +31,11 @@ const refused = (detail: string): Result<never, CheckpointError> => fail({ kind:
  * command is not offered a third time). One run at a time per Errand.
  *
  * Refused when the Errand is closed, never reached the owner, needs something else than his yes, or runs already. The route
- * is the owner's own (`api/policy.ts`: `PERSON`); docs/architecture.md says what that does and does not guard.
+ * is the owner's and, on his word, the orchestrator's (`relayedBy`); docs/architecture.md says what that does and does not guard.
  */
 export async function approveErrand(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId },
+  input: { errandId: ErrandId; relayedBy?: 'orchestrator' | undefined },
 ): Promise<CheckpointResult<ErrandApproved>> {
   const { commands } = deps
   if (!commands) return err(portError('gone', 'this process has no runner for an approved command'))
@@ -47,7 +47,12 @@ export async function approveErrand(
     if (errand.command === null || (errand.need ?? needOf(errand)) !== 'approval')
       return refused(`${errand.id} is not an approval: it needs ${errand.need ?? needOf(errand)}, not his yes alone`)
     const at = deps.clock.now()
-    const begun = await errands.startApprovedRun(errand.id, at, new Date(at.getTime() - APPROVED_RUN_STALE_MS))
+    const begun = await errands.startApprovedRun(
+      errand.id,
+      at,
+      new Date(at.getTime() - APPROVED_RUN_STALE_MS),
+      input.relayedBy,
+    )
     if (!begun) return refused(`${errand.id} is closed or its command is running already`)
     const now = await errands.errand(errand.id)
     if (!now) throw new Error(`errand ${errand.id} vanished inside its own transaction`)
@@ -68,7 +73,7 @@ async function runApproved(deps: CheckpointDeps, errand: ErrandRecord): Promise<
       errandId: errand.id,
       note:
         status === 'done'
-          ? `approved by the owner, ran on the mini (exit 0)${run.output === '' ? '' : `: ${outputNote(run.output).slice(0, NOTE_MAX)}`}`
+          ? `approved by the owner${errand.approvalRelayedBy ? ', relayed by the orchestrator' : ''}, ran on the mini (exit 0)${run.output === '' ? '' : `: ${outputNote(run.output).slice(0, NOTE_MAX)}`}`
           : null,
       run: { status, exit: run.exit, output: run.output },
     })

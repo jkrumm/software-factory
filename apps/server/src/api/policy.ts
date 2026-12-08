@@ -37,11 +37,12 @@ import type { MemberName } from '../kernel/events.ts'
  *   door routes it sets or removes (`POST /door/routes`, `/door/routes/remove`; a lead may route a monitor to any project, a route is recorded as `lead:<issue>`, and it removes only a route to its own Issue's repo; `app/intake-routes.ts` holds the check), the registry it reads (`GET /door/routes`), its project (`GET /projects`, `GET /projects/:name`, `POST /projects/sync`) and the queue it waits in (`GET /queue`).
  * - owner only: everything else, and every route nobody has listed yet (answer, pause, reopen, verdicts, the queue's order and its writes (`GET /queue/order`, `PUT /queue`, `PUT /queue/prio`: the owner's steering); new, amend, cancel, seat and prio are collab, never a lead's (a lead's ways stay a note and a plan row),
  *   capacity writes, loops; `GET /capacity` is the one capacity read a lead has). When in doubt, the owner alone.
- * - person: the owner's own judgment and hands, never the orchestrator's: `POST /v1/artifacts/:id/annotations` and its `PATCH`/`DELETE /v1/artifacts/:id/annotations/:annotationId`, `POST /v1/artifacts/:id/read` and `POST /v1/artifact-collections/:id/read` (his read marks: what the artifact list says changed since he looked), `POST /v1/since/visit` (his visit mark: what "since you were here" counts from), and `POST /v1/errands/:id/approve` (his yes: the server runs the Errand's command on the mini).
+ * - person: the owner's own judgment and hands, never the orchestrator's: `POST /v1/artifacts/:id/annotations` and its `PATCH`/`DELETE /v1/artifacts/:id/annotations/:annotationId`, `POST /v1/artifact-collections/:id/read` (his read mark on a collection) and `POST /v1/since/visit` (his visit mark: what "since you were here" counts from).
+ * - relayed: `POST /v1/artifacts/:id/read` (his read mark) and `POST /v1/errands/:id/approve` (his yes: the server runs the Errand's command on the mini) are owner rows; the orchestrator calls them when he tells it to, and the record says it was relayed by it (one host: a second token guards nothing the machine does not already hold).
  * - Signal release (`POST /signals/:id/promote` and `/dismiss`) is an owner row: the orchestrator may release or refuse a quarantined signal (it may already file an Issue with any text), recorded as `orchestrator`, never `owner`. A lead and the outside callers still may not.
  * - Errand done (`POST /v1/errands/:id/done`) is the owner's, with two narrower closers: the orchestrator may close an Errand its operator confirmed, with `confirmedBy`
- *   and only as `done` (the server refuses the rest, 422), recorded as `orchestrator`, never `owner`; a lead (the agent token, naming its Issue) may close an Errand that Issue raised or joined, only as `not_needed` and with a note (another Issue's Errand is 403, a `done` is 422), recorded as `lead`, never `owner`. Approving an Errand stays the owner's alone.
- * - verdict: `POST /v1/artifacts/:id/verdict` is an owner row. The orchestrator's verdict is recorded as its own (`by: orchestrator`), on a Spec that is no owner gate only, and his verdict on the same revision replaces it.
+ *   and only as `done` (the server refuses the rest, 422), recorded as `orchestrator`, never `owner`; a lead (the agent token, naming its Issue) may close an Errand that Issue raised or joined, only as `not_needed` and with a note (another Issue's Errand is 403, a `done` is 422), recorded as `lead`, never `owner`. An `approval` Errand ends only by an Approve.
+ * - verdict: `POST /v1/artifacts/:id/verdict` is an owner row. The orchestrator's verdict on a Spec that is no owner gate is recorded as its own (`by: orchestrator`); on an owner gate, a Concept or a Report it is the owner's, relayed on his word (`relayedBy`). His own verdict on the same revision replaces either.
  * - orchestrator: the owner's delegate agent. It has the owner's rights on every other row (it steers, cancels, reopens, files and
  *   answers) so the log and the owner-touch counts can tell it from the owner; its token is the only difference.
  * - machine: exactly `POST /signals/alerts`, `POST /signals/feedback` and `POST /door/reports`, the door's three calls (the owner may make them too).
@@ -184,19 +185,20 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/gates/:id/answer', OWNER),
   rule('POST', '/v1/decisions/:id/answer', OWNER),
   rule('POST', '/v1/artifacts/:id/annotations', PERSON),
-  // his own look at an artifact or a collection: a read mark is his, never a lead's or his delegate's
-  rule('POST', '/v1/artifacts/:id/read', PERSON),
+  // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's
+  rule('POST', '/v1/artifacts/:id/read', OWNER),
+  // a collection's read mark stays his own
   rule('POST', '/v1/artifact-collections/:id/read', PERSON),
   // his look at the Console: the visit marker moves by his mark alone, never by a read
   rule('POST', '/v1/since/visit', PERSON),
   rule('PATCH', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
   rule('DELETE', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
-  // his delegate may give a Spec's verdict for him (not an owner gate's: `giveVerdict` refuses it), recorded as `orchestrator`; his own verdict replaces it
+  // his delegate gives a Spec's verdict as `orchestrator`, or relays his own where it was his alone (`giveVerdict`); his own verdict replaces either
   rule('POST', '/v1/artifacts/:id/verdict', OWNER),
   // the orchestrator and a member close an Errand only with evidence, as `done`, recorded as themselves; a lead closes its own
-  // Issue's Errand as `not_needed` with a note, recorded as the lead (`finishErrand` checks each); approve stays his
+  // Issue's Errand as `not_needed` with a note, recorded as the lead (`finishErrand` checks each); an approve is his, or relayed
   rule('POST', '/v1/errands/:id/done', SHARED),
-  rule('POST', '/v1/errands/:id/approve', PERSON),
+  rule('POST', '/v1/errands/:id/approve', OWNER),
   // a pin is one reversible timestamp, and an Issue may be filed for the owner to have one pinned: a lead pins like it retires
   rule('POST', '/v1/artifact-collections/:id/pin', LEAD),
   rule('POST', '/v1/artifact-collections/:id/unpin', LEAD),

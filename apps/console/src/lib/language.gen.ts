@@ -32,7 +32,7 @@ export const LANGUAGE = {
   'cache read share':
     'The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in Activity for a restart or a compaction',
   caller:
-    "Who a request comes from, decided by its token: owner, orchestrator (the owner's delegate agent: the owner's rights bar six routes, its own actor in the log), agent (a lead session), machine (the alert door), signal (Hermes, which files the owner's words), read (the surfaces)",
+    "Who a request comes from, decided by its token: owner, orchestrator (the owner's delegate agent: the owner's rights bar five routes, its own actor in the log), agent (a lead session), machine (the alert door), signal (Hermes, which files the owner's words), read (the surfaces)",
   cancelled:
     "Outcome: the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it",
   chain: 'The dependency graph of Issues and plan rows, across projects. What decides what can run at once',
@@ -147,7 +147,7 @@ export const LANGUAGE = {
   'owner act':
     "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts and a member's are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
   'owner gate':
-    "An Issue filed with the checkpoint gate, the one way a filer makes the owner read: its lead owes a Spec, that Spec waits, and only the owner's own verdict ends the wait. No default after 24 hours, no settle by rule. A gate holds what needs its answer: after two hours with work behind it a Replan frees the rest (what stands under every answer and a revert undoes), and what needs the answer is released by him alone. Only a filer sets it, never triage. It is the one checkpoint: spec is still accepted and read as none",
+    "An Issue filed with the checkpoint gate, the one way a filer makes the owner read: its lead owes a Spec, that Spec waits, and only the owner's verdict ends the wait (his own, or relayed by the orchestrator on his word). No default after 24 hours, no settle by rule. A gate holds what needs its answer: after two hours with work behind it a Replan frees the rest (what stands under every answer and a revert undoes), and what needs the answer is released by him alone. Only a filer sets it, never triage. It is the one checkpoint: spec is still accepted and read as none",
   packet: 'The summary in code that a sitting or a shift starts from',
   page: "One message on the owner's line (ntfy). It carries a checkpoint, is never sent twice, and goes on until the checkpoint is answered. A Decision's lists its options (the default marked) and with two or three of them has a button each that answers it; an Errand's states its command and where it runs. From 23:00 to 07:00 (the host's local time) only a page of an incident Issue goes out; the rest go at 07:00",
   park: "The factory pauses an Issue at the end of a stop's budget, naming what releases it",
@@ -274,7 +274,7 @@ export const LANGUAGE = {
     'How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in Activity',
   'upkeep plan': "A product's standing plan: a figure's bound, a weekly budget, no-gos",
   verdict:
-    'The answer on an artifact: Looks good (with an optional note; the lead applies the note and every open comment), Changes, No longer applies. With notes is retired: the API and the CLI still accept with_notes, store it as looks_good, and a stored one reads as Looks good. Every verdict says who gave it (by): the owner; the factory for him (the default after 24 hours, a settle by rule, a withdrawal); or the orchestrator, his delegate, on a Spec that is no owner gate, which he reopens with his own verdict. The last two are never read as his',
+    "The answer on an artifact: Looks good (with an optional note; the lead applies the note and every open comment), Changes, No longer applies. With notes is retired: the API and the CLI still accept with_notes, store it as looks_good, and a stored one reads as Looks good. Every verdict says who gave it (by): the owner; the factory for him (the default after 24 hours, a settle by rule, a withdrawal); or the orchestrator, his delegate, on a Spec that is no owner gate, which he reopens with his own verdict. The last two are never read as his. On an owner gate, a Concept or a Report the orchestrator records the owner's own, on his word (by: owner, relayedBy: orchestrator)",
   verified:
     'A shipped change whose watch passed: it is live and Verify and the probes found nothing broken. The "Since you were here" band counts these as Shipped and verified, one per Issue',
   verify:

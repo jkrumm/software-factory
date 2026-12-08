@@ -126,10 +126,15 @@ export function linkArtifactToIssue(
  */
 export function readArtifact(
   deps: Pick<StandaloneArtifactDeps, 'uow' | 'clock'>,
-  input: { artifactId: ArtifactId; revision?: number | undefined },
+  input: { artifactId: ArtifactId; revision?: number | undefined; relayedBy?: 'orchestrator' | undefined },
 ): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>> {
   return deps.uow.run<StandaloneArtifact, StandaloneArtifactError>(async ({ checkpoints }) => {
-    const marked = await checkpoints.markArtifactSeen(input.artifactId, input.revision ?? null, deps.clock.now())
+    const marked = await checkpoints.markArtifactSeen(
+      input.artifactId,
+      input.revision ?? null,
+      deps.clock.now(),
+      input.relayedBy,
+    )
     if (!marked) return err({ kind: 'not_found', what: 'artifact', id: input.artifactId })
     return ok(await detailOf(checkpoints, input.artifactId, 'applied'))
   })

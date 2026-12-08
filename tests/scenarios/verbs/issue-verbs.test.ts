@@ -411,7 +411,7 @@ test('the orchestrator token files, notes, cancels and answers under its own nam
   const answeredEvents = await v.events(first, 'answered')
   expect(answeredEvents.at(-1)?.actor).toBe('orchestrator')
 
-  for (const path of ['/v1/artifacts/artifact_1/annotations', '/v1/errands/errand_1/approve']) {
+  for (const path of ['/v1/artifacts/artifact_1/annotations', '/v1/since/visit']) {
     const refused = await fetch(`${v.w.server.url}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...bearer('orchestrator') },
@@ -419,6 +419,13 @@ test('the orchestrator token files, notes, cancels and answers under its own nam
     })
     expect(refused.status).toBe(403)
   }
+  // an Approve is relayed on his word: on an Errand that is not there it answers 404, never 403
+  const approve = await fetch(`${v.w.server.url}/v1/errands/errand_1/approve`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...bearer('orchestrator') },
+    body: '{}',
+  })
+  expect(approve.status).toBe(404)
   // a verdict is the owner's delegate's too: on an artifact that is not there it answers 404, never 403
   const verdict = await fetch(`${v.w.server.url}/v1/artifacts/artifact_1/verdict`, {
     method: 'POST',
