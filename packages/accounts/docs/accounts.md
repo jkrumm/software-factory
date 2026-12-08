@@ -443,6 +443,10 @@ meaning and check (one account cannot be both).
 (the raw record, a tombstone included, or null), `limits` and `weekly_scoped_shares` (as the endpoint gave them, each with
 `age_s`, or null; the `weekly_all` entry also `in_force`: true when it is the `seven_day` figure, false when a newer or higher reading superseded it),
 `seven_day_source` (the feed the `seven_day` figure came from), `seven_day_disagreement` (§One weekly figure) and `endpoint` (`{outcome, status, age_s}` of this machine's last usage-endpoint call, or null).
+Rows also carry `sampled_at` (epoch seconds of the newest window, the instant `age_s` counts from; null with no window) and
+`freshness`, the one staleness rule for every reader, computed from the row's `age_s`: `fresh` up to 600 s (10 min), `aging` up to
+1800 s (30 min), `stale` beyond, `none` with no sample. It is not the picker's eligibility (6 h). `session_limit` is false for a
+weekly-only plan (Ultra), whose `five_hour` is null.
 `health`'s quota row names that outcome: "token rejected" only for `auth`, and a re-login is its fix only for `auth` and `no-token`. Every other field is unchanged, and the plain text but for a disagreement.
 
 `claude-account status [--json] [--resets]` is the read model (§status). `usage --json` stays as it is.

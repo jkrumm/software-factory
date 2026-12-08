@@ -79,6 +79,7 @@ import {
   RELOGIN_CAP_INTERVAL_MS,
   type LoginRow,
   type RefreshResult,
+  freshnessOf,
 } from '../src/index.ts'
 
 import { OWNER_HOST } from './owner-host.ts'
@@ -2399,6 +2400,8 @@ describe('CLI (isolated HOME)', () => {
     expect(Object.keys(j.accounts[0]).sort()).toEqual(
       [
         'age_s',
+        'sampled_at',
+        'freshness',
         'auth_ok',
         'enabled',
         'endpoint',
@@ -2423,7 +2426,16 @@ describe('CLI (isolated HOME)', () => {
       ].sort(),
     )
     expect(j.default_account).toBe('iu')
-    expect(j.accounts[0]).toMatchObject({ id: 'iu', five_hour: 5, seven_day: 5, auth_ok: true })
+    expect(j.accounts[0]).toMatchObject({ id: 'iu', five_hour: 5, seven_day: 5, auth_ok: true, freshness: 'fresh' })
+    expect(Math.abs(Date.now() / 1000 - j.accounts[0].age_s - j.accounts[0].sampled_at)).toBeLessThan(30)
+    expect(j.accounts[1]).toMatchObject({ id: 'me', age_s: null, sampled_at: null, freshness: 'none' })
+  })
+  test('usage --json: a weekly-only (Ultra) account has no session limit and no 5 h figure', () => {
+    seed(20 * 60_000)
+    const ultra = join(home, 'ultra.json')
+    writeFileSync(ultra, JSON.stringify({ accounts: { iu: { ...reg().accounts.iu, plan: 'ultra' } } }))
+    const j = JSON.parse(cli(['usage', '--json'], { CLAUDE_ACCOUNTS_REGISTRY: ultra }).out)
+    expect(j.accounts[0]).toMatchObject({ session_limit: false, five_hour: null, seven_day: 5, freshness: 'aging' })
   })
   test('account / --badge: unregistered dir prints ?, unset prints the id', () => {
     expect(cli(['account']).out).toBe('iu')
@@ -2583,6 +2595,19 @@ describe('type guards', () => {
     const stale2 = cacheOf(sample(1, 1, { age: 11 * 60_000 }), sample(1, 1, { age: 11 * 60_000 }))
     expect(claimRefresh(r, ['iu', 'me'], NOW, stale2, d)).toEqual(['me'])
     rmSync(d, { recursive: true })
+  })
+})
+
+describe('freshnessOf', () => {
+  test('fresh up to 10 min, aging up to 30 min, stale beyond, none without a sample', () => {
+    expect([600, 601, 1800, 1801, null, Infinity].map(freshnessOf)).toEqual([
+      'fresh',
+      'aging',
+      'aging',
+      'stale',
+      'none',
+      'none',
+    ])
   })
 })
 
