@@ -476,7 +476,7 @@ there with the script; its failure message says what to do.
 - A Report that asks for his comments (`artifact new|submit --comments-within <hours>`) sends no page. It is a line of
   Needs you with the time from which its defaults may be taken, counted in `counts.yours`, and a line of the morning
   letter, until he opens it (`artifact read`, or its page in the Console) or it is retired. Nothing waits on it and the
-  factory takes no default: the author does, after his read mark (`artifact list`: `changedSinceSeen.seenAt`) or that time.
+  factory takes no default: the author does, after his read mark (`artifact list`, narrowed by `--issue` or `--limit`: `changedSinceSeen.seenAt`) or that time.
 
 ## The Queue Manager
 

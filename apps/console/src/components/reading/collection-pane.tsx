@@ -46,7 +46,9 @@ export function CollectionPane({
     void markCollectionRead(id)
       .then(() =>
         Promise.all(
-          ['artifact-collections', 'open-for-you'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+          ['artifact-collections', 'open-for-you', 'needs'].map((key) =>
+            queryClient.invalidateQueries({ queryKey: [key] }),
+          ),
         ),
       )
       .catch(() => undefined)

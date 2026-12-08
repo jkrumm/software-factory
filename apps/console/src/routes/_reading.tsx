@@ -30,7 +30,7 @@ export const Route = createFileRoute('/_reading')({
 
 const refreshMarks = () =>
   Promise.all(
-    ['artifact-list', 'artifact-collections', 'open-for-you'].map((key) =>
+    ['artifact-list', 'artifact-collections', 'open-for-you', 'needs'].map((key) =>
       queryClient.invalidateQueries({ queryKey: [key] }),
     ),
   )

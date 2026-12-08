@@ -54,10 +54,16 @@ export const commentsByOf = (submission: Submission, at: Date): Date | null =>
   submission.commentsWithin === null ? null : new Date(at.getTime() + submission.commentsWithin * 3_600_000)
 
 /** What `artifact submit` and `artifact new` tell the author of a Report that asks for comments. */
-export const commentsAnswer = (artifact: { id: string; commentsBy?: Date | null }): string | null =>
-  artifact.commentsBy
-    ? `On Needs you until the owner opens it; it holds nothing. Take its defaults only once he has opened it (\`factory artifact list --format json\`: ${artifact.id} has \`changedSinceSeen.seenAt\`) or after ${artifact.commentsBy.toISOString()}.`
-    : null
+export const commentsAnswer = (artifact: {
+  id: string
+  issueId: string | null
+  commentsBy?: Date | null
+}): string | null => {
+  if (!artifact.commentsBy) return null
+  // the list is cut at 50 by default: narrow it so the Report stays on it
+  const narrowed = artifact.issueId ? `--issue ${artifact.issueId}` : '--kind report --limit 500'
+  return `On Needs you until the owner opens it; it holds nothing. Take its defaults only once he has opened it (\`factory artifact list ${narrowed} --format json\`: ${artifact.id} has \`changedSinceSeen.seenAt\`) or after ${artifact.commentsBy.toISOString()}.`
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
