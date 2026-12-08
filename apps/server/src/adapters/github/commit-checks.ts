@@ -1,10 +1,13 @@
 import * as z from 'zod'
+import { conclusionVerdict } from '../../kernel/checks.ts'
 import { CheckRuns, CommitStatus, forbidden } from './checks.ts'
 
 /** The most one request reads; a commit with more checks than this logs a line and the rest is unseen. */
 const CHECKS_PAGE_SIZE = 100
 /** the commits behind the head read for a commit status the head does not carry */
 const RECENT_COMMITS = 10
+/** the completed runs of a workflow read back for a job its newest run did not run */
+const BRANCH_RUNS = 30
 const FULL_SHA = /^[0-9a-f]{40}$/
 const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
 
@@ -105,11 +108,18 @@ export function commitChecks(deps: CommitChecksDeps) {
   return {
     /**
      * The jobs of the newest completed run of each workflow on a branch, wherever the branch head stands now: a workflow
-     * only dispatched by hand has no run on the head. Asked per workflow, so a busy branch (over a page of runs) still
-     * answers for each. Always Actions jobs, so a token that may not read check runs sees the same; a completed run's
-     * jobs are read once. A full page of workflows is no whole answer (a workflow beyond it may have the name red): none.
+     * only dispatched by hand has no run on the head. For each of `names` none of those has a verdict for (a push proven
+     * by its pull request skips the matrix), each workflow's older runs are read back, and the verdicts of the newest that
+     * ran a job of the name are added. Asked per workflow, so a busy branch (over a page of runs) still answers for each.
+     * Always Actions jobs, so a token that may not read check runs sees the same; a completed run's jobs are read once.
+     * A full page of workflows is no whole answer (a workflow beyond it may have the name red): none.
      */
-    async branchJobsOf(repo: string, branch: string): Promise<CheckRunItem[] | null> {
+    async branchJobsOf(
+      repo: string,
+      branch: string,
+      names: ReadonlySet<string>,
+      nameOf: (jobName: string) => string,
+    ): Promise<CheckRunItem[] | null> {
       const workflows = await read(`${api}/repos/${repo}/actions/workflows?per_page=${CHECKS_PAGE_SIZE}`, WorkflowList)
       if (workflows.workflows.length >= CHECKS_PAGE_SIZE) {
         log(repo, 'a full page of workflows, no check is healed from them')
@@ -117,24 +127,40 @@ export function commitChecks(deps: CommitChecksDeps) {
       }
       const before = branchJobs.get(repo)
       const kept = new Map<string, CheckRunItem[]>()
-      const found: CheckRunItem[] = []
-      const newest = []
-      for (const { id } of workflows.workflows) {
-        // GitHub lists the newest run first
-        const listed = await read(
-          `${api}/repos/${repo}/actions/workflows/${id}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=1`,
-          WorkflowRuns,
-        )
-        const run = listed.workflow_runs[0]
-        if (run) newest.push(run)
-      }
-      // a run id grows with time: the newest run's jobs come first, so the green healFromBranch takes is the newest one
-      newest.sort((a, b) => b.id - a.id)
-      for (const run of newest) {
+      const jobsOnce = async (run: { id: number; run_attempt: number }): Promise<CheckRunItem[]> => {
         const attempt = `${run.id}:${run.run_attempt}`
         const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
         kept.set(attempt, jobs)
-        found.push(...jobs)
+        return jobs
+      }
+      const spokenFor = (jobs: CheckRunItem[], wanted: ReadonlySet<string>): CheckRunItem[] =>
+        jobs.filter(
+          (job) => job.status === 'completed' && conclusionVerdict(job.conclusion) && wanted.has(nameOf(job.name)),
+        )
+      const histories = []
+      for (const { id } of workflows.workflows) {
+        // GitHub lists the newest run first
+        const listed = await read(
+          `${api}/repos/${repo}/actions/workflows/${id}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=${BRANCH_RUNS}`,
+          WorkflowRuns,
+        )
+        const [newest, ...older] = listed.workflow_runs
+        if (newest) histories.push({ newest, older })
+      }
+      // a run id grows with time: the newest run's jobs come first, so the green healFromBranch takes is the newest one
+      histories.sort((a, b) => b.newest.id - a.newest.id)
+      const found: CheckRunItem[] = []
+      for (const { newest } of histories) found.push(...(await jobsOnce(newest)))
+      const unsaid = new Set(names)
+      for (const job of spokenFor(found, names)) unsaid.delete(nameOf(job.name))
+      for (const { older } of histories) {
+        const wanted = new Set(unsaid)
+        for (const run of older) {
+          if (wanted.size === 0) break
+          const spoken = spokenFor(await jobsOnce(run), wanted)
+          found.push(...spoken)
+          for (const job of spoken) wanted.delete(nameOf(job.name))
+        }
       }
       branchJobs.set(repo, kept)
       return found

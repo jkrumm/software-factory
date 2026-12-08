@@ -181,7 +181,8 @@ the repo's labelled GitHub issues). A repo with no CI files nothing. A work proj
 - **A check only a hand dispatch runs.** Its check run exists on the sha it was dispatched at, and a release's own commits
   skip CI, so the head never carries it again. For an open subject with no check of its name on the head, the poll reads
   the newest completed run of each workflow on the default branch: a green there and no red heals it, a red keeps it
-  down. A commit status the head does not carry heals the same way from the newest of the last 10 default-branch commits
+  down. Where none of those ran a job of the name (a push proven by its pull request skips the matrix), up to 30 runs of
+  each workflow are read back and the newest that ran it speaks. A commit status the head does not carry heals the same way from the newest of the last 10 default-branch commits
   that carries its context: green heals, red or pending keeps it down, and a check run carrying it keeps it down and
   never heals it. A subject whose name is on the head is judged by the head alone. A full page of 100 workflows heals nothing (one
   log line): a workflow beyond it may have the name red.

@@ -437,6 +437,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
    * A check of a workflow nobody pushes to runs on the sha it was dispatched at, and a release's own commits skip CI, so
    * the head never carries it again. For an open subject with no check of its name on the head at all, the newest
    * completed run of each workflow on the branch speaks: green in some and red in none reads `up`, a red keeps it down.
+   * Where none of them ran a job of the name, the newest run of each workflow that did speaks instead.
    * A failed read logs a line and leaves the subject as it was.
    */
   async function healFromBranch(
@@ -455,7 +456,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     if (absent.size === 0) return
     let jobs: Awaited<ReturnType<typeof commitReads.branchJobsOf>>
     try {
-      jobs = await commitReads.branchJobsOf(repo, branch)
+      jobs = await commitReads.branchJobsOf(repo, branch, absent, checkName)
     } catch (error) {
       log(`github intake: ${repo} branch-runs ${statusOf(error)}`)
       return
