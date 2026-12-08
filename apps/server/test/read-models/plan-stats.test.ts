@@ -20,7 +20,6 @@ let db: TestCluster
 let app: ReturnType<typeof createApp>
 let events = 0
 let issues = 0
-let rows = 0
 const reasons = new Map<string, { kind: 'chain'; message: string; opensAt: null }>()
 const shipped: string[] = []
 
@@ -46,7 +45,7 @@ async function filed(plan: string, state: 'queued' | 'working' | 'closed', outco
   const project = plan.slice(0, plan.indexOf('/'))
   const id = await issue(project, plan, state, outcome)
   await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan)
-    VALUES (${project}, ${`row-${++rows}`}, ${id}, ${ago(10)}, ${plan})`
+    VALUES (${project}, ${`row-${id}`}, ${id}, ${ago(10)}, ${plan})`
   if (outcome === 'done') shipped.push(id)
   return id
 }
@@ -125,8 +124,8 @@ const stats = async (name: string, query = '') => {
   return PlanStatsModel.parse(await response.json())
 }
 
-const sumOf = ({ total: _, blocked, ...classes }: PlanStatsRows) =>
-  [...Object.values(classes), ...Object.values(blocked)].reduce((sum, n) => sum + n, 0)
+const sumOf = ({ planned, filed: ready, running, blocked, held, shipped: done, dropped, cancelled }: PlanStatsRows) =>
+  [planned, ready, running, ...Object.values(blocked), held, done, dropped, cancelled].reduce((sum, n) => sum + n, 0)
 
 test('each of 20 rows is in one class, and the classes sum to 20', async () => {
   const found = await stats('app/alpha')
