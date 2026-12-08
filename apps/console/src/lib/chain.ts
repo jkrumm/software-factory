@@ -80,7 +80,6 @@ export function lozengeOf(node: Pick<ChainNode, 'stands' | 'planned'>): { state:
 const DAY = 86_400_000
 const HORIZON_DAYS = 120
 const MIN_DAYS = 7
-const DAY_TICKS_UP_TO = 14
 
 /** `Mon 16 Nov, 09:00` in the viewer's zone; another year than `now`'s is named (`Thu 1 Jan 2099, 01:00`). */
 export function dateWords(iso: string, now: number = Date.now()): string {
@@ -118,36 +117,19 @@ export interface ScheduleItem {
   due: boolean
 }
 
-export interface ScheduleTick {
-  at: number
-  position: number
-  label: string
-}
-
 export interface Schedule {
   start: number
   end: number
-  unit: 'day' | 'week'
-  ticks: ScheduleTick[]
   /** in date order */
   items: ScheduleItem[]
   /** how many lanes the axis needs */
   lanes: number
 }
 
-const midnightAfter = (ms: number): Date => {
-  const date = new Date(ms)
-  date.setHours(24, 0, 0, 0)
-  return date
-}
-
-const tickLabel = (date: Date, unit: 'day' | 'week'): string =>
-  unit === 'day' ? format.date(date, 'weekday', { day: 'numeric' }) : format.date(date, 'day')
-
 /**
  * The rows that wait for a date, on an axis from `now` to the last date inside 120 days (at least 7 days). A row dated
  * past the horizon is `later`; a row whose date has passed is `due` and pinned at Now. Chips are `gap` (a share of the axis)
- * wide: a chip that would cover a later dot sits above that chip's lane. Day ticks up to 14 days, Mondays after.
+ * wide: a chip that would cover a later dot sits above that chip's lane.
  */
 export function scheduleOf(nodes: ChainNode[], now: number, gap = 0.2): Schedule {
   const dated = nodes
@@ -177,11 +159,5 @@ export function scheduleOf(nodes: ChainNode[], now: number, gap = 0.2): Schedule
     return { node, at, position: positions[index] ?? 0, lane: lanes[index] ?? 0, later: false, due: at <= now }
   })
 
-  const unit = span / DAY <= DAY_TICKS_UP_TO ? 'day' : 'week'
-  const ticks: ScheduleTick[] = []
-  for (const date = midnightAfter(now); date.getTime() <= end; date.setDate(date.getDate() + 1)) {
-    if (unit === 'week' && date.getDay() !== 1) continue
-    ticks.push({ at: date.getTime(), position: (date.getTime() - now) / span, label: tickLabel(date, unit) })
-  }
-  return { start: now, end, unit, ticks, items, lanes: Math.max(0, ...lanes) + (lanes.length > 0 ? 1 : 0) }
+  return { start: now, end, items, lanes: Math.max(0, ...lanes) + (lanes.length > 0 ? 1 : 0) }
 }
