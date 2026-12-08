@@ -70,7 +70,7 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   const input = dialog.getByRole('combobox')
   await expect(input).toBeFocused()
   await input.fill('go to targets')
-  await expect(dialog.getByRole('option', { name: /Go to Targets/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(dialog.getByRole('option', { name: /Go to Targets/ })).toHaveAttribute('data-highlighted', '')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
   await expect(page).toHaveURL(/\/targets$/)

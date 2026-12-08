@@ -221,6 +221,15 @@ test('the page reads its data in one request', async ({ page }) => {
   expect(reads).toEqual(['/v1/projects'])
 })
 
+test('j steps on past the row whose preview it has opened', async ({ page }) => {
+  await page.goto('/projects')
+  await expect(rows(page).first()).toBeVisible()
+  await page.keyboard.press('j')
+  await expect(rows(page).first()).toBeFocused()
+  await page.keyboard.press('j')
+  await expect(rows(page).nth(1)).toBeFocused()
+})
+
 test('the keyboard moves between rows and Enter opens the project', async ({ page }) => {
   await page.goto('/projects')
   const first = rows(page).first()

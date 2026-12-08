@@ -2,7 +2,7 @@ import { queryWords } from './highlight.ts'
 import { peekOf } from './peek.ts'
 import type { RecentEntry } from './recent.ts'
 
-/** How many Issues the palette lists; the rest are a "N more" hint. */
+/** How many Issues the palette lists. */
 export const MAX_ISSUES = 8
 const MAX_OTHERS = 5
 /** Issues shown for an empty query: the most recently active open ones. */
@@ -43,19 +43,15 @@ export interface PaletteSource {
   projects: ProjectEntry[]
   artifacts: ArtifactEntry[]
   collections: CollectionEntry[]
-  commands: CommandEntry[]
   /** actions on the thing in view (`contextActions`), shown as "This page" */
   context?: ContextAction[]
 }
 
 export interface PaletteResult {
   issues: IssueEntry[]
-  /** Issues that match beyond the ones listed */
-  moreIssues: number
   projects: ProjectEntry[]
   artifacts: ArtifactEntry[]
   collections: CollectionEntry[]
-  commands: CommandEntry[]
   context: ContextAction[]
   /** a number was typed and no listed Issue has it: the row "Open Issue #n" still opens it */
   openNumber: number | null
@@ -147,8 +143,8 @@ function numberOf(query: string): number | null {
 
 /**
  * What the palette lists. An empty query shows the recent visits first, the actions on the page in view, the five most
- * recently active open Issues that are not already recent, and every command; a query ranks each kind by its score
- * (see `textScore`, `issueScore`), lists at most eight Issues and counts the rest. A bare number no Issue in the list
+ * recently active open Issues that are not already recent; a query ranks each kind by its score
+ * (see `textScore`, `issueScore`) and lists at most eight Issues. A bare number no Issue in the list
  * has comes back as `openNumber`, so an Issue by number opens before the list has loaded.
  */
 export function searchPalette(
@@ -164,11 +160,9 @@ export function searchPalette(
       .sort(byRecent)
     return {
       issues: open.slice(0, RECENT_ISSUES),
-      moreIssues: 0,
       projects: [],
       artifacts: [],
       collections: [],
-      commands: source.commands,
       context,
       openNumber: null,
       projectFirst: false,
@@ -181,14 +175,12 @@ export function searchPalette(
   const named = query.trim().toLowerCase()
   return {
     issues: issues.slice(0, MAX_ISSUES),
-    moreIssues: Math.max(0, issues.length - MAX_ISSUES),
     projects,
     artifacts: rank(source.artifacts, (artifact) => textScore(artifact.title, query, artifact.id)).slice(0, MAX_OTHERS),
     collections: rank(source.collections, (collection) => textScore(collection.title, query, collection.id)).slice(
       0,
       MAX_OTHERS,
     ),
-    commands: rank(source.commands, (command) => textScore(command.title, query, command.keywords)),
     context: rank(context, (command) => textScore(command.title, query, command.keywords)),
     openNumber: number !== null && !source.issues.some((issue) => issue.number === number) ? number : null,
     projectFirst: projects[0]?.name.toLowerCase() === named,

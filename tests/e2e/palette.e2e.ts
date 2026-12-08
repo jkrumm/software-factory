@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 
-/** The command palette of the Console: what it finds, what it shows on an empty query and that it holds its height. */
+/** The command palette of the Console: what it finds and what it shows on an empty query. */
 
 interface World {
   issue: { number: number; title: string }
@@ -46,9 +46,7 @@ test.describe('the palette', () => {
       const first = dialog(page).getByRole('option').first()
       await expect(first).toContainText(`#${issue.number}`)
       await expect(first).toContainText('Issue')
-      await expect(first).toHaveAttribute('aria-selected', 'true')
-      // the title may carry the digits too, so more than one run is marked: the first is the match under test
-      await expect(first.locator('mark').first()).toHaveText(String(issue.number))
+      await expect(first).toHaveAttribute('data-highlighted', '')
       await page.keyboard.press('Escape')
       await expect(dialog(page)).toBeHidden()
     }
@@ -57,7 +55,7 @@ test.describe('the palette', () => {
     await expect(page).toHaveURL(new RegExp(`/issues/${issue.number}$`))
   })
 
-  test('finds an Issue by a word of its title, highlights it and opens its page', async ({ page, apiUrl }) => {
+  test('finds an Issue by a word of its title and opens its page', async ({ page, apiUrl }) => {
     const { issue, word } = await world(apiUrl)
     await page.goto('/needs-you')
     await open(page, word.toUpperCase())
@@ -65,7 +63,6 @@ test.describe('the palette', () => {
       .getByRole('option')
       .filter({ hasText: `#${issue.number}` })
     await expect(row).toBeVisible()
-    await expect(row.locator('mark').first()).toHaveText(new RegExp(`^${word}$`, 'i'))
     await row.click()
     await expect(page).toHaveURL(new RegExp(`/issues/${issue.number}$`))
   })
@@ -88,27 +85,15 @@ test.describe('the palette', () => {
     await expect(page).toHaveURL(new RegExp(`/artifacts/${artifact.id}$`))
   })
 
-  test('shows the keys of the commands, the footer and the recent Issues on an empty query', async ({ page }) => {
+  test('shows the keys of the commands and the recent Issues on an empty query', async ({ page }) => {
     await page.goto('/needs-you')
     await open(page)
     const flow = dialog(page).getByRole('option', { name: /Go to Pulse/ })
-    await expect(flow.locator('kbd')).toHaveText(['G', 'O'])
+    await expect(flow.locator('kbd')).toHaveText(['g', 'o'], { ignoreCase: true })
     await expect(flow).toContainText('Command')
     await expect(dialog(page).getByText('Recently active')).toBeVisible()
     await expect(dialog(page).getByRole('option').filter({ hasText: 'Issue' }).first()).toBeVisible()
-    for (const hint of ['move', 'open', 'close']) await expect(dialog(page).getByText(hint)).toBeVisible()
-  })
-
-  test('does not jump while typing a short query: it keeps its minimum height', async ({ page }) => {
-    await page.goto('/needs-you')
-    await open(page, 'zzzzqqq')
-    await expect(dialog(page).getByText('Nothing matches.')).toBeVisible()
-    const height = () => dialog(page).evaluate((el) => (el as { offsetHeight: number }).offsetHeight)
-    const empty = await height()
-    expect(empty).toBeGreaterThan(250)
-    for (const query of ['go to ov', 'go to over', 'overview', 'zzzzqqq']) {
-      await dialog(page).getByRole('combobox').fill(query)
-      expect(await height(), query).toBe(empty)
-    }
+    // the places are listed once: as commands with the Console's keys, not again as basalt's navigation rows
+    await expect(dialog(page).getByRole('option', { name: /Go to Pulse/ })).toHaveCount(1)
   })
 })

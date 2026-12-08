@@ -1,9 +1,8 @@
-// oxlint-disable-next-line basalt/import-boundary -- the Console binds its keys with the hotkeys library, as the shell does
-import { useHotkeys } from '@tanstack/react-hotkeys'
 import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { Page, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
+import { useHotkey } from 'basalt-ui/shell'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Status } from 'basalt-ui/ui/status'
 import { useEffect, useMemo, useState } from 'react'
@@ -126,14 +125,10 @@ function Reading() {
     if (!next || next === chosen) return
     open(next)
   }
-  useHotkeys(
-    [
-      { hotkey: 'J', callback: () => step(1) },
-      { hotkey: 'K', callback: () => step(-1) },
-    ],
-    // the shell binds the same keys for lists that mark their rows; this list opens what it steps to
-    { enabled: peekOf(search) === null, conflictBehavior: 'allow' },
-  )
+  // the shell binds the same keys for lists that mark their rows; this list opens what it steps to
+  const stepKeys = { enabled: peekOf(search) === null, conflictBehavior: 'allow' } as const
+  useHotkey('J', () => step(1), stepKeys)
+  useHotkey('K', () => step(-1), stepKeys)
 
   const kinds = kindCounts(listed, project)
   const projects = projectCounts(listed, kind)

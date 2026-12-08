@@ -79,13 +79,14 @@ Capacity's.
   opens it), a project by name, an artifact, a collection and every screen. On an empty query it lists what was visited
   last (Recent), then the actions on the thing in view (This page: copy its link, copy the `factory` command that shows
   it, open it in Work, answer it when it waits on the owner, pin a collection), then the recently active Issues and
-  the commands. Each row has an icon, the highlighted match, a muted reference and a kind column; it shows each command's key.
-- **Keys** (`lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group). `g` then a letter opens each screen
+  the commands. It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
+  command's keys stand in the reference column.
+- **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
   (`o n c p a t i`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; Escape closes the peek or a popup first, then goes back from a page of one thing; `j` and `k` move through the
   rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (Targets,
-  Capacity). Every key goes through `@tanstack/react-hotkeys` and shows in its display format; none
-  fires inside a text field.
+  Capacity). A key that runs an action is a command; the row and window keys (`useHotkey` from
+  `basalt-ui/shell`) are not in the list. None fires inside a text field.
 
 ## Buttons
 

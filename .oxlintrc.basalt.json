@@ -1525,67 +1525,6 @@
           "error"
         ]
       }
-    },
-    {
-      "files": [
-        "apps/console/src/components/ui/command.tsx",
-        "apps/console/src/components/ui/input-group.tsx"
-      ],
-      "rules": {
-        "basalt/raw-scroll": "off",
-        "basalt/app-spacing": "off",
-        "basalt/primitive-bypass": "off",
-        "basalt/format-home": "off",
-        "basalt/label-literal": "off",
-        "shadcn/no-restyle": "off",
-        "shadcn/no-arbitrary-values": "off",
-        "shadcn/no-inline-styles": "off",
-        "shadcn/require-static-classes": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/console/src/components/ui/command.tsx",
-        "apps/console/src/components/ui/input-group.tsx"
-      ],
-      "rules": {
-        "basalt/viewport-keyed": [
-          "error",
-          {
-            "formsOff": [
-              "media-query",
-              "platform-glyph"
-            ]
-          }
-        ],
-        "basalt/tw-off-law": [
-          "error",
-          {
-            "formsOff": [
-              "surface-recipe",
-              "app-color",
-              "app-color-arbitrary"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "apps/console/src/components/ui/command.tsx",
-        "apps/console/src/components/ui/input-group.tsx"
-      ],
-      "rules": {
-        "basalt/import-boundary": [
-          "error",
-          {
-            "ejected": [
-              "apps/console/src/components/ui/command.tsx",
-              "apps/console/src/components/ui/input-group.tsx"
-            ]
-          }
-        ]
-      }
     }
   ]
 }

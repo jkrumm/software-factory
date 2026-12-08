@@ -17,18 +17,18 @@ account figures are on Capacity, not in the frame.
 state, reason, project and origin, Reading's kind, project and "Show all", Targets' and Capacity's window. A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
-**Palette** (`Mod+K`, `components/palette.tsx`, pure logic in `src/lib/palette.ts`): every navigation target (an Issue by
+**Palette** (`Mod+K`, basalt-ui's `CommandPalette` filled by `components/palette.tsx`, search in `src/lib/palette.ts`, commands in `src/lib/commands.ts`): every navigation target (an Issue by
 title or by number, a number not in the loaded list included; a project by name; an artifact; a collection; each screen with
 its key), the theme and a reload. An empty query lists Recent first (the last 8 Issues, artifacts, collections and projects
 opened, `src/lib/recent.ts`, `persisted('console-recent')`, kept as `basalt:console-recent`), then This page (actions on the thing in view, a peek winning
 over the page under it: copy its link, copy the `factory` command that shows it, open it in Work, answer it, pin a
 collection), then the recently active Issues and the commands.
 
-**Keys** (`src/lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group, `components/shortcuts-dialog.tsx`):
+**Keys** (`?` shows basalt-ui's shortcut list: the chords of `src/lib/commands.ts` and the shell's own):
 `g` then `o n c a p t i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
 one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` or a table's rows and Enter opens
-one, `[` and `]` step a chart's window (Targets' days, Capacity's hours). All through
-`@tanstack/react-hotkeys`; none fires in a text field.
+one, `[` and `]` step a chart's window (Targets' days, Capacity's hours). The row and window keys are
+`useHotkey` from `basalt-ui/shell`, so they are not in the list; none fires in a text field.
 
 **Peek** (`components/peek/`, kit `Peek`): a plain click on any link to an Issue or an artifact opens it in a right-side
 panel over the current page (`?peek=issues/<n>` or `?peek=artifacts/<id>`, with `peekTab` and `peekRevision`), and the page
@@ -221,9 +221,8 @@ burst) invalidate, once, the lists and the pages they can alter; the aggregates 
 classes; on Capacity: the queue over time) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
 the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded
-beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route), the Markdown renderer
-(`/artifacts`) and the command palette (cmdk, loaded when it is first opened) are their own chunks, all precached by the
-service worker. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
+beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route) and the Markdown renderer
+(`/artifacts`) are their own chunks, all precached by the service worker. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
 Keys must not carry a timestamp that moves with each answer, or the row is rebuilt on every refetch.
 
 ## Tokens
