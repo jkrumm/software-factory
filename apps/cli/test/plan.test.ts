@@ -412,6 +412,42 @@ describe('factory plan check', () => {
       expect(said.out).toContain('repo: third may be wrong, or name other')
     })
 
+    test('a plan folder row naming package.json and Makefile beside paths only another repo holds is warned about that repo', async () => {
+      const sf = await mkdtemp(join(dir, 'sf-'))
+      const agw = await mkdtemp(join(dir, 'agw-'))
+      const own = join(sf, 'software-factory')
+      const other = join(agw, 'agent-workflows')
+      await mkdir(join(own, '.git'), { recursive: true })
+      await mkdir(join(own, 'docs', 'plan', 'ag'), { recursive: true })
+      await writeFile(join(own, 'docs', 'plan.yaml'), 'version: 1\nrows: []\n')
+      await writeFile(join(own, 'package.json'), '')
+      await writeFile(join(own, 'Makefile'), '')
+      await mkdir(join(other, '.git'), { recursive: true })
+      await mkdir(join(other, 'packages', 'audio', 'src', 'media'), { recursive: true })
+      await writeFile(join(other, 'package.json'), '')
+      await writeFile(join(other, 'Makefile'), '')
+      await writeFile(join(other, 'packages', 'audio', 'package.json'), '')
+      await writeFile(join(other, 'packages', 'audio', 'src', 'media', 'audio.test.ts'), '')
+      const rowFile = join(own, 'docs', 'plan', 'ag', 'ag-eff-agw-prep.yaml')
+      await writeFile(
+        rowFile,
+        [
+          'title: ag-eff-agw-prep',
+          'facts:',
+          '  why: because',
+          '  what: packages/audio/package.json and packages/audio/src/media/audio.test.ts',
+          '  change: package.json and Makefile, plus packages/audio/src/media/new.ts (new)',
+          '  not: nothing',
+          '',
+        ].join('\n'),
+      )
+      const said = await cli(['plan', 'check', join(own, 'docs', 'plan')], { FACTORY_REPO_ROOTS: `${sf}:${agw}` })
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(
+        `${rowFile}: warning: row ag-eff-agw-prep: what and change name no path that exists in software-factory, but 2 of 3 exist in agent-workflows (packages/audio/package.json, packages/audio/src/media/audio.test.ts): add repo: agent-workflows`,
+      )
+    })
+
     test('with no FACTORY_REPO_ROOTS the roots are $HOME/SourceRoot', async () => {
       const home = await mkdtemp(join(dir, 'home-'))
       for (const repo of ['own', 'other']) await mkdir(join(home, 'SourceRoot', repo, '.git'), { recursive: true })

@@ -1,7 +1,14 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { namedPaths } from '@software-factory/contract'
-import type { PlanFile } from '@software-factory/contract/plan'
+
+/** The fields the wrong-repo check reads of a row: a single file's row and a plan folder's open row both have them. */
+export interface AimedRow {
+  key: string
+  repo?: string | undefined
+  issue?: number | undefined
+  facts?: Record<string, unknown> | undefined
+}
 
 /** The repos of the host a plan check can compare a row against: name to directory, and whether a repo holds a path. */
 export interface HostRepos {
@@ -47,11 +54,11 @@ export function hostRepos(roots: readonly string[], own: HostRepos['own']): Host
  * both repos hold (`docs/plan.yaml`) says nothing about either; a row with a path only its own repo holds is left alone,
  * and so is an adopted row (it is filed already). Offline, advisory.
  */
-export function misplacedRows(plan: PlanFile, host: HostRepos): string[] {
+export function misplacedRows(rows: readonly AimedRow[], host: HostRepos): string[] {
   const ownReal = realOr(host.own.dir)
   const others = [...host.repos].filter(([, dir]) => realOr(dir) !== ownReal)
   const warnings: string[] = []
-  for (const row of plan.rows) {
+  for (const row of rows) {
     if (row.issue !== undefined || row.facts === undefined) continue
     const paths = namedPaths([row.facts.what, row.facts.change])
     if (paths.length === 0) continue
