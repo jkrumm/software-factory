@@ -5,7 +5,7 @@ import type { UnitOfWork } from '../unit-of-work.ts'
 
 /**
  * What a pass may file, decided once at its start from the outcomes of each finder's Issues. A finder is the loop plus the
- * key's first segment across every repo (one probe misfiring everywhere is the pattern). A finder on probation (muted before, or with
+ * key's first segment across every repo (one probe misfiring everywhere is the pattern; `finderOf` names the exceptions). A finder on probation (muted before, or with
  * no closed Issue yet) may file one Issue at a time across repos: an open Issue of the finder in any repo holds it. `allows`
  * claims the slot for this pass. The third finding of one key in one repo within a week is held.
  */

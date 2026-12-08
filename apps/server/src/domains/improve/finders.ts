@@ -3,6 +3,7 @@
 // The outcomes of a finder's Issues are the evidence: a finder whose Issues are mostly dropped, cancelled or flat stops filing.
 
 import type { IssueOutcome } from '@software-factory/contract'
+import { recurs } from '../../kernel/recurring-findings.ts'
 import { isNoiseFinding } from '../../kernel/workers.ts'
 import type { Verdict } from './ledger.ts'
 
@@ -63,8 +64,12 @@ export interface FinderVerdict {
   unread: number
 }
 
-/** A judgment finding belongs to the finder of its kind (`judgment:stale`); any other key by its first segment (`links:docs/x.md` is `links`). */
+/**
+ * A judgment finding belongs to the finder of its kind (`judgment:stale`), a recurring one to its own key; any other key by its
+ * first segment (`links:docs/x.md` is `links`).
+ */
 export function finderOf(loop: FindingLoop, key: string): string {
+  if (loop === 'hygiene' && recurs(key)) return key
   const parts = key.split(':')
   if (loop === 'hygiene' && parts[0] === 'judgment') return parts.slice(0, 2).join(':')
   return parts[0] ?? key

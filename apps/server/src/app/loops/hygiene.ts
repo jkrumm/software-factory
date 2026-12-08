@@ -30,6 +30,7 @@ import {
 } from '../../domains/hygiene/hygiene.ts'
 import { applyFixes } from '../../domains/hygiene/hygiene-fixes.ts'
 import { REREAD_PROBES } from '../../domains/hygiene/hygiene-model.ts'
+import { recurs } from '../../kernel/recurring-findings.ts'
 import type {
   Checkout,
   DeclaredProbe,
@@ -454,7 +455,7 @@ async function sweepPass(
       loop: 'hygiene',
       repo: target.repoText,
       now,
-      read: (row) => (reopened.has(row.key) ? undefined : figureNow(report, row.key)),
+      read: (row) => (reopened.has(row.key) ? undefined : recurs(row.key) ? null : figureNow(report, row.key)),
       // a finding with no figure (a document judgment) waits for the next full pass: its verdict is settled after the judgment below
       again: () => undefined,
     })
@@ -495,7 +496,9 @@ async function sweepPass(
     const ranked = rankProbeFindings(
       report.findings.filter((finding) => !plan.suppress.has(finding.key) && !deferred.has(finding.key)),
     )
-    const allowed = ranked.filter((finding) => gate.allows(finding.key, finding.owner ?? target.repoText))
+    const allowed = ranked.filter(
+      (finding) => recurs(finding.key) || gate.allows(finding.key, finding.owner ?? target.repoText),
+    )
     const { file } = probeBudget(allowed)
     const sections: Section[] = []
     const elsewhere = new Map<string, Section[]>()
@@ -645,8 +648,8 @@ async function retryPass(
 }
 
 /**
- * The done rows of the project's stored plan nothing waits for, over every project's plan (an `after` may name another's).
- * Undefined, and the plan is not judged: none is stored, or some project's plan does not parse, so its rows' `after` as they
+ * The row states of the project's stored plan: the done rows nothing waits for and the held rows, over every project's plan
+ * (an `after` may name another's), and the folder rows whose Issue closed. Undefined, and the plan is not judged: none is stored, or some project's plan does not parse, so its rows' `after` as they
  * stand are unknown and a row they wait for could read as unneeded.
  */
 async function planRows(
@@ -657,11 +660,16 @@ async function planRows(
     const projects = await stores.planning.projects()
     if (projects.some((p) => p.planError)) return ok(undefined)
     const plans = await servedPlans(stores.planning)
-    if (!plans.some((p) => p.project === project.name)) return ok(undefined)
+    const own = plans.find((plan) => plan.project === project.name)
+    if (!own) return ok(undefined)
     const views = await planViews(stores, deps.clock.now())
     const statuses = views.flatMap((view) => view.rows)
+    const folder = new Set(own.written.flatMap((served) => (served.plan === null ? [] : [served.row.key])))
     return ok({
       project: project.name,
+      closed: statuses
+        .filter((s) => s.project === project.name && s.state === 'done' && folder.has(s.key))
+        .map((s) => s.key),
       unneededDone: unneededDoneRows(project.name, plans, statuses),
       held: blockingHolds(project.name, plans, statuses),
     })

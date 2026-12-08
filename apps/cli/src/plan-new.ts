@@ -45,7 +45,7 @@ const rowText = (file: Record<string, unknown>): string =>
   )
 
 /** The nearest directory at or above `from` that is a repo or holds a `project.yaml`; else `from`. */
-const repoOf = (from: string): string => {
+export const repoOf = (from: string): string => {
   for (let dir = from; ; dir = dirname(dir)) {
     if (existsSync(join(dir, 'project.yaml')) || existsSync(join(dir, '.git'))) return dir
     if (dirname(dir) === dir) return from

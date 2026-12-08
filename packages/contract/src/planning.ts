@@ -50,6 +50,8 @@ export const PlanRowView = z
     reason: z.string().nullable(),
     /** how a `done` row's Issue closed (`done`, `healed`, `dropped`, `cancelled`, `shipped_elsewhere`); null for a row not done */
     outcome: z.string().nullable(),
+    /** when a `done` row's Issue closed (ISO); null for a row not done */
+    closed: z.string().nullable(),
     /** the project the row's Issue is filed in */
     target: z.string().nullable(),
     /** the row keys it waits for, as written in the plan */

@@ -5,6 +5,9 @@ import { dirname, join } from 'node:path'
 import { checkProject } from '@software-factory/project-lint'
 import type { Tools } from '../../src/adapters/hygiene/git.ts'
 import { projectProbe } from '../../src/adapters/hygiene/probes/project.ts'
+import { planLifecycle } from '../../src/domains/hygiene/hygiene-lifecycle.ts'
+import { finderOf } from '../../src/domains/improve/finders.ts'
+import { PLAN_TIDY_KEY } from '../../src/kernel/recurring-findings.ts'
 
 const TOOLS = {} as Tools
 const ID = {
@@ -94,6 +97,7 @@ describe('projectProbe', () => {
   const rowsRead = (done: number) => ({
     project: 'repo-a',
     unneededDone: Array.from({ length: done }, (_, i) => `done-${i}`),
+    closed: [],
     held: [],
   })
   const heldPlan = [
@@ -136,6 +140,7 @@ describe('projectProbe', () => {
     const held = {
       project: 'repo-a',
       unneededDone: [],
+      closed: [],
       held: [{ row: 'held', heldBy: ['stub (issue_2 closed dropped)'], blocks: ['next'] }],
     }
     const outcome = await projectProbe(TOOLS, repo(files), held)
@@ -155,6 +160,7 @@ describe('projectProbe', () => {
     const held = {
       project: 'repo-a',
       unneededDone: ['gone'],
+      closed: [],
       held: [{ row: 'held', heldBy: ['stub (issue_2 closed dropped)'], blocks: ['next'] }],
     }
     const files = { 'project.yaml': GOOD, Makefile: MAKEFILE }
@@ -172,12 +178,13 @@ describe('projectProbe', () => {
 
   test('no held row, or one the checkout no longer holds, is no finding', async () => {
     const files = { 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': heldPlan }
-    expect((await projectProbe(TOOLS, repo(files), { project: 'repo-a', unneededDone: [], held: [] })).outcome).toBe(
-      'clean',
-    )
+    expect(
+      (await projectProbe(TOOLS, repo(files), { project: 'repo-a', unneededDone: [], closed: [], held: [] })).outcome,
+    ).toBe('clean')
     const gone = {
       project: 'repo-a',
       unneededDone: [],
+      closed: [],
       held: [{ row: 'gone', heldBy: ['stub (issue_2 closed dropped)'], blocks: ['next'] }],
     }
     expect((await projectProbe(TOOLS, repo(files), gone)).outcome).toBe('clean')
@@ -196,6 +203,66 @@ describe('projectProbe', () => {
     const none = await projectProbe(TOOLS, repo({ 'project.yaml': GOOD, Makefile: MAKEFILE }))
     expect(none.outcome).toBe('clean')
     expect(none.unjudged).toBeUndefined()
+  })
+
+  const row = 'title: A row\nfacts: { why: x }\n'
+  const folderRepo = () =>
+    repo({
+      'project.yaml': GOOD,
+      Makefile: MAKEFILE,
+      'docs/plan/demo/shipped.yaml': row,
+      'docs/plan/other/dropped.yaml': row,
+      'docs/plan/demo/running.yaml': row,
+      'docs/plan/demo/done/moved.yaml': 'issue: 3\n',
+    })
+  const closedRows = (closed: string[]) => ({ project: 'repo-a', unneededDone: [], closed, held: [] })
+
+  test('closed rows among the open ones are one finding with the count and the keys', async () => {
+    const outcome = await projectProbe(TOOLS, folderRepo(), closedRows(['shipped', 'moved', 'dropped', 'gone']))
+    expect(outcome.findings).toEqual([
+      expect.objectContaining({
+        probe: 'project',
+        key: 'project:docs/plan',
+        count: 2,
+        reproduce: 'factory plan tidy',
+        plan: ['The rows:', 'dropped, shipped'],
+      }),
+    ])
+    expect(outcome.findings[0]?.lines[0]).toStartWith('2 row(s)')
+  })
+
+  test('a folder with nothing waiting is clean, and one the server holds no rows of is not judged', async () => {
+    const clean = await projectProbe(TOOLS, folderRepo(), closedRows(['moved']))
+    expect(clean.outcome).toBe('clean')
+    expect(clean.unjudged).toBeUndefined()
+    expect((await projectProbe(TOOLS, folderRepo())).unjudged).toContain('project:docs/plan')
+  })
+
+  test('the tidy finding is filed at most once a day, and never reopens its closed Issue', () => {
+    const now = new Date('2026-12-08T12:00:00Z')
+    const after = (hours: number) => {
+      const filedAt = new Date(now.getTime() - hours * 3_600_000)
+      return planLifecycle({
+        red: [{ probe: 'project', key: PLAN_TIDY_KEY, title: 't', lines: [], count: 1 }],
+        runs: [],
+        issues: [
+          {
+            key: PLAN_TIDY_KEY,
+            issue: 'issue_1',
+            state: 'closed',
+            outcome: 'done',
+            filedAt,
+            closedAt: filedAt,
+            reopens: 0,
+          },
+        ],
+        now,
+        swept: 'repo-a @ 1234567',
+      })
+    }
+    expect(finderOf('hygiene', PLAN_TIDY_KEY)).not.toBe(finderOf('hygiene', 'project:project.yaml'))
+    expect([...after(2).suppress]).toEqual([PLAN_TIDY_KEY])
+    expect(after(25)).toEqual({ steps: [], suppress: new Set() })
   })
 
   test('a file that is not YAML does not throw', async () => {

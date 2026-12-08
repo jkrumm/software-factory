@@ -119,8 +119,13 @@ and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and o
 `after` and `needs` together are at most 20 entries on an open row.
 
 `done/` holds closed rows, so that a key is never used again: the row as filed plus `issue`, `outcome` and, where known,
-`closed` (a date or datetime). No command moves a row there yet: move the file with `git mv` and add the fields. A done
-row of which only the Issue is known holds `issue` alone (it may keep `title` and `facts`).
+`closed` (a date or datetime). A done row of which only the Issue is known holds `issue` alone (it may keep `title` and
+`facts`).
+
+`factory plan tidy [project]` moves every open row file of the checkout whose Issue is closed (as the server reads it) to
+`done/` with those three fields, by `git mv`, and rewrites no edge. It commits nothing: check the folder with `factory plan
+check` and land the moves as a plan-only commit. The hygiene `project` probe files one finding a day for a repo where
+closed rows wait.
 
 `factory plan split [docs/plan.yaml] [--plan <name> | --by-prefix] [--out docs/plan] [--verify]` writes the folder from the
 file: one plan per key prefix before the first dash, or one plan for all with `--plan`. A stub row goes to `done/`, an edge

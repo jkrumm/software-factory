@@ -377,6 +377,7 @@ function world(
           reads: {
             statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),
             outcomesOf: async () => new Map(extra.outcomes ?? []),
+            closedAtOf: async () => new Map(),
             filedTextsOf: async () => new Map(),
           } as never,
         }),
@@ -498,6 +499,7 @@ test('the sweep is handed the held plan rows that rows not yet done wait for', a
     {
       project: 'a-planned',
       unneededDone: [],
+      closed: [],
       held: [{ row: 'held', heldBy: ['a-planned:stub (issue_2 closed dropped)'], blocks: ['a-planned:next'] }],
     },
     undefined,
@@ -527,6 +529,27 @@ test('the held rows of a plan folder are handed to the sweep of a project with n
   ])
 })
 
+test("a project with a plan folder and no plan file hands its sweep the folder's closed rows", async () => {
+  const row = (key: string, open: boolean, path: string) => ({
+    project: 'a-folder',
+    key,
+    plan: 'demo',
+    path,
+    open,
+    head: { title: key, issue: key === 'shipped' ? 1 : undefined },
+    facts: { why: 'x' },
+    parseError: null,
+  })
+  const w = world([], new Set(), [project('a-folder')], {
+    folderRows: [
+      row('shipped', false, 'docs/plan/demo/done/shipped.yaml'),
+      row('next', true, 'docs/plan/demo/next.yaml'),
+    ],
+  })
+  await hygienePass(w.deps)
+  expect(w.planReads).toEqual([{ project: 'a-folder', unneededDone: ['shipped'], closed: ['shipped'], held: [] }])
+})
+
 test('the probes a project declares are handed to its sweep; one that declares none passes none', async () => {
   const declared = [{ name: 'demo', target: 'demo-check' }]
   const w = world([], new Set(), [project('lab', { check: true, probes: declared }), project('plain')])
@@ -550,7 +573,7 @@ test("the sweep is handed the stored plan's done rows that nothing waits for; a 
   const w = world([], new Set(), [planned, project('b-plain')])
   await hygienePass(w.deps)
   await hygienePass(w.deps)
-  expect(w.planReads).toEqual([{ project: 'a-planned', unneededDone: ['old'], held: [] }, undefined])
+  expect(w.planReads).toEqual([{ project: 'a-planned', unneededDone: ['old'], closed: [], held: [] }, undefined])
 
   // another project's plan that does not parse may name any of them in `after`: nothing is judged
   const broken = { ...project('b-broken'), plan: null, planError: { message: 'bad', sha: null } } as StoredProject

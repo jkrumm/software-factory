@@ -2,6 +2,7 @@ import type { Finder, FindersModel } from '@software-factory/contract'
 import { HYGIENE_CATALOGUE } from '@software-factory/contract'
 import { verdictOf, type FinderIssue } from '../../domains/improve/finders.ts'
 import { figureName, READ_AFTER_DAYS } from '../../domains/improve/ledger.ts'
+import { recurs } from '../../kernel/recurring-findings.ts'
 import { FINDING_KINDS } from '../../domains/improve/selfwatch-model.ts'
 import type { LoopReads } from './stores.ts'
 
@@ -14,7 +15,7 @@ const HYGIENE_FINDERS: ReadonlySet<string> = new Set(HYGIENE_CATALOGUE.map((entr
 /** Whether code still files for this finder: a ledger row of a removed selfwatch condition or hygiene probe stays in the table and out of the read. */
 function exists(loop: string, finder: string): boolean {
   if (loop === 'selfwatch') return SELFWATCH_FINDERS.has(finder)
-  if (loop === 'hygiene') return finder.startsWith('judgment:') || HYGIENE_FINDERS.has(finder)
+  if (loop === 'hygiene') return finder.startsWith('judgment:') || recurs(finder) || HYGIENE_FINDERS.has(finder)
   return true
 }
 
@@ -45,9 +46,10 @@ export async function finders(
   let priced = true
   for (const entry of all.filter((e) => exists(e.loop, e.class))) {
     const judged = verdictOf(entry.issues, now)
-    const verdict = UNGATED.has(entry.loop)
-      ? { ...judged, status: 'open' as const, mutedUntil: null, held: [] }
-      : judged
+    const verdict =
+      UNGATED.has(entry.loop) || recurs(entry.class)
+        ? { ...judged, status: 'open' as const, mutedUntil: null, held: [] }
+        : judged
     const dollars = priced ? await options.cost(entry.issues.map((issue) => issue.issue)) : null
     if (dollars === null) priced = false
     finders.push({

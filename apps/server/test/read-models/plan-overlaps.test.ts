@@ -11,6 +11,7 @@ const row = (plan: string, key: string, what: string, over: Partial<PlanRowIn['r
     issue: null,
     reason: null,
     outcome: null,
+    closed: null,
     target: 'lib',
     after: [],
     what,

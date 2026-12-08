@@ -26,6 +26,7 @@ import { planVerb } from './plan.ts'
 import { projectVerb } from './project.ts'
 import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
+import { planTidyVerb } from './plan-tidy.ts'
 import { retroVerb } from './retro.ts'
 import { extensionOf, type FlagValue, type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
@@ -129,6 +130,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'plan split [docs/plan.yaml] [--plan <name> | --by-prefix] [--out docs/plan] [--verify]',
     'turn a plan file into a plan folder: one file per row, a stub row under done/ with its Issue, an edge to it as that Issue; --plan puts every row in one plan, else one plan per key prefix; the file is left with rows: []; --verify prints how many rows were compared and checks the folder (offline)',
+  ],
+  [
+    'plan tidy [project]',
+    "move every row file of this checkout's plan folder whose Issue is closed to its plan's done/, with issue, outcome and closed, staged by git mv; no commit and no edge rewritten: commit it as a plan-only change; a rerun moves nothing",
   ],
   ['project schema', "the project file's author page, docs/project.md, with the generated key reference (offline)"],
   [
@@ -551,6 +556,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'plan' && ['schema', 'new', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)
+    if (argv[0] === 'plan' && argv[1] === 'tidy') return await planTidyVerb(argv.slice(2), io)
     if (argv[0] === 'project' && (argv[1] === 'schema' || argv[1] === 'check'))
       return await projectVerb(argv.slice(1), io)
     if (argv[0] === 'schema' && argv[1] === '--index') {
