@@ -527,7 +527,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
 
   /**
    * The admission rules for `issue` against the claims as they stand now; changes nothing. `hostless` leaves out the
-   * rules that read the host: boot, load, memory, disk, the test line and the lead aim.
+   * rules that read the host's room: boot, load, memory, disk, the test line and the lead aim. A project's red doctor
+   * stays: its lead could not run.
    */
   const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomOf(snap, project), hostless = false) => {
     const leadsByAccount = leadsOnAccounts(claims, owed, snap.owedAccounts)

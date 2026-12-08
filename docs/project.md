@@ -198,10 +198,13 @@ It starts at 2 and is judged once an hour on the merge windows of the last seven
 acquire) of the last five merged windows against the mean hold of all merged ones (a hold takes seconds or a CI run, so
 a median would flip between the two).
 
-- Waits under one hold, and a queued Issue that only the count keeps out: one more.
+- Waits under one hold, and since the last judgment the count kept a queued Issue out: one more.
 - Waits over two holds: one less.
 - Fewer than five merges in the seven days: never one less, one more when an Issue wants a place.
 - Never under 2 or above `leads:`. A fix keeps its one place beyond, and no running lead is touched.
+
+An Issue wants a place when the repo is at its count and `leads:` would take it, whatever the host says (boot, load,
+memory, disk, test line, lead aim). A drain, a red doctor, a full lane or closed account windows still mean it does not.
 
 `factory read project-page <repo>` shows the count with the time and reason of its last step, and a `claim` refusal
 names it.
