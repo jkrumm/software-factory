@@ -401,6 +401,33 @@ export function couldNotStart(input: {
 }
 
 /**
+ * A name lookup with no resolver to ask, as node, curl, git and the C library word it. Not node's `ENOTFOUND`: a resolver
+ * answered it, and tests print it on purpose.
+ */
+const NO_NAME_LOOKUP = /getaddrinfo EAI_AGAIN|Could not resolve host|Temporary failure in name resolution/
+
+/**
+ * The first output line of a red step that says a name could not be looked up, else null. In a container with no network
+ * (a step without `needs: [network]`) it means the step needs one: a download, a call to a running host.
+ */
+export function offlineLine(output: readonly string[]): string | null {
+  const line = output.map((text) => Bun.stripANSI(text).trim()).find((text) => NO_NAME_LOOKUP.test(text))
+  return line === undefined ? null : line.slice(0, 600)
+}
+
+/**
+ * What the red of a step run off the mini records. A step the project did not declare remote, in a container with no
+ * network, that could not look up a name needs one: its record names no test or file (they say nothing about the step,
+ * so none counts towards a repeat) and holds the step on the mini at once. Any other red is `disagreementOf`.
+ */
+export function redOf(
+  input: Parameters<typeof disagreementOf>[0] & { learned: boolean; network: boolean },
+): StepDisagreement {
+  const offline = input.learned && !input.network ? offlineLine(input.output) : null
+  return offline === null ? disagreementOf(input) : { tests: [], tail: offline, offline }
+}
+
+/**
  * What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. `(`
  * does, so a path that opens a `$(` is found.
  */

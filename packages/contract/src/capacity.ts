@@ -432,6 +432,8 @@ export const StepDisagreement = z
     imageRevision: z.number().int().min(1).optional(),
     /** a green run off the mini that wrote these files, which a step host does not return: not a red, the step is held on the mini */
     wrote: z.array(z.string().min(1).max(600)).max(20).optional(),
+    /** the line of a red learned step that looked up a name in a container with no network: the step is held on the mini */
+    offline: z.string().min(1).max(600).optional(),
   })
   .meta({ id: 'StepDisagreement' })
 export type StepDisagreement = z.infer<typeof StepDisagreement>

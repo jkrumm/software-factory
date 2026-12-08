@@ -112,34 +112,59 @@ export interface LedgerEvent {
   kind: 'disagreed' | 'green'
   /** with `disagreed`: the files a green run off the mini wrote, which no host returns (it was not red) */
   wrote?: readonly string[] | undefined
+  /** with `disagreed`: the line of a red that needed a network its container had not (`StepDisagreement.offline`) */
+  offline?: string | undefined
   /** as in `BenchEvent` */
   imageRevision?: number | undefined
 }
 
+/** Why a learned step is held on the mini; neither field: it disagreed too often. */
+export interface MiniOnly {
+  at: Date
+  until: Date
+  wrote?: readonly string[]
+  offline?: string
+}
+
 /**
- * The 30 days a learned step is held on the mini after its third disagreement within a week, any host, or at once after a
- * run off the mini that wrote files (`wrote`: a host returns no file, so the output a later step reads is not on the mini);
- * null when neither is in the ledger. A later one moves the hold on.
+ * The 30 days a learned step is held on the mini after its third disagreement within a week, any host, or at once after
+ * one run that says why it cannot leave: it wrote files off the mini (`wrote`: a host returns no file, so the output a
+ * later step reads is not on the mini), or it was red there for want of a network (`offline`). Null when none is in the
+ * ledger. A later one moves the hold on.
  */
-export function miniOnlyOf(
-  events: readonly LedgerEvent[],
-): { at: Date; until: Date; wrote?: readonly string[] } | null {
-  const writer = events
-    .filter((e) => e.kind === 'disagreed' && (e.wrote?.length ?? 0) > 0)
+export function miniOnlyOf(events: readonly LedgerEvent[]): MiniOnly | null {
+  const disagreed = events.filter((e) => e.kind === 'disagreed')
+  const atOnce = (e: LedgerEvent): boolean => (e.wrote?.length ?? 0) > 0 || e.offline !== undefined
+  // a red of an older image holds nothing; a run that only wrote files judged no image
+  const single = disagreed
+    .filter((e) => atOnce(e) && !(e.offline !== undefined && onOldImage(e)))
     .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
-  const red = events
-    .filter((e) => e.kind === 'disagreed' && (e.wrote?.length ?? 0) === 0 && !onOldImage(e))
-    .sort((a, b) => a.at.getTime() - b.at.getTime())
-  let found: { at: Date; until: Date; wrote?: readonly string[] } | null = null
+  const red = disagreed.filter((e) => !atOnce(e) && !onOldImage(e)).sort((a, b) => a.at.getTime() - b.at.getTime())
+  let found: MiniOnly | null = null
   for (let i = MINI_ONLY_DISAGREEMENTS - 1; i < red.length; i++) {
     const first = red[i - (MINI_ONLY_DISAGREEMENTS - 1)]
     const third = red[i]
     if (first && third && third.at.getTime() - first.at.getTime() <= MINI_ONLY_WINDOW_MS)
       found = { at: third.at, until: new Date(third.at.getTime() + MINI_ONLY_MS) }
   }
-  if (writer?.wrote && (found === null || writer.at.getTime() >= found.at.getTime()))
-    return { at: writer.at, until: new Date(writer.at.getTime() + MINI_ONLY_MS), wrote: writer.wrote }
+  if (single && (found === null || single.at.getTime() >= found.at.getTime()))
+    return {
+      at: single.at,
+      until: new Date(single.at.getTime() + MINI_ONLY_MS),
+      ...(single.wrote?.length ? { wrote: single.wrote } : {}),
+      ...(single.offline === undefined ? {} : { offline: single.offline }),
+    }
   return found
+}
+
+/** The hold as a reader is told it. */
+function miniOnlyWhy(held: MiniOnly): string {
+  const until = `held on the mini until ${held.until.toISOString()}`
+  if (held.wrote)
+    return `it wrote files off the mini (${held.wrote.slice(0, 3).join(', ')}${held.wrote.length > 3 ? ', …' : ''}), which a step host does not return; ${until} (remote: true in project.yaml overrides it)`
+  if (held.offline !== undefined)
+    return `it needed the network off the mini (${held.offline}), which a step host gives only with needs: [network]; ${until} (remote: true with that need in project.yaml overrides it)`
+  return `it disagreed ${MINI_ONLY_DISAGREEMENTS} times within a week (red off the mini, green on it); ${until}`
 }
 
 export type StepState = 'proven' | 'trial' | 'benched' | 'mini-only'
@@ -157,13 +182,7 @@ export function standingOf(input: { declared: boolean; events: readonly LedgerEv
   const { declared, events, now } = input
   if (!declared) {
     const held = miniOnlyOf(events)
-    if (held && held.until.getTime() > now.getTime())
-      return {
-        state: 'mini-only',
-        why: held.wrote
-          ? `it wrote files off the mini (${held.wrote.slice(0, 3).join(', ')}${held.wrote.length > 3 ? ', …' : ''}), which a step host does not return; held on the mini until ${held.until.toISOString()} (remote: true in project.yaml overrides it)`
-          : `it disagreed ${MINI_ONLY_DISAGREEMENTS} times within a week (red off the mini, green on it); held on the mini until ${held.until.toISOString()}`,
-      }
+    if (held && held.until.getTime() > now.getTime()) return { state: 'mini-only', why: miniOnlyWhy(held) }
   }
   const hosts = [...new Set(events.map((e) => e.host))]
   const benches = hosts.flatMap((host) => {

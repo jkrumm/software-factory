@@ -78,6 +78,16 @@ describe('what a step has shown off the mini', () => {
     expect(standingOf({ declared: true, events: [wrote], now: AT }).state).toBe('benched')
   })
 
+  test('one red for want of a network holds an undeclared step on the mini at once', () => {
+    const offline = { ...event(-60_000, 'vps', 'disagreed'), offline: 'Error: getaddrinfo EAI_AGAIN cdn.example.com' }
+    const standing = standingOf({ declared: false, events: [offline], now: AT })
+    expect(standing.state).toBe('mini-only')
+    expect(standing.why).toContain('needed the network off the mini (Error: getaddrinfo EAI_AGAIN cdn.example.com)')
+    expect(standingOf({ declared: true, events: [offline], now: AT }).state).toBe('benched')
+    // another step image may carry what was downloaded: its revision ends the hold
+    expect(miniOnlyOf([{ ...offline, imageRevision: STEP_IMAGE_REVISION - 1 }])).toBeNull()
+  })
+
   test('declared is proven, a bench shows as benched', () => {
     expect(standingOf({ declared: true, events: [], now: AT })).toMatchObject({ state: 'proven' })
     expect(standingOf({ declared: false, events: [event(-60_000, 'vps', 'disagreed')], now: AT }).state).toBe('benched')
@@ -240,6 +250,33 @@ describe('placement of a step the project left undeclared', () => {
     for (const ms of [-3000, -2000, -1000]) await redOn('p types', STEP_IMAGE_REVISION, ms)
     world.clock.set(AT)
     expect(value(await step('p types', { id: 'types' })).why).toContain('disagreed 3 times within a week')
+  })
+
+  test('a red for want of a network holds the step and files no signal', async () => {
+    const filed: Parameters<SignalFiler>[0][] = []
+    const file: SignalFiler = async (body) => {
+      filed.push(body)
+      return { ok: true }
+    }
+    const offline = 'getaddrinfo EAI_AGAIN cdn.example.com'
+    await recordStepCost(
+      world.deps,
+      {
+        name: 'p smoke',
+        cwd: WORKTREE,
+        peakRssMib: 900,
+        cpuSeconds: 1,
+        durationMs: 1000,
+        waitMs: 0,
+        exitCode: 0,
+        disagreed: true,
+        disagreement: { tests: [], tail: offline, offline },
+      },
+      file,
+    )
+    expect(filed).toEqual([])
+    await fillMini()
+    expect(value(await step('p smoke')).why).toContain('needed the network off the mini')
   })
 
   test('the signal for a step the project does not name names no make target', async () => {

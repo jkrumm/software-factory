@@ -1057,9 +1057,9 @@ export async function recordStepCost(
     if (cost.disagreed === true && owner) {
       const held = miniOnlyOf(await capacity.ledgerEvents(name, new Date(at.getTime() - BENCH_LOOKBACK_MS)))
       const step = owner.project.steps[stepKindOf(name)]
-      // a hold for files written off the mini says so itself: no signal to the project
-      if (held !== null && held.wrote === undefined && held.at.getTime() === at.getTime() && step?.remote !== true)
-        heldOnMini = held
+      // a hold that says why itself (files written off the mini, no network there) files no signal to the project
+      const repeated = held !== null && held.wrote === undefined && held.offline === undefined
+      if (held !== null && repeated && held.at.getTime() === at.getTime() && step?.remote !== true) heldOnMini = held
     }
     return ok({ name, tests, files, heldOnMini })
   })
