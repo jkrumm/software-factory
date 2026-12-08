@@ -22,7 +22,7 @@ lists the verbs, `claude-account <verb> --help` one in full; `claude-account --v
 | Pick log | `~/.local/share/claude-accounts/picks.jsonl` (`$CLAUDE_ACCOUNTS_PICKS`); usage tracker, the browser extension and the dashboards read it |
 | History | `~/.local/share/claude-accounts/` (`$CLAUDE_ACCOUNTS_HISTORY` is the directory): `samples-YYYY-MM.jsonl` and `resets.jsonl` (§History) |
 | Mode overrides | `~/.local/share/claude-accounts/modes.json` (`$CLAUDE_ACCOUNTS_MODES`) and its audit `modes.jsonl` (§Modes) |
-| Keepalive log | `~/Library/Logs/claude-accounts-keepalive.log`: the stdio of the keepalive job and of the detached refresh a pick spawns |
+| Poll log | `~/Library/Logs/claude-accounts-poll.log`: the stdio of the poller (`poll --daemon`, §Operate) and of the detached refresh a pick spawns |
 | Test seams | `$CLAUDE_ACCOUNTS_SECURITY_BIN` replaces `/usr/bin/security`; `$CLAUDE_ACCOUNTS_SSH` and `$CLAUDE_ACCOUNTS_HC` replace the peer's adapters (the owner's `reloginAsk` command reads `$CLAUDE_ACCOUNTS_RELOGIN` for its script) |
 
 ## The registry
@@ -155,7 +155,7 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    deadline, 0 tokens) makes the binary renew the token in the Keychain, so a 401 runs it, re-reads the token and retries the
    GET once; a second failure is plain "no sample". `claude auth status` no longer renews anything (seen 2026-11-24 on 2.1.331:
    `me` idle 8 h, every GET 401, the sample aged out and the keepalive went red hourly), so it stays the run's login verdict
-   only (never run twice) and the auth mark logic is unchanged: only a verdict, a sample or a statusline record moves it, and no token reaches a log or a file. A refresh runs
+   only (never run twice) and the auth mark logic is unchanged: only a verdict, a sample or a statusline record moves it, and no token reaches a log or a file. A refresh (a poller attempt and `--all` aside, §The poller) runs
    only when an account's newest sample is older than 10 minutes, or a feed holds the weekly figure above the endpoint's last read, or a held-out reading newer than it (§One weekly figure), at most once every 5 minutes per account (the claim,
    unchanged), because the endpoint rate-limits per token. A 429 is remembered per account (`<id>.backoff.json`, `{until, step}`): no GET before `until`,
    which is the `Retry-After` (seconds or HTTP date, cut to 60 minutes) or, without one, 15, 30, then 60 minutes per consecutive 429; any 200 clears it. A backed-off
@@ -166,7 +166,7 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
 4. **Peer machine (import, refresh only):** quota is per account, not per machine, so the other machine's numbers are as
    good as ours. Seen 2026-10-27: a laptop's `me` had no sample for 36 h (idle Keychain access token expired, every GET 401,
    and `claude auth status` in 2.1.311 no longer renews it; `claude mcp list` does) while the server, where `me` is busy, had fresh ones.
-   `runRefresh` (keepalive `--all` and the detached pick-time refresh) first fetches the peer's `claude-account usage
+   `runRefresh` (keepalive `--all`, a poller attempt and the detached pick-time refresh) first fetches the peer's `claude-account usage
    --json` once (ssh, 20 s cap; §The host block) and turns each row of a locally registered, enabled account into a sample (`src: peer`).
    Each window's timestamp is rebuilt from the row's age (now minus `*_age_s`; null age, null timestamp), so an old
    number is never laundered into a fresh one, and `mergeSample` keeps the newer window (a lower weekly figure of the same window never: §One weekly figure). A full endpoint answer (`src: oauth`) with a weekly window but no `five_hour` drops the stored session half instead of keeping it frozen; the other feeds only omit. A future `exhausted_until`
@@ -174,8 +174,18 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    gets its own `claude auth status` verdict. An account whose merged sample is now younger than 10 min skips the
    endpoint GET for that run (not one a feed holds above the endpoint or with a newer held-out reading: §One weekly figure) and counts as `fresh` only when this machine's verdict says logged in (no verdict:
    `unresolved`, the keepalive's exit 1). An unreachable or garbled peer is one log line and the run continues
-   unchanged. It runs only in the keepalive and the *detached* pick-time refresh; the synchronous refresh a
+   unchanged. It runs only in the keepalive, a poller attempt and the *detached* pick-time refresh; the synchronous refresh a
    non-interactive pick may wait for skips it, so no pick ever waits on ssh.
+
+### The poller
+
+`claude-account poll --daemon` samples on a steady cadence, one per machine, until SIGTERM. An account a statusline fed in the
+last hour is attempted every 10 minutes, an idle one every 30 minutes, each wait times a random 0.8 to 1.2, the first at
+start. An attempt is claimed like any refresh and honours the 30 minute auth cooldown, the 5 minute claim and the 429
+backoff; it does not wait for the sample to be 10 minutes old. At start and every 60 minutes the slow lane does what
+`refresh --all` does (every enabled account, the re-login asks, the health cache); the lines that make that verb exit 1 go
+to the log. The registry is re-read on every tick (at most 60 s apart), and a failing step is one line. It writes the
+per-account cache files and the health cache only (§Contract, Poll log).
 
 ### One weekly figure
 

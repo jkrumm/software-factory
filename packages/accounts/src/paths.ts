@@ -1,4 +1,4 @@
-// Where the registry, the cache, the pick log and the keepalive log live (packages/accounts/docs/accounts.md §Files). Every location is
+// Where the registry, the cache, the pick log and the poll log live (packages/accounts/docs/accounts.md §Files). Every location is
 // part of the CLI contract: other tools (usage tracker, extension, dashboards) read them.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -58,7 +58,7 @@ export const modesAuditPath = (statePath = modesPath()) => `${statePath.replace(
 export const historyDir = () =>
   process.env.CLAUDE_ACCOUNTS_HISTORY ?? join(home(), '.local', 'share', 'claude-accounts')
 
-/** The keepalive job's log: its stdout/stderr, and the stdio of the detached refresh a pick spawns. */
-export const keepaliveLogPath = () => join(home(), 'Library', 'Logs', 'claude-accounts-keepalive.log')
+/** The poller's log: its stdout/stderr, and the stdio of the detached refresh a pick spawns. */
+export const pollLogPath = () => join(home(), 'Library', 'Logs', 'claude-accounts-poll.log')
 
 export const expandHome = (p: string) => (p === '~' ? homedir() : p.startsWith('~/') ? join(homedir(), p.slice(2)) : p)

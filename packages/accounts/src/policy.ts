@@ -1328,23 +1328,30 @@ export function pickLine(reg: Registry, cache: Cache, lane: string, p: PickResul
   return { ts: new Date(nowMs).toISOString(), lane, picked: p.picked, reason: p.reason, stale: p.stale, ...accounts }
 }
 
-/** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint (the budget is checked at claim time). */
+const enabledIds = (reg: Registry): string[] =>
+  Object.keys(reg.accounts).filter((id) => required(reg.accounts, id).enabled)
+
+/**
+ * Enabled accounts the endpoint may be asked about, however fresh their sample (the poller keeps its own cadence). An
+ * auth-failed account is re-probed only after AUTH_RETRY_MS (a dead login must not be hammered); a successful refresh or a
+ * statusline record clears the mark. An account in a 429 backoff is left out the same way.
+ */
+export function pollIds(reg: Registry, cache: Cache, nowMs: number): string[] {
+  return enabledIds(reg).filter(
+    (id) =>
+      !(cache.auth_failed[id] && nowMs - (cache.auth_failed_at[id] ?? 0) <= AUTH_RETRY_MS) &&
+      !((cache.backoff?.[id]?.until ?? 0) > nowMs),
+  )
+}
+
+/** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint (the budget is checked at claim time). `manualRetry` (`refresh --ids`) bypasses the cooldown and the backoff. */
 export function dueIds(reg: Registry, cache0: Cache, nowMs: number, manualRetry = false): string[] {
   const cache = withoutSessionWindows(reg, cache0)
-  // An auth-failed account is re-probed only after AUTH_RETRY_MS (a dead login must not be hammered every pick);
-  // a successful refresh or a statusline record clears the mark. An account in a 429 backoff is left out the same way.
-  // `refresh --ids` bypasses both (manual retry).
-  const authBlocked = (id: string) =>
-    !manualRetry && cache.auth_failed[id] && nowMs - (cache.auth_failed_at[id] ?? 0) <= AUTH_RETRY_MS
-  const backedOff = (id: string) => !manualRetry && (cache.backoff?.[id]?.until ?? 0) > nowMs
   // a reserve account is also due when its scoped sample (endpoint only) is older than SCOPED_FRESH_MS
-  return Object.keys(reg.accounts).filter(
+  return (manualRetry ? enabledIds(reg) : pollIds(reg, cache, nowMs)).filter(
     (id) =>
-      required(reg.accounts, id).enabled &&
-      !authBlocked(id) &&
-      !backedOff(id) &&
-      (sampleAge(cache.samples[id], nowMs) > FRESH_MS ||
-        scopedDue(reg, cache, id, nowMs) ||
-        weeklyNeedsEndpoint(cache.samples[id], nowMs)),
+      sampleAge(cache.samples[id], nowMs) > FRESH_MS ||
+      scopedDue(reg, cache, id, nowMs) ||
+      weeklyNeedsEndpoint(cache.samples[id], nowMs),
   )
 }

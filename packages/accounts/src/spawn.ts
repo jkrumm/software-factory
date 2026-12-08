@@ -1,8 +1,8 @@
-// Process adapters: a spawn with a deadline that really returns, and a detached, unwaited one that logs to the keepalive log.
+// Process adapters: a spawn with a deadline that really returns, and a detached, unwaited one that logs to the poll log.
 import { spawnSync } from 'node:child_process'
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { keepaliveLogPath } from './paths.ts'
+import { pollLogPath } from './paths.ts'
 import type { SpawnResult, Spawner } from './ports.ts'
 
 /**
@@ -46,12 +46,12 @@ export function boundedSpawnSync(
 
 export const spawner: Spawner = (cmd, args, { env, timeoutMs }) => boundedSpawnSync(cmd, args, { env, timeoutMs })
 
-/** Run a command detached and unwaited; its stdout/stderr append to the keepalive log (a failure there used to vanish). */
+/** Run a command detached and unwaited; its stdout/stderr append to the poll log (a failure there used to vanish). */
 export function spawnDetached(cmd: string[]): void {
   let fd: number | null = null
   try {
-    mkdirSync(dirname(keepaliveLogPath()), { recursive: true })
-    fd = openSync(keepaliveLogPath(), 'a')
+    mkdirSync(dirname(pollLogPath()), { recursive: true })
+    fd = openSync(pollLogPath(), 'a')
   } catch {
     // an unwritable log must not stop the child: fall back to discarding its output
   }
