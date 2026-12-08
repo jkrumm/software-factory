@@ -194,11 +194,13 @@ describe('projectProbe', () => {
     expect((await projectProbe(TOOLS, planRepo(21))).unjudged).toEqual([
       'project:docs/plan.yaml',
       'project:docs/plan.yaml:held',
+      'project:docs/plan.yaml:split',
     ])
     const broken = repo({ 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': 'version: 1\nrows: 3\n' })
     expect((await projectProbe(TOOLS, broken, rowsRead(21))).unjudged).toEqual([
       'project:docs/plan.yaml',
       'project:docs/plan.yaml:held',
+      'project:docs/plan.yaml:split',
     ])
     const none = await projectProbe(TOOLS, repo({ 'project.yaml': GOOD, Makefile: MAKEFILE }))
     expect(none.outcome).toBe('clean')
@@ -263,6 +265,54 @@ describe('projectProbe', () => {
     expect(finderOf('hygiene', PLAN_TIDY_KEY)).not.toBe(finderOf('hygiene', 'project:project.yaml'))
     expect([...after(2).suppress]).toEqual([PLAN_TIDY_KEY])
     expect(after(25)).toEqual({ steps: [], suppress: new Set() })
+  })
+
+  const SPLIT = 'project:docs/plan.yaml:split'
+  const legacyPlan = [
+    'version: 1',
+    'rows:',
+    '  - { key: a-stub, issue: 2 }',
+    '  - { key: a-open, title: Open, facts: { why: x, brief: docs/briefs/a.md } }',
+    '',
+  ].join('\n')
+  const unsplit = (files: Record<string, string> = {}) =>
+    repo({ 'project.yaml': GOOD, Makefile: MAKEFILE, 'docs/plan.yaml': legacyPlan, ...files })
+  const nothingElse = { project: 'repo-a', unneededDone: [], closed: [], held: [], split: { twins: [] } }
+
+  test('a plan file with rows and no folder is one finding with the count and the procedure, the same key every day', async () => {
+    const outcome = await projectProbe(TOOLS, unsplit(), nothingElse)
+    expect(outcome.findings).toEqual([
+      expect.objectContaining({
+        probe: 'project',
+        key: SPLIT,
+        count: 2,
+        lines: ['docs/plan.yaml holds 2 row(s), 1 of them stubs, and there is no docs/plan/.'],
+      }),
+    ])
+    const procedure = outcome.findings[0]?.plan?.join('\n') ?? ''
+    expect(procedure).toContain('factory plan show repo-a --format json')
+    expect(procedure).toContain('factory plan split docs/plan.yaml --by-prefix --verify')
+    expect(procedure).toContain('factory plan check docs/plan')
+    expect(procedure).toContain('facts.brief')
+    expect((await projectProbe(TOOLS, unsplit(), nothingElse)).findings[0]?.key).toBe(SPLIT)
+  })
+
+  test('a clone is told whose plan it repeats', async () => {
+    const outcome = await projectProbe(TOOLS, unsplit(), { ...nothingElse, split: { twins: ['repo-b'] } })
+    expect(outcome.findings[0]?.lines.join(' ')).toContain('the plan of repo-b. Never split a clone')
+  })
+
+  test('rows: [] or a plan folder files no split', async () => {
+    const empty = unsplit({ 'docs/plan.yaml': 'version: 1\nrows: []\n' })
+    expect((await projectProbe(TOOLS, empty, nothingElse)).outcome).toBe('clean')
+    const folder = unsplit({ 'docs/plan/demo/other.yaml': row })
+    expect((await projectProbe(TOOLS, folder, nothingElse)).outcome).toBe('clean')
+  })
+
+  test('a split the server holds back is neither raised nor green', async () => {
+    const outcome = await projectProbe(TOOLS, unsplit(), { ...nothingElse, split: { held: 'the project is drained' } })
+    expect(outcome).toMatchObject({ outcome: 'clean', findings: [], unjudged: [SPLIT] })
+    expect(outcome.detail).toContain('no split filed: the project is drained')
   })
 
   test('a file that is not YAML does not throw', async () => {

@@ -169,6 +169,11 @@ export interface PlanRowsRead {
   closed: readonly string[]
   /** the held rows that rows not yet done wait for */
   held: readonly HeldRowRead[]
+  /**
+   * What becomes of a `docs/plan.yaml` that holds rows and has no folder: `twins` files the split and names the other
+   * projects whose file is the same byte for byte (a clone), `held` says why none is filed. Absent: none is asked.
+   */
+  split?: { twins: readonly string[] } | { held: string }
 }
 
 /** A detached, throwaway worktree of the repo at `ref`. */

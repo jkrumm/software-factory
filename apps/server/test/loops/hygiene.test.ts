@@ -295,6 +295,8 @@ interface Extra {
   outcomes?: [string, string][]
   /** the stored plan folder rows */
   folderRows?: unknown[]
+  /** the repos switched to drain */
+  drained?: string[]
 }
 
 function world(
@@ -372,6 +374,11 @@ function world(
             filedRows: async () => new Map(),
             planRows: async () => extra.folderRows ?? [],
             planEvents: async () => [],
+          } as never,
+          capacity: {
+            queueStates: async () => ({
+              projects: new Map((extra.drained ?? []).map((repo) => [repo, 'drain'])),
+            }),
           } as never,
           work: {} as never,
           reads: {
@@ -498,6 +505,7 @@ test('the sweep is handed the held plan rows that rows not yet done wait for', a
   expect(w.planReads).toEqual([
     {
       project: 'a-planned',
+      split: { twins: [] },
       unneededDone: [],
       closed: [],
       held: [{ row: 'held', heldBy: ['a-planned:stub (issue_2 closed dropped)'], blocks: ['a-planned:next'] }],
@@ -547,7 +555,9 @@ test("a project with a plan folder and no plan file hands its sweep the folder's
     ],
   })
   await hygienePass(w.deps)
-  expect(w.planReads).toEqual([{ project: 'a-folder', unneededDone: ['shipped'], closed: ['shipped'], held: [] }])
+  expect(w.planReads).toEqual([
+    { project: 'a-folder', split: { twins: [] }, unneededDone: ['shipped'], closed: ['shipped'], held: [] },
+  ])
 })
 
 test('the probes a project declares are handed to its sweep; one that declares none passes none', async () => {
@@ -573,13 +583,39 @@ test("the sweep is handed the stored plan's done rows that nothing waits for; a 
   const w = world([], new Set(), [planned, project('b-plain')])
   await hygienePass(w.deps)
   await hygienePass(w.deps)
-  expect(w.planReads).toEqual([{ project: 'a-planned', unneededDone: ['old'], closed: [], held: [] }, undefined])
+  expect(w.planReads).toEqual([
+    { project: 'a-planned', split: { twins: [] }, unneededDone: ['old'], closed: [], held: [] },
+    undefined,
+  ])
 
   // another project's plan that does not parse may name any of them in `after`: nothing is judged
   const broken = { ...project('b-broken'), plan: null, planError: { message: 'bad', sha: null } } as StoredProject
   const held = world([], new Set(), [planned, broken])
   await hygienePass(held.deps)
   expect(held.planReads).toEqual([undefined])
+})
+
+test("the split of a plan file names its twins, and is held for a drained project and the factory's own", async () => {
+  const planned = (name: string, planSha: string) =>
+    ({
+      ...project(name),
+      planSha,
+      plan: { version: 1, rows: [{ key: 'open', title: 'Open', facts: { why: 'x' } }] },
+    }) as unknown as StoredProject
+  const projects = [
+    planned('a-original', 'one'),
+    planned('b-clone', 'one'),
+    planned('c-drained', 'two'),
+    planned('software-factory', 'three'),
+  ]
+  const w = world([], new Set(), projects, { drained: ['c-drained'] })
+  for (let i = 0; i < projects.length; i++) await hygienePass(w.deps)
+  expect(w.planReads.map((read) => read?.split)).toEqual([
+    { twins: ['b-clone'] },
+    { twins: ['a-original'] },
+    { held: 'the project is drained' },
+    { held: 'a plan row of its own splits it' },
+  ])
 })
 
 test("a project's recorded holds are handed to its sweep and to the scripted fix's", async () => {

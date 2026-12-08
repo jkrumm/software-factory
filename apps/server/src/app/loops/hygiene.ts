@@ -46,6 +46,7 @@ import type { HygieneJudgment, HygienePassRecord } from '../../domains/hygiene/p
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import { type DoctorReader, doctorMessage } from '../../domains/capacity/doctor.ts'
+import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import { blockingHolds, unneededDoneRows } from '../../domains/planning/plan.ts'
 import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
@@ -72,6 +73,7 @@ export interface HygieneDeps {
     loops: LoopStore
     loopReads: LoopReads
     planning: PlanningStore
+    capacity: Pick<CapacityStore, 'queueStates'>
     work: WorkStore
     reads: IssueReads
   }>
@@ -647,6 +649,31 @@ async function retryPass(
   return ok({ due: true, mode: 'retry', record, filedNow: added.filed.length, overNow: added.overBudget.length })
 }
 
+/** Plans a row of their own moves into folders, so no split is filed for them: the factory's takes rows from every track while it moves (plan row `ch-migrate-sf`). */
+const SPLIT_BY_ITS_OWN_ROW: ReadonlySet<string> = new Set(['software-factory'])
+
+/** The other projects whose `docs/plan.yaml` is the same file: an arena clone repeats its original's byte for byte. */
+const twinsOf = (project: StoredProject, projects: readonly StoredProject[]): string[] =>
+  projects
+    .filter((p) => p.name !== project.name && !p.project.work && p.planSha !== null && p.planSha === project.planSha)
+    .filter((p) => p.plan?.rows.length)
+    .map((p) => p.name)
+    .sort()
+
+/** Whether the split of the project's plan file is filed (`PlanRowsRead.split`). A drain is the hold: a plan file is no slate plan, so it is never shelved. */
+async function splitOf(
+  stores: Parameters<Parameters<HygieneDeps['uow']['run']>[0]>[0],
+  project: StoredProject,
+  all: readonly StoredProject[],
+  now: Date,
+): Promise<NonNullable<PlanRowsRead['split']>> {
+  if (SPLIT_BY_ITS_OWN_ROW.has(project.name)) return { held: 'a plan row of its own splits it' }
+  const { projects } = await stores.capacity.queueStates(now)
+  if ((projects.get(repoTextOf(project)) ?? projects.get(project.name)) === 'drain')
+    return { held: 'the project is drained' }
+  return { twins: twinsOf(project, all) }
+}
+
 /**
  * The row states of the project's stored plan: the done rows nothing waits for and the held rows, over every project's plan
  * (an `after` may name another's), and the folder rows whose Issue closed. Undefined, and the plan is not judged: none is stored, or some project's plan does not parse, so its rows' `after` as they
@@ -667,6 +694,7 @@ async function planRows(
     const folder = new Set(own.written.flatMap((served) => (served.plan === null ? [] : [served.row.key])))
     return ok({
       project: project.name,
+      split: await splitOf(stores, own.stored, projects, deps.clock.now()),
       closed: statuses
         .filter((s) => s.project === project.name && s.state === 'done' && folder.has(s.key))
         .map((s) => s.key),
