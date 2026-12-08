@@ -332,6 +332,8 @@ describe('the project scorecard', () => {
         waitP90Ms: 162_000,
         waitMaxMs: 180_000,
         peakMib: 2000,
+        // the larger of the two runs, not the 900 MiB `app check-fast`
+        peakStep: { name: 'app check', host: 'mini', branch: null, commit: null, at: t('11:00').toISOString() },
         failedSteps: 1,
         failedMinutes: 10,
       },

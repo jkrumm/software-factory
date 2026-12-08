@@ -41,7 +41,7 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `steps.<name>.carry` | list of string | `[]` | git-ignored paths the step reads (build output such as `packages/x/dist`): they travel with the tracked and untracked files |
 | `budgets` | object | `{}` | what the repo's checks may cost; a day over one is a signal on the repo. A key left out is no budget |
 | `budgets.fast` | duration | — | the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted |
-| `budgets.peak` | size | — | the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted |
+| `budgets.peak` | size | — | the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted, and a step that is no check counts once two sessions ran it within a week |
 | `budgets.fail` | share | — | the most of a day's check steps that may exit non-zero (`30%`); a lead branch's steps before its merge and a maintenance branch's steps are not counted, and a breach needs the share on two days in a row |
 | `budgets.documents` | map of string | — | byte budgets of named documents, a tracked path to a size (`docs/architecture.md: 60KiB`); a file over its size, or a path git does not track, is a hygiene finding of the `context` probe |
 | `checks` | object or null | `null` | check tiers: a fast local check and the full gate (CI's when `ci` is true). Unset: the lead runs `make check` |

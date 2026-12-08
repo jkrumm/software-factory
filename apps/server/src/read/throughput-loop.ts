@@ -50,6 +50,7 @@ const StepRow = z.object({
   commit: z.string().nullable(),
   cwd: z.string().nullable(),
   branch: z.string().nullable(),
+  host: z.string().nullable(),
 })
 
 /**
@@ -69,11 +70,29 @@ const GATE_LINE_SQL = `(branch IS NULL OR branch IN ('master', 'main') OR branch
  * The session a run came from: its Issue on a lead's `factory/<issue>-<attempt>` branch, else its branch. A run with no
  * branch recorded is a session of its own: nothing shows it is one Issue's.
  */
-const sessionOf = (row: z.infer<typeof StepRow>): string =>
+const sessionOf = (row: { branch: string | null; at: Date }): string =>
   row.branch === null ? `unrecorded ${row.at.getTime()}` : (issueOfBranch(row.branch) ?? row.branch)
 
 /** The check tiers every repo has (`check-fast`, `check`): their peaks count whatever branch ran them. */
 const CHECK_TIERS: readonly string[] = ['fast', 'full']
+
+/**
+ * Whether a step's peak counts (the ranking's and the `peak` budget's one rule): a check tier always, any other step once
+ * its runs come from two sessions, so a one-off ad-hoc name of one Issue says nothing of the project's gate. `sessions` is
+ * `sessionsByStep` of the runs that may show it recurring.
+ */
+const peakCounts = (row: { repo: string; name: string }, sessions: ReadonlyMap<string, ReadonlySet<string>>): boolean =>
+  CHECK_TIERS.includes(tierOf(row.name)) || (sessions.get(stepKey(row.repo, row.name))?.size ?? 0) > 1
+
+/** The sessions each step (repo and name) ran in. */
+function sessionsByStep(rows: readonly { repo: string; name: string; branch: string | null; at: Date }[]) {
+  const sessions = new Map<string, Set<string>>()
+  for (const row of rows) {
+    const k = stepKey(row.repo, row.name)
+    sessions.set(k, (sessions.get(k) ?? new Set<string>()).add(sessionOf(row)))
+  }
+  return sessions
+}
 
 const stepRunOf = (row: z.infer<typeof StepRow>): StepRun => ({
   at: row.at,
@@ -141,7 +160,7 @@ const stepRows = async (tx: SQL, from: Date, to: Date) =>
   (
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, duration_ms, exit_code, peak_rss_mib AS peak, at,
-        vcs_ref_head_revision AS commit, cwd, branch
+        vcs_ref_head_revision AS commit, cwd, branch, host
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}`) as unknown[]
   ).map((raw) => StepRow.parse(raw))
 
@@ -295,13 +314,7 @@ export async function readWindowFacts(
     const counting = await countingSteps(tx, comparedFrom, epoch)
     const leftOut = new Map<string, number>()
 
-    // a step's peak counts once the step recurs beyond one Issue's own session
-    const sessions = new Map<string, Set<string>>()
-    for (const row of steps) {
-      if (row.peak === null || !ofGateLine(row)) continue
-      const k = stepKey(row.repo, row.name)
-      sessions.set(k, (sessions.get(k) ?? new Set<string>()).add(sessionOf(row)))
-    }
+    const sessions = sessionsByStep(steps.filter((row) => row.peak !== null && ofGateLine(row)))
     const runs = new Map<string, WindowFacts['runs'][number]>()
     const peaks = new Map<
       string,
@@ -329,10 +342,8 @@ export async function readWindowFacts(
         r.failed?.push(stepRunOf(row))
       }
       runs.set(row.repo, r)
-      if (row.peak === null || !ofGateLine(row)) continue
+      if (row.peak === null || !ofGateLine(row) || !peakCounts(row, sessions)) continue
       const tier = tierOf(row.name)
-      const recurs = (sessions.get(stepKey(row.repo, row.name))?.size ?? 0) > 1
-      if (!recurs && !CHECK_TIERS.includes(tier)) continue
       const k = `${row.repo}\n${tier}`
       const p = peaks.get(k) ?? { project: row.repo, tier, peaks: [], minutes: [], rows: [] }
       p.rows.push(row)
@@ -539,10 +550,34 @@ function unmeasuredFast(
 
 const share = (value: number): string => `${Math.round(value * 1000) / 10}%`
 
+/** Each step of the week with the branch it ran on, once per branch: what shows a step recurring beyond one session. */
+const stepBranches = async (tx: SQL, from: Date, to: Date) =>
+  (
+    (await tx`
+      SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, branch, max(at) AS at
+      FROM factory.step_costs
+      WHERE repo IS NOT NULL AND peak_rss_mib IS NOT NULL AND ${tx.unsafe(GATE_LINE_SQL)} AND at >= ${from} AND at < ${to}
+      GROUP BY 1, 2, 3, CASE WHEN branch IS NULL THEN at END`) as unknown[]
+  ).map((raw) => StepBranch.parse(raw))
+
+const StepBranch = z.object({ repo: z.string(), name: z.string(), branch: z.string().nullable(), at: z.coerce.date() })
+
+/** What the `peak` budget says of a day: the largest counted peak, and which run made it. */
+function peakValue(row: z.infer<typeof StepRow> | undefined): string {
+  if (!row) return 'no counted step recorded a peak'
+  return [
+    `the largest step peaked at ${row.peak} MiB: \`${row.name}\` on ${row.host ?? 'mini'}`,
+    `branch ${row.branch ?? 'not recorded'}`,
+    `commit ${row.commit?.slice(0, 8) ?? 'not recorded'}`,
+    `at ${row.at.toISOString().slice(0, 16)}Z`,
+  ].join(', ')
+}
+
 /**
  * Each set budget against the last 24 hours of the project's steps: `fast` the median of the `fastTarget` runs (at least
  * `MIN_FAST_RUNS` of them; `unmeasured` when `UNMEASURED_DAYS` hold none of them but `MIN_FAST_RUNS` other steps: a
- * Makefile that slots only its inner steps), `peak` the largest peak memory of one step, `fail` the share of steps
+ * Makefile that slots only its inner steps), `peak` the largest peak memory of one step that counts (`peakCounts` over
+ * the last week), named with its host, branch, commit and time, `fail` the share of steps
  * that exited non-zero (at least `MIN_FAIL_RUNS` steps). A budget the day has too few runs to judge is not over, and
  * neither is a median or a share over a window the counting epoch cut under a day: it is one lead's red-green loop, not
  * the project's day (the ranking waits the same way, `MIN_RANK_DAYS`; `unmeasured` needs the whole of its
@@ -568,11 +603,14 @@ export async function readBudgetFacts(
   const weekAgo = new Date(options.now.getTime() - UNMEASURED_DAYS * DAY_MS)
   const weekFrom = countedFrom(weekAgo, options.epoch ?? null)
   const weekWhole = weekFrom.getTime() === weekAgo.getTime()
-  const { steps, week, prior } = await boundedRead(sql, 20_000, async (tx) => ({
+  const wantsPeak = wanted.some((b) => b.peakMib !== null)
+  const { steps, week, prior, branches } = await boundedRead(sql, 20_000, async (tx) => ({
+    branches: wantsPeak ? await stepBranches(tx, weekFrom, options.now) : [],
     week: wantsFast && weekWhole ? await stepNames(tx, weekFrom, options.now) : [],
     steps: await stepRows(tx, from, options.now),
     prior: wantsFail && beforeWhole ? await stepRows(tx, before, dayAgo) : [],
   }))
+  const sessions = sessionsByStep(branches)
   const facts: BudgetFact[] = []
   for (const b of wanted) {
     const mine = steps.filter((s) => s.repo === b.project && ofGateLine(s))
@@ -597,14 +635,16 @@ export async function readBudgetFacts(
       })
     }
     if (b.peakMib !== null) {
-      const peak = Math.max(0, ...mine.map((s) => s.peak ?? 0))
+      const largest = mine
+        .filter((s) => s.peak !== null && peakCounts(s, sessions))
+        .toSorted((x, y) => (y.peak ?? 0) - (x.peak ?? 0) || y.at.getTime() - x.at.getTime())[0]
       facts.push({
         project: b.project,
         repo: b.repo,
         budget: 'peak',
         limit: b.peakMib % 1024 === 0 ? `${b.peakMib / 1024}GiB` : `${b.peakMib}MiB`,
-        value: `the largest step peaked at ${peak} MiB`,
-        over: peak > b.peakMib,
+        value: peakValue(largest),
+        over: (largest?.peak ?? 0) > b.peakMib,
       })
     }
     if (b.failShare !== null) {

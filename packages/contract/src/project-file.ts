@@ -318,7 +318,7 @@ const Budgets = z.strictObject({
     .optional()
     .meta(
       about(
-        'the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted',
+        'the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted, and a step that is no check counts once two sessions ran it within a week',
         THROUGHPUT,
       ),
     ),

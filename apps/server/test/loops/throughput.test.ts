@@ -1071,7 +1071,28 @@ describe('step peaks count the default gate only', () => {
     })
     expect(facts.find((f) => f.budget === 'peak')).toMatchObject({
       over: false,
-      value: 'the largest step peaked at 1000 MiB',
+      value: expect.stringMatching(
+        /^the largest step peaked at 1000 MiB: `pb check` on mini, branch master, commit not recorded, at /,
+      ),
+    })
+  })
+
+  test('the peak budget counts a one-off ad-hoc step of one Issue no more than the ranking does', async () => {
+    const peakOf = async (repo: string) => {
+      const facts = await readBudgetFacts(db.sql, {
+        now: T0,
+        budgets: [{ project: repo, repo, fastMs: null, fastTarget: 'check-fast', peakMib: 2048, failShare: null }],
+      })
+      return facts.find((f) => f.budget === 'peak')
+    }
+    await step({ repo: 'adhoc', at: ago(HOUR), ms: 60_000, peak: 1000, branch: 'master' })
+    await step({ repo: 'adhoc', name: 'adhoc measure', at: ago(HOUR), ms: 60_000, peak: 4000, branch: 'factory/70-1' })
+    expect(await peakOf('adhoc')).toMatchObject({ over: false, value: expect.stringContaining('`adhoc check`') })
+    // a second session three days earlier: the step recurs, so its run of today counts
+    await step({ repo: 'adhoc', name: 'adhoc measure', at: ago(3 * DAY), ms: 60_000, peak: 10, branch: 'factory/71-1' })
+    expect(await peakOf('adhoc')).toMatchObject({
+      over: true,
+      value: expect.stringContaining('4000 MiB: `adhoc measure` on mini, branch factory/70-1'),
     })
   })
 })
