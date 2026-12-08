@@ -1,9 +1,10 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PlanRowView } from '@software-factory/contract'
 import { parse } from 'yaml'
+import { isRowMove } from '../src/land-row.ts'
 import {
   BRANCH,
   COVERED,
@@ -24,7 +25,7 @@ useLandWorld()
 
 const OPEN = 'docs/plan/demo/a.yaml'
 const DONE = 'docs/plan/demo/done/a.yaml'
-const MOVE = 'docs(plan): move row a to done'
+const MOVE = 'docs: move row a to done'
 
 const view = (over: Partial<PlanRowView>): PlanRowView => ({
   key: 'a',
@@ -64,6 +65,29 @@ const moves = async (range: string) =>
   (await git(work, 'log', '--format=%s', range)).split('\n').filter((subject) => subject === MOVE)
 
 describe('factory land: the row of the landed Issue', () => {
+  test('recognizes both current and previously written row-move commits', () => {
+    expect(isRowMove(MOVE)).toBe(true)
+    expect(isRowMove('docs(plan): move row a to done')).toBe(true)
+    expect(isRowMove('docs(other): move row a to done')).toBe(false)
+  })
+
+  test('lands a row when the commit hook only allows no scope or a JK-number scope', async () => {
+    await row()
+    const hook = join(work, '.git/hooks/commit-msg')
+    await writeFile(
+      hook,
+      '#!/bin/sh\nif grep -Eq "^[a-z]+\\([^)]*\\):" "$1" && ! grep -Eq "^[a-z]+\\(JK-[0-9]+\\):" "$1"; then exit 1; fi\n',
+    )
+    await chmod(hook, 0o755)
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain(`land: row: moved ${OPEN} to done/ (issue_7), committed`)
+    expect(await moves('origin/master')).toEqual([MOVE])
+    expect(existsSync(join(work, OPEN))).toBe(false)
+    const moved = parse(await git(origin, 'show', `master:${DONE}`)) as Record<string, unknown>
+    expect(moved).toMatchObject({ issue: 7, outcome: 'done' })
+  })
+
   test('moves to done/ with issue and outcome inside the squashed commit, and the ship reads it as reviewed', async () => {
     await row()
     await writeFile(join(state, 'squash'), '')

@@ -11,7 +11,7 @@ import { doneText } from './plan-tidy.ts'
  * asks no review for, while an amended commit would be another change than the one reviewed once the base moved. A squash
  * lands it inside the one commit.
  */
-const SUBJECT = /^docs\(plan\): move row \S+ to done$/
+const SUBJECT = /^docs(?:\(plan\))?: move row \S+ to done$/
 
 export const isRowMove = (subject: string): boolean => SUBJECT.test(subject)
 
@@ -101,7 +101,7 @@ export async function moveLandedRow(sh: RowShell, input: RowMove): Promise<strin
   if (added.code !== 0) return undo(lastLine(added))
   const checked = await sh.run(['factory', 'plan', 'check', 'docs/plan'])
   if (checked.code !== 0) return undo(`factory plan check failed on the moved folder: ${lastLine(checked)}`)
-  const committed = await git('commit', '--quiet', '-m', `docs(plan): move row ${row.key} to done`)
+  const committed = await git('commit', '--quiet', '-m', `docs: move row ${row.key} to done`)
   if (committed.code !== 0) return undo(`the commit failed: ${lastLine(committed)}`)
   return `moved ${from} to done/ (issue_${issue}), committed`
 }
