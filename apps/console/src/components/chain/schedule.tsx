@@ -86,7 +86,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
   const axis = chartLabels.axis({
     domain: [new Date(now), new Date(schedule.end)],
     nice: false,
-    format: (date) => format.date(date, 'weekday', { day: 'numeric' }),
+    format: (date) => format.date(date, 'weekday', { day: 'numeric', timeZone: 'UTC' }),
     size: 12,
   })
   const onAxis = schedule.items.filter((item) => !item.later)
