@@ -1,5 +1,4 @@
 import { QueryCache, type QueryExecuteOptions, type QueryKey } from '@tanstack/react-query'
-// oxlint-disable-next-line basalt/import-boundary -- the snapshot is the whole dehydrated cache, restored as the first paint after a reload; persisted() keeps one keyed value per store, which this is not
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
 import { createQueryClient, type Freshness } from 'basalt-ui/data'
 import { ApiError, ShapeError, onNewerServer } from '@/lib/api'

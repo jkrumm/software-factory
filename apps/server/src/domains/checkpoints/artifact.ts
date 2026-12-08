@@ -146,9 +146,12 @@ function readImage(raw: unknown, problems: string[]): ImageAnchor | null {
   }
   const before = problems.length
   const { occurrence, srcHash: hash, label: rawLabel, x, y } = raw
-  if (
-    !(typeof occurrence === 'number' && Number.isInteger(occurrence) && occurrence >= 0 && occurrence <= MAX_OCCURRENCE)
-  )
+  if (!(
+    typeof occurrence === 'number' &&
+    Number.isInteger(occurrence) &&
+    occurrence >= 0 &&
+    occurrence <= MAX_OCCURRENCE
+  ))
     problems.push('image.occurrence (a whole number from 0)')
   if (!(typeof hash === 'string' && /^[0-9a-f]{0,8}$/.test(hash)))
     problems.push("image.srcHash ('' or up to 8 lowercase hex characters)")

@@ -1,7 +1,6 @@
 // Sets zod's jitless mode before any schema parses (the CSP reports its probe)
 import '@/lib/zod-csp'
 import { RouterProvider } from '@tanstack/react-router'
-// oxlint-disable-next-line basalt/import-boundary -- restores the snapshot of the query cache (queries/client.ts) as the first paint after a reload; persisted() keeps one keyed value per store, which this is not
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { defaultShouldDehydrateQuery } from '@tanstack/react-query'
 import { BasaltProvider, routerDefaults } from 'basalt-ui/router'
