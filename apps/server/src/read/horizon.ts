@@ -15,15 +15,15 @@ import { issueId } from '../kernel/ids.ts'
 import type { PlanEventKind } from '../kernel/plan-status.ts'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
-import { costOfIssueAttempts, factsOf } from './kpis-seats.ts'
+import { costOfIssueAttempts } from './kpis-seats.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readReady } from './ready.ts'
-import { readLeadSeats } from './seats.ts'
+import { readLeadSeats, type SeatTable } from './seats.ts'
 import { readShipSplit } from './ship-split.ts'
 import { readStoredPlanFiles } from './stored-plan-files.ts'
-import { percentile, windowOf } from './stats.ts'
+import { readTierMinutes } from './tier-minutes.ts'
 
 /**
  * The one horizon read (`read horizon`, `plan list`, the roadmap, the Pulse): the plans' ready and work-blocked Issues
@@ -40,6 +40,8 @@ export interface HorizonOptions {
   queue?: QueueReasons | null
   /** `config/products.json` as read */
   productsFile: unknown
+  /** the seat an unstarted Issue is planned on; absent, it weighs as the lead row's */
+  seatTable?: SeatTable | undefined
 }
 
 const PlanIssueRow = z.object({ id: z.string(), plan: z.string().nullable(), open: z.boolean() })
@@ -66,6 +68,8 @@ export interface PathNode {
   /** the days from now before which it cannot start (a date wait) */
   notBefore: number
   blockers: readonly string[]
+  /** the days a blocker's edge waits after it closes, by blocker */
+  lags?: ReadonlyMap<string, number>
 }
 
 /** The longest remaining chain that ends at each node, in days; an edge back into the walk is dropped. */
@@ -78,7 +82,10 @@ export function pathDaysOf(nodes: ReadonlyMap<string, PathNode>): (id: string) =
     const node = nodes.get(id)
     if (!node || walking.has(id)) return 0
     walking.add(id)
-    const below = node.blockers.reduce((most, blocker) => Math.max(most, finish(blocker)), 0)
+    const below = node.blockers.reduce(
+      (most, blocker) => Math.max(most, finish(blocker) + (node.lags?.get(blocker) ?? 0)),
+      0,
+    )
     walking.delete(id)
     const total = Math.max(node.notBefore, below) + node.days
     done.set(id, total)
@@ -170,26 +177,51 @@ interface Reading {
   shipped: Map<string, number>
 }
 
-/** The median working days of a closed Issue of the window by its seat tier; the lead row's for a tier unknown. */
-async function workingDays(sql: SQL, now: Date): Promise<(tier: string | null) => number> {
-  const facts = (await factsOf(sql, windowOf(now, HORIZON_WINDOW_DAYS), now)).filter((f) => f.cycle_ms !== null)
-  const median = (list: typeof facts): number | null =>
-    percentile(
-      list.map((f) => f.working_ms),
-      0.5,
-    )
-  const fallback = median(facts.filter((f) => f.seat === 'lead')) ?? median(facts) ?? 0
-  const byTier = new Map<string, number>()
-  for (const tier of new Set(facts.flatMap((f) => (f.tier === null ? [] : [f.tier]))))
-    byTier.set(tier, median(facts.filter((f) => f.tier === tier)) ?? fallback)
-  return (tier) => ((tier === null ? undefined : byTier.get(tier)) ?? fallback) / DAY_MS
+const DateGate = z.object({ issue_id: z.string(), ref: z.string(), due: z.date().nullable() })
+const DayWait = z.object({
+  issue_id: z.string(),
+  after_issue: z.string(),
+  days: z.number(),
+  closed_at: z.date().nullable(),
+})
+
+/**
+ * Each Issue's own dated waits: the days from now before which it cannot start (its date gates, and a day wait on a
+ * blocker already closed), and the days it waits after a blocker still open. Read per Issue: `read ready` groups the
+ * Issues under one root, which keeps one date.
+ */
+async function datedWaits(sql: SQL, now: Date) {
+  const [gates, waits] = await Promise.all([
+    sql`SELECT issue_id, ref, due FROM factory.planning_gates WHERE kind = 'date' AND passed_at IS NULL` as Promise<
+      unknown[]
+    >,
+    sql`SELECT e.issue_id, e.after_issue, e.days,
+        (SELECT max(x.at) FROM factory.issue_events x
+          WHERE x.issue_id = e.after_issue AND x.result = 'applied' AND x.to_state = 'closed') AS closed_at
+      FROM factory.planning_edges e
+      WHERE e.satisfied_at IS NULL AND e.held_at IS NULL AND e.days IS NOT NULL` as Promise<unknown[]>,
+  ])
+  const notBefore = new Map<string, number>()
+  const hold = (issue: string, at: number): void => {
+    if (!Number.isNaN(at)) notBefore.set(issue, Math.max(notBefore.get(issue) ?? 0, (at - now.getTime()) / DAY_MS))
+  }
+  const lags = new Map<string, Map<string, number>>()
+  // a plan's date gate is stored with no due time: its date is the ref
+  for (const gate of gates.map((raw) => DateGate.parse(raw)))
+    hold(gate.issue_id, gate.due?.getTime() ?? Date.parse(gate.ref))
+  for (const wait of waits.map((raw) => DayWait.parse(raw))) {
+    if (wait.closed_at) hold(wait.issue_id, wait.closed_at.getTime() + wait.days * DAY_MS)
+    else lags.set(wait.issue_id, (lags.get(wait.issue_id) ?? new Map()).set(wait.after_issue, wait.days))
+  }
+  return { notBefore, lags }
 }
 
 async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
   const { now } = options
   const queue = options.queue ?? null
   const read = await plansRead(sql, options)
-  const [ready, chain, split, daysOf] = await Promise.all([
+  const lead = (await options.seatTable?.lead().catch(() => null))?.tier ?? null
+  const [ready, chain, split, minutesOf, own] = await Promise.all([
     readReady(sql, {
       now,
       queue,
@@ -199,20 +231,17 @@ async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
     }),
     readChain(sql, now, { queue: queue ?? undefined }),
     readShipSplit(sql, { now, days: HORIZON_WINDOW_DAYS, projects: read.open }),
-    workingDays(sql, now),
+    readTierMinutes(sql, now, lead),
+    datedWaits(sql, now),
   ])
 
   const readyIds = new Set(ready.ready.map((r) => r.issue))
   const classOf = new Map<string, ReadyClass>()
-  /** days from now to the date a date wait ends, by the Issue behind it */
-  const dated = new Map<string, number>()
+  const behindDate = new Set<string>()
   for (const root of ready.roots ?? [])
     for (const issue of root.issues) {
       classOf.set(issue, root.class)
-      // a plan's date gate is stored with no due time: its date is the ref
-      const gate = root.class === 'gate' && root.gate?.kind === 'date' ? root.gate : null
-      const at = Date.parse(gate?.nextCheck ?? gate?.ref ?? '')
-      if (!Number.isNaN(at)) dated.set(issue, Math.max(0, (at - now.getTime()) / DAY_MS))
+      if (root.class === 'gate' && root.gate?.kind === 'date') behindDate.add(issue)
     }
   const counted = read.issues
     .filter((row) => row.open)
@@ -225,12 +254,13 @@ async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
   // what moves on its own: ready, running, behind work or behind a date; an owner's wait, a hold or a stop ends no date
   const moves = (id: string): boolean => {
     const stands = classOf.get(id)
-    return stands === undefined || stands === 'work' || dated.has(id)
+    return stands === undefined || stands === 'work' || behindDate.has(id)
   }
   const openIssues = chain.nodes.filter((node) => node.kind === 'issue' && node.state !== 'closed')
   const seats = await readLeadSeats(
     sql,
     openIssues.map((node) => node.id),
+    options.seatTable,
   )
   const blockers = new Map<string, string[]>()
   for (const edge of chain.edges)
@@ -244,8 +274,9 @@ async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
         return [
           node.id,
           {
-            days: works ? daysOf(seats.get(node.id)?.tier ?? null) : 0,
-            notBefore: Math.max(date, dated.get(node.id) ?? 0),
+            days: works ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000) : 0,
+            notBefore: Math.max(date, own.notBefore.get(node.id) ?? 0),
+            lags: own.lags.get(node.id) ?? new Map(),
             blockers: blockers.get(node.id) ?? [],
           },
         ]

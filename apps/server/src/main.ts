@@ -777,6 +777,7 @@ async function serve(booted: Booted): Promise<void> {
       queueReasons,
       queueOrder: async () => (await queueView())?.map((entry) => entry.issue) ?? null,
       plans: plansOfRoadmap,
+      seatTable,
     },
     done: { sql, projectGroupsFile: settings.projectGroupsFile },
     readModels: {

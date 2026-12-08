@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { HorizonModel, PlanListModel, PulseModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
-import { pathDaysOf } from '../../src/read/horizon.ts'
+import { type PathNode, pathDaysOf } from '../../src/read/horizon.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const NOW = new Date('2026-12-06T12:00:00Z')
@@ -210,4 +210,12 @@ test('a date wait counts at its date, and a cycle ends', () => {
   )
   expect(finish('c')).toBe(7)
   expect(finish('x')).toBe(2)
+  // a day wait on an open blocker follows its end
+  const waited = pathDaysOf(
+    new Map<string, PathNode>([
+      ['a', node(1, 0, [])],
+      ['b', { ...node(1, 0, ['a']), lags: new Map([['a', 14]]) }],
+    ]),
+  )
+  expect(waited('b')).toBe(16)
 })

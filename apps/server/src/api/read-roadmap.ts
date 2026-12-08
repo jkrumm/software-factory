@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { type QueueReasons } from '../read/flow.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProductsFile, readRoadmap, type RoadmapPlans } from '../read/roadmap.ts'
+import type { SeatTable } from '../read/seats.ts'
 import { errorResponses } from './errors.ts'
 
 /** The tracked file of this checkout or release: `config/products.json`. */
@@ -23,6 +24,8 @@ export interface RoadmapDeps {
   projectGroupsFile?: string
   /** the products file; unset, `config/products.json` */
   productsFile?: string
+  /** the planned seat of an unstarted Issue, which the horizon's critical path weighs */
+  seatTable?: SeatTable
   now?: () => Date
 }
 
@@ -56,6 +59,7 @@ export const roadmapRoutes = (deps: RoadmapDeps | undefined) =>
             queueOrder,
             groups,
             productsFile,
+            seatTable: deps.seatTable,
           }),
         ),
       )

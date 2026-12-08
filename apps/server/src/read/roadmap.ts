@@ -26,6 +26,7 @@ import { QueueRow, liveQueueRows, queueKindOf, type QueueReasons, readOpenIssueR
 import { readHorizon } from './horizon.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
+import type { SeatTable } from './seats.ts'
 import { type ProductProject, type Products, productsOf } from './products.ts'
 import { plural, productRootsOf } from './roadmap-roots.ts'
 import { readShipSplit } from './ship-split.ts'
@@ -414,6 +415,7 @@ export async function readRoadmap(
     productsFile: unknown
     /** the horizon a caller already read; absent, it is read here */
     horizon?: HorizonFigures
+    seatTable?: SeatTable | undefined
   },
 ): Promise<RoadmapModel> {
   const { now } = options
@@ -425,7 +427,13 @@ export async function readRoadmap(
     readDrains(sql, now),
     readShipSplit(sql, { now, days: WEEK_DAYS, projects: projects.filter((p) => !p.work) }),
     readChain(sql, now, { queue: options.queue ?? undefined }),
-    options.horizon ?? readHorizon(sql, { now, queue: options.queue, productsFile: options.productsFile }),
+    options.horizon ??
+      readHorizon(sql, {
+        now,
+        queue: options.queue,
+        productsFile: options.productsFile,
+        seatTable: options.seatTable,
+      }),
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)
   return roadmapOf({

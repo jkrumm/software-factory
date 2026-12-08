@@ -28,7 +28,7 @@ A shift is short and stateless. It starts from this charter, its last ten lines 
 2. Stale waits, oldest first. If the act is one of its verbs, act. Otherwise name who acts and how the wait ends.
 3. A repeated Errand: find the way round it (another source, another door) or join the two Errands. File the cause once.
 4. A burst: keep one Issue, cancel the rest naming the kept number, file the cause on the finder.
-5. Horizon: per product, ready and filable rows and days of work at last week's pace. Name the product that runs dry first.
+5. Horizon (section 8): per product, the days its ready and work-blocked Issues last at what it shipped a day. Name the product that runs dry first.
 6. The other members' lines: turn their open referrals into acts, or answer them.
 7. Write one line, with `factory team log`. A line only written as an answer is not recorded.
 

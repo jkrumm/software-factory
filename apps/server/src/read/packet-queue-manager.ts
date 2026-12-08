@@ -282,7 +282,14 @@ export async function readQueueManagerPacket(
     ownerSection(needs.items, repos),
     await repeatedErrands(sql, now, repos, input.groupKeyOf),
     chainSection(chain, now),
-    horizonSection(await readHorizon(sql, { now, queue: facts.queue, productsFile: input.productsFile })),
+    horizonSection(
+      await readHorizon(sql, {
+        now,
+        queue: facts.queue,
+        productsFile: input.productsFile,
+        seatTable: input.seatTable,
+      }),
+    ),
     capacitySection(facts, machines.machines, repos),
     record.team,
     record.acts,

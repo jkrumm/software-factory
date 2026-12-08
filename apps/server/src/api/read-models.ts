@@ -272,7 +272,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       deps?.queueReasons?.().catch(() => null),
       readProductsFile(deps?.productsFile ?? DEFAULT_PRODUCTS_FILE),
     ])
-    return { now: now(), queue, productsFile }
+    return { now: now(), queue, productsFile, seatTable: deps?.seatTable }
   }
   return new Elysia({ prefix: '/v1' })
     .get(

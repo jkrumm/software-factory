@@ -6,6 +6,7 @@ import { readHorizon } from './horizon.ts'
 import { readProjectGroups } from './project-groups.ts'
 import { readPulse } from './pulse.ts'
 import { readProductsFile, type RoadmapPlans } from './roadmap.ts'
+import type { SeatTable } from './seats.ts'
 
 type PulseOptions = Parameters<typeof readPulse>[1]
 
@@ -18,6 +19,8 @@ export interface PulseSources {
   /** the plans with each row's state, for the headline's supply; absent, no plan is open */
   roadmapPlans?: RoadmapPlans
   projectGroupsFile?: string
+  /** the planned seat of an unstarted Issue, which the horizon's critical path weighs */
+  seatTable?: SeatTable | undefined
   /** the products file (`config/products.json`) */
   productsFile: string
 }
@@ -37,7 +40,12 @@ export async function readPulseModel(
     readProjectGroups(sources.projectGroupsFile),
     readProductsFile(sources.productsFile),
   ])
-  const { all, products } = await readHorizon(sources.sql, { now: options.now, queue, productsFile })
+  const { all, products } = await readHorizon(sources.sql, {
+    now: options.now,
+    queue,
+    productsFile,
+    seatTable: sources.seatTable,
+  })
   const horizon = { all, products }
   const headline = await readHeadline(sources.sql, {
     horizon,

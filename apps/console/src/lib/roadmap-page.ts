@@ -90,7 +90,7 @@ export function horizonMark(horizon: RoadmapProduct['horizon'], target: RoadmapM
 
 export const horizonSentence = (product: RoadmapProduct, target: RoadmapModel['target']): string =>
   product.horizon.days === null
-    ? `${product.name}: no supply row to count`
+    ? `${product.name}: no planned supply`
     : `${product.name}: ${product.horizon.days} days of supply, target ${target.home} days`
 
 /** Warn is only for what is the owner's: a pause he set, or a wait he ends. */
