@@ -160,9 +160,7 @@ test("a product's stats are the sum of its plans'", async () => {
   expect(product.rows.total).toBe(alpha.rows.total + side.rows.total)
   expect(product.rows.shipped).toBe(alpha.rows.shipped + side.rows.shipped)
   expect(sumOf(product.rows)).toBe(product.rows.total)
-  expect(product.followUpsByEdge.shippedRows).toBe(
-    alpha.followUpsByEdge.shippedRows + side.followUpsByEdge.shippedRows,
-  )
+  expect(product.followUpsByEdge.shippedRows).toBe(alpha.followUpsByEdge.shippedRows + side.followUpsByEdge.shippedRows)
 })
 
 test('--days narrows the figures, never the rows, and a name that is neither is a 404', async () => {

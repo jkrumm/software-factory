@@ -167,7 +167,8 @@ async function plansRead(sql: SQL, options: HorizonOptions) {
   }
 }
 
-export const productOfPlan = (products: Products, plan: string): string => products.productOf(plan.slice(0, plan.indexOf('/')))
+export const productOfPlan = (products: Products, plan: string): string =>
+  products.productOf(plan.slice(0, plan.indexOf('/')))
 
 export interface Reading {
   read: Awaited<ReturnType<typeof plansRead>>
@@ -245,8 +246,7 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
       classOf.set(issue, root.class)
       if (root.class === 'gate' && root.gate?.kind === 'date') behindDate.add(issue)
     }
-  const standsOf = (issue: string): Counted['stands'] =>
-    readyIds.has(issue) ? 'ready' : (classOf.get(issue) ?? null)
+  const standsOf = (issue: string): Counted['stands'] => (readyIds.has(issue) ? 'ready' : (classOf.get(issue) ?? null))
   const counted = read.issues
     .filter((row) => row.open)
     .map((row): Counted => ({ id: row.id, plan: row.plan, stands: standsOf(row.id) }))
