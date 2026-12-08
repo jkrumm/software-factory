@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ACCEPTED_DRIFT_SUFFIX, AcceptedDrift, REVIEWED_TIP_DIR } from '@software-factory/contract'
+import { AgwReview } from '../../server/src/adapters/quality/review.ts'
+import { type Run, runProcess } from '../../server/src/adapters/process.ts'
+import { reviewOf } from '../../server/src/domains/quality/evidence.ts'
 import { chainRenames } from '../src/land-regenerate.ts'
 import { BRANCH, COVERED, dir, git, land, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
 
@@ -74,6 +77,51 @@ describe('factory land with generated files', () => {
     expect(result.code).toBe(0)
     expect(await tableOnMaster()).toBe('a\nb\nc\nz')
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  // Issue 5529's range: a reviewed feature and two fixes, a regenerate commit, a base that moves again in the CI wait,
+  // and a ledger that calls the feature and the regenerate commit uncovered once they have landed.
+  test('the record the land leaves makes the ship read the landed range as covered', async () => {
+    await commit(work, 'fix: a first finding', { 'routes/b': 'one\n' })
+    await commit(work, 'fix: a second finding', { 'routes/b': 'two\n' })
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd '${other()}' && git pull -q origin master && touch routes/c && printf 'a\\nc\\nz\\n' > table.txt && git add . && git commit -qm 'feat: route c' && git push -q origin master\n`,
+    )
+    expect((await land().done).code).toBe(0)
+
+    const kept = await readFile(join(work, '.git', REVIEWED_TIP_DIR, `7${ACCEPTED_DRIFT_SUFFIX}`), 'utf8')
+    const { from, tip, base, head } = AcceptedDrift.parse(JSON.parse(kept.trim().split('\n').at(-1) ?? ''))
+    expect(head).toBe(await masterOf())
+    const landed = (await git(work, 'log', '--reverse', '--format=%H %s', `${base}..${head}`))
+      .split('\n')
+      .map((line) => {
+        const [sha = '', ...subject] = line.split(' ')
+        return { sha, subject: subject.join(' '), required: 'standard' }
+      })
+    const stale = landed.filter(({ subject }) => !subject.startsWith('fix: '))
+    expect(stale.map(({ subject }) => subject)).toEqual([
+      'feat: the feature',
+      'feat: a route',
+      'chore: regenerate after rebase',
+    ])
+    const run: Run = async (cmd, timeoutMs, options) => {
+      if (cmd[0] !== 'agw') return runProcess(cmd, timeoutMs, options)
+      if (cmd[2] === 'route') return { exitCode: 0, stdout: '{"tier":"standard"}' }
+      const answer = cmd.includes(`${from}..${tip}`)
+        ? {
+            covered: true,
+            commits: [{ sha: tip, subject: '', required: 'standard', coveredBy: 'rv_1' }],
+            uncovered: [],
+          }
+        : { covered: false, commits: landed, uncovered: stale.map(({ sha }) => sha) }
+      return { exitCode: 0, stdout: JSON.stringify(answer) }
+    }
+    const ranges = [{ base, head }]
+    const read = await new AgwReview({ bin: 'agw', run }).read({ repo: work, ranges, issue: 7 })
+    expect(reviewOf({ ranges, read: read.ok ? read.value : null, problem: null }).status).toBe('covered')
   })
 
   test('a hand-resolved conflict keeps its review through a rebase that regenerates', async () => {
