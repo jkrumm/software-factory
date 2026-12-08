@@ -19,6 +19,7 @@ import {
   hasSessionLimit,
   reserveBudget,
   reserveHold,
+  freshnessOf,
   newestAge,
   sessionRolled,
   weeklyDisagreement,
@@ -276,6 +277,8 @@ function usage(reg0: Registry, json: boolean): void {
   const rows = Object.entries(reg.accounts).map(([id, a]) => {
     const x = cache.samples[id]
     const until = cache.exhausted[id]
+    const newest = newestAge(x, now) // Infinity with no window
+    const ageS = x ? Math.round(newest / 1000) : null
     return {
       id,
       plan: planTier(a.plan),
@@ -286,7 +289,9 @@ function usage(reg0: Registry, json: boolean): void {
       seven_day: x?.w ?? null,
       five_hour_resets_at: x?.s_reset ?? null,
       seven_day_resets_at: x?.w_reset ?? null,
-      age_s: x ? Math.round(newestAge(x, now) / 1000) : null,
+      age_s: ageS,
+      sampled_at: Number.isFinite(newest) ? Math.round((now - newest) / 1000) : null,
+      freshness: freshnessOf(ageS),
       five_hour_age_s: x && x.s !== null && x.s_ts !== null ? Math.round((now - x.s_ts) / 1000) : null,
       seven_day_age_s: x && x.w !== null && x.w_ts !== null ? Math.round((now - x.w_ts) / 1000) : null,
       source: x?.src ?? null,

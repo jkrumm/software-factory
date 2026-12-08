@@ -312,7 +312,7 @@ export const run = async (c: Case) => {
 
 export type Result = Awaited<ReturnType<typeof run>>
 
-/** The additive fields of registry v2 (packages/accounts/docs/accounts.md §usage --json, §Samples): the v1 CLI has none of them. */
+/** The additive fields since the v1 CLI (packages/accounts/docs/accounts.md §usage --json, §Samples): it has none of them. */
 const ADDITIVE_ROW = [
   'mode',
   'mode_override',
@@ -321,6 +321,8 @@ const ADDITIVE_ROW = [
   'seven_day_source',
   'seven_day_disagreement',
   'endpoint',
+  'sampled_at',
+  'freshness',
 ]
 const ADDITIVE_SAMPLE = ['limits', 'scoped_shares', 'limits_ts', 'w_src', 'w_held']
 const strip = (o: Record<string, unknown>, keys: string[]) => {

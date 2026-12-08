@@ -23,6 +23,8 @@ export const WEEKLY_MAX_EXPIRING = 98
 export const WEEKLY_MAX_FINAL = 100
 export const FINAL_S = 3 * 3600
 export const FRESH_MS = 10 * 60_000
+/** A reading up to this old is `aging`, beyond it `stale` (`freshnessOf`; the picker's eligibility is STALE_OK_MS). */
+export const AGING_MS = 30 * 60_000
 /** 5 h reset times this close are one window (the statusline rounds to the second, the endpoint does not). */
 export const SAME_WINDOW_S = 120
 /** The one feed that is this package's own server read at its timestamp: only it may lower a weekly figure inside its window. */
@@ -656,6 +658,13 @@ export const sampleAge = (x: Sample | undefined, nowMs: number) =>
 /** Newest window, for display. */
 export const newestAge = (x: Sample | undefined, nowMs: number) =>
   windowAges(x, nowMs).length ? Math.min(...windowAges(x, nowMs)) : Infinity
+export type Freshness = 'fresh' | 'aging' | 'stale' | 'none'
+/** The one staleness rule every reader of `usage --json` shares; `none`: there is no sample (no finite age). */
+export const freshnessOf = (ageS: number | null): Freshness => {
+  if (ageS === null || !Number.isFinite(ageS)) return 'none'
+  if (ageS * 1000 <= FRESH_MS) return 'fresh'
+  return ageS * 1000 <= AGING_MS ? 'aging' : 'stale'
+}
 /** True when at least one window is young enough to judge by. */
 export const usable = (x: Sample | undefined, nowMs: number) => windowAges(x, nowMs).some((a) => a < STALE_OK_MS)
 
