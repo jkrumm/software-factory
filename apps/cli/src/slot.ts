@@ -168,6 +168,15 @@ export async function stopCommand(
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
+/** A package install writes `node_modules` into the tree it runs in, and a step host returns no files: it stays on the mini. A verb
+ * anywhere after the program counts (a flag may come first); a word that only looks like one keeps the step on the mini. */
+const INSTALLERS = new Set(['bun', 'npm', 'pnpm', 'yarn'])
+const INSTALL_VERBS = new Set(['install', 'i', 'add', 'ci'])
+const installsDependencies = (command: readonly string[]): boolean => {
+  const [program = ''] = command
+  return INSTALLERS.has(program.split('/').pop() ?? program) && command.slice(1).some((word) => INSTALL_VERBS.has(word))
+}
+
 /** The directory the caller runs in, symlinks resolved: the form the server matches a step or a merge window to a lead's worktree by. */
 export function callerCwd(): string | undefined {
   try {
@@ -480,6 +489,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const command = [program, ...args]
   const travelling = portableCommand(command)
   const hostTool = travelling.some((argument, i) => argument !== command[i])
+  const installs = installsDependencies(command)
   const repoRoot = cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel'])
   const outside = namesAbsolutePath(travelling) ? pathOutside(travelling, repoRoot) : null
   if (outside !== null && pin !== undefined && pin !== 'mini')
@@ -489,6 +499,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const keptHome = (): string | null => {
     if (cwd === undefined) return 'the caller has no working directory'
     if (outside !== null) return `the command names ${outside}, outside the worktree`
+    if (installs) return 'an install writes node_modules into its tree, which a step host does not return'
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
     return miniOnly ? 'back on the mini after a run off it' : null
   }
