@@ -87,7 +87,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ['role get <role>', 'one role: {"role", "tier", "effort"}; unknown is exit 4'],
   [
     'slot run [--quick] [--name <label>] -- <cmd>',
-    "run <cmd> in one of the host's test slots (exit 75: no slot in time; a server that is down is waited for, then a host-local slot); --quick: a run of a few test files skips that line in a one-place lane and is stopped after 2 min (exit 124). The failed tests of a repo's red runs: factory read test-failures --repo <name>. A typecheck, lint, build or pack test is a step too: run one at a time, as --name '<project> static' so its size is learned, and leave a make target that takes its own slot unwrapped",
+    "run <cmd> in one of the host's test slots (exit 75: no slot in time; a server that is down is waited for, then a host-local slot); --quick: a run of a few test files skips that line in a one-place lane and is stopped after 2 min (exit 124). The failed tests of a repo's red runs: factory read test-failures --repo <name>. A typecheck, lint, build or pack test is a step too: slot each standalone command separately, as --name '<project> static' -- bun run lint, so its size is learned. Run a make target that takes its own slots directly, without wrapping it",
   ],
   [
     'deploy-lock --project <name> -- <cmd>',
