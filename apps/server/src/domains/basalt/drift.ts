@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
-import { localDay } from '../../kernel/clock.ts'
+import { localDay, OWNER_DAY_HOUR } from '../../kernel/clock.ts'
 
 /**
  * The Basalt Maintainer's drift job, as rules (row tm-basalt-drift). A daily read of what the three libraries and their
@@ -16,9 +16,6 @@ export const isLibrary = (name: string): name is Library => (LIBRARIES as readon
 /** The team member the wake reasons are for (`team:basalt-maintainer` in the event log). */
 export const MAINTAINER = 'basalt-maintainer'
 
-/** The hour of the host's day from which the job acts, once. */
-const DRIFT_FROM_HOUR = 7
-
 /** A library Issue that has stayed queued or waiting this long is a wake reason. */
 export const WAITING_MS = 2 * 3_600_000
 
@@ -27,7 +24,7 @@ export const dayOf = localDay
 
 /** Whether the job acts at `now`: from 07:00 host time, and not twice on one day. */
 export const driftDue = (now: Date, checkedDay: string | null): boolean =>
-  now.getHours() >= DRIFT_FROM_HOUR && checkedDay !== dayOf(now)
+  now.getHours() >= OWNER_DAY_HOUR && checkedDay !== dayOf(now)
 
 const Waivers = z.object({
   /** lint and doctor waivers in the consumer's basalt roots (disable directives and ejected parts) */

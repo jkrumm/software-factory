@@ -1,4 +1,5 @@
 import { DECISION_LIMITS } from '@software-factory/contract'
+import { OWNER_DAY_HOUR } from '../../kernel/clock.ts'
 import type { Host, Need } from '../../kernel/hands.ts'
 import { type Key, key } from '../../kernel/keys.ts'
 
@@ -34,12 +35,11 @@ export interface PageAction {
 /** The most buttons one message carries (ntfy's limit). */
 const MAX_ACTIONS = 3
 
-/** The owner's quiet hours, in the host's local time: from this hour, until that one. */
+/** The owner's quiet hours, in the host's local time: from this hour until `OWNER_DAY_HOUR`. */
 const QUIET_FROM = 23
-const QUIET_UNTIL = 7
 
 /** Whether a page waits: from 23:00 to 07:00 local only an incident's goes out. */
-export const isQuiet = (at: Date): boolean => at.getHours() >= QUIET_FROM || at.getHours() < QUIET_UNTIL
+export const isQuiet = (at: Date): boolean => at.getHours() >= QUIET_FROM || at.getHours() < OWNER_DAY_HOUR
 
 /** A Decision pages once, however often its steps replay. */
 export const decisionPageKey = (decision: string): Key => key('page', 'decision', decision)

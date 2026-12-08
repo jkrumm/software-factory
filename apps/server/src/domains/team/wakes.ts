@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { localDay } from '../../kernel/clock.ts'
+import { localDay, OWNER_DAY_HOUR } from '../../kernel/clock.ts'
 import { MEMBER_NAMES } from '../../kernel/events.ts'
 import { key } from '../../kernel/keys.ts'
 import { BUDGET, pausedBy, pauseState, shiftRunning, type TeamEvent } from './record.ts'
@@ -30,10 +30,10 @@ export const OWNER_TYPING_MS = 60_000
 
 /** The key prefix of a burst wake (`queue-manager-wakes.ts`). */
 export const BURST_PREFIX = 'burst:'
-/** The host-local hour the owner's day begins: before it a burst wake alone makes no shift due. */
-const OWNER_DAY_HOUR = 7
-
-/** A burst can wait for the morning: a night of them is one shift, not the day's cap. Any other wake takes it along. */
+/**
+ * From midnight to the owner's day a burst alone makes no shift due: a night of them is one shift, not the day's cap. Any
+ * other wake takes it along.
+ */
 const heldForDay = (wake: string, now: Date): boolean =>
   wake.startsWith(BURST_PREFIX) && now.getHours() < OWNER_DAY_HOUR
 
@@ -87,22 +87,28 @@ export function pendingWakes(events: readonly TeamEvent[], member: string): Wake
   return arrivedWakes(events, member).filter((wake) => !taken.has(wake.key))
 }
 
-/** When the member's `cap`th shift of the host-local day of `now` began; null while it has begun fewer. */
-export function capHitAt(events: readonly TeamEvent[], member: string, now: Date, cap: number): Date | null {
+/** When each shift of the member on the host-local day of `now` began, oldest first. */
+function shiftStarts(events: readonly TeamEvent[], member: string, now: Date): Date[] {
   const day = localDay(now)
-  const starts = events
+  return events
     .filter((event) => event.member === member && event.kind === 'shift_started' && localDay(event.at) === day)
     .map((event) => event.at)
     .sort((a, b) => a.getTime() - b.getTime())
-  return starts[cap - 1] ?? null
+}
+
+/** When the member's `cap`th shift of the host-local day of `now` began; null while it has begun fewer. */
+export function capHitAt(events: readonly TeamEvent[], member: string, now: Date, cap: number): Date | null {
+  return shiftStarts(events, member, now)[cap - 1] ?? null
 }
 
 /** What a member's record says about its wakes. Order-free except for the pending list, so a tie in time cannot change a count. */
 function memberWakes(events: readonly TeamEvent[], member: string, now: Date): MemberWakes {
-  const day = localDay(now)
   const own = events.filter((event) => event.member === member)
-  const startedToday = own.filter((event) => event.kind === 'shift_started' && localDay(event.at) === day).length
-  return { running: shiftRunning(own), startedToday, pending: pendingWakes(own, member) }
+  return {
+    running: shiftRunning(own),
+    startedToday: shiftStarts(own, member, now).length,
+    pending: pendingWakes(own, member),
+  }
 }
 
 export type WakeDecision =
