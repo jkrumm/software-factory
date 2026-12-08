@@ -299,7 +299,8 @@ async function judge(
   const readCi = async (): Promise<CiOutcome | null> => {
     if (!commits.ok) return { read: null, problem: null }
     if (project.ok && !project.value.ci) return null
-    const read = await deps.ci.ofShip({ repo, commits: commits.value.commits })
+    const { commits: named, mergedSha } = commits.value
+    const read = await deps.ci.ofShip({ repo, commits: named, mergedSha })
     return read.ok
       ? { read: read.value, problem: null }
       : { read: null, problem: `CI could not be read: ${read.error.detail}` }

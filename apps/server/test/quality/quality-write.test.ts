@@ -11,7 +11,7 @@ import { showQuality } from '../../src/app/quality-read.ts'
 import { reopenIssue } from '../../src/app/quality-reopen.ts'
 import { type QualityUnit, type ShipDeps, shipIssue } from '../../src/app/quality-ship.ts'
 import { checkWatches, startWatchPort, type WatchDeps } from '../../src/app/quality-watch.ts'
-import type { AcceptanceEvidence, CiState, CommitRead, ReviewRead } from '../../src/domains/quality/evidence.ts'
+import type { AcceptanceEvidence, CiRead, CiState, CommitRead, ReviewRead } from '../../src/domains/quality/evidence.ts'
 import type {
   AttemptCheckout,
   Ci,
@@ -122,11 +122,12 @@ const proof: Proof = {
 }
 
 let commitCi: Result<CiState> = err(portError('refused', 'no token'))
+let shipCi: Result<CiRead> = err(portError('refused', 'no token'))
 let clearance: Result<string | null> = ok(null)
 const ci: Ci = {
   ofShip: async () => {
     if (uow.inTransaction()) inside.push('ci')
-    return err(portError('refused', 'no token'))
+    return shipCi
   },
   ofCommit: async () => commitCi,
   ofParent: async () => err(portError('refused', 'unused')),
@@ -192,6 +193,7 @@ beforeEach(async () => {
   proofRuns = 0
   proofInputs = []
   commitCi = err(portError('refused', 'no token'))
+  shipCi = err(portError('refused', 'no token'))
   alertsDownNow = []
   duringProof = async () => {}
   project = { windowMs: 30 * 60_000, deployMode: 'none', makeVerify: true, ci: true, probes: [] }
@@ -1368,6 +1370,51 @@ describe('the watch', () => {
       }
       alertsDownNow = ['Infra load5 per core']
       expect(value(await ship(issueId, 'call-2')).result).toBe('applied')
+    })
+  })
+
+  describe('the pull request head beside the merged commit', () => {
+    const headRead = (sameTree: boolean): Result<CiRead> =>
+      ok({ status: 'green', url: null, reason: null, pr: 4, headSha: 'd'.repeat(40), base: 'master', sameTree })
+
+    /** The ledger keys a repo by the text its Issues name it by, here the path `/repo/example`. */
+    const ledger = async (workflow: string, event: string, runId: number) => {
+      await db.sql`
+        INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at, conclusion)
+        VALUES ('/repo/example', ${runId}, ${workflow}, ${event}, 'master', 'x', ${clock.now()}, ${clock.now()}, ${clock.now()}, 'success')`
+    }
+
+    /** What the first check of a shipped Issue's Watch asks CI with. */
+    async function askedHead(runs: readonly [string, string][], sameTree = true) {
+      shipCi = headRead(sameTree)
+      const issueId = await working()
+      for (const [index, [workflow, event]] of runs.entries()) await ledger(workflow, event, index + 1)
+      value(await ship(issueId, 'call-1'))
+      await runEffects()
+      clock.advance(30 * 60_000)
+      value(await checkWatches(watchDeps()))
+      return proofInputs.at(-1)?.ci?.head
+    }
+
+    const both: [string, string][] = [
+      ['ci', 'pull_request'],
+      ['ci', 'push'],
+    ]
+
+    test('stands for it where the trees are equal and the ledger knows the repo', async () => {
+      expect(await askedHead(both)).toEqual({ sha: 'd'.repeat(40), pushOnly: false })
+    })
+
+    test('says so where a workflow runs on push alone', async () => {
+      expect(await askedHead([...both, ['deploy', 'push']])).toEqual({ sha: 'd'.repeat(40), pushOnly: true })
+    })
+
+    test('does not stand with unequal trees', async () => {
+      expect(await askedHead(both, false)).toBeUndefined()
+    })
+
+    test('does not stand in a repo the ledger holds nothing of', async () => {
+      expect(await askedHead([])).toBeUndefined()
     })
   })
 

@@ -1,5 +1,12 @@
 import * as z from 'zod'
-import { type CiLine, type CiRead, type CiState, ciStateOf, clearingCommit } from '../../domains/quality/evidence.ts'
+import {
+  type CiLine,
+  type CiRead,
+  type CiState,
+  ciStateOf,
+  clearingCommit,
+  standingOnHead,
+} from '../../domains/quality/evidence.ts'
 import type { Ci } from '../../domains/quality/ports.ts'
 import { statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
@@ -26,12 +33,15 @@ const Branch = z.array(
 
 const Commit = z.looseObject({ parents: z.array(z.looseObject({ sha: z.string().min(1) })) })
 
+const Tree = z.looseObject({ commit: z.looseObject({ tree: z.looseObject({ sha: z.string().min(1) }) }) })
+
 const Pulls = z.array(
   z.looseObject({
     number: z.number().int(),
     html_url: z.string().nullish(),
     merged_at: z.string().nullish(),
     head: z.looseObject({ sha: z.string().min(1) }),
+    base: z.looseObject({ ref: z.string().min(1) }).nullish(),
   }),
 )
 
@@ -87,16 +97,28 @@ export function githubCi(options: GithubCiOptions): Ci {
     return ok({ lines, fromActions: checks.fromActions })
   }
 
-  async function stateOf(slug: string, sha: string): Promise<Result<CiState, PortError>> {
+  async function stateOf(slug: string, sha: string, head?: string): Promise<Result<CiState, PortError>> {
     const checks = await checksOf(slug, sha)
     if (!checks.ok) return checks
     const { lines, fromActions } = checks.value
+    const ofHead = head ? await checksOf(slug, head) : null
+    const stood = ofHead?.ok ? standingOnHead(lines, ofHead.value.lines) : null
+    const byHead = stood ? { byHead: { proven: stood.proven, shown: lines.length } } : {}
     // "no check ran" would claim more than was read: another service's check runs are unseen here
     if (fromActions && lines.length === 0) {
       const reason = 'no Actions job or commit status (check runs were refused)'
-      return ok({ status: 'missing', url: null, reason })
+      return ok({ status: 'missing', url: null, reason, ...byHead })
     }
-    return ok(ciStateOf(lines))
+    return ok({ ...ciStateOf(stood?.lines ?? lines), ...byHead })
+  }
+
+  /** Whether two commits have the same tree; undefined where one of them could not be read. */
+  async function sameTree(slug: string, one: string, other: string): Promise<boolean | undefined> {
+    if (one === other) return true
+    const [a, b] = await Promise.all(
+      [one, other].map((sha) => read(`${api}/repos/${slug}/commits/${encodeURIComponent(sha)}`, Tree)),
+    )
+    return a?.ok && b?.ok ? a.value.commit.tree.sha === b.value.commit.tree.sha : undefined
   }
 
   /**
@@ -131,7 +153,7 @@ export function githubCi(options: GithubCiOptions): Ci {
   }
 
   return {
-    async ofShip({ repo, commits }): Promise<Result<CiRead>> {
+    async ofShip({ repo, commits, mergedSha }): Promise<Result<CiRead>> {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
       for (const sha of commits.slice(0, MAX_COMMITS_ASKED)) {
@@ -141,11 +163,14 @@ export function githubCi(options: GithubCiOptions): Ci {
         if (!pull) continue
         const state = await stateOf(slug.value, pull.head.sha)
         if (!state.ok) return state
+        const same = mergedSha ? await sameTree(slug.value, mergedSha, pull.head.sha) : undefined
         return ok({
           ...state.value,
           pr: pull.number,
           headSha: pull.head.sha,
           url: state.value.url ?? pull.html_url ?? null,
+          ...(pull.base ? { base: pull.base.ref } : {}),
+          ...(same === undefined ? {} : { sameTree: same }),
         })
       }
       return ok({
@@ -157,10 +182,10 @@ export function githubCi(options: GithubCiOptions): Ci {
       })
     },
 
-    async ofCommit({ repo, sha }): Promise<Result<CiState>> {
+    async ofCommit({ repo, sha, head }): Promise<Result<CiState>> {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
-      return stateOf(slug.value, sha)
+      return stateOf(slug.value, sha, head)
     },
 
     async ofParent({ repo, sha }): Promise<Result<CiState>> {

@@ -76,6 +76,11 @@ export interface QualityStore {
    * that no later pass of that Issue has answered: a red some other lead already owns. Empty when there is none.
    */
   openRegressionChecks(input: { repo: string; exceptIssue: IssueId; now: Date }): Promise<CheckRecord[]>
+  /**
+   * Whether the CI ledger holds, for `branch` since `since`, a push run of a workflow of the repo that never ran on a
+   * pull request; null where it holds no run of the repo at all.
+   */
+  pushOnlyWorkflow(input: { repo: string; branch: string; since: Date }): Promise<boolean | null>
   /** opens a watch; false when it was opened already (the same effect run again) */
   openWatch(watch: WatchRecord): Promise<boolean>
   /** open watches no check holds at `now`; the caller works out which are due */

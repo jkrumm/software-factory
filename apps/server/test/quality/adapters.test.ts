@@ -796,3 +796,84 @@ test('agw review: a change outside the generated files keeps no review', async (
   const land = await keptLand({ b: 'changed\n' })
   expect(await land.read(7)).toMatchObject({ ok: true, value: { covered: false } })
 })
+
+test('the head stands for a merged commit of its tree: proven checks count as green, the rest are waited for', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const run = (name: string, conclusion: string | null) => ({
+    name,
+    head_sha: 'x',
+    status: conclusion ? 'completed' : 'in_progress',
+    conclusion,
+  })
+  const merged: ReturnType<typeof run>[] = []
+  const routes = {
+    '/repos/o/app/commits/m1/check-runs': { check_runs: merged },
+    '/repos/o/app/commits/m1/status': { sha: 'm1', statuses: [] },
+    '/repos/o/app/commits/abcdef0123/check-runs': { check_runs: [run('build', 'success'), run('test', 'success')] },
+    '/repos/o/app/commits/abcdef0123/status': { sha: 'abcdef0123', statuses: [] },
+  }
+  const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(routes) })
+  const ask = async (head?: { sha: string; pushOnly: boolean }) =>
+    checks(
+      await new MakeAndProbes({ ci }).run(
+        {
+          repo: repo.path,
+          makeVerify: false,
+          probes: [],
+          ci: {
+            landedAt: 'm1',
+            mergedSha: 'm1',
+            mergedAt: '2026-01-01T12:00:00.000Z',
+            now: '2026-01-01T12:05:00.000Z',
+            ...(head ? { head } : {}),
+          },
+        },
+        signal(),
+      ),
+    )[0]
+  const head = { sha: 'abcdef0123', pushOnly: false }
+
+  // no check on the merged commit yet: at once, unless a workflow runs on push alone
+  expect(await ask(head)).toMatchObject({ ok: true, detail: expect.stringContaining('by its head abcdef0') })
+  expect(await ask({ ...head, pushOnly: true })).toMatchObject({ ok: false, blocked: true })
+  expect(await ask()).toMatchObject({ ok: false, blocked: true })
+
+  // the default branch's run of what the head ran is still running
+  merged.push(run('build', null), run('test', 'failure'))
+  expect(await ask(head)).toEqual({
+    name: 'ci',
+    ok: true,
+    detail: "CI green for m1: same tree as the green head abcdef0, 2 check(s) counted by the head's run",
+  })
+
+  // a check only the default branch runs is waited for, and regresses when red
+  merged.push(run('deploy', null))
+  expect(await ask(head)).toMatchObject({ ok: false, blocked: true })
+  merged[2] = run('deploy', 'failure')
+  expect(await ask(head)).toMatchObject({ ok: false, detail: 'deploy failure for m1' })
+
+  // unequal trees (no head given): today's answer
+  expect(await ask()).toMatchObject({ ok: false, detail: 'test failure for m1' })
+})
+
+test('github CI: the ship compares the merged commit’s tree with the head’s; an unread tree says nothing', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const routes = {
+    '/repos/o/app/commits/c1/pulls': [
+      { number: 9, merged_at: '2026-01-01T00:00:00Z', head: { sha: 'h9' }, base: { ref: 'main' } },
+    ],
+    '/repos/o/app/commits/h9/check-runs': { check_runs: [] },
+    '/repos/o/app/commits/h9/status': { sha: 'h9', statuses: [] },
+    '/repos/o/app/commits/h9': { commit: { tree: { sha: 't1' } } },
+    '/repos/o/app/commits/same': { commit: { tree: { sha: 't1' } } },
+    '/repos/o/app/commits/other': { commit: { tree: { sha: 't2' } } },
+  }
+  const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(routes) })
+  const of = async (mergedSha: string) => {
+    const read = await ci.ofShip({ repo: repo.path, commits: ['c1'], mergedSha })
+    return read.ok ? { base: read.value.base, sameTree: read.value.sameTree } : null
+  }
+  expect(await of('same')).toEqual({ base: 'main', sameTree: true })
+  expect(await of('other')).toEqual({ base: 'main', sameTree: false })
+  expect(await of('gone')).toEqual({ base: 'main', sameTree: undefined })
+})

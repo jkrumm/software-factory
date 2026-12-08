@@ -170,6 +170,19 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       return row ? CheckList.parse(z.object({ checks: z.unknown() }).parse(row).checks) : null
     },
 
+    async pushOnlyWorkflow({ repo, branch, since }) {
+      const [row] = await tx`
+        SELECT EXISTS (SELECT 1 FROM factory.ci_runs WHERE repo = ${repo}) AS known,
+          EXISTS (
+            SELECT 1 FROM factory.ci_runs p
+            WHERE p.repo = ${repo} AND p.event = 'push' AND p.head_branch = ${branch} AND p.finished_at >= ${since}
+              AND NOT EXISTS (
+                SELECT 1 FROM factory.ci_runs q
+                WHERE q.repo = p.repo AND q.workflow = p.workflow AND q.event = 'pull_request')) AS push_only`
+      const found = z.object({ known: z.boolean(), push_only: z.boolean() }).parse(row)
+      return found.known ? found.push_only : null
+    },
+
     async openRegressionChecks({ repo, exceptIssue, now }) {
       const rows = await tx`
         SELECT last.checks FROM factory.quality_watches w
