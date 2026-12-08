@@ -250,7 +250,7 @@ export const pool = async <T, R>(items: T[], f: (x: T) => Promise<R>, width = 8)
 
 /** The additive files of the package (packages/accounts/docs/accounts.md §Health): the dotfiles CLI never wrote them, so a parity state leaves them out. */
 const ADDITIVE_FILES = new Set(['health.json', 'feeds.jsonl'])
-const ADDITIVE_FILE_SUFFIX = '.endpoint.json'
+const ADDITIVE_FILE_SUFFIXES = ['.endpoint.json', '.backoff.json']
 
 /** Every file under a directory, relative path to content, sorted: the state a stateful verb left behind. */
 const tree = (dir: string): Record<string, string> => {
@@ -259,7 +259,11 @@ const tree = (dir: string): Record<string, string> => {
     for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const p = join(d, e.name)
       if (e.isDirectory()) walk(p)
-      else if (!/\.claim$|\.tmp$/.test(e.name) && !ADDITIVE_FILES.has(e.name) && !e.name.endsWith(ADDITIVE_FILE_SUFFIX))
+      else if (
+        !/\.claim$|\.tmp$/.test(e.name) &&
+        !ADDITIVE_FILES.has(e.name) &&
+        !ADDITIVE_FILE_SUFFIXES.some((s) => e.name.endsWith(s))
+      )
         out[p.slice(dir.length + 1)] = readFileSync(p, 'utf8')
     }
   }

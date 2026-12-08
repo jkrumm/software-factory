@@ -41,6 +41,10 @@ export const WEEKLY_PER_SESSION = 0.3
 /** A held-out reading older than this is no longer shown. */
 export const HELD_SHOWN_MS = 3600_000
 export const STALE_OK_MS = 6 * 3600_000
+/** How long the usage endpoint is left alone after the 1st, 2nd and every further consecutive 429 without a `Retry-After`. */
+export const BACKOFF_MS = [15 * 60_000, 30 * 60_000, 60 * 60_000] as const
+/** A `Retry-After` beyond this is cut to it. */
+export const BACKOFF_MAX_MS = 60 * 60_000
 /** a dead login is re-probed (in the background) at most this often */
 export const AUTH_RETRY_MS = 30 * 60_000
 export const REFRESH_MIN_MS = 5 * 60_000
@@ -190,6 +194,19 @@ export interface Cache {
   resets?: Record<string, ObservedReset>
   /** How the last usage-endpoint call of each id ended (`<id>.endpoint.json`); absent when none was recorded. */
   endpoint?: Record<string, EndpointCall>
+  /** The rate-limit backoff of each id (`<id>.backoff.json`); absent when none is recorded. */
+  backoff?: Record<string, Backoff>
+}
+/** No usage GET before `until` (epoch ms); `step` is the rung of `BACKOFF_MS` this 429 took. */
+export interface Backoff {
+  until: number
+  step: number
+}
+/** The backoff after one more 429: the endpoint's `Retry-After` when it gave one, else the next rung of the ladder. */
+export function nextBackoff(prev: Backoff | undefined, retryAfterS: number | null, nowMs: number): Backoff {
+  const step = prev ? Math.min(prev.step + 1, BACKOFF_MS.length - 1) : 0
+  const wait = retryAfterS === null ? requiredAt(BACKOFF_MS, step) : Math.min(retryAfterS * 1000, BACKOFF_MAX_MS)
+  return { until: nowMs + wait, step }
 }
 /** A weekly reset seen in the samples: when (epoch ms) and the weekly reset time after it (epoch s, null when unknown). */
 export interface ObservedReset {
@@ -1312,17 +1329,20 @@ export function pickLine(reg: Registry, cache: Cache, lane: string, p: PickResul
 }
 
 /** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint (the budget is checked at claim time). */
-export function dueIds(reg: Registry, cache0: Cache, nowMs: number, ignoreAuthMark = false): string[] {
+export function dueIds(reg: Registry, cache0: Cache, nowMs: number, manualRetry = false): string[] {
   const cache = withoutSessionWindows(reg, cache0)
   // An auth-failed account is re-probed only after AUTH_RETRY_MS (a dead login must not be hammered every pick);
-  // a successful refresh or a statusline record clears the mark. `refresh --ids` bypasses it (manual retry).
+  // a successful refresh or a statusline record clears the mark. An account in a 429 backoff is left out the same way.
+  // `refresh --ids` bypasses both (manual retry).
   const authBlocked = (id: string) =>
-    !ignoreAuthMark && cache.auth_failed[id] && nowMs - (cache.auth_failed_at[id] ?? 0) <= AUTH_RETRY_MS
+    !manualRetry && cache.auth_failed[id] && nowMs - (cache.auth_failed_at[id] ?? 0) <= AUTH_RETRY_MS
+  const backedOff = (id: string) => !manualRetry && (cache.backoff?.[id]?.until ?? 0) > nowMs
   // a reserve account is also due when its scoped sample (endpoint only) is older than SCOPED_FRESH_MS
   return Object.keys(reg.accounts).filter(
     (id) =>
       required(reg.accounts, id).enabled &&
       !authBlocked(id) &&
+      !backedOff(id) &&
       (sampleAge(cache.samples[id], nowMs) > FRESH_MS ||
         scopedDue(reg, cache, id, nowMs) ||
         weeklyNeedsEndpoint(cache.samples[id], nowMs)),

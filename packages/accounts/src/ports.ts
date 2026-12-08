@@ -18,6 +18,8 @@ export type Spawner = (
 export interface HttpResponse {
   status: number
   json: unknown
+  /** The `Retry-After` header in seconds; null or absent when there is none to read. */
+  retryAfterS?: number | null
 }
 /** GET with a hard timeout; throws on network errors. */
 export type HttpGet = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<HttpResponse>

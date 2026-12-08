@@ -171,7 +171,7 @@ async function refresh(
         undefined,
         !!o.ids || !!o.all,
         !!o.all,
-      ) // explicit --ids bypasses the auth-failed cooldown: the documented manual retry
+      ) // explicit --ids bypasses the auth-failed cooldown and the 429 backoff: the documented manual retry
   return runRefresh({
     reg,
     spawn: spawner,
@@ -180,6 +180,7 @@ async function refresh(
     claudeBin: claudeBin(),
     baseEnv: process.env,
     ids: todo,
+    manualRetry: !!o.ids,
     now: Date.now,
     log: (m) => console.error(m),
     peerUsage: o.peer === false || !peer ? undefined : () => fetchPeerUsage(peer), // the synchronous pick-time refresh never waits on ssh
@@ -723,7 +724,7 @@ export const VERBS: Verb[] = [
     summary:
       'sample enabled, due accounts: peer samples first, then the OAuth usage endpoint, else `claude auth status`',
     detail: [
-      '--ids a,b   only these accounts; also retries an auth-failed account before its 30 min cooldown',
+      '--ids a,b   only these accounts; also retries an auth-failed or rate-limited account before its cooldown ends',
       '--all       the login keepalive: ignores the 10 min freshness and the auth cooldown (the 5 min claim still applies);',
       '            exits 1 when an account got neither a fresh sample nor an auth verdict, or is logged in with a stored sample older than 6 h',
       '--claimed a,b   internal: the detached refresh `pick` spawns for accounts it already claimed',
