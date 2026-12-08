@@ -168,12 +168,13 @@ export async function stopCommand(
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** A package install writes `node_modules` into the tree it runs in, and a step host returns no files: it stays on the mini. */
+/** A package install writes `node_modules` into the tree it runs in, and a step host returns no files: it stays on the mini. A verb
+ * anywhere after the program counts (a flag may come first); a word that only looks like one keeps the step on the mini. */
 const INSTALLERS = new Set(['bun', 'npm', 'pnpm', 'yarn'])
 const INSTALL_VERBS = new Set(['install', 'i', 'add', 'ci'])
 const installsDependencies = (command: readonly string[]): boolean => {
-  const [program = '', verb = ''] = command
-  return INSTALLERS.has(program.split('/').pop() ?? program) && INSTALL_VERBS.has(verb)
+  const [program = ''] = command
+  return INSTALLERS.has(program.split('/').pop() ?? program) && command.slice(1).some((word) => INSTALL_VERBS.has(word))
 }
 
 /** The directory the caller runs in, symlinks resolved: the form the server matches a step or a merge window to a lead's worktree by. */

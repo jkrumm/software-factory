@@ -183,7 +183,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   a slot is free) plus the mini run, so it can go there with a free mini slot. While a queued Issue waits for the mini's load, memory or lead aim, a
   free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
   that host. `mac`, `apple`,
-  `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` `install`, `ci`, `add`) under `factory slot run` never does: its `node_modules` is not returned. A step runs as the first platform of the host entry's `platform` list that
+  `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` never does: its `node_modules` is not returned. A step runs as the first platform of the host entry's `platform` list that
   its `platforms` names (default `linux/amd64`, all the factory's image is), so an arm64 machine listing `linux/arm64` first and
   `linux/amd64` (emulated) second takes every step; a slot copy's `node_modules` is dropped when its platform changes.
 - **The MacBook** (`kind: runner-mode`, `adapters/remote/runner-mode.ts`): it is a host that is not always there. The probe asks

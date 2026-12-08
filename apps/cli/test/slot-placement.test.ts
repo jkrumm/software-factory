@@ -147,6 +147,10 @@ describe('where factory slot run runs a command', () => {
     expect(asked[0]?.remote).toBeUndefined()
     expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
     expect(onMini()).toHaveLength(1)
+    asked.length = 0
+    await slotRun([bun, '--cwd', 'pkg', 'install'])
+    expect(asked[0]?.remote).toBeUndefined()
+    expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
   })
 
   test('make by its path on this host ($(MAKE)) is offered as a host tool; a path outside is said', async () => {
