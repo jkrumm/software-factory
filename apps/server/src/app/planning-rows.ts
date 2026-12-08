@@ -315,7 +315,8 @@ async function reseat(
   // a row that drops its seat goes back to the table's lead row
   const seat = await resolveSeat(deps.roles, headOf(change.next).seat ?? { role: 'lead' })
   if (!seat.ok) {
-    if ('kind' in seat.error && seat.error.kind !== 'refused') return retry(`${ref}: seat`, seat.error)
+    // a role table that cannot be read is retried; a role it does not have is the row's fault and only warns
+    if (seat.error.kind !== 'seat_refused') return retry(`${ref}: seat`, seat.error)
     return ok([`${ref}: the seat is not changed: ${seat.error.detail}`])
   }
   const recorded = await recordIn(stores.work, deps, {

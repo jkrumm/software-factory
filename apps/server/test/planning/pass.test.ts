@@ -1141,6 +1141,14 @@ describe('a row file changed after its Issue was filed', () => {
     expect((await states())[0]?.plan?.rows[0]).toMatchObject({ key: 'a', state: 'done', issue: a })
   })
 
+  test('a changed seat that names no role warns and leaves the rest of the sync alone', async () => {
+    await start({ a: rowFile('A') })
+    const a = await filedIssue('app', 'a')
+    const pass = await land('c2', { a: rowFile('A2', 'seat: { role: nobody }') })
+    expect(pass.errors).toEqual(['app:a: the seat is not changed: no role "nobody"'])
+    expect((await events(a, 'amended')).length).toBe(1)
+  })
+
   test('after the lead started it notes the changed facts, and a changed wait is ignored with a warning', async () => {
     await start({ a: rowFile('A'), b: rowFile('B') })
     const b = await filedIssue('app', 'b')
