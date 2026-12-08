@@ -610,6 +610,18 @@ describe('rebasing the plan file', () => {
     expect(await Bun.file(path).text()).toBe(file(row('a', ['    after: [z]']), row('z'), row('b')))
   })
 
+  test('master emptied the file and the branch appended a row: the rebase stops and names the folder', async () => {
+    const { repo, path } = await fork('emptied', {
+      base: file(row('a')),
+      branch: file(row('a'), row('b')),
+      master: 'version: 1\nrows: []\n',
+    })
+    const result = rebase(repo)
+    expect(result.code).not.toBe(0)
+    expect(result.out).toContain('docs/plan/<plan>/<key>.yaml')
+    expect(await Bun.file(path).text()).not.toContain('- key: b')
+  })
+
   test('both sides editing the same row stays a conflict', async () => {
     const { repo, path } = await fork('clash', {
       base: file(row('a', ['    after: [z]']), row('z')),

@@ -24,6 +24,14 @@ function mergeAppends(input: { base: string; ours: string; theirs: string }): st
 }
 
 /**
+ * The plan file master holds once its rows moved to the plan folder: `rows: []`, nothing to append to. A branch's
+ * appended row has no list to join here, so the merge stops and names the folder instead of writing invalid YAML.
+ */
+function isEmptied(text: string): boolean {
+  return text.split('\n').includes('rows: []')
+}
+
+/**
  * `factory plan merge <base> <ours> <theirs>`: a git merge driver (`git -c merge.plan.driver='factory plan merge %O %A %B'`
  * with `docs/plan.yaml merge=plan` in `.gitattributes`). Writes the merge into `<ours>` and exits 0, or, when a side
  * changed more than the end of the file, leaves git's own line merge with its conflict markers in `<ours>` and exits 1.
@@ -37,12 +45,19 @@ export function planMergeVerb(argv: readonly string[], io: Io): number {
       "factory plan merge %O %A %B (as a git merge driver's command)",
     )
   }
-  const merged = mergeAppends({
+  const sides = {
     base: readFileSync(base, 'utf8'),
     ours: readFileSync(ours, 'utf8'),
     theirs: readFileSync(theirs, 'utf8'),
-  })
+  }
+  const merged = mergeAppends(sides)
   if (merged !== null) {
+    if (merged !== sides.ours && isEmptied(sides.ours)) {
+      io.err(
+        'plan merge: the target emptied docs/plan.yaml (its rows live in docs/plan/<plan>/); move the appended row to docs/plan/<plan>/<key>.yaml and remove docs/plan.yaml\n',
+      )
+      return 1
+    }
     writeFileSync(ours, merged)
     return EXIT.ok
   }
