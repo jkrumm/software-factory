@@ -13,7 +13,7 @@ export interface FixCommit {
   revert: boolean
 }
 
-/** A fix commit as stored (`migrations/0997_fix_commits.sql`). */
+/** A fix commit as stored (`migrations/0997_fix_commits.sql`, less the columns 1133 dropped). */
 export type FixCommitRow = Omit<FixCommit, 'revert'> & { repo: string }
 
 const SUBJECT = /^fix(?:\(([^)]*)\))?!?:\s*\S.*$/
