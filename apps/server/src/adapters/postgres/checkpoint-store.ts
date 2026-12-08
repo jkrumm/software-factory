@@ -482,7 +482,9 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         ON CONFLICT (subject_id) DO UPDATE SET
           revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
           seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),
-          relayed_by = EXCLUDED.relayed_by
+          -- the mark that says what was seen says who: a look at an older revision changes neither
+          relayed_by = CASE WHEN EXCLUDED.revision_seen >= factory.artifact_seen.revision_seen
+            THEN EXCLUDED.relayed_by ELSE factory.artifact_seen.relayed_by END
         RETURNING subject_id`
       return rows.length === 1
     },

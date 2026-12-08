@@ -178,7 +178,8 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
         WHERE a.collection_id = ${id} AND a.retired_at IS NULL AND latest.n IS NOT NULL
         ON CONFLICT (subject_id) DO UPDATE SET
           revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
-          seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at)`
+          seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),
+          relayed_by = NULL`
     },
   }
 }
