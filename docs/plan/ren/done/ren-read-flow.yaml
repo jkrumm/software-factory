@@ -3,6 +3,9 @@ prio: -5
 needs:
   - row: "#3521"
     days: 7
+issue: 5250
+outcome: done
+closed: 2026-12-07T21:08:28.091Z
 facts:
   why: |-
     The merge window is where queued hours go: leads waited 150 hours for it in the week to 26 November 2026 (lens F04). `ren-green-before-lock` changed the entry. Four rows wait for this read: the places rule is tuned on the window hold that the entry fix changes.

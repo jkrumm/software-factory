@@ -4,6 +4,9 @@ seat:
   moveUp: true
 needs:
   - "#5423"
+issue: 5554
+outcome: done
+closed: 2026-12-07T20:36:48.552Z
 facts:
   why: "G09 and E5: Reading is a feed of lead evidence he does not open (74 artifact marks in one burst, none for 37 hours), Endeavours read zero for 13 of 15, and the Projects table's plan column answers the board's question twice. The seven places stay; their duties shift."
   what: apps/console/src/routes/_reading.tsx, apps/console/src/components/reading/list.tsx, apps/console/src/components/reading/endeavours.tsx (deleted), apps/console/src/lib/reading-list.ts, apps/console/src/lib/project-table.ts, apps/console/src/components/project/{table,cells}.tsx, apps/console/src/lib/screens.ts, their unit tests in apps/console/test, and the Reading and Projects paragraphs of the Console's design brief with the two design pages of docs/design.

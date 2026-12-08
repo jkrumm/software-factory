@@ -5,6 +5,9 @@ seat:
 needs:
   - ch-folder-rows-served
   - "#5260"
+issue: 5583
+outcome: done
+closed: 2026-12-08T01:46:00.546Z
 facts:
   why: "Pruning is 41 % of today's plan edits (1,579 of 3,815 row changes), 11 commits that rewrote live edges, and the hygiene probe files a finding only when more than 20 done rows pile up. In folders a closed row moves to `done/` and nothing is rewritten; a mover has to exist for the rows a landing does not move (cross-repo rows and closes without a landing: about 7 a day across all repos)."
   what: apps/cli/src/plan-tidy.ts (new), apps/cli/src/plan.ts, apps/server/src/adapters/hygiene/probes/project.ts, apps/server/src/domains/hygiene/hygiene-model.ts, packages/contract/src/hygiene-catalogue.ts, apps/cli/test/plan-tidy.test.ts (new), apps/server/test/hygiene/project.test.ts.

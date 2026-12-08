@@ -5,6 +5,9 @@ seat:
 needs:
   - "#5402"
   - "#5343"
+issue: 5528
+outcome: done
+closed: 2026-12-07T20:27:47.478Z
 facts:
   why: "`orderQueue` reads each Issue's own `prio` and nothing propagates: a library Issue the top plan needs queues behind an idle refactor, and a lead's finding inside the top plan queues behind upkeep because it joins no plan (1,775 Issues in 30 days came from a lead's signal with no link back)."
   what: apps/server/src/domains/planning/queue.ts, apps/server/src/domains/planning/slate.ts, apps/server/src/app/capacity-admit.ts, apps/server/src/domains/planning/ports.ts, apps/server/test/planning/queue.test.ts.

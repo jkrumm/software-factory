@@ -5,6 +5,9 @@ seat:
 prio: -5
 needs:
   - "#5423"
+issue: 5553
+outcome: done
+closed: 2026-12-08T03:32:03.302Z
 facts:
   why: "At 1800 by 1200 the board has room for what the tablet folds: a row opens to its plan's rows, and a products-by-days grid of planned ships shows where the week went (E5 \"Desk\")."
   what: apps/console/src/components/pulse/board-row.tsx, apps/console/src/components/pulse/week-grid.tsx (new), apps/console/src/queries/roadmap.ts, apps/console/src/lib/roadmap-page.ts, apps/console/src/routes/index.tsx, apps/console/test/roadmap-page.test.ts.

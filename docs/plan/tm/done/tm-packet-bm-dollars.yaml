@@ -5,6 +5,9 @@ seat:
   moveUp: true
 needs:
   - "#5425"
+issue: 5542
+outcome: done
+closed: 2026-12-07T21:58:32.704Z
 facts:
   why: "Its charter's line ends in consumer asks: <share> of library dollars. The packet of its first shift (7 December) carried release lag and waivers but no cost split by filer, so the line cannot state it; the member asked for it with signal file."
   what: apps/server/src/read/packet-basalt-maintainer.ts (the Libraries section or the issue section), the usage record read the weekly budget uses (apps/server/src/read/team-spend.ts), apps/server/test/read/packet-basalt.test.ts, team/basalt-maintainer.md (Figure).

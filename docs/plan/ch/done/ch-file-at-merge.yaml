@@ -6,6 +6,9 @@ needs:
   - ch-folder-rows-served
   - "#5267"
   - "#5266"
+issue: 5582
+outcome: done
+closed: 2026-12-08T00:06:35.334Z
 facts:
   why: "A row is filed only when its `after` rows are done, so a 125-row plan trickles in over days, Pulse shows none of it, and 98 rows wait with reasons that name timers and drains, not work. Filing everything at merge makes the chain one table from day one: every wait has a root, rank can lift what a ranked row waits on, and the planner sees the plan as Issues at once."
   what: apps/server/src/app/planning-pass.ts, apps/server/src/domains/planning/plan.ts, apps/server/src/app/planning-chain.ts, packages/contract/src/project-file.ts, docs/project.md (generated key reference), schema/project.schema.json (generated), apps/server/test/planning/pass.test.ts, tests/scenarios/planning/plan.test.ts.

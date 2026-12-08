@@ -5,6 +5,9 @@ seat:
 needs:
   - "#5402"
   - "#5379"
+issue: 5529
+outcome: done
+closed: 2026-12-07T22:24:59.825Z
 facts:
   why: "Of the 98 waiting plan rows on 6 December none waited on running work: 46 behind weatherorb's drain, 17 behind an owner verdict a lead re-checks on a timer, 13 on dates, a release cooldown polled by a lead in another repo. Nothing says so in one place; 28 Issues were stale waits of 72 hours or more on 5 December. A wait without a named root is the one failure the design forbids."
   what: apps/server/src/read/ready.ts (new), apps/server/src/read/holds.ts, apps/server/src/read/chain.ts, apps/server/src/api/read-models.ts, packages/contract/src/read-models.ts, apps/cli/src/plain-forms.ts, apps/server/test/read-models/ready.test.ts (new).

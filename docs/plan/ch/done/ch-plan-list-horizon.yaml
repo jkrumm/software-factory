@@ -6,6 +6,9 @@ needs:
   - ch-ready-explain
   - ch-effective-rank
   - "#5241"
+issue: 5611
+outcome: done
+closed: 2026-12-08T01:58:04.956Z
 facts:
   why: "The runway read 0 h on 6 December while 133 Issues shipped in 24 hours: it counts only ready Issues. A product needs one figure for how many days of planned work it holds, and the owner needs the slate with each plan's rank, status and supply."
   what: apps/server/src/read/horizon.ts (new), apps/server/src/read/roadmap.ts, apps/server/src/read/pulse.ts, apps/server/src/read/seats.ts, apps/server/src/api/read-models.ts, packages/contract/src/read-models.ts, apps/cli/src/plain-forms.ts, apps/server/test/read-models/horizon.test.ts (new).

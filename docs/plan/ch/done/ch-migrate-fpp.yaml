@@ -7,6 +7,9 @@ needs:
   - ch-folder-rows-served
   - "#5292"
   - "#5291"
+issue: 5584
+outcome: done
+closed: 2026-12-08T01:11:45.083Z
 facts:
   why: "The pilot: free-planning-poker's plan is the largest live product plan (60 rows, 1,188 lines, 23 stubs) and the one the lens run already converted by hand (18 open files, 19 done files with text, 23 two-line done files, 0 mismatches over title, kind, seat, lane, repo, edges, dates, checkpoint and facts). Its `prio: 1` on every row and its `v9-table-pick` timer are the cases the folder and the slate answer."
   what: docs/plan.yaml, docs/plan/v9/plan.md (new), docs/plan/v9/<key>.yaml (new, one per open row), docs/plan/v9/done/<key>.yaml (new, one per done row).

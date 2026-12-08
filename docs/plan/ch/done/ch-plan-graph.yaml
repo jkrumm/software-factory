@@ -6,6 +6,9 @@ needs:
   - ch-ready-explain
   - "#5260"
   - "#5264"
+issue: 5612
+outcome: done
+closed: 2026-12-08T01:26:56.545Z
 facts:
   why: "Row pl-plan-graph-svg draws a legacy plan file: depth columns, a lane per repo, `after` thin and `after_needs` thick. A folder has four edge kinds, gates and, once filed, Issues with states and broken edges. The owner and the Queue Manager need the same picture to show a running plan: a gate glyph where a wait has its root, a cracked line where a `needs` edge broke, the longest remaining chain heavy."
   what: apps/cli/src/plan-graph.ts, apps/cli/src/plan.ts, apps/server/src/read/plan-graph.ts (new), apps/server/src/api/read-models.ts, packages/contract/src/read-models.ts, apps/cli/test/plan-graph.test.ts.

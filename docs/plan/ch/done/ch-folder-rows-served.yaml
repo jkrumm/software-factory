@@ -6,6 +6,9 @@ needs:
   - "#5279"
   - "#5313"
   - "#5402"
+issue: 5527
+outcome: done
+closed: 2026-12-07T21:37:12.431Z
 facts:
   why: Once the sync stores folder rows, the same rows must reach the filing path, the plan views and the chain read exactly as a legacy row does, so a repo can be split with no change a person can see. Rows are invisible for a median 4.4 h (p90 68 h) between their commit and their filing today; this row changes none of that, and its proof is that nothing else changes either.
   what: apps/server/src/app/planning-pass.ts, apps/server/src/domains/planning/plan.ts, apps/server/src/read/chain.ts, apps/server/src/read/project-index.ts, apps/server/src/api/planning.ts, packages/contract/src/planning.ts, tests/scenarios/planning/plan-read.test.ts.
