@@ -205,8 +205,6 @@ export const LANGUAGE = {
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',
   running:
     "In work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here",
-  runway:
-    'How many hours of ready work are queued at the rate of the last 24 hours, before anything new arrives. What to do: when it is under a day and fewer Issues are filed than ship, file more work: a plan row or an Issue',
   screen:
     "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed). A failed call is retried with a backoff, with no end",
   seat: "The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (factory issue seat, the event seated)",
@@ -224,8 +222,6 @@ export const LANGUAGE = {
   ship: 'Land and deploy',
   'ship refused':
     "The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
-  'shipped in 24 h':
-    'How many Issues closed done or healed in the last 24 hours, with the week by day and the projects that shipped most. What to do: a fall while Issues are Ready means something holds them; read the likely limit beside it',
   'shipped this week':
     'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open Capacity and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',

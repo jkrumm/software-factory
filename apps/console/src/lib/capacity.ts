@@ -8,7 +8,6 @@ import {
 } from '@software-factory/contract'
 import { loginAlerts, loginMark, reasonWords } from './accounts.ts'
 import { resetWords } from './strip.ts'
-import { hoursWords } from './throughput.ts'
 
 // The Capacity screen's words and the choice of the series it draws. Every verdict is the server's or the accounts
 // package's (a machine's state, a lane's place, a forecast): this file only words them.
@@ -175,13 +174,6 @@ export function routingWords(row: Pick<AccountRow, 'lanes' | 'enabled'>, lane: s
 export function loginWarning(view: Pick<AccountsView, 'health' | 'machine'>, id: string, now: Date): string | null {
   const mark = loginMark(loginAlerts(view, id, now))
   return mark === null ? null : `${mark.label.toLowerCase()} warning`
-}
-
-/** The work a lead could start, as hours at the last day's pace with the count; no pace is said, never a zero. */
-export function runwayWords(runway: PulseModel['runway']): string {
-  const left = `${plural(runway.ready, 'Issue', 'Issues')} can start`
-  if (runway.hours === null) return `${left}, no pace: nothing shipped in 24 h`
-  return `${left}, ${hoursWords(runway.hours)} of work`
 }
 
 /** What is stuck now: the Issues in work that stand on a wait, and those that cannot start whatever is free. */

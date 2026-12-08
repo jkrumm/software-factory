@@ -9,10 +9,10 @@ available, constrained or off.
 1. Resources: one list over the full width, a row per machine (mini, step hosts, MacBook with its last contact) and one for
    the subscriptions: state, what it means for work, its figure.
 2. Likely limit and the mini's CPU and memory together: side by side where each keeps a readable width, else stacked. The
-   limit card carries the ready work left (runway), what is stuck, and the way to Work.
+   limit card carries what is stuck and the way to Work.
 3. Subscriptions: one row per account (week used, likely full as a range, reset, routing, Fill first and Pause). A row opens
    its detail (logins, limits, lanes, last resets, all four intents) in a sheet; the URL names it (`?account=`).
-4. Details: the former Throughput folds, closed.
+4. Details, closed folds: the former Throughput ones and the queue over time (24 h, 7 d or 30 d).
 
 **Data lines.** Machines: row = machine; measures CPU, memory, load, steps; reference = ceiling. Accounts: row = account;
 week used against 100, likely full (range of two paces), reset. Limit: row = bucket; one measure of the limiting reason.

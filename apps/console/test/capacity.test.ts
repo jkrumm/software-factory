@@ -9,7 +9,6 @@ import {
   machineFigure,
   machineMeaning,
   resourceReasons,
-  runwayWords,
   stuckWords,
   weekTone,
   miniSeries,
@@ -176,17 +175,7 @@ test('the mini series pairs CPU and memory as percents, and a missing reading st
   ])
 })
 
-test('the work left and the stuck work read as counts, and no pace is said', () => {
-  const runway = {
-    ready: 3,
-    shippedLast24h: 24,
-    hours: 3,
-    basis: 'before new arrivals' as const,
-    filedPerDay: [],
-    shippedPerDay: [],
-  }
-  expect(runwayWords(runway)).toBe('3 Issues can start, 3.0 h of work')
-  expect(runwayWords({ ...runway, hours: null })).toBe('3 Issues can start, no pace: nothing shipped in 24 h')
+test('the stuck work reads as counts', () => {
   const count = (n: number) => ({ count: n, issues: [], reasons: {} })
   expect(stuckWords({ running: count(1), waiting: count(4), ready: count(3), held: count(26) })).toBe(
     '4 in work on a wait, 26 cannot start',

@@ -4,7 +4,7 @@ import { cn } from 'basalt-ui/core/cn'
 import { navTarget } from 'basalt-ui/router'
 import { Skeleton } from '@/components/kit/skeleton'
 import { LINK } from '@/components/project/parts'
-import { limitHeadline, limitHolds, runwayWords } from '@/lib/capacity'
+import { limitHeadline, limitHolds } from '@/lib/capacity'
 import { usePulse } from '@/queries/pulse'
 import {
   NOTHING_STUCK,
@@ -78,7 +78,7 @@ function StateCounts({
 
 /**
  * What the list is for, above it and factory-wide: the count of each state (left out where the view counts them itself),
- * what holds the Ready work and whether it lasts, and the Issues that are stuck. Nothing is said of work not loaded.
+ * what holds the Ready work, and the Issues that are stuck. Nothing is said of work not loaded.
  */
 export function WorkSummary({
   rows,
@@ -105,7 +105,7 @@ export function WorkSummary({
       className="flex flex-col gap-2"
     >
       {figures ? <StateCounts rows={rows} picked={picked} failed={failed} stuck={current ? stuck : undefined} /> : null}
-      {/* with nothing open there is no limit or runway to speak of */}
+      {/* with nothing open there is no limit to speak of */}
       {rows?.length === 0 ? null : rows && pulse.data ? (
         <div className="flex flex-col gap-0.5 text-sm">
           <p>
@@ -132,7 +132,6 @@ export function WorkSummary({
               </span>
             )}
           </p>
-          <p className="text-muted-foreground">{runwayWords(pulse.data.runway)}</p>
           <p
             data-testid="work-stuck"
             className={cn(
@@ -162,7 +161,7 @@ export function WorkSummary({
           </p>
         </div>
       ) : failed || pulse.error ? (
-        <p className="text-sm text-muted-foreground">Limit, runway and stuck work not known</p>
+        <p className="text-sm text-muted-foreground">Limit and stuck work not known</p>
       ) : (
         <Skeleton height={42} width={360} />
       )}

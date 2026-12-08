@@ -9,7 +9,6 @@ import {
   ChainModel,
   CollectionList,
   CollectionReply,
-  EndeavoursModel,
   DecisionReply,
   DecisionView,
   DoneModel,
@@ -144,8 +143,6 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
 export const fetchRoadmap = (signal?: AbortSignal) => getJson('/v1/roadmap', RoadmapModel, signal)
 /** The Reports and collections addressed to the owner that are open for him; moves no marker. */
 export const fetchOpenForYou = (signal?: AbortSignal) => getJson('/v1/open-for-you', OpenForYouModel, signal)
-/** The running endeavours and the night since the visit marker; moves no marker. */
-export const fetchEndeavours = (signal?: AbortSignal) => getJson('/v1/endeavours', EndeavoursModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 /** What was done since 07:00 yesterday (the server's default window); reads and moves no visit marker. */

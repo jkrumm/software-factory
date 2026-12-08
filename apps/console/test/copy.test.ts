@@ -100,15 +100,10 @@ test('a card hint that is undefined is no hint', () => {
   ])
 })
 
-test('the cards of the host, an Issue, a project and the Pulse hint a word that says what to do', () => {
+test('the cards of the host, an Issue, a project and Capacity hint a word that says what to do', () => {
   const markdown = readFileSync(join(root, '../../docs/language.md'), 'utf8')
   const figures = new Set([...sectionWords(markdown, 'The host'), ...sectionWords(markdown, 'The figures on a card')])
-  const files = [
-    'src/components/issue/overview.tsx',
-    'src/components/project/overview.tsx',
-    'src/components/pulse/runway.tsx',
-    'src/components/pulse/shipped.tsx',
-  ]
+  const files = ['src/components/issue/overview.tsx', 'src/components/project/overview.tsx']
   const hints = files.flatMap((file) =>
     openingTags(readFileSync(join(root, file), 'utf8'), 'StatCard').map(({ tag }) => /\shint="([^"]+)"/.exec(tag)?.[1]),
   )
@@ -125,6 +120,6 @@ test('the cards of the host, an Issue, a project and the Pulse hint a word that 
   hints.push(...capacity.filter((word) => figures.has(word ?? '')))
   expect(hints.length).toBeGreaterThan(10)
   for (const hint of hints) expect(figures.has(hint ?? '')).toBe(true)
-  expect(hints).toContain('runway')
-  expect(hints).toContain('shipped in 24 h')
+  expect(hints).toContain('issues per hour')
+  expect(hints).toContain('binding reason')
 })

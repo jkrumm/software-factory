@@ -9,21 +9,16 @@ import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, w
 
 /**
  * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
- * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse has no list of open Issues: its only fields are the chart's.
+ * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse has no list of open Issues and no field of its own.
  */
 export const pulseFilters = defineControls({
   id: 'pulse',
   scope: 'page',
-  fields: {
-    /** what the Pulse's time chart draws */
-    series: field.enum(CHART_SERIES, 'shipped').labels(SERIES_WORD),
-  },
-  // over how long: the chart card's own choice (`w.trend.window`)
-  widgets: { trend: { window: field.enum(CHART_WINDOWS, '7d').labels(WINDOW_WORD) } },
+  fields: {},
 })
 
 /**
- * The `/` address: the chart's fields, and the old list params (`show`, `state`, `project`, `origin`) kept for
+ * The `/` address: the old list params (`show`, `state`, `project`, `origin`) kept for
  * `workSearchOf` to turn into a Work address; a `state` that names no list is dropped and the valid ones beside it stay.
  */
 export const pulseSearch = pulseFilters.extend(
@@ -93,7 +88,11 @@ export const capacityFilters = defineControls({
         aliases: Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [String(hours), hoursWord(hours)])),
       })
       .labels(Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [hoursWord(hours), windowName(hours)]))),
+    /** what the queue-over-time chart draws */
+    series: field.enum(CHART_SERIES, 'shipped').labels(SERIES_WORD),
   },
+  // over how long: the chart card's own choice (`w.trend.window`)
+  widgets: { trend: { window: field.enum(CHART_WINDOWS, '7d').labels(WINDOW_WORD) } },
 })
 
 export const daysOf = (word: string): WindowDays =>
