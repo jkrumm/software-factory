@@ -7,11 +7,11 @@ import {
   feedbackSource,
   feedbackTokenKey,
   MAX_TITLE_CHARS,
+  namedPaths,
   type SignalRequest,
   storable,
 } from '@software-factory/contract'
 import { type LoopFinding, type Received, type Triaged } from '../domains/intake/model.ts'
-import { citedPaths } from '../domains/intake/paths.ts'
 import { alertSubjectOf, findingKeyOf, fingerprintOf, originOf } from '../domains/intake/rules.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { idOf, type IssueId } from '../kernel/ids.ts'
@@ -77,22 +77,29 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
 
   /**
    * The project an agent's signal belongs in by the files it cites: one that names no `repo` files in its `from`, which a
-   * lead can write wrong. Only when no cited path is a file there and exactly one other project has one; else null. A
-   * work repo is never routed out of or into.
+   * lead can write wrong. Only when that project's checkout was read and has none of the cited files and exactly one
+   * other project has one; else null. A work repo is never routed out of or into.
    */
   async function citedOwner(body: SignalRequest, from: string): Out<string | null> {
     if (body.repo || !from.startsWith('agent:')) return ok(null)
-    const paths = citedPaths(`${body.title}\n${body.text}`)
+    // an installed dependency is no project's own file, and each path is looked up in every checkout
+    const paths = namedPaths([body.title, body.text])
+      .filter((path) => !path.split('/').includes('node_modules'))
+      .slice(0, 20)
     if (paths.length === 0) return ok(null)
     const named = from.slice('agent:'.length)
     const info = await deps.projects.find(named)
     if (!info.ok) return info
-    if (info.value?.work || (await deps.files.holdsAny(named, paths))) return ok(null)
+    if (!info.value || info.value.work || (await deps.files.holdsAny(info.value, paths)) !== false) return ok(null)
     const names = await deps.projects.names()
     if (!names.ok) return names
-    const others = names.value.filter((name) => name !== named)
-    const held = await Promise.all(others.map((name) => deps.files.holdsAny(name, paths)))
-    const owners = others.filter((_, index) => held[index])
+    const owners: string[] = []
+    for (const name of names.value) {
+      if (name === info.value.repo) continue
+      const other = await deps.projects.find(name)
+      if (!other.ok) return other
+      if (other.value && (await deps.files.holdsAny(other.value, paths))) owners.push(name)
+    }
     return ok(owners.length === 1 ? (owners[0] ?? null) : null)
   }
 

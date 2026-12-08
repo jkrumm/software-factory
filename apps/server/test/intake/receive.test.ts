@@ -98,7 +98,7 @@ const projectPort: ProjectSignals = {
 /** what each checkout has, as `repo/path` */
 let checkout: string[]
 const files: RepoFiles = {
-  holdsAny: (repo, paths) => Promise.resolve(paths.some((path) => checkout.includes(`${repo}/${path}`))),
+  holdsAny: ({ repo }, paths) => Promise.resolve(paths.some((path) => checkout.includes(`${repo}/${path}`))),
 }
 const topology: IntakeTopology = {
   load: () => Promise.resolve(ok({ hostOfRepo: new Map([['vps', 'vps']]), hosts: new Set(['vps', 'homelab']) })),
@@ -2143,6 +2143,11 @@ describe("an agent's signal that cites another project's file", () => {
     checkout = [`argo/${FILE}`]
     expect(done(await intake.file(request({ from: 'agent:chat' }), 'agent')).detail).toBe('work_repo')
     expect(await filedIn({ text: 'the prewarm test sleeps in apps/share' })).toBe('vps')
+  })
+
+  test('reads a path behind a line anchor, as the filing advice does', async () => {
+    checkout = [`argo/${FILE}`]
+    expect(await filedIn({ text: `see ${FILE}#L12` })).toBe('argo')
   })
 })
 

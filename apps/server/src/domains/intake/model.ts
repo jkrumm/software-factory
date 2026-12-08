@@ -81,6 +81,8 @@ export interface HealRule {
 /** What a repo's project says about itself to the intake, from its `project.yaml`. */
 export interface RepoSignals {
   repo: string
+  /** the main checkout's path; a project list that names none has it under the source root */
+  checkout?: string
   /** a work repo hears the owner and the lead of an Issue (NL18) */
   work: boolean
   /** the host named in its project.yaml */

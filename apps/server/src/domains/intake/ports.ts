@@ -229,10 +229,10 @@ export interface ProjectSignals {
   names(): Promise<Result<string[]>>
 }
 
-/** What files a project's main checkout has. A checkout or path that cannot be looked at holds nothing. */
+/** What files a project's main checkout has. */
 export interface RepoFiles {
-  /** whether the repo's checkout has a file at any of these repo-relative paths */
-  holdsAny(repo: string, paths: readonly string[]): Promise<boolean>
+  /** whether the checkout has a file at any of these repo-relative paths; null when there is no checkout to look in */
+  holdsAny(project: RepoSignals, paths: readonly string[]): Promise<boolean | null>
 }
 
 /** Which host each repo's alerts sit on: the projects' `signals:` and `config/infra.json`'s hosts. */

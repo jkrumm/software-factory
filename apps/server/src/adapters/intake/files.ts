@@ -1,12 +1,14 @@
 import { stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import type { RepoFiles } from '../../domains/intake/ports.ts'
+import { directoryThere } from '../git/directory-there.ts'
 
-/** The projects' checkouts under the source root; a repo stored by its path is read there. */
+/** The projects' main checkouts: the one a project names, else its directory under the source root. */
 export function checkoutFiles(options: { sourceRoot: string }): RepoFiles {
   return {
-    async holdsAny(repo, paths) {
-      const dir = isAbsolute(repo) ? repo : join(options.sourceRoot, repo)
+    async holdsAny(project, paths) {
+      const dir = project.checkout ?? join(options.sourceRoot, project.repo)
+      if (!(await directoryThere(dir))) return null
       const found = await Promise.all(
         paths.map((path) =>
           stat(join(dir, path)).then(

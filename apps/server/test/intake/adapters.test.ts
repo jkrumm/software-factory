@@ -17,15 +17,25 @@ afterEach(async () => {
 })
 
 describe('checkout files', () => {
-  test('a repo holds a path that is a file in it: no directory, no missing checkout', async () => {
+  test('a repo holds a path that is a file in it: a directory is none, and a missing checkout says so', async () => {
     dir = await mkdtemp('/tmp/factory-files-')
     await mkdir(join(dir, 'app', 'src'), { recursive: true })
     await writeFile(join(dir, 'app', 'src', 'a.ts'), '')
     const files = checkoutFiles({ sourceRoot: dir })
-    expect(await files.holdsAny('app', ['src/b.ts', 'src/a.ts'])).toBe(true)
-    expect(await files.holdsAny(join(dir, 'app'), ['src/a.ts'])).toBe(true)
-    expect(await files.holdsAny('app', ['src'])).toBe(false)
-    expect(await files.holdsAny('other', ['src/a.ts'])).toBe(false)
+    const project = (repo: string, checkout?: string) => ({
+      repo,
+      checkout,
+      work: false,
+      host: null,
+      sources: [],
+      github: null,
+      launchd: [],
+      heal: [],
+    })
+    expect(await files.holdsAny(project('app'), ['src/b.ts', 'src/a.ts'])).toBe(true)
+    expect(await files.holdsAny(project('elsewhere', join(dir, 'app')), ['src/a.ts'])).toBe(true)
+    expect(await files.holdsAny(project('app'), ['src'])).toBe(false)
+    expect(await files.holdsAny(project('other'), ['src/a.ts'])).toBeNull()
   })
 })
 
