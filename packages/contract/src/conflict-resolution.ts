@@ -1,6 +1,6 @@
 // The one rule for "a hand resolution of a rebase conflict added nothing". `factory land` keeps a review on it, and the
 // ship's review read asks it again from the record the land left. No I/O of its own: the caller runs git.
-import { type DriftGit, generatedAmong, REGENERATE_SUBJECT } from './generated-drift.ts'
+import { type DriftGit, generatedAmong, hasRegenerateTarget, REGENERATE_SUBJECT } from './generated-drift.ts'
 import { makefileIn, MAKEFILE_NAMES } from './landing.ts'
 
 /** One piece of a merge with conflict markers: text the merge settled, or a conflict between two sides. */
@@ -104,7 +104,7 @@ export async function conflictOnly(
   if (!mb) return null
   const makefiles = (await read('ls-tree', '--name-only', head, '--', ...MAKEFILE_NAMES))?.split('\n') ?? []
   const rule = makefileIn((name) => makefiles.includes(name))
-  const regenerates = rule !== undefined && /^merge-regenerate:/m.test((await read('show', `${head}:${rule}`)) ?? '')
+  const regenerates = rule !== undefined && hasRegenerateTarget((await read('show', `${head}:${rule}`)) ?? '')
   const [then, now] = [
     await read('log', '--format=%s', `${mb}..${tip}`),
     await read('log', '--format=%s', `${base}..${head}`),

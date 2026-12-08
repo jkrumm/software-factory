@@ -11,6 +11,9 @@ export const ACCEPTED_DRIFT_SUFFIX = '.accepted'
 /** The commit `factory land` makes of the generated files it rebuilt after a rebase. */
 export const REGENERATE_SUBJECT = 'chore: regenerate after rebase'
 
+/** Whether a Makefile's text has the rule `factory land` rebuilds generated files with. */
+export const hasRegenerateTarget = (makefile: string): boolean => /^merge-regenerate:/m.test(makefile)
+
 /** What `git rebase` and `git merge-tree` are told so a generated file never stops them. */
 export const GENERATED_DRIVER = ['-c', 'merge.generated.driver=true']
 

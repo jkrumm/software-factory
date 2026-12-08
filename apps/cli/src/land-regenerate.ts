@@ -4,7 +4,13 @@
 // reviewed change replayed on the base.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { type AcceptedReview, generatedAmong, makefileIn, REGENERATE_SUBJECT } from '@software-factory/contract'
+import {
+  type AcceptedReview,
+  generatedAmong,
+  hasRegenerateTarget,
+  makefileIn,
+  REGENERATE_SUBJECT,
+} from '@software-factory/contract'
 
 interface Output {
   code: number
@@ -28,7 +34,7 @@ export interface Regenerated {
 
 export function hasRegenerateRule(root: string): boolean {
   const makefile = makefileIn((name) => existsSync(join(root, name)))
-  return makefile !== undefined && /^merge-regenerate:/m.test(readFileSync(join(root, makefile), 'utf8'))
+  return makefile !== undefined && hasRegenerateTarget(readFileSync(join(root, makefile), 'utf8'))
 }
 
 /** Runs the repo's rule and commits the generated files it changed. `failed` says why nothing could be committed. */
