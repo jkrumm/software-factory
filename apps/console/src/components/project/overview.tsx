@@ -100,7 +100,7 @@ function OpenList({
   const { shown, more } = firstRows(cards)
   return (
     <div className="grid min-w-0 gap-1">
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the compact Issue-list heading with its count and definition within the overview section. */}
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the compact Issue-list heading with its count and definition within the overview section; upstream:5764. */}
       <h3 className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
         {title}
         {hint ? <InfoHint word={hint} /> : null}
@@ -140,7 +140,7 @@ function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView
   const { shown, more } = firstRows(rows)
   return (
     <div className="grid min-w-0 gap-1">
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the plan-list heading with its definition and count inside the Next section. */}
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the plan-list heading with its definition and count inside the Next section; upstream:5764. */}
       <h3 className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
         Planned
         <InfoHint word="plan" />

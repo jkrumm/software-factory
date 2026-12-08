@@ -6,7 +6,7 @@ import { InfoHint, type InfoWord } from '@/components/kit'
 export function GroupHeading({ id, label, count, hint }: { id: string; label: string; count: number; hint: InfoWord }) {
   return (
     <div className="flex items-center gap-1">
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- a muted group label under the larger Intake line, whose id names its section; Section draws a title-size heading with an id of its own */}
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- a muted group label under the larger Intake line, whose id names its section; Section draws a title-size heading with an id of its own; upstream:5764 */}
       <h2 id={id} className="text-sm font-medium text-muted-foreground">
         {label} <span className="tabular-nums">{count}</span>
       </h2>
@@ -29,7 +29,7 @@ export function Labelled({
 }) {
   return (
     <section className={cn('grid gap-1', className)}>
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- a field label in capitals at level 4; Section draws only an h2 or h3 at title size */}
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- a field label in capitals at level 4; Section draws only an h2 or h3 at title size; upstream:5764 */}
       <h4 className="flex items-center gap-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {label}
         {hint ? <InfoHint word={hint} /> : null}

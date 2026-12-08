@@ -38,7 +38,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 <h3 className="pb-1 text-xs font-medium text-muted-foreground">{group.title}</h3>
                 <ul className="flex flex-col">
                   {group.items.map((item) => (
-                    // oxlint-disable-next-line basalt/primitive-bypass -- a label and its key caps, parted by a hairline; RowList's figure is text in a titled card and holds no key caps
+                    // oxlint-disable-next-line basalt/primitive-bypass -- a label and its key caps, parted by a hairline; RowList's figure is text in a titled card and holds no key caps; upstream:5791
                     <li
                       key={item.label}
                       data-shortcut={typeof item.keys === 'string' ? item.keys : item.keys.join(' ')}

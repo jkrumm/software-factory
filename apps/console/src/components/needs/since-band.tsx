@@ -169,7 +169,7 @@ function CompactBand({ rows, now }: { rows: SinceRow[]; now: number }) {
           <div className="grid gap-5">
             {listed.map((row) => (
               <div key={row.key} className="grid gap-2">
-                {/* oxlint-disable-next-line basalt/primitive-bypass -- a category's small label inside the fold; Section draws an h3 at title size, as large as the band's own heading */}
+                {/* oxlint-disable-next-line basalt/primitive-bypass -- a category's small label inside the fold; Section draws an h3 at title size, as large as the band's own heading; upstream:5764 */}
                 <h3 className="text-xs font-medium text-muted-foreground">{row.label}</h3>
                 <Items row={row} items={[...row.shown, ...row.folded]} now={now} />
                 {row.more > 0 ? <p className="text-xs text-muted-foreground">and {row.more} more</p> : null}
@@ -226,7 +226,7 @@ export function SinceBand({ now }: { now: number }) {
         <div className="@regular:hidden">
           <CompactBand rows={rows} now={now} />
         </div>
-        {/* oxlint-disable-next-line basalt/tw-off-law -- a 20rem track keeps four categories across at 1800 and two on a tablet; CardGrid's 15rem and 30rem tiers give six or three */}
+        {/* oxlint-disable-next-line basalt/tw-off-law -- a 20rem track keeps four categories across at 1800 and two on a tablet; CardGrid's 15rem and 30rem tiers give six or three; upstream:5792 */}
         <div className="hidden grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-x-6 gap-y-6 @regular:grid">
           {rows.map((row) => (
             <Category key={row.key} row={row} now={now} />

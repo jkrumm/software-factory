@@ -33,7 +33,7 @@ export function SetByYouList({ settings, now }: { settings: readonly SetByYou[];
     <section aria-labelledby="needs-set-by-you" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <GroupHeading id="needs-set-by-you" label="Set by you" count={settings.length} hint="set by you" />
       <Card flush>
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- a switch's summary wraps over as many lines as it needs; RowList cuts each row's words to one line */}
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- a switch's summary wraps over as many lines as it needs; RowList cuts each row's words to one line; upstream:5791 */}
         <ul className="divide-y px-3">
           {settings.map((setting) => (
             <li key={setting.id} className="flex min-w-0 flex-col gap-0.5 py-2.5">

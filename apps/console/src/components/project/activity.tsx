@@ -271,7 +271,7 @@ function IssueList({
 }) {
   return (
     <div className="grid min-w-0 content-start gap-2">
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- Each production list has a compact heading with its own count inside the Production section. */}
+      {/* oxlint-disable-next-line basalt/primitive-bypass -- Each production list has a compact heading with its own count inside the Production section; upstream:5764. */}
       <h3 className="text-sm font-medium text-muted-foreground">
         {label} <span className="tabular-nums">{items.length}</span>
       </h3>

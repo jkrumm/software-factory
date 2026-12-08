@@ -18,7 +18,7 @@ export function Skeleton({ height = 16, width = '100%', className }: SkeletonPro
     <Placeholder
       data-skeleton=""
       {...(px ? { height } : {})}
-      // oxlint-disable-next-line shadcn/no-restyle -- a caller may ask for a share of its box ("100%"), which the px height prop cannot say
+      // oxlint-disable-next-line shadcn/no-restyle -- a caller may ask for a share of its box ("100%"), which the px height prop cannot say; upstream:5804
       className={cn(className, 'w-(--skeleton-w)', !px && 'h-(--skeleton-h)')}
       style={{ '--skeleton-h': length(height), '--skeleton-w': length(width) } as CSSProperties}
     />

@@ -126,7 +126,7 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
   return (
     <ol className="flex flex-col text-sm">
       {issue.sessions.map((session, index) => (
-        // oxlint-disable-next-line basalt/primitive-bypass -- an attempt with its chips, summary and three figures, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and one figure in a titled card
+        // oxlint-disable-next-line basalt/primitive-bypass -- an attempt with its chips, summary and three figures, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and one figure in a titled card; upstream:5791
         <li key={session.id} className="flex items-start gap-6 py-3 not-first:border-t">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -151,7 +151,7 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
             </div>
             {session.summary ? <p className="line-clamp-2">{session.summary}</p> : null}
           </div>
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- three right-aligned mono figures in a column at the row's end; Facts draws left-aligned text and takes its width from its parent, not from these figures */}
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- three right-aligned mono figures in a column at the row's end; Facts draws left-aligned text and takes its width from its parent, not from these figures; upstream:5798 */}
           <dl className="hidden shrink-0 grid-cols-3 gap-x-5 text-right @regular:grid">
             {[
               { label: 'Active time', value: durationWords(session.insights.workingMs) },
@@ -194,7 +194,7 @@ function SignalText({ parts, now }: { parts: SignalPart[]; now: number }) {
         <Parts parts={parts} now={now} />
       </p>
       {long ? (
-        // oxlint-disable-next-line basalt/primitive-bypass -- a text link that unclamps the lines above it: ui/button has no link variant and Pressable takes no link styling
+        // oxlint-disable-next-line basalt/primitive-bypass -- a text link that unclamps the lines above it: ui/button has no link variant and Pressable takes no link styling; upstream:5798
         <button
           type="button"
           aria-expanded={all}
@@ -218,7 +218,7 @@ function Triage({ issue, now }: { issue: Issue; now: number }) {
         const title = signalParts(line.title)
         const text = signalParts(line.text)
         return (
-          // oxlint-disable-next-line basalt/primitive-bypass -- a signal's source line, title, whole text and link, parted by the Console's hairline (DESIGN.md); EventList folds a body to one line inside a titled card
+          // oxlint-disable-next-line basalt/primitive-bypass -- a signal's source line, title, whole text and link, parted by the Console's hairline (DESIGN.md); EventList folds a body to one line inside a titled card; upstream:5798
           <li key={`${line.at}|${line.title}|${line.text}`} className="flex flex-col gap-1 py-3 not-first:border-t">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-medium">
