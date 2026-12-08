@@ -11,6 +11,7 @@ import {
   storable,
 } from '@software-factory/contract'
 import { type LoopFinding, type Received, type Triaged } from '../domains/intake/model.ts'
+import { citedPaths } from '../domains/intake/paths.ts'
 import { alertSubjectOf, findingKeyOf, fingerprintOf, originOf } from '../domains/intake/rules.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { idOf, type IssueId } from '../kernel/ids.ts'
@@ -74,13 +75,40 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
     return ok(named.value.startsWith('/') ? from : `agent:${named.value}`)
   }
 
+  /**
+   * The project an agent's signal belongs in by the files it cites: one that names no `repo` files in its `from`, which a
+   * lead can write wrong. Only when no cited path is a file there and exactly one other project has one; else null. A
+   * work repo is never routed out of or into.
+   */
+  async function citedOwner(body: SignalRequest, from: string): Out<string | null> {
+    if (body.repo || !from.startsWith('agent:')) return ok(null)
+    const paths = citedPaths(`${body.title}\n${body.text}`)
+    if (paths.length === 0) return ok(null)
+    const named = from.slice('agent:'.length)
+    const info = await deps.projects.find(named)
+    if (!info.ok) return info
+    if (info.value?.work || (await deps.files.holdsAny(named, paths))) return ok(null)
+    const names = await deps.projects.names()
+    if (!names.ok) return names
+    const others = names.value.filter((name) => name !== named)
+    const held = await Promise.all(others.map((name) => deps.files.holdsAny(name, paths)))
+    const owners = others.filter((_, index) => held[index])
+    return ok(owners.length === 1 ? (owners[0] ?? null) : null)
+  }
+
   /** `finding`: a loop's signal, matched by its key alone (`findingIn`); no request over the API carries one. */
   async function file(body: SignalRequest, caller: RequestCaller, finding?: LoopFinding): Out<Triaged> {
     const from = await sourceFor(body.from)
     if (!from.ok) return from
     const repo = body.repo ? await repoNameFor(body.repo) : null
     if (repo && !repo.ok) return repo
-    const signal = envelopeOfRequest({ ...body, from: from.value, repo: repo?.value ?? body.repo }, caller)
+    // A finding's repo is the one its finder gate was read for: its words never move it.
+    const owner = finding ? ok(null) : await citedOwner(body, from.value)
+    if (!owner.ok) return owner
+    const signal = envelopeOfRequest(
+      { ...body, from: from.value, repo: repo?.value ?? body.repo ?? owner.value },
+      caller,
+    )
     if (!signal.ok) return signal
     return receive(
       { signal: signal.value, alert: null },

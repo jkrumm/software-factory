@@ -22,6 +22,7 @@ import type { ClosedIssue, Received, RepoSignals, Triaged } from '../../src/doma
 import type {
   IntakeTopology,
   ProjectSignals,
+  RepoFiles,
   Runbook,
   RunbookRun,
   TriageWorkflow,
@@ -94,6 +95,11 @@ const projectPort: ProjectSignals = {
       ),
     ),
 }
+/** what each checkout has, as `repo/path` */
+let checkout: string[]
+const files: RepoFiles = {
+  holdsAny: (repo, paths) => Promise.resolve(paths.some((path) => checkout.includes(`${repo}/${path}`))),
+}
 const topology: IntakeTopology = {
   load: () => Promise.resolve(ok({ hostOfRepo: new Map([['vps', 'vps']]), hosts: new Set(['vps', 'homelab']) })),
 }
@@ -125,6 +131,7 @@ beforeEach(async () => {
     }),
     project('chat', { work: true }),
   ]
+  checkout = []
   runbooks = []
   runbookAnswer = () => ok({ ran: true, exit: 0, tail: 'restarted' })
   triageCalls = 0
@@ -139,6 +146,7 @@ beforeEach(async () => {
     clock,
     ids,
     projects: projectPort,
+    files,
     topology,
     openIssues: postgresOpenIssues(db.sql),
     triage,
@@ -1282,6 +1290,7 @@ describe("a person's or an agent's signal", () => {
       clock,
       ids,
       projects: projectPort,
+      files,
       topology,
       openIssues: postgresOpenIssues(db.sql),
       triage,
@@ -1752,6 +1761,7 @@ describe('the door', () => {
       clock,
       ids,
       projects: projectPort,
+      files,
       topology,
       openIssues: postgresOpenIssues(db.sql),
       triage,
@@ -1788,6 +1798,7 @@ describe('the door', () => {
       clock,
       ids,
       projects: projectPort,
+      files,
       topology,
       openIssues: postgresOpenIssues(db.sql),
       triage,
@@ -2088,6 +2099,50 @@ describe('a repo is stored as its project name, never as a path', () => {
     )
     expect(dropped.outcome).toBe('dropped')
     expect(await db.sql`SELECT repo FROM factory.intake_signals WHERE repo LIKE '/%'`).toEqual([])
+  })
+})
+
+describe("an agent's signal that cites another project's file", () => {
+  const FILE = 'apps/share/src/prewarm.test.ts'
+  const request = (over: Partial<SignalRequest> = {}): SignalRequest => ({
+    from: 'agent:vps',
+    kind: 'request',
+    title: 'Replace fixed sleeps',
+    text: `what: ${FILE}:294-295 awaits a fixed sleep`,
+    probe: false,
+    ...over,
+  })
+  const filedIn = async (over: Partial<SignalRequest> = {}): Promise<string> => {
+    done(await intake.file(request(over), 'agent'))
+    const [row] = await db.sql`SELECT repo FROM factory.intake_signals`
+    return (row as { repo: string }).repo
+  }
+
+  test('goes to the one project that has the file', async () => {
+    checkout = [`argo/${FILE}`]
+    expect(await filedIn()).toBe('argo')
+    expect((await issues()).map((i: { repo: string }) => i.repo)).toEqual(['argo'])
+  })
+
+  test('stays when it names a repo, when its own repo has the file, or when two others do', async () => {
+    checkout = [`argo/${FILE}`]
+    expect(await filedIn({ repo: 'vps' })).toBe('vps')
+    await resetMigrated(db.sql)
+    checkout = [`argo/${FILE}`, `vps/${FILE}`]
+    expect(await filedIn()).toBe('vps')
+    await resetMigrated(db.sql)
+    projects.push(project('web'))
+    checkout = [`argo/${FILE}`, `web/${FILE}`]
+    expect(await filedIn()).toBe('vps')
+  })
+
+  test('is never moved into or out of a work repo, and one that cites no file stays', async () => {
+    checkout = [`chat/${FILE}`]
+    expect(await filedIn()).toBe('vps')
+    await resetMigrated(db.sql)
+    checkout = [`argo/${FILE}`]
+    expect(done(await intake.file(request({ from: 'agent:chat' }), 'agent')).detail).toBe('work_repo')
+    expect(await filedIn({ text: 'the prewarm test sleeps in apps/share' })).toBe('vps')
   })
 })
 

@@ -521,7 +521,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'signal file': {
     task: 'file',
     line: 'file follow-up work for another lead',
-    example: 'factory signal file --from agent:software-factory --title "Fix check" --text @facts.md',
+    example: 'factory signal file --from agent:your-repo --title "Fix check" --text @facts.md',
     index: ['agent', 'owner', 'orchestrator', 'signal'],
   },
   'signal list': {
