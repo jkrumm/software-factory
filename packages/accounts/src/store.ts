@@ -298,7 +298,9 @@ export function recordSample(
 
 export const RELOGIN_ASK_INTERVAL_MS = 24 * 3600_000
 export const RELOGIN_CAP_INTERVAL_MS = 3600_000
+export const RELOGIN_PUSH_INTERVAL_MS = 6 * 3600_000
 export const reloginStampPath = (dir: string, id: string) => file(dir, id, 'relogin-ask.json')
+export const reloginPushStampPath = (dir: string, id: string) => file(dir, id, 'relogin-push.json')
 export const reloginCapPath = (dir: string) => join(dir, 'relogin-ask.cap')
 
 /**

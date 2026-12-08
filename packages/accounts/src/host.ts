@@ -12,7 +12,7 @@ const strList = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 
 export function parseHost(raw: unknown): HostConfig | string {
   if (!isObj(raw)) return 'must be an object'
   const out: HostConfig = {}
-  for (const k of ['reloginAsk', 'reloginFix', 'afterAdd'] as const) {
+  for (const k of ['reloginAsk', 'push', 'reloginFix', 'afterAdd'] as const) {
     if (raw[k] === undefined) continue
     if (!isStr(raw[k])) return `${k} must be a command string`
     out[k] = raw[k]

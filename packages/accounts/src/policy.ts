@@ -123,6 +123,8 @@ export interface HostConfig {
   machines?: HostMachine[]
   /** Run detached for a dead or soon-dead login ({id}, {reason}); the human's click lives in the command. */
   reloginAsk?: string
+  /** Run detached to reach the human ({message}): every 6 h while a re-login ask is unanswered. */
+  push?: string
   /** The repair hint a `health` row shows ({id}, {machine}); absent = the plain login command of this machine's own rows. */
   reloginFix?: string
   /** Run once after `add` wrote the entry and created the directory ({id}, {dir}, {plan}); machine setup (rendered settings, MCP registration). */

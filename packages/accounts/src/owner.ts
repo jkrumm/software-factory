@@ -140,3 +140,7 @@ export type Snapshot = {
 /** The `reloginAsk` command of the host block ({id}, {reason}), started detached: whatever asks the human is the command's business. */
 export const reloginAsk = (command: string) => (c: ReloginCandidate) =>
   spawnDetached(['sh', '-c', renderCommand(command, { id: c.id, reason: c.reason })])
+
+/** The `push` command of the host block ({message}, cut at 300 characters), started detached like the ask. */
+export const pushNotice = (command: string) => (message: string) =>
+  spawnDetached(['sh', '-c', renderCommand(command, { message: message.slice(0, 300) })])
