@@ -398,10 +398,27 @@ async function codeOf(cwd: string | undefined): Promise<{ commit?: string; dirty
   return { commit, ...(status === null ? {} : { dirty: status !== '' }), ...(branch ? { branch } : {}) }
 }
 
+/**
+ * Set on a `make` a lead wrapped itself (not one a recipe slotted: `MAKELEVEL`), to the command to run instead. A
+ * `slot run` that finds it under a held slot proves the target takes its own slots, which no reading of a Makefile does.
+ */
+const WRAPPED_MAKE = 'FACTORY_SLOT_WRAPPED_MAKE'
+
+function wrappedMake(program: string, args: readonly string[], env: Io['env']): Record<string, string> {
+  const lead = env.FACTORY_SESSION?.startsWith('lead-') === true
+  if (!lead || Number(env.MAKELEVEL ?? 0) > 0 || program.split('/').pop() !== 'make') return {}
+  return { [WRAPPED_MAKE]: ['make', ...args].join(' ') }
+}
+
 /** A command inside a slot its caller holds: run as it is, no queue, and the exit code is the command's. */
 async function runHeld(program: string, args: string[], io: Io): Promise<number> {
+  const { [WRAPPED_MAKE]: wrapped, ...env } = io.env
+  if (wrapped)
+    io.err(
+      `factory: this make target takes its own test slots, so the outer \`factory slot run\` made it all one slot; run it unwrapped: ${wrapped}\n`,
+    )
   try {
-    const child = Bun.spawn([program, ...args], { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', env: io.env })
+    const child = Bun.spawn([program, ...args], { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', env })
     return exitCodeOf({ exitCode: await child.exited, signalCode: child.signalCode })
   } catch (error) {
     io.err(`factory: cannot run ${program}: ${error instanceof Error ? error.message : String(error)}\n`)
@@ -788,6 +805,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
             ? {
                 ...io.env,
                 FACTORY_SLOT_ACTIVE: '1',
+                ...wrappedMake(program, args, io.env),
                 ...(junitDir === undefined ? {} : { FACTORY_JUNIT_DIR: junitDir }),
               }
             : io.env,
