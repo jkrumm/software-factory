@@ -1,4 +1,4 @@
-import { readSubmission } from '../domains/checkpoints/artifact.ts'
+import { commentsByOf, readSubmission } from '../domains/checkpoints/artifact.ts'
 import type { ArtifactRecord, CheckpointStore, CollectionStore, RevisionRecord } from '../domains/checkpoints/ports.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
@@ -40,7 +40,8 @@ const detailOf = async (
 
 /**
  * `factory artifact new`: a Report no Issue owns, for the owner's comments, stored under the project its repo resolves to
- * (as `issue new` does) and linked to the Issues it concerns. It never waits and pages no one. The same `key` again
+ * (as `issue new` does) and linked to the Issues it concerns. It never waits and pages no one; with `commentsWithin` it is on
+ * Needs you until he opens it. The same `key` again
  * files nothing; without a key, the same repo, title and content are the same Report.
  */
 export async function newStandaloneArtifact(
@@ -64,7 +65,10 @@ export async function newStandaloneArtifact(
   if (!blob.ok) return blob
   const submitKey = key(
     'artifact-new',
-    input.key ?? digest(`${located.value}\n${submission.title}\n${blob.value.sha256}`),
+    input.key ??
+      digest(
+        `${located.value}\n${submission.title}\n${blob.value.sha256}${submission.commentsWithin === null ? '' : `\n${submission.commentsWithin}`}`,
+      ),
   )
   return deps.uow.run<StandaloneArtifact, StandaloneArtifactError>(async (stores) => {
     const { checkpoints } = stores
@@ -86,6 +90,7 @@ export async function newStandaloneArtifact(
       format: submission.format,
       author: 'lead',
       createdAt: at,
+      commentsBy: commentsByOf(submission, at),
     })
     if (!stored) return err({ kind: 'invalid', detail: `the key ${submitKey} was filed by a concurrent request` })
     await checkpoints.insertRevision({

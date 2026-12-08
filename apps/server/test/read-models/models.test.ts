@@ -83,6 +83,7 @@ describe('the empty database', () => {
     expect(needs.counts).toEqual({
       decision: 0,
       review: 0,
+      comment: 0,
       gate: 0,
       errand: 0,
       held_signal: 0,
@@ -308,6 +309,7 @@ describe('the fixture', () => {
     expect(owner.counts).toEqual({
       decision: 1,
       review: 1,
+      comment: 0,
       gate: 0,
       errand: 1,
       held_signal: 2,

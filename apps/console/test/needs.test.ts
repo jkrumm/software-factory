@@ -137,10 +137,19 @@ describe('filters', () => {
   })
 
   test('each count reflects the other filter only', () => {
-    expect(kindCounts(items)).toEqual({ decision: 2, review: 0, gate: 0, errand: 1, held_signal: 1, long_wait: 0 })
+    expect(kindCounts(items)).toEqual({
+      decision: 2,
+      review: 0,
+      comment: 0,
+      gate: 0,
+      errand: 1,
+      held_signal: 1,
+      long_wait: 0,
+    })
     expect(kindCounts(items, 'argo')).toEqual({
       decision: 1,
       review: 0,
+      comment: 0,
       gate: 0,
       errand: 1,
       held_signal: 0,
@@ -176,7 +185,17 @@ test('a summary that repeats the title or the Issue title is not shown again', (
 })
 
 test('the page note says how many need the owner, or how many the filters show', () => {
-  const counts = { decision: 2, review: 0, gate: 0, errand: 0, held_signal: 8, long_wait: 0, yours: 2, intake: 8 }
+  const counts = {
+    decision: 2,
+    review: 0,
+    comment: 0,
+    gate: 0,
+    errand: 0,
+    held_signal: 8,
+    long_wait: 0,
+    yours: 2,
+    intake: 8,
+  }
   expect(needsNote(10, counts, false)).toBe('2 need you \u00b7 8 in intake')
   expect(needsNote(0, { ...counts, yours: 1, intake: 0 }, false)).toBe('1 needs you')
   expect(needsNote(1, counts, true)).toBe('Showing 1 of 10')

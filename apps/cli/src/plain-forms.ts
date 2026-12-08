@@ -718,7 +718,7 @@ export function needsPlain(data: unknown): string {
   const needs = data as NeedsModel
   const { counts, load } = needs
   const lines = [
-    `yours\t${counts.yours}\tdecision ${counts.decision}, review ${counts.review}, gate ${counts.gate}, errand ${counts.errand}\tintake ${counts.intake}\tquarantined ${counts.held_signal}, long wait ${counts.long_wait}`,
+    `yours\t${counts.yours}\tdecision ${counts.decision}, review ${counts.review}, ${counts.comment ? `comment ${counts.comment}, ` : ''}gate ${counts.gate}, errand ${counts.errand}\tintake ${counts.intake}\tquarantined ${counts.held_signal}, long wait ${counts.long_wait}`,
     `load\t${load.days}d\t${load.ownerActs.acts} acts on ${load.ownerActs.shipped} shipped\t${load.errandsReached.perDay.toFixed(1)} errands a day`,
   ]
   for (const line of needs.next) {

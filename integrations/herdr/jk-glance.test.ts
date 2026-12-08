@@ -18,7 +18,16 @@ test('parseNeeds: valid, invalid, empty', () => {
     needs({ decision: 1, review: 2, errand: 0, held_signal: 0, long_wait: 0 }, [{ id: 'a', title: 'T', ageMs: 5 }]),
   )
   // a server older than `yours` and `intake` sends the kinds only: the same sums
-  expect(n.counts).toEqual({ decision: 1, review: 2, errand: 0, held_signal: 0, long_wait: 0, yours: 3, intake: 0 })
+  expect(n.counts).toEqual({
+    decision: 1,
+    review: 2,
+    comment: 0,
+    errand: 0,
+    held_signal: 0,
+    long_wait: 0,
+    yours: 3,
+    intake: 0,
+  })
   expect(n.setByYou).toEqual([])
   expect(lib.parseNeeds('')).toBeNull()
   expect(lib.parseNeeds('not json')).toBeNull()

@@ -87,7 +87,7 @@ const WHERE = [
   'When the factory itself surprises you (a refusal --help did not predict, a hidden limit, an id format, a wrong state, a help text that misleads): report it once as a signal, `factory signal file --from agent:<your repo> --repo software-factory --title <what happened> --text <the command, the answer, what you expected>`. Triage merges duplicates into one Issue. Never file that Issue yourself with `factory issue new`, and never work around it silently.',
   'Elsewhere, FACTORY_TOKEN must be set, else the server answers 401.',
   "A lead (its session holds the agent token) cannot file an Issue: `factory issue new` answers 403 for it. It files a signal, `factory signal file --repo <repo> ...`, and triage makes the Issue. A signal carries no `after`: follow-ups that must run in order are rows in the repo `docs/plan.yaml`, which the lead lands like any change; the planning pass files them, and the lead reads them back with `factory plan show <repo>` (`project sync` and `show` are a lead's too). A work repo hears the owner only, so a signal there is dropped (`work_repo`), except the follow-up of a lead whose own Issue the owner filed: that signal is held for the owner to promote (Needs you).",
-  'Something only for the owner to read and comment on, with no work for a lead (a report, a research page, a specification several Issues build from) is not an Issue: `factory artifact new --repo <repo> --title <title> --content @file [--content-format html] [--issue <id>]...` stores a Report no Issue owns (an HTML one starts from `apps/console/templates/artifact.html` in the factory repo and declares color-scheme); it shows on the Artifacts screen, takes his comments and revisions (`factory artifact revise <id> --content @file`) and links to the Issues it concerns (`factory artifact link <id> --issue <id>`). Never file an Issue and cancel it to carry one.',
+  'Something only for the owner to read and comment on, with no work for a lead (a report, a research page, a specification several Issues build from) is not an Issue: `factory artifact new --repo <repo> --title <title> --content @file [--content-format html] [--issue <id>]... [--comments-within <hours>]` stores a Report no Issue owns (an HTML one starts from `apps/console/templates/artifact.html` in the factory repo and declares color-scheme); it shows on the Artifacts screen, takes his comments and revisions (`factory artifact revise <id> --content @file`) and links to the Issues it concerns (`factory artifact link <id> --issue <id>`). Never file an Issue and cancel it to carry one.',
   '`issue new` answers `{"issue": "issue_N", "id": "issue_N", "state", "filed"}` (and, when a seat was filed, `seat`, the one the Issue got, `seatCost`, one line, and `seatNotice`, one line on why that seat is not the one asked for; and `notice`, one line, when the filing was changed on the way in: an `--source alert` filing from the orchestrator is filed as a bug, since only a monitor or the owner stops a repo with an incident; raise the priority of the bug with `factory issue prio <id> <value>`; and `advice`, a list of what the lead will miss, the Issue filed all the same): read `.id`. Other verbs answer `issue` as an object.',
   'Work that belongs to a running plan is filed into it with `--plan <project>/<plan>` (the answer names the plan and its rank); work of no plan takes no flag.',
   'Several Issues that depend on each other, or that are filed over time: do not file them one by one. Write rows into the repo `docs/plan.yaml` (the server files each row as an Issue once its `after` rows are done).',
@@ -214,8 +214,12 @@ const specHelp = [
   "Submit it before you write the code it governs, and build at once: it does not wait and pages no one. The owner may comment on it at any time; a comment or a verdict reaches you as a note, and you apply it. What in it is the owner's is a Decision raised beside it (`factory issue ask --help`). Only an owner gate's Spec waits for his verdict (no default: never build before it); a Replan's Spec is settled by rule unless a row its block names under `plan` carries `checkpoint: gate`, and one whose block does not parse is refused. The answer's `issue` shows a wait.",
 ].join(' ')
 
+const commentsHelp =
+  "A Report that asks for the owner's comments (a look review, or one whose defaults apply unless he comments) is filed with --comments-within <hours>: it is on Needs you until he opens it and in the morning letter, and holds nothing. Take its defaults only once he has opened it or after that time. Give 24 or more, so a morning letter falls inside."
+
 const submitHelp = [
   specHelp,
+  commentsHelp,
   "Limits: --title at most 200 characters, --content at most 1000000 characters. A Concept waits for its verdict (end the turn); a Spec does not wait unless it is a gate's or a Replan's; a Report never waits.",
   imagesHelp,
   refusedPicturesHelp,
@@ -406,7 +410,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     ],
     help: submitHelp,
   },
-  'artifact.new': { help: [imagesHelp, htmlHelp].join(' ') },
+  'artifact.new': { help: [commentsHelp, imagesHelp, htmlHelp].join(' ') },
   'artifact.revise': {
     rules: [
       'Answers a verdict of `changes`. A Concept or Spec needs --attempt, a Report none.',

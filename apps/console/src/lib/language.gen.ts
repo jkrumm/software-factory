@@ -52,6 +52,8 @@ export const LANGUAGE = {
     "The group a host process works for: lead, step, tenant, factory, system, owner, other (Memory by class on Capacity). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
     'An Errand that ended with no action from the owner: its check, which had said it was needed before, found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
+  'comment ask':
+    "A Report filed with --comments-within <hours>: on Needs you until the owner opens it (his read mark) or it is retired, and named in the morning letter. It holds nothing. Its author takes the Report's defaults only once he has opened it, or after the time the line shows",
   compacted: 'Session state: its context was just compacted, no turn since',
   concept:
     "A direction for a whole product, UX or architecture, before building. Three or four per project, ever. Its result goes into the project's DESIGN.md",
@@ -135,7 +137,7 @@ export const LANGUAGE = {
     "The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure",
   mend: 'The verbs that repair a broken edge',
   needs:
-    'What waits on the owner right now: open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. They are one count (counts.yours), the same on every surface, and age takes none off. Needs you shows two more groups beside them, never in that count: intake and what is set by you',
+    'What waits on the owner right now: Reports that ask for his comments, open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. They are one count (counts.yours), the same on every surface, and age takes none off. Needs you shows two more groups beside them, never in that count: intake and what is set by you',
   'not measured':
     'A KPI with no figure: nothing was counted in the window, fewer samples than the floor of three stand under a share or a duration, or the source is not there (the usage schema). It never reads as zero, and its card says which. A friction count is read against the window of the same length just before it',
   'not started':

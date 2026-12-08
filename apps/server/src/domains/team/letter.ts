@@ -30,7 +30,15 @@ export interface QueuePause {
   reason: string | null
 }
 
+/** A Report that asks for the owner's comments and that he has not opened; `by`: from when its author may take its defaults. */
+export interface LetterAsk {
+  title: string
+  by: Date
+}
+
 export interface LetterFacts {
+  /** the unopened comment asks, the one whose time comes first first */
+  commentAsks: readonly LetterAsk[]
   now: Date
   /** the Pulse's headline line; null: it could not be read */
   headline: string | null
@@ -120,6 +128,18 @@ function ownerLines({ events, now }: LetterFacts): string[] {
   return parts.length === 0 ? [] : [`Needs you: ${parts.join('; ')}`]
 }
 
+/** The Reports that ask for his comments and that he has not opened, in one line, with the first time defaults may be taken. */
+function commentLines({ commentAsks, now }: LetterFacts): string[] {
+  const [first] = commentAsks
+  if (!first) return []
+  const head = commentAsks.length === 1 ? '1 Report asks' : `${commentAsks.length} Reports ask`
+  const when =
+    first.by.getTime() > now.getTime()
+      ? `defaults from ${localDay(first.by)} ${String(first.by.getHours()).padStart(2, '0')}:${String(first.by.getMinutes()).padStart(2, '0')}`
+      : 'defaults due'
+  return [`Your comments: ${head}, ${when}: ${commentAsks.map((ask) => ask.title).join('; ')}`]
+}
+
 /** A member whose shifts of 7 days ended `nothing` more often than not: its wake rule is too loose. */
 function idleLines({ events, now }: LetterFacts): string[] {
   return MEMBER_NAMES.flatMap((member) => {
@@ -136,6 +156,7 @@ const LETTER_SECTIONS: readonly LetterSection[] = [
   { key: 'members', lines: memberLines },
   { key: 'budget', lines: budgetLines },
   { key: 'owner', lines: ownerLines },
+  { key: 'comments', lines: commentLines },
   { key: 'idle', lines: idleLines },
   // last: the one section with no bound of its own, so many drains push out nothing but each other
   { key: 'pauses', lines: pauseLines },

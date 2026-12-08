@@ -79,7 +79,7 @@ const Lead = ({
   hint,
   children,
 }: {
-  hint: 'decision' | 'errand' | 'gate' | 'quarantined signal' | 'long wait'
+  hint: 'comment ask' | 'decision' | 'errand' | 'gate' | 'quarantined signal' | 'long wait'
   children: ReactNode
 }) => (
   <p className="flex items-center gap-0.5 text-sm text-muted-foreground">
@@ -561,6 +561,34 @@ function LongWaitBody({ item, issueTitle }: BodyProps) {
   )
 }
 
+/** A Report that asks for his comments: opening the page, where comments are made, is what clears the line. */
+function CommentBody({ item, issueTitle }: BodyProps) {
+  const { data } = useArtifact(item.id)
+  if (!data) return <CardBodySkeleton />
+  const preview = artifactPreview(data.artifact.format, data.content)
+  return (
+    <div className="grid gap-4">
+      <Lead hint="comment ask">Nothing waits on you: comment on the page if you disagree</Lead>
+      {preview ? <p className="max-w-xl text-sm text-muted-foreground">{preview}</p> : null}
+      <Link
+        to="/artifacts/$id"
+        params={{ id: item.id }}
+        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'justify-self-start')}
+      >
+        Open the full page
+        <ArrowSquareOutIcon aria-hidden="true" data-icon="inline-end" />
+      </Link>
+      <Properties
+        rows={[
+          { label: 'Issue', value: issueLink(item, issueTitle) },
+          { label: 'Defaults from', value: item.defaultAt ? <Until iso={item.defaultAt} /> : null },
+          { label: 'Open since', value: <When item={item} /> },
+        ]}
+      />
+    </div>
+  )
+}
+
 /** `text` as one shell word. */
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
 
@@ -622,6 +650,8 @@ export function BodyOf(props: BodyProps) {
       return <DecisionBody {...props} />
     case 'review':
       return <ReviewBody {...props} />
+    case 'comment':
+      return <CommentBody {...props} />
     case 'gate':
       return <GateBody {...props} />
     case 'errand':

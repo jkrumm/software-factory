@@ -9,6 +9,7 @@ import { ALL, type TeamEvent } from '../../src/domains/team/record.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { ok } from '../../src/kernel/result.ts'
+import { readCommentAsks } from '../../src/read/comment-asks.ts'
 import { readLetter, readQueuePauses } from '../../src/read/letter.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -61,6 +62,7 @@ const facts = (over: Partial<LetterFacts> = {}): LetterFacts => ({
   headline: HEADLINE,
   events: seededDay(),
   queuePauses: [{ project: 'weatherorb', by: 'owner', reason: 'frozen' }],
+  commentAsks: [],
   ...over,
 })
 
@@ -100,6 +102,16 @@ describe('letterOf', () => {
     expect(text).not.toContain('xxx')
   })
 
+  test('the Reports that ask for his comments are one line, with the first time defaults may be taken', () => {
+    const commentAsks = [
+      { title: 'Look review', by: new Date(2026, 11, 8, 7, 35) },
+      { title: 'Names', by: new Date(2026, 11, 9, 9, 0) },
+    ]
+    expect(letterOf(facts({ commentAsks })).split('\n')).toContain(
+      'Your comments: 2 Reports ask, defaults from 2026-12-08 07:35: Look review; Names',
+    )
+  })
+
   test('a quiet day is still a letter', () => {
     expect(letterOf(facts({ events: [], queuePauses: [], headline: null })).split('\n')).toEqual([
       'The headline could not be read',
@@ -134,6 +146,7 @@ describe('letterPass', () => {
     link: 'http://127.0.0.1:1',
     headline: async () => HEADLINE,
     queuePauses: (now) => readQueuePauses(db.sql, now),
+    commentAsks: () => readCommentAsks(db.sql),
   })
 
   test('a day sent twice is one push and one row; nothing goes before 07:00', async () => {

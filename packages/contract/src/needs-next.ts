@@ -9,7 +9,16 @@ import * as z from 'zod'
 export const NEEDS_NEXT_MAX = 5
 
 /** In the order that breaks a tie of weight; `planning` is not weighed, it is the last line. */
-export const NEED_NEXT_KINDS = ['errand', 'decision', 'review', 'gate', 'switch', 'pause', 'planning'] as const
+export const NEED_NEXT_KINDS = [
+  'errand',
+  'decision',
+  'review',
+  'gate',
+  'comment',
+  'switch',
+  'pause',
+  'planning',
+] as const
 export type NeedNextKind = (typeof NEED_NEXT_KINDS)[number]
 
 export const NeedNext = z

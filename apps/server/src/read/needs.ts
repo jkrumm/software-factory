@@ -10,6 +10,7 @@ import {
   YOURS_KINDS,
 } from '@software-factory/contract'
 import { readChain } from './chain.ts'
+import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { type HeldCounts, nextOf, type Planning, planningOf, readSettingHolds } from './needs-next.ts'
 import { readOwnerLoad } from './kpis.ts'
@@ -57,6 +58,14 @@ export interface ScopedNeeds {
 
 const KIND_ORDER: readonly NeedKind[] = NEED_KINDS
 
+/** What a comment ask says under its title: when its author may take its defaults. */
+const askSummary = (by: Date, now: Date): string => {
+  const time = `${by.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+  return by.getTime() > now.getTime()
+    ? `Asks for your comments. Its defaults may be taken from ${time}; opening it clears this line.`
+    : `Asks for your comments. Its defaults may have been taken since ${time}; your comment still counts.`
+}
+
 /** The needs as the contract has them; for the read token every work-repo item loses its title and summary. */
 export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): NeedsModel {
   const items = needs.items.map(({ work, ...item }): NeedItem => {
@@ -93,6 +102,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
     counts: {
       decision: count('decision'),
       review: count('review'),
+      comment: count('comment'),
       gate: count('gate'),
       errand: count('errand'),
       held_signal: count('held_signal'),
@@ -244,13 +254,17 @@ const SignalRow = z.object({
 })
 
 /**
- * The rows that are the owner's to act on: Decisions (the owner's step is open, or a default still runs down its wait), Concepts and Specs under review, open owner gates of open Issues (oldest first), open Errands (a lead's, whose Issue is still
+ * The rows that are the owner's to act on: Decisions (the owner's step is open, or a default still runs down its wait), Concepts and Specs under review, Reports that ask for his comments (`comment-asks.ts`), open owner gates of open Issues (oldest first), open Errands (a lead's, whose Issue is still
  * open, and requests no Issue raised). `read needs` draws them and `read overview` counts them, so the two give one number.
  * Age takes nothing off. Read-only SQL.
  */
-async function readYoursRows(
-  sql: SQL,
-): Promise<{ decisions: unknown[]; reviews: unknown[]; gates: unknown[]; errands: unknown[] }> {
+async function readYoursRows(sql: SQL): Promise<{
+  decisions: unknown[]
+  reviews: unknown[]
+  asks: CommentAsk[]
+  gates: unknown[]
+  errands: unknown[]
+}> {
   const gates: unknown[] = await sql`
     SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.default_answer, g.answers, g.due, g.created_at,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1) AS origin
@@ -294,13 +308,13 @@ async function readYoursRows(
     FROM factory.errands r LEFT JOIN factory.issues i ON i.id = r.issue_id
     WHERE r.done_at IS NULL AND r.reached_owner_at IS NOT NULL AND (r.issue_id IS NULL OR i.state <> 'closed')
     ORDER BY r.raised_at DESC, r.id DESC`
-  return { decisions, reviews, gates, errands }
+  return { decisions, reviews, asks: await readCommentAsks(sql), gates, errands }
 }
 
 /** How many things wait on the owner (`counts.yours`). */
 export async function countYours(sql: SQL): Promise<number> {
-  const { decisions, reviews, gates, errands } = await readYoursRows(sql)
-  return decisions.length + reviews.length + gates.length + errands.length
+  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql)
+  return decisions.length + reviews.length + asks.length + gates.length + errands.length
 }
 
 /**
@@ -331,7 +345,7 @@ export async function readNeeds(
     (wait) => Date.parse(wait.until) <= now.getTime(),
   )
 
-  const { decisions, reviews, gates, errands } = await readYoursRows(sql)
+  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql)
   const defaultedRows: unknown[] = await sql`
     SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.outcome AS answer, g.defaulted_at AS at
     FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
@@ -413,6 +427,32 @@ export async function readNeeds(
         work: isWorkRepo(row.repo, open),
       }
     }),
+    ...asks.map((ask): Unseated => ({
+      ...base(ask.since),
+      kind: 'comment',
+      id: ask.artifact,
+      issue: ask.issue,
+      repo: ask.repo,
+      title: plain(ask.title, 120),
+      summary: askSummary(ask.by, now),
+      defaultAt: ask.by.toISOString(),
+      judge: null,
+      link: { type: 'artifact', id: ask.artifact },
+      artifact: null,
+      origin: ask.origin,
+      source: null,
+      command: null,
+      host: null,
+      sourceLink: null,
+      unrouted: null,
+      tried: null,
+      screenWait: null,
+      need: null,
+      joined: 0,
+      joinedIssues: [],
+      wait: null,
+      work: isWorkRepo(ask.repo, open),
+    })),
     ...gates.map((raw): Unseated => {
       const row = GateRow.parse(raw)
       return {
@@ -545,12 +585,15 @@ export async function readNeeds(
   const chain = options.chain ?? (await readChain(sql, now))
   const holding = await readHoldings(
     sql,
-    unseated.flatMap((item) => (item.issue ? [{ issue: item.issue, since: item.since }] : [])),
+    // a comment ask holds nothing: nothing waits on it, whatever waits behind its Issue
+    unseated.flatMap((item) =>
+      item.issue && item.kind !== 'comment' ? [{ issue: item.issue, since: item.since }] : [],
+    ),
     chain,
   )
   const items = unseated.map((item): ScopedNeed => ({
     ...item,
-    holds: (item.issue && holding.get(`${item.issue}@${item.since}`)) || NOTHING_HELD,
+    holds: (item.kind !== 'comment' && item.issue && holding.get(`${item.issue}@${item.since}`)) || NOTHING_HELD,
     seat: (item.issue && seats.get(item.issue)) || null,
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows

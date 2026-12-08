@@ -93,6 +93,7 @@ const ArtifactRow = z.object({
   author: z.enum(['lead', 'factory']),
   created_at: z.date(),
   retired_at: z.date().nullable(),
+  comments_by: z.date().nullable(),
   collection_id: z.string().nullable(),
   issue_closed: z.boolean().nullable().optional(),
   issue_repo: z.string().nullable().optional(),
@@ -200,6 +201,7 @@ const artifactOf = (raw: unknown): ArtifactRecord => {
     author: row.author,
     createdAt: row.created_at,
     retiredAt: row.retired_at,
+    commentsBy: row.comments_by,
     collectionId: row.collection_id as CollectionId | null,
     issueClosed: row.issue_closed ?? null,
     issueRepo: row.issue_repo ?? null,
@@ -439,8 +441,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
 
     async insertArtifact(a) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.artifacts (id, key, issue_id, repo, kind, title, format, author, created_at)
-        VALUES (${a.id}, ${a.key}, ${a.issueId}, ${a.repo ?? null}, ${a.kind}, ${a.title}, ${a.format}, ${a.author}, ${a.createdAt})
+        INSERT INTO factory.artifacts (id, key, issue_id, repo, kind, title, format, author, created_at, comments_by)
+        VALUES (${a.id}, ${a.key}, ${a.issueId}, ${a.repo ?? null}, ${a.kind}, ${a.title}, ${a.format}, ${a.author}, ${a.createdAt}, ${a.commentsBy ?? null})
         ON CONFLICT DO NOTHING
         RETURNING id`
       return rows.length === 1

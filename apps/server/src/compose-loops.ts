@@ -59,6 +59,7 @@ import { SELFWATCH_LOOP, selfwatchLoop } from './app/loops/selfwatch.ts'
 import { DEFAULT_STEWARD_RULES, type LoopSettings } from './app/loops/settings.ts'
 import { SHIFTS_LOOP, shiftsLoop } from './app/loops/shifts.ts'
 import { LETTER_LOOP, type LetterDeps, letterLoop } from './app/loops/letter.ts'
+import { readCommentAsks } from './read/comment-asks.ts'
 import { readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { TEAM_LOOP, teamLoop } from './app/loops/team.ts'
@@ -494,6 +495,7 @@ export function composeLoops(ctx: LoopContext) {
       link: ctx.checkpointSettings.line.consoleUrl,
       headline: ctx.letter.headline,
       queuePauses: (now) => readQueuePauses(sql, now),
+      commentAsks: () => readCommentAsks(sql),
     }),
   ]
 

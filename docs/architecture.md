@@ -268,7 +268,7 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 - The orchestrator's verdict on a Spec that is no gate is its own; on a gate, a Concept or a Report it relays the owner's (`relayedBy`, `relaysOwner`). His own verdict replaces either.
 - A document filed with an Issue (`factory issue new --spec`) is a Report keyed `filed-spec:<issue>`; the brief names it and nothing waits.
 
-**Reports and collections**: a Report with no Issue never waits or reaches Needs you; a collection's page belongs to at most one collection (`409 refused`).
+**Reports and collections**: a Report never waits, and reaches Needs you only when it asks for comments (`--comments-within`, `artifacts.comments_by`, `read/comment-asks.ts`: counted in `yours`, holds nothing, named in the letter, ended by his read mark or a retire); a collection's page belongs to at most one collection (`409 refused`).
 
 **Open for the owner** (`GET /v1/open-for-you`, `read/open-for-you.ts`, its own plugin `api/read-open-for-you.ts`): the Reports no Issue owns and the collections of them (`addressedToOwner` in the contract, never a lead's evidence), unread first, then those with his comments unanswered, then those changed since he looked; the read token gets a work project's words replaced.
 

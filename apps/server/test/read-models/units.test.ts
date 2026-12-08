@@ -113,6 +113,7 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
   expect(read.counts).toEqual({
     decision: 2,
     review: 0,
+    comment: 0,
     gate: 0,
     errand: 1,
     held_signal: 0,

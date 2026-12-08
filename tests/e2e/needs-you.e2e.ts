@@ -431,7 +431,17 @@ test.describe('nothing waits', () => {
         json: {
           at: new Date().toISOString(),
           items: [],
-          counts: { decision: 0, review: 0, gate: 0, errand: 0, held_signal: 0, long_wait: 0, yours: 0, intake: 0 },
+          counts: {
+            decision: 0,
+            review: 0,
+            comment: 0,
+            gate: 0,
+            errand: 0,
+            held_signal: 0,
+            long_wait: 0,
+            yours: 0,
+            intake: 0,
+          },
           load: {
             days: 7,
             ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },

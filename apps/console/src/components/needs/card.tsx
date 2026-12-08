@@ -59,7 +59,8 @@ export function NeedCard({
   /** Pointing at the card or focusing it warms what opening it reads: the artifact (with its page's code) or the Decision. */
   const warm = () => {
     if (open) return
-    if (item.kind === 'review') void router.preloadRoute({ to: '/artifacts/$id', params: { id: item.id } })
+    if (item.kind === 'review' || item.kind === 'comment')
+      void router.preloadRoute({ to: '/artifacts/$id', params: { id: item.id } })
     else if (item.kind === 'decision') prefetchDetail('decision', item.id)
   }
   const card = useRef<HTMLElement>(null)

@@ -1,6 +1,6 @@
 import { isQuiet, redact } from '../../domains/checkpoints/page.ts'
 import type { Line } from '../../domains/checkpoints/ports.ts'
-import { letterOf, type QueuePause } from '../../domains/team/letter.ts'
+import { type LetterAsk, letterOf, type QueuePause } from '../../domains/team/letter.ts'
 import type { Letter, LetterStore, TeamStore } from '../../domains/team/ports.ts'
 import { type Clock, localDay } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -18,6 +18,8 @@ export interface LetterDeps {
   headline(now: Date): Promise<string>
   /** the queue switches that are not `run` */
   queuePauses(now: Date): Promise<QueuePause[]>
+  /** the unopened Reports that ask for his comments (`read/comment-asks.ts`) */
+  commentAsks(): Promise<LetterAsk[]>
 }
 
 export type LetterPass =
@@ -39,7 +41,8 @@ async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter,
   const headline = await deps.headline(now).catch(() => null)
   const queuePauses = await deps.queuePauses(now)
   // the members' lines and the reasons are somebody's words: redacted as a page's are
-  const text = letterOf({ now, headline, events: events ?? [], queuePauses }, redact)
+  const commentAsks = await deps.commentAsks()
+  const text = letterOf({ now, headline, events: events ?? [], queuePauses, commentAsks }, redact)
   return deps.uow.run(async ({ letters }) => ok(await letters.keep({ day, text, at: now })))
 }
 
