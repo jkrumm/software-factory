@@ -209,8 +209,10 @@ const noteWatching = (ctx: Ctx<'noted'>): Cell => ({
 const changing =
   (cell: (ctx: Ctx<'amended'>) => Cell) =>
   (ctx: Ctx<'amended'>): Cell => {
-    const { changed, body } = ctx.event.payload
-    return changed.length === 0 && body === undefined ? ignore('nothing changed: the facts read so already') : cell(ctx)
+    const { changed, body, title } = ctx.event.payload
+    return changed.length === 0 && body === undefined && title === undefined
+      ? ignore('nothing changed: the facts read so already')
+      : cell(ctx)
   }
 /** A working or watching lead hears an amend at its next turn, as it hears a note. */
 const amendHeard = (to: 'working' | 'watching') =>

@@ -1,0 +1,192 @@
+import { legacyServed, type Need, type ServedRow, servedFolderRows } from '@software-factory/contract/plan-folder'
+import { rowWarnings } from '@software-factory/contract/plan'
+import { fullRef, type PlanOf, type PlanRow, rowStatuses, type RowStatus } from '../domains/planning/plan.ts'
+import type { PlanEvent, PlanRowRecord } from '../domains/planning/plan-tables.ts'
+import { planStatus } from '../domains/planning/slate.ts'
+import type { StoredProject } from '../domains/planning/sync.ts'
+import type { IssueId } from '../kernel/ids.ts'
+import type { PlanningStores } from './planning-deps.ts'
+
+/** The plans as stored, and each row's state: what the planning pass files from and a row file's change is read against. */
+
+export interface PlanView {
+  project: string
+  sha: string | null
+  error: string | null
+  warnings: string[]
+  rows: RowStatus[]
+  /** the rows as written, both layouts: `docs/plan.yaml`'s in file order, then the folder's */
+  written: ServedRow[]
+  /** done rows that left the plan file: filed rows the plan no longer names whose Issue closed `done` */
+  pruned: number
+  /** the project files its folder rows at merge (`plan: {filing: merge}`) */
+  merge: boolean
+  /** the project's yaml name, the prefix its own rows may be named by */
+  name: string
+}
+
+/** A project with a plan in either layout, and its rows as written. */
+export type ServedPlan = PlanOf & { stored: StoredProject; written: ServedRow[] }
+
+/** Every project that has a plan: a `docs/plan.yaml` (or the error of one), or rows in a plan folder. */
+export async function servedPlans(planning: PlanningStores['planning']): Promise<ServedPlan[]> {
+  const folder = await planning.planRows()
+  const projects = await planning.projects()
+  const plans = projects.flatMap((stored) => {
+    const legacy = stored.plan?.rows ?? []
+    const written = [
+      ...legacyServed(legacy),
+      ...servedFolderRows(
+        folder.filter((row) => row.project === stored.name),
+        new Set(legacy.map((row) => row.key)),
+      ),
+    ]
+    if (!stored.plan && !stored.planError && written.length === 0) return []
+    const plan = { version: 1 as const, rows: written.map((served) => served.row) }
+    return [{ project: stored.name, name: stored.project.name, plan, stored, written }]
+  })
+  return throughSplits(plans, splitsOf(projects, folder, plans))
+}
+
+/**
+ * The rows a split replaced: a key no plan names any more, with the rows whose `supersedes` names it (open or in
+ * `done/`, so a replacement that closed still counts), both as `project:key`.
+ */
+export function splitsOf(
+  projects: readonly StoredProject[],
+  folder: readonly PlanRowRecord[],
+  plans: readonly Pick<ServedPlan, 'project' | 'written'>[],
+): Map<string, string[]> {
+  const named = new Set(plans.flatMap(({ project, written }) => written.map((w) => `${project}:${w.row.key}`)))
+  const splits = new Map<string, string[]>()
+  for (const row of folder) {
+    const project = projects.find((p) => p.name === row.project)
+    const own = `${row.project}:${row.key}`
+    if (!project || !named.has(own)) continue
+    for (const old of (row.head as { supersedes?: string[] } | null)?.supersedes ?? []) {
+      const ref = fullRef(project, old)
+      if (!named.has(ref)) splits.set(ref, [...(splits.get(ref) ?? []), own])
+    }
+  }
+  return splits
+}
+
+/** Every wait on a replaced row reads as a wait on each row that replaced it, in the row and in its file. */
+function throughSplits(plans: ServedPlan[], splits: ReadonlyMap<string, string[]>): ServedPlan[] {
+  if (splits.size === 0) return plans
+  return plans.map((served) => {
+    const through = (ref: string): string[] => splits.get(fullRef(served.stored, ref)) ?? [ref]
+    const written = served.written.map(({ row, file, ...rest }) => ({
+      ...rest,
+      row: row.after ? { ...row, after: row.after.flatMap(through) } : row,
+      ...(file
+        ? {
+            file: {
+              ...file,
+              ...(file.after ? { after: file.after.flatMap(through) } : {}),
+              ...(file.needs
+                ? {
+                    needs: file.needs.flatMap((need): Need[] =>
+                      typeof need === 'string' ? through(need) : through(need.row).map((row) => ({ ...need, row })),
+                    ),
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    }))
+    return { ...served, written, plan: { ...served.plan, rows: written.map((w) => w.row) } }
+  })
+}
+
+/** The folder rows nothing is filed for, with why: a broken row file, or a plan shelved or closed on the slate. */
+function blockedRows(plans: readonly ServedPlan[], events: readonly PlanEvent[]): Map<string, string> {
+  return new Map(
+    plans.flatMap(({ project, written }) =>
+      written.flatMap(({ row, plan, error }) => {
+        if (plan === null) return []
+        const id = `${project}/${plan}`
+        const status = planStatus(events.filter((event) => event.plan === id))
+        const why =
+          error !== null
+            ? `broken row file: ${error}`
+            : status === 'shelved' || status === 'closed'
+              ? `plan ${id} is ${status}: its rows are not filed`
+              : null
+        return why === null ? [] : [[`${project}:${row.key}`, why] as const]
+      }),
+    ),
+  )
+}
+
+/** Whether a project files its folder rows at merge (`plan: {filing: merge}` in its `project.yaml`). */
+const filesAtMerge = (stored: StoredProject): boolean => stored.project.plan?.filing === 'merge'
+
+/** The open folder rows of the projects that file at merge, by `project:key`: each is filed once its file lands. */
+function mergedRows(plans: readonly ServedPlan[]): Set<string> {
+  return new Set(
+    plans.flatMap(({ project, stored, written }) =>
+      filesAtMerge(stored) ? written.flatMap((w) => (w.file ? [`${project}:${w.row.key}`] : [])) : [],
+    ),
+  )
+}
+
+/** Every stored plan with each row's state, derived from the Issues, the slate and the clock. Reads only. */
+export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads'>, now: Date): Promise<PlanView[]> {
+  const projects = await stores.planning.projects()
+  const plans = await servedPlans(stores.planning)
+  const filed = await stores.planning.filedRows()
+  const adopted = plans.flatMap(({ plan }) =>
+    plan.rows.flatMap((row) => (row.issue === undefined ? [] : [issueIdOf(row.issue)])),
+  )
+  const ids = [...filed.values(), ...adopted]
+  const states = await stores.reads.statesOf(ids)
+  const closedAt = await stores.reads.closedAtOf(ids)
+  const pruned = new Map(plans.map(({ project, plan }) => [project, prunedOf(project, plan, filed)] as const))
+  const outcomes = await stores.reads.outcomesOf(ids)
+  const named = new Set(plans.flatMap(({ project, plan }) => plan.rows.map((row) => `${project}:${row.key}`)))
+  const filedClosed = [...filed].flatMap(([ref, id]) => (named.has(ref) && states.get(id) === 'closed' ? [id] : []))
+  const filedTexts = await stores.reads.filedTextsOf(filedClosed)
+  const statuses = rowStatuses({
+    plans,
+    projects: new Set(projects.map((p) => p.name)),
+    filed,
+    states,
+    outcomes,
+    closedAt,
+    filedTexts,
+    blocked: blockedRows(plans, await stores.planning.planEvents()),
+    merged: mergedRows(plans),
+    now,
+  })
+  return plans.map(({ project, name, stored, written }) => ({
+    project,
+    name,
+    merge: filesAtMerge(stored),
+    sha: stored.planSha,
+    error: stored.planError?.message ?? null,
+    warnings: [
+      ...stored.planWarnings,
+      ...rowWarnings(
+        written.flatMap((served) => (served.plan === null ? [] : [served.row])),
+        Object.keys(stored.project.lanes),
+      ),
+    ],
+    rows: statuses.filter((s) => s.project === project),
+    written,
+    pruned: (pruned.get(project) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
+      .length,
+  }))
+}
+
+/** The filed Issues of a project's rows that its plan no longer names: the pruned rows (`docs/plan.md` "Pruning"). */
+function prunedOf(project: string, plan: { rows: readonly PlanRow[] }, filed: ReadonlyMap<string, IssueId>): IssueId[] {
+  const named = new Set(plan.rows.map((row) => `${project}:${row.key}`))
+  return [...filed].flatMap(([ref, id]) => (ref.startsWith(`${project}:`) && !named.has(ref) ? [id] : []))
+}
+
+const issueIdOf = (n: number): IssueId => `issue_${n}` as IssueId
+
+/** The Issue of every row of the plans, by `project:key` (null: the row has none yet). */
+export const rowIssues = (views: readonly PlanView[]): Map<string, IssueId | null> =>
+  new Map(views.flatMap((view) => view.rows.map((s) => [`${s.project}:${s.key}`, s.issue] as const)))

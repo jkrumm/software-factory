@@ -30,7 +30,7 @@ const rowFacts = (row: RowText): Fact[] => factsOf(row.facts ?? {})
 
 /** The first line of the note that carries a row's facts at filing; `factsChangeHead` is that of a later one. */
 export const factsHead = (row: string): string => `Plan row ${row}.`
-const factsChangeHead = (row: string): string => `Plan row ${row} changed.`
+export const factsChangeHead = (row: string): string => `Plan row ${row} changed.`
 
 /** The Issue's facts as its first note keeps them: the row's head, then `why: …` lines (`sheetText`). */
 export const rowSheet = (row: PlanRow): Sheet => ({ body: factsHead(row.key), facts: rowFacts(row) })

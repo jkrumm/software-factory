@@ -3,26 +3,14 @@ import {
   closedText,
   cycleThrough,
   type Edge,
-  type EdgeKind,
-  type EdgeSource,
   holds,
   judgeEdges,
-  missingIssueTarget,
   type PendingEdge,
   releaseAtOf,
 } from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
 import type { GateKind } from '../domains/planning/gates.ts'
-import { notBeforeMs } from '@software-factory/contract'
-import {
-  legacyServed,
-  type PlanRowFile,
-  type ServedRow,
-  servedFolderRows,
-} from '@software-factory/contract/plan-folder'
-import { rowWarnings } from '@software-factory/contract/plan'
-import type { PlanEvent } from '../domains/planning/plan-tables.ts'
-import { planStatus } from '../domains/planning/slate.ts'
+import { type PlanRowFile, rowEdges } from '@software-factory/contract/plan-folder'
 import {
   changedFactsSheet,
   factsHead,
@@ -30,10 +18,7 @@ import {
   fileOrder,
   rowSheet,
   filable,
-  type PlanOf,
   type PlanRow,
-  rowStatuses,
-  type RowStatus,
 } from '../domains/planning/plan.ts'
 import { repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
@@ -46,133 +31,10 @@ import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { removeInferredEdge } from './planning-chain.ts'
 import { checkGates } from './planning-gates.ts'
+import { writeRowWaits } from './planning-rows.ts'
+import { type PlanView, planViews, rowIssues } from './planning-row-states.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
-
-export interface PlanView {
-  project: string
-  sha: string | null
-  error: string | null
-  warnings: string[]
-  rows: RowStatus[]
-  /** the rows as written, both layouts: `docs/plan.yaml`'s in file order, then the folder's */
-  written: ServedRow[]
-  /** done rows that left the plan file: filed rows the plan no longer names whose Issue closed `done` */
-  pruned: number
-  /** the project files its folder rows at merge (`plan: {filing: merge}`) */
-  merge: boolean
-  /** the project's yaml name, the prefix its own rows may be named by */
-  name: string
-}
-
-/** A project with a plan in either layout, and its rows as written. */
-export type ServedPlan = PlanOf & { stored: StoredProject; written: ServedRow[] }
-
-/** Every project that has a plan: a `docs/plan.yaml` (or the error of one), or rows in a plan folder. */
-export async function servedPlans(planning: PlanningStores['planning']): Promise<ServedPlan[]> {
-  const folder = await planning.planRows()
-  return (await planning.projects()).flatMap((stored) => {
-    const legacy = stored.plan?.rows ?? []
-    const written = [
-      ...legacyServed(legacy),
-      ...servedFolderRows(
-        folder.filter((row) => row.project === stored.name),
-        new Set(legacy.map((row) => row.key)),
-      ),
-    ]
-    if (!stored.plan && !stored.planError && written.length === 0) return []
-    const plan = { version: 1 as const, rows: written.map((served) => served.row) }
-    return [{ project: stored.name, name: stored.project.name, plan, stored, written }]
-  })
-}
-
-/** The folder rows nothing is filed for, with why: a broken row file, or a plan shelved or closed on the slate. */
-function blockedRows(plans: readonly ServedPlan[], events: readonly PlanEvent[]): Map<string, string> {
-  return new Map(
-    plans.flatMap(({ project, written }) =>
-      written.flatMap(({ row, plan, error }) => {
-        if (plan === null) return []
-        const id = `${project}/${plan}`
-        const status = planStatus(events.filter((event) => event.plan === id))
-        const why =
-          error !== null
-            ? `broken row file: ${error}`
-            : status === 'shelved' || status === 'closed'
-              ? `plan ${id} is ${status}: its rows are not filed`
-              : null
-        return why === null ? [] : [[`${project}:${row.key}`, why] as const]
-      }),
-    ),
-  )
-}
-
-/** Whether a project files its folder rows at merge (`plan: {filing: merge}` in its `project.yaml`). */
-const filesAtMerge = (stored: StoredProject): boolean => stored.project.plan?.filing === 'merge'
-
-/** The open folder rows of the projects that file at merge, by `project:key`: each is filed once its file lands. */
-function mergedRows(plans: readonly ServedPlan[]): Set<string> {
-  return new Set(
-    plans.flatMap(({ project, stored, written }) =>
-      filesAtMerge(stored) ? written.flatMap((w) => (w.file ? [`${project}:${w.row.key}`] : [])) : [],
-    ),
-  )
-}
-
-/** Every stored plan with each row's state, derived from the Issues, the slate and the clock. Reads only. */
-export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads'>, now: Date): Promise<PlanView[]> {
-  const projects = await stores.planning.projects()
-  const plans = await servedPlans(stores.planning)
-  const filed = await stores.planning.filedRows()
-  const adopted = plans.flatMap(({ plan }) =>
-    plan.rows.flatMap((row) => (row.issue === undefined ? [] : [issueIdOf(row.issue)])),
-  )
-  const ids = [...filed.values(), ...adopted]
-  const states = await stores.reads.statesOf(ids)
-  const closedAt = await stores.reads.closedAtOf(ids)
-  const pruned = new Map(plans.map(({ project, plan }) => [project, prunedOf(project, plan, filed)] as const))
-  const outcomes = await stores.reads.outcomesOf(ids)
-  const named = new Set(plans.flatMap(({ project, plan }) => plan.rows.map((row) => `${project}:${row.key}`)))
-  const filedClosed = [...filed].flatMap(([ref, id]) => (named.has(ref) && states.get(id) === 'closed' ? [id] : []))
-  const filedTexts = await stores.reads.filedTextsOf(filedClosed)
-  const statuses = rowStatuses({
-    plans,
-    projects: new Set(projects.map((p) => p.name)),
-    filed,
-    states,
-    outcomes,
-    closedAt,
-    filedTexts,
-    blocked: blockedRows(plans, await stores.planning.planEvents()),
-    merged: mergedRows(plans),
-    now,
-  })
-  return plans.map(({ project, name, stored, written }) => ({
-    project,
-    name,
-    merge: filesAtMerge(stored),
-    sha: stored.planSha,
-    error: stored.planError?.message ?? null,
-    warnings: [
-      ...stored.planWarnings,
-      ...rowWarnings(
-        written.flatMap((served) => (served.plan === null ? [] : [served.row])),
-        Object.keys(stored.project.lanes),
-      ),
-    ],
-    rows: statuses.filter((s) => s.project === project),
-    written,
-    pruned: (pruned.get(project) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
-      .length,
-  }))
-}
-
-/** The filed Issues of a project's rows that its plan no longer names: the pruned rows (`docs/plan.md` "Pruning"). */
-function prunedOf(project: string, plan: { rows: readonly PlanRow[] }, filed: ReadonlyMap<string, IssueId>): IssueId[] {
-  const named = new Set(plan.rows.map((row) => `${project}:${row.key}`))
-  return [...filed].flatMap(([ref, id]) => (ref.startsWith(`${project}:`) && !named.has(ref) ? [id] : []))
-}
-
-const issueIdOf = (n: number): IssueId => `issue_${n}` as IssueId
 
 export interface Filed {
   project: string
@@ -211,12 +73,15 @@ async function fileRow(
   if (!filed.ok || filed.value === null) return filed
   const stored = served.plan === null ? [] : await stores.planning.planRows(source.name, served.plan)
   const commit = stored.find((r) => r.key === served.row.key)?.commit ?? 'unknown'
-  await writeRowWaits(stores, deps, {
+  await writeRowWaits(stores, {
     issue: filed.value.issue,
     project: source,
-    file,
+    waits: rowEdges(file),
+    gates: file.gates ?? [],
+    rows: rowIssues(views),
     source: `file:${commit}`,
-    views,
+    actor: 'factory',
+    at: deps.clock.now(),
   })
   return filed
 }
@@ -233,109 +98,6 @@ const rowOfFile = (key: string, file: PlanRowFile): PlanRow => ({
   ...(file.prio !== undefined ? { prio: file.prio } : {}),
   ...(file.checkpoint ? { checkpoint: file.checkpoint } : {}),
 })
-
-/** One wait a row file states, before its ref is resolved: `ref` is a key, `project:key` or `'#<n>'`. */
-interface FileWait {
-  ref: string
-  kind: EdgeKind
-  days: number | null
-}
-
-/** A row file's `after`, `needs`, `follows` and `supersedes` as edges: a `{row, days, closed: true}` need is an `after` edge with its days. */
-const waitsOfFile = (file: PlanRowFile): FileWait[] => [
-  ...(file.after ?? []).map((ref) => ({ ref, kind: 'after' as const, days: null })),
-  ...(file.needs ?? []).map((need) =>
-    typeof need === 'string'
-      ? { ref: need, kind: 'needs' as const, days: null }
-      : { ref: need.row, kind: need.closed ? ('after' as const) : ('needs' as const), days: need.days },
-  ),
-  ...(file.follows ?? []).map((ref) => ({ ref, kind: 'follows' as const, days: null })),
-  ...(file.supersedes ?? []).map((ref) => ({ ref, kind: 'supersedes' as const, days: null })),
-]
-
-/** A row's ref as `project:key` with the storage name of its own project, whichever way it is written. */
-const fullRef = (project: StoredProject, ref: string): string =>
-  storedRef(project.name, project.project.name, ref.includes(':') ? ref : `${project.name}:${ref}`)
-
-/** What a ref names now: an Issue, or a pending target with why it has none. */
-type Resolved = { issue: IssueId } | { pending: string; reason: string }
-
-/** The Issue of every row of the plans, by `project:key` (null: the row has none yet). */
-const rowIssues = (views: readonly PlanView[]): Map<string, IssueId | null> =>
-  new Map(views.flatMap((view) => view.rows.map((s) => [`${s.project}:${s.key}`, s.issue] as const)))
-
-/**
- * The waits and gates a row file states, written on its new Issue (source `file:<commit>`): each `after`, `needs`,
- * `follows` and `supersedes` as an edge to the Issue its target names, or, where the target has no Issue yet (a row not
- * filed, a row nobody names, an Issue number that names none), as a pending edge that holds the Issue until it resolves
- * (fail closed); each gate as a gate row. Every write is keyed by its edge or gate, so a replay writes nothing twice.
- */
-async function writeRowWaits(
-  stores: PlanningStores,
-  deps: SyncDeps,
-  input: { issue: IssueId; project: StoredProject; file: PlanRowFile; source: EdgeSource; views: readonly PlanView[] },
-): Promise<void> {
-  const { issue, project, file, source } = input
-  const at = deps.clock.now()
-  const issues = rowIssues(input.views)
-  const waits = waitsOfFile(file)
-  const numbers = waits.flatMap((w) => (w.ref.startsWith('#') ? [issueId(Number(w.ref.slice(1)))] : []))
-  const states = await stores.reads.statesOf(numbers)
-  const resolve = (ref: string): Resolved => {
-    if (ref.startsWith('#')) {
-      const n = Number(ref.slice(1))
-      return states.has(issueId(n))
-        ? { issue: issueId(n) }
-        : { pending: missingIssueTarget(n), reason: `Issue ${n} does not exist` }
-    }
-    const full = fullRef(project, ref)
-    const id = issues.get(full)
-    if (id) return { issue: id }
-    return { pending: full, reason: issues.has(full) ? `row ${full} has no Issue yet` : `no plan names row ${full}` }
-  }
-  for (const wait of waits) {
-    const to = resolve(wait.ref)
-    if ('issue' in to) {
-      await stores.planning.addEdge({
-        issue,
-        after: to.issue,
-        key: '',
-        at,
-        kind: wait.kind,
-        days: wait.days,
-        source,
-        actor: 'factory',
-        reason: `plan row ${wait.ref}`,
-      })
-      continue
-    }
-    await stores.planning.recordPendingEdge({
-      issue,
-      target: to.pending,
-      kind: wait.kind,
-      days: wait.days,
-      source,
-      reason: to.reason,
-      op: 'added',
-      actor: 'factory',
-      at,
-    })
-  }
-  for (const gate of file.gates ?? []) {
-    const base = { issue, defaultAnswer: null, due: null, source, createdAt: at }
-    if ('date' in gate) await stores.planning.saveGate({ ...base, kind: 'date', ref: gate.date })
-    else if ('release' in gate) await stores.planning.saveGate({ ...base, kind: 'release', ref: gate.release })
-    else if ('pr' in gate) await stores.planning.saveGate({ ...base, kind: 'pr', ref: gate.pr })
-    else
-      await stores.planning.saveGate({
-        ...base,
-        kind: 'owner',
-        ref: gate.owner,
-        defaultAnswer: gate.default ?? null,
-        due: gate.by === undefined ? null : new Date(notBeforeMs(gate.by)),
-      })
-  }
-}
 
 /**
  * Turns the pending edges whose target has an Issue now into stored edges: the pending one is `removed` and the edge to
@@ -465,8 +227,10 @@ async function resendFacts(stores: PlanningStores, deps: PlanningDeps): Promise<
       const texts = factsNotesOf(
         row.key,
         history.flatMap((record) => {
-          const text = (record.payload as { text?: unknown } | null)?.text
-          return record.kind === 'noted' && record.actor === 'factory' && typeof text === 'string' ? [text] : []
+          const payload = record.payload as { text?: unknown; planNote?: unknown } | null
+          // a plan commit's amend carries the facts it changed in `planNote`: the Issue holds them already
+          const text = record.kind === 'amended' ? payload?.planNote : record.actor === 'factory' && payload?.text
+          return (record.kind === 'noted' || record.kind === 'amended') && typeof text === 'string' ? [text] : []
         }),
       )
       if (!texts.some((text) => text.split('\n', 1)[0] === factsHead(row.key))) continue
@@ -732,6 +496,7 @@ export async function planningPass(
   const errors: string[] = []
   const synced = await syncProjects(deps, options)
   if (!synced.ok) errors.push(`sync: ${synced.error.detail}`)
+  else errors.push(...synced.value.warnings)
 
   const due = await deps.uow.run(async (stores) => ok(dueRows(await planViews(stores, deps.clock.now()))))
   if (!due.ok) return due

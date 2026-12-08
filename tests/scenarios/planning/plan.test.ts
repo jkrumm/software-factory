@@ -304,6 +304,30 @@ test('filing at merge: every folder row files on the pass after it lands, its wa
   expect(order.find((e) => e.issue === byRow.get('m-base'))?.reason?.kind).not.toBe('chain')
 })
 
+test('a row file edited after filing amends its Issue, and a deleted one cancels it', async () => {
+  const text = (title: string, ...lines: string[]) =>
+    [`title: ${title}`, `facts: { why: ${title} }`, ...lines, ''].join('\n')
+  const filedBy = async (key: string) => {
+    const [row] = await lab.world.db.sql`
+      SELECT issue_id FROM factory.planning_filed_rows WHERE project = 'lib' AND row_key = ${key}`
+    return row?.issue_id as string
+  }
+  const [after, owner] = [await filedBy('m-after'), await filedBy('m-owner')]
+  await lab.commit('lib', {
+    'docs/plan/m/m-after.yaml': text('After, again'),
+    'docs/plan/m/m-owner.yaml': null,
+  })
+  expect((await pass()).errors).toEqual([])
+  const [amended] = await lab.world.db.sql`SELECT title, state FROM factory.issues WHERE id = ${after}`
+  expect(amended).toEqual({ title: 'After, again', state: 'queued' })
+  const chain = ChainModel.parse((await must(lab, ['read', 'chain'])).json)
+  expect(chain.blocking[after] ?? []).toEqual([])
+  const [cancelled] = await lab.world.db.sql`
+    SELECT actor, payload->>'reason' AS reason FROM factory.issue_events
+    WHERE issue_id = ${owner} AND kind = 'cancelled' AND result = 'applied'`
+  expect(cancelled).toEqual({ actor: 'factory', reason: 'removed from plan' })
+})
+
 test('planning never asked agw', async () => {
   expect((await lab.world.calls()).filter((call) => call.tool === 'agw')).toEqual([])
 })

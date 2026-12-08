@@ -314,14 +314,14 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       return rows.length === 1
     },
 
-    async removeEdge({ issue, after, kind = 'after', at, actor, reason }) {
+    async removeEdge({ issue, after, kind = 'after', at, actor, reason, source = 'verb' }) {
       const rows: unknown[] = await tx`
         WITH removed AS (
           DELETE FROM factory.planning_edges
           WHERE issue_id = ${issue} AND after_issue = ${after} AND kind = ${kind} AND satisfied_at IS NULL RETURNING *
         )
         INSERT INTO factory.edge_events (issue_id, target, kind, days, op, source, actor, reason, at, inferred_by)
-        SELECT issue_id, after_issue, kind, days, 'removed', 'verb', ${actor}, ${reason ?? null}, ${at}, inferred_by
+        SELECT issue_id, after_issue, kind, days, 'removed', ${source}, ${actor}, ${reason ?? null}, ${at}, inferred_by
         FROM removed RETURNING id`
       return rows.length === 1
     },

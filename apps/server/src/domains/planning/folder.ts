@@ -91,6 +91,10 @@ export interface FolderSync {
   rows: PlanRowRecord[]
   /** keys of stored done rows whose file is gone: they are no row of the plan any more */
   removedRows: string[]
+  /** the stored rows whose file now parses to something else, as they were and are */
+  edited: { previous: PlanRowRecord; next: PlanRowRecord }[]
+  /** the open rows whose file is gone from the branch (not moved to `done/` or to `docs/plan.yaml`) */
+  deleted: PlanRowRecord[]
   /** the plan error of keys that are in `docs/plan.yaml` and in a file of the folder, naming both */
   bothLayouts: string | null
 }
@@ -140,13 +144,26 @@ export function syncedFolder(input: {
 
   const stored = new Map(input.rows.map((row) => [row.key, row]))
   const rows: PlanRowRecord[] = []
+  const edited: FolderSync['edited'] = []
+  const deleted: PlanRowRecord[] = []
   for (const [key, files] of byKey) {
     if (held.has(key)) continue
-    const row = syncedRow({ project, refProject, key, files, previous: stored.get(key) ?? null, stamp })
-    if (row) rows.push(row)
+    const previous = stored.get(key) ?? null
+    const row = syncedRow({ project, refProject, key, files, previous, stamp })
+    if (!row) continue
+    rows.push(row)
+    if (previous?.head && row.open && !row.parseError && (previous.blob !== row.blob || previous.parseError))
+      edited.push({ previous, next: row })
   }
   for (const row of input.rows) {
-    if (!byKey.has(row.key) && row.open) rows.push({ ...row, open: false, ...stamp })
+    if (byKey.has(row.key) || !row.open) continue
+    // a plan file that does not parse may hold the key: the row stays open, and unfiled, until the file reads again
+    if (input.branchKeys === null && !held.has(row.key)) {
+      rows.push({ ...row, parseError: 'its file is gone and docs/plan.yaml does not parse', ...stamp })
+      continue
+    }
+    rows.push({ ...row, open: false, ...stamp })
+    if (!held.has(row.key)) deleted.push({ ...row, ...stamp })
   }
 
   const plans: PlanRecord[] = []
@@ -159,7 +176,7 @@ export function syncedFolder(input: {
   const removedRows = input.rows
     .filter((row) => !byKey.has(row.key) && !row.open && isDonePath(row.path))
     .map((row) => row.key)
-  return { plans, removedPlans, rows, removedRows, bothLayouts }
+  return { plans, removedPlans, rows, removedRows, edited, deleted, bothLayouts }
 }
 
 interface Stamp {
