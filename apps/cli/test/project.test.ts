@@ -152,6 +152,19 @@ describe('factory project check', () => {
     expect(withRepo.code).toBe(0)
   })
 
+  test('a check script the package.json lacks is a warning, and the scripts it has are none', async () => {
+    const file = await repo('node-app', {
+      'package.json': '{"scripts":{"test":"true","typecheck":"true"}}\n',
+      'project.yaml':
+        'apiVersion: factory/v2\nname: node-app\nchecks: { fast: npm run typechek, full: npm run typecheck && npm test }\n',
+    })
+    const { code, out } = await cli(['project', 'check', file])
+    expect(code).toBe(0)
+    expect(out).toContain('warning: npm run typechek: package.json has no script typechek')
+    expect(out).not.toContain('npm test:')
+    expect(out).not.toContain('npm run typecheck:')
+  })
+
   test("a step's make target the Makefile lacks is a warning", async () => {
     const file = await repo('stepper', {
       Makefile: 'test:\n\ttrue\n',

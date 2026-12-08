@@ -533,11 +533,18 @@ describe('the brief', () => {
   test('the check tiers name their commands; CI or not changes the section; none, none', () => {
     const sharded = buildBrief({ ...input, checks: { fast: 'make check-fast', full: 'make check', ci: true } })
     expect(sharded).toContain('`make check-fast`')
-    expect(sharded).toContain('`make merge-guard`')
+    expect(sharded).toContain('green CI run on the exact head')
+    expect(sharded).not.toContain('is several steps')
     expect(sharded).toContain('never the whole gate')
     const local = buildBrief({ ...input, checks: { fast: 'make quick', full: 'make check', ci: false } })
     expect(local).toContain('`make quick`')
-    expect(local).not.toContain('`make merge-guard`')
+    expect(local).not.toContain('green CI run on the exact head')
+    const chained = buildBrief({
+      ...input,
+      checks: { fast: 'npm test', full: 'npm run typecheck && npm test', ci: true },
+    })
+    expect(chained).toContain('`npm run typecheck && npm test`')
+    expect(chained).toContain('is several steps')
     expect(buildBrief({ ...input, checks: null })).toBe(buildBrief(input))
   })
 

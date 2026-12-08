@@ -6,6 +6,7 @@ import {
   MAX_PROJECT_BYTES,
   type ProjectFile,
   capReasonOf,
+  checkSteps,
   DEFAULT_LEADS,
   projectJsonSchema,
   readProject,
@@ -62,11 +63,13 @@ function namedTargets(project: ProjectFile): { target: string; path: Path }[] {
     const target = command ? /^make (\S+)$/.exec(command)?.[1] : undefined
     return target ? [{ target, path }] : []
   }
+  const check = (command: string | undefined, path: Path) =>
+    command ? checkSteps(command).flatMap((step) => make(step.join(' '), path)) : []
   return [
     ...(project.deploy.mode === 'make' ? [{ target: 'deploy', path: ['deploy', 'mode'] }] : []),
     ...project.deploy.targets.flatMap((target, i) => make(target.verify, ['deploy', 'targets', i, 'verify'])),
-    ...make(project.checks?.fast, ['checks', 'fast']),
-    ...make(project.checks?.full, ['checks', 'full']),
+    ...check(project.checks?.fast, ['checks', 'fast']),
+    ...check(project.checks?.full, ['checks', 'full']),
     ...make(project.doctor, ['doctor']),
     ...project.hygiene.probes.map((probe, i) => ({ target: probe.target, path: ['hygiene', 'probes', i, 'target'] })),
     ...project.heal.flatMap((rule, i) => make(rule.runbook, ['heal', i, 'runbook'])),
@@ -74,6 +77,42 @@ function namedTargets(project: ProjectFile): { target: string; path: Path }[] {
       step.make === undefined ? [] : [{ target: step.make, path: ['steps', name, 'make'] }],
     ),
   ]
+}
+
+/** The `package.json` scripts the check tiers run (`npm run <script>`, `npm test`), each with the step and where it is set. */
+function namedScripts(project: ProjectFile): { step: string; script: string; path: Path }[] {
+  return (['fast', 'full'] as const).flatMap((tier) =>
+    checkSteps(project.checks?.[tier] ?? '').flatMap((words) => {
+      const [program, verb, name] = words
+      if (program === 'make' || verb === undefined) return []
+      return [{ step: words.join(' '), script: name ?? verb, path: ['checks', tier] }]
+    }),
+  )
+}
+
+/** The checks that name a script the `package.json` beside the file does not have. */
+async function missingScripts(
+  project: ProjectFile,
+  repo: string,
+  io: LintIo,
+  at: (path: Path, message: string) => Problem,
+): Promise<Problem[]> {
+  const named = namedScripts(project)
+  if (named.length === 0) return []
+  const text = await io.readFile(join(repo, 'package.json')).catch(() => null)
+  let scripts: Json | null = null
+  try {
+    const pkg: unknown = text === null ? null : JSON.parse(text)
+    if (isJson(pkg)) scripts = isJson(pkg.scripts) ? pkg.scripts : {}
+  } catch {
+    scripts = null
+  }
+  return named.flatMap(({ step, script, path }) => {
+    if (scripts !== null && Object.hasOwn(scripts, script)) return []
+    const why =
+      scripts === null ? 'there is no readable package.json beside the file' : `package.json has no script ${script}`
+    return [at(path, `${step}: ${why}`)]
+  })
 }
 
 /** A Makefile that includes another file defines targets this reader does not follow, so no target of it is judged missing. */
@@ -311,6 +350,7 @@ export async function checkProject(text: string, repo: string | null, io: LintIo
         ),
       )
     }
+    warnings.push(...(await missingScripts(parsed.data, repo, io, at)))
     warnings.push(...undeclared(parsed.data, targets, at))
     warnings.push(...(await missingCitations(text, repo, dirname(main), io)))
   }

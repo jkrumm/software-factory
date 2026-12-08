@@ -68,8 +68,22 @@ const Verify = z
   .string()
   .regex(/^(https?:\/\/\S+|make [A-Za-z0-9][A-Za-z0-9_.-]*)$/, 'a URL (http or https) or `make <target>`')
 
-/** `make <target>`: the one command form a check tier takes, so the brief quotes data and never a free shell line. */
+/** `make <target>`: the one command form `doctor` takes. */
 const MakeCommand = z.string().regex(/^make [A-Za-z0-9][A-Za-z0-9_.-]*$/, '`make <target>`')
+
+/** One step of a check: a Makefile target, or a script of the repo's `package.json`. */
+const CHECK_STEP = '(?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*)'
+
+/** The form a check tier takes: steps joined by ` && `, so the brief quotes data and never a free shell line. */
+export const CheckCommand = z
+  .string()
+  .regex(
+    new RegExp(`^${CHECK_STEP}(?: && ${CHECK_STEP})*$`),
+    '`make <target>`, `npm test` or `<npm|bun|pnpm|yarn> run <script>`, several joined by ` && `',
+  )
+
+/** The argv of each step of a `CheckCommand`, in order: no shell runs it. */
+export const checkSteps = (command: string): string[][] => command.split(' && ').map((step) => step.split(' '))
 
 const WATCH = 'the Watch (apps/server/src/app/quality-projects.ts)'
 
@@ -346,7 +360,7 @@ export function documentBudgetsOf(project: Pick<ProjectFile, 'budgets'>): { path
 
 /**
  * A project's budgets as numbers: milliseconds, MiB, a share of 1; each `null` when the project sets none. `fastTarget`
- * is the make target of the check a lead runs before each push, which without `checks:` is the full gate's `check`:
+ * is the last word (the make target or script) of the check a lead runs before each push, which without `checks:` is the full gate's `check`:
  * `fast` judges the steps whose name ends in it.
  */
 export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'>): {
@@ -359,7 +373,7 @@ export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'>): {
   const size = peak === undefined ? null : SIZE.exec(peak)
   const share = fail === undefined ? null : PERCENT.exec(fail)
   return {
-    fastTarget: (project.checks?.fast ?? 'make check').slice('make '.length),
+    fastTarget: (project.checks?.fast ?? 'make check').split(' ').at(-1) ?? 'check',
     fastMs: fast === undefined ? null : (durationMs(fast) ?? null),
     peakMib: size ? Number(size[1]) * (size[2] === 'GiB' ? 1024 : 1) : null,
     failShare: share ? Number(share[1]) / 100 : null,
@@ -397,8 +411,12 @@ const EnvValue = z
   .regex(/^[^\0\r\n]*$/, 'one line, no NUL')
 
 const Checks = z.strictObject({
-  fast: MakeCommand.meta(about('what a lead runs locally before each push (`make check-fast`)', BRIEF)),
-  full: MakeCommand.default('make check').meta(about('the complete gate', BRIEF)),
+  fast: CheckCommand.meta(
+    about('what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`)', BRIEF),
+  ),
+  full: CheckCommand.default('make check').meta(
+    about('the complete gate; `factory land` runs it where no CI proves the head', 'the brief and `factory land`'),
+  ),
   ci: z
     .boolean()
     .default(false)

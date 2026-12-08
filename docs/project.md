@@ -32,7 +32,7 @@ the next reader learns why the value is not the default.
 
 - `factory project check [file]` checks a file offline (default `project.yaml`, `-` is stdin). An error names its line
   and column and exits 2; the factory would refuse that file and keep the last valid one. A warning exits 0 and names:
-  a retired key, a `make <target>` the Makefile beside the file lacks, a `name` that is not the repo's directory, and a
+  a retired key, a `make <target>` the Makefile beside the file lacks, a check script its `package.json` lacks, a `name` that is not the repo's directory, and a
   comment that cites a document that does not exist. Three more name what the file leaves unsaid or contradicts: a
   `doctor` target the Makefile defines but `doctor` does not name; a `verify` target the Makefile defines while the
   mode deploys and no `deploy.targets` entry says `verify: make verify`; `deploy.targets` listed under `deploy.mode:
@@ -259,7 +259,9 @@ checks: { fast: make check-fast, full: make check, ci: true }
   is a step of its own (a nested `slot run` takes no slot, name or step host of its own). **`full`** (default `make check`): the complete gate.
   **`ci: true`**: CI runs `full` on the pull request head, so the lead relies on that run; hosted runners for a public
   repo, `runs-on: [self-hosted, vps]` for a private one (never the self-hosted runner for a public repo), sharded with a
-  matrix where the suite allows. Both commands are `make <target>`: the brief quotes them as data.
+  matrix where the suite allows. A command is `make <target>`, `npm test` or `<npm|bun|pnpm|yarn> run <script>`, several
+  joined by ` && ` (a repo with no Makefile: `full: npm run typecheck && npm test`): the brief quotes them as data, and
+  `factory land` runs `full` step by step, with no shell, where no CI proves the head (a push repo's rebase, `--no-ci`).
 - **`ciWorkflow`** (default `ci.yml`): the file name of the repo's CI workflow in `.github/workflows`. `factory land` waits for the run of that
   workflow on the head and passes the name to `make merge-guard` (and `make merge-disjoint`, where the repo lets a disjoint rebase merge
   without a second run: `docs/operations.md` "Merging") as `MERGE_GUARD_WORKFLOW`, so all judge the same run. A repo whose project file names none (or `ci.yml`) and holds no `ci.yml` but exactly one
@@ -293,7 +295,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
   a pass; without retry elements a flake shows only as a pass and a fail at one commit.
   Make expands the variable before the slot starts, so put the flags on a target that runs inside the `check` slot, or run it as
   `factory slot run -- make <target>`. Another project's Makefile is its own repo's to adopt.
-- **Budgets.** `budgets: { fast: 90s, peak: 2GiB, fail: 10% }` (each key optional) bounds what a project's checks may cost: `fast` the median of a day's steps whose name ends in the target `checks.fast` names (`<repo> check-changed` or `make check-changed` for `make check-changed`; without `checks:`, its `make check` runs: the check its leads run before each push; seven days of recorded steps with none of those runs is a signal that nothing is measured, so a Makefile that slots only inner steps also slots the whole gate), `peak` the largest peak memory of one step, `fail` the share of a day's steps that exited non-zero (steps of a lead branch before its merge left out; over on two days in a row). A breach is a signal on the project's repo the day it happens and again only after the figure was back inside (`docs/architecture.md`, `selfwatch`); `peak` is also the target of the throughput loop's memory finding. `documents: { docs/architecture.md: 60KiB }` (`KiB` or `MiB`) names documents with a byte budget: the weekly and daily hygiene passes' `context` probe files a file over its size, or a path git does not track, with the AGENTS.md budgets' finding. It refuses no change.
+- **Budgets.** `budgets: { fast: 90s, peak: 2GiB, fail: 10% }` (each key optional) bounds what a project's checks may cost: `fast` the median of a day's steps whose name ends in the last word of `checks.fast` (its target or script; name the slot step for it) (`<repo> check-changed` or `make check-changed` for `make check-changed`; without `checks:`, its `make check` runs: the check its leads run before each push; seven days of recorded steps with none of those runs is a signal that nothing is measured, so a Makefile that slots only inner steps also slots the whole gate), `peak` the largest peak memory of one step, `fail` the share of a day's steps that exited non-zero (steps of a lead branch before its merge left out; over on two days in a row). A breach is a signal on the project's repo the day it happens and again only after the figure was back inside (`docs/architecture.md`, `selfwatch`); `peak` is also the target of the throughput loop's memory finding. `documents: { docs/architecture.md: 60KiB }` (`KiB` or `MiB`) names documents with a byte budget: the weekly and daily hygiene passes' `context` probe files a file over its size, or a path git does not track, with the AGENTS.md budgets' finding. It refuses no change.
 - `factory project show` prints `checks` (`null` for none). Another project's `checks:` is its own repo's to adopt: the
   Makefile target and the CI workflow it names are that repo's.
 
@@ -360,8 +362,8 @@ list's entry, `<name>` a map's key.
 | `budgets.fail` | share | — | the most of a day's check steps that may exit non-zero (`30%`); a lead branch's steps before its merge and a maintenance branch's steps are not counted, and a breach needs the share on two days in a row |
 | `budgets.documents` | map of string | — | byte budgets of named documents, a tracked path to a size (`docs/architecture.md: 60KiB`); a file over its size, or a path git does not track, is a hygiene finding of the `context` probe |
 | `checks` | object or null | `null` | check tiers: a fast local check and the full gate (CI's when `ci` is true). Unset: the lead runs `make check` |
-| `checks.fast` | string | required | what a lead runs locally before each push (`make check-fast`) |
-| `checks.full` | string | `"make check"` | the complete gate |
+| `checks.fast` | string | required | what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`) |
+| `checks.full` | string | `"make check"` | the complete gate; `factory land` runs it where no CI proves the head |
 | `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head, so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green) |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
