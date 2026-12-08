@@ -133,7 +133,8 @@ export const VERDICTS = ['looks_good', 'with_notes', 'changes', 'no_longer_appli
 
 /**
  * Who a verdict came from: the owner, the factory for him (a default after the wait, a settle by rule, a withdrawal), or his
- * delegate, the orchestrator, on a Spec that is no owner gate (he can reopen it with a verdict of his own).
+ * delegate, the orchestrator, on a Spec that is no owner gate (he can reopen it with a verdict of his own). One the
+ * orchestrator records on his word is the owner's, with `relayedBy`.
  */
 const VERDICT_GIVERS = ['owner', 'factory', 'orchestrator'] as const
 
@@ -383,6 +384,8 @@ export const VerdictView = z
     at: iso,
     /** who gave it: `owner`; `factory` (the default after `SPEC_WAIT_HOURS`, a settle by rule, a withdrawal); or `orchestrator`, his delegate, until he gives his own */
     by: z.enum(VERDICT_GIVERS).default('owner'),
+    /** an owner's verdict the orchestrator recorded on his word */
+    relayedBy: z.literal('orchestrator').optional(),
   })
   .meta({ id: 'VerdictView' })
 
@@ -652,6 +655,8 @@ export const ErrandView = z
     need: z.enum(ERRAND_NEEDS).nullable(),
     /** when the owner pressed Approve: its command was started on the mini */
     approvedAt: iso.nullable(),
+    /** set when the orchestrator gave that Approve on the owner's word */
+    approvalRelayedBy: z.literal('orchestrator').optional(),
     expiresAt: iso.nullable(),
     requestKey: z.string().nullable(),
     /** how it ended and who ended it; null while open */

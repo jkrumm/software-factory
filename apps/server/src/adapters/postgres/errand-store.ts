@@ -60,6 +60,7 @@ const ErrandRow = z.object({
   screen_wait: z.enum(SCREEN_WAITS).nullable(),
   need: z.enum(NEEDS).nullable(),
   approved_at: z.date().nullable(),
+  approval_relayed_by: z.literal('orchestrator').nullable(),
   match_key: z.string().nullable(),
 })
 
@@ -112,6 +113,7 @@ const errandOf = (raw: unknown): ErrandRecord => {
     screenWait: row.screen_wait,
     need: row.need,
     approvedAt: row.approved_at,
+    approvalRelayedBy: row.approval_relayed_by,
     matchKey: row.match_key,
   }
 }
@@ -335,10 +337,10 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       })
     },
 
-    async startApprovedRun(id, at, staleBefore) {
+    async startApprovedRun(id, at, staleBefore, relayedBy) {
       const rows: unknown[] = await tx`
         UPDATE factory.errands
-        SET approved_at = ${at}, run_status = 'running', run_at = ${at}, run_head = NULL, run_tail = NULL, run_exit = NULL
+        SET approved_at = ${at}, approval_relayed_by = ${relayedBy ?? null}, run_status = 'running', run_at = ${at}, run_head = NULL, run_tail = NULL, run_exit = NULL
         WHERE id = ${id} AND done_at IS NULL AND (run_status IS DISTINCT FROM 'running' OR run_at < ${staleBefore})
         RETURNING id`
       return rows.length === 1

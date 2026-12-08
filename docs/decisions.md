@@ -744,3 +744,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   entered green, 8 with a moved head), so the median flips between them at a share entered green near one half (basalt-ui
   stood at 48 % on 8 December) and would then take a place off for a wait of half a minute. Revert: `percentile_cont(0.5)`
   for `avg(held)` in `mergeFigures`.
+- **NL74 The orchestrator records the owner's acts on his word (Issue 5812, 2026-12-08).** The owner ruled the owner-only
+  check a bug: one machine, one tailnet, so a second token guards nothing the host does not already hold. A verdict on an
+  owner gate, a Concept or a Report, a read mark on an artifact and an Approve are the owner's, stored as relayed by the
+  orchestrator; his own verdict replaces a relayed one. A lead and a member keep their limits. Decided: the mark stays (the
+  record says who typed it); annotations, a collection's read mark and the visit mark stay his token's, none was asked for.
+  Revert: the one commit (its migration only adds columns).

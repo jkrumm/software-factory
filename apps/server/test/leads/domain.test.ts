@@ -408,7 +408,7 @@ describe('the brief', () => {
     // `spec` is read as none (NL64); the gate's Checkpoint section keeps its wait
     expect(buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'spec' } })).toBe(buildBrief(input))
     const gate = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'gate' } })
-    expect(gate).toContain("only the owner's own verdict ends the wait")
+    expect(gate).toContain("only the owner's verdict ends the wait")
   })
 
   test('the standing orders name the commands a lead runs, and none that are gone', () => {

@@ -1109,8 +1109,10 @@ export function deleteAnnotation(
  * `note_lead`, once. A note goes to the lead with it as the owner's own words. The first verdict on a revision stands; a
  * repeat is a replay. A Report may carry a verdict (a spike's) and wakes no one.
  *
- * His delegate, the orchestrator (`by: 'orchestrator'`), may give it on a Spec that is no owner gate, recorded as its own. That
- * one does not stand against the owner: his verdict on the same revision replaces it (he reopens it) and the lead hears so.
+ * His delegate, the orchestrator (`by: 'orchestrator'`), gives it on a Spec that is no owner gate as its own judgment,
+ * recorded as its own. On anything that was his alone (an owner gate's Spec, a Concept, a Report) it relays his word:
+ * recorded as the owner's, `relayedBy: 'orchestrator'`. Neither stands against the owner: his own verdict on the same
+ * revision replaces it (he reopens it) and the lead hears so.
  */
 export function giveVerdict(
   deps: CheckpointDeps,
@@ -1141,25 +1143,24 @@ export function giveVerdict(
 
 export type VerdictBy = VerdictRecord['by']
 
-const verdictWho = (by: VerdictBy, reopens: boolean): string => {
+const verdictWho = (by: VerdictBy, reopens: boolean, relayed: boolean): string => {
   if (reopens) return "The owner reopened his delegate's verdict with his own"
+  if (relayed) return "The owner's verdict, relayed by the orchestrator"
   if (by === 'factory') return 'No verdict from the owner'
   if (by === 'orchestrator')
     return "The owner's delegate (the orchestrator) gave this verdict on his behalf; he can reopen it with his own"
   return "The owner's verdict"
 }
 
-/** Why his delegate may not give this verdict, or null: only a Spec, and not an owner gate (only his own verdict ends that). */
-async function delegateRefusal(
+/** Whether a verdict of the orchestrator relays the owner's word: anything but a Spec that is no owner gate is his alone. */
+async function relaysOwner(
   checkpoints: CheckpointStores['checkpoints'],
   artifact: { id: ArtifactId; kind: string },
   revision: number,
-): Promise<string | null> {
-  if (artifact.kind !== 'spec')
-    return `the orchestrator gives a verdict on a Spec only: ${artifact.id} is a ${artifact.kind}`
+): Promise<boolean> {
+  if (artifact.kind !== 'spec') return true
   const spec = await checkpoints.lockSpecRevision(artifact.id, revision, { lock: false })
-  if (spec?.origin.gate) return `${artifact.id} is an owner gate: only the owner's own verdict ends it`
-  return null
+  return spec?.origin.gate ?? false
 }
 
 /** A verdict inside a transaction the caller holds: the path pass gives its looks_good with its own record in one. */
@@ -1176,7 +1177,6 @@ export async function verdictIn(
 ): Promise<CheckpointResult<ArtifactWritten & { verdict: VerdictRecord }>> {
   // With notes is retired as a word: the API and the CLI still accept it, and it is stored as Looks good.
   const verdict: Verdict = input.verdict === 'with_notes' ? 'looks_good' : input.verdict
-  const { by } = input
   {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
@@ -1196,11 +1196,11 @@ export async function verdictIn(
     const existing = await checkpoints.verdictByKey(verdictKey)
     const issue = artifact.issueId ? await issueOf(work, artifact.issueId) : null
     if (artifact.issueId && !issue) return err({ kind: 'unknown_issue', issueId: artifact.issueId })
-    if (by === 'orchestrator') {
-      const refusal = await delegateRefusal(checkpoints, artifact, revision)
-      if (refusal) return err({ kind: 'invalid', detail: refusal })
-    }
-    const reopens = existing?.by === 'orchestrator' && by === 'owner'
+    const relayed = input.by === 'orchestrator' && (await relaysOwner(checkpoints, artifact, revision))
+    const by: VerdictBy = relayed ? 'owner' : input.by
+    const relayedBy = relayed ? ('orchestrator' as const) : null
+    const reopens =
+      input.by === 'owner' && existing !== null && (existing.by === 'orchestrator' || Boolean(existing.relayedBy))
     if (existing && !reopens) {
       return ok({
         ...(await written(checkpoints, artifact.id, 'replayed', issue ? moveOf(issue) : null)),
@@ -1210,7 +1210,7 @@ export async function verdictIn(
 
     const at = deps.clock.now()
     const note = input.note?.trim() || null
-    const record: VerdictRecord = { artifactId: artifact.id, revision, verdict, note, at, by }
+    const record: VerdictRecord = { artifactId: artifact.id, revision, verdict, note, at, by, relayedBy }
     if (reopens) {
       const replaced = await checkpoints.replaceDelegatedVerdict(record)
       if (!replaced)
@@ -1232,7 +1232,7 @@ export async function verdictIn(
           : ''
       // A lead note is cut at 4000 characters. The pointer comes first (it carries everything in full), his note is clipped to
       // NOTE_INLINE, and six comments of at most 60 + 200 characters follow: the budget always holds all three.
-      const text = `${verdictWho(by, reopens)} on "${artifact.title}" (revision ${revision}): ${labelOf[verdict]}. Read it with: factory artifact show ${artifact.id}.${note ? ` ${clip(note, NOTE_INLINE)}.` : ''}${comments}`
+      const text = `${verdictWho(by, reopens, relayed)} on "${artifact.title}" (revision ${revision}): ${labelOf[verdict]}. Read it with: factory artifact show ${artifact.id}.${note ? ` ${clip(note, NOTE_INLINE)}.` : ''}${comments}`
 
       return applied(
         await recordIn(work, deps, {
@@ -1256,7 +1256,11 @@ export async function verdictIn(
         await recordIn(work, deps, {
           issueId: artifact.issueId,
           key: key('verdict_given', artifact.id, revision),
-          event: { kind: 'verdict_given', payload: { artifact: artifact.id, verdict }, actor: by },
+          event: {
+            kind: 'verdict_given',
+            payload: { artifact: artifact.id, verdict, ...(relayedBy ? { relayedBy } : {}) },
+            actor: by,
+          },
         }),
         'verdict_given',
       )
@@ -1757,7 +1761,7 @@ export async function finishErrand(
       return err({
         kind: 'invalid',
         detail:
-          "this Errand needs the owner's yes (approval): only the owner closes it, in the Console or with `factory errand approve`",
+          "this Errand needs the owner's yes (approval): it is closed by his Approve, in the Console or with `factory errand approve` on his word",
       })
   }
   if (outcome === 'not_needed') return closeErrand(deps, { ...input, outcome })

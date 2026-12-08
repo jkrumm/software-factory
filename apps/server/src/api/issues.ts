@@ -71,6 +71,8 @@ export interface IssueApi {
   readArtifact(input: {
     artifactId: ArtifactId
     revision?: number | undefined
+    /** the orchestrator marks it on his word */
+    relayedBy?: 'orchestrator' | undefined
   }): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>>
   /** hide a Report from the artifact list, or bring it back */
   retireArtifact(input: {
@@ -395,10 +397,11 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
     )
     .post(
       '/v1/artifacts/:id/read',
-      async ({ params, body }) => {
+      async ({ params, body, request }) => {
         const artifactId = idOf('artifact', params.id)
         if (!artifactId) return Response.json(failure(`no artifact ${params.id}`, 'not_found'), { status: 404 })
-        return standaloneResponse(await api.readArtifact({ artifactId, revision: body.revision }))
+        const relayedBy = ownerActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
+        return standaloneResponse(await api.readArtifact({ artifactId, revision: body.revision, relayedBy }))
       },
       {
         params: Params,
@@ -407,7 +410,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         detail: {
           operationId: 'artifact.read',
           summary:
-            "the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since",
+            "the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since. The orchestrator marks it on his word (recorded as relayed by it)",
         },
       },
     )

@@ -152,6 +152,8 @@ export interface VerdictRecord {
   at: Date
   /** who gave it: the owner, the factory for him (the default after the wait, a settle by rule, a withdrawal), or his delegate */
   by: 'owner' | 'factory' | 'orchestrator'
+  /** set on an owner's verdict his delegate recorded on his word; absent or null for every other */
+  relayedBy?: 'orchestrator' | null
 }
 
 /** Where one Spec revision went (`spec-path.ts`); `outcome` null while a failed read of its content waits for its retry. */
@@ -235,7 +237,12 @@ export interface CheckpointStore {
    * The owner's look at an artifact: the revision he saw (the latest when null) and when. The mark only moves forward in
    * revisions; false when the artifact is unknown.
    */
-  markArtifactSeen(artifact: ArtifactId, revision: number | null, at: Date): Promise<boolean>
+  markArtifactSeen(
+    artifact: ArtifactId,
+    revision: number | null,
+    at: Date,
+    relayedBy?: 'orchestrator',
+  ): Promise<boolean>
   /** the owner's marks on these artifacts; one he has not looked at has none */
   seenMarks(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, SeenMark>>
   /** per marked artifact, what is newer than its mark: revisions past the one he saw, replies to his comments since, oldest first */
@@ -262,7 +269,7 @@ export interface CheckpointStore {
   disposeAnnotation(id: string, disposition: Disposition, note: string, at: Date): Promise<boolean>
   insertVerdict(verdict: VerdictRecord & { key: Key }): Promise<boolean>
   verdictByKey(key: Key): Promise<VerdictRecord | null>
-  /** the owner's verdict in place of his delegate's on a revision; null when the revision has no delegate's verdict */
+  /** the owner's verdict in place of his delegate's or a relayed one on a revision; null when the revision has neither */
   replaceDelegatedVerdict(verdict: VerdictRecord): Promise<VerdictRecord | null>
   verdicts(id: ArtifactId): Promise<VerdictRecord[]>
 

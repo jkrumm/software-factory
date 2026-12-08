@@ -949,8 +949,12 @@ describe('an Errand that needs only his yes', () => {
 
     // the gate has not released yet, then his Approve runs the command here and the check says it is done
     checks['gate-pending'] = { exit: 1, timedOut: false, output: 'released' }
-    const approved = value(await approveErrand(deps, { errandId: raised.errand.id }))
-    expect(approved.errand).toMatchObject({ approvedAt: expect.any(Date), runStatus: 'running' })
+    const approved = value(await approveErrand(deps, { errandId: raised.errand.id, relayedBy: 'orchestrator' }))
+    expect(approved.errand).toMatchObject({
+      approvedAt: expect.any(Date),
+      approvalRelayedBy: 'orchestrator',
+      runStatus: 'running',
+    })
     await approved.done
     // `ssh mini '<x>'` ran as <x> here, never as an ssh to itself
     expect(ran).toHaveLength(1)
@@ -958,6 +962,7 @@ describe('an Errand that needs only his yes', () => {
     expect(ran[0]).toContain('make -C ~/gate deploy-release SHA=78088f16')
     expect(await errandRow(raised.errand.id)).toMatchObject({ closed_kind: 'done', closed_by: 'owner' })
     expect((await errandRow(raised.errand.id))?.done_note).toContain('its check exited 1')
+    expect((await errandRow(raised.errand.id))?.done_note).toContain('relayed by the orchestrator')
     expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
     expect(pushed).toEqual([])
   })
