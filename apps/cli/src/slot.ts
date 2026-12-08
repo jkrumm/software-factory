@@ -723,7 +723,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       io.err(
         red.offline === undefined
           ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`
-          : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network]; running it again on the mini\n`,
+          : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network] and remote: true; running it again on the mini\n`,
       )
       return {
         confirm: {

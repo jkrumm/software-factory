@@ -275,6 +275,8 @@ describe('placement of a step the project left undeclared', () => {
       file,
     )
     expect(filed).toEqual([])
+    await fillMini()
+    expect(value(await step('p smoke')).why).toContain('needed the network off the mini')
   })
 
   test('the signal for a step the project does not name names no make target', async () => {
