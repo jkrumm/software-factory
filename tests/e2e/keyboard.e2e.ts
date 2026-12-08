@@ -143,6 +143,8 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   // J and K step through the rows marked data-keynav
   await page.goto('/')
   await expect(page.getByTestId('pulse-head')).toBeVisible()
+  // the count alone does not show the rows are final: a card still loading would add or re-key rows after J
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await expect.poll(() => keynav(page).count()).toBeGreaterThanOrEqual(2)
   await press('J')
   await expect(keynav(page).nth(0)).toBeFocused()
