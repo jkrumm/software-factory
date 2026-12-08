@@ -16,7 +16,7 @@ describe('criticalChain', () => {
     const nodes = [node('a', 10), node('b', 10), node('c', 10), node('d', 100), node('e', 5), node('x', 900, true)]
     const edges = [edge('a', 'b'), edge('b', 'c'), edge('d', 'e'), edge('x', 'a')]
     expect(criticalChain(nodes, edges)).toEqual(['d', 'e'])
-    expect(criticalChain(nodes, [{ ...edge('a', 'b'), kind: 'follows' as never }])).toEqual([])
+    expect(criticalChain(nodes, [{ ...edge('a', 'b'), kind: 'follows' }])).toEqual([])
   })
 })
 
