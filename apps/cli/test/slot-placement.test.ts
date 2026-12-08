@@ -106,6 +106,7 @@ afterEach(async () => {
 async function slotRun(
   command: string[],
   step: { exit: number; output: string; touch?: string } = { exit: 0, output: '' },
+  extraEnv: Record<string, string> = {},
 ) {
   const proc = Bun.spawn(['bun', CLI, 'slot', 'run', '--name', 'layout-fast', '--', ...command], {
     cwd: repo,
@@ -118,6 +119,7 @@ async function slotRun(
       STEP_OUTPUT: step.output,
       STEP_TOUCH: step.touch ?? '',
       ...GIT_ENV,
+      ...extraEnv,
     },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -129,6 +131,25 @@ async function slotRun(
 const onMini = () => costs.filter((cost) => cost.host === undefined)
 
 describe('where factory slot run runs a command', () => {
+  test("a lead's wrapped make target that takes its own slot prints the fix", async () => {
+    writeFileSync(join(repo, 'Makefile'), `slotted:\n\t@bun ${CLI} slot run -- true\nplain:\n\t@true\n`)
+    const lead = { FACTORY_SESSION: 'lead-5744-1', FACTORY_SLOT_REMOTE: '0' }
+    const fix = 'run it unwrapped: make slotted'
+    const wrapped = await slotRun(['make', 'slotted'], undefined, lead)
+    expect(wrapped.exitCode).toBe(0)
+    expect(wrapped.stderr).toContain(fix)
+    // not a lead (agw check, a job), a slot a recipe took (MAKELEVEL), and a target without slots of its own
+    const others = [
+      await slotRun(['make', 'slotted'], undefined, { FACTORY_SLOT_REMOTE: '0' }),
+      await slotRun(['make', 'slotted'], undefined, { ...lead, MAKELEVEL: '1' }),
+      await slotRun(['make', 'plain'], undefined, lead),
+    ]
+    for (const run of others) {
+      expect(run.exitCode).toBe(0)
+      expect(run.stderr).not.toContain('run it unwrapped')
+    }
+  })
+
   test('a command naming a path outside the worktree is not offered the step host: it runs on the mini', async () => {
     const script = join(dir, 'outside.sh')
     writeFileSync(script, 'exit 0\n')
