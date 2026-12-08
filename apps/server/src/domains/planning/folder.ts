@@ -157,9 +157,13 @@ export function syncedFolder(input: {
   }
   for (const row of input.rows) {
     if (byKey.has(row.key) || !row.open) continue
+    // a plan file that does not parse may hold the key: the row stays open, and unfiled, until the file reads again
+    if (input.branchKeys === null && !held.has(row.key)) {
+      rows.push({ ...row, parseError: 'its file is gone and docs/plan.yaml does not parse', ...stamp })
+      continue
+    }
     rows.push({ ...row, open: false, ...stamp })
-    // a plan file that does not parse may hold the key: nothing is cancelled on a guess
-    if (!held.has(row.key) && input.branchKeys !== null) deleted.push({ ...row, ...stamp })
+    if (!held.has(row.key)) deleted.push({ ...row, ...stamp })
   }
 
   const plans: PlanRecord[] = []

@@ -1200,6 +1200,43 @@ describe('a row file changed after its Issue was filed', () => {
     expect(await events(a, 'cancelled', 'amended')).toEqual([])
   })
 
+  test('two rows that swap their wait in one commit swap the edge', async () => {
+    await start({ a: rowFile('A'), b: rowFile('B', 'after: [a]') })
+    const [a, b] = [await filedIssue('app', 'a'), await filedIssue('app', 'b')]
+    const pass = await land('c2', { a: rowFile('A', 'after: [b]'), b: rowFile('B') })
+    expect(pass.errors).toEqual([])
+    expect([await edgesOf(a), await edgesOf(b)]).toEqual([[`after ${b}`], []])
+  })
+
+  test('a deletion seen while docs/plan.yaml does not parse is applied once it reads again', async () => {
+    await start({ a: rowFile('A') })
+    const a = await filedIssue('app', 'a')
+    world.source.set('app', { plan: { state: 'unreadable', sha: 'p1', message: 'broken' }, ...sources('c2', {}) })
+    value(await planningPass(world.deps))
+    expect(await events(a, 'cancelled')).toEqual([])
+    world.source.set('app', { plan: { state: 'absent' } })
+    value(await planningPass(world.deps))
+    expect((await events(a, 'cancelled')).length).toBe(1)
+  })
+
+  test('under ready, an unfiled row that waited for a split row waits for both replacements', async () => {
+    world.source.add('app', {
+      project: PROJECT('app'),
+      ...sources('c1', { x: rowFile('X'), d: rowFile('D', 'after: [x]') }),
+    })
+    value(await planningPass(world.deps))
+    world.source.set('app', {
+      ...sources('c2', {
+        x1: rowFile('X1', 'supersedes: [x]'),
+        x2: rowFile('X2', 'supersedes: [x]'),
+        d: rowFile('D', 'after: [x]'),
+      }),
+    })
+    value(await planningPass(world.deps))
+    const rows = (await states())[0]?.plan?.rows
+    expect(rows?.find((r) => r.key === 'd')?.reason).toBe('after app:x1, app:x2')
+  })
+
   test('a split leaves the dependents of the old row waiting for both new rows', async () => {
     await start({ x: rowFile('X'), d: rowFile('D', 'needs: [x]') })
     const [x, d] = [await filedIssue('app', 'x'), await filedIssue('app', 'd')]

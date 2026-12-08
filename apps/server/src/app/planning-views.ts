@@ -2,7 +2,7 @@ import type { StoredProject } from '../domains/planning/sync.ts'
 import { type AccountReading, unknownAccounts } from '../domains/capacity/accounts.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
-import { type PlanView, planViews } from './planning-pass.ts'
+import { type PlanView, planViews } from './planning-row-states.ts'
 
 export interface ProjectState {
   project: StoredProject

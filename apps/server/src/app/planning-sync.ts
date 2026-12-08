@@ -143,7 +143,9 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
         })
       }
     }
-    const warnings = await applyRowChanges(stores, deps, changes)
+    const applied = await applyRowChanges(stores, deps, changes)
+    if (!applied.ok) return applied
+    const warnings = applied.value
     await dropOrphanQueueStates(planning, capacity)
     // by project, then file: the directory listing the repos came from has no order a client may rely on
     broken.sort((x, y) => x.project.localeCompare(y.project) || x.file.localeCompare(y.file))

@@ -10,8 +10,10 @@ import { planActor } from '../kernel/events.ts'
 import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { factsChangeHead } from '../kernel/row-facts.ts'
+import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { factsOf, sheetText } from '../kernel/sheet.ts'
 import { amendFromPlan } from './issue-amend.ts'
+import { planViews, rowIssues, servedPlans, splitsOf } from './planning-row-states.ts'
 import { recordIn } from './issues.ts'
 import type { PlanningStores } from './planning-deps.ts'
 import { resolveSeat } from './seat.ts'
@@ -203,19 +205,13 @@ function editOf(project: StoredProject, previous: PlanRowRecord, next: PlanRowRe
   }
 }
 
-/** Every row of every plan by `project:key`, with its Issue (null: none yet), and the filed ones whose row is gone. */
-async function rowsNow(stores: Pick<PlanningStores, 'planning'>) {
+/** Every row of every plan with its Issue, as the pass reads it, and every filed row, the ones whose file is gone too. */
+async function rowsNow(stores: PlanningStores, at: Date) {
+  const named = rowIssues(await planViews(stores, at))
   const filed = await stores.planning.filedRows()
-  const named = new Map<string, IssueId | null>()
-  const name = (ref: string, adopted: number | undefined) =>
-    named.set(ref, adopted === undefined ? (filed.get(ref) ?? null) : issueId(adopted))
-  for (const project of await stores.planning.projects())
-    for (const row of project.plan?.rows ?? []) name(`${project.name}:${row.key}`, row.issue)
   const folder = await stores.planning.planRows()
-  for (const row of folder)
-    if (row.open || row.path.includes('/done/'))
-      name(`${row.project}:${row.key}`, (row.head as { issue?: number } | null)?.issue)
-  return { filed, named, folder }
+  const projects = await stores.planning.projects()
+  return { named, filed, splits: splitsOf(projects, folder, await servedPlans(stores.planning)) }
 }
 
 type Now = Awaited<ReturnType<typeof rowsNow>>
@@ -231,24 +227,38 @@ async function openIssue(stores: PlanningStores, issue: IssueId | undefined) {
   return { issue, unstarted }
 }
 
+/** What one change adds once every change of the sync has taken its waits back: a swapped pair is no cycle. */
+type Later = () => Promise<string[]>
+
+interface Outcome {
+  warnings: string[]
+  later?: Later
+}
+
+/** A write that did not land (another writer, a role table that cannot be read) fails the sync: the next one sees it again. */
+const retry = (what: string, error: unknown) => err(portError('timeout', `${what}: ${JSON.stringify(error)}`))
+
 async function edited(
   stores: PlanningStores,
   deps: SyncDeps,
   change: RowChange & { next: PlanRowRecord },
   now: Now,
-): Promise<string[]> {
+): Promise<Result<Outcome, PortError>> {
   const { project, commit, previous, next } = change
   const ref = `${project.name}:${next.key}`
   const open = await openIssue(stores, now.filed.get(ref))
-  if (!open) return []
+  if (!open) return ok({ warnings: [] })
   const edit = editOf(project, previous, next)
   const waits = edit.removed.length + edit.added.length + edit.gatesRemoved.length + edit.gatesAdded.length
   if (!open.unstarted) {
     // the changed facts reach a started lead as a note (`resendFacts`)
     const ignored = [...(waits > 0 ? ['waits'] : []), ...(edit.seat ? ['seat'] : [])]
-    return ignored.length > 0
-      ? [`${ref}: its lead has started, so the changed ${ignored.join(' and ')} of ${open.issue} are ignored`]
-      : []
+    return ok({
+      warnings:
+        ignored.length > 0
+          ? [`${ref}: its lead has started, so the changed ${ignored.join(' and ')} of ${open.issue} are ignored`]
+          : [],
+    })
   }
   const warnings: string[] = []
   const reason = `plan row ${next.key} changed in ${commit}`
@@ -263,9 +273,13 @@ async function edited(
       set: [...edit.facts, ...edit.dropped.map((name) => ({ name, value: '' }))],
       planNote: edit.facts.length > 0 ? sheetText({ body: factsChangeHead(next.key), facts: edit.facts }) : undefined,
     })
-    if (!amended.ok) warnings.push(`${ref}: not amended: ${JSON.stringify(amended.error)}`)
+    if (!amended.ok) return retry(`${ref}: amend`, amended.error)
   }
-  if (edit.seat) warnings.push(...(await reseat(stores, deps, { change, issue: open.issue, ref })))
+  if (edit.seat) {
+    const seated = await reseat(stores, deps, { change, issue: open.issue, ref })
+    if (!seated.ok) return seated
+    warnings.push(...seated.value)
+  }
   const on = { issue: open.issue, source: `file:${commit}` as const, actor, at: deps.clock.now() }
   const resolve = await resolver(
     stores,
@@ -284,44 +298,32 @@ async function edited(
     const { kind, ref: of } = gateRow(gate)
     await stores.planning.removeGate({ issue: open.issue, kind, ref: of })
   }
-  warnings.push(
-    ...(await writeRowWaits(stores, {
-      ...on,
-      project,
-      waits: edit.added,
-      gates: edit.gatesAdded,
-      rows: now.named,
-    })),
+  // a wait on a replaced row is a wait on each row that replaced it
+  const added = edit.added.flatMap((wait) =>
+    (now.splits.get(wait.ref) ?? [wait.ref]).map((to) => ({ ...wait, ref: to })),
   )
-  return warnings
+  const later = () => writeRowWaits(stores, { ...on, project, waits: added, gates: edit.gatesAdded, rows: now.named })
+  return ok({ warnings, later })
 }
 
 async function reseat(
   stores: PlanningStores,
   deps: SyncDeps,
   input: { change: RowChange & { next: PlanRowRecord }; issue: IssueId; ref: string },
-): Promise<string[]> {
+): Promise<Result<string[], PortError>> {
   const { change, issue, ref } = input
   // a row that drops its seat goes back to the table's lead row
   const seat = await resolveSeat(deps.roles, headOf(change.next).seat ?? { role: 'lead' })
-  if (!seat.ok) return [`${ref}: the seat is not changed: ${seat.error.detail}`]
+  if (!seat.ok) {
+    if ('kind' in seat.error && seat.error.kind !== 'refused') return retry(`${ref}: seat`, seat.error)
+    return ok([`${ref}: the seat is not changed: ${seat.error.detail}`])
+  }
   const recorded = await recordIn(stores.work, deps, {
     issueId: issue,
     key: key('plan', change.project.name, change.next.key, 'seated', change.commit),
     event: { kind: 'seated', payload: seat.value.seat, actor: planActor(change.commit) },
   })
-  return recorded.ok ? [] : [`${ref}: the seat is not changed: ${JSON.stringify(recorded.error)}`]
-}
-
-/** The rows whose `supersedes` names `ref`: the ones a split replaced it with. */
-async function successorsOf(stores: PlanningStores, now: Now, ref: string): Promise<string[]> {
-  const projects = new Map((await stores.planning.projects()).map((p) => [p.name, p]))
-  return now.folder.flatMap((row) => {
-    const project = projects.get(row.project)
-    const own = `${row.project}:${row.key}`
-    if (!project || !row.open || own === ref) return []
-    return (headOf(row).supersedes ?? []).some((named) => fullRef(project, named) === ref) ? [own] : []
-  })
+  return recorded.ok ? ok([]) : retry(`${ref}: seat`, recorded.error)
 }
 
 /**
@@ -370,16 +372,21 @@ async function moveDependents(
   return warnings
 }
 
-async function deleted(stores: PlanningStores, deps: SyncDeps, change: RowChange, now: Now): Promise<string[]> {
+async function deleted(
+  stores: PlanningStores,
+  deps: SyncDeps,
+  change: RowChange,
+  now: Now,
+): Promise<Result<string[], PortError>> {
   const { project, commit, previous } = change
   const ref = `${project.name}:${previous.key}`
   const open = await openIssue(stores, now.filed.get(ref))
-  const successors = await successorsOf(stores, now, ref)
+  const successors = now.splits.get(ref) ?? []
   const warnings =
     successors.length > 0
       ? await moveDependents(stores, deps, { change, now, successors, dropOld: open?.unstarted ?? true })
       : []
-  if (!open) return warnings
+  if (!open) return ok(warnings)
   const recorded = await recordIn(stores.work, deps, {
     issueId: open.issue,
     key: key('plan', project.name, previous.key, 'removed', commit),
@@ -393,22 +400,36 @@ async function deleted(stores: PlanningStores, deps: SyncDeps, change: RowChange
           actor: 'factory',
         },
   })
-  return recorded.ok ? warnings : [...warnings, `${ref}: ${JSON.stringify(recorded.error)}`]
+  return recorded.ok ? ok(warnings) : retry(`${ref}: removed`, recorded.error)
 }
 
-/** Applies what a sync saw, deletions first so a row's own changed line has the last word. Returns the warnings. */
+/**
+ * Applies what a sync saw: every taken-back wait first, then the deletions and splits, then the added waits, so a row's
+ * own changed line has the last word and no new edge is checked against one the same commit drops. Returns the warnings.
+ */
 export async function applyRowChanges(
   stores: PlanningStores,
   deps: SyncDeps,
   changes: readonly RowChange[],
-): Promise<string[]> {
-  if (changes.length === 0) return []
-  const now = await rowsNow(stores)
+): Promise<Result<string[], PortError>> {
+  if (changes.length === 0) return ok([])
+  const now = await rowsNow(stores, deps.clock.now())
   const warnings: string[] = []
-  for (const change of changes) if (!change.next) warnings.push(...(await deleted(stores, deps, change, now)))
+  const later: Later[] = []
   for (const change of changes) {
     const { next } = change
-    if (next) warnings.push(...(await edited(stores, deps, { ...change, next }, now)))
+    if (!next) continue
+    const outcome = await edited(stores, deps, { ...change, next }, now)
+    if (!outcome.ok) return outcome
+    warnings.push(...outcome.value.warnings)
+    if (outcome.value.later) later.push(outcome.value.later)
   }
-  return warnings
+  for (const change of changes) {
+    if (change.next) continue
+    const removed = await deleted(stores, deps, change, now)
+    if (!removed.ok) return removed
+    warnings.push(...removed.value)
+  }
+  for (const add of later) warnings.push(...(await add()))
+  return ok(warnings)
 }
