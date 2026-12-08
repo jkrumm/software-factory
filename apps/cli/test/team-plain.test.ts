@@ -8,6 +8,7 @@ const member: TeamMemberView = {
   pause: null,
   lastLine: { at: '2026-12-06T10:00:00Z', shift: 's1', endState: 'acted', line: 'folded 3\nissues', issues: [] },
   shiftsToday: 3,
+  capHitAt: null,
   wakesToday: { queued: 2, folded: 1, capped: 0 },
   idle: { shifts: 4, nothing: 3, share: 0.75, tooLoose: true },
   referrals: [],
@@ -36,4 +37,10 @@ test('one line per member', () => {
     'acted: folded 3 issues',
   ])
   expect(lines[1]).toContain('no shift yet\tfigure -')
+  const capped = teamPlain({
+    at: '2026-12-06T12:00:00Z',
+    cap: 12,
+    members: [{ ...member, shiftsToday: 12, capHitAt: '2026-12-06T04:37:10.000Z' }],
+  })
+  expect(capped).toContain('\tshifts 12/12 (hit 04:37Z)\t')
 })

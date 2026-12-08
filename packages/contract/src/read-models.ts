@@ -3129,6 +3129,8 @@ export const TeamMemberView = z
     pause: z.strictObject({ by: z.string(), at, reason: z.string().nullable() }).nullable(),
     lastLine: TeamLine.nullable(),
     shiftsToday: z.number().int().min(0),
+    /** when the shift that spent the day's cap began; null while the cap holds */
+    capHitAt: at.nullable(),
     wakesToday: z.strictObject({
       queued: z.number().int().min(0),
       folded: z.number().int().min(0),

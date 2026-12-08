@@ -110,7 +110,7 @@ const teamFigure = (figure: TeamFigure | null): string => {
 }
 
 /**
- * `read team --format plain`: one line per member, tab-separated: member, state, figure, shifts today of the cap, wakes
+ * `read team --format plain`: one line per member, tab-separated: member, state, figure, shifts today of the cap (and when it was hit), wakes
  * today, nothing shifts of 7 days, open referrals, reversed acts of 24 hours, list dollars of the week and day and the last line with its end state.
  */
 export function teamPlain(data: unknown): string {
@@ -123,7 +123,7 @@ export function teamPlain(data: unknown): string {
         m.member,
         m.state ?? 'no shift yet',
         teamFigure(m.figure),
-        `shifts ${m.shiftsToday}/${model.cap ?? '-'}`,
+        `shifts ${m.shiftsToday}/${model.cap ?? '-'}${m.capHitAt ? ` (hit ${m.capHitAt.slice(11, 16)}Z)` : ''}`,
         `wakes ${queued + folded + capped} (${folded} folded, ${capped} capped)`,
         `nothing ${m.idle.nothing}/${m.idle.shifts}${m.idle.tooLoose ? ' (over half)' : ''}`,
         `referrals ${m.referrals.length} (${overdue} overdue)`,

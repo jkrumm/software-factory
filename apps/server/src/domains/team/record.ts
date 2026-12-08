@@ -224,6 +224,15 @@ export function shiftsByDay(events: readonly TeamEvent[]): Record<string, Record
   return days
 }
 
+/** When each shift of the member on the host-local day of `now` began, oldest first: what the cap counts and a read shows. */
+export function shiftStarts(events: readonly TeamEvent[], member: string, now: Date): Date[] {
+  const day = localDay(now)
+  return events
+    .filter((event) => event.member === member && event.kind === 'shift_started' && localDay(event.at) === day)
+    .map((event) => event.at)
+    .sort((a, b) => a.getTime() - b.getTime())
+}
+
 /** Whether a shift among one member's events was started and has no closing line: what holds its wakes and what a read shows. */
 export function shiftRunning(own: readonly TeamEvent[]): boolean {
   const logged = new Set(own.flatMap((event) => (event.kind === 'shift_logged' ? [event.payload.shift] : [])))

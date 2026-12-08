@@ -1,8 +1,8 @@
 import * as z from 'zod'
-import { localDay } from '../../kernel/clock.ts'
+import { OWNER_DAY_HOUR } from '../../kernel/clock.ts'
 import { MEMBER_NAMES } from '../../kernel/events.ts'
 import { key } from '../../kernel/keys.ts'
-import { BUDGET, pausedBy, pauseState, shiftRunning, type TeamEvent } from './record.ts'
+import { BUDGET, pausedBy, pauseState, shiftRunning, shiftStarts, type TeamEvent } from './record.ts'
 
 /**
  * The wake queue of a team member (row tm-wake-queue), as rules over the team record: nothing is stored beside the
@@ -27,6 +27,15 @@ export const parseTeamConfig = (text: string): TeamConfig => TeamFile.parse(JSON
 
 /** herdr-core holds a send this long after the owner's last key in a tab: a wake that arrives within it folds. */
 export const OWNER_TYPING_MS = 60_000
+
+/** The key prefix of a burst wake (`queue-manager-wakes.ts`). */
+export const BURST_PREFIX = 'burst:'
+/**
+ * From midnight to the owner's day a burst alone makes no shift due: a night of them is one shift, not the day's cap. Any
+ * other wake takes it along.
+ */
+const heldForDay = (wake: string, now: Date): boolean =>
+  wake.startsWith(BURST_PREFIX) && now.getHours() < OWNER_DAY_HOUR
 
 /** A wake that is waiting for a shift. */
 export interface Wake {
@@ -78,12 +87,19 @@ export function pendingWakes(events: readonly TeamEvent[], member: string): Wake
   return arrivedWakes(events, member).filter((wake) => !taken.has(wake.key))
 }
 
+/** When the member's `cap`th shift of the host-local day of `now` began; null while it has begun fewer. */
+export function capHitAt(events: readonly TeamEvent[], member: string, now: Date, cap: number): Date | null {
+  return shiftStarts(events, member, now)[cap - 1] ?? null
+}
+
 /** What a member's record says about its wakes. Order-free except for the pending list, so a tie in time cannot change a count. */
 function memberWakes(events: readonly TeamEvent[], member: string, now: Date): MemberWakes {
-  const day = localDay(now)
   const own = events.filter((event) => event.member === member)
-  const startedToday = own.filter((event) => event.kind === 'shift_started' && localDay(event.at) === day).length
-  return { running: shiftRunning(own), startedToday, pending: pendingWakes(own, member) }
+  return {
+    running: shiftRunning(own),
+    startedToday: shiftStarts(own, member, now).length,
+    pending: pendingWakes(own, member),
+  }
 }
 
 export type WakeDecision =
@@ -104,14 +120,18 @@ export interface EnqueueInput {
   ownerTyping: boolean
 }
 
-/** Whether a wake is taken, and as which kind: past the cap it is capped, while a shift runs or the owner types it folds, else it is queued. */
+/**
+ * Whether a wake is taken, and as which kind: past the cap it is capped; while a shift runs, while the owner types or for
+ * a burst before the owner's day it folds; else it is queued.
+ */
 export function decideWake(events: readonly TeamEvent[], input: EnqueueInput): WakeDecision {
   const eventKey = wakeEventKey(input.member, input.wake)
   if (events.some((event) => event.key === eventKey)) return { outcome: 'duplicate' }
   const stop = pausedBy(pauseState(events, input.now), input.member)
   if (stop) return { outcome: 'refused', why: stop.by === BUDGET ? 'parked' : 'paused' }
   const state = memberWakes(events, input.member, input.now)
-  const outcome = state.startedToday >= input.cap ? 'capped' : state.running || input.ownerTyping ? 'folded' : 'queued'
+  const folds = state.running || input.ownerTyping || heldForDay(input.wake, input.now)
+  const outcome = state.startedToday >= input.cap ? 'capped' : folds ? 'folded' : 'queued'
   const payload = { wake: input.wake, reason: input.reason }
   return {
     outcome,
@@ -121,7 +141,8 @@ export function decideWake(events: readonly TeamEvent[], input: EnqueueInput): W
 
 /**
  * The reasons of the member's next shift, oldest first; null when none is due: nothing pending, a shift still running, the
- * day's cap reached (the pending ones wait for the next day's first shift) or the member paused.
+ * day's cap reached (the pending ones wait for the next day's first shift), only bursts pending before the owner's day or
+ * the member paused.
  */
 export function nextShift(
   events: readonly TeamEvent[],
@@ -129,7 +150,9 @@ export function nextShift(
 ): Wake[] | null {
   if (pausedBy(pauseState(events, input.now), input.member)) return null
   const state = memberWakes(events, input.member, input.now)
-  if (state.running || state.startedToday >= input.cap || state.pending.length === 0) return null
+  if (state.running || state.startedToday >= input.cap) return null
+  // true of an empty list too
+  if (state.pending.every((wake) => heldForDay(wake.key, input.now))) return null
   return state.pending
 }
 
