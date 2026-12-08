@@ -1,7 +1,7 @@
-import { realpathSync } from 'node:fs'
+import { closeSync, constants as fsConstants, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { constants, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { send } from '@software-factory/client'
 import {
   DEFAULT_SLOT_RUN_MS,
@@ -430,6 +430,41 @@ export function unnamedStep(program: string, args: readonly string[]): string {
   return targets.length === 0 ? 'make' : `make ${targets.join('+')}`
 }
 
+/** A Makefile can slot only some targets, so this is a warning, not a refusal. */
+function warnWrappedMake(program: string, args: readonly string[], io: Io): void {
+  if (!/^lead-[1-9]\d*-[1-9]\d*$/.test(io.env.FACTORY_SESSION ?? '')) return
+  if (Number(io.env.MAKELEVEL ?? 0) > 0 || program.split('/').pop() !== 'make') return
+  let dir = process.cwd()
+  const files: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i] ?? ''
+    const directory = /^(?:-[a-eg-ikm-np-zABDE-HJ-VX-Z]*C|--directory)(?:=(.*)|(.+))?$/.exec(word)
+    const file = /^(?:-[a-eg-ikm-np-zABDE-HJ-VX-Z]*f|--file|--makefile)(?:=(.*)|(.+))?$/.exec(word)
+    if (directory) dir = resolve(dir, directory[1] ?? directory[2] ?? args[++i] ?? '')
+    else if (file) files.push(file[1] ?? file[2] ?? args[++i] ?? '')
+  }
+  const candidates = files.length ? files : ['GNUmakefile', 'makefile', 'Makefile']
+  for (const file of candidates) {
+    let fd: number | undefined
+    try {
+      fd = openSync(resolve(dir, file), fsConstants.O_RDONLY | fsConstants.O_NONBLOCK)
+      const info = fstatSync(fd)
+      if (!info.isFile() || info.size > 1024 * 1024) continue
+      const buffer = Buffer.alloc(info.size)
+      const text = buffer.toString('utf8', 0, readSync(fd, buffer, 0, buffer.length, 0))
+      if (/^[^#\n]*\bfactory\s+slot\s+run\b/m.test(text))
+        io.err(
+          'factory: this Makefile calls factory slot run; if this target takes its own slots, run make directly without the outer factory slot run\n',
+        )
+      if (!files.length) break
+    } catch {
+      // A missing or unreadable Makefile is make's own error to report.
+    } finally {
+      if (fd !== undefined) closeSync(fd)
+    }
+  }
+}
+
 /**
  * `factory slot run [--name <label>] -- <cmd> [args…]`: takes one of the host's test slots from the server, runs the
  * command with this process's own stdin, stdout and stderr, renews the lease while it runs and gives the slot back when
@@ -452,6 +487,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   if (!program) throw usage(SLOT_USAGE)
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') return runHeld(program, args, io)
+
+  warnWrappedMake(program, args, io)
 
   const base = io.env.FACTORY_URL || DEFAULT_URL
   const { token, failure } = await credentialOf(io.env)
