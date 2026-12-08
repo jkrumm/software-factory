@@ -1,8 +1,8 @@
 import * as z from 'zod'
-import { localDay, OWNER_DAY_HOUR } from '../../kernel/clock.ts'
+import { OWNER_DAY_HOUR } from '../../kernel/clock.ts'
 import { MEMBER_NAMES } from '../../kernel/events.ts'
 import { key } from '../../kernel/keys.ts'
-import { BUDGET, pausedBy, pauseState, shiftRunning, type TeamEvent } from './record.ts'
+import { BUDGET, pausedBy, pauseState, shiftRunning, shiftStarts, type TeamEvent } from './record.ts'
 
 /**
  * The wake queue of a team member (row tm-wake-queue), as rules over the team record: nothing is stored beside the
@@ -85,15 +85,6 @@ export function pendingWakes(events: readonly TeamEvent[], member: string): Wake
     ),
   )
   return arrivedWakes(events, member).filter((wake) => !taken.has(wake.key))
-}
-
-/** When each shift of the member on the host-local day of `now` began, oldest first. */
-function shiftStarts(events: readonly TeamEvent[], member: string, now: Date): Date[] {
-  const day = localDay(now)
-  return events
-    .filter((event) => event.member === member && event.kind === 'shift_started' && localDay(event.at) === day)
-    .map((event) => event.at)
-    .sort((a, b) => a.getTime() - b.getTime())
 }
 
 /** When the member's `cap`th shift of the host-local day of `now` began; null while it has begun fewer. */

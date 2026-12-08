@@ -1,8 +1,7 @@
 import { TEAM_ACT_WINDOW_MS } from '@software-factory/contract'
 import { actList, type FieldWrite } from '../domains/team/acts.ts'
-import { lastLines, openReferrals, type TeamEvent, wakesToday } from '../domains/team/record.ts'
+import { lastLines, openReferrals, shiftStarts, type TeamEvent, wakesToday } from '../domains/team/record.ts'
 import { arrivedWakes, nextShiftNumber, pendingWakes, runningShift, type Wake } from '../domains/team/wakes.ts'
-import { localDay } from '../kernel/clock.ts'
 import type { MemberName } from '../kernel/events.ts'
 import { err, ok, type Result } from '../kernel/result.ts'
 import type { PacketTeamFacts } from '../read/packet-team.ts'
@@ -67,7 +66,6 @@ export function packetTeamFacts(input: PacketTeamInput): Result<PacketTeamFacts,
     (taken ? arrivedWakes(events, member).filter((wake) => taken.has(wake.key)) : pendingWakes(events, member))
   const since = sinceOf(input, shift)
   if (!since.ok) return since
-  const today = localDay(now)
   const lines = lastLines(events)
   const own = events
     .flatMap((event) =>
@@ -81,9 +79,7 @@ export function packetTeamFacts(input: PacketTeamInput): Result<PacketTeamFacts,
     shift,
     since: since.value,
     wakes,
-    shiftsToday: events.filter(
-      (event) => event.member === member && event.kind === 'shift_started' && localDay(event.at) === today,
-    ).length,
+    shiftsToday: shiftStarts(events, member, now).length,
     cap: input.cap,
     budget: input.budget ?? null,
     wakesToday: wakesToday(events, now)[member] ?? { queued: 0, folded: 0, capped: 0 },
