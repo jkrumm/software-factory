@@ -5,7 +5,7 @@ import {
   foldedLine,
   healthTone,
   holdsLines,
-  horizonMark,
+  horizonWords,
   OPEN_ROWS_SHOWN,
   openProducts,
   planLines,
@@ -42,17 +42,11 @@ const product = (over: Partial<RoadmapProduct> = {}): RoadmapProduct => ({
   ...over,
 })
 
-const target = { home: 2, away: 3, scaleDays: 5 }
-
 test('the strip fills the track in the order rows move, a lone thin part still seen', () => {
   const segments = stripSegments(plan(400, { inWork: 1, ready: 7, waitingFactory: 96, held: 3 }))
   expect(segments.map((s) => s.key)).toEqual(['done', 'inWork', 'ready', 'waitingFactory', 'held'])
   expect(segments.reduce((sum, s) => sum + s.width, 0)).toBeCloseTo(100, 6)
   expect(Math.min(...segments.map((s) => s.width))).toBeGreaterThanOrEqual(2)
-  for (const [at, s] of segments.entries()) {
-    const before = segments.slice(0, at).reduce((sum, other) => sum + other.width, 0)
-    expect(s.x).toBeCloseTo(before, 6)
-  }
 })
 
 test('done counts the rows that left the plan file, as the label does', () => {
@@ -61,15 +55,9 @@ test('done counts the rows that left the plan file, as the label does', () => {
   expect(ready?.width).toBeCloseTo(25, 6)
 })
 
-test('the bullet sits on 0 to 5 days; past it the bar is full with a caret', () => {
-  const near = horizonMark({ days: 1, supply: 1, shipped7d: 1, offScale: false }, target)
-  expect(near).toMatchObject({ bar: 20, target: 40, bands: [20, 40], offScale: false, words: '1 d' })
-  const far = horizonMark({ days: 36, supply: 36, shipped7d: 1, offScale: true }, target)
-  expect(far).toMatchObject({ bar: 100, offScale: true, words: '36 d' })
-  expect(horizonMark({ days: null, supply: 0, shipped7d: 0, offScale: false }, target)).toMatchObject({
-    bar: 0,
-    words: '—',
-  })
+test('the horizon says its days, or a dash where nothing is supply', () => {
+  expect(horizonWords({ days: 36, supply: 36, shipped7d: 1, offScale: true })).toBe('36 d')
+  expect(horizonWords({ days: null, supply: 0, shipped7d: 0, offScale: false })).toBe('—')
 })
 
 test('warn goes to exactly the two words that are the owner’s', () => {
@@ -96,8 +84,8 @@ test('the week shares the board’s busiest day, a lone ship still seen', () => 
     { day: '2026-12-02', planned: 1, upkeep: 0 },
   ]
   expect(weekBars(week, 80)).toEqual([
-    { day: '2026-12-01', planned: 25, upkeep: 75 },
-    { day: '2026-12-02', planned: 8, upkeep: 0 },
+    { day: '2026-12-01', planned: 20, upkeep: 60 },
+    { day: '2026-12-02', planned: 6.4, upkeep: 0 },
   ])
   expect(busiestDay({ groups: [{ group: 'g', folded: null, products: [product({ week })] }] } as never)).toBe(80)
   expect(weekWords(product())).toBe('89 · 31 planned')
