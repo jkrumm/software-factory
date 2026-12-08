@@ -3,21 +3,18 @@ import {
   closedText,
   cycleThrough,
   type Edge,
-  type EdgeKind,
-  type EdgeSource,
   holds,
   judgeEdges,
-  missingIssueTarget,
   type PendingEdge,
   releaseAtOf,
 } from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
 import type { GateKind } from '../domains/planning/gates.ts'
-import { notBeforeMs } from '@software-factory/contract'
 import {
   legacyServed,
   type PlanRowFile,
   type ServedRow,
+  rowEdges,
   servedFolderRows,
 } from '@software-factory/contract/plan-folder'
 import { rowWarnings } from '@software-factory/contract/plan'
@@ -46,6 +43,7 @@ import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { removeInferredEdge } from './planning-chain.ts'
 import { checkGates } from './planning-gates.ts'
+import { writeRowWaits } from './planning-rows.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
 
@@ -211,12 +209,15 @@ async function fileRow(
   if (!filed.ok || filed.value === null) return filed
   const stored = served.plan === null ? [] : await stores.planning.planRows(source.name, served.plan)
   const commit = stored.find((r) => r.key === served.row.key)?.commit ?? 'unknown'
-  await writeRowWaits(stores, deps, {
+  await writeRowWaits(stores, {
     issue: filed.value.issue,
     project: source,
-    file,
+    waits: rowEdges(file),
+    gates: file.gates ?? [],
+    rows: rowIssues(views),
     source: `file:${commit}`,
-    views,
+    actor: 'factory',
+    at: deps.clock.now(),
   })
   return filed
 }
@@ -234,108 +235,9 @@ const rowOfFile = (key: string, file: PlanRowFile): PlanRow => ({
   ...(file.checkpoint ? { checkpoint: file.checkpoint } : {}),
 })
 
-/** One wait a row file states, before its ref is resolved: `ref` is a key, `project:key` or `'#<n>'`. */
-interface FileWait {
-  ref: string
-  kind: EdgeKind
-  days: number | null
-}
-
-/** A row file's `after`, `needs`, `follows` and `supersedes` as edges: a `{row, days, closed: true}` need is an `after` edge with its days. */
-const waitsOfFile = (file: PlanRowFile): FileWait[] => [
-  ...(file.after ?? []).map((ref) => ({ ref, kind: 'after' as const, days: null })),
-  ...(file.needs ?? []).map((need) =>
-    typeof need === 'string'
-      ? { ref: need, kind: 'needs' as const, days: null }
-      : { ref: need.row, kind: need.closed ? ('after' as const) : ('needs' as const), days: need.days },
-  ),
-  ...(file.follows ?? []).map((ref) => ({ ref, kind: 'follows' as const, days: null })),
-  ...(file.supersedes ?? []).map((ref) => ({ ref, kind: 'supersedes' as const, days: null })),
-]
-
-/** A row's ref as `project:key` with the storage name of its own project, whichever way it is written. */
-const fullRef = (project: StoredProject, ref: string): string =>
-  storedRef(project.name, project.project.name, ref.includes(':') ? ref : `${project.name}:${ref}`)
-
-/** What a ref names now: an Issue, or a pending target with why it has none. */
-type Resolved = { issue: IssueId } | { pending: string; reason: string }
-
 /** The Issue of every row of the plans, by `project:key` (null: the row has none yet). */
 const rowIssues = (views: readonly PlanView[]): Map<string, IssueId | null> =>
   new Map(views.flatMap((view) => view.rows.map((s) => [`${s.project}:${s.key}`, s.issue] as const)))
-
-/**
- * The waits and gates a row file states, written on its new Issue (source `file:<commit>`): each `after`, `needs`,
- * `follows` and `supersedes` as an edge to the Issue its target names, or, where the target has no Issue yet (a row not
- * filed, a row nobody names, an Issue number that names none), as a pending edge that holds the Issue until it resolves
- * (fail closed); each gate as a gate row. Every write is keyed by its edge or gate, so a replay writes nothing twice.
- */
-async function writeRowWaits(
-  stores: PlanningStores,
-  deps: SyncDeps,
-  input: { issue: IssueId; project: StoredProject; file: PlanRowFile; source: EdgeSource; views: readonly PlanView[] },
-): Promise<void> {
-  const { issue, project, file, source } = input
-  const at = deps.clock.now()
-  const issues = rowIssues(input.views)
-  const waits = waitsOfFile(file)
-  const numbers = waits.flatMap((w) => (w.ref.startsWith('#') ? [issueId(Number(w.ref.slice(1)))] : []))
-  const states = await stores.reads.statesOf(numbers)
-  const resolve = (ref: string): Resolved => {
-    if (ref.startsWith('#')) {
-      const n = Number(ref.slice(1))
-      return states.has(issueId(n))
-        ? { issue: issueId(n) }
-        : { pending: missingIssueTarget(n), reason: `Issue ${n} does not exist` }
-    }
-    const full = fullRef(project, ref)
-    const id = issues.get(full)
-    if (id) return { issue: id }
-    return { pending: full, reason: issues.has(full) ? `row ${full} has no Issue yet` : `no plan names row ${full}` }
-  }
-  for (const wait of waits) {
-    const to = resolve(wait.ref)
-    if ('issue' in to) {
-      await stores.planning.addEdge({
-        issue,
-        after: to.issue,
-        key: '',
-        at,
-        kind: wait.kind,
-        days: wait.days,
-        source,
-        actor: 'factory',
-        reason: `plan row ${wait.ref}`,
-      })
-      continue
-    }
-    await stores.planning.recordPendingEdge({
-      issue,
-      target: to.pending,
-      kind: wait.kind,
-      days: wait.days,
-      source,
-      reason: to.reason,
-      op: 'added',
-      actor: 'factory',
-      at,
-    })
-  }
-  for (const gate of file.gates ?? []) {
-    const base = { issue, defaultAnswer: null, due: null, source, createdAt: at }
-    if ('date' in gate) await stores.planning.saveGate({ ...base, kind: 'date', ref: gate.date })
-    else if ('release' in gate) await stores.planning.saveGate({ ...base, kind: 'release', ref: gate.release })
-    else if ('pr' in gate) await stores.planning.saveGate({ ...base, kind: 'pr', ref: gate.pr })
-    else
-      await stores.planning.saveGate({
-        ...base,
-        kind: 'owner',
-        ref: gate.owner,
-        defaultAnswer: gate.default ?? null,
-        due: gate.by === undefined ? null : new Date(notBeforeMs(gate.by)),
-      })
-  }
-}
 
 /**
  * Turns the pending edges whose target has an Issue now into stored edges: the pending one is `removed` and the edge to
@@ -465,8 +367,10 @@ async function resendFacts(stores: PlanningStores, deps: PlanningDeps): Promise<
       const texts = factsNotesOf(
         row.key,
         history.flatMap((record) => {
-          const text = (record.payload as { text?: unknown } | null)?.text
-          return record.kind === 'noted' && record.actor === 'factory' && typeof text === 'string' ? [text] : []
+          const payload = record.payload as { text?: unknown; planNote?: unknown } | null
+          // a plan commit's amend carries the facts it changed in `planNote`: the Issue holds them already
+          const text = record.kind === 'amended' ? payload?.planNote : record.actor === 'factory' && payload?.text
+          return (record.kind === 'noted' || record.kind === 'amended') && typeof text === 'string' ? [text] : []
         }),
       )
       if (!texts.some((text) => text.split('\n', 1)[0] === factsHead(row.key))) continue
@@ -732,6 +636,7 @@ export async function planningPass(
   const errors: string[] = []
   const synced = await syncProjects(deps, options)
   if (!synced.ok) errors.push(`sync: ${synced.error.detail}`)
+  else errors.push(...synced.value.warnings)
 
   const due = await deps.uow.run(async (stores) => ok(dueRows(await planViews(stores, deps.clock.now()))))
   if (!due.ok) return due

@@ -9,9 +9,10 @@ import {
   sheetText,
   STEWARD_KEY,
 } from '../kernel/sheet.ts'
-import type { Actor, CollabActor } from '../kernel/events.ts'
+import type { Actor, CollabActor, PlanActor } from '../kernel/events.ts'
+import type { WorkStore } from '../domains/work/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
-import { key } from '../kernel/keys.ts'
+import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { type IssueWriteError, type IssueWrites, type Recorded, recordIn, type WriteDeps } from './issues.ts'
 
@@ -81,31 +82,67 @@ function record(
     filer?: Filer | undefined
   },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
-  const call = input.call ?? deps.ids.next('call')
-  return deps.uow.run<Recorded, IssueWriteError>(async ({ work }) => {
-    const history = await work.history(input.issueId)
-    if (!history) return err({ kind: 'unknown_issue', issueId: input.issueId })
-    const current = currentSheet(history)
-    const sheet = amendedSheet(current.sheet, input.change)
-    return recordIn(work, deps, {
-      issueId: input.issueId,
-      key: key('amended', input.issueId, input.actor, call),
-      decidedOn: history.at(-1)?.version,
-      event: {
-        kind: 'amended',
-        payload: {
-          text: sheetText(sheet),
-          sheet,
-          changed: changedFacts(current.sheet, sheet),
-          ...(sheet.body === current.sheet.body ? {} : { body: sheet.body }),
-          replaces: current.notes,
-          reason: input.reason,
-          ...(input.filer ? { filer: input.filer } : {}),
-        },
-        actor: input.actor,
+  const eventKey = key('amended', input.issueId, input.actor, input.call ?? deps.ids.next('call'))
+  return deps.uow.run<Recorded, IssueWriteError>(({ work }) => amendIn(work, deps, { ...input, key: eventKey }))
+}
+
+/** One `amended` event on the facts as the log leaves them, inside a transaction the caller holds. */
+async function amendIn(
+  work: WorkStore,
+  deps: WriteDeps,
+  input: {
+    issueId: IssueId
+    key: Key
+    change: SheetChange
+    reason: string
+    actor: Actor
+    filer?: Filer | undefined
+    title?: string | undefined
+    planNote?: string | undefined
+  },
+): Promise<Result<Recorded, IssueWriteError>> {
+  const history = await work.history(input.issueId)
+  if (!history) return err({ kind: 'unknown_issue', issueId: input.issueId })
+  const current = currentSheet(history)
+  const sheet = amendedSheet(current.sheet, input.change)
+  return recordIn(work, deps, {
+    issueId: input.issueId,
+    key: input.key,
+    decidedOn: history.at(-1)?.version,
+    event: {
+      kind: 'amended',
+      payload: {
+        text: sheetText(sheet),
+        sheet,
+        changed: changedFacts(current.sheet, sheet),
+        ...(sheet.body === current.sheet.body ? {} : { body: sheet.body }),
+        replaces: current.notes,
+        reason: input.reason,
+        ...(input.filer ? { filer: input.filer } : {}),
+        ...(input.title === undefined ? {} : { title: input.title }),
+        ...(input.planNote === undefined ? {} : { planNote: input.planNote }),
       },
-    })
+      actor: input.actor,
+    },
   })
+}
+
+/** A planning commit changes the title and facts of the Issue its row filed; only the keys the file changed are set. */
+export function amendFromPlan(
+  work: WorkStore,
+  deps: WriteDeps,
+  input: {
+    issueId: IssueId
+    key: Key
+    actor: PlanActor
+    reason: string
+    set: Fact[]
+    title?: string | undefined
+    planNote?: string | undefined
+  },
+): Promise<Result<Recorded, IssueWriteError>> {
+  const { set, ...rest } = input
+  return amendIn(work, deps, { ...rest, change: { set } })
 }
 
 /** `issue amend`: the owner, or a session under his token, changes what an Issue was filed with; a loop its own filing. */

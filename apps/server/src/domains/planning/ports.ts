@@ -93,6 +93,8 @@ export interface PlanningStore {
     at: Date
     actor: string
     reason?: string | undefined
+    /** absent: `verb` */
+    source?: EdgeSource
   }): Promise<boolean>
   markSatisfied(
     edges: readonly { issue: IssueId; after: IssueId; kind?: EdgeKind | undefined }[],

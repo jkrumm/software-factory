@@ -138,6 +138,10 @@ export const PAYLOADS = {
     replaces: z.array(z.number().int().min(1)),
     reason: text,
     filer: Filer.optional(),
+    /** a planning commit changed the row's title: the Issue's title now */
+    title: text.optional(),
+    /** the facts note of what a planning commit changed, so the pass sends no lead what the Issue holds already */
+    planNote: text.optional(),
   }),
   /** the lead raised a Decision and waits for its answer (stored events may name the steward, which asked once) */
   asked: z.object({ attempt, decision: checkpoint }),
@@ -269,6 +273,9 @@ export type AnyIssueEvent = { [K in EventKind]: IssueEvent<K> }[EventKind]
 const MEMBERS: readonly Actor[] = MEMBER_NAMES.map(memberActor)
 
 /** Who may send each event; anyone else is refused. The owner is never the only way out of a machine wait. */
+/** The events a planning commit (`plan:<commit>`) may send beside its factory acts. */
+export const PLAN_SENDS: readonly EventKind[] = ['seated', 'amended']
+
 export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   filed: ['factory', 'owner', 'orchestrator', PRODUCTION_ANALYST, ...MEMBERS],
   settled: ['factory'],

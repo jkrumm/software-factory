@@ -1082,3 +1082,138 @@ describe('filing at merge', () => {
     expect(filed.map((f: { row_key: string }) => f.row_key)).toEqual(['x', 'y', 'z'])
   })
 })
+
+describe('a row file changed after its Issue was filed', () => {
+  const MERGE = PROJECT('app', '{"plan":{"filing":"merge"}}')
+  const planMd = { 'docs/plan/edit/plan.md': '---\nproduct: app\ntitle: edit\n---\n' }
+  const at = (key: string) => `docs/plan/edit/${key}.yaml`
+  const sources = (commit: string, rows: Record<string, string>) => ({
+    folder: folder(commit, {
+      ...planMd,
+      ...Object.fromEntries(Object.entries(rows).map(([key, text]) => [at(key), text])),
+    }),
+  })
+  const land = async (commit: string, rows: Record<string, string>) => {
+    world.source.set('app', sources(commit, rows))
+    return value(await planningPass(world.deps))
+  }
+  const start = async (rows: Record<string, string>) => {
+    world.source.add('app', { project: MERGE, ...sources('c1', rows) })
+    value(await planningPass(world.deps))
+  }
+  const lead = async (issue: IssueId) => {
+    await world.send(issue, 'settled', 'settled', {})
+    await world.send(issue, 'admitted', 'admitted', {})
+    await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+  }
+  const events = async (issue: IssueId, ...kinds: string[]) => {
+    const found: { kind: string; actor: string; payload: Record<string, unknown> }[] = await world.db.sql`
+      SELECT kind, actor, payload FROM factory.issue_events
+      WHERE issue_id = ${issue} AND result = 'applied' AND kind IN ${world.db.sql(kinds)} ORDER BY version`
+    return found
+  }
+  const edgesOf = async (issue: IssueId) => {
+    const found: { after_issue: string; kind: string }[] = await world.db
+      .sql`SELECT after_issue, kind FROM factory.planning_edges WHERE issue_id = ${issue} ORDER BY after_issue, kind`
+    return found.map((e) => `${e.kind} ${e.after_issue}`)
+  }
+
+  test('before the lead starts it amends the title, the changed facts and the seat; the key is not read as reused', async () => {
+    await start({ a: rowFile('A') })
+    const a = await filedIssue('app', 'a')
+    const pass = await land('c2', {
+      a: 'title: A again\nfacts: { why: another, decided: yes }\nseat: { role: deep, why: hard }\n',
+    })
+    expect(pass.errors).toEqual([])
+    const [amended, ...more] = await events(a, 'amended')
+    expect(more).toEqual([])
+    expect(amended?.actor).toBe('plan:c2')
+    expect(amended?.payload.changed).toEqual([
+      { name: 'why', value: 'another' },
+      { name: 'decided', value: 'yes' },
+    ])
+    expect((await events(a, 'seated')).map((e) => [e.actor, e.payload.tier])).toEqual([['plan:c2', 'opus']])
+    const [issue] = await world.db.sql`SELECT title, state FROM factory.issues WHERE id = ${a}`
+    expect(issue?.title).toBe('A again')
+    // the amend holds the new facts, so no note of changed facts follows
+    expect((await events(a, 'noted')).length).toBe(1)
+    await world.send(a, 'cancelled', 'cancelled', { reason: 'stop' }, 'owner')
+    expect((await states())[0]?.plan?.rows[0]).toMatchObject({ key: 'a', state: 'done', issue: a })
+  })
+
+  test('after the lead started it notes the changed facts, and a changed wait is ignored with a warning', async () => {
+    await start({ a: rowFile('A'), b: rowFile('B') })
+    const b = await filedIssue('app', 'b')
+    await lead(b)
+    const pass = await land('c2', { a: rowFile('A'), b: 'title: B\nfacts: { why: newer }\nafter: [a]\n' })
+    expect(pass.errors).toEqual([`app:b: its lead has started, so the changed waits of ${b} are ignored`])
+    expect(await events(b, 'amended')).toEqual([])
+    expect((await events(b, 'noted')).at(-1)?.payload.text).toBe('Plan row b changed.\nwhy: newer')
+    expect(await edgesOf(b)).toEqual([])
+    expect(value(await planningPass(world.deps)).errors).toEqual([])
+  })
+
+  test('a changed after line adds and removes its edge; a relaxed edge survives a commit that edits only the facts', async () => {
+    await start({ a: rowFile('A'), b: rowFile('B'), c: rowFile('C', 'needs: [a]') })
+    const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((key) => filedIssue('app', key)))
+    if (!a || !b || !c) throw new Error('not filed')
+    value(
+      await world.deps.uow.run(async ({ planning }) =>
+        ok(await planning.relaxEdge({ issue: c, after: a, at: world.clock.now(), actor: 'team:queue-manager' })),
+      ),
+    )
+    await land('c2', { a: rowFile('A'), b: rowFile('B'), c: 'title: C\nfacts: { why: more }\nneeds: [a]\n' })
+    expect(await edgesOf(c)).toEqual([`after ${a}`])
+    await land('c3', {
+      a: rowFile('A'),
+      b: rowFile('B'),
+      c: 'title: C\nfacts: { why: more }\nneeds: [a]\nafter: [b]\n',
+    })
+    expect(await edgesOf(c)).toEqual([`after ${a}`, `after ${b}`])
+    // the needs line goes: so does what the verb made of it
+    await land('c4', { a: rowFile('A'), b: rowFile('B'), c: 'title: C\nfacts: { why: more }\nafter: [b]\n' })
+    expect(await edgesOf(c)).toEqual([`after ${b}`])
+    const [last] = await world.db.sql`
+      SELECT source, actor, op FROM factory.edge_events WHERE issue_id = ${c} ORDER BY id DESC LIMIT 1`
+    expect(last).toEqual({ source: 'file:c4', actor: 'plan:c4', op: 'removed' })
+    value(await world.deps.uow.run(async ({ planning }) => ok(await planning.edgeEvents())))
+  })
+
+  test('a deleted file cancels an unstarted Issue and notes a started one', async () => {
+    await start({ a: rowFile('A'), b: rowFile('B') })
+    const [a, b] = [await filedIssue('app', 'a'), await filedIssue('app', 'b')]
+    await lead(b)
+    const pass = await land('c2', {})
+    expect(pass.errors).toEqual([])
+    expect((await events(a, 'cancelled')).map((e) => [e.actor, e.payload.reason])).toEqual([
+      ['factory', 'removed from plan'],
+    ])
+    expect(await events(b, 'cancelled')).toEqual([])
+    expect((await events(b, 'noted')).at(-1)?.payload.text).toStartWith('Plan row b is removed from the plan')
+    expect(value(await planningPass(world.deps)).filed).toEqual([])
+  })
+
+  test('a row moved to done/ is not deleted', async () => {
+    await start({ a: rowFile('A') })
+    const a = await filedIssue('app', 'a')
+    await land('c2', { 'done/a': `title: A\nissue: ${issueNumber(a)}\noutcome: done\nfacts: { why: A }\n` })
+    expect(await events(a, 'cancelled', 'amended')).toEqual([])
+  })
+
+  test('a split leaves the dependents of the old row waiting for both new rows', async () => {
+    await start({ x: rowFile('X'), d: rowFile('D', 'needs: [x]') })
+    const [x, d] = [await filedIssue('app', 'x'), await filedIssue('app', 'd')]
+    const pass = await land('c2', {
+      x1: rowFile('X1', 'supersedes: [x]'),
+      x2: rowFile('X2', 'supersedes: [x]'),
+      d: rowFile('D', 'needs: [x]'),
+    })
+    expect(pass.errors).toEqual([])
+    const [x1, x2] = [await filedIssue('app', 'x1'), await filedIssue('app', 'x2')]
+    expect(await edgesOf(d)).toEqual([`needs ${x1}`, `needs ${x2}`])
+    expect((await events(x, 'cancelled')).length).toBe(1)
+    await world.send(d, 'settled', 'settled', {})
+    const chain = await readChain(world.db.sql, world.clock.now())
+    expect(chain.blocking[d]?.toSorted()).toEqual([x1, x2].toSorted())
+  })
+})

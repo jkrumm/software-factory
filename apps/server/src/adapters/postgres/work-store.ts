@@ -6,7 +6,7 @@ import { ISSUE_OUTCOMES, ISSUE_STATES } from '@software-factory/contract'
 import type { Issue, Wait } from '../../domains/work/issue.ts'
 import type { AppliedRecord, Transition } from '../../domains/work/machine.ts'
 import type { ClaimedEffect, EffectRun, StoredEvent, WorkStore } from '../../domains/work/ports.ts'
-import { ACTORS } from '../../kernel/events.ts'
+import { ACTORS, isPlanActor, type PlanActor } from '../../kernel/events.ts'
 import { markActive } from '../../kernel/telemetry.ts'
 import { type EventId, type IssueId, issueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
@@ -23,7 +23,7 @@ const EventRow = z.object({
   key: z.string(),
   kind: z.enum(EVENT_KINDS),
   payload: z.unknown(),
-  actor: z.enum(ACTORS),
+  actor: z.union([z.enum(ACTORS), z.custom<PlanActor>((value) => typeof value === 'string' && isPlanActor(value))]),
   at: z.date(),
   result: z.enum(['applied', 'refused', 'ignored']),
   detail: z.string().nullable(),

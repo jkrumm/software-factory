@@ -195,8 +195,26 @@ A row is in one of four states, derived on every read and never stored:
 The planning loop runs on its own; `factory plan pass` runs one now. The Issue is filed with the row's `title`,
 `facts`, `kind` and `repo`, and the lead sees `Plan row <key>.` before the facts. The owner or a planning session may
 change a filed Issue's facts with `factory issue amend` (`--set <key>=<value>`, or `--facts @file`); a later edit of the
-row still reaches the Issue as a note of the row's changed facts, over what was amended. A row is filed once: its Issue is
+row still reaches the Issue, over what was amended ("After a row is filed"). A row is filed once: its Issue is
 remembered by project and key.
+
+## After a row is filed
+
+What a commit changes in a row file reaches its Issue on the sync that reads it, as `plan:<commit>`. Only what changed
+speaks: an untouched line (a stale branch that merges) never takes back a verb's word on that wait, and between a verb
+and a changed line the later one wins.
+
+| The commit | Before a lead started | After |
+|-|-|-|
+| edits title or facts | `amended`: the title, and the changed facts alone | a note of the changed facts; the title stays |
+| edits `after`, `needs`, `follows`, `supersedes` or `gates` | the edges and gates of the changed lines are added or taken back | ignored, named in the pass's `errors` |
+| edits `seat` | reseated | ignored, named in `errors` |
+| deletes the file | cancelled as `removed from plan` | a note; the Issue runs on |
+
+A split deletes row `x` and adds rows with `supersedes: [x]` in one commit: whatever waited for `x` waits for each of
+them (and still for `x` while its lead works). A move to `done/` or to `docs/plan.yaml` is no deletion. `repo`, `lane`,
+`prio`, `kind` and `checkpoint` are read at filing only. Rows of `docs/plan.yaml` get the note of changed facts and
+nothing else.
 
 ## Pruning
 

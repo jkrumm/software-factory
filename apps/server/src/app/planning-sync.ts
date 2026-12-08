@@ -16,6 +16,7 @@ import { err, ok, portError, type PortError, type Result } from '../kernel/resul
 import type { WorkStore } from '../domains/work/ports.ts'
 import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps } from './planning-deps.ts'
+import { applyRowChanges, type RowChange } from './planning-rows.ts'
 import type { SeatRoles } from './seat.ts'
 
 export interface SyncDeps extends PlanningDeps {
@@ -39,8 +40,10 @@ export interface SyncResult {
   broken: BrokenFile[]
   /** stored projects whose repo is gone from disk (or is a linked worktree); their rows are removed */
   retired: string[]
-  /** repos that could not be read this time; their rows are left as they were */
+  /** repos that could not be read this time (their rows are left as they were), then `warnings` */
   errors: string[]
+  /** what a changed or deleted row file could not do to its Issue */
+  warnings: string[]
 }
 
 /**
@@ -49,12 +52,22 @@ export interface SyncResult {
  * Issue names. All reading happens before any transaction (the ports), then every project is written in one. A repo
  * that cannot be read keeps its row; a file that does not parse keeps the last valid content and records the error,
  * and a broken `project.yaml` files one Issue per content, unless it is newer than the running release. A broken file of
- * a plan folder marks its own row alone. Nothing is filed from folder rows here.
+ * a plan folder marks its own row alone. Nothing is filed from folder rows here; a changed or deleted row file reaches
+ * the Issue it was filed as (`planning-rows.ts`), in the transaction that stores the change.
  */
-export async function syncProjects(
-  deps: SyncDeps,
-  options: { fetch: boolean },
-): Promise<Result<SyncResult, PortError>> {
+export function syncProjects(deps: SyncDeps, options: { fetch: boolean }): Promise<Result<SyncResult, PortError>> {
+  // One at a time: a sync that read the branch before another and wrote after it would see a new row as deleted.
+  const next = (syncing.get(deps.source) ?? Promise.resolve()).then(() => readAndStore(deps, options))
+  syncing.set(
+    deps.source,
+    next.catch(() => {}),
+  )
+  return next
+}
+
+const syncing = new WeakMap<ProjectSource, Promise<unknown>>()
+
+async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promise<Result<SyncResult, PortError>> {
   const known = await deps.uow.run(async ({ planning, reads }) => {
     const projects = await planning.projects()
     const plans = await planning.plans()
@@ -90,7 +103,11 @@ export async function syncProjects(
     else errors.push(`${ref.path}: ${read.error.detail}`)
   }
 
-  const stored = await deps.uow.run(async ({ work, planning, capacity }) => {
+  const stored = await deps.uow.run(async (stores) => {
+    const { work, planning, capacity } = stores
+    // a changed row writes edges, as a `defer` does under this lock: taken before anything is written
+    await capacity.lock()
+    const changes: RowChange[] = []
     for (const name of retired) await planning.removeProject(name)
     const projects = (await planning.projects()).filter((p) => !retired.includes(p.name))
     const taken = new Map(projects.map((p) => [p.name, p.repo]))
@@ -108,7 +125,7 @@ export async function syncProjects(
         now,
       })
       taken.set(files.name, files.repo)
-      const next = await syncFolder(planning, { previous, next: files, folder: read.value.folder, now })
+      const next = await syncFolder(planning, { previous, next: files, folder: read.value.folder, now, changes })
       await planning.saveProject(next)
       // every sync lists a plan that does not parse, not only the first to see it: a pass may have seen it already
       if (next.planError) {
@@ -126,10 +143,11 @@ export async function syncProjects(
         })
       }
     }
+    const warnings = await applyRowChanges(stores, deps, changes)
     await dropOrphanQueueStates(planning, capacity)
     // by project, then file: the directory listing the repos came from has no order a client may rely on
     broken.sort((x, y) => x.project.localeCompare(y.project) || x.file.localeCompare(y.file))
-    return ok({ synced: reads.length, broken, retired, errors })
+    return ok({ synced: reads.length, broken, retired, errors: [...errors, ...warnings], warnings })
   })
   return stored
 }
@@ -137,9 +155,15 @@ export async function syncProjects(
 /** Writes the plans and rows of a repo's plan folder; the project to store, with the plan error of a key in both layouts. */
 async function syncFolder(
   planning: PlanningStore,
-  input: { previous: StoredProject | null; next: StoredProject; folder: RepoRead['folder']; now: Date },
+  input: {
+    previous: StoredProject | null
+    next: StoredProject
+    folder: RepoRead['folder']
+    now: Date
+    changes: RowChange[]
+  },
 ): Promise<StoredProject> {
-  const { previous, next, folder, now } = input
+  const { previous, next, folder, now, changes } = input
   if (!folder) return next
   const keysOf = (project: StoredProject | null) => new Set(project?.plan?.rows.map((row) => row.key))
   const found = syncedFolder({
@@ -156,6 +180,11 @@ async function syncFolder(
   for (const key of found.removedRows) await planning.removePlanRow({ project: next.name, key })
   for (const plan of found.plans) await planning.savePlan(plan)
   for (const row of found.rows) await planning.savePlanRow(row)
+  const at = { project: next, commit: folder.commit }
+  changes.push(
+    ...found.edited.map((edit) => ({ ...at, ...edit })),
+    ...found.deleted.map((row) => ({ ...at, previous: row, next: null })),
+  )
   return found.bothLayouts ? refusedPlan(previous, next, found.bothLayouts) : next
 }
 

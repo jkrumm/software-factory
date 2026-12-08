@@ -71,7 +71,8 @@ export interface Lab {
   /** sets what the host's memory reads */
   memory(input: { swapUsedMb: number; swapouts?: number }): Promise<void>
   /** commits files to a repo's default branch; `message` and `date` (author and committer) default to "update" and now */
-  commit(repo: string, files: Record<string, string>, options?: { message?: string; date?: Date }): Promise<void>
+  /** writes the files and commits; a null text deletes the file */
+  commit(repo: string, files: Record<string, string | null>, options?: { message?: string; date?: Date }): Promise<void>
   stop(): Promise<void>
 }
 
@@ -158,6 +159,10 @@ export async function startLab(options: {
     commit: async (repo, files, commitOptions = {}) => {
       const path = join(root, repo)
       for (const [file, text] of Object.entries(files)) {
+        if (text === null) {
+          await rm(join(path, file))
+          continue
+        }
         await mkdir(join(path, file, '..'), { recursive: true })
         await writeFile(join(path, file), text)
       }

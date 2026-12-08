@@ -1,8 +1,8 @@
 import type { IssueOutcome, IssueState } from '@software-factory/contract'
-import type { Actor } from '../../kernel/events.ts'
+import { isPlanActor, type Actor } from '../../kernel/events.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Effect } from './effects.ts'
-import { type AnyIssueEvent, type EventKind, type IssueEvent, PAYLOADS, SENDERS } from './events.ts'
+import { type AnyIssueEvent, type EventKind, type IssueEvent, PAYLOADS, PLAN_SENDS, SENDERS } from './events.ts'
 import type { Issue, Wait } from './issue.ts'
 import { type Cell, type Ctx, TABLE } from './table.ts'
 
@@ -31,7 +31,9 @@ export interface AppliedRecord {
 }
 
 const senderRefusal = (event: { kind: EventKind; actor: Actor }): string | null =>
-  SENDERS[event.kind].includes(event.actor) ? null : `${event.kind} is not the ${event.actor}'s to send`
+  (isPlanActor(event.actor) ? PLAN_SENDS.includes(event.kind) : SENDERS[event.kind].includes(event.actor))
+    ? null
+    : `${event.kind} is not the ${event.actor}'s to send`
 
 /** The counts and times an event changes besides the state. */
 function evolve(
@@ -50,8 +52,10 @@ function evolve(
   // A new attempt has not started yet; the started lead's seat is its attempt's.
   const { ranOn: previous, movedTo: previousMove, ...rest } = issue
   const ranOn = kind === 'admitted' ? undefined : started && started.attempt === issue.attempt ? started.seat : previous
+  const title = kind === 'amended' ? PAYLOADS.amended.parse(payload).title : undefined
   return {
     ...rest,
+    ...(title ? { title } : {}),
     ...(kind === 'seated' ? { seat: PAYLOADS.seated.parse(payload) } : {}),
     kind: refined ?? issue.kind,
     ...(size ? { size } : {}),

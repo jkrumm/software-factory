@@ -238,7 +238,7 @@ export async function readStaleWaits(
       FROM factory.issues i
       JOIN LATERAL (
         SELECT x.at, x.actor, x.kind FROM factory.issue_events x
-        WHERE x.issue_id = i.id AND x.result = 'applied' AND x.actor NOT IN ${sql(LOOP_ACTORS)}
+        WHERE x.issue_id = i.id AND x.result = 'applied' AND x.actor NOT IN ${sql(LOOP_ACTORS)} AND x.actor NOT LIKE 'plan:%'
         ORDER BY x.version DESC LIMIT 1
       ) a ON true
       WHERE i.state IN ('waiting', 'queued', 'settling')` as Promise<unknown[]>,

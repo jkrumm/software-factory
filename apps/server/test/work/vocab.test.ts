@@ -18,7 +18,8 @@ const LISTED = {
 /** A CHECK that pairs a word list with another column ("a filed signal has an Issue"): a pairing, not a vocabulary. */
 const PAIRINGS = new Set(['intake_signals.intake_signals_check'])
 
-const ENUM_CHECK = /^CHECK \(\((\w+) = ANY \(ARRAY\[(.+)\]\)\)\)$/
+/** The second branch is the one open shape beside a list: a planning commit's actor, `plan:<commit>`. */
+const ENUM_CHECK = /^CHECK \(\(\(?(\w+) = ANY \(ARRAY\[(.+)\]\)\)(?: OR \(actor ~ '\^plan:[^']+'::text\)\))?\)$/
 
 let db: TestCluster
 

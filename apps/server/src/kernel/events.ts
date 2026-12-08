@@ -18,7 +18,12 @@ export const ACTORS = [
   'team:basalt-maintainer',
   'team:production-analyst',
 ] as const
-export type Actor = (typeof ACTORS)[number]
+
+/** A planning commit's own act on an Issue a row filed: `plan:<commit>`, beside the closed list (`PLAN_SENDS`). */
+export type PlanActor = `plan:${string}`
+export const planActor = (commit: string): PlanActor => `plan:${commit}`
+export const isPlanActor = (actor: string): actor is PlanActor => /^plan:[0-9a-zA-Z]+$/.test(actor)
+export type Actor = (typeof ACTORS)[number] | PlanActor
 
 /**
  * The Production Analyst's actor. Its acts are the telemetry-review loop's filings into a product's upkeep plan: no tab and

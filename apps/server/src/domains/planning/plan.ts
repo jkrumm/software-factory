@@ -92,6 +92,10 @@ const refOf = (project: string, key: string): string => `${project}:${key}`
 /** `key` or `project:key`, resolved against the plan it is written in. */
 const resolveRef = (project: string, ref: string): string => (ref.includes(':') ? ref : refOf(project, ref))
 
+/** A row's ref as `project:key` with the storage name of its own project, whichever way it is written. */
+export const fullRef = (project: { name: string; project: { name: string } }, ref: string): string =>
+  storedRef(project.name, project.project.name, ref.includes(':') ? ref : refOf(project.name, ref))
+
 /** The plan's `after` refs with its own yaml name read as its storage name, so a row has one ref whichever way it is named. */
 const storedRefs = ({ project, name, plan }: PlanOf): PlanOf => {
   const asStored = (on: string): string => storedRef(project, name, on)
