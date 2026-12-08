@@ -213,7 +213,7 @@ export function HygieneSection({ model, now }: { model: ProjectHygieneModel; now
             />
           </div>
         </Fold>
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- The findings table is a subsection of Hygiene with a compact count heading. */}
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- The findings table is a subsection of Hygiene with a compact count heading; upstream:5764. */}
         <h3 className="text-sm font-medium text-muted-foreground">
           Findings of the newest pass <span className="tabular-nums">{model.findings.length}</span>
         </h3>

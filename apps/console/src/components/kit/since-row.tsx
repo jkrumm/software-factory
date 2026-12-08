@@ -124,7 +124,7 @@ export function SinceRow({
         className="w-80"
       >
         <div className="flex flex-col gap-3">
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the title of a floating panel, not a part of the page: a Section would add a named region and an anchor id to a popover */}
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the title of a floating panel, not a part of the page: a Section would add a named region and an anchor id to a popover; upstream:5764 */}
           <h2 id={titleId} className="text-md leading-normal font-semibold tracking-tight wrap-break-word">
             {title}
           </h2>

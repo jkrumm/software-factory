@@ -14,7 +14,7 @@ export function DefaultedList({ lines }: { lines: readonly NeedDefaulted[] }) {
     <section aria-labelledby="needs-defaulted" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <GroupHeading id="needs-defaulted" label="Taken by default" count={lines.length} hint="gate" />
       <Card flush>
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- a question and its answer wrap over as many lines as they need; RowList cuts each row's words to one line */}
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- a question and its answer wrap over as many lines as they need; RowList cuts each row's words to one line; upstream:5791 */}
         <ul className="divide-y px-3">
           {lines.map((line) => (
             <li key={line.id} className="flex min-w-0 flex-col gap-0.5 py-2.5">

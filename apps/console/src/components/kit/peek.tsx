@@ -52,7 +52,7 @@ export function Peek({ label, tag, page, onClose, children, className }: PeekPro
     <div className="@container pointer-events-none absolute inset-0 z-panel flex justify-end">
       <aside
         ref={panel}
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a raw <dialog> is refused (basalt/primitive-bypass) in favour of ui/dialog, which is modal, and this panel is not
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a raw <dialog> is refused (basalt/primitive-bypass) in favour of ui/dialog, which is modal, and this panel is not; upstream:5794
         role="dialog"
         aria-modal="false"
         aria-label={label}

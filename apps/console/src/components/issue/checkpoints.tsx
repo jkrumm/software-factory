@@ -44,7 +44,7 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
       {ask.options.length > 0 ? (
         <ul className="flex flex-col">
           {ask.options.map((option) => (
-            // oxlint-disable-next-line basalt/primitive-bypass -- an option's words with its chips, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card
+            // oxlint-disable-next-line basalt/primitive-bypass -- an option's words with its chips, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
             <li key={option} className="flex flex-wrap items-center gap-2 py-1.5 not-first:border-t">
               <span className="min-w-0">{option}</span>
               {optionChips(option, ask).map((chip) => (
@@ -94,7 +94,7 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
         ) : (
           <ul className="flex flex-col">
             {issue.artifacts.map((artifact) => (
-              // oxlint-disable-next-line basalt/primitive-bypass -- one link of five columns of text, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card
+              // oxlint-disable-next-line basalt/primitive-bypass -- one link of five columns of text, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
               <li key={artifact.id} className="not-first:border-t">
                 <Link
                   to="/artifacts/$id"
@@ -130,7 +130,7 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
         ) : (
           <ul className="flex flex-col">
             {issue.notes.map((note) => (
-              // oxlint-disable-next-line basalt/primitive-bypass -- a note's whole text over its delivery line, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card
+              // oxlint-disable-next-line basalt/primitive-bypass -- a note's whole text over its delivery line, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
               <li key={`${note.at}|${note.text}`} className="flex flex-col gap-1 py-3 not-first:border-t first:pt-0">
                 <p className="max-w-xl whitespace-pre-wrap">{note.text}</p>
                 <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">

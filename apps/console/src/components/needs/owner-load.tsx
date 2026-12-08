@@ -5,7 +5,7 @@ import { loadWords } from '@/lib/needs'
 export function OwnerLoadLine({ load }: { load: OwnerLoad }) {
   const words = loadWords(load)
   return (
-    // oxlint-disable-next-line basalt/primitive-bypass -- one quiet line of two figures, each running on into its target; Facts sets label and value in grid columns and StatGroup draws figure cards
+    // oxlint-disable-next-line basalt/primitive-bypass -- one quiet line of two figures, each running on into its target; Facts sets label and value in grid columns and StatGroup draws figure cards; upstream:5798
     <dl aria-label={`Your load, last ${load.days} days`} className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <dt className="text-muted-foreground">Last {load.days} days: your acts per 100 shipped Issues</dt>

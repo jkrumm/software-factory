@@ -31,7 +31,7 @@ export function FlowLine({ sizeClass }: { sizeClass: SizeClass }) {
     >
       {/* a stall or an old reading is marked, so it does not read like the calm line beside the green connection dot */}
       {data.stale || data.flow.pace === 'idle' ? (
-        // oxlint-disable-next-line basalt/tw-off-law -- the dot of a Status, whose word wraps: this line has to truncate
+        // oxlint-disable-next-line basalt/tw-off-law -- a stall marker is a dot with no word of its own: a Status draws a word beside its dot and a dot alone never ships, so the line keeps its dot beside a truncated span
         <span aria-hidden="true" data-testid="flow-line-alert" className="size-1.5 shrink-0 rounded-full bg-warn" />
       ) : null}
       <span className="truncate">{sizeClass === 'compact' ? words.short : words.line}</span>

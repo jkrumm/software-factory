@@ -130,7 +130,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                 <div className="absolute right-0 bottom-(--axis) left-6 h-px bg-foreground/60" />
                 <div ref={box} aria-hidden="true" className="absolute inset-y-0 right-(--room) left-8">
                   {schedule.ticks.map((tick) => (
-                    // oxlint-disable-next-line basalt/primitive-bypass -- a grid line of the time axis at its tick's date: what waits for a date has no value and no end, so no chart kind or meter draws this axis
+                    // oxlint-disable-next-line basalt/primitive-bypass -- a grid line of the time axis at its tick's date: what waits for a date has no value and no end, so no chart kind or meter draws this axis; upstream:5795
                     <div
                       key={tick.at}
                       className="absolute top-2 bottom-(--axis) left-(--at) w-px bg-foreground/14"
@@ -148,7 +148,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                   </div>
                   {schedule.ticks.map((tick, i) =>
                     i % every !== 0 || !clearOfNow(tick) ? null : (
-                      // oxlint-disable-next-line basalt/primitive-bypass -- the label under a tick of the time axis, placed at its date
+                      // oxlint-disable-next-line basalt/primitive-bypass -- the label under a tick of the time axis, placed at its date; upstream:5795
                       <div
                         key={`label-${tick.at}`}
                         className={cn(
@@ -204,7 +204,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                   aria-hidden="true"
                   className="relative flex min-h-(--height) w-60 shrink-0 flex-col gap-2 p-3 pb-13"
                 >
-                  {/* oxlint-disable-next-line basalt/primitive-bypass -- the caption of the axis's Later cell, at the axis labels' 12 px: not a part of the page, and a Section would draw a page heading with its own region here */}
+                  {/* oxlint-disable-next-line basalt/primitive-bypass -- the caption of the axis's Later cell, at the axis labels' 12 px: not a part of the page, and a Section would draw a page heading with its own region here; upstream:5764 */}
                   <h3 className={cn(TEXT2, 'font-medium')}>Later</h3>
                   {later.map((item) => (
                     <Chip key={item.node.id} item={item} now={now} />

@@ -131,7 +131,7 @@ export function ExhibitFigure({ exhibit, className }: { exhibit: Exhibit; classN
       )
     case 'numbers':
       return (
-        // oxlint-disable-next-line basalt/primitive-bypass -- a tinted tile a figure with its value large; Facts draws no tile and StatGroup wants a base each figure is read against, which an exhibit has not
+        // oxlint-disable-next-line basalt/primitive-bypass -- a tinted tile a figure with its value large; Facts draws no tile and StatGroup wants a base each figure is read against, which an exhibit has not; upstream:5798
         <dl data-exhibit="numbers" className={cn('flex flex-wrap gap-3', className)}>
           {exhibit.figures.map((figure) => (
             <div key={figure.label} className={cn(PANEL, 'min-w-0 flex-1 basis-40')}>

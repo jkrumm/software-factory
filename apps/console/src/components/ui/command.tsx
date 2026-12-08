@@ -2,7 +2,7 @@
 'use client'
 
 import * as React from 'react'
-// oxlint-disable-next-line basalt/import-boundary -- the palette composes cmdk itself: its own Recent and This page groups, and an icon, reference and kind column on every row
+// oxlint-disable-next-line basalt/import-boundary -- the palette composes cmdk itself: its own Recent and This page groups, and an icon, reference and kind column on every row; upstream:5793
 import { Command as CommandPrimitive } from 'cmdk'
 import { cn } from 'basalt-ui/core/cn'
 
