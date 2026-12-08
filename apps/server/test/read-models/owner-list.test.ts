@@ -132,3 +132,24 @@ test('next is ordered by rows plus Issues held, ends with the product to plan, a
   const redacted = needsModel(await readNeeds(sql, NOW), { redact: true })
   expect(JSON.stringify(redacted.next)).not.toMatch(/logger|install|sudoers|app is set/)
 })
+
+test('an owner gate is a next line by what it holds, with its number, age and default date', async () => {
+  await issue('issue_5', 'queued', null)
+  await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, default_answer, due, source, created_at)
+    VALUES ('issue_5', 'owner', 'Give the arena verdict', 'keep it', ${new Date('2026-12-20T00:00:00Z')}, 'plan', ${ago(72)})`
+  const [stored] = (await sql`SELECT id FROM factory.planning_gates WHERE issue_id = 'issue_5'`) as { id: string }[]
+  const id = stored?.id
+  const model = NeedsModel.parse(
+    needsModel(await readNeeds(sql, NOW, { chain: chainOf({ issue_5: numbered(17, (n) => `row:app:arena-${n}`) }) }), {
+      redact: false,
+    }),
+  )
+  const at = model.next.findIndex((line) => line.ref === `gate_${id}`)
+  expect(at).toBeGreaterThanOrEqual(0)
+  expect(at).toBeLessThan(2)
+  expect(model.next[at]).toMatchObject({
+    kind: 'gate',
+    holds: { rows: 17, issues: 0 },
+    words: `Give the arena verdict, gate ${id}, 3 days, holds 17 rows, default 20 Dec`,
+  })
+})

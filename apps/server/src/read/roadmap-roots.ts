@@ -8,6 +8,7 @@ import {
   type WorkInput,
 } from '@software-factory/contract'
 import { holdsOf, nodeName, rootsOf } from './holds.ts'
+import { plain } from './words.ts'
 
 /**
  * Which waits hold a product: the heads of its chain and the owner's drain, each with what of the product waits behind it.
@@ -28,7 +29,18 @@ const NOUNS: Partial<Record<ReasonKind, string>> = {
   paused: 'pause',
 }
 
+/** An open owner gate on an Issue the queue has not started. */
+export interface OwnerGateWait {
+  id: number
+  question: string
+  createdAt: Date
+  defaultAnswer: string | null
+  due: Date | null
+}
+
 export interface RootFacts {
+  /** the open owner gate of each Issue it holds out of the queue, the oldest where there are more */
+  gates: ReadonlyMap<string, OwnerGateWait>
   now: Date
   chain: Pick<ChainModel, 'nodes' | 'edges'>
   /** the open Issues by id */
@@ -52,6 +64,9 @@ interface Head {
   held: readonly string[]
 }
 
+/** The reasons a switch of his holds an Issue under: it comes before any gate on the same Issue. */
+export const SWITCHES: ReadonlySet<ReasonKind> = new Set(['drain', 'plan_paused', 'plan_shelved'])
+
 export const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
 const ageWords = (ms: number): string => {
@@ -69,6 +84,27 @@ function reasonKind(issue: WorkInput): ReasonKind | null {
   } catch {
     return null
   }
+}
+
+const dayWords = (at: Date): string => `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`
+
+/** An owner gate in one line: its question, number, age, what it holds and the day its default is taken. */
+export function gateWords(gate: {
+  question: string
+  id: string
+  ageMs: number
+  holdsIssues: number
+  holdsRows: number
+  defaultAt: string | Date | null
+}): string {
+  const question = plain(gate.question, 120).replace(/[\s.]+$/, '')
+  const rest = [
+    gate.id.replace('_', ' '),
+    ageWords(gate.ageMs),
+    ...(gate.holdsIssues + gate.holdsRows > 0 ? [holdsWords(gate.holdsIssues, gate.holdsRows)] : []),
+    ...(gate.defaultAt === null ? [] : [`default ${dayWords(new Date(gate.defaultAt))}`]),
+  ].join(', ')
+  return `${question}${question.endsWith('?') ? ' ' : ', '}${rest}`
 }
 
 const countsOf = (held: readonly string[]) => {
@@ -99,6 +135,26 @@ export function productRootsOf(
     if (!node || (node.kind === 'issue' && reason === null)) return null
     const held = behind(id).filter((member) => members.has(member))
     if (held.length === 0) return null
+    const gate = reason !== null && !SWITCHES.has(reason) ? facts.gates.get(id) : undefined
+    if (gate) {
+      const counts = countsOf(held)
+      const gateId = `gate_${gate.id}`
+      const defaultAt = gate.defaultAnswer === null ? null : (gate.due?.toISOString() ?? null)
+      const ageMs = Math.max(0, facts.now.getTime() - gate.createdAt.getTime())
+      return {
+        reason,
+        held,
+        root: {
+          kind: rootKindOf('owner_gate'),
+          ref: id,
+          title: node.title,
+          ageMs,
+          ...counts,
+          words: gateWords({ question: gate.question, id: gateId, ageMs, ...counts, defaultAt }),
+          gate: { id: gateId, default: gate.defaultAnswer, defaultAt },
+        },
+      }
+    }
     // a row not yet filed waits for its date, or for the factory to file it
     const dated = node.notBefore !== null && Date.parse(node.notBefore) > facts.now.getTime()
     const name =
@@ -143,7 +199,7 @@ export function productRootsOf(
     const held = [...new Set([...kept, ...kept.flatMap(behind)])].filter((member) => members.has(member))
     if (held.length === 0) return null
     const counts = countsOf(held)
-    const since = `${first.at.getUTCDate()} ${MONTHS[first.at.getUTCMonth()]}`
+    const since = dayWords(first.at)
     return {
       reason: 'drain',
       held,

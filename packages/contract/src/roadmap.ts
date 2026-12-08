@@ -13,8 +13,12 @@ const HEALTH_KINDS = Object.keys(PRODUCT_HEALTH) as [ProductHealthKind, ...Produ
 /** The one line that starts a planning session: `<PLAN_COMMAND> <product>`. */
 export const PLAN_COMMAND = '/plan'
 
-/** Who ends a root wait. `REASONS` is a `Record` over every kind, so a new kind cannot miss a row here. */
-export const rootKindOf = (reason: ReasonKind): ReasonEnder => REASONS[reason].ends
+/**
+ * Who ends a root wait. `REASONS` is a `Record` over every kind, so a new kind cannot miss a row here. `owner_gate` is an
+ * Issue held by an open owner gate: a queue reason `gate` ends by itself, the owner's answer only with him.
+ */
+export const rootKindOf = (reason: ReasonKind | 'owner_gate'): ReasonEnder =>
+  reason === 'owner_gate' ? 'you' : REASONS[reason].ends
 
 /** What kind of root a wait walks to, in the order a root is classed: the first that applies (`read ready`). */
 export const READY_CLASSES = ['work', 'gate', 'owner', 'held', 'stranded'] as const
@@ -80,6 +84,16 @@ export const RoadmapRoot = z.strictObject({
   holdsIssues: z.number().int().min(0),
   /** the root in one line, built in code */
   words: z.string(),
+  /** only when an owner gate holds the root Issue: what `factory gate answer` takes, and the answer taken without him */
+  gate: z
+    .strictObject({
+      /** `gate_<n>` */
+      id: z.string(),
+      default: z.string().nullable(),
+      /** when the default is taken; null with no default or no date */
+      defaultAt: z.string().nullable(),
+    })
+    .optional(),
 })
 export type RoadmapRoot = z.infer<typeof RoadmapRoot>
 
@@ -106,8 +120,8 @@ export type RoadmapToPlan = z.infer<typeof RoadmapToPlan>
 /**
  * Where each row of a product's plans stands. A row counts once, in the first class that fits: `done` (its Issue closed
  * shipped: done, healed or shipped elsewhere); `inWork` (its Issue is running or checking); `held` (the row is held, or its
- * Issue is held on purpose: a switch, a date, another Issue, a Spec); `onYou` (its Issue waits on a person, or it waits behind a
- * root that ends with the owner); `ready` (its
+ * Issue is held on purpose: a switch, a date, another Issue, a Spec); `onYou` (its Issue waits on a person or on an open owner
+ * gate, or it waits on the factory or only on another Issue behind a root that ends with the owner); `ready` (its
  * Issue is ready, or the row is due to be filed); `waitingFactory` (it waits on another row, a clock, an unknown repo, or
  * its Issue waits on the factory or a clock). A row whose Issue closed without shipping (dropped, cancelled) is in no class:
  * it holds nothing and is not counted. Rows that left the plan file are not in the strip: `plan.done` adds them.

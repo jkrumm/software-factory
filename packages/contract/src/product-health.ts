@@ -13,7 +13,7 @@ export const PRODUCT_HEALTH = {
   blockedOnYou: {
     word: 'blocked on you',
     tone: 'warn',
-    meaning: 'The row the most other rows wait behind waits for a decision, review or errand from you.',
+    meaning: 'The row the most other rows wait behind waits for a decision, review, errand or gate answer from you.',
   },
   runsDry: {
     word: 'runs dry',

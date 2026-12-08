@@ -195,6 +195,7 @@ const facts = (extra: Partial<RoadmapFacts> = {}): RoadmapFacts => ({
   drains: new Map([['basalt-server', new Date('2026-12-01T08:00:00Z')]]),
   chain: { nodes: [], edges: [] },
   queueOrder: [],
+  gates: new Map(),
   ...extra,
 })
 
@@ -580,4 +581,79 @@ test('the route answers the owner, the agent and the read token alike, and a wor
 
 test('unbound, the route answers 503', async () => {
   expect((await get(createApp(base), TOKENS.owner)).status).toBe(503)
+})
+
+const gate = { id: 4439, question: 'Give the arena verdict', createdAt: new Date('2026-12-03T09:00:00.000Z') }
+const gated = new Map<string, RoadmapIssue>([['issue_4439', { state: 'queued', queueKind: 'gate' }]])
+const held = node('issue_4439', 'argo', { title: 'Arena verdict' })
+
+test('an owner gate that holds 17 rows makes its product blocked on you and carries its default and date', () => {
+  const rows = behind('argo', 'issue_4439', 17)
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: [open('4439'), ...rows.rows] }],
+        issues: gated,
+        gates: new Map([
+          ['issue_4439', { ...gate, defaultAnswer: 'keep it', due: new Date('2026-12-20T00:00:00.000Z') }],
+        ]),
+        chain: { nodes: [held, ...rows.nodes], edges: rows.edges },
+        drains: new Map(),
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.root).toMatchObject({
+    kind: 'you',
+    ref: 'issue_4439',
+    holdsRows: 17,
+    words: 'Give the arena verdict, gate 4439, 3 days, holds 17 rows, default 20 Dec',
+    gate: { id: 'gate_4439', default: 'keep it', defaultAt: '2026-12-20T00:00:00.000Z' },
+  })
+  expect(argo.health).toBe('blockedOnYou')
+  // the gated Issue waits on him itself, with everything behind it
+  expect(argo.plan.strip).toMatchObject({ onYou: 18, held: 0, waitingFactory: 0 })
+})
+
+test('filed Issues that wait only on the gated one are on him; a question ends without a comma and no default shows none', () => {
+  const filed = ['issue_f1', 'issue_f2']
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: [open('4439'), open('f1'), open('f2')] }],
+        issues: new Map<string, RoadmapIssue>([
+          ...gated,
+          ...filed.map((id) => [id, { state: 'queued', queueKind: 'chain' }] as const),
+        ]),
+        gates: new Map([['issue_4439', { ...gate, question: 'Which arena stays?', defaultAnswer: null, due: null }]]),
+        chain: {
+          nodes: [held, ...filed.map((id) => node(id, 'argo'))],
+          edges: filed.map((from) => ({ from, to: 'issue_4439', closed: false })),
+        },
+        drains: new Map(),
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.root?.words).toBe('Which arena stays? gate 4439, 3 days, holds 2 Issues')
+  expect(argo.plan.strip).toMatchObject({ onYou: 3, held: 0 })
+})
+
+test('a drain comes before the gate on the same Issue: the product is paused by you', () => {
+  const rows = behind('argo', 'issue_4439', 3)
+  const argo = only(
+    roadmapOf(
+      facts({
+        plans: [{ project: 'argo', pruned: 0, rows: [open('4439'), ...rows.rows] }],
+        issues: new Map([['issue_4439', { state: 'queued', queueKind: 'drain' }]]),
+        gates: new Map([['issue_4439', { ...gate, defaultAnswer: null, due: null }]]),
+        chain: { nodes: [held, ...rows.nodes], edges: rows.edges },
+        drains: new Map([['argo', new Date('2026-12-01T00:00:00Z')]]),
+      }),
+    ),
+    'argo',
+  )
+  expect(argo.health).toBe('pausedByOwner')
+  expect(argo.root?.gate).toBeUndefined()
+  expect(argo.plan.strip).toMatchObject({ held: 1, onYou: 3 })
 })

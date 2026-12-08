@@ -28,7 +28,7 @@ import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import type { SeatTable } from './seats.ts'
 import { type ProductProject, type Products, productsOf } from './products.ts'
-import { plural, productRootsOf } from './roadmap-roots.ts'
+import { type OwnerGateWait, plural, productRootsOf, SWITCHES } from './roadmap-roots.ts'
 import { readShipSplit } from './ship-split.ts'
 
 /**
@@ -83,6 +83,8 @@ export interface RoadmapFacts {
   chain: Pick<ChainModel, 'nodes' | 'edges'>
   /** the queued Issues in the order they start; one that is missing goes last */
   queueOrder: readonly string[]
+  /** the open owner gate of each Issue it holds out of the queue */
+  gates: ReadonlyMap<string, OwnerGateWait>
 }
 
 type StripClass = Exclude<keyof RoadmapStrip, 'done'>
@@ -90,17 +92,19 @@ type Count = StripClass | 'done' | 'stopped'
 
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
-/** A reason that ends with the owner (`REASONS`); an unknown kind is no reason to fail the whole read. */
-function endsWithYou(issue: RoadmapIssue): boolean {
+/** An unknown kind is no reason to fail the whole read: it stands under none. */
+function reasonRow(issue: RoadmapIssue): ReturnType<typeof reasonOf> {
   try {
-    return reasonOf(issue)?.ends === 'you'
+    return reasonOf(issue)
   } catch {
-    return false
+    return null
   }
 }
 
-/** Where an open Issue stands: running or checking, held on purpose, ready, or waiting (on a person, or on the factory or a clock). */
-function issueClass(issue: RoadmapIssue): StripClass {
+/** Where an open Issue stands: running or checking, on an owner gate, held on purpose, ready, or waiting (on a person, or on the factory or a clock). */
+function issueClass(issue: RoadmapIssue, gated: boolean): StripClass {
+  const reason = reasonRow(issue)?.kind
+  if (gated && reason !== undefined && !SWITCHES.has(reason)) return 'onYou'
   switch (pulseStateOf({ state: issue.state, queueKind: issue.queueKind ?? null })) {
     case 'running':
       return 'inWork'
@@ -109,18 +113,18 @@ function issueClass(issue: RoadmapIssue): StripClass {
     case 'ready':
       return 'ready'
     case 'waiting':
-      return endsWithYou(issue) ? 'onYou' : 'waitingFactory'
+      return reasonRow(issue)?.ends === 'you' ? 'onYou' : 'waitingFactory'
   }
 }
 
 /** The class of one row; `stopped` is a row whose Issue closed without shipping. */
-function rowClass(row: RoadmapPlanRow, issues: ReadonlyMap<string, RoadmapIssue>): Count {
+function rowClass(row: RoadmapPlanRow, { issues, gates }: RoadmapFacts): Count {
   switch (row.state) {
     case 'done':
       return row.outcome === null || SHIPPED.has(row.outcome) ? 'done' : 'stopped'
     case 'open': {
       const issue = row.issue === null ? undefined : issues.get(row.issue)
-      return issue ? issueClass(issue) : 'waitingFactory'
+      return issue ? issueClass(issue, gates.has(row.issue ?? '')) : 'waitingFactory'
     }
     case 'filable':
       return 'ready'
@@ -234,7 +238,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     tally.rows += plan.rows.length
     let openRows = 0
     for (const row of plan.rows) {
-      const count = rowClass(row, facts.issues)
+      const count = rowClass(row, facts)
       if (count === 'stopped') continue
       tally.strip[count]++
       if (count !== 'done') {
@@ -272,7 +276,8 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
 
   const chain = openChain(facts.chain, facts.projects)
   const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
-  const rootsFor = productRootsOf({ now: facts.now, chain, issues: facts.issues, drains: facts.drains })
+  const { now, issues, drains, gates } = facts
+  const rootsFor = productRootsOf({ now, chain, issues, drains, gates })
   const drained = (projects: readonly string[]): boolean => ['', ...projects].some((p) => facts.drains.has(p))
 
   for (const tally of tallies.values()) {
@@ -295,10 +300,15 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
         .map((node) => node.id),
     ])
     const { root, reason, behindYou } = rootsFor(members, tally.projects)
-    // a row behind a wait only the owner ends is no supply of the factory's
-    const behind = tally.open.filter((row) => row.count === 'waitingFactory' && behindYou.has(row.node)).length
-    strip.waitingFactory -= behind
-    strip.onYou += behind
+    // a row behind a wait only the owner ends is on him: no supply of the factory's, nor held for its own sake
+    for (const row of tally.open) {
+      if (!behindYou.has(row.node)) continue
+      const issue = facts.issues.get(row.node)
+      const chained = row.count === 'held' && issue !== undefined && reasonRow(issue)?.kind === 'chain'
+      if (row.count !== 'waitingFactory' && !chained) continue
+      strip[row.count]--
+      strip.onYou++
+    }
     const ships = shipFigures(tally.projects)
     const horizon = horizonCell(horizons.get(tally.name))
     const done = strip.done + tally.pruned
@@ -385,6 +395,31 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
 
 const DrainRows = z.array(QueueRow)
 
+const OwnerGateRow = z.object({
+  id: z.coerce.number().int(),
+  issue_id: z.string(),
+  ref: z.string(),
+  default_answer: z.string().nullable(),
+  due: z.date().nullable(),
+  created_at: z.date(),
+})
+
+/** The open owner gate of each Issue the queue has not started: its oldest, where a row wrote more than one. */
+async function readOwnerGates(sql: SQL): Promise<RoadmapFacts['gates']> {
+  const rows: unknown[] = await sql`
+    SELECT g.id, g.issue_id, g.ref, g.default_answer, g.due, g.created_at
+    FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state IN ('queued', 'settling')
+    WHERE g.kind = 'owner' AND g.passed_at IS NULL
+    ORDER BY g.created_at DESC, g.id DESC`
+  // newest first, so the oldest of an Issue is the one the map keeps
+  return new Map(
+    rows.map((raw) => {
+      const { issue_id, id, ref, default_answer, due, created_at } = OwnerGateRow.parse(raw)
+      return [issue_id, { id, question: ref, createdAt: created_at, defaultAnswer: default_answer, due }]
+    }),
+  )
+}
+
 /** The owner's drains as the capacity use case reads them now: a drain past its end is no drain. */
 async function readDrains(sql: SQL, now: Date): Promise<RoadmapFacts['drains']> {
   const rows: unknown[] =
@@ -421,10 +456,11 @@ export async function readRoadmap(
   const { now } = options
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
-  const [plans, issues, drains, split, chain, horizon] = await Promise.all([
+  const [plans, issues, drains, gates, split, chain, horizon] = await Promise.all([
     options.plans().catch(() => []),
     readOpenIssueRows(sql),
     readDrains(sql, now),
+    readOwnerGates(sql),
     readShipSplit(sql, { now, days: WEEK_DAYS, projects: projects.filter((p) => !p.work) }),
     readChain(sql, now, { queue: options.queue ?? undefined }),
     options.horizon ??
@@ -455,6 +491,7 @@ export async function readRoadmap(
     split,
     horizon,
     drains,
+    gates,
     chain,
     queueOrder: options.queueOrder ?? issues.map((row) => row.id),
   })

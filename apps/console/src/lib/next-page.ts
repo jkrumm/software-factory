@@ -47,16 +47,20 @@ export interface NextLine {
   target: NextTarget
 }
 
-/** The lines of `needs.next` in the read's order; the default's date comes from the item the line names. */
+/**
+ * The lines of `needs.next` in the read's order; the default's date comes from the item the line names. A gate's words add
+ * its number, age, holds and date for a reader of text, and this card draws those itself, so it shows the question alone.
+ */
 export function nextLines({ next, items }: Pick<NeedsModel, 'next' | 'items'>): NextLine[] {
   const defaults = new Map(items.map((item) => [item.id, item.defaultAt]))
+  const questions = new Map(items.flatMap((item) => (item.kind === 'gate' ? [[item.id, item.title] as const] : [])))
   return next.map((line) => {
     const holds = holdsShort(line.holds)
     const defaultAt = defaults.get(line.ref)
     return {
       key: `${line.kind}:${line.ref}`,
       kind: line.kind,
-      words: line.words,
+      words: questions.get(line.ref) ?? line.words,
       holds: holds ? { words: holds, tone: WAITS_ON_HIM.has(line.kind) ? 'warn' : 'neutral' } : null,
       since: line.since,
       defaultWords: defaultAt ? `Default applies ${format.date(new Date(defaultAt), 'day')}` : null,
