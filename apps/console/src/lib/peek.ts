@@ -9,6 +9,8 @@ export type Peek =
   | { kind: 'issue'; id: string; tab?: Exclude<TabKey, 'overview'> }
   | { kind: 'artifact'; id: string; revision?: number }
   | { kind: 'need'; id: string }
+  /** the open plan rows of a product, `id` the projects that hold its plan, comma-joined */
+  | { kind: 'plan'; id: string }
 
 export type PeekSearch = Partial<{ peek: string; peekTab: string; peekRevision: number }>
 
@@ -38,6 +40,7 @@ export function peekOf(search: Record<string, unknown>): Peek | null {
     return { kind: 'artifact', id, ...(revision ? { revision } : {}) }
   }
   if (collection === 'needs') return { kind: 'need', id }
+  if (collection === 'plans') return { kind: 'plan', id }
   return null
 }
 
@@ -46,6 +49,7 @@ export function peekSearch(peek: Peek | null): PeekSearch {
   if (!peek) return { peek: undefined, peekTab: undefined, peekRevision: undefined }
   if (peek.kind === 'issue') return { peek: `issues/${peek.id}`, peekTab: peek.tab, peekRevision: undefined }
   if (peek.kind === 'need') return { peek: `needs/${peek.id}`, peekTab: undefined, peekRevision: undefined }
+  if (peek.kind === 'plan') return { peek: `plans/${peek.id}`, peekTab: undefined, peekRevision: undefined }
   return { peek: `artifacts/${peek.id}`, peekTab: undefined, peekRevision: peek.revision }
 }
 
@@ -74,11 +78,12 @@ export function peekTarget(pathname: string, params: URLSearchParams): Peek | nu
 
 /** The page of a peek, for "Open full page". */
 export function peekPage(peek: Peek): {
-  to: '/issues/$id' | '/artifacts/$id' | '/needs-you'
+  to: '/issues/$id' | '/artifacts/$id' | '/needs-you' | '/work'
   params: { id: string }
   search: object
 } {
   if (peek.kind === 'need') return { to: '/needs-you', params: { id: peek.id }, search: { item: peek.id } }
+  if (peek.kind === 'plan') return { to: '/work', params: { id: peek.id }, search: { project: peek.id } }
   if (peek.kind === 'issue')
     return { to: '/issues/$id', params: { id: peek.id }, search: peek.tab ? { tab: peek.tab } : {} }
   return { to: '/artifacts/$id', params: { id: peek.id }, search: peek.revision ? { revision: peek.revision } : {} }

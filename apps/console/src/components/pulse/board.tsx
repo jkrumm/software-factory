@@ -1,13 +1,14 @@
 import type { RoadmapModel } from '@software-factory/contract'
+import { useSearch } from '@tanstack/react-router'
 import { shotState } from 'basalt-ui/data'
 import { useSizeClass } from 'basalt-ui/page'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
 import { BoardRow, COLUMNS, NameRow, Segments, SPAN } from '@/components/pulse/board-row'
-import { busiestDay, foldedLine, STRIP_PARTS } from '@/lib/roadmap-page'
+import { busiestDay, foldedLine, openProducts, STRIP_PARTS } from '@/lib/roadmap-page'
 import { useRoadmap } from '@/queries/roadmap'
 
 const INFO =
-  'One row per product, in your Herdr groups. Plan: its rows by where they stand, done of all. Horizon: the days its planned supply lasts at what it shipped a day in the last 7 days, with the target tick; the bands behind end at 1 and 2 days. 7 days: ships by day, planned under upkeep. Last, the wait that holds the most of it and the row that starts next. A row opens Work for that product.'
+  'One row per product, in your Herdr groups. Plan: its rows by where they stand, done of all. Horizon: the days its planned supply lasts at what it shipped a day in the last 7 days, with the target tick; the bands behind end at 1 and 2 days. 7 days: ships by day, planned under upkeep. Last, the wait that holds the most of it and the row that starts next. At the desk a click on a row opens its plan rows under it, on a tablet beside the page; on a phone it opens Work.'
 
 const HEADS = [
   [SPAN.product, 'Product'],
@@ -76,8 +77,9 @@ function Head({ group }: { group: RoadmapModel['groups'][number] }) {
 }
 
 /** `names`: the phone's board, a product's name and health word per row and nothing to explain. */
-function Groups({ model, names }: { model: RoadmapModel; names: boolean }) {
+function Groups({ model, names, desk }: { model: RoadmapModel; names: boolean; desk: boolean }) {
   const most = busiestDay(model)
+  const open = openProducts(useSearch({ strict: false, select: (search: Record<string, unknown>) => search.open }))
   return (
     <div className="@container flex flex-col gap-1.5 py-2 pr-3">
       {names ? null : (
@@ -103,7 +105,14 @@ function Groups({ model, names }: { model: RoadmapModel; names: boolean }) {
                 names ? (
                   <NameRow key={product.name} product={product} />
                 ) : (
-                  <BoardRow key={product.name} product={product} target={model.target} most={most} />
+                  <BoardRow
+                    key={product.name}
+                    product={product}
+                    target={model.target}
+                    most={most}
+                    desk={desk}
+                    open={open.includes(product.name)}
+                  />
                 ),
               )}
             </ul>
@@ -116,7 +125,8 @@ function Groups({ model, names }: { model: RoadmapModel; names: boolean }) {
 /** The roadmap of every product on one card. It reads no visit marker and writes nothing. */
 export function Board() {
   const query = shotState(useRoadmap())
-  const compact = useSizeClass() === 'compact'
+  const size = useSizeClass()
+  const compact = size === 'compact'
   const model = query.data
   const empty = model?.groups.length === 0
   return (
@@ -131,7 +141,9 @@ export function Board() {
         className="flex flex-col"
         skeleton={{ height: compact ? 480 : 640 }}
       >
-        <Inset className="grow">{model ? <Groups model={model} names={compact} /> : null}</Inset>
+        <Inset className="grow">
+          {model ? <Groups model={model} names={compact} desk={size === 'expanded'} /> : null}
+        </Inset>
       </CardPhase>
     </Card>
   )

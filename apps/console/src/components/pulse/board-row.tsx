@@ -3,6 +3,10 @@ import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { Badge } from 'basalt-ui/ui/badge'
 import { InfoHint } from 'basalt-ui/ui/info-hint'
+import { CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
+import type { MouseEvent } from 'react'
+import { ProductPlan } from '@/components/pulse/product-plan'
+import { isPlainClick, openPeek, peekSearch } from '@/lib/peek'
 import {
   healthTone,
   holdsLines,
@@ -12,6 +16,7 @@ import {
   type StripPart,
   stripSegments,
   stripSentence,
+  toggledOpen,
   weekBars,
   weekWords,
   workSearch,
@@ -204,14 +209,52 @@ function Holds({ product }: { product: RoadmapProduct }) {
 const ROW =
   'relative rounded-md px-2 py-1 hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50 @regular:@max-wide:py-0.5'
 
-/** The product's name; its link is stretched over the whole row. */
+const NAME = 'flex min-h-6 items-center gap-1 text-sm font-semibold outline-none after:absolute after:inset-0'
+
+/** The phone's name; its link is stretched over the whole row. */
 function Name({ product }: { product: RoadmapProduct }) {
   return (
+    <Link to="/work" search={workSearch(product) as never} data-keynav="" className={NAME}>
+      <span className="truncate">{product.name}</span>
+    </Link>
+  )
+}
+
+/** The desk's name: a click opens the plan's rows under the row, and the address keeps which are open. */
+function Opener({ product, open }: { product: RoadmapProduct; open: boolean }) {
+  const Caret = open ? CaretDownIcon : CaretRightIcon
+  return (
     <Link
-      to="/work"
-      search={workSearch(product) as never}
+      to="/"
+      search={((prev: Record<string, unknown>) => ({ ...prev, open: toggledOpen(prev.open, product.name) })) as never}
+      replace
+      resetScroll={false}
+      aria-expanded={open}
       data-keynav=""
-      className="flex min-h-6 items-center text-sm font-semibold outline-none after:absolute after:inset-0"
+      className={NAME}
+    >
+      <span className="truncate">{product.name}</span>
+      <Caret aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+    </Link>
+  )
+}
+
+/** The tablet's name: the same click opens the plan's rows beside the page. */
+function Peeker({ product }: { product: RoadmapProduct }) {
+  const peek = { kind: 'plan', id: workSearch(product).project } as const
+  return (
+    <Link
+      to="/"
+      search={((prev: Record<string, unknown>) => ({ ...prev, ...peekSearch(peek) })) as never}
+      resetScroll={false}
+      onClick={(event: MouseEvent) => {
+        if (!isPlainClick(event)) return
+        // through the host, so that closing the panel is one step back
+        event.preventDefault()
+        openPeek(peek)
+      }}
+      data-keynav=""
+      className={NAME}
     >
       <span className="truncate">{product.name}</span>
     </Link>
@@ -250,35 +293,48 @@ export function BoardRow({
   product,
   target,
   most,
+  desk,
+  open,
 }: {
   product: RoadmapProduct
   target: RoadmapModel['target']
   /** the board's busiest day */
   most: number
+  /** at the desk the row opens in place, else beside the page */
+  desk: boolean
+  open: boolean
 }) {
   const repos = reposLine(product)
+  const expanded = desk && open
   return (
-    <li data-testid="board-row" className={`${COLUMNS} ${ROW}`}>
-      <div className={SPAN.product}>
-        <Name product={product} />
-        {/* the tablet has no room for a second line under the name */}
-        {repos ? <p className="truncate text-xs text-muted-foreground @regular:@max-wide:hidden">{repos}</p> : null}
+    <li className="flex min-w-0 flex-col">
+      <div data-testid="board-row" className={`${COLUMNS} ${ROW}`}>
+        <div className={SPAN.product}>
+          {desk ? <Opener product={product} open={open} /> : <Peeker product={product} />}
+          {/* the tablet has no room for a second line under the name */}
+          {repos ? <p className="truncate text-xs text-muted-foreground @regular:@max-wide:hidden">{repos}</p> : null}
+        </div>
+        <div className={`${SPAN.health} flex items-center gap-1`}>
+          <Health product={product} />
+        </div>
+        <div className={SPAN.plan}>
+          <Strip product={product} />
+        </div>
+        <div className={SPAN.horizon}>
+          <Horizon product={product} target={target} />
+        </div>
+        <div className={SPAN.week}>
+          <Week product={product} most={most} />
+        </div>
+        <div className={SPAN.holds}>
+          <Holds product={product} />
+        </div>
       </div>
-      <div className={`${SPAN.health} flex items-center gap-1`}>
-        <Health product={product} />
-      </div>
-      <div className={SPAN.plan}>
-        <Strip product={product} />
-      </div>
-      <div className={SPAN.horizon}>
-        <Horizon product={product} target={target} />
-      </div>
-      <div className={SPAN.week}>
-        <Week product={product} most={most} />
-      </div>
-      <div className={SPAN.holds}>
-        <Holds product={product} />
-      </div>
+      {expanded ? (
+        <div data-testid="board-plan" className="rounded-md bg-muted py-1.5">
+          <ProductPlan projects={workSearch(product).project.split(',')} />
+        </div>
+      ) : null}
     </li>
   )
 }

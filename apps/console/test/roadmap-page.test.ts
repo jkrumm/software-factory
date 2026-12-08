@@ -6,12 +6,19 @@ import {
   healthTone,
   holdsLines,
   horizonMark,
+  OPEN_ROWS_SHOWN,
+  openProducts,
+  planLines,
   reposLine,
   stripSegments,
+  toggledOpen,
   weekBars,
+  weekCells,
   weekWords,
   workSearch,
 } from '../src/lib/roadmap-page.ts'
+import { pulseSearch } from '../src/lib/filters.ts'
+import { peekOf, peekPage, peekSearch } from '../src/lib/peek.ts'
 
 const plan = (done: number, strip: Partial<RoadmapProduct['plan']['strip']> = {}) => {
   const full = { done: 0, inWork: 0, ready: 0, waitingFactory: 0, onYou: 0, held: 0, ...strip }
@@ -121,4 +128,65 @@ test('a row opens Work for the projects that hold its plan', () => {
   expect(workSearch(product({ homeProjects: [] }))).toEqual({ project: 'argo' })
   expect(reposLine(product({ repos: ['argo'] }))).toBeNull()
   expect(reposLine(product({ repos: ['argo', 'a', 'b', 'c'] }))).toBe('a +2')
+})
+
+test('the opened rows follow the address: a click adds a product, a second takes it out', () => {
+  expect(openProducts(undefined)).toEqual([])
+  expect(openProducts(7)).toEqual([])
+  const one = toggledOpen(undefined, 'free-planning-poker')
+  const two = toggledOpen(one, 'brain')
+  expect(openProducts(two)).toEqual(['free-planning-poker', 'brain'])
+  expect(toggledOpen(two, 'free-planning-poker')).toBe('brain')
+  expect(toggledOpen('brain', 'brain')).toBeUndefined()
+  // the route keeps the key, so a reload restores it
+  const parsed = pulseSearch['~standard'].validate({ open: two })
+  expect(parsed).toMatchObject({ value: { open: two } })
+})
+
+test('on a tablet the same row is a peek of its plans, whose full page is Work', () => {
+  const peek = { kind: 'plan', id: 'basalt-ui,basalt-server' } as const
+  expect(peekOf(peekSearch(peek))).toEqual(peek)
+  expect(peekPage(peek)).toMatchObject({ to: '/work', search: { project: peek.id } })
+})
+
+const row = (key: string, over: Record<string, unknown> = {}) =>
+  ({ key, title: key, state: 'waiting', issue: null, reason: null, after: [], ...over }) as never
+
+test('an opened product lists its open rows, in flight first, with what each waits on', () => {
+  const { shown, more } = planLines('argo', [
+    row('cut', { reason: 'after argo:split, vps:edge', after: ['split'] }),
+    row('old', { state: 'done' }),
+    row('read', { reason: 'after_days 7: closed 2026-12-05T14:00:00Z, until 2026-12-12T14:00:00Z', after: ['old'] }),
+    row('split', { state: 'open', issue: 'issue_5' }),
+    row('chart', { state: 'open', issue: 'issue_6', after: ['split', 'old'] }),
+    row('next', { state: 'filable' }),
+  ])
+  expect(more).toBe(0)
+  expect(shown.map((line) => line.key)).toEqual(['split', 'chart', 'next', 'cut', 'read'])
+  expect(shown.map((line) => line.waits)).toEqual([
+    'Issue 5',
+    'after split',
+    '',
+    'after split, vps:edge',
+    expect.stringMatching(/^until .*12.*, 7 days after old$/),
+  ])
+  const long = planLines(
+    'argo',
+    Array.from({ length: OPEN_ROWS_SHOWN + 3 }, (_, at) => row(`r${at}`)),
+  )
+  expect([long.shown.length, long.more]).toEqual([OPEN_ROWS_SHOWN, 3])
+})
+
+test('the week grid’s cells sum to each product’s planned count', () => {
+  const week = (counts: number[]) => counts.map((planned, at) => ({ day: `2026-12-0${at + 1}`, planned, upkeep: 3 }))
+  const products = [
+    product({ name: 'argo', week: week([2, 0, 5]), planned7d: 7 }),
+    product({ name: 'brain', week: week([0, 1, 0]), planned7d: 1 }),
+  ]
+  const cells = weekCells({ groups: [{ group: 'g', folded: null, products }] } as never)
+  expect(cells).toHaveLength(6)
+  for (const one of products) {
+    const sum = cells.filter((cell) => cell.product === one.name).reduce((total, cell) => total + cell.planned, 0)
+    expect(sum).toBe(one.planned7d)
+  }
 })

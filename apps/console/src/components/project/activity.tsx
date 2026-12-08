@@ -17,7 +17,7 @@ import {
   startSort,
   type StateKey,
 } from '@/lib/flow'
-import { ownsCard, planSummary } from '@/lib/project'
+import { ownsCard, PLAN_ROW_WORDS, planSummary } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { Alert } from 'basalt-ui/ui/alert'
 import { useState } from 'react'
@@ -158,12 +158,6 @@ export function ShippedHistory({
 }
 
 const ROW_TONE: Record<PlanRowView['state'], Tone> = { done: 'good', open: 'accent', filable: 'good', waiting: 'warn' }
-const ROW_WORDS: Record<PlanRowView['state'], string> = {
-  done: 'Done',
-  open: 'In flight',
-  filable: 'May file',
-  waiting: 'Waits',
-}
 const ROW_ORDER: Record<PlanRowView['state'], number> = { open: 0, filable: 1, waiting: 2, done: 3 }
 
 /** The plan: how far it is, and every row with its state and why, the rows in flight first and the finished ones last. */
@@ -248,7 +242,7 @@ export function PlanTable({
                     </div>
                   </td>
                   <td className={TD}>
-                    <Lozenge tone={ROW_TONE[row.state]}>{ROW_WORDS[row.state]}</Lozenge>
+                    <Lozenge tone={ROW_TONE[row.state]}>{PLAN_ROW_WORDS[row.state]}</Lozenge>
                   </td>
                   <td className={cn(TD, 'text-muted-foreground')}>{row.reason ?? ''}</td>
                   <td className={cn(TD, NUM, 'text-muted-foreground')}>

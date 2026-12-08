@@ -12,13 +12,15 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
-| Board | six columns, the wait in two lines | five columns, the wait under them, the next row where nothing waits | names and health words |
+| Board | six columns, the wait in two lines; a row opens in place | five columns, the wait under them, the next row where nothing waits; a row opens a peek | names and health words; a row opens Work |
 | Next for you | right column | right column | under the headline |
 | To plan, Open for you | right column | right column | left out |
 | Done | under the board, one column | under the board, two columns | left out |
 | Engine | beside Done | left out: the header's flow line keeps the pace | left out |
+| Planned ships by day | last in the right column | left out | left out |
 
-The desk shows every answer without scrolling; the tablet's page stays within 1.25 viewports at 1180 by 820, because
+The week grid is where the week went, not an answer: it stands last, and with many products its lower rows are under the
+first screen. The desk shows every answer without scrolling; the tablet's page stays within 1.25 viewports at 1180 by 820, because
 the right column runs beside the board and Done. The team's lines go beside the engine (desk) or under Done (tablet),
 row `wv-team-lines`. To plan shows three products and Open for you three, so the right column holds the screen.
 
@@ -32,3 +34,8 @@ title. The Pulse lists no Issues but Done's, and has no page filters: an old `?s
 
 Pass criteria: the headline, every product's health and what is next for him read without hover or scroll at 1800 by
 1200 and at 1180 by 820; no element ends past the viewport at 390, 1180 or 1800.
+
+## Fixed content
+
+- The week grid shows by product and day the planned ships each board row also draws in its 7 days column: the row asks
+  for both (wv-desk-extras), the column beside the row's own figures, the grid to compare days across products.
