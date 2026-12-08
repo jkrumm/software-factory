@@ -98,6 +98,23 @@ describe('factory land: the row of the landed Issue', () => {
       expect(existsSync(join(work, DONE))).toBe(false)
     })
 
+  for (const [name, rule, moved] of [
+    ['moves a row file the base brought only with the rebase', '', 1],
+    ['leaves it where that rebase made a record of the head', 'merge-regenerate:\n\t@true\n', 0],
+  ] as const)
+    test(name, async () => {
+      await writeFile(join(work, 'Makefile'), rule || 'check:\n\t@true\n')
+      await git(work, 'commit', '--quiet', '-am', 'chore: rules')
+      const branch = await git(work, 'rev-parse', 'HEAD')
+      await row()
+      // the branch as it was: master holds the row file, the branch does not yet
+      await git(work, 'reset', '--quiet', '--hard', branch)
+      await git(work, 'push', '--quiet', '--force', 'origin', 'HEAD')
+      const result = await land().done
+      expect(result.code).toBe(0)
+      expect(await moves('origin/master')).toHaveLength(moved)
+    })
+
   test('a rerun after a refusal moves nothing again', async () => {
     await row()
     await writeFile(join(state, 'covered'), '{"covered":false,"commits":[],"uncovered":["aaaaaaaa"]}')

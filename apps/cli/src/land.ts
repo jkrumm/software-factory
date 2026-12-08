@@ -798,6 +798,9 @@ class Lander {
   private async moveRow(): Promise<void> {
     // the plan lives on the default branch: a fix landed on another branch leaves it alone
     if (this.repo.defaultBase !== undefined && this.repo.base !== this.repo.defaultBase) return
+    // a rebase's record of renames or regenerated files names the head it left: a commit on top would drop its review
+    const at = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    if (this.renamed?.head === at || (this.regenerated?.head === at && this.regenerated?.tip !== at)) return
     const { root, project, branch } = this.repo
     const said = await moveLandedRow(this.sh, { root, project, branch, onto: this.origin })
     if (said) this.out(`row: ${said}`)
