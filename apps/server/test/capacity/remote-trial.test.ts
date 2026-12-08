@@ -252,33 +252,28 @@ describe('placement of a step the project left undeclared', () => {
     expect(value(await step('p types', { id: 'types' })).why).toContain('disagreed 3 times within a week')
   })
 
-  test('a red for want of a network files no signal and counts for no later one', async () => {
+  test('a red for want of a network holds the step and files no signal', async () => {
     const filed: Parameters<SignalFiler>[0][] = []
     const file: SignalFiler = async (body) => {
       filed.push(body)
       return { ok: true }
     }
-    const red = (offline: string | undefined) =>
-      recordStepCost(
-        world.deps,
-        {
-          name: 'p smoke',
-          cwd: WORKTREE,
-          peakRssMib: 900,
-          cpuSeconds: 1,
-          durationMs: 1000,
-          waitMs: 0,
-          exitCode: 0,
-          disagreed: true,
-          disagreement: {
-            tests: [{ name: 'renders', durationMs: 12, timeoutMs: null }],
-            tail: null,
-            ...(offline === undefined ? {} : { offline }),
-          },
-        },
-        file,
-      )
-    for (const line of ['getaddrinfo EAI_AGAIN a', 'getaddrinfo EAI_AGAIN b', undefined]) await red(line)
+    const offline = 'getaddrinfo EAI_AGAIN cdn.example.com'
+    await recordStepCost(
+      world.deps,
+      {
+        name: 'p smoke',
+        cwd: WORKTREE,
+        peakRssMib: 900,
+        cpuSeconds: 1,
+        durationMs: 1000,
+        waitMs: 0,
+        exitCode: 0,
+        disagreed: true,
+        disagreement: { tests: [], tail: offline, offline },
+      },
+      file,
+    )
     expect(filed).toEqual([])
   })
 

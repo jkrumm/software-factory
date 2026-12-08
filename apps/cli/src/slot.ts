@@ -20,8 +20,7 @@ import { cpuOfRun, readProcesses, treeMeter, treeOf as processTreeOf } from './p
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
-  disagreementOf,
-  offlineLine,
+  redOf,
   hostLabel,
   namesAbsolutePath,
   pathOutside,
@@ -714,19 +713,23 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         }
       }
       if (exitCode === 0) return { exit: 0 }
-      // an undeclared step that looked up a name with no network needs one: it is held on the mini at once
-      const offline = input.grant.learned === true && !input.grant.network ? offlineLine(result.output) : null
+      const red = redOf({
+        tests,
+        output: result.output,
+        failedFiles: result.failedFiles,
+        learned: input.grant.learned === true,
+        network: input.grant.network,
+      })
       io.err(
-        offline === null
+        red.offline === undefined
           ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`
           : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network]; running it again on the mini\n`,
       )
       return {
         confirm: {
-          ...disagreementOf({ tests, output: result.output, failedFiles: result.failedFiles }),
+          ...red,
           // the factory's own image judged it: the next revision of it lifts what this red holds
           ...(input.grant.dockerfile === null ? { imageRevision: STEP_IMAGE_REVISION } : {}),
-          ...(offline === null ? {} : { offline }),
         },
         tree: result.tree,
         carry: input.grant.carry,

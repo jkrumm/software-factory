@@ -416,6 +416,18 @@ export function offlineLine(output: readonly string[]): string | null {
 }
 
 /**
+ * What the red of a step run off the mini records. A step the project did not declare remote, in a container with no
+ * network, that could not look up a name needs one: its record names no test or file (they say nothing about the step,
+ * so none counts towards a repeat) and holds the step on the mini at once. Any other red is `disagreementOf`.
+ */
+export function redOf(
+  input: Parameters<typeof disagreementOf>[0] & { learned: boolean; network: boolean },
+): StepDisagreement {
+  const offline = input.learned && !input.network ? offlineLine(input.output) : null
+  return offline === null ? disagreementOf(input) : { tests: [], tail: offline, offline }
+}
+
+/**
  * What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. `(`
  * does, so a path that opens a `$(` is found.
  */

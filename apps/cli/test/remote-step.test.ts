@@ -12,6 +12,7 @@ import {
   isHostFailure,
   couldNotStart,
   offlineLine,
+  redOf,
   pathOutside,
   isHostPath,
   isStepId,
@@ -215,6 +216,16 @@ describe('a command and the step host', () => {
     expect(offlineLine(['Downloading', `\u001b[31m${line}\u001b[0m`])).toBe(line)
     expect(offlineLine(['curl: (6) Could not resolve host: example.com'])).not.toBeNull()
     expect(offlineLine(['getaddrinfo ENOTFOUND nope.invalid', 'connect ECONNREFUSED 127.0.0.1:5432'])).toBeNull()
+  })
+
+  test('an offline red of an undeclared step names no test; a step with the network is judged as before', () => {
+    const line = 'Error: getaddrinfo EAI_AGAIN cdn.example.com'
+    const tests = [{ suite: 's', name: 't', status: 'fail' as const, durationMs: 1 }]
+    const red = (learned: boolean, network: boolean) =>
+      redOf({ tests, output: [line], failedFiles: ['a.test.ts'], learned, network })
+    expect(red(true, false)).toEqual({ tests: [], tail: line, offline: line })
+    expect(red(true, true).offline).toBeUndefined()
+    expect(red(false, false).tests).toHaveLength(1)
   })
 
   test('a failing test means the command started', () => {

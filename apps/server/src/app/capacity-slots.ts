@@ -1046,8 +1046,7 @@ export async function recordStepCost(
         reason: 'stays',
         why: 'a quick run takes the quick lane, which is the mini only',
       })
-    // a red for want of a network says why itself: its tests and files file no signal
-    const red = cost.disagreed === true && cost.disagreement?.offline === undefined ? cost.disagreement : undefined
+    const red = cost.disagreed === true ? cost.disagreement : undefined
     const tests = []
     for (const test of red?.tests ?? [])
       if ((await capacity.disagreementsOfTest(name, test.name)) === 2) tests.push(test)
