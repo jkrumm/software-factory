@@ -11,6 +11,7 @@ import {
   imageOf,
   isHostFailure,
   couldNotStart,
+  offlineLine,
   pathOutside,
   isHostPath,
   isStepId,
@@ -207,6 +208,13 @@ describe('a command and the step host', () => {
     expect(red(2)).toBe(false)
     expect(red(1, cannotOpen)).toBe(false)
     expect(red(127, 'sh: 1: bun: not found')).toBe(true)
+  })
+
+  test('a failed name lookup is read from the output as the tools word it', () => {
+    const line = 'Error: getaddrinfo EAI_AGAIN cdn.playwright.dev'
+    expect(offlineLine(['Downloading', `\u001b[31m${line}\u001b[0m`])).toBe(line)
+    expect(offlineLine(['curl: (6) Could not resolve host: example.com'])).not.toBeNull()
+    expect(offlineLine(['expected 1, got 2', 'connect ECONNREFUSED 127.0.0.1:5432'])).toBeNull()
   })
 
   test('a failing test means the command started', () => {

@@ -400,6 +400,19 @@ export function couldNotStart(input: {
   return said.length === 1 && CANNOT_OPEN.test(said[0] ?? '')
 }
 
+/** A name lookup that failed, as node, curl, git and the C library word it. */
+const NO_NAME_LOOKUP =
+  /getaddrinfo (?:EAI_AGAIN|ENOTFOUND)|Could not resolve host|Temporary failure in name resolution|EAI_AGAIN .*getaddrinfo/
+
+/**
+ * The first output line of a red step that says a name could not be looked up, else null. In a container with no network
+ * (a step without `needs: [network]`) it means the step needs one: a download, a call to a running host.
+ */
+export function offlineLine(output: readonly string[]): string | null {
+  const line = output.map((text) => Bun.stripANSI(text).trim()).find((text) => NO_NAME_LOOKUP.test(text))
+  return line === undefined ? null : line.slice(0, 600)
+}
+
 /**
  * What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. `(`
  * does, so a path that opens a `$(` is found.

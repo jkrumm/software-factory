@@ -78,6 +78,14 @@ describe('what a step has shown off the mini', () => {
     expect(standingOf({ declared: true, events: [wrote], now: AT }).state).toBe('benched')
   })
 
+  test('one red for want of a network holds an undeclared step on the mini at once', () => {
+    const offline = { ...event(-60_000, 'vps', 'disagreed'), offline: 'Error: getaddrinfo EAI_AGAIN cdn.example.com' }
+    const standing = standingOf({ declared: false, events: [offline], now: AT })
+    expect(standing.state).toBe('mini-only')
+    expect(standing.why).toContain('needed the network off the mini (Error: getaddrinfo EAI_AGAIN cdn.example.com)')
+    expect(standingOf({ declared: true, events: [offline], now: AT }).state).toBe('benched')
+  })
+
   test('declared is proven, a bench shows as benched', () => {
     expect(standingOf({ declared: true, events: [], now: AT })).toMatchObject({ state: 'proven' })
     expect(standingOf({ declared: false, events: [event(-60_000, 'vps', 'disagreed')], now: AT }).state).toBe('benched')
