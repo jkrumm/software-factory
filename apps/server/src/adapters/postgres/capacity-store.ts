@@ -106,6 +106,7 @@ const PlacesRow = z.object({
   checked_at: z.date(),
   stepped_at: z.date(),
   reason: z.string(),
+  wanted_at: z.date().nullable(),
 })
 const FiguresRow = z.object({ merges: z.number(), hold: z.number().nullable(), wait: z.number().nullable() })
 
@@ -458,12 +459,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async places() {
-      const rows: unknown[] = await tx`SELECT project, places, checked_at, stepped_at, reason FROM factory.repo_places`
+      const rows: unknown[] =
+        await tx`SELECT project, places, checked_at, stepped_at, reason, wanted_at FROM factory.repo_places`
       return new Map(
         rows.map((raw) => {
           const row = PlacesRow.parse(raw)
           const places = { count: row.places, checkedAt: row.checked_at, steppedAt: row.stepped_at, reason: row.reason }
-          return [row.project, places]
+          return [row.project, { ...places, wantedAt: row.wanted_at }]
         }),
       )
     },
@@ -474,6 +476,11 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         VALUES (${project}, ${p.count}, ${p.checkedAt}, ${p.steppedAt}, ${p.reason})
         ON CONFLICT (project) DO UPDATE SET places = EXCLUDED.places, checked_at = EXCLUDED.checked_at,
           stepped_at = EXCLUDED.stepped_at, reason = EXCLUDED.reason`
+    },
+
+    async notePlacesWanted(projects, at) {
+      if (projects.length === 0) return
+      await tx`UPDATE factory.repo_places SET wanted_at = ${at} WHERE project IN ${tx([...new Set(projects)])}`
     },
 
     async mergeFigures(project, since) {

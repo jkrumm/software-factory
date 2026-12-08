@@ -3,18 +3,13 @@ import { landsByPr, PLACES_START } from '../kernel/places.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
-export interface PlacesDeps extends PlanningDeps {
-  /** the projects with a queued Issue only their places count keeps out; null: unread, and then no count goes up */
-  placeWaiters?: () => Promise<ReadonlySet<string> | null>
-}
-
 /**
  * Judges the places count of every pull-request project not judged for an hour (`placesStep`) and stores what it
- * found; a project seen for the first time gets its row at the start count. The look at the queue is taken only when
- * a project is due, outside the transaction. Running leads are never touched: the count gates admission and resumes.
+ * found; a project seen for the first time gets its row at the start count. An Issue wanted a place when the admission
+ * saw one at any look since the last judgment. Running leads are never touched: the count gates admission and resumes.
  * Returns one line per step taken.
  */
-export async function placesPass(deps: PlacesDeps): Promise<Result<string[], PortError>> {
+export async function placesPass(deps: PlanningDeps): Promise<Result<string[], PortError>> {
   const due = await deps.uow.run(async ({ capacity, planning }) => {
     const stored = await capacity.places()
     const now = deps.clock.now().getTime()
@@ -27,7 +22,6 @@ export async function placesPass(deps: PlacesDeps): Promise<Result<string[], Por
   })
   if (!due.ok) return due
   if (due.value.length === 0) return ok([])
-  const wanting = (await deps.placeWaiters?.().catch(() => null)) ?? null
   return deps.uow.run(async ({ capacity }) => {
     await capacity.lock()
     const now = deps.clock.now()
@@ -41,7 +35,8 @@ export async function placesPass(deps: PlacesDeps): Promise<Result<string[], Por
         continue
       }
       const figures = await capacity.mergeFigures(name, new Date(now.getTime() - PLACES_WINDOW_MS))
-      const step = placesStep(row.count, { ...figures, leads: project.leads, wanted: wanting?.has(name) === true })
+      const wanted = row.wantedAt != null && row.wantedAt >= row.checkedAt
+      const step = placesStep(row.count, { ...figures, leads: project.leads, wanted })
       await capacity.savePlaces(name, { ...row, ...(step ? { ...step, steppedAt: now } : {}), checkedAt: now })
       if (step) lines.push(`${name} places ${step.reason}`)
     }

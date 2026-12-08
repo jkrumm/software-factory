@@ -10,12 +10,13 @@ import {
 } from '../domains/capacity/slot-aim.ts'
 import { slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
-import { type PlacesDeps, placesPass } from './capacity-places.ts'
+import { placesPass } from './capacity-places.ts'
+import type { PlanningDeps } from './planning-deps.ts'
 
 /** The minute rows are kept as long as the host samples they sit beside. */
 const SLOT_SHADOW_KEEP_MS = 14 * 86_400_000
 
-export interface SlotAimDeps extends PlacesDeps {
+export interface SlotAimDeps extends PlanningDeps {
   /** `FACTORY_SLOTS`: the live rule's base slots, and where the aim starts */
   slots: number
   /** the load ceiling of the lead admission: the slot aim's tripwire is set at it */

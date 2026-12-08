@@ -8,6 +8,7 @@ import {
 } from '../domains/capacity/accounts.ts'
 import type { BootSample } from '../domains/capacity/boot.ts'
 import {
+  type AdmissionInputs,
   aimRefusal,
   checkAdmission,
   DRILL_PROJECT,
@@ -138,8 +139,8 @@ export interface QueueEntry {
    * it out and every admission rule passes for it). Absent for an Issue the chain does not hold.
    */
   readyWithoutEdges?: boolean
-  /** a `claim` refusal the repo's places count alone causes: its file's `leads:` would take it (`places.ts`) */
-  countOnly?: boolean
+  /** the repo's places count keeps it out and its file's `leads:` would take it, whatever the host says (`places.ts`) */
+  wantsPlace?: boolean
 }
 
 interface Snapshot {
@@ -524,8 +525,11 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     null,
   )
 
-  /** The admission rules for `issue` against the claims as they stand now; changes nothing. */
-  const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomOf(snap, project)) => {
+  /**
+   * The admission rules for `issue` against the claims as they stand now; changes nothing. `hostless` leaves out the
+   * rules that read the host: boot, load, memory, disk, the test line and the lead aim.
+   */
+  const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomOf(snap, project), hostless = false) => {
     const leadsByAccount = leadsOnAccounts(claims, owed, snap.owedAccounts)
     const worktree = host.worktrees?.get(project.name)
     const diskFit: DiskFit | null = host.disk
@@ -540,7 +544,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
         }
       : null
     const scope = effectiveScope(snap.states, project.name)
-    return checkAdmission({
+    const inputs: AdmissionInputs = {
       lane: laneOf(issue.id, project, claims, owed, laneByIssue),
       now: snap.now,
       state: scope.state,
@@ -582,7 +586,19 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       allowed: project.project.accounts ?? null,
       loaded,
       leadsByAccount,
-    })
+    }
+    if (!hostless) return checkAdmission(inputs)
+    const unread = { boot: null, load: null, loadTrip: null, memory: null, diskFit: null, tests: null, leadAim: null }
+    return checkAdmission({ ...inputs, ...unread })
+  }
+
+  /** The places count keeps it out and the file's `leads:` would let it in, whatever the host reads this look. */
+  const wantsPlace = (issue: OpenIssue, project: StoredProject): boolean => {
+    const room = roomOf(snap, project)
+    if (!room.counted) return false
+    const atCount = verdictFor(issue, project, room, true)
+    if (atCount.admit || atCount.refusal.kind !== 'claim') return false
+    return verdictFor(issue, project, { leads: project.project.leads, counted: false }, true).admit
   }
 
   return ordered.map((row): QueueEntry => {
@@ -609,12 +625,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     const verdict = verdictFor(issue, project)
     if (!verdict.admit) {
       const refused = { ...base, reason: verdict.refusal, account: null }
-      // Would the file's own `leads:` let it in? Then the places count alone keeps it out.
-      const byCount =
-        verdict.refusal.kind === 'claim' &&
-        roomOf(snap, project).counted &&
-        verdictFor(issue, project, { leads: project.project.leads, counted: false }).admit
-      return byCount ? { ...refused, countOnly: true } : refused
+      return wantsPlace(issue, project) ? { ...refused, wantsPlace: true } : refused
     }
     claims.push({
       issue: issue.id,
@@ -705,7 +716,8 @@ const WAITS_KEEP_MS = 400 * 86_400_000
 /**
  * Records what the last look found each queued Issue waiting for (`factory.queue_intervals`): an Issue with a reason has an
  * open interval of that kind, a new one begins only when the wait changes (`sameWait`), and an Issue that left the queue
- * (admitted, closed) or has no reason any more ends its interval at this look. A failure is a note, never the pass's.
+ * (admitted, closed) or has no reason any more ends its interval at this look. The same look marks the projects with an
+ * Issue that wants a place, for the hourly places judgment. A failure is a note, never the pass's.
  */
 async function recordWaits(deps: CapacityDeps, queue: readonly QueueEntry[], notes: string[]): Promise<void> {
   const seen: SeenWait[] = queue.flatMap((entry) =>
@@ -724,6 +736,10 @@ async function recordWaits(deps: CapacityDeps, queue: readonly QueueEntry[], not
     await capacity.lock()
     const now = deps.clock.now()
     await capacity.applyWaits(now, planWaits(await capacity.openWaits(), seen), new Date(now.getTime() - WAITS_KEEP_MS))
+    await capacity.notePlacesWanted(
+      queue.flatMap((e) => (e.wantsPlace && e.project ? [e.project] : [])),
+      now,
+    )
     return ok(undefined)
   })
   if (!stored.ok) notes.push(`the queue intervals could not be stored (${stored.error.detail})`)
