@@ -165,6 +165,8 @@ export interface PlanRowsRead {
   /** the name `factory project show` takes */
   project: string
   unneededDone: readonly string[]
+  /** the keys of the plan folder's rows whose Issue is closed */
+  closed: readonly string[]
   /** the held rows that rows not yet done wait for */
   held: readonly HeldRowRead[]
 }

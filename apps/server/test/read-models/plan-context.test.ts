@@ -60,6 +60,7 @@ const rowOf = (
   issue: null,
   reason: state === 'waiting' ? 'waits for an Issue' : null,
   outcome: null,
+  closed: null,
   target: 'app',
   after: [],
   what: `the part ${key} owns`,

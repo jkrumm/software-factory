@@ -1,4 +1,5 @@
 import type { IssueOutcome, IssueState } from '@software-factory/contract'
+import { recurs } from '../../kernel/recurring-findings.ts'
 import type { ProbeFinding, ProbeRun } from './hygiene-model.ts'
 
 /**
@@ -144,9 +145,11 @@ export function planLifecycle(input: {
       }
       if (first.outcome !== 'done' || first.closedAt === null) continue
       if (input.now.getTime() - first.closedAt.getTime() > REOPEN_WINDOW_MS) continue
-      if (redKeys.length === 0) continue
-      for (const entry of redKeys) suppress.add(entry.key)
-      const keys = redKeys.map((entry) => entry.key).sort()
+      // a recurring finding is filed anew instead (the repeat window above holds it to one a day)
+      const back = redKeys.filter((entry) => !recurs(entry.key))
+      if (back.length === 0) continue
+      for (const entry of back) suppress.add(entry.key)
+      const keys = back.map((entry) => entry.key).sort()
       if (first.reopens >= MAX_REOPENS) {
         steps.push({
           action: 'kept',
@@ -162,7 +165,7 @@ export function planLifecycle(input: {
         key: keys[0] ?? first.key,
         keys,
         issue,
-        why: `The hygiene probe is red again at ${input.swept} after this Issue closed done. Evidence:\n${redKeys
+        why: `The hygiene probe is red again at ${input.swept} after this Issue closed done. Evidence:\n${back
           .map((entry) => {
             const finding = redByKey.get(entry.key)
             return `${entry.key} (${finding?.count ?? 0} item(s)):\n${lines(finding)}`

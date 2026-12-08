@@ -43,6 +43,8 @@ export interface RowStatus {
   outcome: string | null
   /** the project the row's Issue is filed in; null when the row names a project nobody knows */
   target: string | null
+  /** when a `done` row's Issue closed; absent for any other row, or when it was not read */
+  closedAt?: Date
   /** the `after` rows that closed without shipping, for a row with `after_needs: shipped`: it waits, `held`, until the plan changes */
   heldBy: readonly HeldBy[]
   /** when a time alone releases a `waiting` row (`after_days` or `not_before`); absent where a row, not the clock, holds it */
@@ -183,6 +185,7 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       target: known ? target : null,
       heldBy: state === 'waiting' ? heldBy : [],
       ...(releaseAt ? { releaseAt } : {}),
+      ...(state === 'done' && id && facts.closedAt.has(id) ? { closedAt: facts.closedAt.get(id) } : {}),
     })
     if (doneRows.has(ref)) {
       out.push(status('done'))

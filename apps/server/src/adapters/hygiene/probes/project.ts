@@ -6,6 +6,7 @@ import { parsePlan, parseYamlText } from '@software-factory/contract/plan'
 import { rowPlace } from '@software-factory/contract/plan-folder'
 import { checkProject } from '@software-factory/project-lint'
 import type { PlanRowsRead, ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
+import { PLAN_TIDY_KEY } from '../../../kernel/recurring-findings.ts'
 import type { Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
 
@@ -116,16 +117,54 @@ async function readPlan(path: string, rows: PlanRowsRead | undefined): Promise<F
 }
 
 /**
+ * The plan folder's closed rows that still sit among its open ones. Only files the checkout holds count, so the commit that
+ * moves them reads green. `null`: it could not be judged.
+ */
+async function readFolder(path: string, rows: PlanRowsRead | undefined): Promise<FileRead | null> {
+  if (!existsSync(join(path, PLAN_DIR))) return { detail: `no ${PLAN_DIR}/`, findings: [] }
+  if (!rows) return null
+  const closed = new Set(rows.closed)
+  const keys = (await folderKeys(path)).filter((key) => closed.has(key)).sort()
+  const detail = `${PLAN_DIR}/: ${keys.length} closed row(s) among the open ones`
+  if (!keys.length) return { detail, findings: [] }
+  return {
+    detail,
+    findings: [
+      {
+        ...finding(
+          'project',
+          PLAN_TIDY_KEY,
+          `Hygiene: ${PLAN_DIR}/ holds closed rows`,
+          [
+            `${keys.length} row(s) whose Issue is closed are still open row files.`,
+            'Run `factory plan tidy`, then `factory plan check`, and land the moves as a plan-only commit.',
+          ],
+          keys.length,
+        ),
+        plan: ['The rows:', ...wrapped(keys)],
+        reproduce: 'factory plan tidy',
+      },
+    ],
+  }
+}
+
+/**
  * The repo's `project.yaml` through the lint `factory project check` runs, so the two never disagree (a broken file and every
- * warning but an advisory one are one finding), and its plan (`readPlan`): done rows nothing waits for, and held rows others
- * wait for, a finding each.
+ * warning but an advisory one are one finding), its plan file (`readPlan`): done rows nothing waits for, and held rows others
+ * wait for, a finding each; and its plan folder (`readFolder`): closed rows not yet in `done/`.
  */
 export async function projectProbe(_tools: Tools, path: string, rows?: PlanRowsRead): Promise<Outcome> {
   if (!existsSync(join(path, FILE))) return skipped(`no ${FILE}`)
   const project = await lintProject(path)
   const plan = await readPlan(path, rows)
-  const reads = [project, ...(plan ? [plan] : [])]
+  const folder = await readFolder(path, rows)
+  const reads = [project, ...(plan ? [plan] : []), ...(folder ? [folder] : [])]
   const findings = reads.flatMap((read) => read.findings)
-  const detail = [...reads.map((read) => read.detail), ...(plan ? [] : [`${PLAN_FILE}: not judged`])].join('; ')
-  return unjudging(findings.length ? found(detail, findings) : clean(detail), plan ? [] : [PLAN_KEY, HELD_KEY])
+  const detail = [
+    ...reads.map((read) => read.detail),
+    ...(plan ? [] : [`${PLAN_FILE}: not judged`]),
+    ...(folder ? [] : [`${PLAN_DIR}/: not judged`]),
+  ].join('; ')
+  const unjudged = [...(plan ? [] : [PLAN_KEY, HELD_KEY]), ...(folder ? [] : [PLAN_TIDY_KEY])]
+  return unjudging(findings.length ? found(detail, findings) : clean(detail), unjudged)
 }

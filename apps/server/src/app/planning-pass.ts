@@ -128,9 +128,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
   )
   const ids = [...filed.values(), ...adopted]
   const states = await stores.reads.statesOf(ids)
-  const closedAt = plans.some(({ plan }) => plan.rows.some((row) => row.after_days !== undefined))
-    ? await stores.reads.closedAtOf(ids)
-    : new Map<IssueId, Date>()
+  const closedAt = await stores.reads.closedAtOf(ids)
   const pruned = new Map(plans.map(({ project, plan }) => [project, prunedOf(project, plan, filed)] as const))
   const outcomes = await stores.reads.outcomesOf(ids)
   const named = new Set(plans.flatMap(({ project, plan }) => plan.rows.map((row) => `${project}:${row.key}`)))

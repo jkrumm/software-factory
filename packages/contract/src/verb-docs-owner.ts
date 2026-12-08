@@ -378,4 +378,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],
   },
+  'plan tidy': {
+    task: 'plan',
+    line: "move closed plan rows to their plan's done/",
+    example: 'factory plan tidy software-factory',
+    callers: ['owner', 'orchestrator', 'agent'],
+    // not in a lead's brief: the tidy finding's own Issue names the command
+    index: ['owner', 'orchestrator'],
+  },
 }

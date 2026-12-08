@@ -11,6 +11,8 @@ import {
   verdictOf,
   type FinderIssue,
 } from '../../src/domains/improve/finders.ts'
+import { finders } from '../../src/app/loops/finders.ts'
+import { PLAN_TIDY_KEY } from '../../src/kernel/recurring-findings.ts'
 import type { Verdict } from '../../src/domains/improve/ledger.ts'
 
 const DAY = 86_400_000
@@ -212,4 +214,13 @@ test('the third finding of one subject in one repo within a week is held; anothe
   expect(verdictOf(issues, new Date(at(10).getTime() + HOLD_WINDOW_MS)).held).toEqual([])
   // Issues older than a week are not counted
   expect(verdictOf([same(1, 1), same(2, 2)], at(20)).held).toEqual([])
+})
+
+test('the finders read lists the recurring tidy finder, never muted or held', async () => {
+  const model = await finders(
+    { allClassIssues: async () => [{ loop: 'hygiene', class: PLAN_TIDY_KEY, issues: history('xxxx') }] },
+    at(5),
+    { cost: async () => null },
+  )
+  expect(model.finders).toEqual([expect.objectContaining({ finder: PLAN_TIDY_KEY, status: 'open', held: [] })])
 })
