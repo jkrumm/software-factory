@@ -38,7 +38,7 @@ const CAPS = [
   ['Open library Issues, oldest first', 1_800],
   ['Pins, and the major ports for the weekly Decision batch', 1_300],
   ['Consumers whose basalt paths changed', 400],
-  ['Waivers with no upstream id', 300],
+  ['Waivers by consumer: untagged, tagged, no-gap', 300],
   ['Test slots and red runs of the libraries, 24 hours', 200],
   ['Team', 600],
   ['Your acts, 24 hours (stood: its Issue closed; pending: still open)', 300],
@@ -132,17 +132,20 @@ function changedSection(drift: BasaltDriftFacts | null, repos: Repos): string[] 
   return lines.some((line) => line.endsWith(EXPLORE)) ? [EXPLORERS, ...lines] : lines
 }
 
+/** A consumer's waivers split three ways: tagged with an upstream Issue, named no gap, or untagged (the rest). */
 function waiverSection(drift: BasaltDriftFacts | null, repos: Repos): string[] {
-  const untagged = Object.entries(drift?.waivers ?? {})
-    .filter(([project]) => repos.open(project))
-    .map(([project, w]) => ({ project, n: Math.max(0, w.total - w.withUpstream), total: w.total }))
-    .filter((row) => row.n > 0)
-    .sort((a, b) => b.n - a.n || a.project.localeCompare(b.project))
-  if (untagged.length === 0) return []
-  const sum = untagged.reduce((n, row) => n + row.n, 0)
+  const rows = Object.entries(drift?.waivers ?? {})
+    .filter(([project, w]) => repos.open(project) && w.total > 0)
+    .map(([project, w]) => {
+      const noGap = w.noGap ?? 0
+      return { project, tagged: w.withUpstream, noGap, untagged: Math.max(0, w.total - w.withUpstream - noGap) }
+    })
+    .sort((a, b) => b.untagged - a.untagged || a.project.localeCompare(b.project))
+  if (rows.length === 0) return []
+  const count = (key: 'untagged' | 'tagged' | 'noGap') => rows.reduce((n, row) => n + row[key], 0)
   return [
-    `- ${sum} in ${untagged.length} consumers`,
-    ...untagged.map((row) => `- ${row.project}: ${row.n} of ${row.total}`),
+    `- ${count('untagged')} untagged, ${count('tagged')} tagged, ${count('noGap')} no-gap, in ${rows.length} consumers`,
+    ...rows.map((row) => `- ${row.project}: ${row.untagged} untagged, ${row.tagged} tagged, ${row.noGap} no-gap`),
   ]
 }
 
