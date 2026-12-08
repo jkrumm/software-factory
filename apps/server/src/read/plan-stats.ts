@@ -9,12 +9,13 @@ import { firstWatches, passedWithCiRead } from './kpis-flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readFolderRows } from './plan-rows.ts'
+import { per, percentile } from './stats.ts'
 import { readStoredPlanFiles } from './stored-plan-files.ts'
 
 /**
- * The figures of one plan or product (`plan stats`). A row is a row of the stored plans or one the factory ever filed
- * (`planning_filed_rows`), so a row pruned from its file still counts; each is in exactly one class. Tables only, no file.
- * A work repo is in none of it.
+ * The figures of one plan or product (`plan stats`). A row is a row of the stored plans or one the factory filed
+ * (`planning_filed_rows`), so a filed row pruned from its file still counts; an adopted one counts while it is stored.
+ * Each is in exactly one class. Tables only, no file. A work repo is in none of it.
  */
 
 const USAGE_TIMEOUT_MS = 3_000
@@ -85,14 +86,7 @@ async function followsOf(sql: SQL, ids: readonly string[]): Promise<number> {
   return z.object({ n: z.number() }).parse(row).n
 }
 
-const medianOf = (values: readonly number[]): number | null => {
-  const sorted = values.toSorted((a, b) => a - b)
-  const low = sorted[Math.floor((sorted.length - 1) / 2)]
-  const high = sorted[Math.ceil((sorted.length - 1) / 2)]
-  return low === undefined || high === undefined ? null : round((low + high) / 2)
-}
-
-const shareOf = (part: number, whole: number): number | null => (whole === 0 ? null : round(part / whole))
+const rounded = (value: number | null): number | null => (value === null ? null : round(value))
 
 /** The stats of one plan (`<project>/<plan>`) or of a product's plans together; null when the name is neither. */
 export async function readPlanStats(
@@ -178,7 +172,7 @@ export async function readPlanStats(
     if (budgeted.length === 0) return null
     const usd = budgeted.reduce((sum, plan) => sum + (appetites.get(plan) ?? 0), 0)
     const usedUsd = usdOf(planIssues.filter((issue) => appetites.has(issue.plan)).map((issue) => issue.id))
-    return { usd, usedUsd, share: usedUsd === null ? null : shareOf(usedUsd, usd) }
+    return { usd, usedUsd, share: usedUsd === null ? null : rounded(per(usedUsd, usd)) }
   })()
 
   const figure = figureOf({
@@ -198,11 +192,11 @@ export async function readPlanStats(
     plans,
     days: options.days ?? null,
     rows: tally,
-    followUpsByEdge: { followUps, shippedRows, perShippedRow: shareOf(followUps, shippedRows) },
+    followUpsByEdge: { followUps, shippedRows, perShippedRow: rounded(per(followUps, shippedRows)) },
     fixFollow72h: { due: fixed.due72h, followed: fixed.followed72h, share: fixed.share72h },
-    firstVerification: { watched: watches.length, passed, share: shareOf(passed, watches.length) },
+    firstVerification: { watched: watches.length, passed, share: rounded(per(passed, watches.length)) },
     leadUsd: usdOf(costed),
-    medianFiledToClosedHours: medianOf(spans),
+    medianFiledToClosedHours: rounded(percentile(spans, 0.5)),
     criticalPathDays: figure.criticalPathDays,
     horizonDays: figure.days,
     appetite,

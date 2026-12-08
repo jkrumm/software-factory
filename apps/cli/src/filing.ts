@@ -277,7 +277,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     narrow: '--product',
   },
   'plan.stats': {
-    help: "<name> is a plan (<project>/<plan>; <project>/plan.yaml is a project's plan file) or a product. Every row ever filed or stored counts in one class, so the classes sum to the rows. Follow-ups are follows edges onto shipped rows. --days limits follow-ups, fix-follow, verification passes and the median to work closed or landed in the window; rows, dollars, path, horizon and appetite are as of now.",
+    help: "<name> is a plan (<project>/<plan>; <project>/plan.yaml is a project's plan file) or a product. Every row the factory filed or the plan still holds counts in one class, so the classes sum to the rows. Follow-ups are follows edges onto shipped rows. --days limits follow-ups, fix-follow, verification passes and the median to work closed or landed in the window; rows, dollars, path, horizon and appetite are as of now.",
     plain: planStatsPlain,
   },
   'read.roadmap': {
