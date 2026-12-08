@@ -92,10 +92,7 @@ function Horizon({ product, target }: { product: RoadmapProduct; target: Roadmap
   const mark = horizonMark(product.horizon, target)
   const ends = [0, ...mark.bands, 100]
   return (
-    <div
-      className="flex items-center gap-2"
-      title={product.horizon.days === null ? 'No supply row to count' : undefined}
-    >
+    <div className="flex items-center gap-2" title={product.horizon.days === null ? 'No planned supply' : undefined}>
       <svg role="img" aria-label={horizonSentence(product, target)} className="h-3.5 min-w-0 flex-1 overflow-visible">
         {BAND_OPACITY.map((opacity, at) => (
           // oxlint-disable-next-line basalt/primitive-bypass -- Meter draws no bands behind a bar with a target and no off-scale caret

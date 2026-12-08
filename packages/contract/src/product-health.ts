@@ -18,12 +18,12 @@ export const PRODUCT_HEALTH = {
   runsDry: {
     word: 'runs dry',
     tone: 'none',
-    meaning: 'The plan has less ready or running work than its horizon target, or nothing ready or running at all.',
+    meaning: 'The planned supply is under the horizon target, or nothing is ready or running.',
   },
   onTrack: {
     word: 'on track',
     tone: 'none',
-    meaning: 'Ready or running work covers the horizon target.',
+    meaning: 'The planned supply covers the horizon target, and work is ready or running.',
   },
   noPlan: {
     word: 'no plan',
@@ -53,7 +53,7 @@ export interface ProductFacts {
   openRows: number
   /** open rows that are ready or in work */
   readyOrInWork: number
-  /** null when the plan has no supply row to count */
+  /** null when the product holds no planned supply */
   horizonDays: number | null
   targetDays: number
   /** a plan has existed, open or pruned */

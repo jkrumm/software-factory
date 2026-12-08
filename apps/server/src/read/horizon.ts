@@ -10,6 +10,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { SlateEntry } from '../domains/planning/slate.ts'
+import { issueId } from '../kernel/ids.ts'
 import type { PlanEventKind } from '../kernel/plan-status.ts'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
@@ -38,7 +39,8 @@ export interface HorizonOptions {
   productsFile: unknown
 }
 
-const PlanIssueRow = z.object({ id: z.string(), plan: z.string(), open: z.boolean() })
+const PlanIssueRow = z.object({ id: z.string(), plan: z.string().nullable(), open: z.boolean() })
+const StatusRow = z.object({ plan_id: z.string(), kind: z.string() })
 const PlanRow = z.object({ id: z.string(), appetite: z.unknown() })
 const PlanEventRow = z.object({
   plan_id: z.string(),
@@ -82,7 +84,35 @@ export function pathDaysOf(nodes: ReadonlyMap<string, PathNode>): (id: string) =
   return finish
 }
 
-/** The projects that are no work repo, the products, and every Issue of a plan of one of them. */
+/** What a stored `docs/plan.yaml` adds: the Issues its rows adopt, and whether it holds a row not yet filed. */
+const StoredPlanFile = z.object({
+  rows: z.array(z.object({ key: z.string().optional(), issue: z.number().int().min(1).optional() })),
+})
+const FileRow = z.object({ name: z.string(), plan: z.unknown() })
+const FiledKey = z.object({ project: z.string(), row_key: z.string() })
+
+async function planFiles(sql: SQL) {
+  const [stored, filed] = await Promise.all([
+    sql`SELECT name, plan FROM factory.planning_projects WHERE plan IS NOT NULL` as Promise<unknown[]>,
+    sql`SELECT project, row_key FROM factory.planning_filed_rows` as Promise<unknown[]>,
+  ])
+  const filedKeys = new Set(filed.map((raw) => FiledKey.parse(raw)).map((row) => `${row.project}:${row.row_key}`))
+  const adopted = new Map<string, string>()
+  const unfiled: string[] = []
+  for (const raw of stored) {
+    const { name, plan } = FileRow.parse(raw)
+    const parsed = StoredPlanFile.safeParse(typeof plan === 'string' ? JSON.parse(plan) : plan)
+    if (!parsed.success) continue
+    const id = `${name}/${FILE_PLAN}`
+    for (const row of parsed.data.rows) {
+      if (row.issue !== undefined) adopted.set(issueId(row.issue), id)
+      else if (!filedKeys.has(`${name}:${row.key ?? ''}`)) unfiled.push(id)
+    }
+  }
+  return { adopted, unfiled }
+}
+
+/** The projects that are no work repo, the products, the plans in play and every Issue of a plan of one of them. */
 async function plansRead(sql: SQL, options: HorizonOptions) {
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
@@ -90,21 +120,40 @@ async function plansRead(sql: SQL, options: HorizonOptions) {
   const products = productsOf(options.productsFile, { order: [], of: () => 'Other' }, projects)
   const known = new Set(open.map((p) => p.name))
   const visible = (plan: string): boolean => known.has(plan.slice(0, plan.indexOf('/')))
-  const [issueRows, planRows] = await Promise.all([
+  const [issueRows, planRows, closedRows, files] = await Promise.all([
     sql`
       SELECT i.id, i.state <> 'closed' AS open,
         coalesce(i.plan, f.plan, r.project || '/' || r.plan, f.project || '/' || ${FILE_PLAN}) AS plan
       FROM factory.issues i
       LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
-      LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
-      WHERE coalesce(i.plan, f.plan, f.project) IS NOT NULL` as Promise<unknown[]>,
+      LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''` as Promise<
+      unknown[]
+    >,
     sql`SELECT id, appetite FROM factory.plans` as Promise<unknown[]>,
+    sql`SELECT DISTINCT ON (plan_id) plan_id, kind FROM factory.plan_events WHERE kind <> 'ranked' ORDER BY plan_id, id DESC` as Promise<
+      unknown[]
+    >,
+    planFiles(sql),
   ])
+  const closed = new Set(
+    closedRows
+      .map((raw) => StatusRow.parse(raw))
+      .filter((row) => row.kind === 'closed')
+      .map((row) => row.plan_id),
+  )
+  const issues = issueRows.flatMap((raw) => {
+    const row = PlanIssueRow.parse(raw)
+    const plan = row.plan ?? files.adopted.get(row.id)
+    return plan !== undefined && visible(plan) ? [{ id: row.id, open: row.open, plan }] : []
+  })
+  const plans = planRows.map((raw) => PlanRow.parse(raw)).filter((row) => visible(row.id))
   return {
     open,
     products,
-    issues: issueRows.map((raw) => PlanIssueRow.parse(raw)).filter((row) => visible(row.plan)),
-    plans: planRows.map((raw) => PlanRow.parse(raw)).filter((row) => visible(row.id)),
+    issues,
+    plans,
+    /** the plans that stand with or without an open Issue: folder plans not closed, plan files with a row not yet filed */
+    standing: [...plans.map((p) => p.id).filter((id) => !closed.has(id)), ...files.unfiled.filter(visible)],
   }
 }
 
@@ -235,9 +284,9 @@ function figureOf(input: {
   }
 }
 
-/** The plans in play: every folder plan not closed, and every plan with an open Issue. */
+/** The plans in play: the standing ones, and every plan with an open Issue. */
 function planIds({ read, counted }: Reading): string[] {
-  return [...new Set([...read.plans.map((p) => p.id), ...counted.map((i) => i.plan)])].sort()
+  return [...new Set([...read.standing, ...counted.map((i) => i.plan)])].sort()
 }
 
 const longest = (paths: Reading['paths'], plans: readonly string[]): number =>
@@ -294,7 +343,6 @@ export async function readPlanList(
   })
   const slate = options
     .slate(planIds(found), events)
-    .filter((entry) => entry.status !== 'closed' || counted.some((i) => i.plan === entry.plan))
     .filter((entry) => options.product === undefined || productOfPlan(read.products, entry.plan) === options.product)
 
   const appetites = new Map(

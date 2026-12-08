@@ -59,7 +59,8 @@ beforeAll(async () => {
   db = await startMigratedCluster()
   const { sql } = db
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES
-    ('app', '/src/app', 'file', '{}'::jsonb), ('long', '/src/long', 'file', '{}'::jsonb), ('bare', '/src/bare', 'file', '{}'::jsonb)`
+    ('app', '/src/app', 'file', '{}'::jsonb), ('long', '/src/long', 'file', '{}'::jsonb), ('bare', '/src/bare', 'file', '{}'::jsonb),
+    ('adopt', '/src/adopt', 'file', '{}'::jsonb), ('dated', '/src/dated', 'file', '{}'::jsonb)`
   for (const [plan, appetite] of [
     ['alpha', '{"usd": 100, "days": 7}'],
     ['beta', null],
@@ -79,6 +80,13 @@ beforeAll(async () => {
   await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at) VALUES (${asked}, 'owner', 'which one', 'plan', ${NOW})`
   reasons.set(asked, { kind: 'gate' as 'chain', message: 'gate', opensAt: null })
   await open('app', 'app/beta')
+
+  // a plan file row adopts an Issue filed by hand, another waits to be filed: both make bare's neighbour planned
+  const adopted = `issue_${++issues}`
+  await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${adopted}, 'adopt', 'queued', 1)`
+  await event(adopted, 'filed', 1, 'queued', NOW, { repo: 'adopt', title: adopted, kind: 'feature', origin: 'you' })
+  await sql`UPDATE factory.planning_projects SET plan = ${JSON.stringify({ rows: [{ key: 'by-hand', issue: Number(adopted.slice(6)) }] })}::text::jsonb WHERE name = 'adopt'`
+  await sql`UPDATE factory.planning_projects SET plan = '{"rows": [{"key": "later"}]}'::jsonb WHERE name = 'dated'`
 
   // long ships 10 a day and holds one chain of eleven, from its plan file
   for (let i = 0; i < 70; i++) await shippedOne('long')
@@ -134,11 +142,18 @@ describe('the horizon', () => {
     expect(await product('bare')).toMatchObject({ supply: 0, days: 0, why: 'no plan' })
   })
 
+  test("a plan file's adopted Issue is supply, and its unfiled row is still a plan", async () => {
+    expect(await product('adopt')).toMatchObject({ ready: 1, supply: 1 })
+    expect(await product('dated')).toMatchObject({ supply: 0, why: 'no ready or work-blocked Issue' })
+  })
+
   test('plan list is the slate in rank order with its waits and appetite', async () => {
     const { plans } = PlanListModel.parse(await get('plans'))
     expect(plans.map((p) => [p.plan, p.rank])).toEqual([
       ['app/beta', 1],
       ['app/alpha', 2],
+      ['adopt/plan.yaml', null],
+      ['dated/plan.yaml', null],
       ['long/plan.yaml', null],
     ])
     expect(plans[1]).toMatchObject({
