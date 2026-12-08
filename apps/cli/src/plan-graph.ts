@@ -1,6 +1,6 @@
 import { lightChecklist, type PlanEdgeKind, type PlanGateKind, type PlanGraphModel } from '@software-factory/contract'
 import { localRef, type PlanFile } from '@software-factory/contract/plan'
-import type { FolderRow, PlanRowFile } from '@software-factory/contract/plan-folder'
+import { type FolderRow, type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
 
 type PlanRow = PlanFile['rows'][number]
 
@@ -172,38 +172,20 @@ export function planGraph(plan: PlanFile, project: string): PlanGraph {
  * A ref to a row not drawn is a stub.
  */
 export function planFolderGraph(rows: readonly FolderRow[], project: string): PlanGraph {
-  const edgesOf = ({ key, row }: FolderRow): EdgeInput[] => {
-    const head: Partial<PlanRowFile> = row
-    const edge = (kind: PlanEdgeKind, ref: string): EdgeInput => ({
-      from: localRef(ref, project),
-      to: key,
-      kind,
-      held: false,
-    })
-    return [
-      ...(head.after ?? []).map((ref) => edge('after', ref)),
-      ...(head.needs ?? []).map((need) =>
-        typeof need === 'string' ? edge('needs', need) : edge(need.closed ? 'after' : 'needs', need.row),
-      ),
-      ...(head.follows ?? []).map((ref) => edge('follows', ref)),
-      ...(head.supersedes ?? []).map((ref) => edge('supersedes', ref)),
-    ]
-  }
+  const edgesOf = ({ key, row }: FolderRow): EdgeInput[] =>
+    rowEdges(row).map(({ ref, kind }) => ({ from: localRef(ref, project), to: key, kind, held: false }))
   const open = rows.filter((row) => !row.done)
   const named = new Set(open.flatMap(edgesOf).map((edge) => edge.from))
   const drawn = rows.filter((row) => !row.done || named.has(row.key))
   const nodes = drawn.map(({ key, done, row }) => {
     const head: Partial<PlanRowFile> & { issue?: number } = row
     const { seat, filed } = rowSeat(head)
-    const gates: PlanGateKind[] = (head.gates ?? []).map((gate) => Object.keys(gate)[0] as PlanGateKind)
-    if ((head.needs ?? []).some((need) => typeof need !== 'string')) gates.push('date')
-    if (head.checkpoint === 'gate') gates.push('owner')
     const free = !done && (head.after?.length ?? 0) + (head.needs?.length ?? 0) + (head.gates?.length ?? 0) === 0
     return planned(key, head.repo ?? project, {
       seat,
       filed,
       free,
-      gates: done ? [] : [...new Set(gates)],
+      gates: done ? [] : rowGates(head),
       issue: head.issue ?? null,
       closed: done,
     })

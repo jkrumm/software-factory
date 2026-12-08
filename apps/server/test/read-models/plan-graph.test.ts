@@ -46,6 +46,15 @@ describe('GET /v1/plan-graph', () => {
     await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('app', '/src/app', 'file', '{}'::jsonb)`
     await issue('issue_4', 'closed', 'dropped')
     await issue('issue_5', 'queued')
+    await issue('issue_6', 'queued')
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('secret', '/src/secret', 'file', '{"work": true}'::jsonb)`
+    await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_9', 'secret', 'queued', 1)`
+    await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at) VALUES ('issue_9', 'owner', 'the private question', 'row', ${NOW})`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES ('ev_secret', 'issue_9', 'k_secret', 'filed', '{"repo":"secret","title":"private title","kind":"feature","origin":"you"}'::jsonb, 'owner', ${NOW}, 'applied', 1, 'queued')`
+    await row('waits-hidden', { needs: ['#9'] })
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan) VALUES ('app', 'waits-hidden', 'issue_6', ${NOW}, 'app/tables')`
+    await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at) VALUES ('issue_6', 'issue_9', 'needs', ${NOW})`
     await row('first', {})
     await row('second', { needs: ['first'] })
     await row('third', {
@@ -64,7 +73,13 @@ describe('GET /v1/plan-graph', () => {
       readModels: {
         sql,
         now: () => NOW,
-        queueReasons: async () => new Map([['issue_5', { kind: 'chain' as const, message: 'chain', opensAt: null }]]),
+        queueReasons: async () =>
+          new Map(
+            ['issue_5', 'issue_6', 'issue_9'].map((id) => [
+              id,
+              { kind: 'chain' as const, message: 'chain', opensAt: null },
+            ]),
+          ),
       },
     })
   }, 120_000)
@@ -95,6 +110,27 @@ describe('GET /v1/plan-graph', () => {
       satisfied: false,
     })
     expect(model.critical).toEqual(['issue_5', 'row:app:third'])
+  })
+
+  test('the read token gets no word of a work repo a node waits on', async () => {
+    expect(await (await get('plan=app%2Ftables')).text()).toContain('the private question')
+    const response = await get('plan=app%2Ftables', TOKENS.read)
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(text).not.toMatch(/private|secret|issue_9/)
+    expect((await get('plan=secret%2Fany', TOKENS.read)).status).toBe(404)
+  })
+
+  test('a role seat, a days wait and another plan’s adopted row read as the chain does', async () => {
+    await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
+      ('app', 'old', 'other', 'docs/plan/other/done/old.yaml', false, 'b', 'c', '{"title":"old","issue":4}'::jsonb, '{}'::jsonb, ${NOW})`
+    await row('fourth', { needs: ['old', { row: 'first', days: 1, closed: true }], seat: { role: 'strong' } })
+    const model = PlanGraphModel.parse(await (await get('plan=app%2Ftables')).json())
+    const fourth = model.nodes.find((node) => node.key === 'fourth')
+    expect(fourth?.gates).toEqual(['date'])
+    expect(model.edges.filter((edge) => edge.to === 'row:app:fourth')).toContainEqual(
+      expect.objectContaining({ from: 'issue_4', kind: 'needs', held: true }),
+    )
   })
 
   test('an unknown plan is 404', async () => {

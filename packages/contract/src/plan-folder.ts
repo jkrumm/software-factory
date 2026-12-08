@@ -13,6 +13,7 @@ import {
 import { LaneName } from './lane.ts'
 import { NotBefore } from './not-before.ts'
 import { PLAN_LIMITS } from './planning.ts'
+import type { PlanEdgeKind, PlanGateKind } from './read-models.ts'
 import { PlanSeat } from './seat.ts'
 import { ISSUE_KINDS, ISSUE_OUTCOMES, SHIPPED_ELSEWHERE } from './vocab.ts'
 
@@ -172,6 +173,29 @@ export type PlanProblem = {
   /** the file's text did not read as YAML or did not fit its schema: a reader with the document can place each issue */
   unread?: true
 }
+
+export type RowEdge = { ref: string; kind: PlanEdgeKind; days: number | null }
+
+/** The edges a row writes, as a picture draws them; `{row, days, closed}` is released by any close, so it is an `after` edge. */
+export const rowEdges = (row: Partial<PlanRowFile>): RowEdge[] => [
+  ...(row.after ?? []).map((ref): RowEdge => ({ ref, kind: 'after', days: null })),
+  ...(row.needs ?? []).map((need): RowEdge =>
+    typeof need === 'string'
+      ? { ref: need, kind: 'needs', days: null }
+      : { ref: need.row, kind: need.closed ? 'after' : 'needs', days: need.days },
+  ),
+  ...(row.follows ?? []).map((ref): RowEdge => ({ ref, kind: 'follows', days: null })),
+  ...(row.supersedes ?? []).map((ref): RowEdge => ({ ref, kind: 'supersedes', days: null })),
+]
+
+/** The gates a row waits on, each once: a days wait is a date, the taste checkpoint is the owner's. */
+export const rowGates = (row: Partial<PlanRowFile>): PlanGateKind[] => [
+  ...new Set<PlanGateKind>([
+    ...(row.gates ?? []).map((gate) => Object.keys(gate)[0] as PlanGateKind),
+    ...(rowEdges(row).some((edge) => edge.days !== null) ? (['date'] as const) : []),
+    ...(row.checkpoint === 'gate' ? (['owner'] as const) : []),
+  ]),
+]
 
 export type FolderRow = { key: string; file: string; done: boolean; row: PlanRowFile | PlanDoneFile | PlanDoneStub }
 
