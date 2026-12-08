@@ -202,6 +202,26 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(before)
   })
 
+  test('a push repo with no Makefile gate runs each step of its checks.full, and a red step refuses', async () => {
+    await onMaster(
+      'name: app\nship:\n  - { via: push }\nchecks: { fast: npm test, full: npm run typecheck && npm test }\n',
+    )
+    await writeFile(
+      join(work, 'package.json'),
+      '{"scripts":{"typecheck":"echo typed","test":"test ! -e .fail-check"}}\n',
+    )
+    await git(work, 'add', 'package.json')
+    await git(work, 'commit', '--quiet', '-m', 'chore: package scripts')
+    await masterMoves('.fail-check', 'broken\n')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).toContain('check: npm run typecheck && npm test on the rebased head')
+    expect(result.err).toContain('npm test exited')
+    expect(await calls()).toContain('factory slot run --name app typecheck -- npm run typecheck')
+    expect(result.code).toBe(1)
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a push repo whose rebase moved the head lands it when the rebased head passes its check', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await masterMoves('other2.txt', 'two\n')

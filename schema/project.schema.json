@@ -434,16 +434,16 @@
           "properties": {
             "fast": {
               "type": "string",
-              "pattern": "^make [A-Za-z0-9][A-Za-z0-9_.-]*$",
-              "description": "what a lead runs locally before each push (`make check-fast`)",
+              "pattern": "^(?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*)(?: && (?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*))*$",
+              "description": "what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`)",
               "consumer": "the lead's brief (apps/server/src/domains/leads/brief.ts)"
             },
             "full": {
               "default": "make check",
-              "description": "the complete gate",
-              "consumer": "the lead's brief (apps/server/src/domains/leads/brief.ts)",
+              "description": "the complete gate; `factory land` runs it where no CI proves the head",
+              "consumer": "the brief and `factory land`",
               "type": "string",
-              "pattern": "^make [A-Za-z0-9][A-Za-z0-9_.-]*$"
+              "pattern": "^(?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*)(?: && (?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*))*$"
             },
             "ci": {
               "default": false,

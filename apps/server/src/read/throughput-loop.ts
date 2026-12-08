@@ -532,7 +532,7 @@ function unmeasuredFast(
     value: `the last ${UNMEASURED_DAYS} days hold ${runs} recorded steps and none whose name ends in \` ${target}\``,
     detail: [
       `Recorded instead: ${names.slice(0, STEPS_NAMED).join(', ')}${rest > 0 ? `, ${rest} more` : ''}.`,
-      `A Makefile that takes slots for inner steps only records no whole run. In the Makefile, take one slot around the whole check under a name that ends in \` ${target}\` (\`factory slot run --name "<repo> ${target}" -- …\`), or take \`budgets.fast\` out.`,
+      `A check that takes slots for inner steps only records no whole run. Take one slot around the whole check under a name that ends in \` ${target}\` (\`factory slot run --name "<repo> ${target}" -- …\`), or take \`budgets.fast\` out.`,
     ],
   }
 }

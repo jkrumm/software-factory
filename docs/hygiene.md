@@ -235,7 +235,7 @@ Outdated dependencies and the advisories above, as one refresh per repo: `bun ou
 
 ### ci
 
-The workflow files: a private repo runs on `[self-hosted, vps]` and never a hosted runner, `uses:` lines are pinned to a version or a sha, and, for a project whose `checks` says `ci: true`, a workflow calls the same `make` target the project names as its full check.
+The workflow files: a private repo runs on `[self-hosted, vps]` and never a hosted runner, `uses:` lines are pinned to a version or a sha, and, for a project whose `checks` says `ci: true`, a workflow calls the same `make` target the project names as its full check (judged where that check is one `make <target>`).
 
 - **Default:** on when detection finds what it reads: the repo has `.github/workflows/*.yml`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.

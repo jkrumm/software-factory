@@ -431,12 +431,22 @@ const MAKE_VALUE_OPTION = /^(-[A-Za-z]*[CfIoW]|--(directory|file|makefile))$/
 /** A `make` option that takes the next word only when that is a number (`-j 4`). */
 const MAKE_NUMBER_OPTION = /^(-[A-Za-z]*[jl]|--(jobs|load-average))$/
 
+/** The package managers whose `run <script>` names the step. */
+const PACKAGE_MANAGERS = new Set(['npm', 'bun', 'pnpm', 'yarn'])
+
 /**
- * The name of a step run without `--name`: the program, and for `make` its targets too (`make check-fast`, `make lint+test`),
- * so the step costs do not read every target as one step.
+ * The name of a step run without `--name`: the program, for `make` its targets too (`make check-fast`, `make lint+test`)
+ * and for a package manager its script (`npm typecheck`, `npm test`), so the step costs do not read every target as one
+ * step and a `budgets.fast` finds the runs of its check.
  */
 export function unnamedStep(program: string, args: readonly string[]): string {
-  if (program.slice(program.lastIndexOf('/') + 1) !== 'make') return program
+  const base = program.slice(program.lastIndexOf('/') + 1)
+  if (PACKAGE_MANAGERS.has(base)) {
+    const [verb, script] = args
+    if (verb === 'run' && script !== undefined && !script.startsWith('-')) return `${base} ${script}`
+    return base === 'npm' && verb === 'test' ? 'npm test' : program
+  }
+  if (base !== 'make') return program
   const targets: string[] = []
   for (let i = 0; i < args.length; i++) {
     const word = args[i] ?? ''

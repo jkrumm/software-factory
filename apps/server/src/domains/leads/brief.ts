@@ -156,15 +156,18 @@ export function fitNotes(notes: readonly BriefNote[]): { shown: BriefNote[]; mor
 
 /**
  * What a repo with `checks:` changes in the order "Land": the lead's local check is `fast`, and `full` is CI's. The
- * commands are `make <target>` by the schema, so quoting them is quoting data.
+ * commands are make targets or package scripts by the schema (`CheckCommand`), so quoting them is quoting data.
  */
 function checksSection({ fast, full, ci }: CheckTiers): string {
   const gate = ci
-    ? `The complete gate (\`${full}\`) runs in CI on the pull request head. Where the order "Land" says \`make check\`, run \`${fast}\` before the first land and after every change you author, and rely on CI for the rest (run \`${full}\` locally only for a change to the test layout, the Makefile or CI itself): \`make merge-guard\` still demands a finished green CI run on the exact head. Rerun a heavy suite only to reproduce a CI failure, never the whole gate.`
+    ? `The complete gate (\`${full}\`) runs in CI on the pull request head. Where the order "Land" says \`make check\`, run \`${fast}\` before the first land and after every change you author, and rely on CI for the rest (run \`${full}\` locally only for a change to the test layout, the Makefile or CI itself): \`factory land\` still demands a finished green CI run on the exact head. Rerun a heavy suite only to reproduce a CI failure, never the whole gate.`
     : `Where the order "Land" says \`make check\`, run \`${fast}\` after every change you author, and \`${full}\` once before the first land and after a change that touches what \`${fast}\` does not run. CI does not run \`${full}\` for this repo.`
+  const chained = [fast, full].some((command) => command.includes(' && '))
+    ? ' A command with `&&` is several steps: run each under its own `factory slot run`.'
+    : ''
   return `## Checks in this repo
 
-This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked ones under \`factory slot run\` (the repo's Makefile or AGENTS.md names the command).`
+This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${chained}\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked ones under \`factory slot run\` (the repo's Makefile or AGENTS.md names the command).`
 }
 
 /** Whether `factory land`'s `make merge-guard` exists in this repo, so the lead does not look for it. */

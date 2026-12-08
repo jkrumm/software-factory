@@ -64,6 +64,24 @@ describe('project.yaml schema', () => {
     }
   })
 
+  test('both take a package script as a check, several joined by &&, and no free shell line', () => {
+    const validate = validator()
+    const of = (full: string) => ({ apiVersion: 'factory/v2', name: 'lab', checks: { fast: 'npm test', full } })
+    for (const full of [
+      'make check',
+      'npm run typecheck && npm test',
+      'bun run check:all',
+      'make lint && pnpm run t',
+    ]) {
+      expect({ full, json: validate(of(full)) }).toEqual({ full, json: true })
+      expect({ full, zod: ProjectFile.safeParse(of(full)).success }).toEqual({ full, zod: true })
+    }
+    for (const full of ['npm test; rm -rf x', 'npm test || true', 'npm test && ', 'npx tsc', 'npm run a -- --fix']) {
+      expect({ full, json: validate(of(full)) }).toEqual({ full, json: false })
+      expect({ full, zod: ProjectFile.safeParse(of(full)).success }).toEqual({ full, zod: false })
+    }
+  })
+
   test('retired keys are deprecated in the JSON Schema, accepted and dropped by the parse', () => {
     const schema = JSON.stringify(projectJsonSchema())
     expect(schema.match(/"deprecated":true/g)?.length).toBe(6)

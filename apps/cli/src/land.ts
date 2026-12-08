@@ -57,7 +57,7 @@ import {
   scanGuard,
   type AcceptedReview,
 } from '@software-factory/contract'
-import { type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
+import { CheckCommand, checkSteps, type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
 import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
 import { FactoryError, usage } from './exit.ts'
@@ -143,6 +143,8 @@ interface Repo {
   tip?: string
   /** the CI workflow file whose run on the head is the CI: `project.yaml` `ciWorkflow`, else `ci.yml`; where that names no file and the checkout holds one other workflow, that one */
   ciWorkflow: string
+  /** the repo's full gate, run where no CI proves the head: `project.yaml` `checks.full`, else `make check` */
+  fullCheck: string
 }
 
 /** The migration renames a land made: the head before, the head after and the `[from, to]` paths. */
@@ -327,12 +329,28 @@ function ciWorkflowIn(root: string, named: string): string {
   return ciWorkflowAmong(existsSync(dir) ? readdirSync(dir) : [], named)
 }
 
+/** The `checks.full` a project file names (default `make check`), refused where the schema would refuse it. */
+function fullCheckOf(checks: { full?: unknown } | null | undefined, path: string): string {
+  const full = checks?.full
+  if (full === undefined) return DEFAULT_FULL_CHECK
+  const parsed = CheckCommand.safeParse(full)
+  if (parsed.success) return parsed.data
+  throw new Refused(
+    'setup',
+    `checks.full in ${path} is not a check command (${String(full)})`,
+    `factory project check ${path}, fix what it names, then factory land again`,
+  )
+}
+
+const DEFAULT_FULL_CHECK = 'make check'
+
 /** What a project file's `ship:` says; absent with no `ship:`, so the default branch's own rules decide. */
 type Ship = { mode: 'pr' | 'push'; file: string }
 
 interface Project {
   name?: string
   ciWorkflow: string
+  fullCheck: string
 }
 
 /**
@@ -396,15 +414,21 @@ function hostLocalShip(repo: string): Ship | undefined {
   return shipOf((parse(readFileSync(path, 'utf8')) as { ship?: unknown } | null)?.ship, path)
 }
 
-/** The name and CI workflow a checkout's project file states; a committed project.yaml wins, else the host-local one. */
+/** The name, CI workflow and full check a checkout's project file states; a committed project.yaml wins, else the host-local one. */
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
-  if (!path || !existsSync(path)) return { ciWorkflow: ciWorkflowIn(root, DEFAULT_CI_WORKFLOW) }
-  const doc = parse(readFileSync(path, 'utf8')) as { name?: unknown; ciWorkflow?: unknown } | null
+  if (!path || !existsSync(path))
+    return { ciWorkflow: ciWorkflowIn(root, DEFAULT_CI_WORKFLOW), fullCheck: DEFAULT_FULL_CHECK }
+  const doc = parse(readFileSync(path, 'utf8')) as {
+    name?: unknown
+    ciWorkflow?: unknown
+    checks?: { full?: unknown } | null
+  } | null
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
     ciWorkflow: ciWorkflowIn(root, ciWorkflowOf(doc?.ciWorkflow, path)),
+    fullCheck: fullCheckOf(doc?.checks, path),
   }
 }
 
@@ -536,6 +560,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     ...(ship ? { shipFile: ship.file, shipOnBase: onBase.file } : {}),
     ...(ship?.mode === 'push' ? { shipsByPush: true } : {}),
     ciWorkflow: project.ciWorkflow,
+    fullCheck: project.fullCheck,
     base,
     ...(defaultBase ? { defaultBase } : {}),
     branch,
@@ -1387,14 +1412,21 @@ class Lander {
 
   /** `--no-ci`: the repo's full gate on the rebased head, before it is pushed. */
   private async check(why: string): Promise<void> {
-    this.out(`check: make check on the rebased head (${why})`)
-    const ran = await this.sh.run(['make', '-C', this.repo.root, 'check'], { inherit: true })
-    if (ran.code !== 0)
-      throw new Refused(
-        'check',
-        `make check exited ${ran.code} on the rebased head`,
-        'fix it, commit, then factory land again',
-      )
+    const { fullCheck, root } = this.repo
+    this.out(`check: ${fullCheck} on the rebased head (${why})`)
+    for (const [program = '', ...args] of checkSteps(fullCheck)) {
+      const step = [program, ...args].join(' ')
+      // a Makefile takes its own test slots; a package script cannot, so its step takes one here
+      const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} ${args.at(-1)}`, '--']
+      const argv = program === 'make' ? [program, '-C', root, ...args] : [...slot, program, ...args]
+      const ran = await this.sh.run(argv, { inherit: true })
+      if (ran.code !== 0)
+        throw new Refused(
+          'check',
+          `${step} exited ${ran.code} on the rebased head`,
+          'fix it, commit, then factory land again',
+        )
+    }
   }
 
   /** the head whose plan files and Markdown the plan-only checks passed on */

@@ -108,6 +108,7 @@ const FAKE_FACTORY = `#!/bin/sh
 echo "factory $*" >> "$LAND_STATE/calls"
 case "$*" in "plan show"*) [ -f "$LAND_STATE/plan-show" ] && cat "$LAND_STATE/plan-show" ;; esac
 case "$*" in "plan check"*) [ -f "$LAND_STATE/plan-check-fails" ] && { echo "$3:3:1: the row has no id" >&2; exit 1; } ;; esac
+case "$*" in "slot run"*) while [ "$1" != "--" ]; do shift; done; shift; exec "$@" ;; esac
 [ -f "$LAND_STATE/defer-fails" ] && { echo "factory: no such Issue" >&2; exit 1; }
 exit 0
 `
