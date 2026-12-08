@@ -208,6 +208,8 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   head did not run is judged as above. A merged commit with no check yet passes at once, unless `factory.ci_runs` holds, for the branch merged into in
   the last 30 days, a `push` run of a workflow that never ran on `pull_request`. Unequal trees, an unread head, or a repo with no row in the ledger
   change nothing. The check's detail names the head.
+  Not covered: a push-only job inside a workflow that pull requests also run, chained behind `needs:`, has no check run until it is queued, so the
+  Watch can pass before it appears; a red there reaches the default branch's intake.
 - **Reopen** (`app/quality-reopen.ts`) is the owner's, within 30 days of closing.
 
 ## Checkpoints

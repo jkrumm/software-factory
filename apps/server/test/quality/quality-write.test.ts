@@ -1377,11 +1377,11 @@ describe('the watch', () => {
     const headRead = (sameTree: boolean): Result<CiRead> =>
       ok({ status: 'green', url: null, reason: null, pr: 4, headSha: 'd'.repeat(40), base: 'master', sameTree })
 
-    /** The ledger keys a repo by its name; the Issue of these tests names the path `/repo/example`. */
+    /** The ledger keys a repo by the text its Issues name it by, here the path `/repo/example`. */
     const ledger = async (workflow: string, event: string, runId: number) => {
       await db.sql`
         INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at, conclusion)
-        VALUES ('example', ${runId}, ${workflow}, ${event}, 'master', 'x', ${clock.now()}, ${clock.now()}, ${clock.now()}, 'success')`
+        VALUES ('/repo/example', ${runId}, ${workflow}, ${event}, 'master', 'x', ${clock.now()}, ${clock.now()}, ${clock.now()}, 'success')`
     }
 
     /** What the first check of a shipped Issue's Watch asks CI with. */

@@ -18,7 +18,6 @@ import {
   type Timing,
 } from '../domains/quality/watch.ts'
 import type { OpenWatch, QualityStore } from '../domains/quality/store.ts'
-import { repoNameOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { EffectPorts } from '../domains/work/ports.ts'
@@ -299,7 +298,8 @@ async function headProof(
   const head = shipped?.head
   if (!head?.sameTree) return undefined
   const pushOnly = await quality.pushOnlyWorkflow({
-    repo: repoNameOf(shipped?.repo ?? issue.repo),
+    // the ledger's own key, which is the text Issues name a repo by (`repoTextOf`): a path for a `name~hash` project
+    repo: shipped?.repo ?? issue.repo,
     branch: head.branch,
     since: new Date(now.getTime() - PUSH_ONLY_WINDOW_MS),
   })
