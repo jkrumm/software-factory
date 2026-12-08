@@ -207,7 +207,7 @@ async function check(
     const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
     const report = seatReport(parsed.data.rows.map(legacySeatInput), name)
     const host = repos(name)
-    if (host !== null && result.ok) warnings.push(...misplacedRows(result.plan, host))
+    if (host !== null && result.ok) warnings.push(...misplacedRows(result.plan.rows, host))
     const opus = opusWarning(report.summary)
     if (opus !== null) warnings.push(opus)
     return { rows: parsed.data.rows.length, problems: [], warnings, report, plan: parsed.data, project: name }
@@ -261,6 +261,14 @@ async function checkFolderVerb(input: {
   const ok = problems.length === 0
   // the seats of the open rows, one report per plan; only a folder that reads gets one
   const plans = ok ? folderPlans(folder.open, target.root, project) : []
+  // the wrong-repo warning reads the open rows against the repos beside the folder, as a plan file's rows do
+  const host = ok ? reposBeside(target.legacy, io)(project) : null
+  const aimed =
+    host === null
+      ? []
+      : folder.open.flatMap((open) =>
+          misplacedRows([{ key: open.key, ...open.row }], host).map((message) => ({ file: show(open.file), message })),
+        )
   const opus = plans.flatMap(({ plan, report }) => {
     const message = opusWarning(report.summary)
     // empty where the caller stands in that directory
@@ -271,6 +279,7 @@ async function checkFolderVerb(input: {
     ...problems.flatMap((p) => problemLines(p.file, [p])),
     ...legacyWarnings,
     ...folderWarnings.flatMap((p) => problemLines(p.file, [p], 'warning')),
+    ...aimed.map(({ file, message }) => `${file}: warning: ${message}`),
     ...opus.map(({ label, message }) => `${label}: warning: ${message}`),
     ...(ok && legacy ? [`ok: ${legacyLabel}, ${legacy.rows} rows`] : []),
     ...(ok ? [`ok: ${arg}, ${folder.rows} rows, ${folder.done} done`] : []),
@@ -282,6 +291,7 @@ async function checkFolderVerb(input: {
   const warnings = [
     ...legacyWarnings,
     ...folderWarnings.map((p) => `${p.file}:${p.line}:${p.column}: warning: ${p.message}`),
+    ...aimed.map(({ file, message }) => `${file}: warning: ${message}`),
     ...opus.map(({ message }) => message),
   ]
   io.out(
