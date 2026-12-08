@@ -1,6 +1,7 @@
 // oxlint-disable-next-line basalt/import-boundary -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens
 import { render } from 'pele'
 import type { Exhibit } from '@software-factory/contract'
+import { StatCell, StatGroup } from 'basalt-ui/cards'
 import { cn } from 'basalt-ui/core/cn'
 import { CardGrid } from 'basalt-ui/page'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -24,7 +25,6 @@ function drawn(mermaid: string): string | null {
 }
 
 const PANEL = 'grid content-start gap-2 rounded-xl bg-muted/40 p-4'
-const LABEL = 'text-xs font-medium tracking-wide text-muted-foreground uppercase'
 
 function Lines({ label, lines }: { label: string; lines: readonly string[] }) {
   return (
@@ -131,18 +131,13 @@ export function ExhibitFigure({ exhibit, className }: { exhibit: Exhibit; classN
       )
     case 'numbers':
       return (
-        // oxlint-disable-next-line basalt/primitive-bypass -- a tinted tile a figure with its value large; Facts draws no tile and StatGroup wants a base each figure is read against, which an exhibit has not; upstream:5798
-        <dl data-exhibit="numbers" className={cn('flex flex-wrap gap-3', className)}>
-          {exhibit.figures.map((figure) => (
-            <div key={figure.label} className={cn(PANEL, 'min-w-0 flex-1 basis-40')}>
-              <dt className={LABEL}>{figure.label}</dt>
-              <dd className="flex items-baseline gap-1.5">
-                <span className="font-heading text-2xl font-semibold tabular-nums">{figure.value}</span>
-                <span className="text-sm text-muted-foreground">{figure.unit}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div data-exhibit="numbers" className={className}>
+          <StatGroup variant="tiles" label="The change in numbers">
+            {exhibit.figures.map((figure) => (
+              <StatCell key={figure.label} title={figure.label} value={figure.value} unit={figure.unit} />
+            ))}
+          </StatGroup>
+        </div>
       )
   }
 }
