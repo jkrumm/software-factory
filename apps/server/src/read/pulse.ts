@@ -4,7 +4,6 @@ import {
   type HoldKind,
   type MachineModel,
   type OpenIssueState,
-  PULSE_HOLD_EXCEPTION_DAYS,
   PULSE_STALE_MS,
   type PulseEvidence,
   type PulseException,
@@ -80,8 +79,6 @@ export interface PulseFacts {
   blockers: ReadonlyMap<string, string>
   /** Issues closed done or healed in 168 hourly windows ending at `now`, oldest first */
   shippedHourly: readonly number[]
-  /** Issues filed in 7 daily windows ending at `now`, oldest first */
-  filedPerDay: readonly number[]
   /** when the newest host reading was taken; null: none */
   readingAt: Date | null
   /** projects with an open incident: red in production */
@@ -340,11 +337,8 @@ function flowOf(facts: PulseFacts, ready: number): PulseModel['flow'] {
   }
 }
 
-function exceptionsOf(
-  facts: PulseFacts,
-  holds: readonly PulseHold[],
-  scopes: ReadonlyMap<string, string>,
-): PulseException[] {
+/** What needs a look now: a stalled lead and a project red in production. A hold is no exception, however old. */
+function exceptionsOf(facts: PulseFacts): PulseException[] {
   const out: PulseException[] = []
   const nowMs = facts.now.getTime()
   for (const issue of facts.issues) {
@@ -363,35 +357,6 @@ function exceptionsOf(
       project: row.project,
       words: `${row.project} has ${row.incidents} open incident${row.incidents === 1 ? '' : 's'} in production`,
     })
-  // a drain is one switch for many Issues: one exception per switch, grouped by the project as it is (never its redacted name)
-  const drains = new Map<string, PulseHold[]>()
-  for (const hold of holds) {
-    if (hold.kind !== 'drain') continue
-    const scope = scopes.get(hold.issue) ?? ''
-    drains.set(scope, [...(drains.get(scope) ?? []), hold])
-  }
-  const old = (hold: PulseHold): boolean => nowMs - Date.parse(hold.since) > PULSE_HOLD_EXCEPTION_DAYS * DAY_MS
-  for (const [scope, held] of drains) {
-    const first = held[0]
-    if (!first || (first.setBy !== null && !old(first))) continue
-    const name = scope === '' ? null : facts.nameOf(scope)
-    const why = first.setBy === null ? 'no setter recorded' : `set by the ${first.setBy}`
-    out.push({
-      kind: 'hold',
-      issue: null,
-      project: name,
-      words: `${name ?? 'the whole queue'} drains ${held.length} Issue${held.length === 1 ? '' : 's'} since ${first.since.slice(0, 10)}, ${why}`,
-    })
-  }
-  // a date hold ends by the clock; the others are exceptions once older than the week
-  for (const hold of holds)
-    if ((hold.kind === 'chain' || hold.kind === 'spec') && old(hold))
-      out.push({
-        kind: 'hold',
-        issue: hold.issue,
-        project: null,
-        words: `held by a ${hold.kind === 'chain' ? 'chain' : 'Spec'} since ${hold.since.slice(0, 10)}`,
-      })
   return out
 }
 
@@ -440,38 +405,23 @@ export function pulseOf(facts: PulseFacts): PulseReading {
     .slice(0, 3)
 
   const { limit, limiting } = limitOf(by.ready, facts)
-  const shipped24 = sum(facts.shippedHourly.slice(-24))
-  const perDay = Array.from({ length: 7 }, (_, day) => sum(facts.shippedHourly.slice(day * 24, day * 24 + 24)))
   const readingAgeMs = facts.readingAt ? facts.now.getTime() - facts.readingAt.getTime() : null
   return {
     at: iso(facts.now),
     stale: !facts.queueRead || readingAgeMs === null || readingAgeMs > PULSE_STALE_MS,
     readingAt: facts.readingAt ? iso(facts.readingAt) : null,
     flow: flowOf(facts, by.ready.length),
-    exceptions: exceptionsOf(
-      facts,
-      holds,
-      new Map(by.held.map((issue) => [issue.id, drainOf(issue, facts)?.project ?? ''])),
-    ),
+    exceptions: exceptionsOf(facts),
     states,
     oldest,
     holds,
     limit,
     notLimits: notLimitsOf(facts, limiting),
-    runway: {
-      ready: by.ready.length,
-      shippedLast24h: shipped24,
-      hours: shipped24 === 0 ? null : round1((by.ready.length / shipped24) * 24),
-      basis: 'before new arrivals',
-      filedPerDay: [...facts.filedPerDay],
-      shippedPerDay: perDay,
-    },
   }
 }
 
 const Edge = z.object({ issue_id: z.string(), after_issue: z.string() })
 const Production = z.object({ repo: z.string(), incidents: z.number().int(), incident_at: z.date() })
-const Filed = z.object({ bucket: z.number().int(), count: z.number().int() })
 const Num = z.object({ value: z.number().nullable() })
 const At = z.object({ at: z.date().nullable() })
 const ProjectRow = z.object({ name: z.string(), repo: z.string() })
@@ -514,14 +464,9 @@ export async function readPulse(
   }
   const recent = new Date(t - RECENT_HOURS * HOUR_MS)
   const before = new Date(t - (RECENT_HOURS + 24) * HOUR_MS)
-  const [open, shippedHourly, filedRows, edgeRows, productionRows, newest] = await Promise.all([
+  const [open, shippedHourly, edgeRows, productionRows, newest] = await Promise.all([
     readOpenIssueRows(sql),
     readShippedHourly(sql, now),
-    sql`
-      SELECT (6 - floor(extract(epoch FROM ${now}::timestamptz - e.at) / 86400))::int AS bucket, count(*)::int AS count
-      FROM factory.issue_events e
-      WHERE e.kind = 'filed' AND e.version = 1 AND e.at > ${now}::timestamptz - interval '7 days' AND e.at <= ${now}
-      GROUP BY bucket` as Promise<unknown[]>,
     sql`
       SELECT e.issue_id, e.after_issue FROM factory.planning_edges e
       JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
@@ -536,11 +481,6 @@ export async function readPulse(
       GROUP BY i.repo` as Promise<unknown[]>,
     sql`SELECT max(at) AS at FROM factory.host_samples WHERE at <= ${now}` as Promise<unknown[]>,
   ])
-  const filedPerDay = Array<number>(7).fill(0)
-  for (const raw of filedRows) {
-    const row = Filed.parse(raw)
-    if (row.bucket >= 0 && row.bucket < 7) filedPerDay[row.bucket] = row.count
-  }
   const [waitRecent, waitBefore, medianStep, loadRecent, loadBefore, states, aims] = await Promise.all([
     median('wait', recent, now),
     median('wait', before, recent),
@@ -577,7 +517,6 @@ export async function readPulse(
     switches,
     blockers: new Map(edgeRows.map((raw) => Edge.parse(raw)).map((row) => [row.issue_id, row.after_issue] as const)),
     shippedHourly,
-    filedPerDay,
     readingAt: At.parse(newest[0] ?? { at: null }).at,
     production: productionOf(
       productionRows.map((raw) => Production.parse(raw)).map((row) => ({ ...row, project: projectName(row.repo) })),

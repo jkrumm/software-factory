@@ -31,6 +31,7 @@ async function check(files: Record<string, string>, allow = '') {
 const FIXTURES: Record<string, { failing: string; passing: string }> = {
   mother: { failing: 'const motherSession = 1', passing: 'const leadSession = 1' },
   wave: { failing: "const name = 'wave 3'", passing: "const name = 'plan row 3' // microwave" },
+  runway: { failing: 'const runway = 1', passing: 'const horizon = 1' },
   initiative: { failing: '// the initiative', passing: '// the plan' },
   supervision: { failing: 'const supervision = 1', passing: 'const supervisor = 1' },
   tranche: { failing: '// one tranche of rows', passing: '// one trance of rows' },

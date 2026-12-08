@@ -46,8 +46,7 @@ test('at the desk the board stands left of the lists, with Done and the engine u
   // the week grid stands last in the right column
   expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-open')).y)
   // the old blocks are gone
-  for (const id of ['pulse-work', 'pulse-runway', 'flow-trend', 'pulse-needs'])
-    await expect(page.getByTestId(id)).toHaveCount(0)
+  for (const id of ['pulse-work', 'flow-trend', 'pulse-needs']) await expect(page.getByTestId(id)).toHaveCount(0)
 })
 
 const productsOf = async (apiUrl: string) => {

@@ -222,10 +222,10 @@ Each screen of the navigation answers one question, shown under its title (`purp
 - **Work** (`/work`; `/chain` redirects to its chain view): designed in the basalt-design order. **Question:** which Issue
   needs a move, and what holds it. The four tasks: find stuck work, explain the limit, judge whether to plan, pick what
   to change. **Surface:** on top, factory-wide, one `StatCell` per state (Running, Waiting, Ready,
-  Held: each filters the list; the verdict is the stalled count for Waiting, what the Pulse calls stuck for Held and the
-  longest time in the state for the other two; the board leaves the cells out, its columns count), what holds the most of the Ready work
+  Held: each filters the list; the verdict is the stalled count for Waiting and the
+  longest time in the state for the other three; the board leaves the cells out, its columns count), what holds the most of the Ready work
   back with its evidence (with no such limit, the Ready work counted by reason), the limit in Capacity's own words (`lib/capacity.ts`)
-  and what the Pulse calls stuck (a stalled lead; a chain, Spec or drain hold older than a week). Nothing of this is said of work that
+  and what the Pulse calls stuck (a stalled lead). Nothing of this is said of work that
   did not load, and with no Issue open the limit and stuck lines are left out; under it one set of Issues in three forms, picked by tabs (`as=`). **Form:** a table compares Issues, a board shows how many
   stand in each state, a chain shows who waits on whom. **Parts:** `useDataTable` (one table, its filters, search, sort
   and saved views in the `PageBar`), `Board` with static `KanbanCard`s (the factory moves an Issue, never a drag),
