@@ -1,18 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import { PlanGraphModel } from '@software-factory/contract'
 import { PlanFile, parseYamlText } from '@software-factory/contract/plan'
-import { planGraph, planSvg } from '../src/plan-graph.ts'
+import { liveGraph, planGraph, planSvg } from '../src/plan-graph.ts'
 import { run } from '../src/run.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const ELYSIA = join(FIXTURES, 'elysia-plan.yaml')
 const GOLDEN = join(FIXTURES, 'elysia-plan.svg')
+const FOLDER = join(FIXTURES, 'plan-graph', 'docs', 'plan')
+const HEX = /#[0-9a-f]{3,8}\b(?![^<]*<\/)/i
 
-async function cli(argv: string[], stdin = '') {
+async function cli(argv: string[], stdin = '', env: Record<string, string> = {}) {
   let out = ''
   let err = ''
   const code = await run(argv, {
-    env: {},
+    env,
     out: (text) => {
       out += text
     },
@@ -91,18 +94,18 @@ describe('factory plan graph', () => {
       ]),
       'p',
     )
-    expect(graph.edges.map((edge) => [edge.from, edge.to, edge.needs, edge.external])).toEqual([
-      ['a', 'b', 'shipped', false],
-      ['other:schema', 'b', 'shipped', true],
-      ['a', 'c', 'closed', false],
-      ['b', 'c', 'closed', false],
+    expect(graph.edges.map((edge) => [edge.from, edge.to, edge.kind, edge.external])).toEqual([
+      ['a', 'b', 'needs', false],
+      ['other:schema', 'b', 'needs', true],
+      ['a', 'c', 'after', false],
+      ['b', 'c', 'after', false],
     ])
     const svg = planSvg(graph)
-    expect(svg).toContain('class="edge shipped crit"')
-    expect(svg).toContain('class="edge ext shipped"')
+    expect(svg).toContain('class="edge needs crit"')
+    expect(svg).toContain('class="edge ext needs"')
     expect(svg).toContain('>other:schema</text>')
     expect(svg).toContain('class="glyph clock"')
-    expect(svg).toContain('class="glyph gate"')
+    expect(svg).toContain('class="glyph owner"')
     expect(svg).toContain('>a-very-long-key-that-goes-o…</text>')
     expect(planSvg(planGraph(planOf([row('a')]), '<plan>'))).toContain('>&lt;plan&gt;</text>')
   })
@@ -130,5 +133,114 @@ describe('factory plan graph', () => {
     expect(empty.code).toBe(0)
     expect(empty.out).toStartWith('<svg ')
     expect((await cli(['plan', 'graph', ELYSIA, '--format', 'plain'])).code).toBe(2)
+  })
+})
+
+/** An open node of the live read. */
+const live = (key: string, extra: Partial<PlanGraphModel['nodes'][number]> = {}) => ({
+  id: `row:app:${key}`,
+  key,
+  repo: 'app',
+  title: key,
+  issue: null,
+  state: 'row',
+  closed: false,
+  outcome: null,
+  seat: null,
+  root: null,
+  gates: [],
+  minutes: 30,
+  ...extra,
+})
+const wait = (from: string, to: string, extra: Partial<PlanGraphModel['edges'][number]> = {}) => ({
+  from: `row:app:${from}`,
+  to: `row:app:${to}`,
+  kind: 'needs' as const,
+  days: null,
+  held: false,
+  satisfied: false,
+  ...extra,
+})
+
+const MODEL = PlanGraphModel.parse({
+  at: '2026-12-08T00:00:00.000Z',
+  plan: 'app/tables',
+  nodes: [
+    live('dropped', { id: 'row:app:dropped', issue: 4, state: 'closed', closed: true, outcome: 'dropped' }),
+    live('behind', {
+      root: { class: 'held', why: 'broken edge: #4 closed dropped' },
+      seat: { tier: 'opus', effort: null },
+    }),
+    live('later', { root: { class: 'work', why: 'row to be filed' } }),
+  ],
+  edges: [wait('dropped', 'behind', { held: true }), wait('behind', 'later')],
+  critical: ['row:app:behind', 'row:app:later'],
+})
+
+describe('factory plan graph on a folder and the live chain', () => {
+  test('eight rows in three plans: each edge kind has its stroke class, each gate kind its glyph', async () => {
+    const result = await cli(['plan', 'graph', FOLDER])
+    expect(result.err).toBe('')
+    expect(result.code).toBe(0)
+    const svg = result.out
+    expect(svg.match(/<g class="card /g)).toHaveLength(7)
+    for (const kind of ['after', 'needs', 'follows', 'supersedes']) {
+      expect(svg).toMatch(new RegExp(`class="edge ${kind}( crit)?"`))
+      expect(svg).toContain(kind === 'after' ? '.edge{' : `.edge.${kind}{`)
+    }
+    for (const glyph of ['clock', 'owner', 'release', 'pr']) expect(svg).toContain(`class="glyph ${glyph}"`)
+    expect(svg).not.toMatch(HEX)
+  })
+
+  test('one plan of a folder draws its rows, with a stub for a wait on another plan', async () => {
+    const result = await cli(['plan', 'graph', join(FOLDER, 'tools'), '--format', 'json'])
+    const graph = JSON.parse(result.out)
+    expect(graph.nodes.map((node: { key: string }) => node.key)).toEqual(['adopt', 'package'])
+    expect(graph.edges.map((edge: { from: string; external: boolean }) => [edge.from, edge.external])).toEqual([
+      ['screen', true],
+      ['package', false],
+    ])
+  })
+
+  test('a broken needs edge is cracked, the held node names its root class, a closed one is filled', () => {
+    const svg = planSvg(liveGraph(MODEL, { critical: false }))
+    expect(svg).toContain('class="edge needs broken"')
+    expect(svg).toContain('class="crack"')
+    expect(svg).toContain('<tspan class="root">held</tspan>')
+    expect(svg).not.toContain('>work</tspan>')
+    expect(svg).toContain('class="card seat-lead closed"')
+    expect(svg).toContain('>#4 lead</text>')
+    expect(svg).not.toContain(' crit"')
+    expect(svg).not.toMatch(HEX)
+  })
+
+  test('--live reads the plan from the server, and --critical marks the longest remaining chain', async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (request) =>
+        new URL(request.url).search === '?plan=app%2Ftables'
+          ? Response.json(MODEL)
+          : Response.json({ error: 'no plan', code: 'not_found' }, { status: 404 }),
+    })
+    const env = { FACTORY_URL: `http://127.0.0.1:${server.port}`, FACTORY_TOKEN: 'test-token-0123456789' }
+    try {
+      const result = await cli(['plan', 'graph', 'app/tables', '--live', '--critical'], '', env)
+      expect(result.err).toBe('')
+      expect(result.out).toContain('class="edge needs crit"')
+      expect(result.out.match(/<g class="card [^"]*crit"/g)).toHaveLength(2)
+      const missing = await cli(['plan', 'graph', 'app/none', '--live'], '', env)
+      expect(missing.code).not.toBe(0)
+      expect(missing.out).toBe('')
+    } finally {
+      await server.stop(true)
+    }
+  })
+
+  test('125 nodes render in under two seconds', () => {
+    const nodes = Array.from({ length: 125 }, (_, i) => live(`row-${i}`, { repo: `repo-${i % 7}` }))
+    const edges = nodes.slice(1).map((_, i) => wait(`row-${i}`, `row-${i + 1}`))
+    const started = performance.now()
+    planSvg(liveGraph({ ...MODEL, nodes, edges, critical: nodes.map((node) => node.id) }, { critical: true }))
+    expect(performance.now() - started).toBeLessThan(2000)
   })
 })

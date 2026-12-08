@@ -8,7 +8,7 @@ import { OPERATIONS } from '../src/generated/operations.ts'
 import { parseOptions as parseLand } from '../src/land.ts'
 import { argumentsOf as parsePlanNew } from '../src/plan-new.ts'
 import { argumentsOf as parsePlanSplit } from '../src/plan-split.ts'
-import { parsePlanArgs, parsePlanSchemaArgs } from '../src/plan.ts'
+import { parseGraphArgs, parsePlanArgs, parsePlanSchemaArgs } from '../src/plan.ts'
 import { parseProjectCheck, parseProjectSchema } from '../src/project.ts'
 import { parseRetro } from '../src/retro.ts'
 import { parseIssueSchema, parseOperation, parseOwnVerb } from '../src/run.ts'
@@ -28,7 +28,7 @@ const HAND_PARSERS: Readonly<Record<string, (words: string[]) => unknown>> = {
   'issue schema': (words) => parseIssueSchema(words.slice(2)),
   land: (words) => parseLand(words.slice(1)),
   'plan check': (words) => parsePlanArgs(words.slice(2)),
-  'plan graph': (words) => parsePlanArgs(words.slice(2)),
+  'plan graph': (words) => parseGraphArgs(words.slice(2)),
   'plan new': (words) => parsePlanNew(words.slice(2)),
   'plan schema': (words) => parsePlanSchemaArgs(words.slice(2)),
   'plan split': (words) => parsePlanSplit(words.slice(2)),

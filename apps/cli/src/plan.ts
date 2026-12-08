@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
-import { PLAN_LIMITS, repoRootsOf } from '@software-factory/contract'
+import { PLAN_LIMITS, PlanGraphModel, repoRootsOf } from '@software-factory/contract'
 import {
   type PlanFile,
   parsePlan,
@@ -11,11 +11,12 @@ import {
   YAML_OPTIONS,
 } from '@software-factory/contract/plan'
 import { LineCounter, parse, parseDocument } from 'yaml'
+import { OPERATIONS } from './generated/operations.ts'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { repoNameOfCheckout } from './checkout.ts'
 import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
-import type { Io } from './operation.ts'
+import { type Io, runOperation } from './operation.ts'
 import {
   checkFolder,
   type FolderProblem,
@@ -24,7 +25,7 @@ import {
   type PlanTarget,
   planTarget,
 } from './plan-folder-check.ts'
-import { freeAtLanding, planGraph, planSvg, rowSeat } from './plan-graph.ts'
+import { freeAtLanding, liveGraph, planFolderGraph, planGraph, planSvg, rowSeat } from './plan-graph.ts'
 import { planNewVerb } from './plan-new.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import {
@@ -351,35 +352,105 @@ export function parsePlanSchemaArgs(argv: readonly string[]) {
   return parseArgs({ args: [...argv], options: { format: { type: 'string' } }, allowPositionals: false })
 }
 
-async function graphVerb(argv: readonly string[], io: Io): Promise<number> {
-  let parsed: ReturnType<typeof parsePlanArgs>
-  try {
-    parsed = parsePlanArgs(argv)
-  } catch (error) {
-    throw usage(
-      error instanceof Error ? error.message : String(error),
-      'factory plan graph [file] [--format svg|json] [--home <plan.yaml>]',
-    )
-  }
-  if (parsed.positionals.length > 1) throw usage('usage: plan graph [file]', 'factory plan graph docs/plan.yaml')
-  const format = parsed.values.format ?? 'svg'
-  if (format !== 'svg' && format !== 'json') throw usage(`--format must be svg or json, got: ${format}`)
-  const file = parsed.positionals[0] ?? DEFAULT_FILE
-  const base = io.cwd?.() ?? process.cwd()
-  const path = resolve(base, file)
-  const { text, label } = await readPlan(file, path, io)
-  const home = await homeKeysOf(parsed.values.home, base, io)
-  const { problems, plan, project } = await check(
-    text,
-    () => projectOf(file === '-' ? file : path, io),
-    undefined,
-    home,
+const GRAPH_USAGE =
+  'factory plan graph [path] [--format svg|json] [--home <plan.yaml>]; factory plan graph <project>/<plan> --live [--critical]'
+
+/** The flags of `plan graph`: `--live` draws a plan the server holds, `--critical` marks its longest remaining chain. */
+export function parseGraphArgs(argv: readonly string[]) {
+  return parseArgs({
+    args: [...argv],
+    options: {
+      format: { type: 'string' },
+      home: { type: 'string' },
+      live: { type: 'boolean' },
+      critical: { type: 'boolean' },
+    },
+    allowPositionals: true,
+  })
+}
+
+/** `read plan-graph` through the generated verb, so its credential, retries and errors are every read's. */
+async function readLive(plan: string, io: Io): Promise<PlanGraphModel> {
+  const op = OPERATIONS.find((one) => one.operationId === 'read.plan-graph')
+  if (!op) throw new Error('the generated operations have no read.plan-graph')
+  let out = ''
+  await runOperation(
+    op,
+    { args: [], flags: { plan }, order: [], format: 'json' },
+    {
+      ...io,
+      out: (text) => {
+        out += text
+      },
+    },
   )
-  if (plan === undefined || project === undefined) {
-    io.err(`${problemLines(label, problems).join('\n')}\n`)
-    throw usage(`${label}: ${problems.length} problem(s)`, `factory plan check ${file}`)
+  return PlanGraphModel.parse(JSON.parse(out))
+}
+
+/** The graph of a plan folder, or of one plan of it. */
+async function folderGraph(input: { target: PlanTarget; base: string; io: Io }) {
+  const { target, base, io } = input
+  const read = (path: string) => io.readFile(path)
+  const legacy = existsSync(target.legacy)
+    ? await check(await read(target.legacy), () => projectOf(target.legacy, io))
+    : null
+  const project = (await projectOf(target.legacy, io)).name
+  const checked = await checkFolder({ target, read, legacyRows: legacy?.plan?.rows ?? [], project })
+  if (checked.problems.length > 0) {
+    const arg = relative(base, target.plan ?? target.root)
+    for (const problem of checked.problems)
+      io.err(`${problemLines(relative(base, problem.file), [problem]).join('\n')}\n`)
+    throw usage(`${arg}: ${checked.problems.length} problem(s)`, `factory plan check ${arg}`)
   }
-  const graph = planGraph(plan, project)
+  return planFolderGraph(checked.all, project)
+}
+
+async function graphVerb(argv: readonly string[], io: Io): Promise<number> {
+  let parsed: ReturnType<typeof parseGraphArgs>
+  try {
+    parsed = parseGraphArgs(argv)
+  } catch (error) {
+    throw usage(error instanceof Error ? error.message : String(error), GRAPH_USAGE)
+  }
+  const { values, positionals } = parsed
+  if (positionals.length > 1) throw usage('usage: plan graph [path]', 'factory plan graph docs/plan.yaml')
+  const format = values.format ?? 'svg'
+  if (format !== 'svg' && format !== 'json') throw usage(`--format must be svg or json, got: ${format}`)
+  const base = io.cwd?.() ?? process.cwd()
+  if (values.live) {
+    const [plan] = positionals
+    if (!plan || values.home !== undefined) {
+      throw usage('--live takes <project>/<plan> and no --home', 'factory plan graph software-factory/demo --live')
+    }
+    const model = await readLive(plan, io)
+    io.out(
+      format === 'json' ? render('json', model, '') : planSvg(liveGraph(model, { critical: values.critical === true })),
+    )
+    return EXIT.ok
+  }
+  const file = positionals[0] ?? (isDirectory(resolve(base, DEFAULT_FOLDER)) ? DEFAULT_FOLDER : DEFAULT_FILE)
+  const path = resolve(base, file)
+  const target = file === '-' ? null : planTarget(path)
+  if (target !== null && values.home !== undefined)
+    throw usage('--home takes a plan file, not a folder', 'factory plan graph <fragment.yaml> --home docs/plan.yaml')
+  // a file or folder always marks its longest chain, so `--critical` changes nothing here
+  let graph: ReturnType<typeof planGraph>
+  if (target !== null) graph = await folderGraph({ target, base, io })
+  else {
+    const { text, label } = await readPlan(file, path, io)
+    const home = await homeKeysOf(values.home, base, io)
+    const { problems, plan, project } = await check(
+      text,
+      () => projectOf(file === '-' ? file : path, io),
+      undefined,
+      home,
+    )
+    if (plan === undefined || project === undefined) {
+      io.err(`${problemLines(label, problems).join('\n')}\n`)
+      throw usage(`${label}: ${problems.length} problem(s)`, `factory plan check ${file}`)
+    }
+    graph = planGraph(plan, project)
+  }
   io.out(format === 'json' ? render('json', graph, '') : planSvg(graph))
   return EXIT.ok
 }

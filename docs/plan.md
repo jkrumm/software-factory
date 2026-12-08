@@ -380,22 +380,33 @@ is listed under `broken` in the answer on every sync until it is fixed, and name
 ## Seeing the order
 
 ```
-factory plan graph [file] [--format svg|json] [--home <plan.yaml>]
+factory plan graph [path] [--format svg|json] [--home <plan.yaml>]
+factory plan graph <project>/<plan> --live [--critical] [--format svg|json]
 ```
 
-draws a plan file as one SVG, offline like `plan check` (default `docs/plan.yaml`, `-` is stdin; a file with a problem
-exits 2). It draws one file, not a plan folder; `--home <plan.yaml>` resolves the `after` keys of the plan a fragment joins, as it does for `plan check`. A lane per repo in first-appearance order, a card per row, left to right by depth (the longest `after` path).
+draws a plan file or folder as one SVG, offline like `plan check` (default `docs/plan` when it exists, else
+`docs/plan.yaml`; `-` is stdin; a problem exits 2). One plan's directory draws that plan, and a done row only when an
+open row names it. `--home <plan.yaml>` resolves the `after` keys of the plan a fragment joins, as it does for
+`plan check`. A lane per repo, a card per row, left to right by what comes before it.
+
+`--live` draws one plan folder as the server holds it (`factory read plan-graph`): its rows and the Issues filed into
+it, with the same marks plus those of state.
 
 | Mark | Meaning |
 |-|-|
 | Bar colour and word on a card | The starting seat `plan check` estimates (`seat-light`, `seat-lead`, `seat-opus`); a filed seat prints its own word and adds `seat-set` |
-| Thin edge, thick edge | `after`; `after` with `after_needs: shipped` |
-| Stub above a card | An `after` on another project's row, labelled with it |
-| Heavy chain | The first longest chain by row count (`crit`) |
-| Dot, clock, face | Free at landing; `not_before` or `after_days`; `checkpoint: gate` |
+| Thin edge, thick edge | `after`; `needs` (a legacy `after` with `after_needs: shipped`) |
+| Long dashes, short dashes | `follows`; `supersedes` |
+| Stub above a card | A wait on what is not drawn: another project's or plan's row, an Issue |
+| Heavy chain | The longest chain of waits by row count; live only with `--critical`: the longest remaining one by the median working minutes of each seat's tier |
+| Dot, clock, face | Free at landing; a date (or days after a close); the owner (`checkpoint: gate`, an owner gate) |
+| Box, branch | A release gate; a pull-request gate |
+| Filled card | Live: its Issue has closed |
+| Cracked edge | Live: the blocker closed without shipping |
+| `held`, `stranded` | Live: the root class of what the card waits on (`read ready`) |
 
 The SVG paints only through CSS custom properties (the Console's `--basalt-*` names), so it can be inlined in an HTML
-Report. `--format json` prints `nodes`, `edges`, `depth`, `crit` and `free`.
+Report. `--format json` prints `nodes`, `edges`, `depth`, `crit` and `free`; with `--live` it prints the server's model.
 
 ## Rebasing and replans
 

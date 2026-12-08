@@ -9,7 +9,7 @@ import type { VerbEntry } from './verb-docs.ts'
 export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'plan graph': {
     task: 'plan',
-    line: 'draw a plan file as an SVG, offline',
+    line: 'draw a plan, or its live chain, as an SVG',
     example: 'factory plan graph docs/plan.yaml',
     index: ['owner', 'orchestrator'],
     callers: ['owner', 'orchestrator', 'agent'],

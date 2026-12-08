@@ -3307,3 +3307,68 @@ export const ReadyModel = z
   })
   .meta({ id: 'ReadyModel' })
 export type ReadyModel = z.infer<typeof ReadyModel>
+
+// -- plan graph -----------------------------------------------------------------------------------------------------------
+
+export const PLAN_EDGE_KINDS = ['after', 'needs', 'follows', 'supersedes'] as const
+export type PlanEdgeKind = (typeof PLAN_EDGE_KINDS)[number]
+export const PLAN_GATE_KINDS = ['date', 'release', 'owner', 'pr'] as const
+export type PlanGateKind = (typeof PLAN_GATE_KINDS)[number]
+
+export const PlanGraphQuery = z.object({
+  /** `<project>/<plan>` */
+  plan: z
+    .string()
+    .max(200)
+    .regex(/^[^/]+\/[^/]+$/, 'a plan like software-factory/demo'),
+})
+
+export const PlanGraphNode = z.strictObject({
+  /** an Issue's id, or `row:<project>:<key>` for a plan row not yet filed */
+  id: z.string(),
+  /** the plan row's key; null for an Issue filed into the plan without a row */
+  key: z.string().nullable(),
+  repo: z.string(),
+  title: z.string(),
+  issue: z.number().int().nullable(),
+  /** the Issue's state; `row` for a row not yet filed */
+  state: z.string(),
+  closed: z.boolean(),
+  /** how a closed Issue closed */
+  outcome: z.string().nullable(),
+  /** the lead's seat, or the one the row asks for; null with none known */
+  seat: z.strictObject({ tier: z.string(), effort: z.string().nullable() }).nullable(),
+  /** the root class of a node that waits (`read ready`) and why; null for one that is closed, running or ready */
+  root: z.strictObject({ class: z.enum(READY_CLASSES), why: z.string() }).nullable(),
+  /** the gates not yet passed */
+  gates: z.array(z.enum(PLAN_GATE_KINDS)),
+  /** the median working minutes of its seat's tier over the last 7 days; 1 for every node when there is no figure */
+  minutes: z.number().min(0),
+})
+export type PlanGraphNode = z.infer<typeof PlanGraphNode>
+
+export const PlanGraphEdge = z.strictObject({
+  /** the blocker: a node's id, or an Issue or row outside the plan */
+  from: z.string(),
+  /** the node that comes after it */
+  to: z.string(),
+  kind: z.enum(PLAN_EDGE_KINDS),
+  days: z.number().int().nullable(),
+  /** broken: the blocker closed without shipping and the edge needs it shipped */
+  held: z.boolean(),
+  /** it holds nothing any more */
+  satisfied: z.boolean(),
+})
+export type PlanGraphEdge = z.infer<typeof PlanGraphEdge>
+
+export const PlanGraphModel = z
+  .strictObject({
+    at,
+    plan: z.string(),
+    nodes: z.array(PlanGraphNode),
+    edges: z.array(PlanGraphEdge),
+    /** the longest remaining chain by working minutes, its first node to run first; empty when no open node waits for another */
+    critical: z.array(z.string()),
+  })
+  .meta({ id: 'PlanGraphModel' })
+export type PlanGraphModel = z.infer<typeof PlanGraphModel>

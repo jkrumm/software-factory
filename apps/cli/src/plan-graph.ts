@@ -1,5 +1,6 @@
-import { lightChecklist } from '@software-factory/contract'
+import { lightChecklist, type PlanEdgeKind, type PlanGateKind, type PlanGraphModel } from '@software-factory/contract'
 import { localRef, type PlanFile } from '@software-factory/contract/plan'
+import { type FolderRow, type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
 
 type PlanRow = PlanFile['rows'][number]
 
@@ -39,16 +40,23 @@ export interface GraphNode {
   seat: SeatWord
   filed: string | null
   free: boolean
-  clock: boolean
-  gate: boolean
+  /** what it waits on outside the graph, each drawn as a glyph */
+  gates: PlanGateKind[]
+  /** the Issue's number once filed; live only */
+  issue: number | null
+  closed: boolean
+  /** the root class of a held or stranded node; live only */
+  root: 'held' | 'stranded' | null
   crit: boolean
 }
 
 export interface GraphEdge {
   from: string
   to: string
-  needs: 'closed' | 'shipped'
-  /** `from` is a row of another project's plan */
+  kind: PlanEdgeKind
+  /** broken: the blocker closed without shipping */
+  held: boolean
+  /** `from` is no node of this graph: another project's row, an Issue, a row of another plan */
   external: boolean
   crit: boolean
 }
@@ -56,74 +64,170 @@ export interface GraphEdge {
 export interface PlanGraph {
   nodes: GraphNode[]
   edges: GraphEdge[]
-  /** the largest node depth: edges on the longest chain */
+  /** the largest node depth: edges on the longest chain, the columns of the picture */
   depth: number
-  /** the first longest chain in file order, start first; empty when no row waits for another */
+  /** the longest chain of waits, start first; empty when no row waits for another */
   crit: string[]
   free: string[]
 }
 
-/** The graph of a plan the schema accepted; `project` is the lane of a row with no `repo`. */
-export function planGraph(plan: PlanFile, project: string): PlanGraph {
-  const rows = new Map(plan.rows.map((row) => [row.key, row]))
-  const localKey = (ref: string): string | null => {
-    const own = localRef(ref, project)
-    return rows.has(own) ? own : null
-  }
-  const before = (row: PlanRow): string[] => (row.after ?? []).flatMap((ref) => localKey(ref) ?? [])
+type NodeInput = Omit<GraphNode, 'depth' | 'crit'>
+type EdgeInput = Omit<GraphEdge, 'external' | 'crit'>
 
-  const depths = new Map<string, number>()
-  const depthOf = (key: string): number => {
-    const known = depths.get(key)
-    if (known !== undefined) return known
-    // The schema does not follow `<project>:<key>` refs to this file, so a cycle through one ends here.
-    depths.set(key, 0)
-    const row = rows.get(key)
-    const depth = row ? Math.max(0, ...before(row).map((on) => depthOf(on) + 1)) : 0
-    depths.set(key, depth)
-    return depth
-  }
-  const depth = Math.max(0, ...plan.rows.map((row) => depthOf(row.key)))
+/** Whether an edge makes its row wait: `follows` and `supersedes` never do. */
+const blocks = (kind: PlanEdgeKind): boolean => kind === 'after' || kind === 'needs'
 
-  const crit: string[] = []
-  let at = depth > 0 ? plan.rows.find((row) => depthOf(row.key) === depth) : undefined
+/**
+ * Places nodes in columns by what comes before them and marks the chain: `chain` when the caller has one (the live read
+ * weighs it by working minutes), else the first longest chain of waits in node order.
+ */
+function assemble(inputs: readonly NodeInput[], edges: readonly EdgeInput[], chain?: readonly string[]): PlanGraph {
+  const keys = new Set(inputs.map((node) => node.key))
+  const before = (key: string, only: (edge: EdgeInput) => boolean): string[] =>
+    edges.flatMap((edge) => (edge.to === key && keys.has(edge.from) && only(edge) ? [edge.from] : []))
+  const depthsBy = (only: (edge: EdgeInput) => boolean) => {
+    const depths = new Map<string, number>()
+    const depthOf = (key: string): number => {
+      const known = depths.get(key)
+      if (known !== undefined) return known
+      // The schema does not follow `<project>:<key>` refs to its own file, so a cycle through one ends here.
+      depths.set(key, 0)
+      const depth = Math.max(0, ...before(key, only).map((on) => depthOf(on) + 1))
+      depths.set(key, depth)
+      return depth
+    }
+    for (const node of inputs) depthOf(node.key)
+    return depthOf
+  }
+  const column = depthsBy(() => true)
+  const waits = (edge: EdgeInput) => blocks(edge.kind)
+  const waited = depthsBy(waits)
+
+  const crit: string[] = [...(chain ?? [])]
+  const longest = Math.max(0, ...inputs.map((node) => waited(node.key)))
+  let at = chain === undefined && longest > 0 ? inputs.find((node) => waited(node.key) === longest) : undefined
   while (at) {
     crit.unshift(at.key)
-    const wanted = depthOf(at.key) - 1
-    const on = new Set(before(at))
-    at = plan.rows.find((row) => on.has(row.key) && depthOf(row.key) === wanted)
+    const wanted = waited(at.key) - 1
+    const on = new Set(before(at.key, waits))
+    at = inputs.find((node) => on.has(node.key) && waited(node.key) === wanted)
   }
   const critAt = new Map(crit.map((key, i) => [key, i]))
 
-  const nodes = plan.rows.map((row): GraphNode => {
+  const nodes = inputs.map((node): GraphNode => ({ ...node, depth: column(node.key), crit: critAt.has(node.key) }))
+  return {
+    nodes,
+    edges: edges.map((edge): GraphEdge => {
+      const start = critAt.get(edge.from)
+      return {
+        ...edge,
+        external: !keys.has(edge.from),
+        crit: waits(edge) && start !== undefined && critAt.get(edge.to) === start + 1,
+      }
+    }),
+    depth: Math.max(0, ...nodes.map((node) => node.depth)),
+    crit,
+    free: nodes.filter((node) => node.free).map((node) => node.key),
+  }
+}
+
+const planned = (key: string, lane: string, node: Partial<NodeInput> & Pick<NodeInput, 'seat'>): NodeInput => ({
+  key,
+  lane,
+  filed: null,
+  free: false,
+  gates: [],
+  issue: null,
+  closed: false,
+  root: null,
+  ...node,
+})
+
+/** The graph of a plan file the schema accepted; `project` is the lane of a row with no `repo`. */
+export function planGraph(plan: PlanFile, project: string): PlanGraph {
+  const keys = new Set(plan.rows.map((row) => row.key))
+  const nodes = plan.rows.map((row) => {
     const { seat, filed } = rowSeat(row)
-    return {
-      key: row.key,
-      lane: row.repo ?? project,
-      depth: depthOf(row.key),
-      seat,
-      filed,
-      free: freeAtLanding(row),
-      clock: row.not_before !== undefined || row.after_days !== undefined,
-      gate: row.checkpoint === 'gate',
-      crit: critAt.has(row.key),
-    }
+    const gates: PlanGateKind[] = []
+    if (row.not_before !== undefined || row.after_days !== undefined) gates.push('date')
+    if (row.checkpoint === 'gate') gates.push('owner')
+    return planned(row.key, row.repo ?? project, { seat, filed, free: freeAtLanding(row), gates })
   })
   const edges = plan.rows.flatMap((row) =>
-    (row.after ?? []).map((ref): GraphEdge => {
-      const local = localKey(ref)
-      const from = local ?? ref
-      const start = critAt.get(from)
+    (row.after ?? []).map((ref): EdgeInput => {
+      const own = localRef(ref, project)
       return {
-        from,
+        from: keys.has(own) ? own : ref,
         to: row.key,
-        needs: row.after_needs ?? 'closed',
-        external: local === null,
-        crit: local !== null && start !== undefined && critAt.get(row.key) === start + 1,
+        kind: row.after_needs === 'shipped' ? 'needs' : 'after',
+        held: false,
       }
     }),
   )
-  return { nodes, edges, depth, crit, free: nodes.filter((node) => node.free).map((node) => node.key) }
+  return assemble(nodes, edges)
+}
+
+/**
+ * The graph of a plan folder: the rows of `rows` (every open one, and a done one an open row names), in the order given.
+ * A ref to a row not drawn is a stub.
+ */
+export function planFolderGraph(rows: readonly FolderRow[], project: string): PlanGraph {
+  const edgesOf = ({ key, row }: FolderRow): EdgeInput[] =>
+    rowEdges(row).map(({ ref, kind }) => ({ from: localRef(ref, project), to: key, kind, held: false }))
+  const open = rows.filter((row) => !row.done)
+  const named = new Set(open.flatMap(edgesOf).map((edge) => edge.from))
+  const drawn = rows.filter((row) => !row.done || named.has(row.key))
+  const nodes = drawn.map(({ key, done, row }) => {
+    const head: Partial<PlanRowFile> & { issue?: number } = row
+    const { seat, filed } = rowSeat(head)
+    const free = !done && (head.after?.length ?? 0) + (head.needs?.length ?? 0) + (head.gates?.length ?? 0) === 0
+    return planned(key, head.repo ?? project, {
+      seat,
+      filed,
+      free,
+      gates: done ? [] : rowGates(head),
+      issue: head.issue ?? null,
+      closed: done,
+    })
+  })
+  const keys = new Set(drawn.map((row) => row.key))
+  return assemble(
+    nodes,
+    drawn
+      .filter((row) => !row.done)
+      .flatMap(edgesOf)
+      .filter((edge) => keys.has(edge.to)),
+  )
+}
+
+const TIER_SEAT: Record<string, SeatWord> = { haiku: 'light', opus: 'opus', fable: 'opus' }
+
+/** What a node or an edge end of the live read is called on a card. */
+const refName = (id: string): string =>
+  id.startsWith('issue_') ? `#${id.slice('issue_'.length)}` : id.slice('row:'.length)
+
+/** The graph of `read plan-graph`; `critical` marks its longest remaining chain. */
+export function liveGraph(model: PlanGraphModel, options: { critical: boolean }): PlanGraph {
+  const names = new Map(model.nodes.map((node) => [node.id, node.key ?? refName(node.id)]))
+  const name = (id: string): string => names.get(id) ?? refName(id)
+  const nodes = model.nodes.map((node) => {
+    const root = node.root?.class
+    return planned(name(node.id), node.repo, {
+      seat: TIER_SEAT[node.seat?.tier ?? ''] ?? 'lead',
+      filed: node.seat?.tier ?? null,
+      gates: node.gates,
+      issue: node.issue,
+      closed: node.closed,
+      root: root === 'held' || root === 'stranded' ? root : null,
+    })
+  })
+  const edges = model.edges.map((edge): EdgeInput => ({
+    from: name(edge.from),
+    to: name(edge.to),
+    kind: edge.kind,
+    held: edge.held,
+  }))
+  return assemble(nodes, edges, options.critical ? model.critical.map(name) : [])
 }
 
 const CARD = { width: 214, height: 44 }
@@ -150,6 +254,7 @@ const xml = (text: string): string =>
 // The Console's token names; the fallbacks are CSS colour words, so a standalone file follows the viewer's scheme.
 const INK = 'var(--basalt-ink, CanvasText)'
 const MUTED = 'var(--basalt-ink-muted, GrayText)'
+const BROKEN = 'var(--basalt-bad, crimson)'
 const STYLE = [
   '{max-width:100%;height:auto;font-family:var(--basalt-font-mono, ui-monospace, monospace)}',
   ` text{fill:${INK};font-size:11px}`,
@@ -161,8 +266,14 @@ const STYLE = [
   ' .seat-lead .bar{fill:var(--basalt-brand, steelblue)}',
   ' .seat-opus .bar{fill:var(--basalt-warn, darkorange)}',
   ` .edge{fill:none;stroke:${MUTED};stroke-width:1}`,
-  ' .edge.shipped{stroke-width:2.5}',
+  ' .edge.needs{stroke-width:2.5}',
+  ' .edge.follows{stroke-dasharray:7 4}',
+  ' .edge.supersedes{stroke-dasharray:2 3}',
   ` .edge.crit{stroke:${INK};stroke-width:4}`,
+  ` .edge.broken,.plan-graph .crack{fill:none;stroke:${BROKEN}}`,
+  ' .crack{stroke-width:2}',
+  ` .closed .box{fill:${MUTED};fill-opacity:0.3}`,
+  ` .root{fill:${BROKEN};font-weight:bold}`,
   ` .head{fill:${MUTED}}`,
   ` .head.crit{fill:${INK}}`,
   ` .glyph{fill:none;stroke:${INK};stroke-width:1.2}`,
@@ -175,10 +286,30 @@ const clock = (x: number, y: number): string =>
   `<g class="glyph clock"><title>waits on a date</title><circle cx="${x}" cy="${y}" r="5.5"/><path d="M${x} ${y - 3.5}V${y}H${x + 3}"/></g>`
 
 const face = (x: number, y: number): string =>
-  `<g class="glyph gate"><title>waits on the owner's verdict</title><circle cx="${x}" cy="${y}" r="5.5"/><circle class="solid" cx="${x - 2}" cy="${y - 1.5}" r="0.9"/><circle class="solid" cx="${x + 2}" cy="${y - 1.5}" r="0.9"/><path d="M${x - 2.5} ${y + 2}Q${x} ${y + 3.8} ${x + 2.5} ${y + 2}"/></g>`
+  `<g class="glyph owner"><title>waits on the owner's verdict</title><circle cx="${x}" cy="${y}" r="5.5"/><circle class="solid" cx="${x - 2}" cy="${y - 1.5}" r="0.9"/><circle class="solid" cx="${x + 2}" cy="${y - 1.5}" r="0.9"/><path d="M${x - 2.5} ${y + 2}Q${x} ${y + 3.8} ${x + 2.5} ${y + 2}"/></g>`
+
+const release = (x: number, y: number): string =>
+  `<g class="glyph release"><title>waits on a release</title><path d="M${x - 5.5} ${y - 3}L${x} ${y - 5.5}L${x + 5.5} ${y - 3}V${y + 3}L${x} ${y + 5.5}L${x - 5.5} ${y + 3}ZM${x - 5.5} ${y - 3}L${x} ${y - 0.5}L${x + 5.5} ${y - 3}M${x} ${y - 0.5}V${y + 5.5}"/></g>`
+
+const pull = (x: number, y: number): string =>
+  `<g class="glyph pr"><title>waits on a pull request</title><circle cx="${x - 3.5}" cy="${y - 3.5}" r="2"/><circle cx="${x - 3.5}" cy="${y + 3.5}" r="2"/><circle cx="${x + 3.5}" cy="${y + 3.5}" r="2"/><path d="M${x - 3.5} ${y - 1.5}V${y + 1.5}M${x + 3.5} ${y + 1.5}V${y - 2}Q${x + 3.5} ${y - 3.5} ${x} ${y - 3.5}"/></g>`
+
+const GATE_GLYPH: Record<PlanGateKind, (x: number, y: number) => string> = {
+  date: clock,
+  release,
+  owner: face,
+  pr: pull,
+}
 
 const dot = (x: number, y: number): string =>
   `<circle class="glyph free" cx="${x}" cy="${y}" r="3.5"><title>free at landing</title></circle>`
+
+/** The zigzag across a broken line. */
+const crack = (x: number, y: number): string =>
+  `<path class="crack" d="M${x + 3} ${y - 8}L${x - 2} ${y - 2}L${x + 2} ${y + 1}L${x - 3} ${y + 8}"><title>broken: its blocker closed without shipping</title></path>`
+
+const edgeClass = (edge: GraphEdge): string =>
+  [edge.kind, edge.held && 'broken', edge.crit && 'crit'].filter(Boolean).join(' ')
 
 interface Place {
   x: number
@@ -234,28 +365,37 @@ function edgePath(edge: GraphEdge, from: Place, to: Place, span: number): string
     span === 1
       ? `M${x1} ${y1}H${x1 + turn}V${y2}H${x2}`
       : `M${x1} ${y1}H${x1 + turn}V${to.y + CARD.height + GAP.row / 2}H${x2 - turn}V${y2}H${x2}`
-  const kind = `${edge.needs === 'shipped' ? 'shipped' : 'after'}${edge.crit ? ' crit' : ''}`
-  return `<path class="edge ${kind}" d="${d}"/><path class="head${edge.crit ? ' crit' : ''}" d="M${x2} ${y2}l-7 -4v8z"/>`
+  const broken = edge.held ? crack(x2 - 14, y2) : ''
+  return `<path class="edge ${edgeClass(edge)}" d="${d}"/><path class="head${edge.crit ? ' crit' : ''}" d="M${x2} ${y2}l-7 -4v8z"/>${broken}`
 }
 
 function stubPath(edge: GraphEdge, to: Place, line: number): string {
   const x = to.x + 10
   const y = to.top + line * STUB_LINE + 9
-  const kind = edge.needs === 'shipped' ? 'shipped' : 'after'
-  return `<path class="edge ext ${kind}" d="M${x + 8} ${y - 4}H${x}V${to.y}"/><path class="head" d="M${x} ${to.y}l-4 -6h8z"/><text class="muted" x="${x + 12}" y="${y}">${xml(clip(edge.from, STUB_CHARS))}</text>`
+  const broken = edge.held ? crack(x + 4, y - 4) : ''
+  return `${broken}<path class="edge ext ${edgeClass(edge)}" d="M${x + 8} ${y - 4}H${x}V${to.y}"/><path class="head" d="M${x} ${to.y}l-4 -6h8z"/><text class="muted" x="${x + 12}" y="${y}">${xml(clip(edge.from, STUB_CHARS))}</text>`
 }
 
 function card(node: GraphNode, at: Place): string {
-  const classes = ['card', `seat-${node.seat}`, node.filed !== null && 'seat-set', node.crit && 'crit']
+  const classes = [
+    'card',
+    `seat-${node.seat}`,
+    node.filed !== null && 'seat-set',
+    node.closed && 'closed',
+    node.root !== null && `root-${node.root}`,
+    node.crit && 'crit',
+  ]
   const right = at.x + CARD.width - 12
   const line = at.y + CARD.height - 13
-  const marks = [node.free && dot, node.clock && clock, node.gate && face].filter((mark) => mark !== false)
+  const marks = [...(node.free ? [dot] : []), ...node.gates.map((gate) => GATE_GLYPH[gate])]
+  const words = [node.issue !== null && `#${node.issue}`, clip(node.filed ?? node.seat, 12)].filter(Boolean).join(' ')
+  const root = node.root === null ? '' : ` <tspan class="root">${node.root}</tspan>`
   return [
     `<g class="${classes.filter(Boolean).join(' ')}"><title>${xml(node.key)}</title>`,
     `<rect class="box" x="${at.x}" y="${at.y}" width="${CARD.width}" height="${CARD.height}" rx="8"/>`,
     `<rect class="bar" x="${at.x + 5}" y="${at.y + 7}" width="4" height="${CARD.height - 14}" rx="2"/>`,
     `<text x="${at.x + 15}" y="${at.y + 18}">${xml(clip(node.key, KEY_CHARS))}</text>`,
-    `<text class="muted" x="${at.x + 15}" y="${at.y + 34}">${xml(clip(node.filed ?? node.seat, 20))}</text>`,
+    `<text class="muted" x="${at.x + 15}" y="${at.y + 34}">${xml(words)}${root}</text>`,
     ...marks.map((mark, i) => mark(right - i * 16, line)),
     '</g>',
   ].join('')

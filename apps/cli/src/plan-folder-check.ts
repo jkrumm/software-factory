@@ -49,6 +49,8 @@ export interface FolderCheck {
   done: number
   /** the open rows of the target: the seat report reads them */
   open: OpenRow[]
+  /** every row of the target, the done ones included: the graph reads them */
+  all: FolderRow[]
   problems: FolderProblem[]
   warnings: FolderProblem[]
 }
@@ -161,6 +163,7 @@ export async function checkFolder(input: {
     rows: open.length,
     done: own.filter((row) => row.done).length,
     open,
+    all: own,
     problems: [...unreadable, ...place('error')],
     warnings: place('warning'),
   }

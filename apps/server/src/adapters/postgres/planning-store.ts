@@ -8,6 +8,7 @@ import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { StoredProjectFile } from '@software-factory/contract/project'
 import type { FileError, StoredProject } from '../../domains/planning/sync.ts'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
+import { SPEC_APPROVED_SQL } from '../../kernel/spec-approval.ts'
 
 const FileErrorColumn = z.object({ message: z.string(), sha: z.string().nullable() })
 
@@ -97,7 +98,6 @@ const legacyEdgeSource = (inferredBy?: string): EdgeSource =>
 const PrioRow = z.object({ issue_id: z.string(), value: z.number().int() })
 const ReplanRow = z.object({ issue_id: z.string() })
 const ReplanProjectRow = z.object({ project: z.string() })
-const VerdictRow = z.object({ verdict: z.string().nullable() })
 const FiledRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
 const IssuePlanRow = z.object({ issue_id: z.string(), plan: z.string() })
 
@@ -610,17 +610,8 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
 
     async specApproved(issue) {
       const rows: unknown[] = await tx`
-        SELECT v.verdict
-        FROM factory.artifacts a
-        JOIN factory.artifact_revisions r
-          ON r.artifact_id = a.id AND r.n = (SELECT max(n) FROM factory.artifact_revisions WHERE artifact_id = a.id)
-        LEFT JOIN factory.verdicts v ON v.artifact_id = a.id AND v.revision = r.n
-        WHERE a.issue_id = ${issue} AND a.kind = 'spec'
-        ORDER BY a.created_at DESC, a.id DESC LIMIT 1`
-      const row = rows[0]
-      if (row === undefined) return false
-      const verdict = VerdictRow.parse(row).verdict
-      return verdict === 'looks_good' || verdict === 'with_notes'
+        SELECT 1 FROM factory.issues i WHERE i.id = ${issue} AND ${tx.unsafe(SPEC_APPROVED_SQL)}`
+      return rows.length === 1
     },
   }
 }
