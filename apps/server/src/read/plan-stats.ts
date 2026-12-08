@@ -193,7 +193,7 @@ export async function readPlanStats(
     days: options.days ?? null,
     rows: tally,
     followUpsByEdge: { followUps, shippedRows, perShippedRow: rounded(per(followUps, shippedRows)) },
-    fixFollow72h: { due: fixed.due72h, followed: fixed.followed72h, share: fixed.share72h },
+    fixFollow72h: { due: fixed.due72h, followed: fixed.followed72h, share: rounded(fixed.share72h) },
     firstVerification: { watched: watches.length, passed, share: rounded(per(passed, watches.length)) },
     leadUsd: usdOf(costed),
     medianFiledToClosedHours: rounded(percentile(spans, 0.5)),
