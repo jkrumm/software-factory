@@ -44,6 +44,15 @@ const ProjectStepRow = z.object({
   failed_steps: num,
   failed_minutes: num,
 })
+const PeakRow = z.object({
+  repo: z.string(),
+  name: z.string(),
+  mib: num,
+  host: z.string().nullable(),
+  branch: z.string().nullable(),
+  commit: z.string().nullable(),
+  at: z.coerce.date(),
+})
 const TierRow = z.object({ repo: z.string(), tier: z.string(), runs: num, p50: num, p90: num, total: num })
 const CiRow = z.object({
   repo: z.string(),
@@ -328,6 +337,12 @@ export async function readAccount(
       count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_steps,
       coalesce(sum(duration_ms) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0), 0)::float8 / 60000 AS failed_minutes
     FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1`
+  // the step behind each repo's `peakMib`: the newest of equal peaks
+  const peakRows: unknown[] = await tx`
+    SELECT DISTINCT ON (1) ${tx.unsafe(REPO_OF_STEP)} AS repo, name, peak_rss_mib AS mib, host, branch,
+      vcs_ref_head_revision AS commit, at
+    FROM factory.step_costs WHERE repo IS NOT NULL AND peak_rss_mib IS NOT NULL AND at >= ${from} AND at < ${to}
+    ORDER BY 1, peak_rss_mib DESC, at DESC`
   const tierRows: unknown[] = await tx`
     SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, ${tx.unsafe(TIER_OF_STEP)} AS tier, count(*) AS runs,
       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS p50,
@@ -375,6 +390,7 @@ export async function readAccount(
 
   const { closed } = current
   const steps = new Map(stepRows.map((raw) => ProjectStepRow.parse(raw)).map((r) => [r.repo, r]))
+  const peaks = new Map(peakRows.map((raw) => PeakRow.parse(raw)).map((r) => [r.repo, r]))
   const ci = new Map(ciRows.map((raw) => CiRow.parse(raw)).map((r) => [r.repo, r]))
   const runnerOf = new Map(runnerRows.map((raw) => RunnerRow.parse(raw)).map((r) => [r.repo, r]))
   const tiers = new Map<string, z.infer<typeof TierRow>[]>()
@@ -396,6 +412,7 @@ export async function readAccount(
   const project: Project = repos
     .map((repo) => {
       const s = steps.get(repo)
+      const peak = peaks.get(repo)
       const c = ci.get(repo)
       const jobs = runnerOf.get(repo)
       const own = byRepo.get(repo)
@@ -415,6 +432,15 @@ export async function readAccount(
           waitP90Ms: s?.wait_p90 ?? null,
           waitMaxMs: s?.wait_max ?? null,
           peakMib: s?.peak ?? null,
+          peakStep: peak
+            ? {
+                name: peak.name,
+                host: peak.host ?? 'mini',
+                branch: peak.branch,
+                commit: peak.commit,
+                at: peak.at.toISOString(),
+              }
+            : null,
           failedSteps: s?.failed_steps ?? 0,
           failedMinutes: round(s?.failed_minutes ?? 0, 2),
         },

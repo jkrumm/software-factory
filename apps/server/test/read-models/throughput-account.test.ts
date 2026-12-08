@@ -332,6 +332,7 @@ describe('the project scorecard', () => {
         waitP90Ms: 162_000,
         waitMaxMs: 180_000,
         peakMib: 2000,
+        peakStep: { name: expect.any(String), host: 'mini', branch: null, commit: null, at: expect.any(String) },
         failedSteps: 1,
         failedMinutes: 10,
       },

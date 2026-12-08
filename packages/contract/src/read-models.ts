@@ -2434,6 +2434,16 @@ export const ThroughputModel = z
           waitMaxMs: nullableNumber,
           /** the largest peak memory of a step, null when none was measured */
           peakMib: z.number().int().nullable(),
+          /** the step that made `peakMib` (the newest of equal ones): its slot name, host, branch, commit and end */
+          peakStep: z
+            .strictObject({
+              name: z.string(),
+              host: z.string(),
+              branch: z.string().nullable(),
+              commit: z.string().nullable(),
+              at: z.string(),
+            })
+            .nullable(),
           /** steps that exited non-zero, and their minutes */
           failedSteps: z.number().int(),
           failedMinutes: z.number(),
