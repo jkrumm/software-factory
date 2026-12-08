@@ -1416,7 +1416,9 @@ class Lander {
     this.out(`check: ${fullCheck} on the rebased head (${why})`)
     for (const [program = '', ...args] of checkSteps(fullCheck)) {
       const step = [program, ...args].join(' ')
-      const argv = program === 'make' ? [program, '-C', root, ...args] : [program, ...args]
+      // a Makefile takes its own test slots; a package script cannot, so its step takes one here
+      const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} ${args.at(-1)}`, '--']
+      const argv = program === 'make' ? [program, '-C', root, ...args] : [...slot, program, ...args]
       const ran = await this.sh.run(argv, { inherit: true })
       if (ran.code !== 0)
         throw new Refused(

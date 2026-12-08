@@ -217,6 +217,7 @@ describe('factory land', () => {
     const result = await land().done
     expect(result.err).toContain('check: npm run typecheck && npm test on the rebased head')
     expect(result.err).toContain('npm test exited')
+    expect(await calls()).toContain('factory slot run --name app typecheck -- npm run typecheck')
     expect(result.code).toBe(1)
     expect(await masterOf()).toBe(before)
   })
