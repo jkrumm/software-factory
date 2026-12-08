@@ -139,6 +139,16 @@ describe('where factory slot run runs a command', () => {
     expect(onMini()).toHaveLength(1)
   })
 
+  test('a package install is kept on the mini: a step host returns no node_modules, so its copy is the one installed', async () => {
+    const bun = join(repo, 'bun')
+    executable(bun, 'exit 0')
+    const run = await slotRun([bun, 'install', '--frozen-lockfile'])
+    expect(run.exitCode).toBe(0)
+    expect(asked[0]?.remote).toBeUndefined()
+    expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
+    expect(onMini()).toHaveLength(1)
+  })
+
   test('make by its path on this host ($(MAKE)) is offered as a host tool; a path outside is said', async () => {
     writeFileSync(join(repo, 'Makefile'), 'all:\n\t@true\n')
     const run = await slotRun(['/usr/bin/make', 'all'])
