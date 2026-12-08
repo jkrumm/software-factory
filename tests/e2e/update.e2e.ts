@@ -19,6 +19,15 @@ const buildOf = (page: Page): Promise<string | null> =>
     .getAttribute('data-build', { timeout: 1000 })
     .catch(() => null)
 
+/** The worker's three places as the page sees them: a new one stuck installing, waiting, or active and unheard. */
+const workerOf = (page: Page): Promise<string> =>
+  page
+    .evaluate<string>(
+      `navigator.serviceWorker.getRegistration().then((r) =>
+        \`installing \${r?.installing?.state}, waiting \${r?.waiting?.state}, active \${r?.active?.state}\`)`,
+    )
+    .catch((error: Error) => error.message)
+
 async function openUnderClock(page: Page, url: string): Promise<string> {
   await page.clock.install()
   await page.goto(`${url}/needs-you`)
@@ -58,6 +67,12 @@ test('a build swapped under an open page is the one on screen once its tab is hi
         { timeout: patient(60_000), intervals: [500] },
       )
       .toBe(after)
+      .catch(async (error: Error) => {
+        // seen once in CI and not reproduced since (Issue 5575): the next one says how far the new worker got
+        throw new Error(`${error.message}\nworker: ${await workerOf(page)}\n${await site.fetched(after)}`, {
+          cause: error,
+        })
+      })
     await expect(chip(page)).toBeVisible()
     await expect(page.getByTestId('update-notice')).toHaveCount(0)
   } finally {

@@ -21,8 +21,15 @@ async function* files(dir: string): AsyncGenerator<string> {
 export async function serveBuild(
   dir: string,
   upstream: string,
-): Promise<{ url: string; stop: () => Promise<void>; swap: (oldId: string) => Promise<string> }> {
+): Promise<{
+  url: string
+  stop: () => Promise<void>
+  swap: (oldId: string) => Promise<string>
+  /** How far a browser got in fetching the build `id`: what a takeover that never came is diagnosed from. */
+  fetched: (id: string) => Promise<string>
+}> {
   await cp(DIST, dir, { recursive: true })
+  const asked: string[] = []
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
@@ -30,6 +37,7 @@ export async function serveBuild(
     idleTimeout: 0,
     async fetch(request) {
       const { pathname, search } = new URL(request.url)
+      asked.push(pathname)
       if (pathname === '/health' || pathname.startsWith('/v1/')) {
         const headers = new Headers(request.headers)
         headers.delete('host')
@@ -52,6 +60,11 @@ export async function serveBuild(
     url: `http://127.0.0.1:${server.port}`,
     stop: () => server.stop(true),
     swap: (oldId) => swapBuild(dir, oldId),
+    fetched: async (id) => {
+      const all = (await readdir(join(dir, 'assets'))).filter((name) => name.includes(id))
+      const got = new Set(asked.filter((path) => path.includes(id)))
+      return `sw.js asked for ${asked.filter((path) => path === '/sw.js').length} times, ${got.size} of ${all.length} new assets asked for`
+    },
   }
 }
 
