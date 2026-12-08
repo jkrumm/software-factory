@@ -223,21 +223,39 @@ export async function readChain(
   ]
 
   // The rows not yet filed, with the node or Issue each `after` names.
-  /** whether nothing is filed from the plan: it is shelved or closed on the slate */
-  const shut = (id: string): boolean => {
-    const status = planStatus(planEvents.filter((event) => event.plan_id === id))
-    return status === 'shelved' || status === 'closed'
-  }
-  /** the folder rows that are not filed: a broken row file, a shelved or closed plan */
-  const blocked = new Set<string>()
+  /** the folder rows that are not filed, and why */
+  const blocked = new Map<string, NonNullable<ChainNode['rowBlock']>>()
+  const rowGates = new Map<string, NonNullable<ChainNode['gates']>>()
   const served = new Set<string>()
   const plans = projects.flatMap((project) => {
     const parsed = project.plan == null ? null : Plan.safeParse(project.plan)
     const legacy = parsed?.success ? parsed.data.rows : []
     const folder = servedFolderRows(folderRows.get(project.name) ?? [], new Set(legacy.map((row) => row.key)))
     for (const { row } of folder) served.add(`${project.name}:${row.key}`)
-    for (const { row, plan, error } of folder)
-      if (error !== null || shut(`${project.name}/${plan}`)) blocked.add(`${project.name}:${row.key}`)
+    for (const { row, plan, error, file } of folder) {
+      const ref = `${project.name}:${row.key}`
+      const status = planStatus(planEvents.filter((event) => event.plan_id === `${project.name}/${plan}`))
+      if (error !== null) blocked.set(ref, 'invalid')
+      else if (status === 'shelved' || status === 'closed') blocked.set(ref, status)
+      const gates = (file?.gates ?? []).flatMap((gate) => {
+        if ('date' in gate) {
+          const date = notBeforeMs(gate.date)
+          return row.not_before === undefined && date > now.getTime()
+            ? [
+                {
+                  kind: 'date',
+                  ref: hidden(project.name) || hidden(row.repo ?? project.name) ? null : new Date(date).toISOString(),
+                  passed: false,
+                },
+              ]
+            : []
+        }
+        const kind = 'owner' in gate ? 'owner' : 'release' in gate ? 'release' : 'pr'
+        const value = 'owner' in gate ? gate.owner : 'release' in gate ? gate.release : gate.pr
+        return [{ kind, ref: hidden(project.name) || hidden(row.repo ?? project.name) ? null : value, passed: false }]
+      })
+      if (gates.length > 0) rowGates.set(ref, gates)
+    }
     return [...legacyServed(legacy), ...folder].map(({ row }) => ({
       project: project.name,
       row: row.after ? { ...row, after: row.after.map((ref) => storedRef(project.name, project.yaml_name, ref)) } : row,
@@ -360,6 +378,7 @@ export async function readChain(
       row.after_days === undefined || mine.some((edge) => !edge.closed)
         ? 0
         : Math.max(0, ...mine.map((edge) => issues.get(edge.to)?.since?.getTime() ?? 0)) + row.after_days * 86_400_000
+    const ref = `${project}:${row.key}`
     const until = Math.max(row.not_before === undefined ? 0 : notBeforeMs(row.not_before), windowEnd)
     // `after_needs: shipped`: a blocker that closed without shipping holds the row for good (RS14 amendment)
     const held =
@@ -368,11 +387,13 @@ export async function readChain(
         const outcome = issues.get(edge.to)?.outcome
         return edge.closed && outcome != null && !SHIPPED.has(outcome)
       })
-    const taken = reused.has(`${project}:${row.key}`) || blocked.has(`${project}:${row.key}`)
+    const taken = reused.has(ref) || blocked.has(ref)
     const waiting = taken || held || mine.some((edge) => !edge.closed) || until > now.getTime()
     return {
       id: rowId(project, row.key),
       kind: 'row',
+      ...(blocked.has(ref) ? { rowBlock: blocked.get(ref) } : {}),
+      ...(rowGates.has(ref) ? { gates: rowGates.get(ref) } : {}),
       repo: repoOf(row.repo ?? project),
       title: titleOf(row.repo ?? project, row.title ?? row.key),
       state: waiting ? 'waiting' : 'filable',
