@@ -539,10 +539,11 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       })
     },
 
-    async saveGate({ issue, kind, ref, defaultAnswer, due, source, createdAt, rearm }) {
+    async saveGate({ issue, kind, ref, defaultAnswer, due, source, createdAt, rearm, answers }) {
+      const offered = answers?.length ? JSON.stringify(answers) : null
       const rows: unknown[] = await tx`
-        INSERT INTO factory.planning_gates (issue_id, kind, ref, default_answer, due, source, created_at)
-        VALUES (${issue}, ${kind}, ${ref}, ${defaultAnswer}, ${due}, ${source}, ${createdAt})
+        INSERT INTO factory.planning_gates (issue_id, kind, ref, default_answer, due, source, created_at, answers)
+        VALUES (${issue}, ${kind}, ${ref}, ${defaultAnswer}, ${due}, ${source}, ${createdAt}, ${offered}::text::jsonb)
         ${
           rearm
             ? tx`ON CONFLICT (issue_id, kind, ref) DO UPDATE SET source = EXCLUDED.source, created_at = EXCLUDED.created_at,

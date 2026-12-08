@@ -56,10 +56,32 @@ const Words = z.string().trim().min(1).max(500)
 export const Gate = z.union([
   z.strictObject({ date: NotBefore }),
   z.strictObject({ release: z.string().trim().min(1).max(200) }),
-  z.strictObject({ owner: Words, default: Words.optional(), by: NotBefore.optional() }),
+  /** `factory plan check` holds an open row's owner gate to all four (`ownerGateGaps`); a filed or done row may lack them */
+  z.strictObject({
+    owner: Words,
+    /** each answer and what it does, in the order the owner reads them (a list: a stored map loses its order) */
+    answers: z
+      .array(z.strictObject({ answer: z.string().trim().min(1).max(120), does: Words }))
+      .max(10)
+      .optional(),
+    default: Words.optional(),
+    by: NotBefore.optional(),
+  }),
   z.strictObject({ pr: z.string().trim().min(1).max(200) }),
 ])
 export type Gate = z.output<typeof Gate>
+export type OwnerGate = Extract<Gate, { owner: string }>
+
+/** What an owner gate does not say, so that the owner could not act on its card; none for a whole one. */
+export function ownerGateGaps({ owner, answers, default: fallback, by }: OwnerGate): string[] {
+  const named = [...new Set((answers ?? []).map(({ answer }) => answer))]
+  return [
+    ...(owner.includes('?') ? [] : ['`owner` is the question itself, with its question mark, not a title']),
+    ...(named.length >= 2 ? [] : ['`answers` names at least two answers, each with what it does']),
+    ...(fallback !== undefined && named.includes(fallback) ? [] : ['`default` is one of the `answers`']),
+    ...(by === undefined ? ['`by` is the date the default is taken'] : []),
+  ]
+}
 
 /** The row's structure, in the order a file writes it; `facts` comes last, after the fields only a done file has. */
 const HEAD = {

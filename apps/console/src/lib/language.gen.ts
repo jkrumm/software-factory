@@ -92,7 +92,7 @@ export const LANGUAGE = {
     "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
   flow: 'The read model of Issues by state over time (GET /v1/flow), read by Work and the projects; Chain is its graph',
   friction: 'Any counted waste: an avoidable touch, a refusal, an undelivered note',
-  gate: 'A wait outside the chain: a date, a release, a pull request or the owner. A gate on the owner holds an Issue on one question and may name a default with the date the factory takes it for the owner; factory gate answer ends it, and without a default nothing else does. Not the owner gate checkpoint, where the lead owes a Spec',
+  gate: 'A wait outside the chain: a date, a release, a pull request or the owner. A gate on the owner holds an Issue on one question: a plan row states its answers, what each does and the default with the date the factory takes it for the owner; factory gate answer ends it, and without a default nothing else does. Not the owner gate checkpoint, where the lead owes a Spec',
   gone: 'Session state: its session ended or its terminal is gone',
   guard: 'A machine check a lead cannot talk past (the deploy lock, a ship refusal). Evidence is what a guard reads',
   handover:

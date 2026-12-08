@@ -6,6 +6,7 @@ import { addAfter, removeAfter, setPrio, settleIssue } from '../../src/app/plann
 import { projectSignals } from '../../src/app/planning-signals.ts'
 import { projectStates } from '../../src/app/planning-views.ts'
 import { readChain } from '../../src/read/chain.ts'
+import { needsModel, readNeeds } from '../../src/read/needs.ts'
 import { readProjectGroups } from '../../src/read/project-groups.ts'
 import { readProjectIndex } from '../../src/read/project-index.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
@@ -879,7 +880,7 @@ const SIX = {
   'docs/plan/build/dated.yaml': rowFile('Dated', "gates: [{ date: '2026-11-10' }]"),
   'docs/plan/build/owner-gated.yaml': rowFile(
     'Owner',
-    "gates: [{ owner: 'Ship the beta?', default: 'yes', by: '2026-11-12' }]",
+    "gates: [{ owner: 'Ship the beta?', answers: [{ answer: 'yes', does: the beta ships }, { answer: 'no', does: it waits }], default: 'yes', by: '2026-11-12' }]",
   ),
   'docs/plan/build/pending.yaml': rowFile('Pending', 'after: [lib:later]'),
 }
@@ -982,6 +983,15 @@ describe('filing at merge', () => {
     const ownerGated = await filedIssue('app', 'owner-gated')
     const gated = chain.nodes.find((n) => n.id === ownerGated)
     expect(gated?.gates).toEqual([{ kind: 'owner', ref: 'Ship the beta?', passed: false }])
+    const needs = needsModel(await readNeeds(world.db.sql, world.clock.now()), { redact: false })
+    expect(needs.items.find((item) => item.issue === ownerGated)?.gate).toEqual({
+      question: 'Ship the beta?',
+      default: 'yes',
+      answers: [
+        { answer: 'yes', does: 'the beta ships' },
+        { answer: 'no', does: 'it waits' },
+      ],
+    })
     const queue = value(await queueView(world.deps)).queue
     expect(queue.find((q) => q.issue === pending)?.reason).toMatchObject({
       kind: 'chain',

@@ -6,7 +6,7 @@ import type { OpenIssue } from './queue.ts'
 import type { ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
-import type { IssueKind, TriageCandidate } from '@software-factory/contract'
+import type { GateOption, IssueKind, TriageCandidate } from '@software-factory/contract'
 import type { HeldEdge } from './edge-need.ts'
 import type { GateKind, PlanEvent, PlanRecord, PlanRowRecord, GateAnswerer, PlanningGate } from './plan-tables.ts'
 
@@ -152,6 +152,8 @@ export interface PlanningStore {
     gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'due' | 'source' | 'createdAt'> & {
       issue: IssueId
       rearm?: boolean
+      /** an owner gate's answers, in the row's order; stored for the owner's list, which reads them */
+      answers?: readonly GateOption[] | null
     },
   ): Promise<boolean>
   /**

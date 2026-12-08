@@ -2,4 +2,9 @@ title: The screen
 needs: [read]
 gates:
   - owner: Which variant?
+    answers:
+      - { answer: the first, does: the screen is built as drawn first }
+      - { answer: the second, does: the screen is built as drawn second }
+    default: the first
+    by: 2027-01-15
 facts: {}

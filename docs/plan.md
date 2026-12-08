@@ -114,9 +114,25 @@ and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and o
 |-|-|
 | `after` | Rows or Issues (`'#5156'`) that close first, in any outcome |
 | `needs` | What must have shipped (closed `done` or `healed`): a row (`export-paging`, `other-project:schema-change`), an Issue (`'#5156'`), or `{row, days}`: shipped, then `days` whole days after its close. `closed: true` beside `days` releases it on any close |
-| `gates` | Something outside the plan: `{date}`, `{release}`, `{owner, default, by}` (`default` and `by` optional) or `{pr}` |
+| `gates` | Something outside the plan: `{date}`, `{release}`, `{owner, answers, default, by}` (below) or `{pr}` |
 
 `after` and `needs` together are at most 20 entries on an open row.
+
+An owner gate is the card the owner answers, so `factory plan check` refuses one that he could not act on: `owner` is the
+question itself (a question mark, never a title or a pointer at a conversation), `answers` names at least two answers with
+what each does, `default` is one of them and `by` is the date the factory takes it.
+
+```yaml
+gates:
+  - owner: Should standard reviews run on the cheap seat for a week?
+    answers:
+      - answer: run the trial
+        does: standard reviews run on the cheap seat, and the finding rates are compared after a week
+      - answer: keep the seat
+        does: nothing changes, and the row closes dropped
+    default: run the trial
+    by: '2027-01-15'
+```
 
 `done/` holds closed rows, so that a key is never used again: the row as filed plus `issue`, `outcome` and, where known,
 `closed` (a date or datetime). A done row of which only the Issue is known holds `issue` alone (it may keep `title` and
@@ -140,8 +156,8 @@ and, with a template, its row files. A key already used in the folder, `done/` o
 `-2` suffix, and the answer says so. Each row carries `template: <name>@<sha7>`, the first seven hex characters of the
 sha256 of the template's text, so a later change to a template reaches only later rows.
 
-A template is `templates/<name>.yaml` in the factory repo, bundled into the CLI: `vars` (`name`, `required`,
-`description`) and `steps`, row skeletons. A step's `key` is relative (the row is `<plan>-<key>`), `{{var}}` is substituted in
+A template is `templates/<name>.yaml` in the factory repo, bundled into the CLI: `vars` (`name`, `required` or
+`requiredWhen: {<var>: <value>}`, `description`) and `steps`, row skeletons. A step's `key` is relative (the row is `<plan>-<key>`), `{{var}}` is substituted in
 every string, `each: <var>` repeats the step once per value of a repeated `--var`, and an edge naming a step's `key` means
 its rows (of the same value where both repeat over one variable). A gate with `when: {<var>: <value>}` is written only for
 that value, and a var with `values` takes only those.
@@ -149,7 +165,7 @@ that value, and a var with `values` takes only those.
 | Template | Vars | Rows |
 |-|-|-|
 | `read` | `build`, `figure` | A measurement that `needs` its build and 7 days; `factory plan check` warns when another row of the folder waits for it |
-| `library-release` | `library`, `version`, `consumers` (repeated, optional), `major` (`yes` or `no`) | The release (an owner gate on a major), then a bump per consumer behind a release gate. Pass no `consumers` when the release files the bumps itself (the basalt libraries: their release target files one bump Issue per consumer), and the release row is written alone. Write it in the library's repo |
+| `library-release` | `library`, `version`, `consumers` (repeated, optional), `major` (`yes` or `no`), `by` (on a major: the gate's date) | The release (an owner gate on a major), then a bump per consumer behind a release gate. Pass no `consumers` when the release files the bumps itself (the basalt libraries: their release target files one bump Issue per consumer), and the release row is written alone. Write it in the library's repo |
 | `expand-contract` | `subject`, `repo` | Expand, switch (with its rollback), contract 7 days after the switch |
 | `cutover` | `subject`, `repo` | Runbook, cutover, archive 7 days after it, removal 30 days after the archive |
 

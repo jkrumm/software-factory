@@ -124,7 +124,8 @@ const gateRow = (gate: Gate) => {
   if ('release' in gate) return { ...base, kind: 'release' as const, ref: gate.release }
   if ('pr' in gate) return { ...base, kind: 'pr' as const, ref: gate.pr }
   const due = gate.by === undefined ? null : new Date(notBeforeMs(gate.by))
-  return { kind: 'owner' as const, ref: gate.owner, defaultAnswer: gate.default ?? null, due }
+  const { owner: ref, default: defaultAnswer = null, answers } = gate
+  return { kind: 'owner' as const, ref, defaultAnswer, due, answers }
 }
 
 /**

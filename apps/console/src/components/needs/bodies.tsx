@@ -8,7 +8,7 @@ import { orNone } from '@/components/kit/or-none'
 import { VerdictButton } from '@/components/verdict-button'
 import { VERDICT_CONSEQUENCES } from '@/lib/artifact'
 import { ControlHome } from 'basalt-ui/controls'
-import { Facts } from 'basalt-ui/page'
+import { Facts, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
@@ -561,14 +561,21 @@ function LongWaitBody({ item, issueTitle }: BodyProps) {
   )
 }
 
-/** An owner gate: its question, what is taken without him and when, and the command that answers it. The Console cannot. */
+/** `text` as one shell word. */
+const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
+
+/** An owner gate: its question, what each answer does and the command that gives it, and what is taken without him. The Console cannot answer. */
 function GateBody({ item, issueTitle }: BodyProps) {
   const fallback = item.gate?.default ?? null
+  const answers = item.gate?.answers ?? []
+  const command = (answer: string) => `factory gate answer ${item.id} --answer ${answer}`
+  // the phone's sheet head cuts the title to one line
+  const sheet = useSizeClass() === 'compact'
   return (
     <div className="grid gap-4">
       {/* the title says the question already; one cut for length is repeated whole */}
       <Lead hint="gate">
-        {item.gate && item.gate.question !== item.title ? item.gate.question : 'Answered from the terminal'}
+        {item.gate && (sheet || item.gate.question !== item.title) ? item.gate.question : 'Answered from the terminal'}
       </Lead>
       <Properties
         rows={[
@@ -582,7 +589,21 @@ function GateBody({ item, issueTitle }: BodyProps) {
           { label: 'Open since', value: <When item={item} /> },
         ]}
       />
-      <Command command={`factory gate answer ${item.id} --answer "your answer"`} />
+      {answers.length === 0 ? (
+        <Command command={command('"your answer"')} />
+      ) : (
+        <ul className="grid gap-3">
+          {answers.map(({ answer, does }) => (
+            <li key={answer} className="grid gap-1">
+              <Prose>
+                <span className="font-medium">{answer}</span>
+                {answer === fallback ? ' (default)' : ''}: {does}
+              </Prose>
+              <Command command={command(quoted(answer))} />
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

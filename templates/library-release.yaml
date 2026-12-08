@@ -1,7 +1,7 @@
 # A library release and the bump in every consumer. The plan lives in the library's repo; the planner names the consumers
 # from the projects that pin the library on the day.
 # factory plan new <library repo>/<plan> --template library-release --var library=<package> --var version=<x.y.z>
-#   --var consumers=<project> --var consumers=<project> --var major=yes|no
+#   --var consumers=<project> --var consumers=<project> --var major=yes|no [--var by=<date>]
 # A library whose release files its consumers' bumps itself (basalt-ui, basalt-server, basalt-config: the release target
 # files one bump Issue per consumer) takes the release step alone: pass no consumers, and the bump step writes no rows.
 vars:
@@ -17,12 +17,22 @@ vars:
     required: true
     description: whether this is a major release, yes or no
     values: ['yes', 'no']
+  - name: by
+    requiredWhen: { major: 'yes' }
+    description: for a major, the day the owner gate takes `hold it`, like 2027-01-15
 steps:
   - key: release
     title: 'Release {{library}} {{version}}'
     kind: chore
     gates:
-      - owner: release a major
+      - owner: 'Release {{library}} {{version}}, a major that breaks its consumers?'
+        answers:
+          - answer: release it
+            does: '{{library}} {{version}} is published, and every consumer has its breaks to take'
+          - answer: hold it
+            does: nothing is published, and the row closes dropped until it is filed again
+        default: hold it
+        by: '{{by}}'
         when: { major: 'yes' }
     facts:
       why: |-

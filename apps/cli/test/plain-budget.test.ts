@@ -69,6 +69,16 @@ describe('plain read budgets', () => {
     }
   })
 
+  test('read needs prints a gate’s question whole, and each answer with what it does', () => {
+    const needs = needsFixture() as NeedsModel
+    const question = `Should reviews run on the cheap seat for a week, ${'and so on, '.repeat(6)}or not?`
+    const gate = { question, default: 'run it', answers: [{ answer: 'run it', does: 'the trial runs' }] }
+    const item = { ...needs.items[0], kind: 'gate', id: 'gate_5', gate, defaultAt: '2027-01-15T00:00:00.000Z' }
+    const out = writtenPlain('read needs', { ...needs, items: [item] })
+    expect(out).toContain(`asks\tgate_5\t${question}\n`)
+    expect(out).toContain('answer\tgate_5\trun it\tdefault 2027-01-15\tthe trial runs\n')
+  })
+
   test('read needs is a digest under 1,900 bytes on its fixture', () => {
     expect(bytes(writtenPlain('read needs', needsFixture()))).toBeLessThan(1900)
   })
