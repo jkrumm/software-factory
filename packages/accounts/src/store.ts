@@ -25,6 +25,7 @@ import {
   REFRESH_MIN_MS,
   ID,
   dueIds,
+  pollIds,
   emptyCache,
   isEndpointCall,
   isNum,
@@ -276,6 +277,16 @@ export function setAuthFailed(id: string, failed: boolean, nowMs: number, dir = 
   writeAtomic(path, JSON.stringify({ failed, ts: nowMs }))
 }
 
+/** When a statusline last fed the account (`<id>.statusline.json`); null when never or unreadable. */
+export function lastFeedAt(id: string, dir = cacheDir()): number | null {
+  try {
+    const { ts } = JSON.parse(readFileSync(file(dir, id, 'statusline.json'), 'utf8')) as { ts?: unknown }
+    return typeof ts === 'number' ? ts : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Statusline feed: a window the payload omits keeps its previous value and timestamp (so it is never presented as
  * fresh). A live statusline proves the login works, so it also clears a recorded auth failure.
@@ -392,6 +403,7 @@ export function claimRefresh(
   dir = cacheDir(),
   manualRetry = false,
   all = false,
+  poll = false,
 ): string[] {
   mkdirSync(dir, { recursive: true })
   // Exclusive create WITH content: write a private temp file, then hard-link it into place (fails with EEXIST if
@@ -408,7 +420,9 @@ export function claimRefresh(
   // `all` (the daily login keepalive): every enabled account, whatever its sample age; the claim budget still applies.
   const candidates = all
     ? Object.keys(reg.accounts).filter((id) => required(reg.accounts, id).enabled)
-    : dueIds(reg, cache, nowMs, manualRetry)
+    : poll
+      ? pollIds(reg, cache, nowMs) // the poller: its cadence replaces the freshness test, the retry blocks still hold
+      : dueIds(reg, cache, nowMs, manualRetry)
   return candidates.filter((id) => {
     if (!ids.includes(id)) return false
     const path = file(dir, id, 'refresh.claim')

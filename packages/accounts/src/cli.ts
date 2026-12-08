@@ -41,10 +41,11 @@ import { compare, mixedPool, recordedStates, replay, simulate } from './sim.ts'
 import { type ModeView, modeField } from './modes.ts'
 import { clearModeOverride, liveAccounts, mergeClaudeJson, setModeOverride } from './read.ts'
 import { accountFromConfigDir, loadRegistry, parseRegistry, shellLine } from './registry.ts'
-import { claimRefresh, endOverrides, loadCache, logFeed, markExhausted, recordSample } from './store.ts'
+import { claimRefresh, endOverrides, lastFeedAt, loadCache, logFeed, markExhausted, recordSample } from './store.ts'
 import { readLoginExpiry } from './keychain.ts'
 import { httpGet } from './oauth.ts'
 import { runRefresh, refreshBeforePick } from './refresh.ts'
+import { runPoller } from './poller.ts'
 import { askRelogins } from './relogin.ts'
 import { fillHint, renderCommand, resolveMachine } from './host.ts'
 import {
@@ -158,12 +159,13 @@ function compareVerb(reg: Registry, rest: string[]): number {
 const claudeBin = () => Bun.which('claude') ?? join(homedir(), '.local', 'bin', 'claude')
 
 /**
- * Refresh accounts. `ids` restricts what to consider but still goes through the enabled + due filters and the
- * claim; `claimed` (internal: the detached child of a pick) was already claimed by the parent.
+ * Refresh accounts. `ids` restricts what to consider but still goes through the enabled filter and the claim;
+ * `poll` (the poller) restricts too and keeps the auth cooldown and the 429 backoff, whatever the sample's age;
+ * `claimed` (internal: the detached child of a pick) was already claimed by the parent.
  */
 async function refresh(
   reg: Registry,
-  o: { ids?: string[]; claimed?: string[]; all?: boolean; peer?: boolean } = {},
+  o: { ids?: string[]; poll?: string[]; claimed?: string[]; all?: boolean; peer?: boolean } = {},
 ): Promise<Record<string, RefreshResult>> {
   const enabled = (id: string) => Object.hasOwn(reg.accounts, id) && reg.accounts[id].enabled
   reg = liveAccounts(reg).reg // a reserve (registry or override) is due for its scoped limit
@@ -172,12 +174,13 @@ async function refresh(
     ? o.claimed.filter(enabled)
     : claimRefresh(
         reg,
-        (o.ids ?? Object.keys(reg.accounts)).filter(enabled),
+        (o.ids ?? o.poll ?? Object.keys(reg.accounts)).filter(enabled),
         Date.now(),
         mergeClaudeJson(reg, loadCache()),
         undefined,
         !!o.ids || !!o.all,
         !!o.all,
+        !!o.poll,
       ) // explicit --ids bypasses the auth-failed cooldown and the 429 backoff: the documented manual retry
   return runRefresh({
     reg,
@@ -261,6 +264,67 @@ function saveHealth(rows: HealthRow[], now: number): void {
   } catch (e) {
     console.error(`claude-account: health cache not written: ${(e as Error).message}`)
   }
+}
+
+/**
+ * What `refresh --all` does after its samples: a line per account that was not kept alive, the re-login asks and the health
+ * cache. 1 when there was such a line.
+ */
+function keepaliveVerdict(reg: Registry, results: Record<string, RefreshResult>): number {
+  // An account that got neither a fresh sample nor an auth verdict was not kept alive.
+  const ids = (of: RefreshResult) =>
+    Object.entries(results)
+      .filter(([, r]) => r === of)
+      .map(([id]) => id)
+  const unresolved = ids('unresolved')
+  const stale = ids('stale')
+  if (stale.length)
+    console.error(
+      `claude-account: refresh --all: ${stale.join(', ')} logged in but still without a fresh sample (stored one older than 6 h or missing, see the lines above)`,
+    )
+  if (unresolved.length)
+    console.error(`claude-account: refresh --all: no fresh sample and no auth verdict for ${unresolved.join(', ')}`)
+  askForRelogins(reg, results)
+  cacheHealth(reg)
+  return unresolved.length || stale.length ? 1 : 0
+}
+
+/** `poll --daemon`: the schedule of poller.ts on the real clock until SIGTERM or SIGINT. */
+async function pollDaemon(): Promise<number> {
+  const stop = new AbortController()
+  for (const s of ['SIGTERM', 'SIGINT'] as const) process.once(s, () => stop.abort())
+  const say = (m: string) => console.error(`claude-account: ${new Date().toISOString()} ${m}`)
+  say('poll: started')
+  await runPoller({
+    now: Date.now,
+    random: Math.random,
+    sleep: (ms, signal) =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          signal.removeEventListener('abort', done)
+          resolve()
+        }
+        const timer = setTimeout(done, ms)
+        signal.addEventListener('abort', done)
+      }),
+    accounts: () => {
+      const reg = loadRegistry()
+      return Object.keys(reg.accounts).filter((id) => reg.accounts[id]?.enabled)
+    },
+    lastFeedAt: (id) => lastFeedAt(id),
+    attempt: async (ids) => {
+      await refresh(loadRegistry(), { poll: ids })
+    },
+    slowLane: async () => {
+      const reg = loadRegistry()
+      keepaliveVerdict(reg, await refresh(reg, { all: true }))
+    },
+    log: say,
+    signal: stop.signal,
+  })
+  say('poll: stopped')
+  return 0
 }
 
 function expiry(reg: Registry, json: boolean, ids?: string[]): void {
@@ -750,6 +814,18 @@ export const VERBS: Verb[] = [
     ],
   },
   {
+    name: 'poll',
+    usage: 'poll --daemon',
+    summary:
+      "the quota poller: samples every enabled account on its own cadence until SIGTERM, with the keepalive's hourly run",
+    detail: [
+      '--daemon   required; runs in the foreground, one line per event on stderr',
+      'An account fed by a statusline in the last hour is attempted every 10 min, an idle one every 30 min, each wait +-20 %;',
+      'the auth cooldown, the 5 min claim and the 429 backoff hold. At start and every 60 min: what `refresh --all` does.',
+    ],
+    caller: 'launchd (the poller job)',
+  },
+  {
     name: 'health',
     usage: 'health [--json] [--wake]',
     summary: 'login and quota health of this machine and its peer; exit 1 on any fail',
@@ -1027,24 +1103,11 @@ export async function main(argv: string[]): Promise<number> {
         claimed: flag(rest, '--claimed')?.split(','),
         all,
       })
-      // The keepalive's verdict: an account that got neither a fresh sample nor an auth verdict was not kept alive.
-      const unresolved = Object.entries(results)
-        .filter(([, r]) => r === 'unresolved')
-        .map(([id]) => id)
-      const stale = Object.entries(results)
-        .filter(([, r]) => r === 'stale')
-        .map(([id]) => id)
-      if (all && stale.length)
-        console.error(
-          `claude-account: refresh --all: ${stale.join(', ')} logged in but still without a fresh sample (stored one older than 6 h or missing, see the lines above)`,
-        )
-      if (all && unresolved.length)
-        console.error(`claude-account: refresh --all: no fresh sample and no auth verdict for ${unresolved.join(', ')}`)
-      if (all) askForRelogins(reg, results)
-      if (all) cacheHealth(reg)
-      if (all && (unresolved.length || stale.length)) return 1
-      return 0
+      return all ? keepaliveVerdict(reg, results) : 0
     }
+    case 'poll':
+      if (!rest.includes('--daemon')) throw new Error('usage: claude-account poll --daemon')
+      return pollDaemon()
     case 'health':
       return health(reg, rest)
     case 'record': {

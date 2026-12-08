@@ -22,7 +22,7 @@ lists the verbs, `claude-account <verb> --help` one in full; `claude-account --v
 | Pick log | `~/.local/share/claude-accounts/picks.jsonl` (`$CLAUDE_ACCOUNTS_PICKS`); usage tracker, the browser extension and the dashboards read it |
 | History | `~/.local/share/claude-accounts/` (`$CLAUDE_ACCOUNTS_HISTORY` is the directory): `samples-YYYY-MM.jsonl` and `resets.jsonl` (§History) |
 | Mode overrides | `~/.local/share/claude-accounts/modes.json` (`$CLAUDE_ACCOUNTS_MODES`) and its audit `modes.jsonl` (§Modes) |
-| Keepalive log | `~/Library/Logs/claude-accounts-keepalive.log`: the stdio of the keepalive job and of the detached refresh a pick spawns |
+| Poll log | `~/Library/Logs/claude-accounts-poll.log`: the stdio of the poller (`poll --daemon`, §Operate) and of the detached refresh a pick spawns |
 | Test seams | `$CLAUDE_ACCOUNTS_SECURITY_BIN` replaces `/usr/bin/security`; `$CLAUDE_ACCOUNTS_SSH` and `$CLAUDE_ACCOUNTS_HC` replace the peer's adapters (the owner's `reloginAsk` command reads `$CLAUDE_ACCOUNTS_RELOGIN` for its script) |
 
 ## The registry
@@ -176,6 +176,16 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    `unresolved`, the keepalive's exit 1). An unreachable or garbled peer is one log line and the run continues
    unchanged. It runs only in the keepalive and the *detached* pick-time refresh; the synchronous refresh a
    non-interactive pick may wait for skips it, so no pick ever waits on ssh.
+
+### The poller
+
+`claude-account poll --daemon` samples on a steady cadence, one per machine, until SIGTERM. An account a statusline fed in the
+last hour is attempted every 10 minutes, an idle one every 30 minutes, each wait times a random 0.8 to 1.2, the first at
+start. An attempt is claimed like any refresh and honours the 30 minute auth cooldown, the 5 minute claim and the 429
+backoff; it does not wait for the sample to be 10 minutes old. At start and every 60 minutes the slow lane does what
+`refresh --all` does (every enabled account, the re-login asks, the health cache); the lines that make that verb exit 1 go
+to the log. The registry is re-read on every tick (at most 60 s apart), and a failing step is one line. It writes the
+per-account cache files and the health cache only (§Contract, Poll log).
 
 ### One weekly figure
 

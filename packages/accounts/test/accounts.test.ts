@@ -2629,9 +2629,9 @@ describe('CLI (isolated HOME)', () => {
     expect(cli(['latest', join(home, 'elsewhere')]).rc).toBe(1)
   })
 
-  test('the detached refresh a pick spawns appends its stderr to the keepalive log', async () => {
+  test('the detached refresh a pick spawns appends its stderr to the poll log', async () => {
     seed(20 * 60_000) // stale sample: the pick claims iu and refreshes it in a detached child
-    const log = join(home, 'Library', 'Logs', 'claude-accounts-keepalive.log')
+    const log = join(home, 'Library', 'Logs', 'claude-accounts-poll.log')
     rmSync(log, { force: true })
     const r = cli(['pick', '--lane', 'bulk'])
     expect(r.out).toBe('unset CLAUDE_CONFIG_DIR') // the child's output never reaches the pick's stdout
