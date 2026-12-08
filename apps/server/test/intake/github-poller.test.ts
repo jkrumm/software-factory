@@ -596,7 +596,7 @@ describe('the GitHub red checks source', () => {
 
   describe('a check of a workflow that only runs by hand', () => {
     const WORKFLOWS = `${API}/repos/o/r/actions/workflows?per_page=100`
-    const RELEASE_RUNS = `${API}/repos/o/r/actions/workflows/7/runs?branch=main&status=completed&per_page=1`
+    const RELEASE_RUNS = `${API}/repos/o/r/actions/workflows/7/runs?branch=main&status=completed&per_page=30`
     const release = (conclusion: string, sha = SHA1) => ({
       name: 'Semantic Release',
       head_sha: sha,
@@ -647,7 +647,7 @@ describe('the GitHub red checks source', () => {
 
     test('a red newest run of another workflow keeps the name down, whatever a green of one says', async () => {
       const { answer } = dispatched(release('success'))
-      const otherRuns = `${API}/repos/o/r/actions/workflows/8/runs?branch=main&status=completed&per_page=1`
+      const otherRuns = `${API}/repos/o/r/actions/workflows/8/runs?branch=main&status=completed&per_page=30`
       const gh = setup({
         projects: [WITH_CHECKS],
         answer: (url) => {
@@ -706,6 +706,39 @@ describe('the GitHub red checks source', () => {
       await gh.poller.pass()
       expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
       expect(gh.logged).toContain('github intake: o/r a full page of workflows, no check is healed from them')
+    })
+
+    /** the newest run skipped the matrix (a proven push); run 99 is the older one whose jobs a test sets */
+    function proven(...jobs: Record<string, unknown>[]) {
+      const { answer } = dispatched(...jobs)
+      const listed = (id: number) => ({ id, workflow_id: 7, event: 'push', status: 'completed', run_attempt: 2 })
+      return (url: string): Response | undefined => {
+        if (url === RELEASE_RUNS) return Response.json({ workflow_runs: [listed(101), listed(99), listed(98)] })
+        if (url === `${API}/repos/o/r/actions/runs/101/jobs?filter=latest&per_page=100`) {
+          return Response.json({ jobs: [{ ...release('skipped', SHA2), name: 'matrix.name' }] })
+        }
+        if (url === `${API}/repos/o/r/actions/runs/98/jobs?filter=latest&per_page=100`) {
+          return Response.json({ jobs: [release('failure')] })
+        }
+        return answer(url)
+      }
+    }
+
+    test('a newer run that skipped the job leaves an older green rerun to speak', async () => {
+      const gh = setup({ projects: [WITH_CHECKS], answer: proven(release('success')), subjects })
+      await gh.poller.pass()
+      await gh.poller.pass()
+      const checks = gh.received.filter((r) => r.signal.source === 'checks')
+      expect(checks[0]?.alert).toMatchObject({ status: 'up', event: `up@${SHA1}:Semantic Release` })
+      // the walk ends at the run that spoke, and a run walked past is read once
+      expect(gh.calls.filter((c) => c.url.includes('/actions/runs/98/jobs'))).toEqual([])
+      expect(gh.calls.filter((c) => c.url.includes('/actions/runs/101/jobs'))).toHaveLength(1)
+    })
+
+    test('a newer run that skipped the job leaves an older red keeping it down', async () => {
+      const gh = setup({ projects: [WITH_CHECKS], answer: proven(release('failure')), subjects })
+      await gh.poller.pass()
+      expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
     })
 
     test('a completed run is read once across passes', async () => {
