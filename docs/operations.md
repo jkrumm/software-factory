@@ -501,7 +501,7 @@ Its packet marks each consumer whose basalt diff is not empty `explore`, and the
 
 A sitting (a planning session, or any chat with the owner) that takes his word on an open owner gate or Spec records it
 there in the same sitting: `factory gate answer <gate> --answer "<the answer>" --note "<his words>"`, or
-`factory artifact verdict <artifact> <looks_good|with_notes|change_this>` on his word. Rows written from his notes do not
+`factory artifact verdict <artifact> --verdict <looks_good|with_notes|changes> --note "<his words>"` on his word. Rows written from his notes do not
 end the wait: the Issue behind the gate or Spec stays held. The sitting's landing check reads `factory read needs` and
 names every open gate or Spec the sitting decided and has not recorded.
 

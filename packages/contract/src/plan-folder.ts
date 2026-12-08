@@ -78,6 +78,7 @@ export function ownerGateGaps({ owner, answers, default: fallback, by }: OwnerGa
   return [
     ...(owner.includes('?') ? [] : ['`owner` is the question itself, with its question mark, not a title']),
     ...(named.length >= 2 ? [] : ['`answers` names at least two answers, each with what it does']),
+    ...(named.length === (answers?.length ?? 0) ? [] : ['`answers` names each answer once']),
     ...(fallback !== undefined && named.includes(fallback) ? [] : ['`default` is one of the `answers`']),
     ...(by === undefined ? ['`by` is the date the default is taken'] : []),
   ]

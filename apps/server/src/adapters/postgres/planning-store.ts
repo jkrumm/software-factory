@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
+import { GateOption } from '@software-factory/contract'
 import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
 import { GATE_ANSWERERS, GATE_KINDS, PLAN_EVENT_KINDS, type PlanningGate } from '../../domains/planning/plan-tables.ts'
@@ -142,6 +143,7 @@ const GateRow = z.object({
   kind: z.enum(GATE_KINDS),
   ref: z.string(),
   default_answer: z.string().nullable(),
+  answers: z.array(GateOption).nullable(),
   due: z.date().nullable(),
   source: z.string(),
   created_at: z.date(),
@@ -525,6 +527,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           kind: row.kind,
           ref: row.ref,
           defaultAnswer: row.default_answer,
+          ...(row.answers === null ? {} : { answers: row.answers }),
           due: row.due,
           source: row.source,
           createdAt: row.created_at,
@@ -548,7 +551,10 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           rearm
             ? tx`ON CONFLICT (issue_id, kind, ref) DO UPDATE SET source = EXCLUDED.source, created_at = EXCLUDED.created_at,
                 checked_at = NULL, passed_at = NULL, outcome = NULL, answered_at = NULL, answered_by = NULL, note = NULL`
-            : tx`ON CONFLICT DO NOTHING`
+            : kind === 'owner'
+              ? tx`ON CONFLICT (issue_id, kind, ref) DO UPDATE SET default_answer = EXCLUDED.default_answer,
+                  due = EXCLUDED.due, answers = EXCLUDED.answers`
+              : tx`ON CONFLICT DO NOTHING`
         } RETURNING issue_id`
       return rows.length === 1
     },

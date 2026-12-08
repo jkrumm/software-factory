@@ -120,7 +120,8 @@ and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and o
 
 An owner gate is the card the owner answers, so `factory plan check` refuses one that he could not act on: `owner` is the
 question itself (a question mark, never a title or a pointer at a conversation), `answers` names at least two answers with
-what each does, `default` is one of them and `by` is the date the factory takes it.
+what each does, `default` is one of them and `by` is the date the factory takes it. `plan graph` and `plan split` refuse
+it too. The lead reads the answer with what it does in a note.
 
 ```yaml
 gates:

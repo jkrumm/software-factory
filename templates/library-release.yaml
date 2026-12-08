@@ -40,10 +40,12 @@ steps:
       what: |-
         <exact paths of the release: the changeset, the version file, the publish step>
       change: |-
+        On a major, a note gives the owner gate's answer: on `hold it`, publish nothing and close the Issue dropped.
         1. Write the changeset: what changed, what a consumer has to do, what breaks.
         2. Publish {{library}} {{version}}.
       acceptance: |-
-        {{library}} {{version}} is on the registry with its changeset. <the command that shows it>
+        {{library}} {{version}} is on the registry with its changeset. <the command that shows it> Or the owner gate was answered
+        `hold it`: nothing is published and the Issue is closed dropped.
       decided: |-
         <each settled choice, with whose it is>
       not: |-

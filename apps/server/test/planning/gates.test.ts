@@ -407,6 +407,43 @@ describe('an owner gate', () => {
     })
   })
 
+  test('a row that restates its question keeps his answer, and the lead reads what the answer does', async () => {
+    const issue = await asked('Which arena?', null, null)
+    const answers = [{ answer: 'the second', does: 'the second arena is built' }]
+    const restated = await world.deps.uow.run(async ({ planning }) =>
+      ok(
+        await planning.saveGate({
+          issue,
+          kind: 'owner',
+          ref: 'Which arena?',
+          defaultAnswer: 'the second',
+          answers,
+          due,
+          source: 'test',
+          createdAt: world.clock.now(),
+        }),
+      ),
+    )
+    expect(value(restated)).toBe(true)
+    value(await answerGate(world.deps, { gate: await gateIdOf(issue), answer: 'the second', actor: 'owner' }))
+    expect((await notesOf(issue))[0]?.text).toContain('It does: the second arena is built')
+    await world.deps.uow.run(async ({ planning }) =>
+      ok(
+        await planning.saveGate({
+          issue,
+          kind: 'owner',
+          ref: 'Which arena?',
+          defaultAnswer: 'the first',
+          due,
+          source: 'test',
+          createdAt: world.clock.now(),
+        }),
+      ),
+    )
+    expect(await gatesOf(issue)).toHaveLength(1)
+    expect((await gatesOf(issue))[0]).toMatchObject({ outcome: 'the second', defaultAnswer: 'the first' })
+  })
+
   test('his answer passes it and is noted; his delegate’s answer and a default can be overruled, his own cannot', async () => {
     const issue = await asked('Which arena?', 'the first')
     const gate = await gateIdOf(issue)

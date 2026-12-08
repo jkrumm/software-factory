@@ -68,12 +68,17 @@ export function releaseGatePort(registry: PackageRegistry, clock: Clock): GatePo
   return { check: (input) => forPass().check(input), forPass }
 }
 
+/** What the row said an answer does, as one line of the lead's note; none for an answer the row did not name. */
+const effectOf = (gate: PlanningGate, answer: string | null): string[] =>
+  (gate.answers ?? []).filter((option) => option.answer === answer).map((option) => `It does: ${option.does}`)
+
 /** What the lead reads of a default taken for the owner. */
 const defaultedText = (gate: PlanningGate): string =>
   [
     `The owner did not answer ${gateRef(gate.id)} by ${gate.due?.toISOString().slice(0, 16).replace('T', ' ')} UTC, so the factory took its default for the owner.`,
     `Question: ${gate.ref}`,
     `Answer: ${gate.defaultAnswer}`,
+    ...effectOf(gate, gate.defaultAnswer),
     'The owner can still overrule it.',
   ].join('\n')
 
@@ -130,6 +135,7 @@ export async function answerGate(
             `${name} is answered.`,
             `Question: ${gate.ref}`,
             `Answer: ${input.answer}`,
+            ...effectOf(gate, input.answer),
             ...(note ? [`Note: ${note}`] : []),
             ...(gate.outcome ? [`It replaces "${gate.outcome}", which the ${gate.answeredBy} gave.`] : []),
           ].join('\n'),

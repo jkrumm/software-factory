@@ -6,7 +6,7 @@ import type { OpenIssue } from './queue.ts'
 import type { ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
-import type { GateOption, IssueKind, TriageCandidate } from '@software-factory/contract'
+import type { IssueKind, TriageCandidate } from '@software-factory/contract'
 import type { HeldEdge } from './edge-need.ts'
 import type { GateKind, PlanEvent, PlanRecord, PlanRowRecord, GateAnswerer, PlanningGate } from './plan-tables.ts'
 
@@ -147,13 +147,14 @@ export interface PlanningStore {
   removePlanRow(row: { project: string; key: string }): Promise<void>
   /** the gates of one Issue, or of every Issue */
   gates(issue?: IssueId): Promise<PlanningGate[]>
-  /** false when the gate is stored already; `rearm` (a lead's own wait) opens a stored one again instead */
+  /**
+   * False when the gate is stored already; `rearm` (a lead's own wait) opens a stored one again instead. A stored owner
+   * gate takes the new default, date and answers (true), and keeps any answer it was given.
+   */
   saveGate(
-    gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'due' | 'source' | 'createdAt'> & {
+    gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'answers' | 'due' | 'source' | 'createdAt'> & {
       issue: IssueId
       rearm?: boolean
-      /** an owner gate's answers, in the row's order; stored for the owner's list, which reads them */
-      answers?: readonly GateOption[] | null
     },
   ): Promise<boolean>
   /**
