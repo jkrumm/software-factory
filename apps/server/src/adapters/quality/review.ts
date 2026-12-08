@@ -72,6 +72,8 @@ const DECLINED = ['wrong', 'intentional', 'irrelevant']
 
 const TIER_ORDER = ['none', 'light', 'standard', 'deep']
 
+const owesReview = ({ required }: { required: string }) => !FREE_TIERS.includes(required)
+
 /**
  * agw's review commands over the ship's ranges (`agw review route` and `agw review covered`, `--format json`, no
  * model). The ledger is agw's, with one router and one coverage judgment: this only asks. Any failure is an error
@@ -101,6 +103,9 @@ export class AgwReview implements Review {
         (top, one) => (TIER_ORDER.indexOf(one.tier) > TIER_ORDER.indexOf(top) ? one.tier : top),
         'none',
       )
+      // a commit a land kept the review of is as reviewed as one agw names a review for
+      const reviewed =
+        reads.some((one) => one.reviewed) || open.some((commit) => kept.shas.has(commit.sha) && owesReview(commit))
       return ok({
         tier,
         // a range agw refuses without naming a commit stays refused
@@ -108,6 +113,7 @@ export class AgwReview implements Review {
           (one) => one.covered || (one.uncovered.length > 0 && one.uncovered.every((c) => kept.shas.has(c.sha))),
         ),
         uncovered,
+        ...(reviewed ? { reviewed } : {}),
         ...(jobs.length > 0 ? { jobs } : {}),
       })
     } catch (error) {
@@ -142,7 +148,14 @@ export class AgwReview implements Review {
       }
     })
     const jobs = [...new Set(cover.data.commits.flatMap((commit) => (commit.coveredBy ? [commit.coveredBy] : [])))]
-    return ok({ tier: route.data.tier, covered: cover.data.covered, uncovered, ...(jobs.length > 0 ? { jobs } : {}) })
+    const reviewed = cover.data.commits.some((commit) => commit.coveredBy && owesReview(commit))
+    return ok({
+      tier: route.data.tier,
+      covered: cover.data.covered,
+      uncovered,
+      ...(reviewed ? { reviewed } : {}),
+      ...(jobs.length > 0 ? { jobs } : {}),
+    })
   }
 
   /**

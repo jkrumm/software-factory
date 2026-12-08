@@ -148,6 +148,18 @@ test('a range agw routes to light owes no review (NL12); a standard or deep comm
     uncovered: [deep],
     reason: expect.not.stringContaining('fix: y'),
   })
+  // reviewed deep and standard commits with one light commit left over: a reviewed range, not an exempt one
+  expect(
+    reviewOf({ ...base, read: { tier: 'deep', covered: false, uncovered: [light], reviewed: true } }),
+  ).toMatchObject({
+    status: 'covered',
+    tier: 'deep',
+    uncovered: [],
+    reason: null,
+  })
+  expect(reviewOf({ ...base, read: { tier: 'deep', covered: false, uncovered: [deep], reviewed: true } }).status).toBe(
+    'uncovered',
+  )
   // fail closed: no listed commit, or a tier agw may add, is still an absence
   expect(reviewOf({ ...base, read: { tier: 'standard', covered: false, uncovered: [] } }).status).toBe('uncovered')
   expect(
