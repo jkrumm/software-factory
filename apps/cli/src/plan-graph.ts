@@ -198,8 +198,7 @@ export function planFolderGraph(rows: readonly FolderRow[], project: string): Pl
     const gates: PlanGateKind[] = (head.gates ?? []).map((gate) => Object.keys(gate)[0] as PlanGateKind)
     if ((head.needs ?? []).some((need) => typeof need !== 'string')) gates.push('date')
     if (head.checkpoint === 'gate') gates.push('owner')
-    const free =
-      !done && (head.after?.length ?? 0) + (head.needs?.length ?? 0) + (head.gates?.length ?? 0) === 0
+    const free = !done && (head.after?.length ?? 0) + (head.needs?.length ?? 0) + (head.gates?.length ?? 0) === 0
     return planned(key, head.repo ?? project, {
       seat,
       filed,
@@ -212,7 +211,10 @@ export function planFolderGraph(rows: readonly FolderRow[], project: string): Pl
   const keys = new Set(drawn.map((row) => row.key))
   return assemble(
     nodes,
-    drawn.filter((row) => !row.done).flatMap(edgesOf).filter((edge) => keys.has(edge.to)),
+    drawn
+      .filter((row) => !row.done)
+      .flatMap(edgesOf)
+      .filter((edge) => keys.has(edge.to)),
   )
 }
 

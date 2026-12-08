@@ -48,7 +48,11 @@ describe('GET /v1/plan-graph', () => {
     await issue('issue_5', 'queued')
     await row('first', {})
     await row('second', { needs: ['first'] })
-    await row('third', { needs: ['second'], seat: { tier: 'opus', effort: 'high', why: 'hard' }, gates: [{ release: 'ui 4' }] })
+    await row('third', {
+      needs: ['second'],
+      seat: { tier: 'opus', effort: 'high', why: 'hard' },
+      gates: [{ release: 'ui 4' }],
+    })
     await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan) VALUES
       ('app', 'first', 'issue_4', ${NOW}, 'app/tables'), ('app', 'second', 'issue_5', ${NOW}, 'app/tables')`
     await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at, held_at)

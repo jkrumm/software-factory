@@ -88,11 +88,10 @@ interface Declared {
 /** The edges a row file writes; `{row, days, closed}` is released by any close, so it is an `after` edge. */
 const declaredOf = (head: Head): Declared[] => [
   ...(head.after ?? []).map((ref): Declared => ({ ref, kind: 'after', days: null })),
-  ...(head.needs ?? []).map(
-    (need): Declared =>
-      typeof need === 'string'
-        ? { ref: need, kind: 'needs', days: null }
-        : { ref: need.row, kind: need.closed ? 'after' : 'needs', days: need.days },
+  ...(head.needs ?? []).map((need): Declared =>
+    typeof need === 'string'
+      ? { ref: need, kind: 'needs', days: null }
+      : { ref: need.row, kind: need.closed ? 'after' : 'needs', days: need.days },
   ),
   ...(head.follows ?? []).map((ref): Declared => ({ ref, kind: 'follows', days: null })),
   ...(head.supersedes ?? []).map((ref): Declared => ({ ref, kind: 'supersedes', days: null })),
