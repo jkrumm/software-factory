@@ -143,13 +143,11 @@ const HEADS: Record<ColumnId, { title: string; hint?: InfoWord; width: string; a
   },
   production: {
     title: 'Red: an incident open; warn: a regression in 7 days; lit: in Watch',
-    hint: 'incident',
     width: '7.5rem',
     align: 'right',
   },
   hygiene: {
     title: 'Probes clean of run in the newest pass, and the oldest finding still raised',
-    hint: 'probe',
     width: '7rem',
     align: 'right',
   },
