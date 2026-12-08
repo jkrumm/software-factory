@@ -168,8 +168,8 @@ click, and keeps the working screen where it was.
   chart; every chart has a hover tooltip and a table or numbers beside it. Raw colours fail
   `apps/console/test/no-raw-colour.test.ts`.
 - Every card and row is a link: pointer cursor, hover and focus states, the keyboard reaches it.
-- Times are relative with the absolute time on hover (a time inside a signal's own words has none: an EventList body is a
-  string). An origin is a word plus its source.
+- Times are relative with the absolute time on hover (none on a time inside a signal's own words, as an EventList body is a
+  string, nor on a Set by you row, whose RowList value is one). An origin is a word plus its source.
 - Every domain word a stranger would not know (Errand, Decision, Judge, quarantined signal, Not started, Checking) carries an
   InfoHint.
 - The page never goes stale: an event invalidates the queries, a reconnect refetches, a persisted snapshot never hides
@@ -309,7 +309,7 @@ holds what a script can hold.
   Issue, a project or the queue (Capacity, the Issue and project pages, the Pulse's Shipped) uses a word of "The host" or "The figures
   on a card" in `docs/language.md`, whose definition ends in "What to do:" and the step. A Targets KPI is a measure against a
   target: its hint is the glossary word, and the same ⓘ says what it counts and which way is good. An `InfoHint` beside a word
-  with a definition longer than two sentences carries "Read more in the language guide"; a card's ⓘ holds words only, so it has no link.
+  with a definition longer than two sentences carries "Read more in the language guide"; a Section's or a RowList's `info` takes the same link through `infoOf`; a StatCard's ⓘ holds words only.
 - **One word per glossary term:** repo (not repository), artifact (not document), Issue (not item or task), lead (not worker).
   The count words are Not started, In work and Checking, and Planned for a plan row that is no Issue yet (the table in `packages/contract/src/reasons.ts`; `scripts/vocabulary.ts`).
 - **Cut what the layout says,** and every word on the voice guide's ban list (leverage, robust, seamless, harness, ...).

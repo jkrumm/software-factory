@@ -20,7 +20,7 @@ import { issueNumber } from '@/lib/needs'
 import { useSince, useVisitMark } from '@/queries/needs'
 import { isQuiet, SINCE_HAPPENED, type SinceKey, type SinceRow, sinceRows, visitWords, windowWords } from '@/lib/since'
 import { cn } from 'basalt-ui/core/cn'
-import { Section as PageSection, useSizeClass } from 'basalt-ui/page'
+import { CardGrid, Section as PageSection, useSizeClass } from 'basalt-ui/page'
 
 /** The band's height depends on what happened, so its skeleton takes the height the band had on the last visit (and a typical one before the first). */
 const FALLBACK_HEIGHT = { wide: 310, compact: 392 }
@@ -224,11 +224,12 @@ export function SinceBand({ now }: { now: number }) {
         <div className="@regular:hidden">
           <CompactBand rows={rows} now={now} />
         </div>
-        {/* oxlint-disable-next-line basalt/tw-off-law -- a 20rem track keeps four categories across at 1800 and two on a tablet; CardGrid's 15rem and 30rem tiers give six or three; upstream:5792 */}
-        <div className="hidden grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-x-6 gap-y-6 @regular:grid">
-          {rows.map((row) => (
-            <Category key={row.key} row={row} now={now} />
-          ))}
+        <div className="hidden @regular:block">
+          <CardGrid min="list">
+            {rows.map((row) => (
+              <Category key={row.key} row={row} now={now} />
+            ))}
+          </CardGrid>
         </div>
       </div>
     </Section>

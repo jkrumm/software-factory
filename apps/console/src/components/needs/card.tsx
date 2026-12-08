@@ -89,7 +89,7 @@ export function NeedCard({
           <span className="flex h-6 items-center">
             <ProjectChip item={item} />
           </span>
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string; upstream:5764 */}
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string; upstream:5967 */}
           <h3 className="min-w-0 flex-1 text-md leading-normal font-medium wrap-anywhere">
             <Link
               ref={header}

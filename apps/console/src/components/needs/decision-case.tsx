@@ -47,7 +47,7 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
     <div className="grid gap-5" data-decision-case>
       <div data-above-folds className="grid gap-5">
         <div className="grid gap-2">
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the question is the case's headline, larger than a card title and never cut; Section and CardBand draw a title-size heading; upstream:5764 */}
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the question is the case's headline, larger than a card title and never cut; Section and CardBand draw a title-size heading; upstream:5967 */}
           <h3 className="font-heading text-xl font-semibold tracking-tight wrap-anywhere">{data.question}</h3>
           {data.class ? (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">

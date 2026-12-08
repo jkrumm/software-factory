@@ -61,7 +61,7 @@ function Acceptance({ ship }: { ship: Ship }) {
         const met = line.status === 'met'
         const StatusIcon = met ? CheckCircleIcon : XCircleIcon
         return (
-          // oxlint-disable-next-line basalt/primitive-bypass -- one verdict and one long sentence per statement, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
+          // oxlint-disable-next-line basalt/primitive-bypass -- one verdict and one long sentence per statement, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5967
           <li key={`${line.status}|${index}`} className="flex items-start gap-2 py-1.5 not-first:border-t">
             <StatusIcon
               weight="fill"
@@ -119,7 +119,7 @@ export function Evidence({ issue, now }: { issue: ReadIssueDetail; now: number }
         <Fold title="Recorded evidence" count={issue.evidence.length}>
           <ul className="flex flex-col text-sm">
             {issue.evidence.map((line) => (
-              // oxlint-disable-next-line basalt/primitive-bypass -- a kind, a note, an age and a link wrap on one line, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
+              // oxlint-disable-next-line basalt/primitive-bypass -- a kind, a note, an age and a link wrap on one line, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5967
               <li
                 key={`${line.kind}|${line.at}`}
                 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 not-first:border-t"

@@ -32,7 +32,7 @@ export function Header({ issue, now, narrow }: { issue: ReadIssueDetail; now: nu
           {regressions > 0 ? <Lozenge tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null}
           <ProjectChip name={issue.repoName} />
         </div>
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- the Issue's own title, under its badges, on the page and in the peek; Section titles parts with h2 and h3, and the peek has no PageBar; upstream:5764 */}
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- the Issue's own title, under its badges, on the page and in the peek; Section titles parts with h2 and h3, and the peek has no PageBar; upstream:5967 */}
         <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
         {issue.summary ? <p className="max-w-xl text-sm text-muted-foreground">{issue.summary}</p> : null}
         <nav aria-label="Next moves" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">

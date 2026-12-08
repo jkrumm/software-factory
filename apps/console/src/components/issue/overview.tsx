@@ -130,7 +130,7 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
   return (
     <ol className="flex flex-col text-sm">
       {issue.sessions.map((session, index) => (
-        // oxlint-disable-next-line basalt/primitive-bypass -- an attempt with its chips, summary and three figures, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and one figure in a titled card; upstream:5791
+        // oxlint-disable-next-line basalt/primitive-bypass -- an attempt with its chips, summary and three figures, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and one figure in a titled card; upstream:5967
         <li key={session.id} className="flex items-start gap-6 py-3 not-first:border-t">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

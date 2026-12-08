@@ -22,7 +22,7 @@ export function Section({ title, hint, aside, level = 2, children, className }: 
   return (
     <section aria-labelledby={id} className={cn('min-w-0', className)}>
       <div className="flex items-center gap-2 border-b pb-2">
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- this heading row ends in a right-aligned aside of any node (a count, an age, links) and the section takes the caller's spacing class, so the heading is written here; upstream:5764 */}
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- this heading row ends in a right-aligned aside of any node (a count, an age, links) and the section takes the caller's spacing class, so the heading is written here; upstream:5967 */}
         <Heading id={id} className="text-md leading-normal font-semibold tracking-tight">
           {title}
         </Heading>
