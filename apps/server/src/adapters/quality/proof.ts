@@ -104,7 +104,8 @@ export class MakeAndProbes implements Proof {
   private async ci(repo: string, input: ProofInput['ci'], base?: string): Promise<Check[]> {
     if (!input || !this.options.ci) return []
     const sha = input.mergedSha ?? input.landedAt
-    const read = await this.options.ci.ofCommit({ repo, sha })
+    const head = input.head
+    const read = await this.options.ci.ofCommit({ repo, sha, ...(head ? { head: head.sha } : {}) })
     if (!read.ok) return [{ name: 'ci', ok: true, unread: true, detail: `CI was not read: ${read.error.detail}` }]
     // Only a red asks further. One a later commit has cleared is gone; else it is compared with the commit before it: the
     // same check red there was not this change's. A later commit that cannot be read leaves the red as it is.
@@ -119,6 +120,7 @@ export class MakeAndProbes implements Proof {
         now: new Date(input.now),
         parent: parent?.ok ? parent.value : null,
         clearedBy,
+        head,
       }),
     ]
   }

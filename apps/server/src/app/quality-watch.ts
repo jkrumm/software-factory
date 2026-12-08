@@ -17,7 +17,8 @@ import {
   stepOf,
   type Timing,
 } from '../domains/quality/watch.ts'
-import type { OpenWatch } from '../domains/quality/store.ts'
+import type { OpenWatch, QualityStore } from '../domains/quality/store.ts'
+import { repoNameOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { EffectPorts } from '../domains/work/ports.ts'
@@ -104,6 +105,8 @@ export interface WatchDeps extends OpenDeps {
 }
 
 const LEASE_MS = 15 * 60_000
+/** How far back the CI ledger is asked for a workflow only the default branch runs. */
+const PUSH_ONLY_WINDOW_MS = 30 * 24 * 60 * 60_000
 
 /** How the watch times its checks until the project says otherwise: the first retry a minute on, a blocked checkout looked at again after five. */
 export const DEFAULT_TIMING: Timing = { retryMs: DEFAULT_RETRY_MS, recheckMs: DEFAULT_RECHECK_MS }
@@ -169,11 +172,11 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
     const baseline = before || owned.length > 0 ? [...(before ?? []), ...owned] : null
     // Under deploy mode `make` alone is this read: a push that deploys by itself (`auto`) may carry a document live.
     const reaches = reachesRuntime((await quality.view(watch.issueId)).ships)
-    return ok({ issue, ship, baseline, reaches })
+    return ok({ issue, ship, baseline, reaches, head: await headProof(quality, issue, ship?.commits, now) })
   })
   if (!claimed.ok) return claimed
   if (!claimed.value) return ok(undefined)
-  const { issue: watched, ship, baseline, reaches } = claimed.value
+  const { issue: watched, ship, baseline, reaches, head } = claimed.value
   const where = await watchedRepo(deps, watched, watch.attempt, ship?.commits)
   if (!where.ok) return releaseThen(release, where)
   const repo = where.value
@@ -197,6 +200,7 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
             mergedSha: ship.commits.mergedSha ?? null,
             mergedAt: ship.commits.mergedAt,
             now: now.toISOString(),
+            ...(head ? { head } : {}),
           },
         }
       : {}),
@@ -280,6 +284,26 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
   if (recorded.value === 'passed') pass.passed++
   if (recorded.value === 'regressed') pass.regressed++
   return ok(undefined)
+}
+
+/**
+ * The head whose CI stands for the merged commit: only where the ship found their trees equal, and the CI ledger holds
+ * runs of the repo, which alone can say whether the default branch runs a workflow the head did not.
+ */
+async function headProof(
+  quality: QualityStore,
+  issue: Issue,
+  shipped: CommitsEvidence | null | undefined,
+  now: Date,
+): Promise<NonNullable<ProofInput['ci']>['head']> {
+  const head = shipped?.head
+  if (!head?.sameTree) return undefined
+  const pushOnly = await quality.pushOnlyWorkflow({
+    repo: repoNameOf(shipped?.repo ?? issue.repo),
+    branch: head.branch,
+    since: new Date(now.getTime() - PUSH_ONLY_WINDOW_MS),
+  })
+  return pushOnly === null ? undefined : { sha: head.sha, pushOnly }
 }
 
 async function releaseThen(

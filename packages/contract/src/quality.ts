@@ -29,6 +29,8 @@ const CommitsEvidence = z.object({
   mergedSha: z.string().nullable().optional(),
   /** what the change added to its base branch: `base` the commit before it, `head` its last commit there; absent where unread */
   landedRange: Range.optional(),
+  /** the pull request's head against `mergedSha`, compared once at the ship; absent where unread */
+  head: z.object({ sha: z.string(), sameTree: z.boolean(), branch: z.string() }).optional(),
   mergedAt: z.iso.datetime({ offset: true }).nullable(),
   /** the branch the change landed on, when it is not the remote's default (a fix on a release branch); absent: the default branch */
   base: z.string().optional(),

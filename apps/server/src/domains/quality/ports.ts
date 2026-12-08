@@ -57,10 +57,16 @@ export interface Review {
 
 /** GitHub's CI, read only. Any failure is an error result: the ship records it as `unknown`, the watch does not hold on it. */
 export interface Ci {
-  /** the pull request the named commits landed through (the first of at most three that has one) and the CI of its head */
-  ofShip(input: { repo: string; commits: readonly string[] }): Promise<Result<CiRead>>
-  /** the CI of one commit as the default branch has it */
-  ofCommit(input: { repo: string; sha: string }): Promise<Result<CiState>>
+  /**
+   * the pull request the named commits landed through (the first of at most three that has one) and the CI of its head;
+   * with `mergedSha`, also whether that commit's tree is the head's
+   */
+  ofShip(input: { repo: string; commits: readonly string[]; mergedSha?: string | null }): Promise<Result<CiRead>>
+  /**
+   * the CI of one commit as the default branch has it. `head` names a head of the same tree: where its CI reads green,
+   * the checks it ran count for the commit (`standingOnHead`, `byHead`); one that cannot be read changes nothing
+   */
+  ofCommit(input: { repo: string; sha: string; head?: string }): Promise<Result<CiState>>
   /** the CI of the first parent of one commit: the default branch as it stood before that commit landed */
   ofParent(input: { repo: string; sha: string }): Promise<Result<CiState>>
   /**
@@ -88,7 +94,17 @@ export interface ProofInput {
    * someone else may have moved) stands in where it is unknown. `mergedAt` (null when unknown) and `now` are ISO times,
    * passed in so the check stays deterministic.
    */
-  ci?: { landedAt: string; mergedSha?: string | null; mergedAt: string | null; now: string }
+  ci?: {
+    landedAt: string
+    mergedSha?: string | null
+    mergedAt: string | null
+    now: string
+    /**
+     * Set where `mergedSha` has the tree of the pull request's head and the CI ledger knows the repo. `pushOnly`: the
+     * ledger holds a push run, on the branch merged into, of a workflow that never ran on a pull request.
+     */
+    head?: { sha: string; pushOnly: boolean }
+  }
   probes: ProjectChecks['probes']
   /** the branch the shipped change landed on when it is not the remote's default: the checkout and the scratch worktree follow `origin/<it>` */
   base?: string

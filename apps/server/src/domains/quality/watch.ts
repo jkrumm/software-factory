@@ -133,18 +133,35 @@ function redBefore(state: CiState, parent: CiState | null): boolean {
  * watch passes on it. A parent that is not red, or not read (null), leaves the red the change's. Only the first failing
  * check of each is compared, so a second, new red behind an inherited first one is not told apart. A red that a later
  * commit containing this one has cleared (`clearedBy`, its sha) is a pass: the default branch no longer has it.
+ * Where the pull request's head has the commit's tree and is green (`head`, `state.byHead`), the detail of a pass names
+ * it, and a commit that shows no check yet passes at once unless a workflow runs on push alone (`head.pushOnly`).
  */
 export function ciCheck(
   state: CiState,
-  input: { sha: string; mergedAt: Date | null; now: Date; parent?: CiState | null; clearedBy?: string | null },
+  input: {
+    sha: string
+    mergedAt: Date | null
+    now: Date
+    parent?: CiState | null
+    clearedBy?: string | null
+    head?: { sha: string; pushOnly: boolean }
+  },
 ): Check {
   const name = 'ci'
   const short = input.sha.slice(0, 7)
   const age = input.mergedAt ? input.now.getTime() - input.mergedAt.getTime() : Number.POSITIVE_INFINITY
   const link = state.url ? ` (${state.url})` : ''
   switch (state.status) {
-    case 'green':
-      return { name, ok: true, detail: `CI green for ${short}` }
+    case 'green': {
+      if (!input.head || !state.byHead) return { name, ok: true, detail: `CI green for ${short}` }
+      const { proven } = state.byHead
+      const counted = proven > 0 ? `, ${proven} check(s) counted by the head's run` : ''
+      return {
+        name,
+        ok: true,
+        detail: `CI green for ${short}: same tree as the green head ${input.head.sha.slice(0, 7)}${counted}`,
+      }
+    }
     case 'red':
       if (input.clearedBy)
         return {
@@ -165,6 +182,12 @@ export function ciCheck(
         return { name, ok: false, detail: `CI did not finish: ${state.reason ?? 'still running'} for ${short}${link}` }
       return { name, ok: false, blocked: true, detail: `CI is still running for ${short}${link}` }
     case 'missing':
+      if (input.head && state.byHead?.shown === 0 && !input.head.pushOnly)
+        return {
+          name,
+          ok: true,
+          detail: `CI passed for ${short} by its head ${input.head.sha.slice(0, 7)}: same tree and green, no check on the commit yet and no workflow that runs on push alone`,
+        }
       if (age >= CI_VISIBLE_MS)
         return { name, ok: true, unread: true, detail: `CI not read: no CI run found for ${short}` }
       return {

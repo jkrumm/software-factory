@@ -72,6 +72,15 @@ export interface LedgerThread {
   findings: { total: number; important: number; applied: number; declined: number; open: number }
 }
 
+/** The head of the pull request a ship landed through, beside the commit that merged it. */
+export interface MergedHead {
+  sha: string
+  /** the merged commit has exactly the head's tree: what CI proved of the head it proved of the merge */
+  sameTree: boolean
+  /** the branch the pull request merged into */
+  branch: string
+}
+
 /** The merged commits a ship named, as evidence. */
 export interface CommitsEvidence {
   commits: string[]
@@ -84,6 +93,8 @@ export interface CommitsEvidence {
   mergedSha?: string | null
   /** what the change added to its base branch (`CommitRead.landedRange`); absent where unread, and on older evidence */
   landedRange?: ReviewRange
+  /** the pull request's head against `mergedSha`, compared once at the ship; absent where unread, and on older evidence */
+  head?: MergedHead
   mergedAt: string | null
   /** whether any path is one a deploy carries: docs, text and tests are not */
   deploys: boolean
@@ -257,10 +268,24 @@ export type CiState = {
   url: string | null
   /** the failing check by name, or why there is nothing to read */
   reason: string | null
+  /** set where the commit was read against a green head of the same tree (`standingOnHead`) */
+  byHead?: {
+    /** how many of the commit's checks count as green by the head's run */
+    proven: number
+    /** how many checks the commit shows */
+    shown: number
+  }
 }
 
 /** CI of the pull request a ship landed through: its number and head, and what CI said of that head. */
-export type CiRead = CiState & { pr: number | null; headSha: string | null }
+export type CiRead = CiState & {
+  pr: number | null
+  headSha: string | null
+  /** the branch the pull request merged into */
+  base?: string
+  /** whether the merged commit's tree equals the head's; absent where it was not compared */
+  sameTree?: boolean
+}
 
 /**
  * The CI conclusion of the pull request a ship landed through. Recorded with its reason and never a refusal (NL23);
@@ -296,6 +321,26 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
     url: null,
     reason: lines.length === 0 ? 'no check ran' : 'no check concluded in success or failure',
   }
+}
+
+/**
+ * The merged commit's checks, each one the head ran green under the same name counted green: for a merge with the head's
+ * own tree. A check the head did not run stays as it is. Null where the head is not green as a whole.
+ */
+export function standingOnHead(
+  merged: readonly CiLine[],
+  head: readonly CiLine[],
+): { lines: CiLine[]; proven: number } | null {
+  if (ciStateOf(head).status !== 'green') return null
+  const ran = new Set(head.filter((line) => conclusionVerdict(line.conclusion) === 'green').map((line) => line.name))
+  let proven = 0
+  const lines = merged.map((line) => {
+    if (!ran.has(line.name) || (line.status === 'completed' && conclusionVerdict(line.conclusion) === 'green'))
+      return line
+    proven++
+    return { ...line, status: 'completed', conclusion: 'success' }
+  })
+  return { lines, proven }
 }
 
 /** A check's name without a shard suffix: a reshuffle or another shard count keeps the family. */

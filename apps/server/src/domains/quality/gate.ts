@@ -62,6 +62,11 @@ export function judgeShip(input: {
   }
   const read = input.commits.value
   if (read.commits.length === 0) return refuse('ship names no merged commit')
+  const pull = input.ci?.read
+  const head =
+    read.mergedSha && pull?.headSha && pull.base && pull.sameTree !== undefined
+      ? { sha: pull.headSha, sameTree: pull.sameTree, branch: pull.base }
+      : null
   return {
     accepted: true,
     commits: {
@@ -72,6 +77,7 @@ export function judgeShip(input: {
       // A range of another repo is left off: what reads it traces later fixes in the Issue's own.
       ...(read.landedRange && !input.elsewhere ? { landedRange: read.landedRange } : {}),
       ...(input.elsewhere ? { repo: input.elsewhere } : {}),
+      ...(head ? { head } : {}),
       mergedAt: read.mergedAt?.toISOString() ?? null,
       deploys: deploys(read.paths, input.deployPaths),
       paths: read.paths.slice(0, MAX_RECORDED),

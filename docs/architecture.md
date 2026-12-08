@@ -203,6 +203,11 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
 - **CI of a pull-request repo** (`ship: via: pr`): Verify reads the default branch's CI for the exact merged commit (`mergedSha`). Running or not yet
   visible is looked at again after `FACTORY_VERIFY_RECHECK_MS`; running past an hour is red; none after 10 min passes with that said. A pass whose CI
   could not be read is marked `unread` and counted apart (`read/ci-unread.ts`). A pending CI wins over a red `make verify` until it settles.
+- **The head's run stands** where the ship found the merged commit's tree equal to the pull request head's (compared once, stored as `head` on the
+  commits evidence) and the head reads green: a check of the merged commit that the head ran green under the same name counts as green, and a check the
+  head did not run is judged as above. A merged commit with no check yet passes at once, unless `factory.ci_runs` holds, for the branch merged into in
+  the last 30 days, a `push` run of a workflow that never ran on `pull_request`. Unequal trees, an unread head, or a repo with no row in the ledger
+  change nothing. The check's detail names the head.
 - **Reopen** (`app/quality-reopen.ts`) is the owner's, within 30 days of closing.
 
 ## Checkpoints
