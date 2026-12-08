@@ -401,7 +401,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           return ok(triaged('amended', 'healed', issue.id, stored))
         }
       }
-      // Only a subject an alert filed or joined is still down: a request's own subject has no alert to recover from.
+      // Only a subject a down filed or joined is still down: a request's own subject, or an event subject of GitHub, has no down to recover from.
       const alerted = new Set((await s.intake.alertFacts(issue.id)).map((alert) => alert.subject))
       const stillDown = all.filter(
         (subject) => subject.id !== latest.id && subject.upAt === null && alerted.has(subject.subject),
