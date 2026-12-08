@@ -20,7 +20,7 @@ import { issueNumber } from '@/lib/needs'
 import { useSince, useVisitMark } from '@/queries/needs'
 import { isQuiet, SINCE_HAPPENED, type SinceKey, type SinceRow, sinceRows, visitWords, windowWords } from '@/lib/since'
 import { cn } from 'basalt-ui/core/cn'
-import { useSizeClass } from 'basalt-ui/page'
+import { Section as PageSection, useSizeClass } from 'basalt-ui/page'
 
 /** The band's height depends on what happened, so its skeleton takes the height the band had on the last visit (and a typical one before the first). */
 const FALLBACK_HEIGHT = { wide: 310, compact: 392 }
@@ -168,12 +168,10 @@ function CompactBand({ rows, now }: { rows: SinceRow[]; now: number }) {
         <Fold title="Show what changed">
           <div className="grid gap-5">
             {listed.map((row) => (
-              <div key={row.key} className="grid gap-2">
-                {/* oxlint-disable-next-line basalt/primitive-bypass -- a category's small label inside the fold; Section draws an h3 at title size, as large as the band's own heading; upstream:5764 */}
-                <h3 className="text-xs font-medium text-muted-foreground">{row.label}</h3>
+              <PageSection key={row.key} title={row.label} headingLevel={3}>
                 <Items row={row} items={[...row.shown, ...row.folded]} now={now} />
                 {row.more > 0 ? <p className="text-xs text-muted-foreground">and {row.more} more</p> : null}
-              </div>
+              </PageSection>
             ))}
           </div>
         </Fold>

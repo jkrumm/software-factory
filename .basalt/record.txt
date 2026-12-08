@@ -47,7 +47,6 @@ waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx --
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the plot of the time axis, as tall as its lanes of chips need: a box for them, not a bar sized by a value
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the screen-reader reading of the axis above, hidden from sight: nothing to sort, page or open
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the stem from the axis up to a chip: as long as its lane is high, it states no quantity
-waiver basalt/primitive-bypass apps/console/src/components/issue/aside.tsx -- a quiet label over a short list inside a Section; a Section here would title it as large as the part that holds it; upstream:5764
 waiver basalt/primitive-bypass apps/console/src/components/issue/checkpoints.tsx -- a note's whole text over its delivery line, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
 waiver basalt/primitive-bypass apps/console/src/components/issue/checkpoints.tsx -- an option's words with its chips, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
 waiver basalt/primitive-bypass apps/console/src/components/issue/checkpoints.tsx -- one link of five columns of text, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5791
@@ -66,15 +65,7 @@ waiver basalt/primitive-bypass apps/console/src/components/needs/card.tsx -- the
 waiver basalt/primitive-bypass apps/console/src/components/needs/decision-case.tsx -- the question is the case's headline, larger than a card title and never cut; Section and CardBand draw a title-size heading; upstream:5764
 waiver basalt/primitive-bypass apps/console/src/components/needs/defaulted.tsx -- a question and its answer wrap over as many lines as they need; RowList cuts each row's words to one line; upstream:5791
 waiver basalt/primitive-bypass apps/console/src/components/needs/exhibit.tsx -- the few rows a lead wrote into the exhibit, one per option: fixed content with nothing to sort or page
-waiver basalt/primitive-bypass apps/console/src/components/needs/headings.tsx -- a field label in capitals at level 4; Section draws only an h2 or h3 at title size; upstream:5764
-waiver basalt/primitive-bypass apps/console/src/components/needs/headings.tsx -- a muted group label under the larger Intake line, whose id names its section; Section draws a title-size heading with an id of its own; upstream:5764
 waiver basalt/primitive-bypass apps/console/src/components/needs/set-by-you.tsx -- a switch's summary wraps over as many lines as it needs; RowList cuts each row's words to one line; upstream:5791
-waiver basalt/primitive-bypass apps/console/src/components/needs/since-band.tsx -- a category's small label inside the fold; Section draws an h3 at title size, as large as the band's own heading; upstream:5764
-waiver basalt/primitive-bypass apps/console/src/components/project/activity.tsx -- Day headings are navigation anchors inside one history list, not separate page sections.
-waiver basalt/primitive-bypass apps/console/src/components/project/activity.tsx -- Each production list has a compact heading with its own count inside the Production section; upstream:5764.
-waiver basalt/primitive-bypass apps/console/src/components/project/overview.tsx -- Keep the compact Issue-list heading with its count and definition within the overview section; upstream:5764.
-waiver basalt/primitive-bypass apps/console/src/components/project/overview.tsx -- Keep the plan-list heading with its definition and count inside the Next section; upstream:5764.
-waiver basalt/primitive-bypass apps/console/src/components/project/setup.tsx -- The findings table is a subsection of Hygiene with a compact count heading; upstream:5764.
 waiver basalt/primitive-bypass apps/console/src/components/project/table.tsx -- Keep heading navigation in the compact hover digest without a page-section frame.
 waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's
 waiver basalt/primitive-bypass apps/console/src/components/shortcuts-dialog.tsx -- a label and its key caps, parted by a hairline; RowList's figure is text in a titled card and holds no key caps; upstream:5791

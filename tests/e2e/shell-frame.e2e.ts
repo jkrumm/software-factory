@@ -143,5 +143,7 @@ test('Needs you: the page bar narrows to one kind, and a kind with nothing waiti
   await page.goto('/needs-you')
   await pickFilter(page, 'Kind', /^Decisions/)
   await expect(page).toHaveURL(/kind=decision/)
-  await expect(page.locator('main section[aria-labelledby^="needs-"] h2')).toHaveCount(1)
+  const group = (name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
+  await expect(group('Decisions')).toHaveCount(1)
+  for (const name of ['Reviews', 'Errands', 'Quarantined signals']) await expect(group(name)).toHaveCount(0)
 })

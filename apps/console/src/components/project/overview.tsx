@@ -1,10 +1,11 @@
 import { useFormat } from 'basalt-ui'
+import { Section as PageSection } from 'basalt-ui/page'
 import { CheckCircleIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
 import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
 import { useIsPeeked } from '@/components/peek/use-peeked'
-import { EmptyState, InfoHint, type InfoWord, Lozenge, Section, Skeleton, StatCard } from '@/components/kit'
+import { EmptyState, infoOf, type InfoWord, Lozenge, Section, Skeleton, StatCard } from '@/components/kit'
 import { Age, IssueNumber, ReasonLine } from '@/components/kit/issue-parts'
 import { KindIcon } from '@/components/kit/kind-badge'
 import { Status } from 'basalt-ui/ui/status'
@@ -99,37 +100,33 @@ function OpenList({
 }) {
   const { shown, more } = firstRows(cards)
   return (
-    <div className="grid min-w-0 gap-1">
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the compact Issue-list heading with its count and definition within the overview section; upstream:5764. */}
-      <h3 className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
-        {title}
-        {hint ? <InfoHint word={hint} /> : null}
-        <span className="tabular-nums">{cards.length}</span>
-        {beside ? (
-          <span className="min-w-0 truncate text-xs font-normal" title={beside}>
-            {beside}
-          </span>
+    <PageSection
+      title={title}
+      summary={beside ? `${cards.length} · ${beside}` : String(cards.length)}
+      headingLevel={3}
+      {...(hint ? { info: infoOf(hint) } : {})}
+    >
+      <div className="grid min-w-0 gap-1">
+        {shown.length === 0 ? (
+          <None>{empty}</None>
+        ) : (
+          <ul aria-label={title} className="grid">
+            {shown.map((card) => (
+              <OpenRow key={card.key} card={card} now={now} />
+            ))}
+          </ul>
+        )}
+        {more > 0 ? (
+          <ScreenLink
+            name={name}
+            screen="work"
+            className={cn(LINK, 'justify-self-start px-1.5 text-xs text-muted-foreground')}
+          >
+            {more} more in Work
+          </ScreenLink>
         ) : null}
-      </h3>
-      {shown.length === 0 ? (
-        <None>{empty}</None>
-      ) : (
-        <ul aria-label={title} className="grid">
-          {shown.map((card) => (
-            <OpenRow key={card.key} card={card} now={now} />
-          ))}
-        </ul>
-      )}
-      {more > 0 ? (
-        <ScreenLink
-          name={name}
-          screen="work"
-          className={cn(LINK, 'justify-self-start px-1.5 text-xs text-muted-foreground')}
-        >
-          {more} more in Work
-        </ScreenLink>
-      ) : null}
-    </div>
+      </div>
+    </PageSection>
   )
 }
 
@@ -139,45 +136,41 @@ const PLAN_TONE = { filable: 'good', waiting: 'warn' } as const
 function UpcomingRows({ name, rows }: { name: string; rows: readonly PlanRowView[] }) {
   const { shown, more } = firstRows(rows)
   return (
-    <div className="grid min-w-0 gap-1">
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- Keep the plan-list heading with its definition and count inside the Next section; upstream:5764. */}
-      <h3 className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
-        Planned
-        <InfoHint word="plan" />
-        <span className="tabular-nums">{rows.length}</span>
-      </h3>
-      {shown.length === 0 ? (
-        <None>No plan row waits to be filed.</None>
-      ) : (
-        <ul aria-label="Next plan rows" className="grid">
-          {shown.map((row) => (
-            <li
-              key={row.key}
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-md px-1.5 py-1 text-sm"
-            >
-              <span className="truncate font-medium">{row.title ?? row.key}</span>
-              <Lozenge tone={row.state === 'filable' ? PLAN_TONE.filable : PLAN_TONE.waiting}>
-                {row.state === 'filable' ? 'May file' : 'Waits'}
-              </Lozenge>
-              {row.reason ? (
-                <span className="col-span-2 line-clamp-1 text-xs text-muted-foreground" title={row.reason}>
-                  {row.reason}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {more > 0 ? (
-        <ScreenLink
-          name={name}
-          screen="plan"
-          className={cn(LINK, 'justify-self-start px-1.5 text-xs text-muted-foreground')}
-        >
-          {more} more in Plan
-        </ScreenLink>
-      ) : null}
-    </div>
+    <PageSection title="Planned" summary={String(rows.length)} info={infoOf('plan')} headingLevel={3}>
+      <div className="grid min-w-0 gap-1">
+        {shown.length === 0 ? (
+          <None>No plan row waits to be filed.</None>
+        ) : (
+          <ul aria-label="Next plan rows" className="grid">
+            {shown.map((row) => (
+              <li
+                key={row.key}
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-md px-1.5 py-1 text-sm"
+              >
+                <span className="truncate font-medium">{row.title ?? row.key}</span>
+                <Lozenge tone={row.state === 'filable' ? PLAN_TONE.filable : PLAN_TONE.waiting}>
+                  {row.state === 'filable' ? 'May file' : 'Waits'}
+                </Lozenge>
+                {row.reason ? (
+                  <span className="col-span-2 line-clamp-1 text-xs text-muted-foreground" title={row.reason}>
+                    {row.reason}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {more > 0 ? (
+          <ScreenLink
+            name={name}
+            screen="plan"
+            className={cn(LINK, 'justify-self-start px-1.5 text-xs text-muted-foreground')}
+          >
+            {more} more in Plan
+          </ScreenLink>
+        ) : null}
+      </div>
+    </PageSection>
   )
 }
 

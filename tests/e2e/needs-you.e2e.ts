@@ -63,7 +63,7 @@ test('the list groups what waits and the open cards show everything the owner de
   const all = await needs(apiUrl)
   await page.goto('/needs-you')
   for (const heading of ['Decisions', 'Reviews', 'Errands', 'Quarantined signals']) {
-    await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${heading}`) })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: new RegExp(`^${heading}`) })).toBeVisible()
   }
   await expect(row(page, 'Which logging library').getByText('Open 2 hours')).toBeVisible()
   const everything = async () => {
@@ -177,7 +177,8 @@ test('the kind headings carry an InfoHint with the generated text', async ({ pag
   } as const
   const words = { review: 'review', decision: 'decision', errand: 'errand', held_signal: 'quarantined signal' } as const
   for (const kind of Object.keys(kinds) as (keyof typeof kinds)[]) {
-    await expectHint(page.locator(`main section[aria-labelledby="needs-${kind}"]`), words[kind])
+    const group = page.getByRole('main').getByRole('region', { name: kinds[kind], exact: true })
+    await expectHint(group, words[kind], kinds[kind])
   }
 })
 
@@ -364,7 +365,7 @@ test('a comment on a review is kept and shown, and the review stays on the list'
   const spec = card(page, 'The queue spec')
   const add = spec.getByRole('button', { name: 'Add comment' })
   await expect(add).toBeDisabled()
-  await spec.getByLabel('Passage').fill('One advisory lock guards the pass')
+  await spec.getByRole('textbox', { name: 'Passage' }).fill('One advisory lock guards the pass')
   await spec.getByLabel('Comment', { exact: true }).fill('Name the lock.')
   await add.click()
   await expect(spec.getByText('Comment saved')).toBeVisible()
