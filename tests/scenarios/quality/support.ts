@@ -68,6 +68,11 @@ export async function startQualityWorld(
   } else await commit(lw, 'project.yaml', options.project ?? projectMake(), 'chore: project file')
   const synced = await lw.cli(['project', 'sync'])
   if (synced.code !== 0) throw new Error(`project sync exited ${synced.code}: ${synced.err}`)
+  // A pull-request project starts at two places (domains/capacity/places.ts); these scenarios keep several Issues in
+  // their Watch at once, so theirs stands at the file's `leads:`.
+  await lw.world.db.sql`
+    INSERT INTO factory.repo_places (project, places, checked_at, stepped_at, reason)
+    VALUES ('example', 8, now(), now(), 'scenario')`
   return lw
 }
 
