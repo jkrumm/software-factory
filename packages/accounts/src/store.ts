@@ -318,6 +318,29 @@ export const reloginStampPath = (dir: string, id: string) => file(dir, id, 'relo
 export const reloginPushStampPath = (dir: string, id: string) => file(dir, id, 'relogin-push.json')
 export const reloginCapPath = (dir: string) => join(dir, 'relogin-ask.cap')
 
+// The peer import's failed ssh runs, one file per machine (not per account), and the stamp of its push.
+export const PEER_PUSH_INTERVAL_MS = 6 * 3600_000
+export const peerPushStampPath = (dir: string) => join(dir, 'peer-push.json')
+const peerStreakPath = (dir: string) => join(dir, 'peer-streak.json')
+export interface PeerStreak {
+  count: number
+  /** the first failed run of the streak, ms */
+  since: number
+}
+export function readPeerStreak(dir = cacheDir()): PeerStreak | null {
+  const v = readJson(peerStreakPath(dir)) as Partial<PeerStreak> | null
+  return isNum(v?.count) && isNum(v.since) ? { count: v.count, since: v.since } : null
+}
+export function bumpPeerStreak(nowMs: number, dir = cacheDir()): PeerStreak {
+  const cur = readPeerStreak(dir)
+  const next = { count: (cur?.count ?? 0) + 1, since: cur?.since ?? nowMs }
+  writeAtomic(peerStreakPath(dir), JSON.stringify(next))
+  return next
+}
+export function clearPeerStreak(dir = cacheDir()): void {
+  releaseStamp(peerStreakPath(dir))
+}
+
 /**
  * Claim a time stamp file atomically: exclusive create (private temp file hard-linked into place, so a reader never
  * sees a stamp without its time). A stamp younger than `intervalMs` means someone already holds the slot; an older,

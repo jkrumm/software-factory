@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { VERBS, helpText, verbHelp } from '../src/cli.ts'
 import { readHealthCache } from '../src/health-cache.ts'
+import { fetchPeerUsageResilient, withPeerStreak } from '../src/owner.ts'
 import {
   type Cache,
   type HttpGet,
@@ -2197,6 +2198,92 @@ describe('refreshBeforePick', () => {
   })
 })
 
+describe('peer import: the ssh failure streak', () => {
+  const home = tmp()
+  const cacheHome = join(home, 'cache')
+  const coreLog = join(home, 'core-calls')
+  const stub = (name: string, body: string) => {
+    const path = join(home, name)
+    writeFileSync(path, `#!/bin/sh\n${body}\n`)
+    chmodSync(path, 0o755)
+    return path
+  }
+  const usage = JSON.stringify({ accounts: [{ id: 'iu' }] })
+  const sshOk = stub('ssh-ok', `echo '${usage}'`)
+  const machines = JSON.stringify({ machines: [{ name: 'mini', state: 'connected' }] })
+  const hcOk = stub(
+    'hc-ok',
+    `case "$1" in\n server) exit 0;;\n machine) echo '${machines}';;\n exec) echo x >> "${coreLog}"; printf '%s\\n@@\\n{}\\n@@\\n' '${usage}';;\nesac`,
+  )
+  const peer = { name: 'mini', ssh: ['mini'], herdrCore: true }
+  const T = Date.parse('2026-12-08T10:00:00Z')
+  const H6 = 6 * 3600_000
+
+  function run(now: number, o: { ssh?: string; hc?: string } = {}) {
+    const before = [process.env.CLAUDE_ACCOUNTS_SSH, process.env.CLAUDE_ACCOUNTS_HC]
+    process.env.CLAUDE_ACCOUNTS_SSH = o.ssh ?? '/usr/bin/false'
+    process.env.CLAUDE_ACCOUNTS_HC = o.hc ?? hcOk
+    const pushes: string[] = []
+    let body: unknown = null
+    let error: string | null = null
+    try {
+      body = fetchPeerUsageResilient(peer, { now, dir: cacheHome, push: (m) => pushes.push(m) })
+    } catch (e) {
+      error = (e as Error).message
+    } finally {
+      for (const [i, name] of ['CLAUDE_ACCOUNTS_SSH', 'CLAUDE_ACCOUNTS_HC'].entries())
+        if (before[i] === undefined) delete process.env[name]
+        else process.env[name] = before[i]
+    }
+    const core = existsSync(coreLog) ? readFileSync(coreLog, 'utf8').trim().split('\n').length : 0
+    return { body, error, pushes, core }
+  }
+  const reachRows = () => withPeerStreak([], 'mini', cacheHome)
+
+  test('two failures only throw, the third takes the core path, one push per 6 h, an ssh success ends it', () => {
+    for (const now of [T, T + 1000]) {
+      expect(run(now)).toMatchObject({ error: 'ssh mini failed (rc=1)', pushes: [], core: 0 })
+      expect(reachRows()).toEqual([])
+    }
+    expect(run(T + 2000)).toMatchObject({
+      body: JSON.parse(usage),
+      error: null,
+      core: 1,
+      pushes: ['Peer mini: ssh failed 3 runs since 2026-12-08T10:00Z; samples now come through its core.'],
+    })
+    expect(reachRows()).toMatchObject([
+      { machine: 'mini', check: 'reach', state: 'warn', detail: 'ssh failed 3 runs since 2026-12-08T10:00Z' },
+    ])
+    expect(run(T + 3000)).toMatchObject({ error: null, pushes: [], core: 2 })
+    expect(run(T + 2000 + H6).pushes).toEqual([
+      'Peer mini: ssh failed 5 runs since 2026-12-08T10:00Z; samples now come through its core.',
+    ])
+    expect(run(T + 3000 + H6, { ssh: sshOk })).toMatchObject({ body: JSON.parse(usage), pushes: [], core: 3 })
+    expect(reachRows()).toEqual([])
+  })
+
+  test('both paths failing still throws once and says there are no samples', () => {
+    rmSync(cacheHome, { recursive: true, force: true })
+    run(T, { hc: '/usr/bin/false' })
+    run(T, { hc: '/usr/bin/false' })
+    expect(run(T, { hc: '/usr/bin/false' })).toMatchObject({
+      error: 'ssh mini failed (rc=1)',
+      pushes: ['Peer mini: ssh failed 3 runs since 2026-12-08T10:00Z; no samples this run.'],
+    })
+    const unreachable = {
+      machine: 'mini',
+      id: '-',
+      check: 'reach',
+      state: 'fail',
+      detail: 'unreachable',
+      fix: null,
+    } as const
+    expect(withPeerStreak([unreachable], 'mini', cacheHome)).toEqual([
+      { ...unreachable, detail: 'unreachable; ssh failed 3 runs since 2026-12-08T10:00Z' },
+    ])
+  })
+})
+
 describe('CLI (isolated HOME)', () => {
   const CLI = join(import.meta.dir, '..', 'bin', 'claude-account.ts')
   const home = tmp()
@@ -2460,6 +2547,18 @@ describe('CLI (isolated HOME)', () => {
       .split('\n')
       .filter((l) => / iumac /.test(l))
     for (const l of toMac) expect(l.split(' iumac ')[1]).toMatch(/^[a-z0-9 -]+$/)
+  })
+
+  test("health --json carries the peer's reach row while its ssh streak is 3 or more", () => {
+    const streak = (count: number) => {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'peer-streak.json'), JSON.stringify({ count, since: Date.parse('2026-12-08T10:00:00Z') }))
+      const r = cli(['health', '--json'], { CLAUDE_ACCOUNTS_HC: '/usr/bin/false' })
+      return (JSON.parse(r.out).rows as { check: string; detail: string }[]).filter((x) => x.check === 'reach')
+    }
+    expect(streak(2).map((r) => r.detail)).toEqual(['unreachable'])
+    expect(streak(3).map((r) => r.detail)).toEqual(['unreachable; ssh failed 3 runs since 2026-12-08T10:00Z'])
+    rmSync(join(dir, 'peer-streak.json'))
   })
 
   test('refresh --all asks for a re-login of a dead login once per 24 h (stub dialog script)', async () => {
