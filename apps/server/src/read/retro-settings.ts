@@ -3,6 +3,7 @@ import * as z from 'zod'
 import type { RetroSetting } from '@software-factory/contract'
 import { DEFAULT_LEADS } from '@software-factory/contract/project'
 import { countedFrom } from '../kernel/epoch.ts'
+import { PLACES_MARK } from '../kernel/places.ts'
 import { boundedRead } from './bounded.ts'
 import { loadProjects } from './project-page.ts'
 
@@ -36,7 +37,7 @@ export async function readRetroSettings(
         WHERE q.from_at < ${to} AND coalesce(q.to_at, ${to}) > ${from}
           AND h.at >= ${from} AND h.at < ${to}
           -- held by the places count below the cap (domains/capacity/places.ts): not the owner's setting
-          AND q.message NOT LIKE '%its places count%'),
+          AND q.message NOT LIKE ${`%${PLACES_MARK}%`}),
       minutes AS (SELECT DISTINCT project, lane, at FROM bound),
       held AS (SELECT project, lane, count(DISTINCT issue_id)::float8 AS issues FROM bound GROUP BY project, lane)
       SELECT m.project, m.lane, count(*)::float8 AS minutes, h.issues

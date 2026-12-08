@@ -2,6 +2,9 @@
 
 export const PLACES_START = 2
 
+/** What a `claim` refusal says when the places count, not the file's `leads:`, is what binds: stored waits are told apart by it. */
+export const PLACES_MARK = 'its places count'
+
 export const landsByPr = (project: { ship: readonly { via: string }[] }): boolean =>
   project.ship.some((rule) => rule.via === 'pr')
 

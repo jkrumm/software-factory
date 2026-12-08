@@ -758,10 +758,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async openWaits() {
-      const rows: unknown[] = await tx`SELECT id, issue_id, kind FROM factory.queue_intervals WHERE to_at IS NULL`
+      const rows: unknown[] = await tx`
+        SELECT id, issue_id, kind, message FROM factory.queue_intervals WHERE to_at IS NULL`
       return rows.map((raw) => {
-        const row = z.object({ id: z.coerce.number().int(), issue_id: z.string(), kind: z.string() }).parse(raw)
-        return { id: row.id, issue: row.issue_id, kind: row.kind }
+        const row = z
+          .object({ id: z.coerce.number().int(), issue_id: z.string(), kind: z.string(), message: z.string() })
+          .parse(raw)
+        return { id: row.id, issue: row.issue_id, kind: row.kind, message: row.message }
       })
     },
 

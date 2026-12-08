@@ -95,9 +95,9 @@ describe('what the intervals are told by', () => {
     const seen = (issue: string, kind: string) => ({ issue, project: 'p', kind, message: 'm' })
     const plan = planWaits(
       [
-        { id: 1, issue: 'issue_1', kind: 'memory' },
-        { id: 2, issue: 'issue_2', kind: 'claim' },
-        { id: 3, issue: 'issue_3', kind: 'lane' },
+        { id: 1, issue: 'issue_1', kind: 'memory', message: 'm' },
+        { id: 2, issue: 'issue_2', kind: 'claim', message: 'm' },
+        { id: 3, issue: 'issue_3', kind: 'lane', message: 'm' },
       ],
       [seen('issue_1', 'memory'), seen('issue_2', 'window'), seen('issue_4', 'cap')],
     )
@@ -106,6 +106,23 @@ describe('what the intervals are told by', () => {
       ['issue_2', 'window'],
       ['issue_4', 'cap'],
     ])
+  })
+
+  test("a claim wait that passes between the places count and the file's leads is a new interval", () => {
+    const counted = 'no claim: 2 is its places count'
+    const open = [
+      { id: 1, issue: 'issue_1', kind: 'claim', message: counted },
+      { id: 2, issue: 'issue_2', kind: 'claim', message: 'no claim: 2 of 2' },
+      { id: 3, issue: 'issue_3', kind: 'claim', message: counted },
+    ]
+    const seen = (issue: string, message: string) => ({ issue, project: 'p', kind: 'claim', message })
+    const plan = planWaits(open, [
+      seen('issue_1', 'no claim: 3 of 3'),
+      seen('issue_2', counted),
+      seen('issue_3', `${counted}, another holder`),
+    ])
+    expect(plan.close).toEqual([1, 2])
+    expect(plan.start.map((s) => s.issue)).toEqual(['issue_1', 'issue_2'])
   })
 })
 

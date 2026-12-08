@@ -1,4 +1,5 @@
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
+import { PLACES_MARK } from '../../kernel/places.ts'
 
 /** A lead's claim in a repo: while it holds one, it counts against the repo's `leads: N` and among its account's leads. */
 export interface Claim {
@@ -65,7 +66,7 @@ export function claimRoom(input: {
       const held = input.holders.map((h) => h.issue)
       const list = held.map((id) => `Issue ${issueNumber(id)}`).join(', ')
       const owedList = ahead.length > 0 ? `; ${ahead.length} resumed lead(s) are served first` : ''
-      const count = input.counted ? `; ${leads} is its places count, which follows its merge window` : ''
+      const count = input.counted ? `; ${leads} is ${PLACES_MARK}, which follows its merge window` : ''
       return {
         granted: false,
         message: `the repo runs ${all} of ${leads}${candidate.urgent ? '+1' : ''} leads (${list || 'none'})${owedList}${count}`,
