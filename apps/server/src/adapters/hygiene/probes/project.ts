@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MAX_UNNEEDED_DONE_ROWS } from '@software-factory/contract'
-import { parsePlan, parseYamlText } from '@software-factory/contract/plan'
+import { type PlanRow, parsePlan, parseYamlText } from '@software-factory/contract/plan'
 import { rowPlace } from '@software-factory/contract/plan-folder'
 import { checkProject } from '@software-factory/project-lint'
 import type { PlanRowsRead, ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
@@ -15,12 +15,15 @@ const PLAN_FILE = 'docs/plan.yaml'
 const PLAN_DIR = 'docs/plan'
 const PLAN_KEY = `project:${PLAN_FILE}`
 const HELD_KEY = `${PLAN_KEY}:held`
+const SPLIT_KEY = `${PLAN_KEY}:split`
 const KEY_LINE = 200
 
 /** What one of the two files came to: its findings, if it has any, and a line for the run. */
 interface FileRead {
   detail: string
   findings: ProbeFinding[]
+  /** finding keys this read gives no verdict on */
+  unjudged?: string[]
 }
 
 async function lintProject(path: string): Promise<FileRead> {
@@ -37,6 +40,43 @@ async function lintProject(path: string): Promise<FileRead> {
         reproduce: 'factory project check project.yaml',
       },
     ],
+  }
+}
+
+/**
+ * The one-time move of a `docs/plan.yaml` with rows into a plan folder: one finding a repo, gone once the file holds
+ * `rows: []` or the folder exists.
+ */
+function splitFinding(project: string, rows: readonly PlanRow[], twins: readonly string[]): ProbeFinding {
+  const stubs = rows.filter((row) => row.issue !== undefined && row.title === undefined).length
+  const show = `factory plan show ${project} --format json`
+  return {
+    ...finding(
+      'project',
+      SPLIT_KEY,
+      'Hygiene: split docs/plan.yaml into a plan folder',
+      [
+        `${PLAN_FILE} holds ${rows.length} row(s), ${stubs} of them stubs, and there is no ${PLAN_DIR}/.`,
+        ...(twins.length
+          ? [
+              `The same file, byte for byte, is the plan of ${twins.join(', ')}.`,
+              'Never split a clone: if another repo owns this plan, close as dropped and name it.',
+            ]
+          : []),
+      ],
+      rows.length,
+    ),
+    plan: [
+      'The procedure:',
+      `1. Before: save \`${show}\` to a file outside the repo.`,
+      `2. \`factory plan split ${PLAN_FILE} --by-prefix --verify\`; it leaves the file with rows: [].`,
+      `3. \`factory plan check ${PLAN_DIR}\`, then land the change as a plan-only commit.`,
+      `4. \`factory project sync\`, then compare each row's state with the saved file: every one is the same.`,
+      ...(rows.some((row) => row.facts && 'brief' in row.facts)
+        ? ['A brief file a row names in facts.brief stays where it is, under the same path.']
+        : []),
+    ],
+    reproduce: `factory plan show ${project} --format plain`,
   }
 }
 
@@ -61,7 +101,8 @@ async function folderKeys(path: string): Promise<string[]> {
 }
 
 /**
- * The plan of the checkout against the server's row states: its rows that are done and that no open or waiting row names,
+ * The plan of the checkout against the server's row states: a plan file with rows and no folder (`splitFinding`), its
+ * rows that are done and that no open or waiting row names,
  * and its held rows that rows not yet done wait for, in `docs/plan.yaml` or the plan folder (whose done rows stay in
  * `done/`, so the first finding is the file's alone). Only rows the checkout still holds count, so the commit that prunes or
  * amends them reads green. `null`: it could not be judged.
@@ -73,7 +114,8 @@ async function readPlan(path: string, rows: PlanRowsRead | undefined): Promise<F
   const yaml = legacy ? parseYamlText(await readFile(join(path, PLAN_FILE), 'utf8')) : null
   const parsed = yaml?.ok ? parsePlan(yaml.value, null) : null
   if (!rows || (legacy && !parsed?.ok)) return null
-  const written = parsed?.ok ? parsed.plan.rows.map((row) => row.key) : []
+  const legacyRows = parsed?.ok ? parsed.plan.rows : []
+  const written = legacyRows.map((row) => row.key)
   const present = new Set([...written, ...folder])
   const unneeded = new Set(rows.unneededDone)
   const keys = written.filter((key) => unneeded.has(key))
@@ -82,6 +124,8 @@ async function readPlan(path: string, rows: PlanRowsRead | undefined): Promise<F
   const file = !legacy || held.some((hold) => folder.includes(hold.row)) ? PLAN_DIR : PLAN_FILE
   const detail = `${file}: ${keys.length} done row(s) nothing waits for, ${held.length} held row(s) others wait for`
   const findings: ProbeFinding[] = []
+  const split = legacyRows.length && !existsSync(join(path, PLAN_DIR)) ? rows.split : undefined
+  if (split && 'twins' in split) findings.push(splitFinding(rows.project, legacyRows, split.twins))
   if (keys.length > MAX_UNNEEDED_DONE_ROWS) {
     findings.push({
       ...finding(
@@ -113,7 +157,9 @@ async function readPlan(path: string, rows: PlanRowsRead | undefined): Promise<F
       reproduce: `factory plan show ${rows.project} --format plain`,
     })
   }
-  return { detail, findings }
+  if (!split || !('held' in split)) return { detail, findings }
+  // held back by someone else's hand: neither raised nor green
+  return { detail: `${detail}; no split filed: ${split.held}`, findings, unjudged: [SPLIT_KEY] }
 }
 
 /**
@@ -150,7 +196,7 @@ async function readFolder(path: string, rows: PlanRowsRead | undefined): Promise
 
 /**
  * The repo's `project.yaml` through the lint `factory project check` runs, so the two never disagree (a broken file and every
- * warning but an advisory one are one finding), its plan file (`readPlan`): done rows nothing waits for, and held rows others
+ * warning but an advisory one are one finding), its plan file (`readPlan`): rows with no plan folder yet, done rows nothing waits for, and held rows others
  * wait for, a finding each; and its plan folder (`readFolder`): closed rows not yet in `done/`.
  */
 export async function projectProbe(_tools: Tools, path: string, rows?: PlanRowsRead): Promise<Outcome> {
@@ -165,6 +211,9 @@ export async function projectProbe(_tools: Tools, path: string, rows?: PlanRowsR
     ...(plan ? [] : [`${PLAN_FILE}: not judged`]),
     ...(folder ? [] : [`${PLAN_DIR}/: not judged`]),
   ].join('; ')
-  const unjudged = [...(plan ? [] : [PLAN_KEY, HELD_KEY]), ...(folder ? [] : [PLAN_TIDY_KEY])]
+  const unjudged = [
+    ...(plan ? (plan.unjudged ?? []) : [PLAN_KEY, HELD_KEY, SPLIT_KEY]),
+    ...(folder ? [] : [PLAN_TIDY_KEY]),
+  ]
   return unjudging(findings.length ? found(detail, findings) : clean(detail), unjudged)
 }
