@@ -6,6 +6,7 @@ import {
   type IntakeTopology,
   type OpenIssues,
   type ProjectSignals,
+  type RepoFiles,
   type Runbook,
   type SignalRow,
   type SignalState,
@@ -66,6 +67,7 @@ export const DEFAULT_INTAKE_SETTINGS: IntakeSettings = {
 export interface IntakeDeps extends WriteDeps {
   uow: IntakeWrites
   projects: ProjectSignals
+  files: RepoFiles
   topology: IntakeTopology
   openIssues: OpenIssues
   triage: TriageWorkflow

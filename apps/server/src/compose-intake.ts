@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import { githubPoller } from './adapters/intake/github.ts'
 import type { GithubMeter } from './adapters/github/meter.ts'
 import { launchdPoller } from './adapters/intake/launchd.ts'
+import { checkoutFiles } from './adapters/intake/files.ts'
 import { fileProjectSignals } from './adapters/intake/projects.ts'
 import { makeRestartRunbook } from './adapters/intake/runbook.ts'
 import { selfPaced } from './adapters/intake/schedule.ts'
@@ -52,6 +53,7 @@ export async function composeIntake(input: {
     clock: input.clock,
     ids: input.ids,
     projects,
+    files: checkoutFiles({ sourceRoot: env.sourceRoot }),
     topology: infraTopology(infra),
     openIssues: postgresOpenIssues(input.sql),
     triage: input.triage,

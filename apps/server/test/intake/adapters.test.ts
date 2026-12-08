@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { checkoutFiles } from '../../src/adapters/intake/files.ts'
 import { fileProjectSignals, stubProjectSignals } from '../../src/adapters/intake/projects.ts'
 import { makeRestartRunbook } from '../../src/adapters/intake/runbook.ts'
 import { selfPaced } from '../../src/adapters/intake/schedule.ts'
@@ -13,6 +14,29 @@ let dir: string | undefined
 afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
   dir = undefined
+})
+
+describe('checkout files', () => {
+  test('a repo holds a path that is a file in it: a directory is none, and a missing checkout says so', async () => {
+    dir = await mkdtemp('/tmp/factory-files-')
+    await mkdir(join(dir, 'app', 'src'), { recursive: true })
+    await writeFile(join(dir, 'app', 'src', 'a.ts'), '')
+    const files = checkoutFiles({ sourceRoot: dir })
+    const project = (repo: string, checkout?: string) => ({
+      repo,
+      checkout,
+      work: false,
+      host: null,
+      sources: [],
+      github: null,
+      launchd: [],
+      heal: [],
+    })
+    expect(await files.holdsAny(project('app'), ['src/b.ts', 'src/a.ts'])).toBe(true)
+    expect(await files.holdsAny(project('elsewhere', join(dir, 'app')), ['src/a.ts'])).toBe(true)
+    expect(await files.holdsAny(project('app'), ['src'])).toBe(false)
+    expect(await files.holdsAny(project('other'), ['src/a.ts'])).toBeNull()
+  })
 })
 
 describe('settings', () => {

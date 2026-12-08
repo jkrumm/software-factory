@@ -443,6 +443,7 @@ describe('what intake hears', () => {
     )
     expect(view).toEqual({
       repo: 'x',
+      checkout: stored({ apiVersion: 'factory/v2', name: 'x' }).repo,
       work: false,
       host: 'macmini',
       sources: ['github', 'checks', 'launchd'],

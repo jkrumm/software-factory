@@ -17,6 +17,8 @@ export interface HealRuleView {
 export interface RepoSignalsView {
   /** the repo as an Issue names it: its directory's name (`repoTextOf`) */
   repo: string
+  /** the main checkout's path */
+  checkout: string
   /** a repo without a `project.yaml`, or one that says `work: true`, is a work repo and hears the owner only */
   work: boolean
   /** the host named in its project.yaml */
@@ -55,6 +57,7 @@ export function signalsView(project: StoredProject): RepoSignalsView {
   ]
   return {
     repo: repoTextOf(project),
+    checkout: project.repo,
     work: isWork(project),
     host: file.host ?? null,
     sources,

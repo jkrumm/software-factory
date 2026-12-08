@@ -62,7 +62,7 @@ test("an alert Issue's brief carries the alert's title and facts as data, and it
     '  issue ship 5128 --call ship-1 --met',
     '  artifact submit 5128 --kind spec',
     '  errand raise 5128 --need hands',
-    '  signal file --from agent:software-factory',
+    '  signal file --from agent:your-repo',
   ]) {
     expect(brief).toContain(form)
   }

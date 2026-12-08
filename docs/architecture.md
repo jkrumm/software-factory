@@ -117,6 +117,8 @@ triage outcome (`docs/language.md`).
 - **Sources.** The owner (`factory signal`), agents (`agent:<repo>`), the alert door (Kuma and HyperDX), and two pollers: GitHub
   (`adapters/intake/github.ts`) and launchd. `repo` comes from the route, the door registry or the caller, never from an outside
   payload. A failing check is an `incident`: its fix goes past the repo's `leads` cap, and while it is unsolved only its fix is admitted.
+- **Cited files** (`citedOwner`, `app/intake-entry.ts`): an agent signal with no `repo` that cites repo-relative file paths, none of them a file in
+  the repo its `from` names, goes to the one other project that has one. Two owners or none: it stays. Work repos and findings are never moved.
 - **A red Actions job** starts its Issue with its failed steps and the end of the first log (`adapters/intake/github-job.ts`). One
   workflow's checks are one open Issue (`openOfWorkflow`; `docs/guide/parts.md`).
 - **App feedback** (`POST /feedback/<app>`) is trust `outside`; its fingerprint is the repo or app and the title, never version or route.

@@ -229,6 +229,12 @@ export interface ProjectSignals {
   names(): Promise<Result<string[]>>
 }
 
+/** What files a project's main checkout has. */
+export interface RepoFiles {
+  /** whether the checkout has a file at any of these repo-relative paths; null when there is no checkout to look in */
+  holdsAny(project: RepoSignals, paths: readonly string[]): Promise<boolean | null>
+}
+
 /** Which host each repo's alerts sit on: the projects' `signals:` and `config/infra.json`'s hosts. */
 export interface IntakeTopology {
   load(): Promise<Result<Topology>>
