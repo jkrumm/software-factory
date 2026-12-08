@@ -1,4 +1,10 @@
-import { type Headline, type HeadlinePart, limitInSentence, type PulseModel } from '@software-factory/contract'
+import {
+  type Headline,
+  type HeadlinePart,
+  type HorizonFigures,
+  limitInSentence,
+  type PulseModel,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { QueueReasons } from './flow.ts'
 import { countYours } from './needs.ts'
@@ -64,6 +70,7 @@ export async function readHeadline(
     queue?: QueueReasons | null
     groups: ProjectGroups
     productsFile: unknown
+    horizon?: HorizonFigures
   },
 ): Promise<Headline> {
   const { limit, plans, ...roadmapOptions } = options

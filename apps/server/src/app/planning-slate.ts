@@ -6,6 +6,9 @@ import {
   type RankTarget,
   slateOf,
 } from '../domains/planning/slate.ts'
+
+/** the plan list read takes the slate from here: `api/` reaches one domain at a time */
+export { slateOf } from '../domains/planning/slate.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'

@@ -130,12 +130,12 @@ export const RoadmapWeekDay = z.strictObject({
 export type RoadmapWeekDay = z.infer<typeof RoadmapWeekDay>
 
 export const RoadmapHorizon = z.strictObject({
-  /** days of supply at the planned pace; null when no row is supply */
+  /** days of planned supply as `read horizon` reads them; null when the product holds none */
   days: z.number().min(0).nullable(),
-  /** rows in work, ready, or waiting on the factory or a clock; rows behind a person are none */
-  supplyRows: z.number().int().min(0),
-  /** planned ships a day over the last 7 days */
-  plannedPerDay: z.number().min(0),
+  /** ready and work-blocked Issues of its plans */
+  supply: z.number().int().min(0),
+  /** every Issue shipped in the last 7 days */
+  shipped7d: z.number().int().min(0),
   /** the horizon is past the top of the bar */
   offScale: z.boolean(),
 })
@@ -197,12 +197,8 @@ export const RoadmapModel = z
     at: z.string().describe('an ISO timestamp'),
     /** the days of supply a plan keeps ready at home and away, and the top of the horizon bar */
     target: z.strictObject({ home: z.number(), away: z.number(), scaleDays: z.number() }),
-    /** the products with an open row added together: what the headline reads */
-    fleet: z.strictObject({
-      supplyRows: z.number().int().min(0),
-      plannedPerDay: z.number().min(0),
-      days: z.number().min(0).nullable(),
-    }),
+    /** `read horizon`'s figure in all: what the headline reads */
+    fleet: RoadmapHorizon.omit({ offScale: true }),
     /** in the order of the owner's Herdr groups; a group with no product is left out */
     groups: z.array(RoadmapGroup),
     /** the products to plan, in group order */

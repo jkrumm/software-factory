@@ -25,6 +25,9 @@ import type {
   ReadyModel,
   ReadyRoot,
   RoadmapModel,
+  HorizonFigure,
+  HorizonModel,
+  PlanListModel,
   ProjectPlanModel,
   ProjectSyncAnswer,
   ProjectView,
@@ -415,6 +418,49 @@ export function projectShowPlain(data: unknown): string {
   for (const row of project.plan.rows)
     lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-'].join('\t'))
   return lines.join('\n')
+}
+
+/** `read horizon --format plain`: the figure in all, then one line per product: product, days, supply, shipped in 7 days, critical path, why. */
+export function horizonPlain(data: unknown): string {
+  const { all, products, queueRead } = data as HorizonModel
+  const line = (name: string, f: HorizonFigure): string =>
+    [
+      name,
+      `${f.days}d`,
+      `supply ${f.supply}`,
+      `shipped ${f.shipped7d}`,
+      `path ${f.criticalPathDays}d`,
+      f.why ?? '-',
+    ].join('\t')
+  return [
+    line('all', all),
+    ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    ...products.map((p) => line(p.product, p)),
+  ].join('\n')
+}
+
+/**
+ * `plan list --format plain`: one line per plan in rank order, `<rank or ->\t<status>\t<product>\t<plan>\t<days>\t<ready>\t<blocked by class>\t<held>\t<appetite used or ->`.
+ */
+export function planListPlain(data: unknown): string {
+  const { plans, queueRead } = data as PlanListModel
+  return [
+    ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    ...plans.map((p) =>
+      [
+        p.rank ?? '-',
+        p.status,
+        p.product,
+        p.plan,
+        `${p.days}d`,
+        `ready ${p.ready}`,
+        Object.entries({ ...p.blocked, held: p.held })
+          .map(([cls, n]) => `${cls} ${n}`)
+          .join(' '),
+        p.appetite ? `${p.appetite.usedUsd ?? '?'} of ${p.appetite.usd} usd` : '-',
+      ].join('\t'),
+    ),
+  ].join('\n')
 }
 
 /**

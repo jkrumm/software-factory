@@ -60,12 +60,6 @@ export interface ProductFacts {
   plannedEver: boolean
 }
 
-/** Days of supply: the supply rows over the planned ships a day, with a floor of one ship a day. */
-export function horizonDaysOf(input: { supplyRows: number; plannedPerDay: number }): number | null {
-  if (input.supplyRows <= 0) return null
-  return input.supplyRows / Math.max(input.plannedPerDay, 1)
-}
-
 export function healthOf(facts: ProductFacts): ProductHealthKind {
   if (facts.pausedByOwner) return 'pausedByOwner'
   if (facts.rootEndsWithYou) return 'blockedOnYou'

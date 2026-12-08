@@ -44,7 +44,7 @@ const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
   nameOf: (project) => project,
   ...over,
 })
-const PulseReading = PulseModel.omit({ headline: true })
+const PulseReading = PulseModel.omit({ headline: true, horizon: true })
 const parse = (model: ReturnType<typeof pulseOf>) => PulseReading.parse(model)
 
 describe('the four states', () => {

@@ -269,6 +269,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'the project packet for a planning sitting',
     example: 'factory plan context --repo software-factory --format plain',
   },
+  'plan list': {
+    task: 'read',
+    line: 'the slate: each plan with rank, supply and waits',
+    example: 'factory plan list --format plain',
+    index: ['owner', 'orchestrator'],
+  },
   'plan ready': {
     task: 'read',
     line: 'ready Issues; --explain names every root wait',
@@ -439,6 +445,11 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'one plan on the live chain, as a graph',
     example: 'factory read plan-graph --plan software-factory/demo',
+  },
+  'read horizon': {
+    task: 'read',
+    line: 'days of planned supply per product',
+    example: 'factory read horizon --format plain',
   },
   'read ready': {
     task: 'read',

@@ -2,6 +2,7 @@ import type { PulseModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { QueueReasons } from './flow.ts'
 import { readHeadline } from './headline.ts'
+import { readHorizon } from './horizon.ts'
 import { readProjectGroups } from './project-groups.ts'
 import { readPulse } from './pulse.ts'
 import { readProductsFile, type RoadmapPlans } from './roadmap.ts'
@@ -36,7 +37,10 @@ export async function readPulseModel(
     readProjectGroups(sources.projectGroupsFile),
     readProductsFile(sources.productsFile),
   ])
+  const { all, products } = await readHorizon(sources.sql, { now: options.now, queue, productsFile })
+  const horizon = { all, products }
   const headline = await readHeadline(sources.sql, {
+    horizon,
     now: options.now,
     limit: pulse.limit,
     plans: sources.roadmapPlans ?? (async () => []),
@@ -44,5 +48,5 @@ export async function readPulseModel(
     groups,
     productsFile,
   })
-  return { ...pulse, headline }
+  return { ...pulse, headline, horizon }
 }

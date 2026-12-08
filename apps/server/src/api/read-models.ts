@@ -34,6 +34,9 @@ import {
   PlanGraphQuery,
   ReadyModel,
   ReadyQuery,
+  HorizonModel,
+  PlanListModel,
+  PlanListQuery,
   StaleWaitsModel,
   TeamModel,
   LetterModel,
@@ -73,6 +76,8 @@ import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.
 import { readChain } from '../read/chain.ts'
 import { readPlanGraph } from '../read/plan-graph.ts'
 import { readReady } from '../read/ready.ts'
+import { readHorizon, readPlanList } from '../read/horizon.ts'
+import { slateOf } from '../app/planning-slate.ts'
 import { readProjectDigests } from '../read/digests.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProjectIndex } from '../read/project-index.ts'
@@ -261,6 +266,13 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       productsFile,
     })
     return Response.json(ReadyModel.parse(model))
+  }
+  const horizonOptions = async () => {
+    const [queue, productsFile] = await Promise.all([
+      deps?.queueReasons?.().catch(() => null),
+      readProductsFile(deps?.productsFile ?? DEFAULT_PRODUCTS_FILE),
+    ])
+    return { now: now(), queue, productsFile }
   }
   return new Elysia({ prefix: '/v1' })
     .get(
@@ -770,6 +782,38 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       response: { 200: ReadyModel, ...errorResponses(422, 503) },
       detail: { operationId: 'plan.ready', summary: READY_SUMMARY },
     })
+    .get(
+      '/horizon',
+      async () => {
+        if (!deps) return unavailable
+        return Response.json(HorizonModel.parse(await readHorizon(deps.sql, await horizonOptions())))
+      },
+      {
+        response: { 200: HorizonModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.horizon',
+          summary:
+            "the days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain; it promises no date. Work repos are never on it",
+        },
+      },
+    )
+    .get(
+      '/plans',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        const options = { ...(await horizonOptions()), slate: slateOf, product: query.product }
+        return Response.json(PlanListModel.parse(await readPlanList(deps.sql, options)))
+      },
+      {
+        query: PlanListQuery,
+        response: { 200: PlanListModel, ...errorResponses(422, 503) },
+        detail: {
+          operationId: 'plan.list',
+          summary:
+            'the slate as a table, one line per plan in rank order: rank, status, product, days of supply, ready, blocked by root class, held and appetite used; --product narrows it',
+        },
+      },
+    )
     .get(
       '/chain',
       async ({ request, query }) => {

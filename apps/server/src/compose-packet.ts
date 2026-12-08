@@ -17,6 +17,8 @@ import { renderPacket } from './read/packet.ts'
 import type { PulseHost, SlotsReading } from './read/pulse.ts'
 import type { SeatTable } from './read/seats.ts'
 import { readTeamFacts } from './read/team.ts'
+import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
+import { readProductsFile } from './read/roadmap.ts'
 
 /**
  * A team member's packet, composed for `GET /v1/packet/:member` and for the shift runner: the team record folded by
@@ -109,6 +111,7 @@ export function packetReader(deps: PacketDeps): PacketRead {
       longWaitMs: deps.longWaitMs,
       seatTable: deps.seatTable,
       epoch: deps.epoch,
+      productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
     })
   }
 

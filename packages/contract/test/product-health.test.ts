@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { healthOf, horizonDaysOf, PRODUCT_HEALTH, type ProductFacts } from '../src/product-health.ts'
+import { horizonOf } from '../src/horizon.ts'
+import { healthOf, PRODUCT_HEALTH, type ProductFacts } from '../src/product-health.ts'
 
 const HOME = 2
 
@@ -72,17 +73,17 @@ describe('the order where two rules could both hold', () => {
   })
 })
 
-describe('horizonDaysOf', () => {
-  test('supply over the planned ships a day', () => {
-    expect(horizonDaysOf({ supplyRows: 2, plannedPerDay: 5 })).toBeCloseTo(0.4)
+describe('horizonOf', () => {
+  test('supply over the Issues shipped a day', () => {
+    expect(horizonOf({ supply: 2, shipped7d: 35, criticalPathDays: 0 })).toBe(0.4)
   })
 
-  test('a plan with no shipped row yet reads as days, not infinity', () => {
-    expect(horizonDaysOf({ supplyRows: 6, plannedPerDay: 0 })).toBe(6)
+  test('nothing shipped reads as one Issue in the window, not infinity', () => {
+    expect(horizonOf({ supply: 6, shipped7d: 0, criticalPathDays: 0 })).toBe(42)
   })
 
-  test('no supply row is null', () => {
-    expect(horizonDaysOf({ supplyRows: 0, plannedPerDay: 3 })).toBeNull()
+  test('the critical path floors it', () => {
+    expect(horizonOf({ supply: 2, shipped7d: 35, criticalPathDays: 1.5 })).toBe(1.5)
   })
 })
 
@@ -100,7 +101,7 @@ describe('the 6 December figures', () => {
   })
 
   test('argo: 2 rows at 5 a day is 0.4 days', () => {
-    const horizonDays = horizonDaysOf({ supplyRows: 2, plannedPerDay: 5 })
+    const horizonDays = horizonOf({ supply: 2, shipped7d: 35, criticalPathDays: 0 })
     expect(healthOf(facts({ openRows: 2, readyOrInWork: 2, horizonDays, targetDays: HOME }))).toBe('runsDry')
   })
 

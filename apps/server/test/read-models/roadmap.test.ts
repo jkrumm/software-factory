@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { type ChainNode, emptyUpkeep, RoadmapModel, type ShipSplitModel } from '@software-factory/contract'
+import {
+  type ChainNode,
+  emptyUpkeep,
+  type HorizonFigure,
+  type HorizonFigures,
+  horizonOf,
+  RoadmapModel,
+  type ShipSplitModel,
+} from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
@@ -143,7 +151,32 @@ function splitOf(ships: Record<string, { planned: number; upkeep: number }>): Sh
   }
 }
 
+/** A product's figure as `read horizon` would hand it in. */
+const figure = (supply: number, shipped7d: number): HorizonFigure => ({
+  days: horizonOf({ supply, shipped7d, criticalPathDays: 0 }),
+  supply,
+  ready: supply,
+  workBlocked: 0,
+  shipped7d,
+  criticalPathDays: 0,
+  why: null,
+})
+const horizonFor = (products: Record<string, [supply: number, shipped7d: number]>): HorizonFigures => {
+  const list = Object.entries(products).map(([product, [supply, shipped7d]]) => ({
+    product,
+    ...figure(supply, shipped7d),
+  }))
+  return {
+    all: figure(
+      list.reduce((sum, p) => sum + p.supply, 0),
+      list.reduce((sum, p) => sum + p.shipped7d, 0),
+    ),
+    products: list,
+  }
+}
+
 const facts = (extra: Partial<RoadmapFacts> = {}): RoadmapFacts => ({
+  horizon: horizonFor({ 'software-factory': [8, 20], argo: [2, 35], basalt: [2, 7] }),
   now: NOW,
   projects,
   plans,
@@ -187,13 +220,11 @@ test('a Decision puts the rows of its Issues on you, a drain holds, a timer is t
   const strip = product('software-factory').plan.strip
   expect(strip.onYou).toBe(2)
   expect(strip.held).toBe(2)
-  // supply: running, ready and the factory's or clock's waits; the rows behind a person are none
-  expect(product('software-factory').horizon.supplyRows).toBe(2 + 2 + 4)
 })
 
-test("argo's horizon reads 0.4 days: two rows at five planned ships a day", () => {
+test("argo's horizon is the one the horizon read gives: 0.4 days, two Issues at five ships a day", () => {
   const argo = product('argo')
-  expect(argo.horizon).toEqual({ days: 0.4, supplyRows: 2, plannedPerDay: 5, offScale: false })
+  expect(argo.horizon).toEqual({ days: 0.4, supply: 2, shipped7d: 35, offScale: false })
   expect(argo.health).toBe('runsDry')
   expect(argo.plan.label).toBe('3/5')
   expect(argo.week).toHaveLength(7)
@@ -235,16 +266,13 @@ test('a product with no open row is folded per group, with its ships', () => {
 })
 
 test('a plan that was worked off is noPlan, never planned is upkeep', () => {
-  const one = roadmapOf(facts({ plans: [{ project: 'dotfiles', pruned: 522, rows: [] }] }))
+  const one = roadmapOf(facts({ plans: [{ project: 'dotfiles', pruned: 522, rows: [] }], horizon: horizonFor({}) }))
   expect(one.groups.flatMap((g) => g.products)).toEqual([])
-  expect(one.fleet).toEqual({ supplyRows: 0, plannedPerDay: 0, days: null })
+  expect(one.fleet).toEqual({ supply: 0, shipped7d: 0, days: null })
 })
 
-test('the fleet adds the products with an open row', () => {
-  const supply = drawn.reduce((a, p) => a + p.horizon.supplyRows, 0)
-  expect(model.fleet.supplyRows).toBe(supply)
-  expect(model.fleet.plannedPerDay).toBeCloseTo((14 + 35 + 5) / 7, 1)
-  expect(model.fleet.days).toBe(Math.round((supply / Math.max((14 + 35 + 5) / 7, 1)) * 10) / 10)
+test("the fleet is the horizon's figure in all", () => {
+  expect(model.fleet).toEqual({ supply: 12, shipped7d: 62, days: 1.4 })
   expect(model.target).toEqual({ home: 2, away: 3, scaleDays: 5 })
 })
 
@@ -341,7 +369,6 @@ test('a Decision that holds 17 rows makes its product blocked on you, with those
     words: 'Give the arena verdict, decision 4439, 3 days, holds 17 rows',
   })
   expect(argo.plan.strip).toMatchObject({ onYou: 17, waitingFactory: 0 })
-  expect(argo.horizon.supplyRows).toBe(0)
   expect(argo.health).toBe('blockedOnYou')
 })
 
@@ -401,11 +428,12 @@ test('days of supply with nothing ready or running say so as the reason to plan'
       plans: [{ project: 'argo', pruned: 0, rows: held.rows }],
       issues: new Map([['issue_t', { state: 'waiting', waitReason: 'timer' }]]),
       split: splitOf({}),
+      horizon: horizonFor({ argo: [5, 7] }),
       chain: { nodes: [node('issue_t', 'argo', { state: 'waiting' }), ...held.nodes], edges: held.edges },
       drains: new Map(),
     }),
   )
-  expect(answer.toPlan.map((entry) => entry.why)).toEqual(['5 days, 5 rows left, none ready or running'])
+  expect(answer.toPlan.map((entry) => entry.why)).toEqual(['5 days, 5 Issues of supply, none ready or running'])
 })
 
 test('the next row is the first ready Issue in queue order, else the first row due to be filed', () => {
@@ -446,13 +474,14 @@ test('to plan lists what runs dry and what has no plan, and not a product on tra
         { project: 'software-factory', pruned: 0, rows: ['f1', 'f2', 'f3', 'f4', 'f5'].map((k) => row(k, 'filable')) },
       ],
       split: splitOf({ argo: { planned: 35, upkeep: 5 }, 'basalt-ui': { planned: 0, upkeep: 105 } }),
+      horizon: horizonFor({ 'software-factory': [5, 7], argo: [2, 35] }),
       drains: new Map(),
     }),
   )
   expect(only(answer, 'software-factory').health).toBe('onTrack')
   expect(answer.toPlan).toEqual([
     { product: 'basalt', health: 'noPlan', why: 'no open row, 105 shipped, all upkeep', start: '/plan basalt' },
-    { product: 'argo', health: 'runsDry', why: '0.4 days, 2 rows left', start: '/plan argo' },
+    { product: 'argo', health: 'runsDry', why: '0.4 days, 2 Issues of supply', start: '/plan argo' },
   ])
 })
 
