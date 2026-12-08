@@ -66,6 +66,6 @@ Code: [`claims.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/
 
 ## The accounts
 
-An account takes a lead or not by the rules of [`packages/accounts`](https://github.com/jkrumm/software-factory/blob/master/packages/accounts): its windows, reset timing, drain and pause modes and weekly pace. Among the open ones the first in that order wins. A reading that was not renewed for ten minutes admits nothing, and a project may limit its leads to named accounts. With every account closed the Issue waits for the first opening. It **never** spills to a metered key.
+An account takes a lead or not by the rules of [`packages/accounts`](https://github.com/jkrumm/software-factory/blob/master/packages/accounts): its windows, reset timing, drain and pause modes and weekly pace. Among the open ones the first in that order wins. A usage sample older than 30 minutes admits nothing, and a project may limit its leads to named accounts. With every account closed the Issue waits for the first opening. It **never** spills to a metered key.
 
 Code: [`accounts.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/accounts.ts).

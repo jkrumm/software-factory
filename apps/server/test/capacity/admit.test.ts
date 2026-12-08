@@ -1143,7 +1143,7 @@ describe("the package's order", () => {
     await world.queued({ repo: 'solo' })
     value(await admissionPass(world.deps, { limit: 0 }))
     world.accounts.fail = true
-    world.clock.advance(11 * 60_000)
+    world.clock.advance(31 * 60_000)
     const result = await pass()
     expect(result.admitted).toEqual([])
     expect(result.notes).toEqual([expect.stringContaining('account poll failed')])

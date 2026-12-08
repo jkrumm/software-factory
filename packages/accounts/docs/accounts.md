@@ -672,7 +672,7 @@ moves them). The package stays independent of the server: `claude-account` works
 | `readQuotaAtReset({ weeks })` / `quotaUsedAtReset` (`history.ts`) | the figure `quota_at_reset` beside the KPI `queue_wait_p90`: per week, the capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, from the reset ledger |
 
 What stays the server's: one new lead per quota sample on an account whose 5-hour window is above 70 %,
-the age (10 minutes) after which a reading admits nothing, the 401 mark of an account, and moving a walled lead.
+that a usage sample older than 30 minutes, or a missing one, admits nothing, the 401 mark of an account, and moving a walled lead.
 
 ## Installing
 
