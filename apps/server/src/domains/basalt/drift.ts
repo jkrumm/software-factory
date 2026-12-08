@@ -172,7 +172,11 @@ function flatten(parts: DriftParts): Map<string, string> {
   }
   for (const project of sortedKeys(parts.waivers)) {
     const waivers = parts.waivers[project]
-    if (waivers) flat.set(`waivers/${project}`, `${waivers.withUpstream} of ${waivers.total} with an upstream id`)
+    if (waivers)
+      flat.set(
+        `waivers/${project}`,
+        `${waivers.withUpstream} of ${waivers.total} with an upstream id, ${waivers.noGap ?? 0} no-gap`,
+      )
   }
   for (const lib of sortedKeys(parts.libraries)) {
     const state = parts.libraries[lib]

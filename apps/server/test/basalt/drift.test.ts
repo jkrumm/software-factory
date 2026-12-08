@@ -318,7 +318,7 @@ describe('the reads of a consumer', () => {
       withUpstream: 0,
       noGap: 1,
     })
-    expect(waiversOf(['ref:e.tsx:4:// oxlint-disable-next-line b -- no basalt-ui gap upstream:12'], [])).toEqual({
+    expect(waiversOf(['ref:e.tsx:4:// oxlint-disable-next-line b -- upstream:12 no basalt-ui gap'], [])).toEqual({
       total: 1,
       withUpstream: 1,
       noGap: 0,
