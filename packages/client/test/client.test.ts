@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:net'
+import { freePort } from '../../../tests/support/ports.ts'
 import { send, sendPatient } from '../src/transport.ts'
 
 let server: ReturnType<typeof Bun.serve>
@@ -61,13 +62,6 @@ function virtualClock(onTick: (nowMs: number) => void = () => {}) {
       onTick(nowMs)
     },
   }
-}
-
-async function freePort(): Promise<number> {
-  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') })
-  const port = probe.port
-  await probe.stop(true)
-  return port as number
 }
 
 describe('sendPatient', () => {
