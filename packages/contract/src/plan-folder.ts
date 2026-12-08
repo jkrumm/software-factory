@@ -473,8 +473,10 @@ export interface ServedRow {
   /** the plan folder's name; null for a row of `docs/plan.yaml` */
   plan: string | null
   path: string
-  /** why the row's file was not taken over, or has no legacy form: the row is listed and never filed */
+  /** why the row's file was not taken over: the row is listed and never filed */
   error: string | null
+  /** an open folder row's file as it parses now: what its Issue is filed from, edges and gates included */
+  file?: PlanRowFile
 }
 
 export const LEGACY_PLAN_PATH = 'docs/plan.yaml'
@@ -517,13 +519,18 @@ export function servedFolderRows(rows: readonly StoredRowFile[], legacyKeys: Rea
     const named = set<PlanRow>({ key }, { title: head.title, facts, kind: head.kind })
     if (head.issue !== undefined) return served({ ...named, issue: head.issue })
     const file = { ...head, facts } as PlanRowFile
+    const filed = parseError === null && stored.open ? { file } : {}
     const legacy = toLegacyRow({ key, file: mapRefs(file, (ref) => adopted.get(ref) ?? ref) })
-    if (legacy.ok) return served(legacy.value)
-    // it is never filed, but what it waits for still draws and still counts as waited for
+    if (legacy.ok) return { ...served(legacy.value), ...filed }
+    // What a legacy row cannot say (a non-date gate, an Issue wait, needs of mixed days) is filed from the file: the row is
+    // filable once the rows it waits for are done, and its Issue is held by the edges and gates the file writes.
     const waits = [...(head.after ?? []), ...(head.needs ?? []).map((n) => (typeof n === 'string' ? n : n.row))]
       .map((ref) => adopted.get(ref) ?? ref)
       .filter((ref) => !ref.startsWith('#'))
     const after = waits.length > 0 ? waits : undefined
-    return served(set<PlanRow>(named, { repo: head.repo, after }), parseError ?? legacy.message)
+    const row = set<PlanRow>(named, { repo: head.repo, after })
+    return parseError === null && stored.open
+      ? { ...served(row, null), ...filed }
+      : served(row, parseError ?? legacy.message)
   })
 }

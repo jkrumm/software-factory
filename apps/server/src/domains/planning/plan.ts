@@ -75,6 +75,8 @@ export interface PlanFacts {
   filedTexts: ReadonlyMap<IssueId, FiledText>
   /** rows nothing is filed for, by `project:key`, with why: a broken row file, a shelved or closed plan */
   blocked?: ReadonlyMap<string, string>
+  /** the folder rows of a project that files at merge (`plan: {filing: merge}`), by `project:key` */
+  merged?: ReadonlySet<string>
   now: Date
 }
 
@@ -139,6 +141,11 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
     )
   const cycle = findCycle(edges)
   const inCycle = new Set(cycle)
+  // A row filed at merge is held by its Issue's edges, not by the rows it waits for; only a cycle keeps it unfiled, every cycle.
+  const cycleOf = new Map<string, string>()
+  for (const ring of cyclesOf(edges))
+    if (ring.some((ref) => facts.merged?.has(ref)))
+      for (const ref of ring) cycleOf.set(ref, [...ring, ring[0]].join(' -> '))
 
   /** the latest close among a row's `after` rows; 0 where none is known (an unknown close time never holds a row) */
   const latestClose = (row: PlanRow, project: string): number =>
@@ -201,8 +208,13 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       out.push(status('waiting', blocked))
       continue
     }
-    if (inCycle.has(ref)) {
-      out.push(status('waiting', `cycle: ${(cycle ?? []).join(' -> ')}`))
+    const ring = cycleOf.get(ref)
+    if (ring !== undefined || inCycle.has(ref)) {
+      out.push(status('waiting', `cycle: ${ring ?? (cycle ?? []).join(' -> ')}`))
+      continue
+    }
+    if (facts.merged?.has(ref)) {
+      out.push(known ? status('filable') : status('waiting', `unknown project ${target}`))
       continue
     }
     const unmet = (row.after ?? []).map((on) => resolveRef(project, on)).filter((on) => !doneRows.has(on))
@@ -290,6 +302,64 @@ export function blockingHolds(
       heldBy: s.heldBy.map((h) => `${h.row} (${h.issue} closed ${h.outcome})`),
       blocks: [...new Set(dependents.get(refOf(s.project, s.key)))].sort(),
     }))
+}
+
+/**
+ * Every cycle of a wait graph: each strongly connected set of refs that waits for itself (Tarjan), in the order its refs
+ * were met. A ref the graph only names, as a wait, is no node of its own.
+ */
+function cyclesOf(edges: ReadonlyMap<string, readonly string[]>): string[][] {
+  const index = new Map<string, number>()
+  const low = new Map<string, number>()
+  const stack: string[] = []
+  const onStack = new Set<string>()
+  const rings: string[][] = []
+  const visit = (at: string): void => {
+    index.set(at, index.size)
+    low.set(at, index.get(at) as number)
+    stack.push(at)
+    onStack.add(at)
+    for (const on of edges.get(at) ?? []) {
+      if (!edges.has(on)) continue
+      if (!index.has(on)) {
+        visit(on)
+        low.set(at, Math.min(low.get(at) as number, low.get(on) as number))
+      } else if (onStack.has(on)) low.set(at, Math.min(low.get(at) as number, index.get(on) as number))
+    }
+    if (low.get(at) !== index.get(at)) return
+    const ring: string[] = []
+    for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
+      onStack.delete(top)
+      ring.unshift(top)
+      if (top === at) break
+    }
+    if (ring.length > 1 || (edges.get(at) ?? []).includes(at)) rings.push(ring)
+  }
+  for (const at of edges.keys()) if (!index.has(at)) visit(at)
+  return rings
+}
+
+/**
+ * The order rows filed in one pass take: a row after every row of the same pass it waits for, else in the order given.
+ * A wait on a row outside the pass orders nothing (it is filed already, or a pending edge holds the Issue). A cycle is
+ * left out of the pass before (`rowStatuses`), so every row is placed.
+ */
+export function fileOrder(rows: readonly { ref: string; waits: readonly string[] }[]): string[] {
+  const due = new Set(rows.map((row) => row.ref))
+  const placed = new Set<string>()
+  const order: string[] = []
+  let left = [...rows]
+  while (left.length > 0) {
+    const ready = left.filter((row) => row.waits.every((on) => !due.has(on) || placed.has(on) || on === row.ref))
+    // a cycle that reached the pass anyway: the rest keep their order rather than never filing
+    const next = ready.length > 0 ? ready : left
+    for (const row of next) {
+      placed.add(row.ref)
+      order.push(row.ref)
+    }
+    left = left.filter((row) => !placed.has(row.ref))
+  }
+  return order
 }
 
 /** The rows a pass files, in plan order. */

@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { AdmitAnswer, PlanningPassAnswer, ProjectList, ProjectView, QueueOrder } from '@software-factory/contract'
+import {
+  AdmitAnswer,
+  ChainModel,
+  PlanningPassAnswer,
+  ProjectList,
+  ProjectView,
+  QueueOrder,
+} from '@software-factory/contract'
 import { must, tick } from '../flow.ts'
 import { type Lab, startLab } from './lab.ts'
 
@@ -256,6 +263,45 @@ test('a leads above the bound is clamped to 64 and named in project show: the fi
     'lanes.apple is 70, above the most a repo or lane takes: clamped to 64',
   ])
   expect(await issueCount()).toBe(before)
+})
+
+test('filing at merge: every folder row files on the pass after it lands, its waits as edges and gates, and read chain names them', async () => {
+  const fact = (title: string, ...lines: string[]) =>
+    [`title: ${title}`, `facts: { why: ${title} }`, ...lines, ''].join('\n')
+  await lab.commit('lib', {
+    'project.yaml': 'apiVersion: factory/v2\nname: lib\nplan: { filing: merge }\n',
+    'docs/plan/m/plan.md': '---\nproduct: lib\ntitle: m\n---\n',
+    'docs/plan/m/m-base.yaml': fact('Base'),
+    'docs/plan/m/m-after.yaml': fact('After', 'after: [m-base]'),
+    'docs/plan/m/m-needs.yaml': fact('Needs', 'needs: [{ row: m-after, days: 2 }]'),
+    'docs/plan/m/m-owner.yaml': fact('Owner', "gates: [{ owner: 'Go?' }]"),
+    'docs/plan/m/m-ghost.yaml': fact('Ghost', 'after: [m-nowhere]'),
+  })
+  const before = await issueCount()
+  const first = await pass()
+  expect(first.filed.filter((f) => f.project === 'lib').map((f) => f.row)).toEqual([
+    'm-base',
+    'm-ghost',
+    'm-owner',
+    'm-after',
+    'm-needs',
+  ])
+  expect((await pass()).filed).toEqual([])
+  expect(await issueCount()).toBe(before + 5)
+  const byRow = new Map(first.filed.map((f) => [f.row, f.issue]))
+  for (const issue of byRow.values())
+    expect((await lab.cli(['plan', 'settle', '--body', JSON.stringify({ issue, after: [] })])).code).toBe(0)
+  const chain = ChainModel.parse((await must(lab, ['read', 'chain'])).json)
+  expect(chain.blocking[byRow.get('m-after') as string]).toEqual([byRow.get('m-base') as string])
+  expect(chain.blocking[byRow.get('m-needs') as string]).toEqual([byRow.get('m-after') as string])
+  expect(chain.nodes.find((n) => n.id === byRow.get('m-owner'))?.gates).toEqual([
+    { kind: 'owner', ref: 'Go?', passed: false },
+  ])
+  const order = QueueOrder.parse((await lab.cli(['queue', 'order'])).json).queue
+  expect(order.find((e) => e.issue === byRow.get('m-ghost'))?.reason?.message).toBe(
+    'waits for lib:m-nowhere to be filed (no plan names row lib:m-nowhere)',
+  )
+  expect(order.find((e) => e.issue === byRow.get('m-base'))?.reason?.kind).not.toBe('chain')
 })
 
 test('planning never asked agw', async () => {

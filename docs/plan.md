@@ -156,9 +156,25 @@ with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's ope
 cannot find is a warning, since the row's plan may not be merged yet.
 
 The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
-has no row order, so folder rows file by plan, then key, after the file's own rows. A row is not filed, and `plan show` says why
-on it, while its file does not parse or says what a legacy row cannot (a gate other than a date, `after` beside `needs`, an
-Issue wait that no done row of the folder adopts), or while its plan is shelved or closed. Its Issue is filed into its plan.
+has no row order, so folder rows file by plan, then key, after the file's own rows, each after the rows of the same pass it
+waits for. A row is not filed, and `plan show` says why on it, while its file does not parse or while its plan is shelved or
+closed. Its Issue is filed into its plan, from its file: `after`, `needs` (`{row, days, closed: true}` is an `after` edge
+with its days), `follows` and `supersedes` become the Issue's edges (source `file:<commit>`), and `gates` its gates (a
+`date` gate, an `owner` gate with its `default` and `by`, a `release` or a `pr` gate). A wait whose target has no Issue yet
+(a row not filed, a key no plan names, an Issue number that names none) is a pending edge: it holds the Issue, and the queue
+says `waits for <project>:<key> to be filed (<why>)`, until the target files and the edge moves to its Issue (fail closed).
+A row with something a `docs/plan.yaml` row cannot say (a gate other than a date, `after` beside `needs`, an Issue wait) is
+filable once the rows it waits for are done, and its edges and gates hold its Issue from there.
+
+### Filing at merge
+
+`plan: {filing: merge}` in `project.yaml` (default `ready`, docs/project.md) files every open folder row of the project on the
+first planning pass after its file lands, whatever it waits for: in dependency order within the pass, its waits written as
+above. The chain is then one table from the day the plan merges: every wait has a root, and Pulse shows the whole plan. A
+filed row is `open` from that pass; `waiting` and `filable` stay for a `ready` project, and for a row in a cycle, which files
+none of its rows and is named in the pass's errors (`<project>: cycle: <project>:a -> <project>:b -> <project>:a`). Rows of
+`docs/plan.yaml` file as `ready` either way. Switching the setting back files the rest the old way and no row twice: a row
+is remembered by project and key.
 
 ## When a row is filed
 

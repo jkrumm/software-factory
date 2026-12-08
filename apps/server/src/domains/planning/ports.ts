@@ -1,7 +1,7 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import type { FiledText } from './plan.ts'
 import type { Result } from '../../kernel/result.ts'
-import type { Closure, Edge, EdgeEvent, EdgeKind, EdgeSource } from './chain.ts'
+import type { Closure, Edge, EdgeEvent, EdgeKind, EdgeSource, PendingEdge } from './chain.ts'
 import type { OpenIssue } from './queue.ts'
 import type { ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
@@ -56,6 +56,13 @@ export interface PlanningStore {
     /** a lead's own wait: a released edge stored before is opened again (no `days`, nobody inferred it); an open one stays whose it was */
     rearm?: boolean
   }): Promise<boolean>
+  /** the edges a row file wrote to a target that has no Issue yet: those whose last event is `added` */
+  pendingEdges(): Promise<PendingEdge[]>
+  /**
+   * Appends a pending edge's `added` (when it is not pending already) or `removed` (when it is, as its target filed);
+   * false when nothing changed, so a replayed pass writes nothing twice.
+   */
+  recordPendingEdge(edge: PendingEdge & { op: 'added' | 'removed'; actor: string; at: Date }): Promise<boolean>
   /**
    * Keeps what an open edge the factory added carries (who inferred it, when it was added) with the reason it is taken
    * back, and removes it; false when the edge is not an open stored edge the factory inferred.

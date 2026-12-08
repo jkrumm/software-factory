@@ -80,6 +80,15 @@ const EdgeEventRow = FoldedEdgeRow.extend({
   reason: z.string().nullable(),
 }) satisfies z.ZodType<EdgeEvent>
 
+const PendingEdgeRow = EdgeEventRow.pick({
+  issue: true,
+  target: true,
+  kind: true,
+  days: true,
+  source: true,
+  reason: true,
+})
+
 const edgeKey = (edge: { issue: string; target: string; kind: string }) =>
   JSON.stringify([edge.issue, edge.target, edge.kind])
 
@@ -263,6 +272,28 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
         SELECT issue_id, after_issue, kind, days, 'added', ${from},
           ${actor ?? (from === 'owner' ? 'owner' : 'factory')}, ${reason ?? null}, created_at, inferred_by
         FROM added RETURNING id`
+      return rows.length === 1
+    },
+
+    async pendingEdges() {
+      const rows: unknown[] = await tx`
+        SELECT issue_id AS issue, target, kind, days, source, reason FROM (
+          SELECT DISTINCT ON (issue_id, target, kind) issue_id, target, kind, days, op, source, reason
+          FROM factory.edge_events WHERE position(':' in target) > 0
+          ORDER BY issue_id, target, kind, id DESC
+        ) AS last WHERE op = 'added' ORDER BY issue, target, kind`
+      return rows.map((raw) => PendingEdgeRow.parse(raw))
+    },
+
+    async recordPendingEdge({ issue, target, kind, days, source, reason, op, actor, at }) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.edge_events (issue_id, target, kind, days, op, source, actor, reason, at)
+        SELECT ${issue}, ${target}, ${kind}, ${days}, ${op}, ${source}, ${actor}, ${reason}, ${at}
+        WHERE coalesce((
+          SELECT e.op FROM factory.edge_events e
+          WHERE e.issue_id = ${issue} AND e.target = ${target} AND e.kind = ${kind} ORDER BY e.id DESC LIMIT 1
+        ), 'removed') <> ${op}
+        RETURNING id`
       return rows.length === 1
     },
 

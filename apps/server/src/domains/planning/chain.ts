@@ -70,6 +70,23 @@ export interface EdgeEvent {
   satisfiedAt: Date | null
 }
 
+/**
+ * An edge a plan row's file wrote whose target has no Issue yet: a row not filed (`project:key`) or an Issue number that
+ * names none (`issue:#<n>`). It lives in the edge events alone; one of a holding kind keeps its Issue out of the queue
+ * until the target has an Issue, when it becomes a stored edge (fail closed: a target nobody files holds for good).
+ */
+export interface PendingEdge {
+  issue: IssueId
+  target: string
+  kind: EdgeKind
+  days: number | null
+  source: EdgeSource
+  reason: string | null
+}
+
+/** The target of a pending edge for an Issue number that names no Issue. */
+export const missingIssueTarget = (n: number): string => `issue:#${n}`
+
 /** Edge facts, not the admission sampler's `ready_since` measurement. */
 export type FoldedEdge = Pick<
   EdgeEvent,

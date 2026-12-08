@@ -1,7 +1,25 @@
-import { type Closure, closedText, type Edge, holds, judgeEdges, releaseAtOf } from '../domains/planning/chain.ts'
+import {
+  type Closure,
+  closedText,
+  cycleThrough,
+  type Edge,
+  type EdgeKind,
+  type EdgeSource,
+  holds,
+  judgeEdges,
+  missingIssueTarget,
+  type PendingEdge,
+  releaseAtOf,
+} from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
 import type { GateKind } from '../domains/planning/gates.ts'
-import { legacyServed, type ServedRow, servedFolderRows } from '@software-factory/contract/plan-folder'
+import { notBeforeMs } from '@software-factory/contract'
+import {
+  legacyServed,
+  type PlanRowFile,
+  type ServedRow,
+  servedFolderRows,
+} from '@software-factory/contract/plan-folder'
 import { rowWarnings } from '@software-factory/contract/plan'
 import type { PlanEvent } from '../domains/planning/plan-tables.ts'
 import { planStatus } from '../domains/planning/slate.ts'
@@ -9,6 +27,7 @@ import {
   changedFactsSheet,
   factsHead,
   factsNotesOf,
+  fileOrder,
   rowSheet,
   filable,
   type PlanOf,
@@ -17,7 +36,8 @@ import {
   type RowStatus,
 } from '../domains/planning/plan.ts'
 import { repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
-import { type IssueId, issueNumber } from '../kernel/ids.ts'
+import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
+import { storedRef } from '../kernel/row-facts.ts'
 import { key } from '../kernel/keys.ts'
 import { sheetText } from '../kernel/sheet.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
@@ -39,6 +59,10 @@ export interface PlanView {
   written: ServedRow[]
   /** done rows that left the plan file: filed rows the plan no longer names whose Issue closed `done` */
   pruned: number
+  /** the project files its folder rows at merge (`plan: {filing: merge}`) */
+  merge: boolean
+  /** the project's yaml name, the prefix its own rows may be named by */
+  name: string
 }
 
 /** A project with a plan in either layout, and its rows as written. */
@@ -82,6 +106,18 @@ function blockedRows(plans: readonly ServedPlan[], events: readonly PlanEvent[])
   )
 }
 
+/** Whether a project files its folder rows at merge (`plan: {filing: merge}` in its `project.yaml`). */
+const filesAtMerge = (stored: StoredProject): boolean => stored.project.plan?.filing === 'merge'
+
+/** The open folder rows of the projects that file at merge, by `project:key`: each is filed once its file lands. */
+function mergedRows(plans: readonly ServedPlan[]): Set<string> {
+  return new Set(
+    plans.flatMap(({ project, stored, written }) =>
+      filesAtMerge(stored) ? written.flatMap((w) => (w.file ? [`${project}:${w.row.key}`] : [])) : [],
+    ),
+  )
+}
+
 /** Every stored plan with each row's state, derived from the Issues, the slate and the clock. Reads only. */
 export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads'>, now: Date): Promise<PlanView[]> {
   const projects = await stores.planning.projects()
@@ -109,10 +145,13 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     closedAt,
     filedTexts,
     blocked: blockedRows(plans, await stores.planning.planEvents()),
+    merged: mergedRows(plans),
     now,
   })
-  return plans.map(({ project, stored, written }) => ({
+  return plans.map(({ project, name, stored, written }) => ({
     project,
+    name,
+    merge: filesAtMerge(stored),
     sha: stored.planSha,
     error: stored.planError?.message ?? null,
     warnings: [
@@ -163,7 +202,194 @@ async function fileRow(
   const served = views.find((v) => v.project === status.project)?.written.find((w) => w.row.key === status.key)
   const target = projects.find((p) => p.name === status.target)
   if (!source || !served || !target) return ok(null)
-  return fileFor(stores, deps, { source: source.name, row: served.row, plan: served.plan, target })
+  const { file } = served
+  if (!file) return fileFor(stores, deps, { source: source.name, row: served.row, plan: served.plan, target })
+  const filed = await fileFor(stores, deps, {
+    source: source.name,
+    row: rowOfFile(served.row.key, file),
+    plan: served.plan,
+    target,
+  })
+  if (!filed.ok || filed.value === null) return filed
+  const stored = served.plan === null ? [] : await stores.planning.planRows(source.name, served.plan)
+  const commit = stored.find((r) => r.key === served.row.key)?.commit ?? 'unknown'
+  await writeRowWaits(stores, deps, {
+    issue: filed.value.issue,
+    project: source,
+    file,
+    source: `file:${commit}`,
+    views,
+  })
+  return filed
+}
+
+/** A row file as the row its Issue is filed from: its title, facts, kind, seat, repo, lane, prio and checkpoint. */
+const rowOfFile = (key: string, file: PlanRowFile): PlanRow => ({
+  key,
+  title: file.title,
+  facts: file.facts,
+  ...(file.kind ? { kind: file.kind } : {}),
+  ...(file.seat ? { seat: file.seat } : {}),
+  ...(file.repo ? { repo: file.repo } : {}),
+  ...(file.lane ? { lane: file.lane } : {}),
+  ...(file.prio !== undefined ? { prio: file.prio } : {}),
+  ...(file.checkpoint ? { checkpoint: file.checkpoint } : {}),
+})
+
+/** One wait a row file states, before its ref is resolved: `ref` is a key, `project:key` or `'#<n>'`. */
+interface FileWait {
+  ref: string
+  kind: EdgeKind
+  days: number | null
+}
+
+/** A row file's `after`, `needs`, `follows` and `supersedes` as edges: a `{row, days, closed: true}` need is an `after` edge with its days. */
+const waitsOfFile = (file: PlanRowFile): FileWait[] => [
+  ...(file.after ?? []).map((ref) => ({ ref, kind: 'after' as const, days: null })),
+  ...(file.needs ?? []).map((need) =>
+    typeof need === 'string'
+      ? { ref: need, kind: 'needs' as const, days: null }
+      : { ref: need.row, kind: need.closed ? ('after' as const) : ('needs' as const), days: need.days },
+  ),
+  ...(file.follows ?? []).map((ref) => ({ ref, kind: 'follows' as const, days: null })),
+  ...(file.supersedes ?? []).map((ref) => ({ ref, kind: 'supersedes' as const, days: null })),
+]
+
+/** A row's ref as `project:key` with the storage name of its own project, whichever way it is written. */
+const fullRef = (project: StoredProject, ref: string): string =>
+  storedRef(project.name, project.project.name, ref.includes(':') ? ref : `${project.name}:${ref}`)
+
+/** What a ref names now: an Issue, or a pending target with why it has none. */
+type Resolved = { issue: IssueId } | { pending: string; reason: string }
+
+/** The Issue of every row of the plans, by `project:key` (null: the row has none yet). */
+const rowIssues = (views: readonly PlanView[]): Map<string, IssueId | null> =>
+  new Map(views.flatMap((view) => view.rows.map((s) => [`${s.project}:${s.key}`, s.issue] as const)))
+
+/**
+ * The waits and gates a row file states, written on its new Issue (source `file:<commit>`): each `after`, `needs`,
+ * `follows` and `supersedes` as an edge to the Issue its target names, or, where the target has no Issue yet (a row not
+ * filed, a row nobody names, an Issue number that names none), as a pending edge that holds the Issue until it resolves
+ * (fail closed); each gate as a gate row. Every write is keyed by its edge or gate, so a replay writes nothing twice.
+ */
+async function writeRowWaits(
+  stores: PlanningStores,
+  deps: SyncDeps,
+  input: { issue: IssueId; project: StoredProject; file: PlanRowFile; source: EdgeSource; views: readonly PlanView[] },
+): Promise<void> {
+  const { issue, project, file, source } = input
+  const at = deps.clock.now()
+  const issues = rowIssues(input.views)
+  const waits = waitsOfFile(file)
+  const numbers = waits.flatMap((w) => (w.ref.startsWith('#') ? [issueId(Number(w.ref.slice(1)))] : []))
+  const states = await stores.reads.statesOf(numbers)
+  const resolve = (ref: string): Resolved => {
+    if (ref.startsWith('#')) {
+      const n = Number(ref.slice(1))
+      return states.has(issueId(n))
+        ? { issue: issueId(n) }
+        : { pending: missingIssueTarget(n), reason: `Issue ${n} does not exist` }
+    }
+    const full = fullRef(project, ref)
+    const id = issues.get(full)
+    if (id) return { issue: id }
+    return { pending: full, reason: issues.has(full) ? `row ${full} has no Issue yet` : `no plan names row ${full}` }
+  }
+  for (const wait of waits) {
+    const to = resolve(wait.ref)
+    if ('issue' in to) {
+      await stores.planning.addEdge({
+        issue,
+        after: to.issue,
+        key: '',
+        at,
+        kind: wait.kind,
+        days: wait.days,
+        source,
+        actor: 'factory',
+        reason: `plan row ${wait.ref}`,
+      })
+      continue
+    }
+    await stores.planning.recordPendingEdge({
+      issue,
+      target: to.pending,
+      kind: wait.kind,
+      days: wait.days,
+      source,
+      reason: to.reason,
+      op: 'added',
+      actor: 'factory',
+      at,
+    })
+  }
+  for (const gate of file.gates ?? []) {
+    const base = { issue, defaultAnswer: null, due: null, source, createdAt: at }
+    if ('date' in gate) await stores.planning.saveGate({ ...base, kind: 'date', ref: gate.date })
+    else if ('release' in gate) await stores.planning.saveGate({ ...base, kind: 'release', ref: gate.release })
+    else if ('pr' in gate) await stores.planning.saveGate({ ...base, kind: 'pr', ref: gate.pr })
+    else
+      await stores.planning.saveGate({
+        ...base,
+        kind: 'owner',
+        ref: gate.owner,
+        defaultAnswer: gate.default ?? null,
+        due: gate.by === undefined ? null : new Date(notBeforeMs(gate.by)),
+      })
+  }
+}
+
+/**
+ * Turns the pending edges whose target has an Issue now into stored edges: the pending one is `removed` and the edge to
+ * the Issue `added`, with the same kind, days and source. A holding edge that would close a cycle stays pending and is
+ * named in the errors. Only an open Issue's edges move; run under the capacity lock, as every writer of an edge.
+ */
+async function resolvePendingEdges(stores: PlanningStores, now: Date): Promise<{ resolved: number; errors: string[] }> {
+  const pending = await stores.planning.pendingEdges()
+  if (pending.length === 0) return { resolved: 0, errors: [] }
+  const open = await stores.reads.statesOf(pending.map((p) => p.issue))
+  const live = pending.filter((p) => open.get(p.issue) === 'open')
+  if (live.length === 0) return { resolved: 0, errors: [] }
+  const issues = rowIssues(await planViews(stores, now))
+  const numbered = live.flatMap((p) => {
+    const n = /^issue:#([1-9][0-9]*)$/.exec(p.target)?.[1]
+    return n === undefined ? [] : [issueId(Number(n))]
+  })
+  const known = await stores.reads.statesOf(numbered)
+  const targetOf = (edge: PendingEdge): IssueId | null => {
+    const n = /^issue:#([1-9][0-9]*)$/.exec(edge.target)?.[1]
+    if (n !== undefined) return known.has(issueId(Number(n))) ? issueId(Number(n)) : null
+    return issues.get(edge.target) ?? null
+  }
+  let resolved = 0
+  const errors: string[] = []
+  for (const edge of live) {
+    const to = targetOf(edge)
+    if (to === null) continue
+    if (holds(edge)) {
+      const path = cycleThrough(await stores.planning.edges(), edge.issue, to)
+      if (path) {
+        const names = [edge.issue, ...path].map((id) => `Issue ${issueNumber(id)}`).join(' -> ')
+        errors.push(`pending edge ${edge.issue} -> ${edge.target}: it would close a cycle: ${names}`)
+        continue
+      }
+    }
+    const reason = `${edge.target} filed as ${to}`
+    await stores.planning.recordPendingEdge({ ...edge, op: 'removed', actor: 'factory', reason, at: now })
+    await stores.planning.addEdge({
+      issue: edge.issue,
+      after: to,
+      key: '',
+      at: now,
+      kind: edge.kind,
+      days: edge.days,
+      source: edge.source,
+      actor: 'factory',
+      reason: `plan row ${edge.target}`,
+    })
+    resolved++
+  }
+  return { resolved, errors }
 }
 
 async function fileFor(
@@ -261,6 +487,33 @@ async function resendFacts(stores: PlanningStores, deps: PlanningDeps): Promise<
     }
   }
   return ok(sent)
+}
+
+/**
+ * The rows this pass files, a row after every row of the pass it waits for (`fileOrder`), and the cycles that keep rows of
+ * a project filing at merge unfiled, one error each.
+ */
+function dueRows(views: readonly PlanView[]): { rows: { project: string; row: string }[]; cycles: string[] } {
+  const rows = views.flatMap((view) =>
+    filable(view.rows).map((status) => {
+      const written = view.written.find((w) => w.row.key === status.key)?.row
+      const waits = (written?.after ?? []).map((ref) =>
+        storedRef(view.project, view.name, ref.includes(':') ? ref : `${status.project}:${ref}`),
+      )
+      return { ref: `${status.project}:${status.key}`, waits, at: { project: status.project, row: status.key } }
+    }),
+  )
+  const byRef = new Map(rows.map((row) => [row.ref, row.at]))
+  const cycles = new Set(
+    views
+      .filter((view) => view.merge)
+      .flatMap((view) =>
+        view.rows.flatMap((s) =>
+          s.state === 'waiting' && s.reason?.startsWith('cycle: ') ? [`${view.project}: ${s.reason}`] : [],
+        ),
+      ),
+  )
+  return { rows: fileOrder(rows).flatMap((ref) => byRef.get(ref) ?? []), cycles: [...cycles] }
 }
 
 export interface PassResult {
@@ -482,14 +735,12 @@ export async function planningPass(
   const synced = await syncProjects(deps, options)
   if (!synced.ok) errors.push(`sync: ${synced.error.detail}`)
 
-  const due = await deps.uow.run(async (stores) => {
-    const rows = (await planViews(stores, deps.clock.now())).flatMap((view) => filable(view.rows))
-    return ok(rows.map((row) => ({ project: row.project, row: row.key })))
-  })
+  const due = await deps.uow.run(async (stores) => ok(dueRows(await planViews(stores, deps.clock.now()))))
   if (!due.ok) return due
+  errors.push(...due.value.cycles)
 
   const filed: Filed[] = []
-  for (const at of due.value) {
+  for (const at of due.value.rows) {
     throwIfStopping()
     const result = await deps.uow.run((stores) => fileRow(stores, deps, at))
     if (!result.ok) errors.push(`${at.project}:${at.row}: ${result.error.detail}`)
@@ -507,6 +758,8 @@ export async function planningPass(
   const chain = await deps.uow.run(async (stores) => {
     // a `defer` writes its edges under this lock: taken before any edge is touched here, so neither side deadlocks
     await stores.capacity.lock()
+    const pending = await resolvePendingEdges(stores, deps.clock.now())
+    errors.push(...pending.errors)
     const satisfied = await satisfyEdges(stores, deps.clock.now())
     await retireAbandonedWaits(stores, deps.clock.now())
     const dependents = await wakeDependents(stores, deps)

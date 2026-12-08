@@ -719,6 +719,27 @@
       },
       "additionalProperties": false
     },
+    "plan": {
+      "default": {
+        "filing": "ready"
+      },
+      "description": "how the rows of the plan folder (`docs/plan/`) become Issues",
+      "consumer": "the planning pass (apps/server/src/app/planning-pass.ts)",
+      "type": "object",
+      "properties": {
+        "filing": {
+          "default": "ready",
+          "description": "`ready`: a folder row is filed when every row it waits for is done and its time has come. `merge`: every open folder row is filed on the first planning pass after its file lands, in dependency order, its `after`, `needs`, `follows` and `supersedes` written as the Issue's edges and its `gates` as its gates; a wait on a row not filed yet holds the Issue until that row files. Rows of `docs/plan.yaml` file as `ready` either way. Switching back files the rest the old way and no row twice",
+          "consumer": "the planning pass (apps/server/src/app/planning-pass.ts)",
+          "type": "string",
+          "enum": [
+            "ready",
+            "merge"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "heal": {
       "default": [],
       "description": "alerts that wait for their own recovery before they are filed",

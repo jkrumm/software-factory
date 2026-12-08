@@ -178,6 +178,14 @@ export async function readChain(
     SELECT g.issue_id, g.kind, g.ref, g.passed_at IS NOT NULL AS passed
     FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
     ORDER BY g.issue_id, g.kind, g.ref`
+  // a row file's wait on a row that has no Issue yet: the last event of the pair is `added` (`PendingEdge`)
+  const pendingRows: { issue_id: string; target: string }[] = await sql`
+    SELECT p.issue_id, p.target FROM (
+      SELECT DISTINCT ON (issue_id, target, kind) issue_id, target, kind, op
+      FROM factory.edge_events WHERE position(':' in target) > 0
+      ORDER BY issue_id, target, kind, id DESC
+    ) p JOIN factory.issues i ON i.id = p.issue_id AND i.state <> 'closed'
+    WHERE p.op = 'added' AND p.kind IN ('after', 'needs')`
   const filedRows: unknown[] = await sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
   const projectRows: unknown[] = await sql`
     SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects ORDER BY name`
@@ -233,6 +241,7 @@ export async function readChain(
     ({ project, row }) => row.issue === undefined && !filedIssue.has(`${project}:${row.key}`),
   )
   const known = new Set(plans.map(({ project, row }) => `${project}:${row.key}`))
+  const unfiledIds = new Set(unfiled.map(({ project, row }) => rowId(project, row.key)))
   const resolve = (project: string, ref: string): string | null => {
     const full = ref.includes(':') ? ref : `${project}:${ref}`
     if (!known.has(full)) return null
@@ -280,6 +289,12 @@ export async function readChain(
       .filter((b) => issues.has(b.after))
       .map((b) => ({ from: b.issue, to: b.after, closed: b.satisfied || (!b.held && isClosed(b.after)) })),
     ...rowEdges.map((e) => ({ ...e, closed: isClosed(e.to) })),
+    // an Issue held by a row not filed yet: the row's node, while the chain shows it
+    ...pendingRows.flatMap((p) => {
+      const [owner, ...rest] = p.target.split(':')
+      const to = rowId(owner ?? '', rest.join(':'))
+      return issues.has(p.issue_id) && unfiledIds.has(to) ? [{ from: p.issue_id, to, closed: false }] : []
+    }),
   ]
   // One edge per pair: an open one wins over a closed one, such as a satisfied `after` beside an open `needs`.
   const pairs = new Map<string, ChainEdge>()

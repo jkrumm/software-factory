@@ -764,6 +764,24 @@ const RulesPath = z
   .regex(/^[^\0\n\\]+$/, 'a path on one line, no backslash')
   .refine((path) => !path.endsWith('/') && !/(?:^|\/)\.\.(?:\/|$)/.test(path), 'a file path with no .. segment')
 
+/** How a plan folder's rows are filed: `ready`, each when what it waits for is done; `merge`, every row once its file lands. */
+export const PLAN_FILINGS = ['ready', 'merge'] as const
+export type PlanFilingMode = (typeof PLAN_FILINGS)[number]
+
+const PLANNING_PASS = 'the planning pass (apps/server/src/app/planning-pass.ts)'
+
+const PlanFiling = z.strictObject({
+  filing: z
+    .enum(PLAN_FILINGS)
+    .default('ready')
+    .meta(
+      about(
+        "`ready`: a folder row is filed when every row it waits for is done and its time has come. `merge`: every open folder row is filed on the first planning pass after its file lands, in dependency order, its `after`, `needs`, `follows` and `supersedes` written as the Issue's edges and its `gates` as its gates; a wait on a row not filed yet holds the Issue until that row files. Rows of `docs/plan.yaml` file as `ready` either way. Switching back files the rest the old way and no row twice",
+        PLANNING_PASS,
+      ),
+    ),
+})
+
 const projectObject = () =>
   z
     .strictObject({
@@ -923,6 +941,11 @@ const projectObject = () =>
       ),
       signals: Signals.default({}).meta(
         about('which automatic sources the repo listens to; a work repo lists none and hears the owner only', INTAKE),
+      ),
+      plan: PlanFiling.default(() => PlanFiling.parse({})).meta(
+        about('how the rows of the plan folder (`docs/plan/`) become Issues', PLANNING_PASS, {
+          shownDefault: { filing: 'ready' },
+        }),
       ),
       heal: z
         .array(HealRule)
