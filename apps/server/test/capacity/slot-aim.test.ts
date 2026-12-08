@@ -407,6 +407,6 @@ describe('the aim pass and the grant', () => {
     )
     // one peak among quiet minutes trips nothing, so the base is granted; a slot beyond it reads the load now
     const peak = await wait(60, [10, 10, 10, 10, 60])
-    expect(peak.why).toContain('load 60 now plus 8 for each of the 2 steps started in the last minute')
+    expect(peak.why).toContain('the load now plus 8 for each of the 2 steps started in the last minute')
   })
 })

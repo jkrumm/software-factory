@@ -666,13 +666,13 @@ describe('test slots', () => {
     const fifth = ask(rows, 'e', now)
     expect(rows.filter((r) => r.slot !== null)).toHaveLength(4)
     expect(fifth.view.granted).toBe(false)
-    expect(fifth.view.why).toContain('load 8 now plus 8 for each of the 4 steps started in the last minute')
+    expect(fifth.view.why).toContain('the load now plus 8 for each of the 4 steps started in the last minute')
     // the holders renew their leases until their load is in the reading
     rows = fifth.rows
     for (const ms of [25_000, 50_000]) for (const who of ['a', 'b', 'c', 'd']) rows = ask(rows, who, at(ms)).rows
     const later = at(FRESH_STEP_MS)
     expect(ask(rows, 'e', later, { ...quiet, load: 37 }).view.why).toBe(
-      'load 37 now is over 36 for a slot beyond the first 3',
+      'the load now is over 36 for a slot beyond the first 3',
     )
     expect(ask(rows, 'e', later, { ...quiet, load: 30 }).view.granted).toBe(true)
   })

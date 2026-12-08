@@ -239,14 +239,15 @@ function decide(
   // 7 December 2026 six steps went within 3 s of the tripwire clearing and the load ran from 8 to 109.
   const { load, extraLoad } = fit
   if (load != null && extraLoad !== undefined && load + taken.fresh * FRESH_STEP_LOAD > extraLoad) {
+    // no load figure in the words: the caller prints a line whenever they change
     const unread =
       taken.fresh === 0
         ? ''
-        : ` plus ${FRESH_STEP_LOAD} for each of the ${taken.fresh} steps started in the last minute, not in that reading yet,`
+        : ` plus ${FRESH_STEP_LOAD} for each of the ${taken.fresh} steps started in the last minute, not in the reading yet,`
     return {
       grant: false,
       kind: 'load',
-      why: `load ${load} now${unread} is over ${extraLoad} for a slot beyond the first ${base}`,
+      why: `the load now${unread} is over ${extraLoad} for a slot beyond the first ${base}`,
     }
   }
   const held = fit.heldCores ?? 0

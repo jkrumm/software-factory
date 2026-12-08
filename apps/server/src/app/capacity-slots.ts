@@ -125,14 +125,14 @@ async function runLimitMs(
 export interface SlotDeps extends PlanningDeps {
   /** `FACTORY_SLOTS`: how many commands run their tests at once on this host */
   slots: number
-  /** `FACTORY_SLOT_EXTRA_LOAD`: no longer read (the load tripwire at the ceiling grants a step beyond the base slots); the setting is still accepted */
+  /** `FACTORY_SLOT_EXTRA_LOAD`: no longer read (the load ceiling decides a step beyond the base slots); the setting is still accepted */
   slotExtraLoad: number
   host: HostReader
   /**
    * The slot aim (1 or more, `slot-aim.ts`) is the cap, the base stays `slots` (lowered to the aim when that is
    * less), and a slot beyond the base keeps its learned-peak fit, fits the learned cores of the running steps and its own
-   * into the host's cores, and is held back by the load tripwire (`loadTrip`), not by one peak; the line is ordered by the
-   * learned runs (`lineOrder`). These are the cores the steps beyond the base share.
+   * into the host's cores, and is held back by the load tripwire (`loadTrip`) and by the load now with the fresh grants
+   * (`slots.ts`); the line is ordered by the learned runs (`lineOrder`). These are the cores the steps beyond the base share.
    */
   cores: number
   /** the lead admission's load ceiling: under the aim, the tripwire for a slot beyond the base is set at it */
