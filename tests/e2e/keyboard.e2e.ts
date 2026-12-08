@@ -84,6 +84,11 @@ test("? opens the shortcut list, with the Console's keys in it", async ({ page }
   // the list has the keys: J steps no row behind it
   await page.keyboard.press('j')
   await expect(page.locator('main :focus')).toHaveCount(0)
+  // and gives them back once it is closed
+  await page.keyboard.press('Escape')
+  await expect(overlay(page)).toBeHidden()
+  await page.keyboard.press('j')
+  await expect(keynav(page).nth(0)).toBeFocused()
 })
 
 test('every key does what it says', async ({ page, apiUrl }) => {
