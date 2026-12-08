@@ -722,3 +722,18 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   `FACTORY_LEAD_PACE` (0: off), which the scenario and seeded worlds set to 0. Revert: the one commit.
   Count after a day: no minute with the leads running above the lead aim plus one, and mini wait minutes per hour under 60 in hours
   with 10 or more leads.
+
+- **NL72 A slot beyond the base counts the steps whose load is not read yet (Issue 5610, 2026-12-08).** On 7 December the mini
+  reached load 109 on 12 cores at 15:15Z and live services answered after more than two minutes. The cause was the test slots: the
+  load tripwire had tripped at 15:08Z (after a first wave up to 81) and held the line, and as it cleared at 15:12Z with the load at
+  8, six steps were granted within 3 s (`factory.slot_waits`) and seven ran at once (`slot_holds`: three of another repo's
+  `bun test --parallel=4` checks, three full checks, builds). The load then read 36, 74, 109. The aim stood at 8, and the cores fit
+  summed learned cores of about 1 a step, so neither refused; the tripwire needs five minutes over 36 to hold again. CPU was 0 %
+  idle with about half of it system time, swapouts were 0, so it was the CPU and not memory (the collector's 0.55 was the user share
+  alone). Over 29 November to 7 December each held step added 7.8 to the load (mean load 36 with 4 steps held, 61 with 7). Now a step
+  beyond the base is granted only while the load now, plus 8 for each step granted in the last minute, is at or under the ceiling
+  (36). The base slots and the first step are as before, and a refused step may still go to a step host. This amends the rule that
+  one peak never holds a slot beyond the base: it now does. Read on the record: 2,654 of 14,341 grants of those 8 days would have
+  waited, most of them until the next minute. Decided: no lower ceiling on the aim (it is memory's own, NL68) and no longer
+  tripwire. Revert: the one commit. Count after a week: no run of two or more minutes over load 72 that began with three or more
+  grants in one minute.

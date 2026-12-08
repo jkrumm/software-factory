@@ -373,8 +373,8 @@ export async function touchSlot(
       now.getTime() - newestSample.at.getTime() <= SAMPLE_MAX_AGE_MS &&
       swapGrowing(hostSamples)
     const loadNow = load.ok ? load.value : null
-    // Under the aim a slot beyond the base is held back by the tripwire (minutes on end over the load ceiling), never by
-    // one peak; an unknown trip (too few samples) reads the instant against the ceiling.
+    // The tripwire (minutes on end over the load ceiling) holds even a base slot; an unknown trip (too few samples) reads
+    // the instant against the ceiling. A slot beyond the base reads the instant too, with the fresh grants (`slots.ts`).
     const trip = loadTrip(hostSamples, deps.loadCeiling, now, loadNow)
     const aimed = Math.max(1, (await capacity.slotAim())?.target ?? deps.slots)
     const owner = ownerIn(projects, input.cwd)

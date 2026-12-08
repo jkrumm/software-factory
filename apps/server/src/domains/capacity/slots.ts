@@ -72,6 +72,15 @@ export const DEFAULT_STEP_CORES = 1
  */
 export const DEFAULT_PASS_AFTER_MS = 10 * 60_000
 
+/** For how long a step just granted is not yet in the load reading: the average it is read from covers a minute. */
+export const FRESH_STEP_MS = 60_000
+/**
+ * What one running step adds to the load average, in threads: the slope of the mini's minute samples over the steps held a
+ * minute before, 7.8 on 11,764 minutes from 29 November to 7 December 2026 (intercept 5.5). Its learned cores are about 1,
+ * so the cores fit cannot stand in for it.
+ */
+const FRESH_STEP_LOAD = 8
+
 /** What the memory rule is given: the learned peak of the caller's step, the host's free memory, and the base the extras are measured from. */
 /** Where a step's size comes from: its own learned runs, else a prior from the steps of its project. */
 export type PeakFrom = 'learned' | 'kind' | 'project' | 'default'
@@ -98,7 +107,7 @@ export interface SlotFit {
   growthMib: number
   /** the most steps at once, whatever the memory */
   max: number
-  /** whether the host's load allows a step beyond the base slots */
+  /** whether the load tripwire (or, with too few samples for it, the reading now) allows a step beyond the base slots */
   loadOk: boolean
   /**
    * The load tripwire is tripped (minutes on end over the ceiling, never one peak): no step starts beside a running one,
@@ -108,7 +117,7 @@ export interface SlotFit {
   headroomMib: number
   /** swap in use rose over the newest host samples (`swapGrowing`): a second step would page the first one's memory out */
   swapGrowing?: boolean
-  /** for the message only */
+  /** the load now and its ceiling: a step beyond the base also needs them, with the fresh grants added (`FRESH_STEP_LOAD`) */
   load?: number | null
   extraLoad?: number
   /** where `extraLoad` comes from, for the message: the setting or the aim's multiple of the cores */
@@ -142,9 +151,10 @@ interface StepSize {
   cores: number
 }
 
-/** The slots taken: how many, and how many of each exclusive group. */
+/** The slots taken: how many, how many of them within `FRESH_STEP_MS`, and how many of each exclusive group. */
 interface Taken {
   count: number
+  fresh: number
   groups: ReadonlyMap<string, number>
 }
 
@@ -224,6 +234,20 @@ function decide(
         ? `load ${fit.load} is over ${fit.extraLoad}${fit.extraLoadFrom ? ` (${fit.extraLoadFrom})` : ''}`
         : 'load is too high')
     return { grant: false, kind: 'load', why: `${over} for a slot beyond the first ${base}` }
+  }
+  // The load of a step shows a minute after its grant, so a whole line let in on one low reading arrives at once: on
+  // 7 December 2026 six steps went within 3 s of the tripwire clearing and the load ran from 8 to 109.
+  const { load, extraLoad } = fit
+  if (load != null && extraLoad !== undefined && load + taken.fresh * FRESH_STEP_LOAD > extraLoad) {
+    const unread =
+      taken.fresh === 0
+        ? ''
+        : ` plus ${FRESH_STEP_LOAD} for each of the ${taken.fresh} steps started in the last minute, not in that reading yet,`
+    return {
+      grant: false,
+      kind: 'load',
+      why: `load ${load} now${unread} is over ${extraLoad} for a slot beyond the first ${base}`,
+    }
   }
   const held = fit.heldCores ?? 0
   if (fit.cores != null && held > 0 && held + step.cores > fit.cores)
@@ -424,7 +448,10 @@ export function touchSlots(
     const group = exclusiveStepOf(row.name)
     if (group !== null) groups.set(group, (groups.get(group) ?? 0) + 1)
   }
-  const takenNow: Taken = { count: taken.size, groups }
+  const fresh = held.filter(
+    (row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < FRESH_STEP_MS,
+  ).length
+  const takenNow: Taken = { count: taken.size, fresh, groups }
   const verdict = decide(takenNow, input.slots, input.fit, {
     name: input.name,
     peakMib: input.fit.peakMib,

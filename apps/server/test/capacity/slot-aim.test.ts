@@ -312,7 +312,8 @@ describe('the aim pass and the grant', () => {
       await world.db.sql`
         INSERT INTO factory.step_costs (at, name, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
         VALUES (${AT}, ${`s${n}`}, 100, 1, 1000, 0, 0)`
-    const deps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 36 }
+    // a ceiling the fresh grants of one instant do not reach: this is about the count
+    const deps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 360 }
     const grants: boolean[] = []
     for (let n = 0; n < 11; n++) grants.push(value(await touchSlot(deps, { id: `s${n}`, name: `s${n}` })).granted)
     expect(grants).toEqual([...Array<boolean>(10).fill(true), false])
@@ -404,8 +405,8 @@ describe('the aim pass and the grant', () => {
     expect((await wait(40, [41, 40, 39, 38, 37])).why).toContain(
       'load over 36 in each of the last 5 minutes (37, 38, 39, 40, 41): one step at a time until it settles',
     )
-    // one peak among quiet minutes trips nothing: the slot beyond the base is held back by something else, not the load
+    // one peak among quiet minutes trips nothing, so the base is granted; a slot beyond it reads the load now
     const peak = await wait(60, [10, 10, 10, 10, 60])
-    expect(peak.why ?? '').not.toContain('load')
+    expect(peak.why).toContain('load 60 now plus 8 for each of the 2 steps started in the last minute')
   })
 })
