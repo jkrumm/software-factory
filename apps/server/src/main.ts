@@ -577,6 +577,7 @@ async function serve(booted: Booted): Promise<void> {
               roadmapPlans: plansOfRoadmap,
               projectGroupsFile: settings.projectGroupsFile,
               productsFile: DEFAULT_PRODUCTS_FILE,
+              seatTable,
             },
             { now, redact: false },
           )
