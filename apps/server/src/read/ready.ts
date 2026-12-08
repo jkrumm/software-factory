@@ -167,7 +167,21 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
   }
 
   const rowRoot = (node: ChainNode): Found => {
-    if (node.planned === 'date' && node.notBefore) {
+    if (node.rowBlock === 'invalid') return found(node, 'held', 'row held: its file is invalid')
+    if (node.rowBlock === 'shelved' || node.rowBlock === 'closed')
+      return found(node, 'stranded', planWords(node, facts.plans.get(node.id), node.rowBlock))
+    const stopped = strandedRoot(node)
+    if (stopped) return stopped
+    const gate = node.gates?.find((g) => !g.passed && g.kind === 'owner') ?? node.gates?.find((g) => !g.passed)
+    if (gate) {
+      const named = gate.ref ? ` ${short(gate.ref)}` : ''
+      return found(node, gate.kind === 'owner' ? 'owner' : 'gate', `${gate.kind} gate${named}`, {
+        kind: gate.kind,
+        ref: gate.ref,
+        nextCheck: gate.kind === 'date' ? gate.ref : null,
+      })
+    }
+    if (node.notBefore && Date.parse(node.notBefore) > facts.now.getTime()) {
       const until = new Date(node.notBefore)
       return found(node, 'gate', `row not before ${day(until)}`, {
         kind: 'date',
@@ -177,7 +191,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     }
     if (node.planned === 'issue')
       return found(node, 'held', 'row held: a blocker closed without shipping, or its key was used before')
-    return strandedRoot(node) ?? found(node, 'work', 'row to be filed')
+    return found(node, 'work', 'row to be filed')
   }
 
   const issueRoot = (node: ChainNode): Found => {
@@ -222,10 +236,10 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
 
   /** What a node on the way waits for beside its edges; null when it waits for them alone. */
   const ownWait = (node: ChainNode): Found | null => {
-    if (node.kind === 'row')
-      return node.notBefore && Date.parse(node.notBefore) > facts.now.getTime()
-        ? rowRoot({ ...node, planned: 'date' })
-        : strandedRoot(node)
+    if (node.kind === 'row') {
+      const own = rowRoot(node)
+      return own.class === 'work' || (own.class === 'held' && !node.rowBlock) ? null : own
+    }
     if (!isOpenIssue(node)) return null
     const own = issueRoot(node)
     if (own.class !== 'work') return own
@@ -292,7 +306,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
   const asked = facts.chain.nodes.filter(facts.inScope)
   for (const node of asked) {
     if (node.kind === 'row') {
-      if (node.state !== 'waiting') continue
+      if (node.state !== 'waiting' && !node.gates?.some((gate) => !gate.passed)) continue
       const root = rootOf(node)
       facts.onRoot?.(node.id, root)
       if (root.ref !== node.id) groupOf(root).rows.push(nodeName(node.id))

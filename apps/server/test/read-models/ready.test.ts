@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type ChainNode, ReadyModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
+import { readChain } from '../../src/read/chain.ts'
 import { type ReadyFacts, readyOf } from '../../src/read/ready.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -128,6 +129,38 @@ describe('readyOf', () => {
     expect(model.ready.map((r) => r.issue)).toEqual(['issue_2', 'issue_1'])
     expect(model.roots).toBeUndefined()
   })
+
+  test('a row gate and a stopped plan hold beside edges; a broken row stays held', () => {
+    const roots = new Map<string, string>()
+    const model = readyOf(
+      facts({
+        chain: {
+          nodes: [
+            node('issue_1', 'working'),
+            node('issue_2', 'queued'),
+            node('issue_3', 'queued'),
+            node('issue_4', 'queued'),
+            { ...row('gated'), gates: [{ kind: 'release', ref: 'ui 4', passed: false }] },
+            { ...row('shelved'), rowBlock: 'shelved' },
+            { ...row('invalid'), rowBlock: 'invalid' },
+          ],
+          edges: [
+            edge('issue_2', 'row:app:gated'),
+            edge('row:app:gated', 'issue_1'),
+            edge('issue_3', 'row:app:shelved'),
+            edge('issue_4', 'row:app:invalid'),
+          ],
+        },
+        queue: new Map(['issue_2', 'issue_3', 'issue_4'].map((id) => [id, queued('chain')])),
+        onRoot: (id, root) => roots.set(id, root.class),
+      }),
+      true,
+    )
+    expect(roots.get('issue_2')).toBe('gate')
+    expect(roots.get('issue_3')).toBe('stranded')
+    expect(roots.get('issue_4')).toBe('held')
+    expect(model.counts.classes).toEqual({ work: 0, gate: 1, owner: 0, held: 1, stranded: 1 })
+  })
 })
 
 describe('GET /v1/ready', () => {
@@ -140,6 +173,7 @@ describe('GET /v1/ready', () => {
   let db: TestCluster
   let app: ReturnType<typeof createApp>
   let keys = 0
+  const reasons = new Map<string, ReturnType<typeof queued>>()
 
   async function issue(id: string, repo: string, state: string, wait: string | null = null, outcome?: string) {
     await db.sql`INSERT INTO factory.issues (id, repo, state, wait_reason, version, outcome) VALUES (${id}, ${repo}, ${state}, ${wait}, 1, ${outcome ?? null})`
@@ -168,17 +202,14 @@ describe('GET /v1/ready', () => {
       ('issue_5', 'issue_4', 'needs', ${NOW}, ${NOW})`
     await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan) VALUES ('app', 'table-pick', 'issue_1', ${NOW}, 'app/tables')`
     await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at) VALUES ('orb', 'drain', ${NOW})`
-    const reasons = new Map(
-      (
-        [
-          ['issue_1', 'gate'],
-          ['issue_2', 'chain'],
-          ['issue_3', 'chain'],
-          ['issue_5', 'chain'],
-          ['issue_6', 'drain'],
-        ] as const
-      ).map(([id, kind]) => [id, queued(kind)]),
-    )
+    for (const [id, kind] of [
+      ['issue_1', 'gate'],
+      ['issue_2', 'chain'],
+      ['issue_3', 'chain'],
+      ['issue_5', 'chain'],
+      ['issue_6', 'drain'],
+    ] as const)
+      reasons.set(id, queued(kind))
     app = createApp({
       tokens: TOKENS,
       health: { read: () => Promise.reject(new Error('unused')) },
@@ -228,5 +259,55 @@ describe('GET /v1/ready', () => {
     const model = await read('planning/ready?repo=orb&explain=true')
     expect(model.counts.waiting).toBe(1)
     expect(model.counts.classes.stranded).toBe(1)
+  })
+
+  test('folder rows carry their gates and stopped plans into readiness without changing filing eligibility', async () => {
+    const { sql } = db
+    for (const [key, plan, head] of [
+      ['release', 'active', { gates: [{ release: 'ui 4' }] }],
+      ['mixed', 'active', { gates: [{ date: '2026-12-20' }, { release: 'ui 4' }] }],
+      ['owner', 'active', { gates: [{ owner: 'which one' }] }],
+      ['shelved', 'shelved', {}],
+      ['closed', 'closed', {}],
+    ] as const) {
+      await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, synced_at)
+        VALUES ('app', ${key}, ${plan}, ${`docs/plan/${plan}/${key}.yaml`}, true, 'b', 'c',
+          ${JSON.stringify({ title: key, ...head })}::text::jsonb, ${NOW})`
+    }
+    await sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES
+      ('app/shelved', 'shelved', 'owner', ${NOW}), ('app/closed', 'closed', 'owner', ${NOW})`
+    const chain = await readChain(sql, NOW)
+    const rows = new Map(chain.nodes.filter((n) => n.kind === 'row').map((n) => [n.id, n]))
+    expect(rows.get('row:app:release')).toMatchObject({
+      state: 'filable',
+      gates: [{ kind: 'release', ref: 'ui 4', passed: false }],
+    })
+    expect(rows.get('row:app:shelved')).toMatchObject({ state: 'waiting', rowBlock: 'shelved' })
+    expect(rows.get('row:app:mixed')).toMatchObject({
+      state: 'filable',
+      notBefore: null,
+      gates: [
+        { kind: 'date', ref: '2026-12-20T00:00:00.000Z' },
+        { kind: 'release', ref: 'ui 4' },
+      ],
+    })
+    const roots = new Map<string, { class: string; why: string }>()
+    readyOf(facts({ chain, onRoot: (id, root) => roots.set(id, root) }), true)
+    expect(roots.get('row:app:release')).toMatchObject({ class: 'gate', why: 'release gate ui 4' })
+    expect(roots.get('row:app:mixed')).toMatchObject({ class: 'gate' })
+    expect(roots.get('row:app:owner')).toMatchObject({ class: 'owner' })
+    expect(roots.get('row:app:shelved')).toMatchObject({ class: 'stranded', why: 'its plan is shelved' })
+    expect(roots.get('row:app:closed')).toMatchObject({ class: 'stranded', why: 'its plan is closed' })
+
+    await issue('issue_8', 'app', 'queued')
+    reasons.set('issue_8', queued('chain'))
+    await sql`INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, at)
+      VALUES ('issue_8', 'app:release', 'needs', 'added', 'row', 'owner', ${NOW})`
+    const model = await read('ready?explain=true')
+    expect(model.roots?.find((root) => root.ref === 'row:app:release')).toMatchObject({
+      class: 'gate',
+      issues: ['issue_8'],
+      gate: { kind: 'release', ref: 'ui 4' },
+    })
   })
 })

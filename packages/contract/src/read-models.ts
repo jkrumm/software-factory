@@ -368,6 +368,8 @@ export const ChainNode = z
     seat: LeadSeat.nullable(),
     /** the gates of an open Issue (a release, a pull request, a date), passed or not; absent with none. A work repo's `ref` is dropped for the read token */
     gates: z.array(z.strictObject({ kind: z.string(), ref: z.string().nullable(), passed: z.boolean() })).optional(),
+    /** why an unfiled folder row cannot be filed */
+    rowBlock: z.enum(['invalid', 'shelved', 'closed']).optional(),
     /** with `paths=true`: the repo-relative file paths its facts name, at most 40; empty for a closed Issue and for work the reader may not see */
     paths: z.array(z.string()).optional(),
   })
