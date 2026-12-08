@@ -60,7 +60,8 @@ beforeAll(async () => {
   const { sql } = db
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES
     ('app', '/src/app', 'file', '{}'::jsonb), ('long', '/src/long', 'file', '{}'::jsonb), ('bare', '/src/bare', 'file', '{}'::jsonb),
-    ('adopt', '/src/adopt', 'file', '{}'::jsonb), ('dated', '/src/dated', 'file', '{}'::jsonb)`
+    ('adopt', '/src/adopt', 'file', '{}'::jsonb), ('dated', '/src/dated', 'file', '{}'::jsonb),
+    ('stubbed', '/src/stubbed', 'file', '{}'::jsonb)`
   for (const [plan, appetite] of [
     ['alpha', '{"usd": 100, "days": 7}'],
     ['beta', null],
@@ -87,6 +88,19 @@ beforeAll(async () => {
   await event(adopted, 'filed', 1, 'queued', NOW, { repo: 'adopt', title: adopted, kind: 'feature', origin: 'you' })
   await sql`UPDATE factory.planning_projects SET plan = ${JSON.stringify({ rows: [{ key: 'by-hand', issue: Number(adopted.slice(6)) }] })}::text::jsonb WHERE name = 'adopt'`
   await sql`UPDATE factory.planning_projects SET plan = '{"rows": [{"key": "later"}]}'::jsonb WHERE name = 'dated'`
+
+  // a plan folder's done stub adopts an Issue still open, and a chained Issue waits for a date ten days out
+  const stub = `issue_${++issues}`
+  await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${stub}, 'stubbed', 'queued', 1)`
+  await event(stub, 'filed', 1, 'queued', NOW, { repo: 'stubbed', title: stub, kind: 'feature', origin: 'you' })
+  await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, synced_at)
+    VALUES ('stubbed', 'by-hand', 'gamma', 'docs/plan/gamma/done/by-hand.yaml', false, 'b', 'c',
+      ${JSON.stringify({ issue: Number(stub.slice(6)) })}::text::jsonb, ${NOW})`
+  const first = await open('stubbed', 'stubbed/gamma')
+  const later = await open('stubbed', 'stubbed/gamma')
+  await behind(later, first)
+  await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at)
+    VALUES (${later}, 'date', '2026-12-16T12:00:00Z', 'plan', ${NOW})`
 
   // long ships 10 a day and holds one chain of eleven, from its plan file
   for (let i = 0; i < 70; i++) await shippedOne('long')
@@ -147,6 +161,13 @@ describe('the horizon', () => {
     expect(await product('dated')).toMatchObject({ supply: 0, why: 'no ready or work-blocked Issue' })
   })
 
+  test("a folder stub's open Issue is supply, and a date gate counts at its date", async () => {
+    // the stub's Issue and the first are ready; the dated one is no supply, and its chain ends ten days out
+    const found = await product('stubbed')
+    expect(found.supply).toBe(2)
+    expect(found.days).toBeGreaterThan(10)
+  })
+
   test('plan list is the slate in rank order with its waits and appetite', async () => {
     const { plans } = PlanListModel.parse(await get('plans'))
     expect(plans.map((p) => [p.plan, p.rank])).toEqual([
@@ -155,6 +176,7 @@ describe('the horizon', () => {
       ['adopt/plan.yaml', null],
       ['dated/plan.yaml', null],
       ['long/plan.yaml', null],
+      ['stubbed/gamma', null],
     ])
     expect(plans[1]).toMatchObject({
       ready: 2,

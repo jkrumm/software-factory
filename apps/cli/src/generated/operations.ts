@@ -3315,7 +3315,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/roadmap',
     summary:
-      "the roadmap: one row per product, in the owner's Herdr groups, with the strip of its plan rows (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon of its supply in days at the planned pace of the last 7 days, 7 UTC days of planned and upkeep ships, its health, the root wait that holds the most of it and its next row; the products to plan (runs dry or no plan) with why; products with no open row are folded into one entry per group; the fleet adds the products with an open row together. Work repos are never on it",
+      "the roadmap: one row per product, in the owner's Herdr groups, with the strip of its plan rows (done, in work, ready, waiting on the factory or a clock, on you, held), its horizon in days as read horizon gives it, 7 UTC days of planned and upkeep ships, its health, the root wait that holds the most of it and its next row; the products to plan (runs dry or no plan) with why; products with no open row are folded into one entry per group; the fleet is the horizon's figure in all. Work repos are never on it",
     pathParams: [],
     queryParams: [],
     body: false,

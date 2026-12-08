@@ -7,7 +7,7 @@ import { busiestDay, foldedLine, STRIP_PARTS } from '@/lib/roadmap-page'
 import { useRoadmap } from '@/queries/roadmap'
 
 const INFO =
-  'One row per product, in your Herdr groups. Plan: its rows by where they stand, done of all. Horizon: the days its supply lasts at the planned pace of the last 7 days, with the target tick; the bands behind end at 1 and 2 days. 7 days: ships by day, planned under upkeep. Last, the wait that holds the most of it and the row that starts next. A row opens Work for that product.'
+  'One row per product, in your Herdr groups. Plan: its rows by where they stand, done of all. Horizon: the days its planned supply lasts at what it shipped a day in the last 7 days, with the target tick; the bands behind end at 1 and 2 days. 7 days: ships by day, planned under upkeep. Last, the wait that holds the most of it and the row that starts next. A row opens Work for that product.'
 
 const HEADS = [
   [SPAN.product, 'Product'],

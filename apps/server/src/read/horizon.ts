@@ -7,6 +7,7 @@ import {
   type PlanListModel,
   type ReadyClass,
 } from '@software-factory/contract'
+import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { SlateEntry } from '../domains/planning/slate.ts'
@@ -15,6 +16,7 @@ import type { PlanEventKind } from '../kernel/plan-status.ts'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
 import { costOfIssueAttempts, factsOf } from './kpis-seats.ts'
+import { readFolderRows } from './plan-rows.ts'
 import { type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readReady } from './ready.ts'
@@ -87,10 +89,11 @@ export function pathDaysOf(nodes: ReadonlyMap<string, PathNode>): (id: string) =
 
 const FiledKey = z.object({ project: z.string(), row_key: z.string() })
 
-/** What a stored `docs/plan.yaml` adds: the Issues its rows adopt, and whether it holds a row not yet filed. */
+/** What the stored plan rows add: the Issues they adopt, and the plan files that hold a row not yet filed. */
 async function planFiles(sql: SQL) {
-  const [stored, filed] = await Promise.all([
+  const [stored, folderRows, filed] = await Promise.all([
     readStoredPlanFiles(sql),
+    readFolderRows(sql),
     sql`SELECT project, row_key FROM factory.planning_filed_rows` as Promise<unknown[]>,
   ])
   const filedKeys = new Set(filed.map((raw) => FiledKey.parse(raw)).map((row) => `${row.project}:${row.row_key}`))
@@ -98,6 +101,12 @@ async function planFiles(sql: SQL) {
   const unfiled: string[] = []
   for (const { project, rows } of stored) {
     const id = `${project}/${FILE_PLAN}`
+    // a folder's `done/` stub adopts its Issue too, which may still be open (`plan split` writes every adopted row there)
+    for (const { row, plan } of servedFolderRows(
+      folderRows.get(project) ?? [],
+      new Set(rows.flatMap((r) => r.key ?? [])),
+    ))
+      if (row.issue !== undefined) adopted.set(issueId(row.issue), `${project}/${plan}`)
     for (const row of rows) {
       if (row.issue !== undefined) adopted.set(issueId(row.issue), id)
       else if (!filedKeys.has(`${project}:${row.key ?? ''}`)) unfiled.push(id)
@@ -200,8 +209,10 @@ async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
   for (const root of ready.roots ?? [])
     for (const issue of root.issues) {
       classOf.set(issue, root.class)
-      const at = root.class === 'gate' && root.gate?.kind === 'date' ? root.gate.nextCheck : null
-      if (at) dated.set(issue, Math.max(0, (Date.parse(at) - now.getTime()) / DAY_MS))
+      // a plan's date gate is stored with no due time: its date is the ref
+      const gate = root.class === 'gate' && root.gate?.kind === 'date' ? root.gate : null
+      const at = Date.parse(gate?.nextCheck ?? gate?.ref ?? '')
+      if (!Number.isNaN(at)) dated.set(issue, Math.max(0, (at - now.getTime()) / DAY_MS))
     }
   const counted = read.issues
     .filter((row) => row.open)

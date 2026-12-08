@@ -134,7 +134,7 @@ export const RoadmapHorizon = z.strictObject({
   days: z.number().min(0).nullable(),
   /** ready and work-blocked Issues of its plans */
   supply: z.number().int().min(0),
-  /** every Issue shipped in the last 7 days */
+  /** every Issue shipped in the last 7 times 24 hours; the row's own `shipped7d` counts 7 UTC days */
   shipped7d: z.number().int().min(0),
   /** the horizon is past the top of the bar */
   offScale: z.boolean(),
