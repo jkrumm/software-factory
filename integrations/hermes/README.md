@@ -6,8 +6,8 @@ answer to a Decision.
 
 ## Verbs
 
-- Read, under the read token: `factory read overview|needs|flow|chain|issues|issue|sessions|friction|health`.
-  Read-only; the server withholds the text of work repos (WorkRoot) under it.
+- Read, under the read token: `factory read overview|needs|flow|chain|sessions|friction|health`.
+  Read-only; the server withholds the text of work repos (WorkRoot) under it. Issues and one issue: `factory issue list` and `factory issue show <id>`, as the `fleet` skill uses.
 - Accounts, under the read token: `factory accounts status` (GET /v1/accounts).
 - Write, under the signal token: `factory signal file --from owner:hermes --repo <repo> --title … --text -`. One signal
   per distinct request; triage decides what it becomes.
