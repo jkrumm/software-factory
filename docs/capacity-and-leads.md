@@ -92,7 +92,8 @@ one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "
 
 - **Grant**: a base count (`FACTORY_SLOTS`) and the aim above it. A step beyond the base waits while the load tripwire holds (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in
   `domains/capacity/host.ts`: over the lead ceiling in each of the newest five samples). The trip holds until the newest three samples are at three
-  quarters of the ceiling or under. While swap grows or the tripwire holds, only the first step runs.
+  quarters of the ceiling or under. While swap grows or the tripwire holds, only the first step runs. A step beyond the base also needs the load now,
+  plus 8 for each step granted in the last minute (not in that reading yet, `FRESH_STEP_LOAD`), to be at or under the ceiling (NL72).
 - **Fit**: a step's peak is learned per project (`stepNameOf`, `domains/capacity/costs.ts`) as the p80 of its eight newest runs; a step with nothing
   learned is sized by a prior and never refused (`stepPrior`).
 - **Order** (`lineOrder`): a small step passes a head that does not fit; a passed head's memory is reserved after ten minutes (`reservedStartMs`). An

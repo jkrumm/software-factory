@@ -21,6 +21,7 @@ import { hostRule, planningSettings } from '../../src/app/planning-settings.ts'
 import { laneRoom } from '../../src/domains/capacity/lanes.ts'
 import { growthMib, learnedPeakMib } from '../../src/domains/capacity/costs.ts'
 import {
+  FRESH_STEP_MS,
   releaseSlot,
   reservedStartMs,
   SLOT_LEASE_MS,
@@ -656,6 +657,26 @@ describe('test slots', () => {
     expect(settled.view.granted).toBe(true)
   })
 
+  test('beyond the base, steps just granted count into the load until the reading shows them', () => {
+    // 7 December 2026: the load read 8 as the whole line came back, and ran to 109 once the granted steps showed
+    const quiet: SlotFit = { ...open, peakMib: 500, freeMib: 60_000, max: 8, load: 8, extraLoad: 36 }
+    const ask = (rows: SlotRow[], who: string, when: Date, fit: SlotFit = quiet) => call(rows, who, when, 3, fit)
+    let rows = ask([], 'a', now).rows
+    for (const who of ['b', 'c', 'd']) rows = ask(rows, who, now).rows
+    const fifth = ask(rows, 'e', now)
+    expect(rows.filter((r) => r.slot !== null)).toHaveLength(4)
+    expect(fifth.view.granted).toBe(false)
+    expect(fifth.view.why).toContain('the load now plus 8 for each of the 4 steps started in the last minute')
+    // the holders renew their leases until their load is in the reading
+    rows = fifth.rows
+    for (const ms of [25_000, 50_000]) for (const who of ['a', 'b', 'c', 'd']) rows = ask(rows, who, at(ms)).rows
+    const later = at(FRESH_STEP_MS)
+    expect(ask(rows, 'e', later, { ...quiet, load: 37 }).view.why).toBe(
+      'the load now is over 36 for a slot beyond the first 3',
+    )
+    expect(ask(rows, 'e', later, { ...quiet, load: 30 }).view.granted).toBe(true)
+  })
+
   test('a slot goes back, and the waiter first in line takes it on its next call', () => {
     let rows = call(call([], 'a', now).rows, 'b', now).rows
     rows = call(rows, 'c', at(1000)).rows
@@ -798,7 +819,7 @@ describe('test slots', () => {
         holders: 2,
         fit: { freeMib: 60_000, loadOk: false, load: 14, extraLoad: 12 },
         granted: false,
-        why: 'load 14 is over 12',
+        why: 'the load now is over 12',
       },
       {
         name: 'a slot beyond the base needs a known peak',

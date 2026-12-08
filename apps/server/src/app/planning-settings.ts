@@ -23,7 +23,7 @@ const Env = z.object({
   FACTORY_LEAD_PACE: whole(0, 64).optional(),
   /** the base count of test slots the host runs at once */
   FACTORY_SLOTS: whole(1, 64).optional(),
-  /** accepted for compatibility and no longer read: the load tripwire decides whether a step beyond the base slots runs */
+  /** accepted for compatibility and no longer read: the load ceiling decides whether a step beyond the base slots runs */
   FACTORY_SLOT_EXTRA_LOAD: whole(1, 100_000).optional(),
   /** the ssh target of the VPS that runs steps off the mini (an alias of the owner's ssh config); unset, and FACTORY_STEP_HOSTS too: every step runs on the mini */
   FACTORY_STEP_REMOTE_TARGET: z

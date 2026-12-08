@@ -8,7 +8,8 @@ let lab: Lab
 beforeAll(async () => {
   lab = await startLab({
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nslots: { run: 1m }\n' } },
-    env: { FACTORY_SLOTS: '2' },
+    // a load ceiling no fresh grant reaches, on a CI runner of 4 cores too: this line is about memory
+    env: { FACTORY_SLOTS: '2', FACTORY_LOAD_PER_CORE: '1000' },
     slotAim: 6,
   })
   await lab.cli(['project', 'sync'])
