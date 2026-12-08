@@ -10,12 +10,12 @@ import {
 } from '../domains/capacity/slot-aim.ts'
 import { slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
-import type { PlanningDeps } from './planning-deps.ts'
+import { type PlacesDeps, placesPass } from './capacity-places.ts'
 
 /** The minute rows are kept as long as the host samples they sit beside. */
 const SLOT_SHADOW_KEEP_MS = 14 * 86_400_000
 
-export interface SlotAimDeps extends PlanningDeps {
+export interface SlotAimDeps extends PlacesDeps {
   /** `FACTORY_SLOTS`: the live rule's base slots, and where the aim starts */
   slots: number
   /** the load ceiling of the lead admission: the slot aim's tripwire is set at it */
@@ -30,12 +30,12 @@ export interface SlotAimDeps extends PlanningDeps {
  * One minute of the slot aim, run by the host loop after it stored the sample: the aim moves by `aimStep` on the newest
  * host samples, and the minute's decision is stored beside the base slots (`slot_shadow`, which the self-watch's
  * `slot_line` and the capacity loop read). The count governs the grants of `app/capacity-slots.ts`; a step already running is
- * never touched.
+ * never touched. The minute pass also gives each pull-request project's places count its hourly judgment (`placesPass`).
  */
 export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, PortError>> {
   // read outside the transaction: it is a look at the queue, which opens its own
   const leadWaiting = (await deps.leadWaiters?.().catch(() => null)) ?? null
-  return deps.uow.run(async ({ capacity }) => {
+  const aimed = await deps.uow.run(async ({ capacity }) => {
     await capacity.lock()
     const now = deps.clock.now()
     const samples = await capacity.recentHostSamples(Math.max(5, LOAD_TRIP_HISTORY_SAMPLES))
@@ -104,4 +104,8 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       `slot aim ${before.target} to ${step.state.target}: ${step.reason}; lead aim ${lead.state.target} for ${running} running: ${lead.reason}`,
     )
   })
+  if (!aimed.ok) return aimed
+  // after the aim, so a places read that fails never costs the host its minute
+  const places = await placesPass(deps)
+  return places.ok ? ok([aimed.value, ...places.value].join('; ')) : places
 }

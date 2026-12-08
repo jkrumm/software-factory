@@ -5,6 +5,8 @@ seat:
 prio: -5
 after:
   - ren-read-flow
+issue: 5577
+outcome: done
 facts:
   why: |-
     No admission gate reads a merge. A repo's places are `leads:` of its project file, 64 when unset (`claimRoom` in `apps/server/src/domains/capacity/claims.ts`). Lens F11, 19 to 26 November 2026, measured what each pull-request repo carries before a merge waits more than two window holds: 6 to 7 leads in basalt-ui, 4 to 5 in software-factory and in weatherorb. Hours above those counts were 21 % of the three repos' hours and carried 83 % of their merge wait. Read the Report of `ren-read-flow` first.

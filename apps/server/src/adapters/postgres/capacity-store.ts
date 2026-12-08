@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { PLACES_MERGES } from '../../domains/capacity/places.ts'
 import { drainLapsed } from '@software-factory/contract'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
@@ -99,6 +100,15 @@ const HostFactRow = z.object({
   pressure_level: z.number().int().nullable(),
   kernel_free_pct: z.number().int().nullable(),
 })
+const PlacesRow = z.object({
+  project: z.string(),
+  places: z.coerce.number(),
+  checked_at: z.date(),
+  stepped_at: z.date(),
+  reason: z.string(),
+})
+const FiguresRow = z.object({ merges: z.number(), hold: z.number().nullable(), wait: z.number().nullable() })
+
 const AimRow = z.object({
   target: z.number().int(),
   quiet_since: z.date().nullable(),
@@ -447,6 +457,40 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           ${w.step}, ${w.head}, ${w.allowRed}, ${w.noCi}, ${w.enteredGreen}, ${w.ci})`
     },
 
+    async places() {
+      const rows: unknown[] = await tx`SELECT project, places, checked_at, stepped_at, reason FROM factory.repo_places`
+      return new Map(
+        rows.map((raw) => {
+          const row = PlacesRow.parse(raw)
+          const places = { count: row.places, checkedAt: row.checked_at, steppedAt: row.stepped_at, reason: row.reason }
+          return [row.project, places]
+        }),
+      )
+    },
+
+    async savePlaces(project, p) {
+      await tx`
+        INSERT INTO factory.repo_places (project, places, checked_at, stepped_at, reason)
+        VALUES (${project}, ${p.count}, ${p.checkedAt}, ${p.steppedAt}, ${p.reason})
+        ON CONFLICT (project) DO UPDATE SET places = EXCLUDED.places, checked_at = EXCLUDED.checked_at,
+          stepped_at = EXCLUDED.stepped_at, reason = EXCLUDED.reason`
+    },
+
+    async mergeFigures(project, since) {
+      const [raw] = await tx`
+        WITH merged AS (
+          SELECT id, released_at, extract(epoch FROM acquired_at - requested_at) / 60 AS waited,
+            extract(epoch FROM released_at - acquired_at) / 60 AS held
+          FROM factory.merge_windows
+          WHERE project = ${project} AND released_at >= ${since} AND exit_code = 0 AND acquired_at IS NOT NULL)
+        SELECT count(*)::int AS merges, avg(held)::float8 AS hold,
+          (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY waited)::float8
+            FROM (SELECT waited FROM merged ORDER BY released_at DESC, id DESC LIMIT ${PLACES_MERGES}) newest) AS wait
+        FROM merged`
+      const row = FiguresRow.parse(raw)
+      return { merges: row.merges, waitMinutes: row.wait, holdMinutes: row.hold }
+    },
+
     async recentRuns(name, limit, swapoutCeilingMb, legacy) {
       // A run that ended while the host was under pressure (level above normal, or swapout above the ceiling in a sample
       // within 90 s of its end) measured a thrashing host, not the step.
@@ -714,10 +758,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async openWaits() {
-      const rows: unknown[] = await tx`SELECT id, issue_id, kind FROM factory.queue_intervals WHERE to_at IS NULL`
+      const rows: unknown[] = await tx`
+        SELECT id, issue_id, kind, message FROM factory.queue_intervals WHERE to_at IS NULL`
       return rows.map((raw) => {
-        const row = z.object({ id: z.coerce.number().int(), issue_id: z.string(), kind: z.string() }).parse(raw)
-        return { id: row.id, issue: row.issue_id, kind: row.kind }
+        const row = z
+          .object({ id: z.coerce.number().int(), issue_id: z.string(), kind: z.string(), message: z.string() })
+          .parse(raw)
+        return { id: row.id, issue: row.issue_id, kind: row.kind, message: row.message }
       })
     },
 

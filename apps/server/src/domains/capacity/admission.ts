@@ -63,8 +63,10 @@ export interface AdmissionInputs {
   stateSwitch?: QueueSwitch | null
   /** why the project's own doctor says this host cannot run it (`doctor:` of its `project.yaml`); null or absent: it says nothing, or says it can */
   doctor?: string | null
-  /** `leads: N` of the project */
+  /** `leads: N` of the project, or its places count where that is lower (`places.ts`) */
   leads: number
+  /** `leads` is the places count: the claim refusal names it */
+  counted?: boolean
   holders: readonly Claimant[]
   owed: readonly Claimant[]
   candidate: Claimant
@@ -179,6 +181,7 @@ export function checkAdmission(input: AdmissionInputs): Admission {
     holders: input.holders,
     owed: input.owed,
     candidate: input.candidate,
+    counted: input.counted,
   })
   if (!room.granted) return no('claim', `no claim free in the repo: ${room.message}`)
   const pick = pickAccount({

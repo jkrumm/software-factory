@@ -1,3 +1,4 @@
+import type { MergeFigures, Places } from './places.ts'
 import type { AccountMode, AccountModeBody, AccountRow, AccountsView, StepPhases } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Result } from '../../kernel/result.ts'
@@ -129,6 +130,11 @@ export interface CapacityStore {
   /** the count of leads the host takes (the lead aim) and since when both its signals are clear (a null `since`: an open episode, the count stepped down); a null result: no count stored yet */
   leadAim(): Promise<LeadAim | null>
   saveLeadAim(state: LeadAim): Promise<void>
+  /** the stored places counts, by project name (`places.ts`) */
+  places(): Promise<Map<string, Places>>
+  savePlaces(project: string, places: Places): Promise<void>
+  /** what the project's merged windows released at or after `since` measured */
+  mergeFigures(project: string, since: Date): Promise<MergeFigures>
   /** one minute of the aim beside the live rule (shadow) */
   recordSlotShadow(row: SlotShadowRow): Promise<void>
   /** whether a minute the aim judged at or after `since` read pressure level 2 or higher (its shadow rows, written with the aim) */

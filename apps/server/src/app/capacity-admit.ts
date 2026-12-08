@@ -39,6 +39,8 @@ import {
   leadStarts,
   WAKE_RETRY_MS,
 } from '../domains/capacity/claims.ts'
+import type { Places } from '../domains/capacity/places.ts'
+import { placesOf } from '../kernel/places.ts'
 import { planWaits, type SeenWait } from '../domains/capacity/waits.ts'
 import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
@@ -136,6 +138,8 @@ export interface QueueEntry {
    * it out and every admission rule passes for it). Absent for an Issue the chain does not hold.
    */
   readyWithoutEdges?: boolean
+  /** a `claim` refusal the repo's places count alone causes: its file's `leads:` would take it (`places.ts`) */
+  countOnly?: boolean
 }
 
 interface Snapshot {
@@ -164,6 +168,8 @@ interface Snapshot {
   planRanks: ReadonlyMap<string, number>
   /** the holding pending edges of each Issue: a row file's wait on a target with no Issue yet */
   pending: ReadonlyMap<IssueId, { target: string; reason: string | null }[]>
+  /** the stored places counts, by project (`places.ts`) */
+  places: ReadonlyMap<string, Places>
 }
 
 /** The minute samples a host reading looks back on. */
@@ -342,7 +348,15 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     planOf,
     planRanks: await planRanksOf(stores.planning, planEvents),
     pending: pendingByIssue(await stores.planning.pendingEdges()),
+    places: await stores.capacity.places(),
   }
+}
+
+/** What admission takes in the project: `leads:`, or its places count where that is lower. */
+function roomOf(snap: Snapshot, project: StoredProject): { leads: number; counted: boolean } {
+  const count = placesOf(project.project, snap.places.get(project.name))
+  const counted = count !== null && count < project.project.leads
+  return { leads: counted ? count : project.project.leads, counted }
 }
 
 /** The pending edges that hold, by Issue (`follows` and `supersedes` hold nothing). */
@@ -511,7 +525,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
   )
 
   /** The admission rules for `issue` against the claims as they stand now; changes nothing. */
-  const verdictFor = (issue: OpenIssue, project: StoredProject) => {
+  const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomOf(snap, project)) => {
     const leadsByAccount = leadsOnAccounts(claims, owed, snap.owedAccounts)
     const worktree = host.worktrees?.get(project.name)
     const diskFit: DiskFit | null = host.disk
@@ -533,7 +547,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       stateProject: scope.project,
       stateSwitch: snap.states.switches.get(scope.project ?? WHOLE_QUEUE) ?? null,
       doctor: snap.doctorFixes.has(issue.id) ? null : (host.doctors.get(project.name) ?? null),
-      leads: project.project.leads,
+      ...room,
       holders: claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
       owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o, o.since)),
       candidate: claimantOf(issue.id, issue),
@@ -593,7 +607,15 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     const project = issue.project === null ? undefined : projectByName.get(issue.project)
     if (!project) return { ...base, reason: null, account: null }
     const verdict = verdictFor(issue, project)
-    if (!verdict.admit) return { ...base, reason: verdict.refusal, account: null }
+    if (!verdict.admit) {
+      const refused = { ...base, reason: verdict.refusal, account: null }
+      // Would the file's own `leads:` let it in? Then the places count alone keeps it out.
+      const byCount =
+        verdict.refusal.kind === 'claim' &&
+        roomOf(snap, project).counted &&
+        verdictFor(issue, project, { leads: project.project.leads, counted: false }).admit
+      return byCount ? { ...refused, countOnly: true } : refused
+    }
     claims.push({
       issue: issue.id,
       repo: project.repo,
@@ -682,8 +704,8 @@ const WAITS_KEEP_MS = 400 * 86_400_000
 
 /**
  * Records what the last look found each queued Issue waiting for (`factory.queue_intervals`): an Issue with a reason has an
- * open interval of that kind, a new one begins only when the kind changes, and an Issue that left the queue (admitted,
- * closed) or has no reason any more ends its interval at this look. A failure is a note, never the pass's.
+ * open interval of that kind, a new one begins only when the wait changes (`sameWait`), and an Issue that left the queue
+ * (admitted, closed) or has no reason any more ends its interval at this look. A failure is a note, never the pass's.
  */
 async function recordWaits(deps: CapacityDeps, queue: readonly QueueEntry[], notes: string[]): Promise<void> {
   const seen: SeenWait[] = queue.flatMap((entry) =>
@@ -846,7 +868,7 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
     )
     .map((i) => claimantOf(i.id, i, i.since))
   const room = claimRoom({
-    leads: project.project.leads,
+    ...roomOf(snap, project),
     holders: snap.claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
     owed,
     candidate: claimantOf(issue, row),

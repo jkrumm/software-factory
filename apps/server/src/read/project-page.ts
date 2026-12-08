@@ -16,6 +16,8 @@ import {
 import type { SQL } from 'bun'
 import type { FindingIssue } from '../domains/hygiene/hygiene-lifecycle.ts'
 import * as z from 'zod'
+import { DEFAULT_LEADS } from '@software-factory/contract/project'
+import { PLACES_START, placesOf } from '../kernel/places.ts'
 import { countsOf, DIGEST_WINDOW_MS, groupByProject, shipped, type DigestIssue } from '../kernel/digest-scope.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
@@ -503,6 +505,19 @@ function shippedOf(issues: readonly DigestIssue[], now: Date): ProjectPageModel[
   return { days, hours, before, items }
 }
 
+const PlacesRow = z.object({ places: z.coerce.number(), stepped_at: z.date(), reason: z.string() })
+
+async function placesRow(sql: SQL, project: Project): Promise<ProjectPageModel['places']> {
+  const { ship, leads } = project.stored
+  const rows: unknown[] = await sql`
+    SELECT places, stepped_at, reason FROM factory.repo_places WHERE project = ${project.name}`
+  const row = rows[0] === undefined ? null : PlacesRow.parse(rows[0])
+  // a row stored before `leads` was filled in states none: no ceiling of its own
+  const count = placesOf({ ship, leads: leads || DEFAULT_LEADS }, row ? { count: row.places } : undefined)
+  if (count === null) return null
+  return { count, at: row ? iso(row.stepped_at) : null, reason: row?.reason ?? `starts at ${PLACES_START}` }
+}
+
 /** One project's page: its setup, counts, what it shipped and its production facts; null when no project has the name. Read-only SQL. */
 export async function readProjectPage(
   sql: SQL,
@@ -555,6 +570,7 @@ export async function readProjectPage(
     counts,
     queue: (await readProjectQueues(sql, now))(project.name),
     merge: await readMergeWindows(sql, { project: project.name, to: now, days: MERGE_DAYS }),
+    places: await placesRow(sql, project),
     shipped: shippedOf(issues, now),
     production: {
       watching: issues
