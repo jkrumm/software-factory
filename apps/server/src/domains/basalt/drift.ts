@@ -31,6 +31,8 @@ const Waivers = z.object({
   total: z.number().int().min(0),
   /** those whose reason names the Issue that reports the gap, `upstream:<id>` (doctor check 15 reads the mark) */
   withUpstream: z.number().int().min(0),
+  /** those whose reason ends `no basalt-ui gap`: deliberate, so not untagged; absent in runs stored before this count */
+  noGap: z.number().int().min(0).optional(),
 })
 export type Waivers = z.infer<typeof Waivers>
 
@@ -170,7 +172,11 @@ function flatten(parts: DriftParts): Map<string, string> {
   }
   for (const project of sortedKeys(parts.waivers)) {
     const waivers = parts.waivers[project]
-    if (waivers) flat.set(`waivers/${project}`, `${waivers.withUpstream} of ${waivers.total} with an upstream id`)
+    if (waivers)
+      flat.set(
+        `waivers/${project}`,
+        `${waivers.withUpstream} of ${waivers.total} with an upstream id, ${waivers.noGap ?? 0} no-gap`,
+      )
   }
   for (const lib of sortedKeys(parts.libraries)) {
     const state = parts.libraries[lib]

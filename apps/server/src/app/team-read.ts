@@ -59,7 +59,7 @@ export function basaltFigure(
         lagDays: lagDays(library),
       })),
     waiversWithoutUpstream: Object.values(latest.parts.waivers).reduce(
-      (sum, waivers) => sum + Math.max(0, waivers.total - waivers.withUpstream),
+      (sum, waivers) => sum + Math.max(0, waivers.total - waivers.withUpstream - (waivers.noGap ?? 0)),
       0,
     ),
   }

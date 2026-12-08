@@ -54,7 +54,7 @@ function parts(overrides: Partial<DriftParts> = {}): DriftParts {
     basaltHead: { argo: 'a'.repeat(40), iris: 'b'.repeat(40), 'work-repo-1': 'c'.repeat(40) },
     waivers: {
       argo: { total: 30, withUpstream: 2 },
-      iris: { total: 48, withUpstream: 3 },
+      iris: { total: 48, withUpstream: 3, noGap: 4 },
       'work-repo-1': { total: 9, withUpstream: 0 },
     },
     libraries: {
@@ -211,7 +211,9 @@ describe("the Basalt Maintainer's packet of 5 December", () => {
     )
     expect(text).toContain('- issue_5 basalt-ui: queued, 2 h old, prio 0, haiku high, by factory: Button size')
     expect(text.indexOf('- issue_1 basalt-server')).toBeLessThan(text.indexOf('- issue_2 basalt-server'))
-    expect(text).toContain('- 73 in 2 consumers\n- iris: 45 of 48\n- argo: 28 of 30')
+    expect(text).toContain(
+      '- 69 untagged, 5 tagged, 4 no-gap, in 2 consumers\n- iris: 41 untagged, 3 tagged, 4 no-gap\n- argo: 28 untagged, 2 tagged, 0 no-gap',
+    )
     expect(text).toContain('- basalt-ui: 25% of slot time (20 min), 1 of 2 runs red (50%)')
     expect(text).toContain('nothing: release lag 0')
   })

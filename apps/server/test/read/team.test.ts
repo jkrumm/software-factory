@@ -227,7 +227,7 @@ describe('the team over the database', () => {
       npm: { 'basalt-ui': '3.15.0' },
       pins: {},
       basaltHead: {},
-      waivers: { alpha: { total: 5, withUpstream: 1 }, beta: { total: 2, withUpstream: 2 } },
+      waivers: { alpha: { total: 5, withUpstream: 1, noGap: 1 }, beta: { total: 2, withUpstream: 2 } },
       libraries: { 'basalt-ui': { tag: 'v3.15.0', commitsPast: fragments, fragments } },
       issues: [],
       handoffs: [],
@@ -253,7 +253,7 @@ describe('the team over the database', () => {
     expect(member(model, 'basalt-maintainer').figure).toMatchObject({
       kind: 'basalt_drift',
       libraries: [{ library: 'basalt-ui', npm: '3.15.0', fragments: 3, lagDays: 3 }],
-      waiversWithoutUpstream: 4,
+      waiversWithoutUpstream: 3,
     })
 
     // a release since the runs before, with a new change already waiting: the wait starts at the released run
