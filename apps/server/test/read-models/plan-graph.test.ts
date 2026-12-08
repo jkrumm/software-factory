@@ -160,6 +160,13 @@ describe('GET /v1/plan-graph', () => {
     )
   })
 
+  test('a wait the owner removed stays removed, whatever the row file writes', async () => {
+    await db.sql`INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, at)
+      VALUES ('issue_8', 'issue_7', 'needs', 'removed', 'verb', 'owner', ${NOW})`
+    const model = PlanGraphModel.parse(await (await get('plan=app%2Ftables')).json())
+    expect(model.edges.filter((edge) => edge.to === 'issue_8')).toEqual([])
+  })
+
   test('an unknown plan is 404', async () => {
     expect((await get('plan=app%2Fnone')).status).toBe(404)
     expect((await get('plan=none')).status).toBe(422)
