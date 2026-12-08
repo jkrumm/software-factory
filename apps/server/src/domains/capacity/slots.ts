@@ -96,10 +96,13 @@ export interface SlotFit {
   peakMib: number | null
   /** how `peakMib` was known; absent means learned */
   peakFrom?: PeakFrom
-  /** the learned peak of each waiter's step by name, for the waiters ahead of the caller (a missing name is unknown) */
-  peaksByName?: ReadonlyMap<string, number | null>
-  /** how each of those peaks was known; a missing name reads as learned */
-  peakFromByName?: ReadonlyMap<string, PeakFrom>
+  /**
+   * the learned peak of each waiter's step by the waiter's id (a missing id is unknown). Never by step name: two repos run a
+   * `make check-fast` of different sizes, and callers that disagree on the line order each wait for the other.
+   */
+  peakById?: ReadonlyMap<string, number | null>
+  /** how each of those peaks was known; a missing id reads as learned */
+  peakFromById?: ReadonlyMap<string, PeakFrom>
   /** the learned peak of each holder's step by the holder's id (a missing id has none: its growth reads as 0) */
   heldPeakById?: ReadonlyMap<string, number | null>
   freeMib: number | null
@@ -131,12 +134,12 @@ export interface SlotFit {
   cores?: number | null
   /** what the caller's step is learned to take in cores; absent: `DEFAULT_STEP_CORES` */
   stepCores?: number
-  /** the cores of each waiter's step ahead of the caller, by name; a missing name takes `DEFAULT_STEP_CORES` */
-  coresByName?: ReadonlyMap<string, number>
+  /** the cores of each waiter's step ahead of the caller, by id; a missing id takes `DEFAULT_STEP_CORES` */
+  coresById?: ReadonlyMap<string, number>
   /** the cores the running steps are learned to take, summed */
   heldCores?: number
-  /** each waiter's learned run in ms by name, for the order of the line; a missing or null name has none learned */
-  runMsByName?: ReadonlyMap<string, number | null>
+  /** each waiter's learned run in ms by id, for the order of the line; a missing or null id has none learned */
+  runMsById?: ReadonlyMap<string, number | null>
   /** the caller's step's learned run in ms (null or absent: none learned, so it never backfills ahead of a reserved head) */
   stepRunMs?: number | null
   /** each holder's step's learned run in ms by the holder's id; a missing or null id has none learned and reads as ending now */
@@ -282,8 +285,8 @@ function headFitsBeside(
   fit: SlotFit,
   headroomMib: number,
 ): boolean {
-  const headMib = fit.peaksByName?.get(head.name) ?? null
-  const stepMib = fit.peaksByName?.get(step.name) ?? fit.peakMib
+  const headMib = fit.peakById?.get(head.id) ?? null
+  const stepMib = fit.peakById?.get(step.id) ?? fit.peakMib
   if (headMib === null || stepMib === null || fit.freeMib === null || head.passedAt === null) return false
   const passedAt = head.passedAt.getTime()
   const before = (row: SlotRow): boolean => row.grantedAt !== null && row.grantedAt.getTime() < passedAt
@@ -313,7 +316,7 @@ export function reservedStartMs(
   base: number,
   now: Date,
 ): number | null {
-  const headMib = fit.peaksByName?.get(head.name) ?? null
+  const headMib = fit.peakById?.get(head.id) ?? null
   if (headMib === null || fit.freeMib === null) return null
   const ending = held
     .map((row) => {
@@ -436,7 +439,7 @@ export function touchSlots(
     }
     return { rows: [...others, reclaimed], view: view(reclaimed, 0) }
   }
-  const line = lineOrder([...others.filter((row) => row.slot === null), mine], input.fit.runMsByName)
+  const line = lineOrder([...others.filter((row) => row.slot === null), mine], input.fit.runMsById)
   const ahead = line.findIndex((row) => row.id === input.id)
   const passAfterMs = input.passAfterMs ?? DEFAULT_PASS_AFTER_MS
   const passedNote = (row: SlotRow): string =>
@@ -473,9 +476,9 @@ export function touchSlots(
   for (const waiter of line.slice(0, ahead)) {
     const theirs = decide(takenNow, input.slots, input.fit, {
       name: waiter.name,
-      peakMib: input.fit.peaksByName?.get(waiter.name) ?? null,
-      peakFrom: input.fit.peakFromByName?.get(waiter.name) ?? 'learned',
-      cores: input.fit.coresByName?.get(waiter.name) ?? DEFAULT_STEP_CORES,
+      peakMib: input.fit.peakById?.get(waiter.id) ?? null,
+      peakFrom: input.fit.peakFromById?.get(waiter.id) ?? 'learned',
+      cores: input.fit.coresById?.get(waiter.id) ?? DEFAULT_STEP_CORES,
     })
     if (theirs.grant) return wait(`waiting for the ${ahead} ahead in line`, 'line')
     if (
@@ -523,13 +526,13 @@ export function touchSlots(
  * clock is past its place nothing new passes it. A step with no learned run takes the median of the line's learned ones
  * (none learned: the order is the order of asking).
  */
-export function lineOrder(rows: readonly SlotRow[], runMsByName?: ReadonlyMap<string, number | null>): SlotRow[] {
+export function lineOrder(rows: readonly SlotRow[], runMsById?: ReadonlyMap<string, number | null>): SlotRow[] {
   const known = rows
-    .map((row) => runMsByName?.get(row.name))
+    .map((row) => runMsById?.get(row.id))
     .filter((ms): ms is number => typeof ms === 'number')
     .sort((a, b) => a - b)
   const median = known.length === 0 ? 0 : (known[Math.floor((known.length - 1) / 2)] ?? 0)
-  const place = (row: SlotRow): number => row.requestedAt.getTime() + (runMsByName?.get(row.name) ?? median)
+  const place = (row: SlotRow): number => row.requestedAt.getTime() + (runMsById?.get(row.id) ?? median)
   return [...rows].sort(
     (a, b) => place(a) - place(b) || a.requestedAt.getTime() - b.requestedAt.getTime() || a.id.localeCompare(b.id),
   )

@@ -238,8 +238,8 @@ describe('the slot grant packs by measured cores and memory', () => {
     light: { mib: 512, cores: 0.5 },
   }
   const sized = (names: Record<string, keyof typeof size>) => ({
-    peaksByName: new Map(Object.entries(names).map(([name, kind]) => [name, size[kind].mib])),
-    coresByName: new Map(Object.entries(names).map(([name, kind]) => [name, size[kind].cores])),
+    peakById: new Map(Object.entries(names).map(([name, kind]) => [name, size[kind].mib])),
+    coresById: new Map(Object.entries(names).map(([name, kind]) => [name, size[kind].cores])),
   })
   const names = { heavy2: 'heavy', l1: 'light', l2: 'light', l3: 'light' } as const
 

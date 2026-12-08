@@ -105,6 +105,35 @@ describe('a step is sized from its project', () => {
     expect(kind.why).toContain('a guess: the largest step of this kind')
   })
 
+  test('waiters of one step name in two repos keep one line order, so a free slot is taken (issue 5678)', async () => {
+    await world.db.sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('q', '/src/q', 'file', '{"apiVersion":"factory/v2","name":"q"}'::jsonb)`
+    const ran = (name: string, repo: string, ms: number) => world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
+      VALUES (${new Date(AT.getTime() - 60_000)}, ${name}, ${repo}, 30000, 1, ${ms}, 0, 0)`
+    await ran('p make check-fast', '/src/p', 600_000)
+    await ran('q make check-fast', '/src/q', 1000)
+    await ran('p unit', '/src/p', 300_000)
+    const ask = async (id: string, name: string, cwd: string) =>
+      value(await touchSlot(deps(), { id, name, cwd })).granted
+    const waiters = [
+      () => ask('long', 'make check-fast', '/src/p'),
+      () => ask('short', 'make check-fast', '/src/q'),
+      () => ask('middle', 'p unit', '/src/p'),
+    ]
+    await hold()
+    for (const [i, waiter] of waiters.entries()) {
+      world.clock.set(new Date(AT.getTime() + i * 1000))
+      expect(await waiter()).toBe(false)
+    }
+    for (const id of ['a', 'b']) value(await giveSlotBack(deps(), id))
+    // the CLI polls in a steady turn, and each save puts its caller last in the store
+    const granted: boolean[] = []
+    for (const waiter of [...waiters, ...waiters]) granted.push(await waiter())
+    expect(granted).toContain(true)
+  })
+
   test("a finished worktree step is stored under the project's name", async () => {
     value(
       await recordStepCost(world.deps, {
