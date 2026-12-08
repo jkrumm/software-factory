@@ -1,14 +1,15 @@
-import type { MachineEntry, NeedItem, PulseModel, SinceModel, StaleWaitsModel } from '@software-factory/contract'
+import type { HorizonModel, MachineEntry, NeedItem, SinceModel, StaleWaitsModel } from '@software-factory/contract'
 import { YOURS_KINDS } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
+import { readHorizon } from './horizon.ts'
 import { readMachines, type StepHostReading } from './machines.ts'
 import { needsModel, readNeeds } from './needs.ts'
 import { chainSection, staleSection } from './packet-chain.ts'
 import type { PacketSection } from './packet.ts'
-import { type PulseHost, readPulse, type SlotsReading } from './pulse.ts'
+import { type PulseHost, type PulseReading, readPulse, type SlotsReading } from './pulse.ts'
 import type { SeatTable } from './seats.ts'
 import { readSince } from './since.ts'
 import {
@@ -45,9 +46,6 @@ const CAPS = [
   ['Your acts, 24 hours (stood: its Issue closed; pending: still open)', 500],
   ['Owner notes since your last shift', 300],
 ] as const
-
-/** The graph track's `read horizon` is the one horizon (D6): section 8 calls it once it is on master. */
-const NO_HORIZON = ['- horizon read not built']
 
 const REPEAT_MS = 48 * 3_600_000
 
@@ -118,7 +116,22 @@ function sinceSection(since: SinceModel, repos: Repos): string[] {
   return [`- ${total}`, ...items]
 }
 
-function flowSection(pulse: Omit<PulseModel, 'headline'>, staleWaits: StaleWaitsModel | null): string[] {
+/** Days per product, the driest first among those with a plan, then the products with none in one line. */
+function horizonSection(horizon: HorizonModel): string[] {
+  const { all } = horizon
+  const planned = horizon.products.filter((p) => p.why !== 'no plan').sort((a, b) => a.days - b.days)
+  const bare = horizon.products.filter((p) => p.why === 'no plan').map((p) => p.product)
+  const [first] = planned
+  return [
+    `- in all ${all.days} d: ${all.supply} supply, ${all.shipped7d} shipped in 7 days`,
+    first ? `- first to run dry: ${first.product}, ${first.days} d` : '- no product has a plan',
+    ...planned.map((p) => `- ${p.product} ${p.days} d (${p.supply} supply)`),
+    ...(bare.length > 0 ? [`- no plan: ${bare.join(', ')}`] : []),
+    ...(horizon.queueRead ? [] : ['- queue reasons unread: a held Issue may count as ready']),
+  ]
+}
+
+function flowSection(pulse: PulseReading, staleWaits: StaleWaitsModel | null): string[] {
   const { states, flow, limit, runway } = pulse
   return [
     `- running ${states.running.count}; ready ${states.ready.count}${bracketed(states.ready.reasons)}; waiting ${states.waiting.count}${bracketed(states.waiting.reasons)}; held ${states.held.count}${bracketed(states.held.reasons)}`,
@@ -235,6 +248,8 @@ export async function readQueueManagerPacket(
     longWaitMs?: number
     seatTable?: SeatTable
     epoch?: Date | null
+    /** `config/products.json` as read */
+    productsFile?: unknown
   },
 ): Promise<PacketSection[]> {
   const { now, team, facts } = input
@@ -267,7 +282,14 @@ export async function readQueueManagerPacket(
     ownerSection(needs.items, repos),
     await repeatedErrands(sql, now, repos, input.groupKeyOf),
     chainSection(chain, now),
-    NO_HORIZON,
+    horizonSection(
+      await readHorizon(sql, {
+        now,
+        queue: facts.queue,
+        productsFile: input.productsFile,
+        seatTable: input.seatTable,
+      }),
+    ),
     capacitySection(facts, machines.machines, repos),
     record.team,
     record.acts,

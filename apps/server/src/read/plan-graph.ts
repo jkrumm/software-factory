@@ -9,12 +9,11 @@ import {
 import { type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
 import { SPEC_APPROVED_SQL } from '../kernel/spec-approval.ts'
 import { readChain } from './chain.ts'
-import { factsOf } from './kpis-seats.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
-import { percentile, windowOf } from './stats.ts'
+import { readTierMinutes } from './tier-minutes.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 
@@ -23,8 +22,6 @@ import { isWorkRepo, loadOpenProjects } from './work.ts'
  * they broke, each waiting node's root class (`readReady`) and the longest remaining chain. A read over stored facts.
  */
 
-/** The days of first leads the working minutes of a tier are read over. */
-const WEIGHT_DAYS = 7
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 /** The longest chain by minutes over the open waits among open nodes, the first to run first. */
@@ -207,17 +204,8 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
           SELECT i.id FROM factory.issues i WHERE i.id IN ${sql(issueIds)} AND ${sql.unsafe(SPEC_APPROVED_SQL)}`
   const specPassed = new Set(approved.map((row) => row.id))
   const lead = options.seatTable ? await options.seatTable.lead().catch(() => null) : null
-  const facts = await factsOf(sql, windowOf(now, WEIGHT_DAYS), now)
-  const medianMinutes = (tier: string | null): number | null => {
-    const ms = percentile(
-      facts.filter((fact) => tier === null || fact.tier === tier).map((fact) => fact.working_ms),
-      0.5,
-    )
-    return ms === null ? null : Math.round(ms / 60_000)
-  }
-  const overall = medianMinutes(null)
-  const minutesOf = (tier: string | null): number =>
-    overall === null ? 1 : (medianMinutes(tier ?? lead?.tier ?? null) ?? overall)
+  const tierMinutes = await readTierMinutes(sql, now, lead?.tier ?? null)
+  const minutesOf = (tier: string | null): number => tierMinutes(tier) ?? 1
 
   const nodes = ids.flatMap((node): PlanGraphNode[] => {
     const row = members.get(node)

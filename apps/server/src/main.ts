@@ -577,6 +577,7 @@ async function serve(booted: Booted): Promise<void> {
               roadmapPlans: plansOfRoadmap,
               projectGroupsFile: settings.projectGroupsFile,
               productsFile: DEFAULT_PRODUCTS_FILE,
+              seatTable,
             },
             { now, redact: false },
           )
@@ -777,6 +778,7 @@ async function serve(booted: Booted): Promise<void> {
       queueReasons,
       queueOrder: async () => (await queueView())?.map((entry) => entry.issue) ?? null,
       plans: plansOfRoadmap,
+      seatTable,
     },
     done: { sql, projectGroupsFile: settings.projectGroupsFile },
     readModels: {

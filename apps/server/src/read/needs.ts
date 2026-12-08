@@ -566,7 +566,9 @@ export async function readNeeds(
     setByYou,
     settingHolds: await readSettingHolds(sql, setByYou, { now, chain, queue: options.queue }),
     planning: options.roadmap
-      ? planningOf(await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue }))
+      ? planningOf(
+          await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable }),
+        )
       : null,
     items: items.sort(
       (a, b) =>

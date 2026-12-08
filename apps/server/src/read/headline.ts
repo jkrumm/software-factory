@@ -1,9 +1,16 @@
-import { type Headline, type HeadlinePart, limitInSentence, type PulseModel } from '@software-factory/contract'
+import {
+  type Headline,
+  type HeadlinePart,
+  type HorizonFigures,
+  limitInSentence,
+  type PulseModel,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { QueueReasons } from './flow.ts'
 import { countYours } from './needs.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { loadProjects } from './project-page.ts'
+import { readHorizon } from './horizon.ts'
 import { readRoadmap, type RoadmapPlans } from './roadmap.ts'
 import { readShipSplit } from './ship-split.ts'
 
@@ -18,7 +25,7 @@ export interface HeadlineFacts {
   planned24: number
   /** what waits on the owner (`countYours`) */
   yours: number
-  /** the roadmap's fleet figure; null: no row is supply; `unread`: the plans or the queue reasons were not read */
+  /** the horizon's days in all; null: there is no plan; `unread`: the plans or the queue reasons were not read */
   supplyDays: number | null | 'unread'
   /** the Pulse's own likely limit; null: none; `unread`: the queue reasons were not read, so none is known */
   limit: PulseModel['limit'] | 'unread'
@@ -64,6 +71,7 @@ export async function readHeadline(
     queue?: QueueReasons | null
     groups: ProjectGroups
     productsFile: unknown
+    horizon?: HorizonFigures
   },
 ): Promise<Headline> {
   const { limit, plans, ...roadmapOptions } = options
@@ -71,12 +79,16 @@ export async function readHeadline(
   const queueRead = options.queue != null
   let plansRead = true
   const projects = await loadProjects(sql)
+  const horizon =
+    options.horizon ??
+    (await readHorizon(sql, { now: options.now, queue: options.queue, productsFile: options.productsFile }))
   const [split, yours, roadmap] = await Promise.all([
     // work repos count: the figures name nothing of theirs
     readShipSplit(sql, { now: options.now, days: 1, projects }),
     countYours(sql),
     readRoadmap(sql, {
       ...roadmapOptions,
+      horizon,
       plans: () =>
         plans().catch((error: unknown) => {
           plansRead = false
@@ -93,7 +105,8 @@ export async function readHeadline(
     shipped24: planned24 + upkeep24,
     planned24,
     yours,
-    supplyDays: queueRead && plansRead ? roadmap.fleet.days : 'unread',
+    // an open plan with nothing to start lasts 0 days; only no plan at all reads as none
+    supplyDays: !queueRead || !plansRead ? 'unread' : horizon.all.why === 'no plan' ? null : (roadmap.fleet.days ?? 0),
     limit: queueRead ? limit : 'unread',
   })
 }

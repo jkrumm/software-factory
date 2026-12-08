@@ -5,9 +5,10 @@ import {
   healthOf,
   HORIZON_SCALE_DAYS,
   HORIZON_TARGET_DAYS,
-  horizonDaysOf,
   PLAN_COMMAND,
   PLAN_SHIPPED_OUTCOMES,
+  type HorizonFigure,
+  type HorizonFigures,
   pulseStateOf,
   reasonOf,
   type RoadmapFolded,
@@ -22,14 +23,16 @@ import {
 import { projectOf } from '../kernel/project-of.ts'
 import { readChain } from './chain.ts'
 import { QueueRow, liveQueueRows, queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
+import { readHorizon } from './horizon.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
+import type { SeatTable } from './seats.ts'
 import { type ProductProject, type Products, productsOf } from './products.ts'
 import { plural, productRootsOf } from './roadmap-roots.ts'
 import { readShipSplit } from './ship-split.ts'
 
 /**
- * The roadmap (`GET /v1/roadmap`): one row per product with the strip of its plan rows, the horizon of its supply, its
+ * The roadmap (`GET /v1/roadmap`): one row per product with the strip of its plan rows, its horizon (`horizon.ts`), its
  * health, its root wait and next row, and the products to plan. `roadmapOf` is pure over facts; `readRoadmap` reads them. A work repo is never on it: its plans, rows and ships
  * are dropped before anything is counted, so no caller sees one.
  */
@@ -72,6 +75,8 @@ export interface RoadmapFacts {
   products: Products
   groups: ProjectGroups
   split: ShipSplitModel
+  /** the days of planned supply per product and in all, as `read horizon` reads them */
+  horizon: HorizonFigures
   /** the live drains: when each was set, by project ('' is the whole queue's) */
   drains: ReadonlyMap<string, Date>
   /** the chain across projects: who waits behind whom */
@@ -179,9 +184,15 @@ function nextOf(
   return { key: first.key, title: titles.get(first.node) ?? first.key, state: issue ? 'ready' : 'filable' }
 }
 
+/** A product's horizon as the row draws it: no days where it holds neither supply nor a chain. */
+const horizonCell = (figure: HorizonFigure | undefined) => {
+  const days = figure && (figure.supply > 0 || figure.criticalPathDays > 0) ? round(figure.days, 1) : null
+  return { days, supply: figure?.supply ?? 0, shipped7d: figure?.shipped7d ?? 0 }
+}
+
 /** The horizon, and that nothing is ready or running where that is why days of supply still read as dry. */
 const dryWhy = ({ horizon, plan }: RoadmapProduct): string => {
-  const figure = `${plural(horizon.days ?? 0, 'day')}, ${plural(horizon.supplyRows, 'row')} left`
+  const figure = `${plural(horizon.days ?? 0, 'day')}, ${plural(horizon.supply, 'Issue')} of supply`
   return plan.strip.ready + plan.strip.inWork === 0 ? `${figure}, none ready or running` : figure
 }
 
@@ -257,8 +268,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     grouped.set(label, made)
     return made
   }
-  let fleetSupply = 0
-  let fleetPlanned = 0
+  const horizons = new Map(facts.horizon.products.map((p) => [p.product, p] as const))
 
   const chain = openChain(facts.chain, facts.projects)
   const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
@@ -290,11 +300,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     strip.waitingFactory -= behind
     strip.onYou += behind
     const ships = shipFigures(tally.projects)
-    const plannedPerDay = round(ships.planned / WEEK_DAYS, 2)
-    const supplyRows = strip.inWork + strip.ready + strip.waitingFactory
-    const days = horizonDaysOf({ supplyRows, plannedPerDay: ships.planned / WEEK_DAYS })
-    fleetSupply += supplyRows
-    fleetPlanned += ships.planned / WEEK_DAYS
+    const horizon = horizonCell(horizons.get(tally.name))
     const done = strip.done + tally.pruned
     placed(label).products.push({
       name: tally.name,
@@ -303,12 +309,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       ],
       homeProjects: tally.homes,
       plan: { done, total: done + openRows, label: `${done}/${done + openRows}`, strip },
-      horizon: {
-        days: days === null ? null : round(days, 1),
-        supplyRows,
-        plannedPerDay,
-        offScale: days !== null && days > HORIZON_SCALE_DAYS,
-      },
+      horizon: { ...horizon, offScale: horizon.days !== null && horizon.days > HORIZON_SCALE_DAYS },
       week: week.map((day) => ({
         day,
         planned: ships.own.reduce((sum, p) => sum + (p.days.find((d) => d.day === day)?.planned ?? 0), 0),
@@ -324,7 +325,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
         rootEndsWithYou: root?.kind === 'you',
         openRows,
         readyOrInWork: strip.inWork + strip.ready,
-        horizonDays: days,
+        horizonDays: horizon.days,
         targetDays: HORIZON_TARGET_DAYS.home,
         plannedEver: tally.rows > 0 || tally.pruned > 0,
       }),
@@ -373,14 +374,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     toPlan,
     at: facts.now.toISOString(),
     target: { home: HORIZON_TARGET_DAYS.home, away: HORIZON_TARGET_DAYS.away, scaleDays: HORIZON_SCALE_DAYS },
-    fleet: {
-      supplyRows: fleetSupply,
-      plannedPerDay: round(fleetPlanned, 2),
-      days: (() => {
-        const days = horizonDaysOf({ supplyRows: fleetSupply, plannedPerDay: fleetPlanned })
-        return days === null ? null : round(days, 1)
-      })(),
-    },
+    fleet: horizonCell(facts.horizon.all),
     groups: groups.order.flatMap((label) => {
       const entry = grouped.get(label)
       if (!entry) return []
@@ -419,17 +413,27 @@ export async function readRoadmap(
     queueOrder?: readonly string[] | null
     groups: ProjectGroups
     productsFile: unknown
+    /** the horizon a caller already read; absent, it is read here */
+    horizon?: HorizonFigures
+    seatTable?: SeatTable | undefined
   },
 ): Promise<RoadmapModel> {
   const { now } = options
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
-  const [plans, issues, drains, split, chain] = await Promise.all([
+  const [plans, issues, drains, split, chain, horizon] = await Promise.all([
     options.plans().catch(() => []),
     readOpenIssueRows(sql),
     readDrains(sql, now),
     readShipSplit(sql, { now, days: WEEK_DAYS, projects: projects.filter((p) => !p.work) }),
     readChain(sql, now, { queue: options.queue ?? undefined }),
+    options.horizon ??
+      readHorizon(sql, {
+        now,
+        queue: options.queue,
+        productsFile: options.productsFile,
+        seatTable: options.seatTable,
+      }),
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)
   return roadmapOf({
@@ -449,6 +453,7 @@ export async function readRoadmap(
     products: productsOf(options.productsFile, options.groups, projects),
     groups: options.groups,
     split,
+    horizon,
     drains,
     chain,
     queueOrder: options.queueOrder ?? issues.map((row) => row.id),

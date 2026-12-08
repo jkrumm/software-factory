@@ -24,7 +24,7 @@ const product = (over: Partial<RoadmapProduct> = {}): RoadmapProduct => ({
   repos: ['argo'],
   homeProjects: ['argo'],
   plan: plan(1),
-  horizon: { days: 1, supplyRows: 1, plannedPerDay: 1, offScale: false },
+  horizon: { days: 1, supply: 1, shipped7d: 1, offScale: false },
   week: [],
   shipped7d: 89,
   planned7d: 31,
@@ -55,11 +55,11 @@ test('done counts the rows that left the plan file, as the label does', () => {
 })
 
 test('the bullet sits on 0 to 5 days; past it the bar is full with a caret', () => {
-  const near = horizonMark({ days: 1, supplyRows: 1, plannedPerDay: 1, offScale: false }, target)
+  const near = horizonMark({ days: 1, supply: 1, shipped7d: 1, offScale: false }, target)
   expect(near).toMatchObject({ bar: 20, target: 40, bands: [20, 40], offScale: false, words: '1 d' })
-  const far = horizonMark({ days: 36, supplyRows: 36, plannedPerDay: 1, offScale: true }, target)
+  const far = horizonMark({ days: 36, supply: 36, shipped7d: 1, offScale: true }, target)
   expect(far).toMatchObject({ bar: 100, offScale: true, words: '36 d' })
-  expect(horizonMark({ days: null, supplyRows: 0, plannedPerDay: 0, offScale: false }, target)).toMatchObject({
+  expect(horizonMark({ days: null, supply: 0, shipped7d: 0, offScale: false }, target)).toMatchObject({
     bar: 0,
     words: '—',
   })

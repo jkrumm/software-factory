@@ -206,7 +206,7 @@ describe('the Queue Manager packet of a busy day', () => {
     expect(packet.sections.some((section) => section.cut > 0)).toBe(true)
     expect(packet.text).toContain("cut at this section's cap")
     expect(packet.text).not.toContain('section not built')
-    expect(packet.text).toContain('- horizon read not built')
+    expect(packet.text).toContain('## 8. Horizon\n\n- in all ')
   })
 
   test('prints a drain of 25 as one line with its setter and its release, and flags a cycle', async () => {
