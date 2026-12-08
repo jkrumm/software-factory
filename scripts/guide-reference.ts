@@ -192,7 +192,7 @@ if (import.meta.main) {
   if (!check) {
     for (const [path, text] of stale) writeFileSync(join(ROOT, path), text)
     console.log(`guide-reference: wrote ${stale.length} file(s)`)
-  } else if (stale.length > 0) {
+  } else {
     for (const [path] of stale) console.error(`guide-reference: ${path} is stale: run bun scripts/guide-reference.ts`)
   }
   for (const name of unknown) console.error(`guide-reference: ${REFERENCE}/${name} is not a generated page`)

@@ -36,8 +36,6 @@ waiver basalt/import-boundary apps/console/src/components/shell.tsx -- the Conso
 waiver basalt/import-boundary apps/console/src/components/shortcuts-dialog.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/shortcuts.tsx -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
 waiver basalt/import-boundary apps/console/src/components/ui/command.tsx -- the palette composes cmdk itself: its own Recent and This page groups, and an icon, reference and kind column on every row
-waiver basalt/import-boundary apps/console/src/main.tsx -- restores the snapshot of the query cache (queries/client.ts) as the first paint after a reload; persisted() keeps one keyed value per store, which this is not
-waiver basalt/import-boundary apps/console/src/queries/client.ts -- the snapshot is the whole dehydrated cache, restored as the first paint after a reload; persisted() keeps one keyed value per store, which this is not
 waiver basalt/import-boundary apps/console/src/routes/_reading.tsx -- the Console binds its keys with the hotkeys library, as the shell does
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar
 waiver basalt/page-root apps/console/src/components/project/chrome.tsx -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.
