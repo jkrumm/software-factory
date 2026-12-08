@@ -4,6 +4,7 @@ import { type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
   doneSchemaOf,
   MISPLACED_ROW,
+  ownerGateGaps,
   PlanMdFront,
   PlanRowFile,
   type FolderRow,
@@ -159,12 +160,21 @@ export async function checkFolder(input: {
       .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   const own = folder.rows.filter((row) => row.file.startsWith(scope))
   const open = own.filter((row): row is OpenRow => !row.done)
+  // only an open row: a done one is history, and the server still reads the older shape
+  const gates = open.flatMap(({ file, row }) =>
+    (row.gates ?? []).flatMap((gate, i) => {
+      const gaps = 'owner' in gate ? ownerGateGaps(gate) : []
+      if (gaps.length === 0) return []
+      const message = `owner gate: ${gaps.join('; ')}`
+      return placed(files.get(file), { file, level: 'error', message, at: ['gates', i] })
+    }),
+  )
   return {
     rows: open.length,
     done: own.filter((row) => row.done).length,
     open,
     all: own,
-    problems: [...unreadable, ...place('error')],
+    problems: [...unreadable, ...place('error'), ...gates],
     warnings: place('warning'),
   }
 }

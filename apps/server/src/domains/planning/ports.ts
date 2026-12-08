@@ -147,9 +147,12 @@ export interface PlanningStore {
   removePlanRow(row: { project: string; key: string }): Promise<void>
   /** the gates of one Issue, or of every Issue */
   gates(issue?: IssueId): Promise<PlanningGate[]>
-  /** false when the gate is stored already; `rearm` (a lead's own wait) opens a stored one again instead */
+  /**
+   * False when the gate is stored already; `rearm` (a lead's own wait) opens a stored one again instead. A stored owner
+   * gate takes the new default, date and answers (true), and keeps any answer it was given.
+   */
   saveGate(
-    gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'due' | 'source' | 'createdAt'> & {
+    gate: Pick<PlanningGate, 'kind' | 'ref' | 'defaultAnswer' | 'answers' | 'due' | 'source' | 'createdAt'> & {
       issue: IssueId
       rearm?: boolean
     },

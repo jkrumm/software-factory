@@ -497,6 +497,14 @@ Its packet marks each consumer whose basalt diff is not empty `explore`, and the
 - **Read the tab:** `Basalt Maintainer` (`team-basalt-maintainer`) exists only while a shift runs; it is closed once the line is written and nothing is due. `factory read team` and `factory read packet basalt-maintainer` are the record.
 - **Stop it and take it off:** as for the Queue Manager, with `--member basalt-maintainer`; its weekly budget is `config/team.json`.
 
+## A verdict taken in a sitting
+
+A sitting (a planning session, or any chat with the owner) that takes his word on an open owner gate or Spec records it
+there in the same sitting: `factory gate answer <gate> --answer "<the answer>" --note "<his words>"`, or
+`factory artifact verdict <artifact> --verdict <looks_good|with_notes|changes> --note "<his words>"` on his word. Rows written from his notes do not
+end the wait: the Issue behind the gate or Spec stays held. The sitting's landing check reads `factory read needs` and
+names every open gate or Spec the sitting decided and has not recorded.
+
 ## Rebasing a plan file
 
 Leads append rows to `docs/plan.yaml` faster than a check and a CI run take, so a plain rebase conflicts on the last

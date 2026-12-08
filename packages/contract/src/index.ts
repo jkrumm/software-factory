@@ -304,6 +304,7 @@ export {
   SupersedeBody,
   GateAnswer,
   GateAnswerBody,
+  GateOption,
   PlanRankBody,
   PlanSlateAnswer,
   PlanStatusBody,

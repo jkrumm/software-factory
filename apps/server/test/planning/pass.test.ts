@@ -6,6 +6,7 @@ import { addAfter, removeAfter, setPrio, settleIssue } from '../../src/app/plann
 import { projectSignals } from '../../src/app/planning-signals.ts'
 import { projectStates } from '../../src/app/planning-views.ts'
 import { readChain } from '../../src/read/chain.ts'
+import { needsModel, readNeeds } from '../../src/read/needs.ts'
 import { readProjectGroups } from '../../src/read/project-groups.ts'
 import { readProjectIndex } from '../../src/read/project-index.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
@@ -879,7 +880,7 @@ const SIX = {
   'docs/plan/build/dated.yaml': rowFile('Dated', "gates: [{ date: '2026-11-10' }]"),
   'docs/plan/build/owner-gated.yaml': rowFile(
     'Owner',
-    "gates: [{ owner: 'Ship the beta?', default: 'yes', by: '2026-11-12' }]",
+    "gates: [{ owner: 'Ship the beta?', answers: [{ answer: 'yes', does: the beta ships }, { answer: 'no', does: it waits }], default: 'yes', by: '2026-11-12' }]",
   ),
   'docs/plan/build/pending.yaml': rowFile('Pending', 'after: [lib:later]'),
 }
@@ -982,6 +983,15 @@ describe('filing at merge', () => {
     const ownerGated = await filedIssue('app', 'owner-gated')
     const gated = chain.nodes.find((n) => n.id === ownerGated)
     expect(gated?.gates).toEqual([{ kind: 'owner', ref: 'Ship the beta?', passed: false }])
+    const needs = needsModel(await readNeeds(world.db.sql, world.clock.now()), { redact: false })
+    expect(needs.items.find((item) => item.issue === ownerGated)?.gate).toEqual({
+      question: 'Ship the beta?',
+      default: 'yes',
+      answers: [
+        { answer: 'yes', does: 'the beta ships' },
+        { answer: 'no', does: 'it waits' },
+      ],
+    })
     const queue = value(await queueView(world.deps)).queue
     expect(queue.find((q) => q.issue === pending)?.reason).toMatchObject({
       kind: 'chain',
@@ -1139,6 +1149,24 @@ describe('a row file changed after its Issue was filed', () => {
     expect((await events(a, 'noted')).length).toBe(1)
     await world.send(a, 'cancelled', 'cancelled', { reason: 'stop' }, 'owner')
     expect((await states())[0]?.plan?.rows[0]).toMatchObject({ key: 'a', state: 'done', issue: a })
+  })
+
+  test('an owner gate restated with answers takes them and keeps the answer it was given', async () => {
+    await start({ a: rowFile('A', "gates: [{ owner: 'Ship the beta?' }]") })
+    const a = await filedIssue('app', 'a')
+    await world.db.sql`
+      UPDATE factory.planning_gates SET outcome = 'no', answered_by = 'owner', answered_at = now(), passed_at = now()
+      WHERE issue_id = ${a}`
+    const pass = await land('c2', {
+      a: rowFile(
+        'A',
+        "gates: [{ owner: 'Ship the beta?', answers: [{ answer: 'no', does: it waits }], default: 'no' }]",
+      ),
+    })
+    expect(pass.errors).toEqual([])
+    const gates = await world.db
+      .sql`SELECT outcome, default_answer, answers FROM factory.planning_gates WHERE issue_id = ${a}`
+    expect([...gates]).toEqual([{ outcome: 'no', default_answer: 'no', answers: [{ answer: 'no', does: 'it waits' }] }])
   })
 
   test('a changed seat that names no role warns and leaves the rest of the sync alone', async () => {

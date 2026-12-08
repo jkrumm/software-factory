@@ -124,7 +124,8 @@ const gateRow = (gate: Gate) => {
   if ('release' in gate) return { ...base, kind: 'release' as const, ref: gate.release }
   if ('pr' in gate) return { ...base, kind: 'pr' as const, ref: gate.pr }
   const due = gate.by === undefined ? null : new Date(notBeforeMs(gate.by))
-  return { kind: 'owner' as const, ref: gate.owner, defaultAnswer: gate.default ?? null, due }
+  const { owner: ref, default: defaultAnswer = null, answers } = gate
+  return { kind: 'owner' as const, ref, defaultAnswer, due, answers }
 }
 
 /**
@@ -296,6 +297,8 @@ async function edited(
   }
   for (const gate of edit.gatesRemoved) {
     const { kind, ref: of } = gateRow(gate)
+    // the same owner question with new terms is restated in place when added, so an answer it was given stays
+    if (kind === 'owner' && edit.gatesAdded.some((added) => 'owner' in added && added.owner === of)) continue
     await stores.planning.removeGate({ issue: open.issue, kind, ref: of })
   }
   // a wait on a replaced row is a wait on each row that replaced it

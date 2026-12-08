@@ -79,14 +79,16 @@ describe('plan templates', () => {
   })
 
   test('library-release: the release, then one gated bump row per consumer', async () => {
-    const { rows, seats } = await made('library-release', [...RELEASE, 'major=yes'])
+    const { rows, seats } = await made('library-release', [...RELEASE, 'major=yes', 'by=2027-01-15'])
     expect([...rows.keys()].sort()).toEqual([
       'demo-bump-argo',
       'demo-bump-basalt-server',
       'demo-bump-free-planning-poker',
       'demo-release',
     ])
-    expect(rows.get('demo-release')?.gates).toEqual([{ owner: 'release a major' }])
+    expect(rows.get('demo-release')?.gates).toMatchObject([
+      { owner: 'Release basalt-ui 3.0.0, a major that breaks its consumers?', default: 'hold it', by: '2027-01-15' },
+    ])
     for (const consumer of ['argo', 'basalt-server', 'free-planning-poker'])
       expect(rows.get(`demo-bump-${consumer}`)).toMatchObject({
         repo: consumer,

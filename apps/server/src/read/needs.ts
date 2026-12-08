@@ -1,7 +1,14 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { ChainModel, NeedDefaulted, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
-import { ERRAND_NEEDS, INTAKE_KINDS, NEED_KINDS, PLAN_SHIPPED_OUTCOMES, YOURS_KINDS } from '@software-factory/contract'
+import {
+  ERRAND_NEEDS,
+  GateOption,
+  INTAKE_KINDS,
+  NEED_KINDS,
+  PLAN_SHIPPED_OUTCOMES,
+  YOURS_KINDS,
+} from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { type HeldCounts, nextOf, type Planning, planningOf, readSettingHolds } from './needs-next.ts'
@@ -199,6 +206,7 @@ const GateRow = z.object({
   repo: z.string(),
   question: z.string(),
   default_answer: z.string().nullable(),
+  answers: z.array(GateOption).nullable(),
   due: z.date().nullable(),
   created_at: z.date(),
   origin: z.string().nullable(),
@@ -244,7 +252,7 @@ async function readYoursRows(
   sql: SQL,
 ): Promise<{ decisions: unknown[]; reviews: unknown[]; gates: unknown[]; errands: unknown[] }> {
   const gates: unknown[] = await sql`
-    SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.default_answer, g.due, g.created_at,
+    SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.default_answer, g.answers, g.due, g.created_at,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1) AS origin
     FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
     WHERE g.kind = 'owner' AND g.passed_at IS NULL
@@ -415,7 +423,7 @@ export async function readNeeds(
         repo: row.repo,
         title: plain(row.question, 120),
         summary: plain(gateSummary(row.default_answer, row.due), 200),
-        gate: { question: row.question, default: row.default_answer },
+        gate: { question: row.question, default: row.default_answer, ...(row.answers && { answers: row.answers }) },
         defaultAt: row.default_answer !== null && row.due !== null ? row.due.toISOString() : null,
         judge: null,
         link: { type: 'issue', id: row.issue_id },

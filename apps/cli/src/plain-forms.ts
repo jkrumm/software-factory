@@ -738,6 +738,14 @@ export function needsPlain(data: unknown): string {
         cut(item.title, 90),
       ].join('\t'),
     )
+    // a gate is answered from this list, so its question and answers are whole
+    if (!item.gate) continue
+    const whole = (text: string) => cut(text, Number.POSITIVE_INFINITY)
+    lines.push(['asks', item.id, whole(item.gate.question)].join('\t'))
+    for (const { answer, does } of item.gate.answers ?? []) {
+      const taken = answer === item.gate.default && item.defaultAt ? `default ${item.defaultAt.slice(0, 10)}` : '-'
+      lines.push(['answer', item.id, whole(answer), taken, whole(does)].join('\t'))
+    }
   }
   for (const line of needs.defaulted ?? []) {
     const answer = `"${cut(line.answer, 60)}"`

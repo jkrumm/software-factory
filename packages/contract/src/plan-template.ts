@@ -17,6 +17,8 @@ export const PlanTemplate = z.strictObject({
     z.strictObject({
       name: VarName,
       required: z.boolean().optional(),
+      /** required only where each named variable has that value */
+      requiredWhen: z.record(VarName, z.string()).optional(),
       description: z.string().trim().min(1).max(300),
       /** the only values it takes */
       values: z.array(z.string()).min(1).optional(),
@@ -145,7 +147,11 @@ function scopeOf(
     if (values !== undefined && scope.has(name)) return { ok: false, message: `--var ${name} is given once` }
     if (value.trim() !== '') scope.set(name, [...(scope.get(name) ?? []), value])
   }
-  const missing = template.vars.filter((v) => v.required && !scope.has(v.name))
+  const holds = (when: Record<string, string>) =>
+    Object.entries(when).every(([name, v]) => scope.get(name)?.includes(v))
+  const missing = template.vars.filter(
+    (v) => (v.required || (v.requiredWhen !== undefined && holds(v.requiredWhen))) && !scope.has(v.name),
+  )
   if (missing.length > 0)
     return { ok: false, message: `missing ${missing.map((v) => `--var ${v.name}=... (${v.description})`).join(', ')}` }
   return { ok: true, scope }

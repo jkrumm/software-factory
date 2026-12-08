@@ -349,6 +349,10 @@ export const PlanSlateAnswer = z
   })
   .meta({ id: 'PlanSlateAnswer' })
 
+/** One answer an owner gate offers, and what it does. */
+export const GateOption = z.strictObject({ answer: z.string(), does: z.string() }).meta({ id: 'GateOption' })
+export type GateOption = z.output<typeof GateOption>
+
 /** `factory gate answer`: the owner's answer to an owner gate, and what the owner adds for the lead. */
 export const GateAnswerBody = z
   .strictObject({

@@ -3,7 +3,7 @@ import { QueueReason, QueueStatesView } from './capacity.ts'
 import { Headline } from './headline.ts'
 import { HorizonFigures } from './horizon.ts'
 import { NeedNext, NEEDS_NEXT_MAX } from './needs-next.ts'
-import { IssueRef } from './planning.ts'
+import { GateOption, IssueRef } from './planning.ts'
 import { EFFORTS, LeadSeat, OPEN_WHEN, TIERS } from './roles.ts'
 import { READY_CLASSES } from './roadmap.ts'
 import { TEAM_END_STATES } from './team.ts'
@@ -91,8 +91,15 @@ export const NeedItem = z
     seat: LeadSeat.nullable(),
     /** the title and summary were replaced: the item is work-repo text and the caller may not read it */
     redacted: z.boolean(),
-    /** an owner gate's question and default, whole (`title` and `summary` are cut); only on a `gate` item the caller may read. `defaultAt` is its date */
-    gate: z.strictObject({ question: z.string(), default: z.string().nullable() }).optional(),
+    /** an owner gate's question, answers and default, whole (`title` and `summary` are cut); only on a `gate` item the caller may read. `defaultAt` is its date */
+    gate: z
+      .strictObject({
+        question: z.string(),
+        default: z.string().nullable(),
+        /** each answer and what it does; absent for a gate whose row stated none */
+        answers: z.array(GateOption).optional(),
+      })
+      .optional(),
   })
   .meta({ id: 'NeedItem' })
 export type NeedItem = z.infer<typeof NeedItem>

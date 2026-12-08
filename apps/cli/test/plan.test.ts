@@ -730,6 +730,34 @@ describe('factory plan check on a folder', () => {
     expect(both.out).toContain(`${folder}/one/a.yaml:1:1: key a is also in ${root}/docs/plan.yaml`)
   })
 
+  test('an owner gate written as a bare title is refused; a question with its answers and a dated default passes', async () => {
+    const { folder, root } = await repo('gates', {
+      'docs/plan/one/a.yaml': rowFile(['gates:', '  - owner: Round 2 answer on the trial']),
+      'docs/plan/one/done/z.yaml': doneFile(['gates:', '  - owner: an old title']),
+    })
+    const bare = await cli(['plan', 'check', folder])
+    expect(bare.code).toBe(2)
+    expect(bare.out).toContain(`${folder}/one/a.yaml:3:5: owner gate: \`owner\` is the question itself`)
+    for (const said of ['at least two answers', 'is one of the `answers`', 'the date the default is taken'])
+      expect(bare.out).toContain(said)
+    expect(linesOf(bare.out, `${folder}/one/done/z.yaml`)).toEqual([])
+
+    const whole = [
+      'gates:',
+      '  - owner: Run the trial?',
+      '    answers: [{ answer: run it, does: the trial runs }, { answer: keep, does: nothing changes }]',
+      '    default: run it',
+      "    by: '2027-01-15'",
+    ]
+    await writeFile(join(root, 'docs/plan/one/a.yaml'), rowFile(whole))
+    expect((await cli(['plan', 'check', folder])).code).toBe(0)
+    await writeFile(
+      join(root, 'docs/plan/one/a.yaml'),
+      rowFile(whole.map((l) => l.replace('default: run it', 'default: later'))),
+    )
+    expect((await cli(['plan', 'check', folder])).out).toContain('`default` is one of the `answers`')
+  })
+
   test('a folder row that waits for itself through its own project prefix is refused', async () => {
     const { folder } = await repo('prefixed-folder', {
       'project.yaml': 'name: p\n',

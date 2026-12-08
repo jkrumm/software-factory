@@ -1,3 +1,4 @@
+import type { GateOption } from '@software-factory/contract'
 /** The plan's tables as the store port reads and writes them (`migrations/*_plan_tables.sql`). */
 
 import type { PlanEventKind } from '../../kernel/plan-status.ts'
@@ -64,6 +65,8 @@ export interface PlanningGate {
   kind: GateKind
   ref: string
   defaultAnswer: string | null
+  /** an owner gate's answers and what each does, in the row's order; absent for a gate whose row stated none */
+  answers?: readonly GateOption[]
   due: Date | null
   source: string
   createdAt: Date
