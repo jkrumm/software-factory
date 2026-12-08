@@ -42,7 +42,7 @@ function Projects() {
       <PageHeader
         title="Projects"
         compact
-        note={`${projects.length} projects, ${moving} shipped in 7 days, ${running} leads running`}
+        note={`${projects.length} projects, ${moving} of them shipped in 7 days, ${running} leads running`}
       />
       <div className="grid gap-3">
         <ProjectTable model={index.data} now={now} />
