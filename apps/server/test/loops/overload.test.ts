@@ -116,7 +116,7 @@ test('slot_line: a base slot empty while callers wait fires after five minutes, 
   const empty = slots(SLOT_EMPTY_MINUTES, { holders: 1, waiters: 2 })
   const found = slotLineFindings(empty, NOW)
   expect(found.map((f) => f.subject)).toEqual(['base_empty'])
-  expect(found[0]?.title).toContain('empty')
+  expect(found[0]?.title).toBe('Self-watch: a base test slot sits empty while callers wait')
   // both conditions at once are two subjects, each with its own title
   const both = slotLineFindings(slots(SLOT_WAIT_MINUTES, { holders: 1, waiters: 12 }), NOW)
   expect(both.map((f) => f.subject).sort()).toEqual(['base_empty', 'waiting'])

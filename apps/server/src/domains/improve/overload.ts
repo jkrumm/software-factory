@@ -73,7 +73,7 @@ export function loadOverCeilingFindings(
 export const SLOT_WAITERS = 8
 /** ...in this many consecutive minutes is a line that does not move. */
 export const SLOT_WAIT_MINUTES = 15
-/** A base slot empty while a caller waits, this many consecutive minutes: the memory rule is refusing a step the host could run (a minute the load tripwire held it is not counted). */
+/** A base slot empty while a caller waits, this many consecutive minutes; a minute the load tripwire held it is not counted. */
 export const SLOT_EMPTY_MINUTES = 5
 
 /**
@@ -106,7 +106,7 @@ export function slotLineFindings(minutes: readonly SlotMinute[], now: Date): Fin
     found.push({
       kind: 'slot_line',
       subject: 'base_empty',
-      title: 'Self-watch: a base test slot sits empty while callers wait for memory',
+      title: 'Self-watch: a base test slot sits empty while callers wait',
       facts: [`a base test slot was empty while a caller waited in ${SLOT_EMPTY_MINUTES} consecutive minutes`],
       context: [
         `${empty.length} minutes in a row since ${iso(empty[0]?.at ?? emptyLast.at)}: ${emptyLast.holders} of ${grantBase(emptyLast)} base slots held, ${emptyLast.waiters} waiting`,
