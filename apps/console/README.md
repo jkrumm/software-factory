@@ -119,8 +119,8 @@ part says "No dependencies".
 
 **Schedule** (`components/chain/schedule.tsx`, the logic in `scheduleOf` in `src/lib/chain.ts`): every plan row with a
 `notBefore` under the project filter, with or without an edge, as a marker on a time axis from now to the last date inside 120
-days (at least 7 days), day ticks up to 14 days and Monday ticks after, in mono, a "Now" mark at the left. Each row has a chip
-(title, project, date, "in 6 days"); a chip that would cover a later date's dot sits above that chip, so every dot's stem reaches its own chip; tick labels thin out to every nth when they would touch, and the first one is left out when it would touch "Now"; a row whose date has passed and is still not filed
+days (at least 7 days), its gridlines and labels from `chartLabels.axis` on UTC days, in mono, a "Now" mark at the left. Each row has a chip
+(title, project, date, "in 6 days"); a chip that would cover a later date's dot sits above that chip, so every dot's stem reaches its own chip; the axis thins its labels to the container's width, and the first one is left out when it would touch "Now"; a row whose date has passed and is still not filed
 is pinned at Now as "due"; a row past the horizon is in the "Later" cell at the right end with its date. The picture is
 `aria-hidden`; a visually hidden table lists the same rows for a screen reader. Below the regular width the band is a list of the same chips.
 `tests/e2e/chain.e2e.ts` compares the page with the API on a seeded chain across two projects (`seed-chain.ts`, whose plan dates

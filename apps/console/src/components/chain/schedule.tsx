@@ -1,7 +1,9 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { ChainNode } from '@software-factory/contract'
 import { dateWords, scheduleOf, type ScheduleItem, untilWords, utcWords } from '@/lib/chain'
+import { format } from '@/lib/format'
 import { useNow } from '@/lib/now'
+import { chartLabels } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
 import { Card } from 'basalt-ui/ui/card'
 import { Section } from 'basalt-ui/page'
@@ -81,21 +83,20 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
 
   const gap = width > 0 ? Math.min(1, (CHIP_REM * REM_PX + 8) / width) : 0.2
   const schedule = scheduleOf(nodes, now, gap)
+  const axis = chartLabels.axis({
+    domain: [new Date(now), new Date(schedule.end)],
+    nice: false,
+    format: (date) => format.date(date, 'weekday', { day: 'numeric', timeZone: 'UTC' }),
+    size: 12,
+  })
   const onAxis = schedule.items.filter((item) => !item.later)
   const later = schedule.items.filter((item) => item.later)
   const lanes = Math.max(1, schedule.lanes)
   const height = `${lanes * LANE_REM + AXIS_REM + STEM_REM}rem`
   const pct = (position: number): string => `${position * 100}%`
-  // a label is about 8 px a character in mono at 12 px, plus air: when they would touch, name every nth tick
-  const closest = schedule.ticks.reduce(
-    (least, tick, i) => (i === 0 ? least : Math.min(least, tick.position - (schedule.ticks[i - 1]?.position ?? 0))),
-    1,
-  )
-  const labelPx = (schedule.ticks[0]?.label.length ?? 6) * CHAR_PX + 16
-  const every = width > 0 && closest > 0 ? Math.max(1, Math.ceil(labelPx / (closest * width))) : 1
   // the first tick can sit a day from Now: its label is left out when the two would touch
-  const clearOfNow = (tick: { position: number; label: string }): boolean =>
-    width === 0 || tick.position * width >= (NOW_LABEL_PX + tick.label.length * CHAR_PX) / 2 + 8
+  const clearOfNow = (tick: { at: number; text: string }): boolean =>
+    width === 0 || tick.at * width >= (NOW_LABEL_PX + tick.text.length * CHAR_PX) / 2 + 8
 
   return (
     // the container the axis and the phone list switch on, spaced off the graph above
@@ -129,14 +130,11 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
               <div className="relative h-(--height) min-w-0 flex-1">
                 <div className="absolute right-0 bottom-(--axis) left-6 h-px bg-foreground/60" />
                 <div ref={box} aria-hidden="true" className="absolute inset-y-0 right-(--room) left-8">
-                  {schedule.ticks.map((tick) => (
-                    // oxlint-disable-next-line basalt/primitive-bypass -- a grid line of the time axis at its tick's date: what waits for a date has no value and no end, so no chart kind or meter draws this axis; upstream:5795
-                    <div
-                      key={tick.at}
-                      className="absolute top-2 bottom-(--axis) left-(--at) w-px bg-foreground/14"
-                      style={{ '--at': pct(tick.position) } as CSSProperties}
-                    />
-                  ))}
+                  <div className="absolute inset-x-0 top-2 bottom-(--axis)">
+                    {axis.ticks.map((tick) => (
+                      <div key={tick.value.getTime()} {...tick.line} />
+                    ))}
+                  </div>
                   <div className="absolute top-2 bottom-(--axis) left-0 w-px bg-foreground/60" />
                   <div
                     className={cn(
@@ -146,21 +144,13 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                   >
                     Now
                   </div>
-                  {schedule.ticks.map((tick, i) =>
-                    i % every !== 0 || !clearOfNow(tick) ? null : (
-                      // oxlint-disable-next-line basalt/primitive-bypass -- the label under a tick of the time axis, placed at its date; upstream:5795
-                      <div
-                        key={`label-${tick.at}`}
-                        className={cn(
-                          'absolute bottom-(--below) left-(--at) -translate-x-1/2 font-mono whitespace-nowrap tabular-nums',
-                          TEXT2,
-                        )}
-                        style={{ '--at': pct(tick.position) } as CSSProperties}
-                      >
-                        {tick.label}
+                  <div className="absolute inset-x-0 bottom-(--below) h-4">
+                    {axis.ticks.filter(clearOfNow).map((tick) => (
+                      <div key={tick.value.getTime()} {...tick.label} className={cn(tick.label.className, 'font-mono')}>
+                        {tick.text}
                       </div>
-                    ),
-                  )}
+                    ))}
+                  </div>
                   {onAxis.map((item) => (
                     <div
                       key={`stem-${item.node.id}`}
