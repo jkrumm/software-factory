@@ -33,7 +33,7 @@ export function durationWords(ms: number): string {
 
 /**
  * One row per step: icon, words, a duration bar scaled to the longest, time on the right. A failure is in the bad tone with
- * its line. The Console's own: basalt-ui's `StepRail` writes the time without seconds, cuts the words to one line and keeps a
+ * its line. The Console's own: basalt-ui's `StepRail` writes the time without seconds and keeps a
  * failed step's words uncoloured.
  */
 export function StepRail({ steps, className, wrap }: StepRailProps) {
@@ -43,7 +43,7 @@ export function StepRail({ steps, className, wrap }: StepRailProps) {
       {steps.map((step) => {
         const StepIcon = step.icon ?? (step.failed ? WarningCircleIcon : CircleIcon)
         return (
-          // oxlint-disable-next-line basalt/primitive-bypass -- a step with its words, duration bar, time and failure line, parted by the Console's hairline (DESIGN.md); the shipped StepRail drops the seconds and cuts the words; upstream:5790
+          // oxlint-disable-next-line basalt/primitive-bypass -- a step with its words, duration bar, time and failure line, parted by the Console's hairline (DESIGN.md); the shipped StepRail drops the seconds and keeps a failed step's words uncoloured; upstream:5967
           <li key={step.id} className="flex flex-col gap-1 py-2 not-first:border-t">
             <div className={cn('flex items-center gap-3 text-sm', step.failed && TONE_TEXT.bad)}>
               <StepIcon className="size-4 shrink-0" aria-hidden="true" />

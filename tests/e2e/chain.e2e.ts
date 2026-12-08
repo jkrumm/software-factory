@@ -190,7 +190,7 @@ test('the schedule lists the dated plan rows in date order; a far date is in Lat
   await expect(items.nth(0)).toContainText(/in [12] days?/)
   await expect(items.nth(1)).toContainText(/in [89] days/)
   const later = schedule(page)
-    .locator('div', { has: page.locator('h3', { hasText: 'Later' }) })
+    .locator('[data-slot="section"]', { has: page.locator('h3', { hasText: 'Later' }) })
     .last()
   await expect(later.getByTestId('schedule-item')).toHaveCount(1)
   await expect(later).toContainText('Draft the export schema')

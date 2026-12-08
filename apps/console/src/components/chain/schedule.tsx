@@ -194,11 +194,11 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                   aria-hidden="true"
                   className="relative flex min-h-(--height) w-60 shrink-0 flex-col gap-2 p-3 pb-13"
                 >
-                  {/* oxlint-disable-next-line basalt/primitive-bypass -- the caption of the axis's Later cell, at the axis labels' 12 px: not a part of the page, and a Section would draw a page heading with its own region here; upstream:5764 */}
-                  <h3 className={cn(TEXT2, 'font-medium')}>Later</h3>
-                  {later.map((item) => (
-                    <Chip key={item.node.id} item={item} now={now} />
-                  ))}
+                  <Section title="Later" headingLevel={3}>
+                    {later.map((item) => (
+                      <Chip key={item.node.id} item={item} now={now} />
+                    ))}
+                  </Section>
                   <div className="absolute right-3 bottom-(--axis) left-4 h-px bg-foreground/60 opacity-60" />
                   <BreakMark />
                   <span className={cn('absolute bottom-(--below) left-3', TEXT2)}>beyond 120 days</span>
