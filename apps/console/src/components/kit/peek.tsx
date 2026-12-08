@@ -39,7 +39,7 @@ const HEADER_BUTTON = buttonVariants({ variant: 'ghost', size: 'sm' })
  * and back to what opened it when it closes; Escape is the caller's (it must know about popovers and fields).
  */
 export function Peek({ label, tag, page, onClose, children, className }: PeekProps) {
-  const panel = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const opener = document.activeElement
     panel.current?.focus({ preventScroll: true })
@@ -50,16 +50,15 @@ export function Peek({ label, tag, page, onClose, children, className }: PeekPro
   return (
     // the place the panel's width follows; the page under it keeps every click outside the panel
     <div className="@container pointer-events-none absolute inset-0 z-panel flex justify-end">
-      <aside
+      <dialog
         ref={panel}
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a raw <dialog> is refused (basalt/primitive-bypass) in favour of ui/dialog, which is modal, and this panel is not; upstream:5794
-        role="dialog"
+        open
         aria-modal="false"
         aria-label={label}
         tabIndex={-1}
         data-peek-panel=""
         className={cn(
-          'pointer-events-auto relative flex h-full w-full min-w-0 flex-col bg-popover text-popover-foreground outline-none',
+          'pointer-events-auto relative start-auto m-0 flex h-full w-full min-w-0 max-h-none max-w-none flex-col border-0 bg-popover p-0 text-popover-foreground outline-none',
           'duration-fast animate-in fade-in-0 slide-in-from-right-8 motion-reduce:animate-none @wide:w-(--peek-width) @wide:rounded-l-xl',
           className,
         )}
@@ -90,7 +89,7 @@ export function Peek({ label, tag, page, onClose, children, className }: PeekPro
         <ScrollArea className="overscroll-contain" data-peek-body="" data-scroll-restoration-id="peek">
           {children}
         </ScrollArea>
-      </aside>
+      </dialog>
     </div>
   )
 }
