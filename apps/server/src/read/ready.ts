@@ -64,6 +64,8 @@ export interface ReadyFacts {
   drained: (node: ChainNode) => boolean
   /** whether a node is among those asked for */
   inScope: (node: ChainNode) => boolean
+  /** told the root of every node that waits, a row that is its own root included */
+  onRoot?: ((id: string, root: Pick<ReadyRoot, 'class' | 'why'>) => void) | undefined
 }
 
 /** The most stuck first: an Issue that waits on several roots is counted under the one that moves last. */
@@ -292,6 +294,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     if (node.kind === 'row') {
       if (node.state !== 'waiting') continue
       const root = rootOf(node)
+      facts.onRoot?.(node.id, root)
       if (root.ref !== node.id) groupOf(root).rows.push(nodeName(node.id))
       continue
     }
@@ -301,6 +304,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     else if (state === 'ready') ready.push(node)
     else {
       const root = rootOf(node)
+      facts.onRoot?.(node.id, root)
       waiting++
       classes[root.class]++
       groupOf(root).issues.push(node.id)
@@ -397,6 +401,7 @@ export interface ReadyOptions {
   repo?: string | undefined
   product?: string | undefined
   explain?: boolean
+  onRoot?: ReadyFacts['onRoot']
   groups: ProjectGroups
   productsFile: unknown
 }
@@ -497,6 +502,7 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
       hiddenPlan,
       drained,
       inScope,
+      onRoot: options.onRoot,
     },
     options.explain === true,
   )

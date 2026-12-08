@@ -435,6 +435,11 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'the factory pulse, flow and holds',
     example: 'factory read pulse --format plain',
   },
+  'read plan-graph': {
+    task: 'read',
+    line: 'one plan on the live chain, as a graph',
+    example: 'factory read plan-graph --plan software-factory/demo',
+  },
   'read ready': {
     task: 'read',
     line: 'ready work and why the rest waits',

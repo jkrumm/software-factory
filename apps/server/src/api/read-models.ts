@@ -30,6 +30,8 @@ import {
   MachineModel,
   MachinesModel,
   PulseModel,
+  PlanGraphModel,
+  PlanGraphQuery,
   ReadyModel,
   ReadyQuery,
   StaleWaitsModel,
@@ -69,6 +71,7 @@ import type { CiTimes } from '../domains/improve/ports.ts'
 import { finders } from '../app/loops/finders.ts'
 import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.ts'
 import { readChain } from '../read/chain.ts'
+import { readPlanGraph } from '../read/plan-graph.ts'
 import { readReady } from '../read/ready.ts'
 import { readProjectDigests } from '../read/digests.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
@@ -721,6 +724,39 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.endeavours',
           summary:
             "the running endeavours (each pinned collection of artifacts and each project plan with a row not done) with their figures since the visit marker (shipped, open, waiting and why, the next release of a waiting row, the last page change) and a living summary of two or three sentences, and the night: the counts of GET /v1/since with a three-sentence digest. The figures are data; the words are a cheap model's, written only when the figures changed and at most once an hour, and are null when none is written or the call failed. The read token gets no words of a work repo. Moves nothing",
+        },
+      },
+    )
+    .get(
+      '/plan-graph',
+      async ({ request, query }) => {
+        if (!deps) return unavailable
+        const [queue, groups, productsFile] = await Promise.all([
+          deps.queueReasons?.().catch(() => null),
+          readProjectGroups(deps.projectGroupsFile),
+          readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+        ])
+        const graph = await readPlanGraph(deps.sql, {
+          id: query.plan,
+          now: now(),
+          queue,
+          seatTable: deps.seatTable,
+          redact: caller(request) === 'read',
+          groups,
+          productsFile,
+        })
+        if (!graph) {
+          return Response.json(ErrorBody.parse({ error: `no plan ${query.plan}`, code: 'not_found' }), { status: 404 })
+        }
+        return Response.json(PlanGraphModel.parse(graph))
+      },
+      {
+        query: PlanGraphQuery,
+        response: { 200: PlanGraphModel, ...errorResponses(404, 422, 503) },
+        detail: {
+          operationId: 'read.plan-graph',
+          summary:
+            "one plan folder on the live chain (--plan <project>/<plan>): its rows and Issues with state, seat, open gates and the root class of what waits; the edges (after, needs, follows, supersedes) with days and whether one broke; the longest remaining chain by the median working minutes of each seat's tier",
         },
       },
     )
