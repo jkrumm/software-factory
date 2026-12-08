@@ -4,6 +4,7 @@ import { placesPass } from '../../src/app/capacity-places.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
 import { PLACES_EVERY_MS, placesStep } from '../../src/domains/capacity/places.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
 describe('one hour of the places count', () => {
@@ -65,11 +66,7 @@ describe('the places of a pull-request project', () => {
     }
     return admitted
   }
-  const hourly = async () => {
-    const view = value(await queueView(world.deps))
-    const wanting = new Set(view.queue.flatMap((e) => (e.countOnly && e.project ? [e.project] : [])))
-    return value(await placesPass({ ...world.deps, placeWaiters: async () => wanting }))
-  }
+  const hourly = async () => value(await placesPass(world.deps))
   const nextHour = () => world.clock.advance(PLACES_EVERY_MS)
   const count = async (name: string) => {
     const [row] = await world.db.sql`SELECT places FROM factory.repo_places WHERE project = ${name}`
@@ -99,7 +96,7 @@ describe('the places of a pull-request project', () => {
     const admitted = await admit(6)
     expect(admitted.toSorted()).toEqual([...app.slice(0, 2), ...direct].toSorted())
     const held = value(await queueView(world.deps)).queue.find((e) => e.issue === app[2])
-    expect(held?.countOnly).toBe(true)
+    expect(held?.wantsPlace).toBe(true)
     expect(held?.reason?.message).toContain('2 is its places count')
 
     const fix = await world.queued({ repo: 'app', kind: 'incident' })
@@ -115,11 +112,29 @@ describe('the places of a pull-request project', () => {
     expect(await admit()).toHaveLength(2)
     await hourly()
     await merges(1, 4)
-    world.clock.advance(PLACES_EVERY_MS - 60_000)
+    await admit(1)
+    world.clock.advance(PLACES_EVERY_MS - LEAD_PACE_WINDOW_MS - 1_000 - 60_000)
     expect(await hourly()).toEqual([])
     world.clock.advance(60_000)
     expect((await hourly())[0]).toContain('one more, 2 to 3')
     expect(await admit()).toHaveLength(1)
+    nextHour()
+    await hourly()
+    expect(await count('app')).toBe(3)
+  })
+
+  test('a full host does not hide that the count keeps an Issue out', async () => {
+    for (let i = 0; i < 3; i++) await world.queued({ repo: 'app' })
+    expect(await admit()).toHaveLength(2)
+    await hourly()
+    await merges(1, 4)
+    await world.db.sql`UPDATE factory.slot_aim SET lead_target = 2 WHERE id = 1`
+    world.host.memoryValue = ok({ swapoutMbPer300s: 0, swapUsedPct: 92 })
+    expect(await admit(1)).toEqual([])
+    nextHour()
+    expect((await hourly())[0]).toContain('one more, 2 to 3')
+
+    // an hour without a look that found such an Issue adds nothing
     nextHour()
     await hourly()
     expect(await count('app')).toBe(3)
@@ -132,6 +147,7 @@ describe('the places of a pull-request project', () => {
     await admit()
     await hourly()
     await merges(1, 4)
+    await admit(1)
     nextHour()
     await hourly()
     expect(await admit()).toHaveLength(1)

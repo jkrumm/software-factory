@@ -17,6 +17,8 @@ export interface Places {
   checkedAt: Date
   steppedAt: Date
   reason: string
+  /** the last look of the queue that found an Issue this count kept out; `notePlacesWanted` writes it, never `savePlaces` */
+  wantedAt?: Date | null
 }
 
 /** What the merged windows of the last seven days measured. */
@@ -35,8 +37,8 @@ export interface MergeFigures {
 const min = (value: number) => `${Math.round(value * 10) / 10} min`
 
 /**
- * One hour's judgment: the count to store and why, or null when it stays. `wanted`: a queued Issue of the project is
- * kept out by the count alone.
+ * One hour's judgment: the count to store and why, or null when it stays. `wanted`: since the last judgment the count
+ * kept a queued Issue of the project out.
  */
 export function placesStep(
   count: number,
