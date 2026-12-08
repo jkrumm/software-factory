@@ -272,14 +272,10 @@ test('Needs you to Work: the graph chunk is fetched before the click, and the fi
   for (let run = 0; run < RUNS; run++) {
     const loaded: string[] = []
     const chainData = page.waitForResponse((response) => response.url().includes('/v1/chain'))
-    // the shell's idle preload fetches the palette chunk on requestIdleCallback (up to 2 s after the first paint), which can
-    // come after networkQuiet has returned: the click must not share a window with it
-    const paletteChunk = page.waitForResponse((response) => /\/assets\/palette-[^/]*\.js$/.test(response.url()))
     await page.goto('/needs-you')
     await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
     // the idle preload has run: Work's data came without anybody asking for the screen
     await chainData
-    await paletteChunk
     await networkQuiet(page)
     const onRequest = (request: { url(): string }) => {
       if (request.url().endsWith('.js')) loaded.push(request.url())

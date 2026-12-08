@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parentOf, SHORTCUT_GROUPS, stepChoice, stepIndex } from '../src/lib/shortcuts.ts'
+import { parentOf, stepChoice, stepIndex } from '../src/lib/shortcuts.ts'
 import { SCREENS as NAV } from '../src/lib/screens.ts'
 
 describe('purposes', () => {
@@ -12,9 +12,7 @@ describe('purposes', () => {
 })
 
 describe('shortcuts', () => {
-  test('the overlay lists a g chord for every screen of the navigation', () => {
-    const goTo = SHORTCUT_GROUPS.find((group) => group.title === 'Go to')
-    expect(goTo?.items.map((item) => item.keys)).toEqual(NAV.map((item) => ['G', item.key]))
+  test('every screen of the navigation has a g chord of its own', () => {
     expect(new Set(NAV.map((item) => item.key)).size).toBe(NAV.length)
   })
 

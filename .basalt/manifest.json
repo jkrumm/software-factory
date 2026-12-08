@@ -5,22 +5,7 @@
   "roots": {
     "apps/console/src": "app"
   },
-  "ejected": {
-    "apps/console/src#command": {
-      "path": "apps/console/src/components/ui/command.tsx",
-      "fromVersion": "3.0.0",
-      "seedDigest": null,
-      "reason": "Console-specific cmdk palette composition",
-      "origin": "local"
-    },
-    "apps/console/src#input-group": {
-      "path": "apps/console/src/components/ui/input-group.tsx",
-      "fromVersion": "3.0.0",
-      "seedDigest": null,
-      "reason": "Console palette input composition",
-      "origin": "local"
-    }
-  },
+  "ejected": {},
   "managed": {
     ".claude/agents/basalt-design-reviewer.md": "f0a2ef22f8db067e6ac9a854d6715e130228787d8f260015ec847703b158ac3d",
     ".claude/rules/basalt-charts.md": "ec5ac60b038ee7d021977e5b33a7ffb2a821c1aa3a634a7941b17b8a30dcec0f",

@@ -292,8 +292,8 @@ export function screenshotSuite(variantName: VariantName) {
       }
 
       await page.keyboard.press('ControlOrMeta+K')
-      await expect(page.getByRole('dialog')).toBeVisible()
-      await page.getByRole('combobox').fill(word)
+      // the palette draws a tick after the key: its own field, never a select of the page behind it
+      await page.locator('[data-slot="command-palette"]').getByRole('combobox').fill(word)
       await expect(page.getByRole('option').first()).toBeVisible()
       await shot('palette-query')
     })

@@ -1,27 +1,21 @@
 import type { Page } from '@playwright/test'
 import { SCREENS as NAV } from '../../apps/console/src/lib/screens.ts'
-import { SHORTCUT_GROUPS } from '../../apps/console/src/lib/shortcuts.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 
 /**
  * The Console by keyboard (Issue 1805): the Overview at home, the navigation in the owner's order, the purpose of each
- * screen, the help overlay and every key it lists. The expectations are read from `nav.ts` and `shortcuts.ts`, the same
- * lists the Console builds its navigation, its bindings and the overlay from, so a key added there without a test here
- * fails the last test of this file.
+ * screen, the shortcut list and every key. The places and their `g` letters are read from `screens.ts`, the list the
+ * Console builds its navigation and its commands from.
  */
 
 const main = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
 /** The screens the rail draws. */
 const RAIL = NAV.filter((item) => item.nav)
-const overlay = (page: Page) => page.getByTestId('shortcuts')
+const overlay = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts' })
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
 const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
 const keynav = (page: Page) => page.locator('main [data-keynav], main [data-activatable][tabindex]')
-
-const LISTED = SHORTCUT_GROUPS.flatMap((group) =>
-  group.items.map((item) => (typeof item.keys === 'string' ? item.keys : item.keys.join(' '))),
-)
 
 /** The seeded facts the palette searches for: a project, and an Issue that is in the list. */
 async function world(apiUrl: string) {
@@ -33,10 +27,9 @@ async function world(apiUrl: string) {
   return { issue, project }
 }
 
-/** Presses a key as the overlay names it (`G O`, `Mod+K`, `?`), and records it as exercised. */
-function keys(page: Page, exercised: Set<string>) {
+/** Presses a key as it is named here (`G O`, `Mod+K`, `?`). */
+function keys(page: Page) {
   return async (shortcut: string) => {
-    exercised.add(shortcut)
     for (const step of shortcut.split(' ')) {
       await page.keyboard.press(step === 'Mod+K' ? 'ControlOrMeta+K' : step.length === 1 ? step.toLowerCase() : step)
     }
@@ -76,22 +69,22 @@ test('every screen shows its purpose under the title', async ({ page }) => {
   }
 })
 
-test('? opens the overlay and it lists exactly the keys of shortcuts.ts', async ({ page }) => {
+test("? opens the shortcut list, with the Console's keys in it", async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('pulse-head')).toBeVisible()
   await page.keyboard.press('?')
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
-  const listed = await overlay(page)
-    .locator('li[data-shortcut]')
-    .evaluateAll((els) => els.map((el) => el.getAttribute('data-shortcut')))
-  expect(listed).toEqual(LISTED)
-  expect(new Set(listed).size).toBe(listed.length)
-  for (const key of ['G O', 'Mod+K', '?', '/', 'Escape', 'J', 'K', 'Enter', '[', ']']) expect(listed).toContain(key)
+  await expect(overlay(page)).toBeVisible()
+  // each place has its g chord, beside basalt's own Mod+digit row for it
+  for (const item of NAV) {
+    const chord = new RegExp(`^Go to ${item.label}\\s*g.*${item.key}$`, 'i')
+    await expect(overlay(page).getByRole('listitem').filter({ hasText: chord })).toHaveCount(1)
+  }
+  await expect(overlay(page).getByText("Focus the page's filter, or search where it has none")).toBeVisible()
+  await expect(overlay(page).getByText('Command palette')).toBeVisible()
 })
 
-test('every key the overlay lists does what it says', async ({ page, apiUrl }) => {
-  const exercised = new Set<string>()
-  const press = keys(page, exercised)
+test('every key does what it says', async ({ page, apiUrl }) => {
+  const press = keys(page)
 
   // G then a letter: each screen of the navigation
   await page.goto('/needs-you')
@@ -177,9 +170,6 @@ test('every key the overlay lists does what it says', async ({ page, apiUrl }) =
   await press('Escape')
   await expect(page).not.toHaveURL(/\/issues\//)
   expect(project).toBeTruthy()
-
-  // every key the overlay lists was pressed above
-  expect([...exercised].sort()).toEqual([...new Set(LISTED)].sort())
 })
 
 test.describe('the palette finds', () => {

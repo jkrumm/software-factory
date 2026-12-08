@@ -1,5 +1,4 @@
-// oxlint-disable-next-line basalt/import-boundary -- the Console binds G sequences and shows chords with the hotkeys library; moves to defineCommands with the palette
-import { useHotkey, useHotkeys } from '@tanstack/react-hotkeys'
+import { useHotkey } from 'basalt-ui/shell'
 import { KEYNAV_SELECTOR, stepChoice, stepIndex } from '@/lib/shortcuts'
 
 /** Moves the focus to the next (`J`) or previous (`K`) row a page marked with `data-keynav`; Enter then opens it. */
@@ -15,13 +14,8 @@ export function useListKeys(enabled: boolean): void {
     next.focus({ preventScroll: true })
     next.scrollIntoView({ block: 'nearest' })
   }
-  useHotkeys(
-    [
-      { hotkey: 'J', callback: () => step(1) },
-      { hotkey: 'K', callback: () => step(-1) },
-    ],
-    { enabled },
-  )
+  useHotkey('J', () => step(1), { enabled })
+  useHotkey('K', () => step(-1), { enabled })
 }
 
 /** `[` and `]` step a chart's window through its ordered choices (shorter, longer); the ends hold. */
