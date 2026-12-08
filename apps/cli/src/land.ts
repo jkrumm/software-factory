@@ -21,6 +21,7 @@ import {
   regenerate,
   writeRegenerated,
 } from './land-regenerate.ts'
+import { isRowMove, moveLandedRow } from './land-row.ts'
 import {
   ACCEPTED_DRIFT_SUFFIX,
   BRANCH_NAME,
@@ -782,9 +783,27 @@ class Lander {
    * and a clean rebase keeps its review (agw matches by patch) while the lead is not yet holding anybody up.
    */
   async prepare(): Promise<{ base: string; head: string }> {
+    // before the rebase, so what it records of the head (renames, regenerated files) holds the move's commit; and after
+    // it, for a row file the base brought only now
+    await this.moveRow()
     const rebased = await this.rebase()
     this.seen = rebased.base
-    return rebased
+    await this.moveRow()
+    const head = (await this.sh.read(['git', 'rev-parse', 'HEAD'])) ?? rebased.head
+    this.head = head
+    return { base: rebased.base, head }
+  }
+
+  /** The row of the branch's Issue goes to `done/` with the change that lands it (land-row.ts). */
+  private async moveRow(): Promise<void> {
+    // the plan lives on the default branch: a fix landed on another branch leaves it alone
+    if (this.repo.defaultBase !== undefined && this.repo.base !== this.repo.defaultBase) return
+    // a rebase's record of renames or regenerated files names the head it left: a commit on top would drop its review
+    const at = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    if (this.renamed?.head === at || (this.regenerated?.head === at && this.regenerated?.tip !== at)) return
+    const { root, project, branch } = this.repo
+    const said = await moveLandedRow(this.sh, { root, project, branch, onto: this.origin })
+    if (said) this.out(`row: ${said}`)
   }
 
   /**
@@ -911,7 +930,7 @@ class Lander {
         const [subject = '', body = ''] = record.split('\x1f')
         return { subject, body: body.trim() }
       })
-    const authored = commits.filter((commit) => commit.subject !== REGENERATE_SUBJECT)
+    const authored = commits.filter((commit) => commit.subject !== REGENERATE_SUBJECT && !isRowMove(commit.subject))
     const only = authored.length === 1 && commits.length > authored.length ? authored[0] : undefined
     if (!only) return ['--fill']
     return ['--title', only.subject, '--body', only.body]
@@ -1936,7 +1955,14 @@ class Lander {
         `report: this is not the default branch (${this.repo.defaultBase}): ship with factory issue ship <id> --base ${this.repo.base}`,
       )
     if (this.repo.mode === 'push' || before === after) return
-    if (await this.landedAsChecked(before, after, head)) return
+    if (await this.landedAsChecked(before, after, head)) {
+      // agw matches a squash by its files, and the row move adds two no review job read: the ship's review read takes
+      // the checked range instead (`AcceptedReview`)
+      const subjects = await this.sh.read(['git', 'log', '--format=%s', `${before}..${head}`])
+      if (after !== head && subjects?.split('\n').some(isRowMove))
+        this.accept({ from: before, tip: head, head: after, base: before, renames: [] })
+      return
+    }
     // the window accepted these commits on the review of the tip they resolve; agw would call them stale again
     if (this.resolved || this.renamed?.head === head || this.keptByRegeneration) return
     try {

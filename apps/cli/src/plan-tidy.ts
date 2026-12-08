@@ -62,7 +62,10 @@ async function planOf(project: string, io: Io): Promise<ProjectPlanModel> {
 }
 
 /** The row file as its done file: the text as written, with `issue`, `outcome` and `closed` before `facts`. */
-function doneText(text: string, row: PlanRowView): { ok: true; text: string } | { ok: false; reason: string } {
+export function doneText(
+  text: string,
+  row: Pick<PlanRowView, 'issue' | 'outcome' | 'closed'>,
+): { ok: true; text: string } | { ok: false; reason: string } {
   const doc = parseDocument(text, YAML_OPTIONS)
   const open = doc.errors.length === 0 ? PlanRowFile.safeParse(doc.toJS()) : null
   if (!open?.success || !isMap(doc.contents))

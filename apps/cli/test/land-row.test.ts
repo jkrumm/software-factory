@@ -1,0 +1,139 @@
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { PlanRowView } from '@software-factory/contract'
+import { parse } from 'yaml'
+import {
+  BRANCH,
+  COVERED,
+  calls,
+  git,
+  land,
+  masterOf,
+  origin,
+  shipReads,
+  state,
+  useLandWorld,
+  work,
+} from './land-support.ts'
+
+/** `factory land` moves the landed Issue's row file to `done/` (land-row.ts), on the scratch repo of land-support.ts. */
+setDefaultTimeout(60_000)
+useLandWorld()
+
+const OPEN = 'docs/plan/demo/a.yaml'
+const DONE = 'docs/plan/demo/done/a.yaml'
+const MOVE = 'docs(plan): move row a to done'
+
+const view = (over: Partial<PlanRowView>): PlanRowView => ({
+  key: 'a',
+  title: 'A row',
+  kind: null,
+  state: 'open',
+  issue: 'issue_7',
+  reason: null,
+  outcome: null,
+  closed: null,
+  target: 'app',
+  after: [],
+  what: null,
+  plan: 'demo',
+  path: OPEN,
+  error: null,
+  ...over,
+})
+
+/** Master holds the row file, the branch sits on it, and the server's plan names it as `over` says. */
+async function row(over: Partial<PlanRowView> = {}): Promise<void> {
+  await git(work, 'checkout', '--quiet', 'master')
+  await git(work, 'pull', '--quiet', 'origin', 'master')
+  await mkdir(join(work, 'docs/plan/demo'), { recursive: true })
+  await writeFile(join(work, OPEN), 'title: A row\nfacts:\n  why: because\n')
+  await git(work, 'add', '.')
+  await git(work, 'commit', '--quiet', '-m', 'docs(plan): the row')
+  await git(work, 'push', '--quiet', 'origin', 'master')
+  await git(work, 'checkout', '--quiet', BRANCH)
+  await git(work, 'rebase', '--quiet', 'master')
+  await git(work, 'push', '--quiet', '--force', 'origin', 'HEAD')
+  const plan = { project: 'app', sha: null, error: null, warnings: [], pruned: 0, rows: [view(over)] }
+  await writeFile(join(state, 'plan-show'), JSON.stringify(plan))
+}
+
+const moves = async (range: string) =>
+  (await git(work, 'log', '--format=%s', range)).split('\n').filter((subject) => subject === MOVE)
+
+describe('factory land: the row of the landed Issue', () => {
+  test('moves to done/ with issue and outcome inside the squashed commit, and the ship reads it as reviewed', async () => {
+    await row()
+    await writeFile(join(state, 'squash'), '')
+    const result = await land().done
+    expect(result.err).toContain(`land: row: moved ${OPEN} to done/ (issue_7), committed`)
+    expect(result.code).toBe(0)
+    const after = await masterOf()
+    const stat = await git(origin, 'show', '--stat=200', '--no-renames', '--format=', after)
+    for (const path of ['feature.txt', OPEN, DONE]) expect(stat).toContain(path)
+    const moved = parse(await git(origin, 'show', `${after}:${DONE}`)) as Record<string, unknown>
+    expect(moved).toMatchObject({ title: 'A row', issue: 7, outcome: 'done', facts: { why: 'because' } })
+    expect(await calls()).toContain('factory plan check docs/plan\n')
+
+    const base = await git(work, 'rev-parse', `${after}^`)
+    const reviewed = `${base}..${await git(work, 'rev-parse', 'HEAD')}`
+    const read = await shipReads({ base, head: after, reviewed, stale: () => true })
+    expect(read.status).toBe('covered')
+  })
+
+  for (const [name, over] of [
+    ['an Issue with no row', { issue: 'issue_9' }],
+    ['a row of another repo', { target: 'other' }],
+    ['a row already in done/', { path: DONE }],
+  ] as const)
+    test(`${name} changes no file`, async () => {
+      await row(over)
+      const result = await land().done
+      expect(result.code).toBe(0)
+      expect(result.err).not.toContain('land: row:')
+      expect(await moves('origin/master')).toEqual([])
+      expect(existsSync(join(work, OPEN))).toBe(true)
+      expect(existsSync(join(work, DONE))).toBe(false)
+    })
+
+  for (const [name, rule, moved] of [
+    ['moves a row file the base brought only with the rebase', '', 1],
+    ['leaves it where that rebase made a record of the head', 'merge-regenerate:\n\t@true\n', 0],
+  ] as const)
+    test(name, async () => {
+      await writeFile(join(work, 'Makefile'), rule || 'check:\n\t@true\n')
+      await git(work, 'commit', '--quiet', '-am', 'chore: rules')
+      const branch = await git(work, 'rev-parse', 'HEAD')
+      await row()
+      // the branch as it was: master holds the row file, the branch does not yet
+      await git(work, 'reset', '--quiet', '--hard', branch)
+      await git(work, 'push', '--quiet', '--force', 'origin', 'HEAD')
+      const result = await land().done
+      expect(result.code).toBe(0)
+      expect(await moves('origin/master')).toHaveLength(moved)
+    })
+
+  test('a rerun after a refusal moves nothing again', async () => {
+    await row()
+    await writeFile(join(state, 'covered'), '{"covered":false,"commits":[],"uncovered":["aaaaaaaa"]}')
+    expect((await land().done).code).toBe(1)
+    await writeFile(join(state, 'covered'), COVERED)
+    const again = await land().done
+    expect(again.code).toBe(0)
+    expect(again.err).not.toContain('land: row:')
+    expect(await moves('origin/master')).toHaveLength(1)
+  })
+
+  test('a move plan check refuses is undone and the land goes on', async () => {
+    await row()
+    await writeFile(join(state, 'plan-check-fails'), '')
+    const result = await land().done
+    expect(result.err).toContain('land: row: the row a stays: factory plan check failed on the moved folder')
+    expect(result.code).toBe(0)
+    expect(await git(work, 'status', '--porcelain')).toBe('')
+    expect(existsSync(join(work, OPEN))).toBe(true)
+    expect(existsSync(join(work, DONE))).toBe(false)
+  })
+})
