@@ -15,7 +15,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { holdsOf } from './holds.ts'
 import { loadProjects } from './project-page.ts'
-import { plural } from './roadmap-roots.ts'
+import { gateWords, plural } from './roadmap-roots.ts'
 import type { ScopedSetting } from './set-by-you.ts'
 
 /** `next` of the owner's list: his acts and holds by what they free, then the planning he owes. */
@@ -107,12 +107,25 @@ export function nextOf(input: {
 }): NeedNext[] {
   const acts = input.items.flatMap((item): NeedNext[] => {
     if (!yours.has(item.kind)) return []
+    const holds = { rows: item.holds.rows, issues: item.holds.issues.length }
+    // a gate's title is its question: the line adds what tells him what answering frees and when it answers itself
+    const words =
+      item.kind === 'gate'
+        ? gateWords({
+            question: item.title,
+            id: item.id,
+            ageMs: item.ageMs,
+            holdsRows: holds.rows,
+            holdsIssues: holds.issues,
+            defaultAt: item.defaultAt,
+          })
+        : item.title
     return [
       {
         kind: item.kind as NeedNextKind,
         ref: item.id,
-        words: item.title,
-        holds: { rows: item.holds.rows, issues: item.holds.issues.length },
+        words,
+        holds,
         since: item.since,
         tried: item.tried,
       },

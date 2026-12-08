@@ -103,7 +103,7 @@ export function NextForYou({ now }: { now: number }) {
     <ListCard
       name="pulse-next"
       title="Next for you"
-      info="Your Errands, Decisions and reviews and the holds you set, the one that holds the most first, then the product that runs dry first. At most five."
+      info="Your Errands, Decisions, reviews and gates and the holds you set, the one that holds the most first, then the product that runs dry first. At most five."
       query={query}
       empty={lines.length === 0}
       cause={EMPTY_CAUSE.next}

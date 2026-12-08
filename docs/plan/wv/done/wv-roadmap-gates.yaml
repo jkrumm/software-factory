@@ -6,6 +6,8 @@ prio: -50
 needs:
   - "#5310"
   - "#5379"
+issue: 5403
+outcome: done
 facts:
   why: "Free-planning-poker's arena verdict, gate 4439, holds 17 rows of plan v9 and is on no screen as his: it is a timer that re-arms daily (D4 case 2). With the owner gate of the work-graph change the board and Next for you can finally say whose it is, with its default and date."
   what: apps/server/src/read/roadmap.ts (rootKindOf), apps/server/src/read/needs.ts (the next lines), packages/contract/src/roadmap.ts, apps/server/test/read-models/roadmap.test.ts.

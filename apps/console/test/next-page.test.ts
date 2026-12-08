@@ -114,3 +114,11 @@ test('empty lists say why', () => {
   }
   expect(EMPTY_CAUSE.next).toBe('Nothing waits on you.')
 })
+
+test('a gate line shows its question, since the card draws age, holds and date itself', () => {
+  const [gated] = needs(
+    [line({ kind: 'gate', ref: 'gate_1', words: 'Which arena stays? gate 1, 3 days, holds 17 rows' })],
+    [{ id: 'gate_1', defaultAt: null, kind: 'gate', title: 'Which arena stays?' } as never],
+  )
+  expect(gated?.words).toBe('Which arena stays?')
+})
