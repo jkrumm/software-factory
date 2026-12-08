@@ -3,7 +3,6 @@ import {
   closeSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   readdirSync,
@@ -11,7 +10,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { constants, tmpdir } from 'node:os'
+import { constants } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
   type Regenerated,
@@ -36,7 +35,6 @@ import {
   REGENERATE_SUBJECT,
   conflictOnly,
   differsByGeneratedOnly,
-  generatedAmong,
   METHOD_FIELDS,
   type MergeMethod,
   type RunById,

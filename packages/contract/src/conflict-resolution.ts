@@ -102,13 +102,13 @@ export async function conflictOnly(
   }
   const mb = await read('merge-base', tip, base)
   if (!mb) return null
-  const rule = makefileIn(
-    ((held) => (name: string) => held.includes(name))(
-      (await read('ls-tree', '--name-only', head, '--', ...MAKEFILE_NAMES))?.split('\n') ?? [],
-    ),
-  )
+  const makefiles = (await read('ls-tree', '--name-only', head, '--', ...MAKEFILE_NAMES))?.split('\n') ?? []
+  const rule = makefileIn((name) => makefiles.includes(name))
   const regenerates = rule !== undefined && /^merge-regenerate:/m.test((await read('show', `${head}:${rule}`)) ?? '')
-  const [then, now] = [await read('log', '--format=%s', `${mb}..${tip}`), await read('log', '--format=%s', `${base}..${head}`)]
+  const [then, now] = [
+    await read('log', '--format=%s', `${mb}..${tip}`),
+    await read('log', '--format=%s', `${base}..${head}`),
+  ]
   const authored = (log: string) =>
     log
       .split('\n')
