@@ -704,8 +704,8 @@ const WAITS_KEEP_MS = 400 * 86_400_000
 
 /**
  * Records what the last look found each queued Issue waiting for (`factory.queue_intervals`): an Issue with a reason has an
- * open interval of that kind, a new one begins only when the kind changes, and an Issue that left the queue (admitted,
- * closed) or has no reason any more ends its interval at this look. A failure is a note, never the pass's.
+ * open interval of that kind, a new one begins only when the wait changes (`sameWait`), and an Issue that left the queue
+ * (admitted, closed) or has no reason any more ends its interval at this look. A failure is a note, never the pass's.
  */
 async function recordWaits(deps: CapacityDeps, queue: readonly QueueEntry[], notes: string[]): Promise<void> {
   const seen: SeenWait[] = queue.flatMap((entry) =>
