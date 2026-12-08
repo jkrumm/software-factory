@@ -72,7 +72,7 @@ export function Shell() {
   const count = useNeeds().data?.counts.yours ?? 0
   usePalettePrefetch()
   useRecordVisits()
-  useListKeys(!paletteOpen)
+  useListKeys()
 
   return (
     <AppShell

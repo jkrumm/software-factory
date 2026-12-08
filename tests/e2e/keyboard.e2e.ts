@@ -81,6 +81,9 @@ test("? opens the shortcut list, with the Console's keys in it", async ({ page }
   }
   await expect(overlay(page).getByText("Focus the page's filter, or search where it has none")).toBeVisible()
   await expect(overlay(page).getByText('Command palette')).toBeVisible()
+  // the list has the keys: J steps no row behind it
+  await page.keyboard.press('j')
+  await expect(page.locator('main :focus')).toHaveCount(0)
 })
 
 test('every key does what it says', async ({ page, apiUrl }) => {
