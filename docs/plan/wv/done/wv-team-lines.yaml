@@ -3,6 +3,8 @@ prio: -20
 needs:
   - "#5423"
   - "#5273"
+issue: 5551
+outcome: done
 facts:
   why: "The members need a place to be read: D1 and D7's line format, with the supervision Log gone (E5 region 7)."
   what: apps/console/src/components/pulse/team.tsx (new), apps/console/src/lib/team-page.ts (new), apps/console/src/queries/team.ts (new), apps/console/src/lib/api.ts (fetchTeam), apps/console/src/routes/index.tsx (fills the footer slot wv-pulse-compose leaves), apps/console/test/team-page.test.ts (new).

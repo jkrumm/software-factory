@@ -10,6 +10,7 @@ import { seedDigests } from './seed-digests.ts'
 import { ARGO_PROJECT_YAML, PROJECT, PROJECT_GROUPS, seedProjectPage } from './seed-projects.ts'
 import { seedCapacity } from './seed-capacity.ts'
 import { seedHost } from './seed-host.ts'
+import { seedTeam } from './seed-team.ts'
 import { seedLeadTime, seedThroughput } from './seed-throughput.ts'
 import { seedKpiHistory } from './seed-kpis.ts'
 import { LEAD_REPOS, seed } from './seed.ts'
@@ -101,6 +102,7 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
   env.E2E_DIGESTS = JSON.stringify(await seedDigests(lab.server.url, world.db.sql))
   await seedLeadTime(world.db.sql)
   await seedProjectPage(world.db.sql)
+  await seedTeam(world.db.sql)
   const consoleUrl = `http://127.0.0.1:${consolePort}`
   // the same environment the lab used, so the restarted server keeps the Console port and the repos
   const serverEnv = { FACTORY_REPO_ROOTS: lab.root, FACTORY_GRACE_MS: '0', ...labEnv }

@@ -9,6 +9,7 @@ import { EngineCard } from '@/components/pulse/engine'
 import { Headline } from '@/components/pulse/head'
 import { NextForYou } from '@/components/pulse/next'
 import { OpenForYou } from '@/components/pulse/open-for-you'
+import { TeamCard } from '@/components/pulse/team'
 import { ToPlan } from '@/components/pulse/to-plan'
 import { WeekGrid } from '@/components/pulse/week-grid'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
@@ -95,14 +96,16 @@ function Pulse() {
               <div className="col-span-3 min-w-0">
                 <DoneCard now={now} oneColumn />
               </div>
-              {/* the engine, then the team's lines (row wv-team-lines) */}
               <div className="col-span-2 flex min-w-0 flex-col gap-3">
                 <Engine now={now} />
+                <TeamCard now={now} />
               </div>
             </div>
           ) : (
-            // the footer: Done, then the team's lines (row wv-team-lines)
-            <DoneCard now={now} />
+            <>
+              <DoneCard now={now} />
+              <TeamCard now={now} />
+            </>
           )}
         </div>
         <div data-testid="pulse-lists" className="col-span-2 flex min-w-0 flex-col gap-3">

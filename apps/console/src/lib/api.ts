@@ -42,6 +42,7 @@ import {
   SignalDismissed,
   SinceModel,
   SinceVisit,
+  TeamModel,
   ThroughputModel,
 } from '@software-factory/contract'
 import type { ImageTarget, VERDICT_WORDS } from './artifact.ts'
@@ -139,6 +140,8 @@ async function getJson<T>(path: string, schema: Schema<T>, signal?: AbortSignal)
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal)
 /** The factory's pulse (`GET /v1/pulse`): the header's flow line. */
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
+/** Each standing team member and the line of its last shift. */
+export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** One row per product with its plan strip, horizon and health. */
 export const fetchRoadmap = (signal?: AbortSignal) => getJson('/v1/roadmap', RoadmapModel, signal)
 /** The Reports and collections addressed to the owner that are open for him; moves no marker. */
