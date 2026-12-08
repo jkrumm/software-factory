@@ -7,7 +7,6 @@ import {
   type PlanGraphNode,
 } from '@software-factory/contract'
 import { isDonePath, type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
-import { storedRef } from '../kernel/row-facts.ts'
 import { readChain } from './chain.ts'
 import { factsOf } from './kpis-seats.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
@@ -79,6 +78,8 @@ const GateRow = z.object({ issue_id: z.string(), kind: z.enum(['date', 'release'
 
 type Head = Partial<PlanRowFile> & { issue?: number }
 
+const headOf = (head: unknown): Head => (head !== null && typeof head === 'object' ? head : {})
+
 export type PlanGraphOptions = Omit<ReadyOptions, 'plan' | 'repo' | 'product' | 'explain' | 'onRoot'> & {
   /** `<project>/<plan>` */
   id: string
@@ -98,56 +99,39 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
   const stored = (folderRows.get(project) ?? []).filter(
     (row) => row.plan === name && (row.open || isDonePath(row.path)),
   )
-  const filed: { project: string; row_key: string; issue_id: string }[] = await sql`
-    SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
-  const filedIssue = new Map<string, string>(filed.map((row) => [`${row.project}:${row.row_key}`, row.issue_id]))
-  // an adopted row of any plan names its Issue itself: it has no filed record
-  const adopted = new Map<string, string>(
-    [...folderRows].flatMap(([owner, list]) =>
-      list.flatMap((row) => {
-        const issue = (row.head as Head | null)?.issue
-        return issue === undefined ? [] : [[`${owner}:${row.key}`, `issue_${issue}`] as const]
-      }),
-    ),
-  )
-  const yamlNames: { name: string; yaml_name: string }[] = await sql`
-    SELECT name, COALESCE(project->>'name', name) AS yaml_name FROM factory.planning_projects`
-  const yamlName = yamlNames.find((row) => row.name === project)?.yaml_name ?? project
   const filedInto: { id: string }[] = await sql`SELECT id FROM factory.issues WHERE plan = ${id} ORDER BY id`
   if (stored.length === 0 && filedInto.length === 0) return null
 
   const roots = new Map<string, NonNullable<PlanGraphNode['root']>>()
+  let resolve: (project: string, ref: string) => string | null = () => null
   const [chain] = await Promise.all([
-    readChain(sql, now, { seatTable: options.seatTable }),
+    readChain(sql, now, {
+      seatTable: options.seatTable,
+      onResolve: (chainResolve) => {
+        resolve = chainResolve
+      },
+    }),
     readReady(sql, {
       ...options,
       explain: false,
       onRoot: (node, root) => roots.set(node, { class: root.class, why: root.why }),
     }),
   ])
-  // the chain says which rows are not filed: a key reused from a closed Issue has none of its own
   const unfiled = new Map(chain.nodes.flatMap((node) => (node.kind === 'row' ? [[node.id, node.repo] as const] : [])))
-  const issueOfRow = (ref: string): string | undefined =>
-    adopted.get(ref) ?? (unfiled.has(`row:${ref}`) ? undefined : filedIssue.get(ref))
   const rows = stored.map((row) => {
-    const head = (row.head ?? {}) as Head
-    const issue = issueOfRow(`${project}:${row.key}`)
+    // a row the chain does not serve (its key is the legacy file's) stands as a row
+    const node = resolve(project, row.key) ?? `row:${project}:${row.key}`
     return {
       key: row.key,
-      head,
-      id: issue ?? `row:${project}:${row.key}`,
-      filed: issue !== undefined,
+      head: headOf(row.head),
+      id: node,
+      filed: node.startsWith('issue_'),
       done: !row.open,
     }
   })
-  const byKey = new Map(rows.map((row) => [row.key, row.id]))
-  const idOf = (written: string): string => {
-    if (written.startsWith('#')) return `issue_${written.slice(1)}`
-    const ref = storedRef(project, yamlName, written)
-    const full = ref.includes(':') ? ref : `${project}:${ref}`
-    const [owner, key = ''] = full.split(':')
-    const own = owner === project ? byKey.get(key) : undefined
-    return own ?? issueOfRow(full) ?? `row:${full}`
+  const idOf = (ref: string): string => {
+    if (ref.startsWith('#')) return `issue_${ref.slice(1)}`
+    return resolve(project, ref) ?? `row:${ref.includes(':') ? ref : `${project}:${ref}`}`
   }
 
   const members = new Map(rows.map((row) => [row.id, row]))

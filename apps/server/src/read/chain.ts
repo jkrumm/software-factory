@@ -144,6 +144,8 @@ export async function readChain(
     /** why each queued Issue stays queued */ queue?: QueueReasons
     /** the role table's lead row, for the seat of an Issue with no lead yet */ seatTable?: SeatTable
     /** the paths each node's facts name, and the overlaps between open nodes */ paths?: boolean
+    /** told how this read resolves a ref of a project's rows: the node it names, null for a row no plan holds */
+    onResolve?: (resolve: (project: string, ref: string) => string | null) => void
   } = {},
 ): Promise<ChainModel> {
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
@@ -251,6 +253,10 @@ export async function readChain(
     if (plan?.row.issue !== undefined) return `issue_${plan.row.issue}`
     return filedIssue.get(full) ?? rowId(owner ?? project, key)
   }
+  options.onResolve?.((project, written) => {
+    const yamlName = projects.find((p) => p.name === project)?.yaml_name ?? project
+    return resolve(project, storedRef(project, yamlName, written))
+  })
   const rowEdges = unfiled.flatMap(({ project, row }) =>
     (row.after ?? []).flatMap((ref) => {
       const to = resolve(project, ref)

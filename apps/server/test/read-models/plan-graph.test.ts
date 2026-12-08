@@ -133,6 +133,16 @@ describe('GET /v1/plan-graph', () => {
     )
   })
 
+  test('a legacy plan’s adopted row resolves to its Issue; a work repo’s unfiled row is not the read token’s', async () => {
+    await db.sql`UPDATE factory.planning_projects SET plan = '{"rows":[{"key":"legacy-a","issue":4}]}'::jsonb WHERE name = 'app'`
+    await row('after-legacy', { after: ['legacy-a'] })
+    await row('hidden-row', { repo: 'secret', needs: ['first'] })
+    const owner = PlanGraphModel.parse(await (await get('plan=app%2Ftables')).json())
+    expect(owner.edges).toContainEqual(expect.objectContaining({ from: 'issue_4', to: 'row:app:after-legacy' }))
+    expect(owner.nodes.map((node) => node.key)).toContain('hidden-row')
+    expect(await (await get('plan=app%2Ftables', TOKENS.read)).text()).not.toContain('hidden-row')
+  })
+
   test('an unknown plan is 404', async () => {
     expect((await get('plan=app%2Fnone')).status).toBe(404)
     expect((await get('plan=none')).status).toBe(422)
