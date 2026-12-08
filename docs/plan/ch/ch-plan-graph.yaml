@@ -1,0 +1,20 @@
+title: "plan graph on folders and on the live chain: the four edge kinds, gates and broken edges drawn, the critical path marked"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - ch-ready-explain
+  - "#5260"
+  - "#5264"
+facts:
+  why: "Row pl-plan-graph-svg draws a legacy plan file: depth columns, a lane per repo, `after` thin and `after_needs` thick. A folder has four edge kinds, gates and, once filed, Issues with states and broken edges. The owner and the Queue Manager need the same picture to show a running plan: a gate glyph where a wait has its root, a cracked line where a `needs` edge broke, the longest remaining chain heavy."
+  what: apps/cli/src/plan-graph.ts, apps/cli/src/plan.ts, apps/server/src/read/plan-graph.ts (new), apps/server/src/api/read-models.ts, packages/contract/src/read-models.ts, apps/cli/test/plan-graph.test.ts.
+  change: |-
+    1. `factory plan graph [path]` takes a plan folder as well as a file (through `parsePlanFolder`); `after` is thin, `needs` thick, `follows` and `supersedes` dashed; a gate is a glyph on its row (clock for a date, package for a release, face for owner, pull-request for pr).
+    2. `factory plan graph <project>/<plan> --live` reads `read plan-graph` (new: nodes with Issue, state, seat and root class from ch-ready-explain; edges with kind, days and held) and overlays state: a closed node is filled, a broken edge is cracked, a stranded or held node carries its root class, `--critical` draws the longest remaining chain heavy, weighted by the median working minutes of the seat tier.
+    3. The renderer stays the one of pl-plan-graph-svg (`plan-graph.ts`), extended; the SVG keeps its CSS custom properties and no hex colour.
+  acceptance: "bun test apps/cli/test/plan-graph.test.ts passes: a folder fixture of eight rows in three plans draws each edge kind with its own stroke class and each gate kind with its glyph; the live read of a fixture with a broken `needs` edge draws it cracked and names the root class on the held node; `--critical` marks the longest chain; the output has no hex colour; 125 nodes render in under two seconds. make check-fast passes."
+  decided: |-
+    One renderer for the file and the chain, so the plan page's picture and the live picture agree: this plan's.
+    The Console draws the same JSON in its own style: this plan's.
+  not: "The renderer's first form and the plan page template: pl-plan-graph-svg, pl-plan-page-template. The Console's rendering: the Console track."

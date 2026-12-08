@@ -1,0 +1,17 @@
+title: Report - the Effect entry for basalt-server, design, default and numbers
+kind: docs
+seat:
+  role: lead
+  moveUp: true
+repo: basalt-server
+prio: -10
+needs:
+  - ag-eff-spike-lifecycle
+  - ag-eff-spike-telemetry
+facts:
+  why: "The owner annotates the design before the entry is built; the design has to carry its numbers, its options and a default so that his silence is a decision, not a stall (the plan's rule: a Report with a default instead of a gate)."
+  what: A standalone Report (factory artifact new) with pictures in the repo's report style and no code blocks; docs/spikes/s8.md and s9.md (read), packages/server/package.json, packages/server/versions.json, AGENTS.md (the rule on when a part enters a package).
+  change: "Sections: the surface of the new subpath basalt-server/effect (a lifecycle layer, the tagged-error to problem mapping, a telemetry layer in two forms: on the globals startTelemetry registers, and on a caller's provider); the peers (effect and the bridge as optional exact peers like elysia, so a server that imports only lifecycle, telemetry or test installs neither); options A (build all as spiked), B (lifecycle and errors without the telemetry layer), C (stop), each with what it costs and gives; the default (A when both spikes pass, else B with the failed items named); the spike numbers; the exception to AGENTS.md's rule that a part enters a package after two servers wrote it (the owner's decision of 2026-12-06 builds the entry ahead of that, and the Report words the exception); what the 30 day read will measure (row ag-eff-read-30d)."
+  acceptance: factory artifact show <id> lists the Report on this Issue with those seven sections and an explicit default; the Report states which spike results it rests on.
+  decided: "Default A if both spikes pass: this plan's. The Report never waits for the owner (no gate): the entry rows start 3 days after it."
+  not: The entry (ag-eff-entry-core, ag-eff-entry-telemetry).

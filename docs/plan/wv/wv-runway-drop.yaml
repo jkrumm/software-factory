@@ -1,0 +1,13 @@
+title: Retire the runway and the repeating hold exceptions
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - wv-pulse-clean
+facts:
+  why: "Runway read 0 h while 133 shipped in 24 hours: filing keeps the ready stock at zero, so it measures nothing (G09 finding 2). The horizon replaces it. A drain with no setter stood as the Pulse's only exception for 15 days and repeats on Work and \"Set by you\" (finding 8); the board and Next for you now say it once."
+  what: apps/server/src/read/pulse.ts (runway and the hold exceptions of exceptionsOf), packages/contract/src/read-models.ts (PulseModel), apps/server/src/api/read-models.ts (the /pulse summary), apps/server/test/read-models/pulse.test.ts, docs/design/capacity.md, docs/language.md (Retires cell of Runway).
+  change: "The Console stopped reading runway in wv-pulse-clean. Remove runway from PulseModel and pulseOf, and remove the hold exception kind (a drain, chain or Spec hold is no exception; stalled and red stay). Contract change as expand then contract: no reader remains (rg -i runway apps packages scripts finds only the retired-word allow line). Regenerate the CLI operations. Add Runway to the Retires cell of the Horizon word in docs/language.md so scripts/retired-words.ts holds it."
+  acceptance: bun test apps/server/test/read-models/pulse.test.ts passes (no runway, no hold exception for a drain; stalled and red still raise exceptions); rg -i runway apps packages scripts finds nothing but an allowed retired-word line; make check-fast passes. factory read pulse after deploy has no runway field and no drain exception for weatherorb.
+  decided: "Horizon replaces runway everywhere: the manifesto's word (D5: horizon retires runway), this plan's reading. A hold is shown once, on the board and in Next for you: this plan's, E5 case 2."
+  not: "Endeavours and Overnight: the two endeavours rows."

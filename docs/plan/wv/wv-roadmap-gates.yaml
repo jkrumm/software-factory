@@ -1,0 +1,15 @@
+title: Show owner gates as the root of what they hold
+seat:
+  role: lead
+  moveUp: true
+prio: -50
+needs:
+  - "#5310"
+  - "#5379"
+facts:
+  why: "Free-planning-poker's arena verdict, gate 4439, holds 17 rows of plan v9 and is on no screen as his: it is a timer that re-arms daily (D4 case 2). With the owner gate of the work-graph change the board and Next for you can finally say whose it is, with its default and date."
+  what: apps/server/src/read/roadmap.ts (rootKindOf), apps/server/src/read/needs.ts (the next lines), packages/contract/src/roadmap.ts, apps/server/test/read-models/roadmap.test.ts.
+  change: "Premise to re-check first: the work-graph change has shipped a gates table with an owner kind (rg -l planning_gates apps/server/migrations finds it). If it finds nothing, block the Issue with that reason and stop. Otherwise add the owner gate to rootKindOf as a kind that ends with you, carry the gate's default and date in the root, and put owner gates into Next for you ordered by rows held with the words \"Give the arena verdict, gate 4439, 3 days, holds 17 rows, default 20 Dec\"."
+  acceptance: "bun test apps/server/test/read-models/roadmap.test.ts apps/server/test/read-models/owner-list.test.ts passes with a fixture of one owner gate holding 17 rows: its product reads blocked on you, the gate is line 1 or 2 of next by rows held, and a gate with a default shows the date. make check-fast passes."
+  decided: "Which plan rows file the gates table is the work-graph track's; this row only reads it: this plan's."
+  not: "Creating or answering gates: the work-graph change."

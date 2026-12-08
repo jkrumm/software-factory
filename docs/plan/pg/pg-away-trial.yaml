@@ -1,0 +1,14 @@
+title: "Away trial at home: ready the two-day run and hand the owner one command"
+kind: chore
+needs:
+  - pg-away-letter
+  - pg-away-checks
+gates:
+  - date: 2027-01-25
+facts:
+  why: The switch is built in January and used for the first time on 11 February. A two-day run at home shows the letter, the holds and the drains while he can still read them. Only the owner or his orchestrator session can set the switch (a queue switch), so this row prepares it.
+  what: "No code. Reads: factory away check all, factory away get, GET /v1/away/letter, factory queue get, factory project list."
+  change: "Check that the five away rows are deployed (factory version against their merge shas). Write a Report (factory artifact new --repo software-factory) titled \"Away trial, two days\": the exact command for the owner to run on any weekday evening, starting next morning, such as factory away set --from <tomorrow 06:30> --until <+48 h> --reach letter --work-repos run --freeze factory-gameday --credit-cap-usd 5 (the trial drains only the scratch project, no work repo and not the core); what he should see (a letter at 07:00 on both mornings, the scratch project drained and lifted, no page but an incident's); the default: if no trial has run by 2027-02-01 the departure is still on, with the factory unproven. Ship when the Report is submitted."
+  acceptance: A Report with the command and its dates exists and factory away get shows no record yet (or the trial's); factory away check all prints seven lines.
+  decided: "The trial drains only factory-gameday and runs work repos: it must not park colleagues' work for a test: this plan's. A two-day trial at home before leaving: the brief of this plan."
+  not: Setting the switch (the owner's). Reading the result (row pg-away-trial-read).

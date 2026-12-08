@@ -1,11 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parsePlan } from '@software-factory/contract/plan'
 import { parse } from 'yaml'
 import { run } from '../src/run.ts'
 
-const ROOT = join(import.meta.dir, '..', '..', '..')
 let dir: string
 
 beforeAll(async () => {
@@ -81,24 +79,6 @@ rows:
 `
 
 describe('factory plan split', () => {
-  test("this repo's plan splits by prefix with 0 mismatches, and the folder passes plan check", async () => {
-    const source = await Bun.file(join(ROOT, 'docs', 'plan.yaml')).text()
-    const parsed = parsePlan(parse(source), null)
-    if (!parsed.ok) throw new Error(parsed.message)
-    const rows = parsed.plan.rows.length
-    const repo = await repoWith('software-factory', source)
-    const result = await cli(['plan', 'split', '--by-prefix', '--verify'], repo)
-    expect(result.err).toBe('')
-    expect(result.code).toBe(0)
-    expect(result.out).toContain(`verify: ${rows} rows, 0 mismatches`)
-    expect(await Bun.file(join(repo, 'docs', 'plan.yaml')).text()).toBe('version: 1\nrows: []\n')
-    const check = await cli(['plan', 'check'], repo)
-    expect(check.err).toBe('')
-    expect(check.code).toBe(0)
-    const written = await treeOf(repo)
-    expect(Object.keys(written).filter((n) => n.startsWith('plan/') && n.endsWith('.yaml'))).toHaveLength(rows)
-  })
-
   test('splitting twice changes nothing', async () => {
     const repo = await repoWith('split-twice', PLAN)
     expect((await cli(['plan', 'split'], repo)).code).toBe(0)

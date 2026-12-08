@@ -1,0 +1,16 @@
+title: Stop writing endeavour words and drop their table
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - row: wv-runway-drop
+    days: 3
+  - row: wv-places-simplify
+    days: 3
+facts:
+  why: The living summaries of the endeavours are written by a cheap model through agw each time their figures change, at most once an hour, for a list that reads "nothing shipped since the owner last looked" on a 133-ship day (G09 findings 3 and 4). The Console no longer reads them (wv-places-simplify, wv-pulse-clean), so every call is spent for nobody.
+  what: apps/server/src/app/endeavour-words.ts, apps/server/src/adapters/postgres/endeavour-words-store.ts, apps/server/src/compose-store.ts, apps/server/src/main.ts (the writer and onEndeavours), apps/server/src/api/read-models.ts (onEndeavours in the deps), apps/server/src/kernel/workflows.ts and apps/server/src/app/case-agw.ts (the digest workflow entry), a new migration apps/server/migrations/1116_drop_endeavour_words.sql (the next number), and the wire test of the loops.
+  change: "Delete the words writer, its store and its wiring, and the digest workflow entry the writer alone used (confirm with rg that nothing else calls it). Migration: expand then contract, never edit an applied file: a new file drops table factory.endeavour_words. GET /v1/endeavours keeps answering with null words until wv-endeavours-read-drop, so a stale tab bundle still works."
+  acceptance: The wire test of the loops and the endeavours read test pass (the read answers words null); the migration check passes on a fresh and on a migrated database; make check-fast passes. After deploy no agw digest run is started by a read of the Pulse or Reading (agw run list).
+  decided: "Words are dropped before the read so the cost stops first: this plan's. Three days after the Console rows ship, so a stale tab has been replaced: this plan's."
+  not: "The read, its route and model: wv-endeavours-read-drop."

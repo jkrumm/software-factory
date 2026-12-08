@@ -1,0 +1,21 @@
+title: "Effective rank in the queue order: an Issue takes the best rank of what waits on it"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - "#5402"
+  - "#5343"
+facts:
+  why: "`orderQueue` reads each Issue's own `prio` and nothing propagates: a library Issue the top plan needs queues behind an idle refactor, and a lead's finding inside the top plan queues behind upkeep because it joins no plan (1,775 Issues in 30 days came from a lead's signal with no link back)."
+  what: apps/server/src/domains/planning/queue.ts, apps/server/src/domains/planning/slate.ts, apps/server/src/app/capacity-admit.ts, apps/server/src/domains/planning/ports.ts, apps/server/test/planning/queue.test.ts.
+  change: |-
+    1. `OpenIssue` gains `plan` (from `issues.plan`); the snapshot in `capacity-admit.ts` carries the slate order.
+    2. Effective rank of an Issue: the best of its plan's rank and the effective rank of every open Issue that waits on it through `after` or `needs`, recomputed on every look (derived, never stored). Issues in no plan rank as upkeep: below the top two plans.
+    3. The queue key becomes: fix of a stopped line; effective rank; the Issue's `prio` (the fine order inside a plan); the project priority; the existing ageing by size and loop-behind rule; the lower number.
+    4. An Issue joins its plan at filing: a row's Issue by its folder (ch-folder-rows-served), a direct filing by `issue new --plan` (ch-issue-new-plan), a lead's finding by its `follows` edge (ch-follows-from-signal). This row only reads the membership.
+  acceptance: "bun test apps/server/test/planning/queue.test.ts passes: an Issue of plan rank 1 runs before rank 2 at equal `prio`; a library Issue in no plan that a rank-1 Issue `needs` sorts as rank 1, through two hops; upkeep sorts below the second plan; with no plan ranked the order equals today's on every existing case of the file (golden); ageing still lifts a large old Issue. make check-fast passes."
+  decided: |-
+    Rank flows to what is waited on, the Airflow rule: this plan's (D2).
+    Upkeep below the top two plans, with the existing six-hour ageing so it never starves: this plan's (revision 4's tendency).
+    `prio` stays as the fine order inside a plan and is written on no row to say "this plan first": this plan's.
+  not: "Showing the rank: ch-plan-list-horizon and the Console track. Rank writes: ch-slate."

@@ -1,0 +1,20 @@
+title: "Contract, model: filing at merge becomes the only path and the legacy row fields go"
+seat:
+  role: strong
+  why: "It makes filing at merge the only path and drops legacy row fields on live tables: irreversible state."
+needs:
+  - ch-contract-verbs
+gates:
+  - date: 2027-03-09
+facts:
+  why: "With every plan a folder and every row an Issue at merge, the second filing path (waiting and filable rows, stubs, the key-reuse wait derived from the blob) and the legacy fields are dead. The planning code (domains/planning and the planning-*.ts files of app/) is about 3,900 lines and should end smaller than it began: filing at merge deletes the waiting-row path."
+  what: packages/contract/src/plan-file.ts, packages/contract/src/plan-folder.ts, packages/contract/src/project-file.ts, apps/server/src/domains/planning/plan.ts, apps/server/src/app/planning-pass.ts, apps/cli/src/plan-split.ts, apps/cli/src/plan.ts; the generated project docs and schema follow the key's removal.
+  change: |-
+    1. Filing at merge is the only filing: remove the `plan.filing` setting from `project-file.ts` (regenerate the project docs and schema), the `waiting` and `filable` derivation and the stub handling in `plan.ts` and `planning-pass.ts`, `unneededDoneRows`, and the converters `toLegacyRow` and `fromLegacyRow` with `plan split` (it has no input left).
+    2. `plan-file.ts`: the legacy `PlanFile` and `PlanRow` go; the YAML read options and limits stay for `plan-folder.ts`. `after_needs`, `after_days`, `not_before`, `stable_days`, `checkpoint: spec` and the `issue` stub have no place left.
+    3. A row file whose key exists in the filed set with other text is a plan error on that row (the server's key rule, now on rows only).
+  acceptance: rg -n "after_needs|after_days|not_before|stable_days|toLegacyRow|fromLegacyRow|plan split" over apps and packages finds nothing outside tests of the retired words and git history; make check-quick (generated files current) and make check pass in a slot; the line count of the planning code (`wc -l` over apps/server/src/domains/planning and the `planning-*.ts` files of apps/server/src/app) is lower than before the row.
+  decided: |-
+    Removing the default (`ready`) is safe only after ch-read-chain showed the pilot held, and after every repo is split: this plan's.
+    A date is no longer a row field: it is a gate (ch-gates-core): this plan's.
+  not: "The plan page and docs: ch-plan-doc. The database columns: ch-contract-drop-columns."

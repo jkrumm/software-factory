@@ -1,0 +1,16 @@
+title: "plan stats: one query per plan or product, so no Report counts rows from a file again"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - ch-plan-list-horizon
+facts:
+  why: "The renovation's progress Report said \"130 of 145\" above a table summing to 79, because counts were read from a file that prunes its done rows. A plan's figures are joins of `issues`, `planning_filed_rows` and the edge table: none of them reads a file."
+  what: apps/server/src/read/plan-stats.ts (new), apps/server/src/read/fix-follow.ts, apps/server/src/read/lead-costs.ts, apps/server/src/api/read-models.ts, packages/contract/src/read-models.ts, apps/cli/src/plain-forms.ts, apps/server/test/read-models/plan-stats.test.ts (new).
+  change: "`factory plan stats <plan | product> [--days n]` prints: rows planned, filed, running, blocked by root class, held, shipped, dropped, cancelled; follow-ups per shipped row (`follows` edges); fix-follow at 72 h (reusing `fix-follow.ts`); first verification passes; lead dollars (`lead-costs.ts`); median filed-to-closed; critical path left and the horizon (ch-plan-list-horizon); appetite used. The classes partition the plan's rows, so the printed counts sum to the plan's total."
+  acceptance: "bun test apps/server/test/read-models/plan-stats.test.ts passes: on a fixture of 20 rows (shipped, dropped, cancelled, running, blocked, held) the counts sum to 20; a row done and pruned from the legacy file is still counted; follow-ups per shipped row counts `follows` edges; the stats of a product equal the sum of its plans'. make check-fast passes."
+  decided: |-
+    Stats read tables, never files: this plan's (E4).
+    A follow-up is a `follows` edge written from a signal's filer, by `issue link --follows` or by a row: this plan's (D2).
+    The figure "follow-ups by edge" counts `follows` edges; it is not row pl-follow-ups-read's "hand filings after a ship" and is printed under that name: this plan's.
+  not: "The graph: ch-plan-graph. A weekly page or a Report generator: the Console and team tracks."

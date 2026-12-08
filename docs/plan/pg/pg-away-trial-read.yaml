@@ -1,0 +1,14 @@
+title: "Read the away trial: do the letters match the state, do the drains lift"
+kind: chore
+needs:
+  - row: pg-away-trial
+    days: 6
+gates:
+  - date: 2027-01-05
+facts:
+  why: The trial's claim is "the letter says what is true and nothing waits that should not". It is judged by a count, not by looking.
+  what: "No code. Reads: factory away get --log, the letters of the trial's two mornings (factory away letter --date), factory queue get, docs/operations.md (section Away) for the figures' definitions, and read-only SQL on factory.away_log, factory.issue_events, factory.errands, factory.decisions and the checkpoint pages table (SELECT only, five-second statement timeout, LIMIT)."
+  change: "Find the trial window in the away log. For each morning count, by independent SQL, each letter section's facts in its window and compare line by line: shipped, parked by class, defaults taken, parked Errands, expiries, incident pages. Count: letters sent (target 2), lines that differ from the SQL (target 0), non-incident pages sent while active (target 0), drains left after until (target 0), minutes between until and the lift (target at most 15). Write a Report with the five figures, each with its query. If no trial ran, say so, file one signal on software-factory (factory signal file), and name the date by which a run still leaves five days before 11 February."
+  acceptance: A Report holds the five figures with window, query and target, and its first sentence says met or not met; a figure outside its target has one signal on software-factory with a reproduction.
+  decided: "The targets above: this plan's."
+  not: "Fixing a defect: it is a signal, and a row for it is cut by a sitting."

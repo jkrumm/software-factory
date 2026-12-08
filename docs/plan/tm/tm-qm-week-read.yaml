@@ -1,0 +1,12 @@
+title: "Read the Queue Manager's first seven days: stale waits, idle shifts, reversals, cost, against the supervision's"
+kind: chore
+needs:
+  - row: "#5362"
+    days: 7
+facts:
+  why: "The supervision may end only on evidence. The claims to test: stale waits fall from 28 (5 December) and stay at or under 5; the Queue Manager's idle (nothing) share is under half; fewer than a quarter of its acts were reversed; at least three of its acts were ones nothing else took (D1's kill rule inverted); its week cost is under its budget (about 25 list dollars estimated, 40 budgeted)."
+  what: factory read team, factory read stale-waits, factory read packet queue-manager for one sample, the record's shift_logged events of the window, and the renovation supervision's Log at ~/SourceRoot/brain/wiki/software-factory/lenses-2026-11/renovation-supervision.md for its acts of the same days. A Report filed with factory artifact new.
+  change: "Read the window from tm-qm-live's closedAt inclusive to seven days later exclusive. Report each figure beside its baseline (28 stale waits on 5 December; the supervision's passes 195 to 197 overnight with no act; about 190 list dollars a week for the two clock sessions), its parts and the verdict met or not met per claim. Also read the wake cap (any day over 8 shifts) and the budget (week spend against 40) and write the numbers that should replace them. End with one verdict line: the supervision may end, or the claim not met and the largest cause as one new row committed to docs/plan.yaml."
+  acceptance: A Report records each of the five claims with its count, window and baseline, and the verdict line; if a claim is not met the cause is a committed row.
+  decided: "The thresholds above are this plan's (stale waits at most 5, idle share under half, reversals under a quarter): they are the D1 kill rule and the D7 idle rule read the other way."
+  not: "Ending the supervision: row tm-supervision-end, only on a met verdict. Changing the seat: none while he is away (D7)."

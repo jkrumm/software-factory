@@ -1,0 +1,20 @@
+title: "Read the core fixes a fortnight after: lost-lead requeues, the dead-man, drains with an end, the plan steward gone, ship and CLI refusals"
+kind: chore
+needs:
+  - row: "#5145"
+    days: 14
+  - row: "#5146"
+    days: 14
+  - row: "#5147"
+    days: 14
+  - row: "#5150"
+    days: 14
+  - row: "#5157"
+    days: 14
+facts:
+  why: "Six rows claim figures: a lost lead is requeued at most once by the steward, a stopped factory is reported, no drain lacks an end or a reason, the loop that made 15 changes from 297 calls is gone, and 61 ship refusals and 48 CLI usage errors a week are answered. A change counts when its figure moved."
+  what: "Reads only: `factory.issue_events` by read-only SQL (SELECT, a five-second statement timeout, a LIMIT), `factory read friction --days 14`, `factory queue get`, `factory loop list`, `factory health get`, `factory plan show <project>` for held rows, the dev host's Uptime Kuma history of the factory push monitor (docs/architecture.md \"Health\"), and `factory retro --days 14` for the transcript pass. No code change."
+  change: "Write a Report (`factory artifact new --repo software-factory --title \"Core fixes read, <date>\"`) with each figure, its window, its query and its baseline: (1) steward requeues per Issue: the maximum and the Issues at the cap (baseline: no cap; the six Issues of 2026-11-27 sat 51 to 53 hours before the hourly rule existed); (2) the dead-man: times it fired with the ready count, which were real stops, which false (baseline: none existed); (3) every switch other than run in `queue get` with its setter and a reason or an end (baseline: 1 of 1 had neither); (4) `plan-steward` absent from `loop list` and `read judgments`, and the number of `held:` plan rows with how long each has waited (the loop's replacement is another track); (5) in lead transcripts, `issue ship` refusals that say \"must start with\" (baseline 61 in 7 days), `factory slot --help` usage errors (24), unknown `--json` (16), unknown `artifact get`, `errand show`, `read loops` (8)."
+  acceptance: The Report states all five figures with count, window, query and baseline, or says why one cannot be read; a figure that moved the wrong way or not at all names the row that owns it.
+  decided: "One read for six rows, after 14 days, because requeue and dead-man events are rare: this plan's."
+  not: "Any fix: a figure that missed gets its own row from the planning session."

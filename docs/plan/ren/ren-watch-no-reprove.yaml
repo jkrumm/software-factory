@@ -1,0 +1,21 @@
+title: The Watch takes the head's green CI run when the merged tree equals the head's tree, and waits only for workflows the head did not run
+prio: -5
+after:
+  - ren-read-flow
+  - "#3520"
+facts:
+  why: |-
+    `factory land` merges only a head that holds the default branch and has green CI, so the merged commit has the head's tree. The Watch then waits for a second run of that tree on the default branch: `MakeAndProbes.ci` in `apps/server/src/adapters/quality/proof.ts` asks `ofCommit` for the merged commit, and `ciCheck` in `apps/server/src/domains/quality/watch.ts` answers blocked while it runs. Lens F04, 19 to 26 November 2026: 504 such runs, a median dwell of 8.0 minutes, and 8 of the 10 regressions on that check shipped again with the same commits. Lens F17 found the one real catch: a workflow that runs only on push (Issue 2381).
+    Read again by `ren-read-flow`: the median successful push run of the default branch from 29 November to 6 December 2026, queued to finished, is 0.3 minutes in software-factory (539 runs; its `proven` job stands on the head's run) against 5.0 in the ten days before, and 8.4 minutes in basalt-ui (426 runs). The dwell this row removes is basalt-ui's.
+  what: Those two files, `apps/server/src/adapters/quality/ci.ts`, the ship's commits in `apps/server/src/domains/quality/evidence.ts` and `apps/server/src/app/quality-ship.ts`, the tests under `apps/server/test/quality/`, `docs/architecture.md` "Quality".
+  change: |-
+    1. At the ship, store with the commits the pull request's head sha (`ofShip` finds it) and whether the merged commit's tree equals the head's.
+    2. In the Watch, with equal trees and a green head: a check of the merged commit that the head ran green under the same name counts as green. A check the head did not run is judged as today.
+    3. When the merged commit shows no check yet: pass at once, unless `factory.ci_runs` holds for this repo's default branch, in the last 30 days, a `push` run of a workflow that never ran on `pull_request`. Then wait as today.
+    4. The check's detail says which rule passed it.
+  decided: "Unequal trees, a head whose CI was not read, or a repo without rows in `factory.ci_runs`: today's behaviour. The compare is made once, at the ship, and stored (both this plan's)."
+  not: "A Watch that could not read CI: `ren-unread-ci-no-pass`. Verify, the deployed version and the probes do not change."
+  acceptance: |-
+    Tests prove: equal trees and a green head pass while the default branch's run still runs; a check only the default branch runs is waited for, and regresses when red; unequal trees behave as today.
+    `make check-fast` passes.
+    After the deploy, the Watch of the next software-factory Issue that ships shows a `ci` check whose detail names the head's sha.

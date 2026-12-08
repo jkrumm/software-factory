@@ -1,0 +1,13 @@
+title: Read blocked stalls after the finding recheck brief
+kind: chore
+needs:
+  - row: "#5105"
+    days: 7
+    closed: true
+facts:
+  why: Issue 5105 adds a check before out-of-depth blocks on alert and hygiene findings. The seven-day baseline was 47 blocked events, 0.028 per Issue, and 127 blocked Issue-hours.
+  what: factory issue show 5105 for closedAt; apps/server/src/read/friction.ts for the metric's definition; factory.issue_events for a read-only SQL count.
+  change: Read the exact interval from Issue 5105's closedAt inclusive to seven days later exclusive. Reproduce the stall:blocked numerator and closed-Issue denominator from apps/server/src/read/friction.ts with read-only SQL (SELECT only, five-second statement timeout, LIMIT); respect the throughput epoch. Record the counts, rate, window, query and baseline in a Report, or explain why the exact interval cannot be read.
+  acceptance: A Report records stall:blocked per Issue, its count and window alongside the 0.028 baseline, or explains why the read cannot provide it.
+  decided: This is a read after seven days, not a seat change. The filer's.
+  not: No change to the out-of-depth verb or lead seats.

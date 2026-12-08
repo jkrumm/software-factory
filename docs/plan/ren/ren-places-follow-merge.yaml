@@ -1,0 +1,26 @@
+title: "Places in a pull-request repo follow what its merge clears: start at 2, one more an hour while merges wait under one window hold, one less over two"
+seat:
+  role: lead
+  moveUp: true
+prio: -5
+after:
+  - ren-read-flow
+facts:
+  why: |-
+    No admission gate reads a merge. A repo's places are `leads:` of its project file, 64 when unset (`claimRoom` in `apps/server/src/domains/capacity/claims.ts`). Lens F11, 19 to 26 November 2026, measured what each pull-request repo carries before a merge waits more than two window holds: 6 to 7 leads in basalt-ui, 4 to 5 in software-factory and in weatherorb. Hours above those counts were 21 % of the three repos' hours and carried 83 % of their merge wait. Read the Report of `ren-read-flow` first.
+    Measured by it, 29 November to 6 December 2026 (`mergeLock` of `factory read throughput`): median hold of the merged windows 4.9 minutes in basalt-ui and 6.5 in software-factory; weatherorb had one window, so no figure. The hold has two modes: a window entered green is held 0.2 to 0.3 minutes, one whose head a rebase moved 7.5 to 8.7, so the median over a day swings between 0.2 and 10 minutes with the share entered green (51 % and 38 % in the week). A step rule that counts waits in window holds must be judged against that.
+  what: "`apps/server/src/app/capacity-admit.ts` (it passes `leads: project.project.leads` to admission twice), the minute pass in `apps/server/src/app/capacity-aim.ts`, a store method and a migration for the count (its number: the next free one `make merge-guard` prints at the last rebase), the `claim` refusal's message, `factory read project-page`, `docs/project.md` (\"Choosing the values\", \"Lanes\")."
+  change: |-
+    1. A project whose `ship` has `via: pr` gets a places count, stored with the time and reason of its last step. It starts at 2.
+    2. Once an hour, from `factory.merge_windows` of the last seven days: the median wait (request to acquire) of the last five merged windows against the median hold of all merged ones. Under one hold, with a queued Issue of the project refused only for `claim`: one more. Over two holds: one less. Never under 2 or above the file's `leads:`.
+    3. Admission uses the smaller of `leads:` and the count. A fix keeps its extra place; running leads are never touched.
+    4. The `claim` refusal names the count. `factory read project-page <repo>` shows it with its last reason.
+  decided: |-
+    Places follow the merge (this plan's, from the direction page's ruling of 26 November 2026).
+    Flow over peak output (lens F11's tendency; this plan's).
+    Fewer than five merges in seven days: no step down, one more when an Issue wants a place (this plan's).
+  not: "No finder changes `leads:`: `ren-finder-leaves-settings`."
+  acceptance: |-
+    Tests prove: a pull-request project starts at 2; five merges under one hold with a `claim` refusal add a place after an hour; over two holds takes one off; the count never passes `leads:`; a push project has none; a fix is admitted beyond it.
+    `make check-fast` passes.
+    After the deploy `factory read project-page software-factory --format json` shows the count.

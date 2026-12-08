@@ -1,0 +1,29 @@
+title: "Read two weeks of the new chain: deferrals, silent releases, filing lag, merges for row moves, the horizon"
+kind: chore
+needs:
+  - row: "#5313"
+    days: 14
+  - row: "#5254"
+    days: 14
+  - row: ch-pilot-filing-fpp
+    days: 14
+  - row: ch-land-done-move
+    days: 14
+  - row: ch-plan-list-horizon
+    days: 14
+facts:
+  why: "Five of this plan's rows claim a figure. A change counts when its figure moved: 4596 closed on 3 December and the figure it aimed at did not move, and nobody read it."
+  what: apps/server/src/read/chain.ts, apps/server/src/read/kpis-flow.ts, docs/plan/ (the one follow-up row, if a figure did not move); read-only SQL on factory.issue_events, factory.edge_events and factory.planning_filed_rows (SELECT only, a five-second statement timeout, a LIMIT); git log of each repo's default branch for plan-only commits; a Report filed under software-factory (`factory artifact new --repo software-factory`).
+  change: |-
+    Read the 14 days from the close of the last of the five rows and write a Report with each figure beside its baseline, its window and the query:
+    1. Issues deferred five times or more (`deferred` events per Issue): baseline 13 in the 30 days to 6 December 2026 (459 defers on 294 Issues); expected 0.
+    2. Edges released by a blocker that closed without shipping with no word to the dependent: baseline 41 in the same 30 days (39 cancelled, 2 dropped), all silent; now count `broken` edge events, how many were mended by a verb and how long they took, and any release without a told outcome (expected 0).
+    3. Filing lag of free-planning-poker's rows, merge of the file to the `filed` event: baseline median 4.4 h, p75 28 h, p90 68 h for 1,221 rows (6 November to 6 December); expected minutes.
+    4. Plan-only merges to each default branch per repo per day, and merges added by moving a closed row outside `plan tidy`: expected at most one tidy a day and none for the landing move.
+    5. The horizon against the next seven days: baseline the runway read 0 h while 133 Issues shipped in 24 hours on 6 December; compare the horizon's days with what shipped.
+    For any figure that did not move, name the cause and commit one row.
+  acceptance: The Report exists and gives, for each of the five figures, its count, window, query and baseline, or says why the read cannot answer; and for a figure that did not move names one cause and commits one row to a plan folder of this repo that passes factory plan check.
+  decided: |-
+    A read after two weeks, not a seat change: this plan's.
+    The windows are of the rows' own shipping, not calendar dates: this plan's.
+  not: "No code change. No row that reads the figures again: the weekly retro reads the standing KPIs."

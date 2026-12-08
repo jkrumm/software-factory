@@ -74,8 +74,11 @@ describe('factory plan check', () => {
     expect(result.code).toBe(0)
     expect(result.err).toBe('')
     expect(result.out).toContain(`ok: ${result.path}, 4 rows`)
-    const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan.yaml')])
+    const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan'), '--format', 'json'])
     expect(own.code).toBe(0)
+    // opus rows without a seat.why are warned about, never refused; nothing else warns
+    const { warnings } = JSON.parse(own.out) as { warnings: string[] }
+    expect(warnings.filter((warning) => !warning.includes('seat.why'))).toEqual([])
   })
 
   test('a one-line fact with a colon is a syntax error at its line, with the quoting hint', async () => {

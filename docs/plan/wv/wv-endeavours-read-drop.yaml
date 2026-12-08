@@ -1,0 +1,13 @@
+title: Remove the endeavours read and retire the word
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - wv-endeavours-words-drop
+facts:
+  why: 13 of 15 endeavours read zero since the visit marker, the Overnight digest has the wrong window, and the board answers their question (G09 findings 3 and 4, E5). The words and the Console readers are gone; the read, its model and the CLI verb are left.
+  what: apps/server/src/read/endeavours.ts, apps/server/src/app/endeavour-plans.ts, apps/server/src/api/read-models.ts (the /endeavours route), packages/contract/src/read-models.ts (EndeavoursModel), its test in apps/server/test/read-models (deleted), docs/language.md (the Retires cells of Endeavour and Overnight), docs/architecture.md and the pulse and reading pages of docs/design.
+  change: Delete the read, the route, the model, the old plan mapping (the roadmap has its own) and the CLI's read endeavours verb by regenerating the operations. Retire Endeavour and Overnight in docs/language.md so the retired-words check fails any later use, and remove the endeavour passages of those docs and of the Console README. Keep the visit marker and the desk pass untouched.
+  acceptance: make check passes (retired-words and generated-file checks included); rg -i endeavour apps packages scripts finds nothing outside an allowed retired-word line; factory read endeavours is an unknown verb after deploy.
+  decided: "Endeavours retire: this plan's, from E5 and the manifesto's retired list (D5 words)."
+  not: "Anything the letter says about the night: the autonomy track builds it from the done read."

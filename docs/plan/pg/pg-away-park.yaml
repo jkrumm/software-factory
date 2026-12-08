@@ -1,0 +1,17 @@
+title: "Away: hold the pages, take look defaults after 24 hours, run signed Errands, list what parks"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - pg-away-switch
+gates:
+  - date: 2027-01-05
+facts:
+  why: While he is away a page to his phone or a MacBook dialog reaches nobody, an Errand that needs his secret or hands cannot be answered, and a look Decision (class look in OWNER_CLASSES) blocks a UI chain for three weeks. 10 of 26 look answers took the recommendation with no note (D4, read friction 30 days).
+  what: "apps/server/src/app/checkpoints-pages.ts (sendDuePages: incidentsOnly), apps/server/src/app/checkpoints-loop.ts (tryAnswer), apps/server/src/domains/checkpoints/decision.ts (a pure awayLookDue next to defaultDue), apps/server/src/app/checkpoints-errands.ts (reachOwner) with apps/server/src/app/checkpoints-approve.ts (approveErrand), apps/server/src/app/loops/desk.ts (the MacBook dialog push), apps/server/src/domains/errands/match.ts (normalizeCommand), apps/server/test/checkpoints/away.test.ts (new), docs/operations.md."
+  change: "While the record is active: (1) sendDuePages sends only an incident's page, as in the quiet hours; pending pages for owner checkpoints are cancelled when the window ends, so no flood arrives on return. (2) A Decision of class look with a recommendation that is a reversible option and no default of its own, open for 24 hours, is answered by the recommendation (answerer default, source \"away: no answer within 24 hours, the recommendation taken\"); the note names the overrule command (factory issue note <issue> with his words). Every other class (spend, direction, irreversible, people, security) and a gate Spec stay open and park: no page, listed. (3) away set takes --sign '<command>' (repeat): an open Errand of need approval whose normalized command equals a signed one runs as the Approve button runs it (by away). Every other Errand reaches no one: no page, no MacBook dialog from the desk pass; its Issue keeps waiting and is listed. (4) A query that lists, with age, the parked Decisions, gates and Errands and the defaults taken; the letter row reads it."
+  acceptance: "bun test apps/server/test/checkpoints and make check-fast pass. Scenarios under the test clock: a look Decision answered at 24 h and not at 23 h; a spend Decision never answered; an Errand with a signed command runs once, one with another command does not; no page but an incident's is sent while active, and a page planned during the window is cancelled at its end; the same scenarios with the record inactive behave as today."
+  decided: |-
+    Look Decisions take the recommendation after 24 hours and are listed for overrule; everything else parks; releases with a public effect are patch and minor only (nothing here changes them): this plan's (revision 4 tendencies).
+    Signed commands are exact normalized matches, never patterns: this plan's.
+  not: Owner gates with a default and a date (another plan's row; when it lands, a gate with a recommendation and no date gets date + 24 hours there). Work repos (pg-away-switch drains them).

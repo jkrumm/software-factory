@@ -1,0 +1,15 @@
+title: Read the Effect entry in two consumers and decide the factory core
+kind: chore
+prio: -10
+needs:
+  - row: ag-eff-agw-entry
+    days: 30
+  - row: ag-eff-fpp-entry
+    days: 30
+facts:
+  why: "The owner's, 2026-12-06: the factory core is revisited when the entry holds in two consumers, read 30 days after, not on a date. This is that read."
+  what: git log of packages/audio/src/run in agent-workflows and of free-planning-poker's apps/api/src/app, db and jobs; factory issue list --repo agent-workflows and free-planning-poker; docs/decisions.md NL11; a Report with factory artifact new.
+  change: "Over the 30 days since the second consumer shipped, in a Report: escaped defects in packages/audio/src/run (fix commits) against the plain folder's 11 in 60 days; the first-pass rate of Issues touching it on the light seat (at least 2 of 3 to adopt); lint refusals per Issue, falling or rising after week 2; cold start of an audio run against main (within 50 ms); the same four for free-planning-poker's Effect folders; whether the entry's spans reached ClickStack in both. Verdict in three lines: the next seam (agw packages/capabilities), the factory core (reopen, with what row, or keep NL11), or stop."
+  acceptance: The Report states each measure with window and baseline, or says why it cannot be read, and ends in the three-line verdict.
+  decided: The measures are the lens run's (E6, "the proof"); the 30 days and the two-consumer trigger are the owner's, 2026-12-06.
+  not: "Any migration row: the verdict opens them."

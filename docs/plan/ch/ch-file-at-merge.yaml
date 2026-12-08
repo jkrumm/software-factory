@@ -1,0 +1,23 @@
+title: "Filing at merge: every folder row becomes its Issue when its file lands, behind a per-project setting"
+seat:
+  role: strong
+  why: "Replaces the planning pass's filing model: an Issue and every edge written at merge, across repos and cycle-safe; a wrong pass files duplicates or releases a chain."
+needs:
+  - ch-folder-rows-served
+  - "#5267"
+  - "#5266"
+facts:
+  why: "A row is filed only when its `after` rows are done, so a 125-row plan trickles in over days, Pulse shows none of it, and 98 rows wait with reasons that name timers and drains, not work. Filing everything at merge makes the chain one table from day one: every wait has a root, rank can lift what a ranked row waits on, and the planner sees the plan as Issues at once."
+  what: apps/server/src/app/planning-pass.ts, apps/server/src/domains/planning/plan.ts, apps/server/src/app/planning-chain.ts, packages/contract/src/project-file.ts, docs/project.md (generated key reference), schema/project.schema.json (generated), apps/server/test/planning/pass.test.ts, tests/scenarios/planning/plan.test.ts.
+  change: |-
+    1. A `project.yaml` key `plan: {filing: ready | merge}`, default `ready` (today). Under `merge` the pass files every open folder row of the project that has no Issue, in dependency order within one pass.
+    2. At filing, the row's edges are written as `edge_events` (source `file:<sha>`): `after` and `needs` to the Issue of the named row, `'#<n>'` directly, or `<project>:<key>` to a row not filed yet, resolved when that row files, in the same pass where it can; `days` on a `needs`; `follows` and `supersedes`. `not_before` becomes a `date` gate, `gates` become gate rows, `checkpoint: gate` stays the Issue's checkpoint.
+    3. A cycle files none of its rows and names them in `errors`. An unknown reference files the row with an edge that holds it and says so in the reason (fail closed).
+    4. Under `merge` a row is `open` from the pass after its file lands; `waiting` and `filable` remain for `ready` projects.
+    5. Changing the setting back files the rest by the old path and no row twice (the filed-rows key).
+  acceptance: "bun test apps/server/test/planning/pass.test.ts tests/scenarios/planning/plan.test.ts passes: a fixture repo with `filing: merge` and six folder rows (after, needs with days, a date gate, an owner gate, a cross-repo row and a row naming a not-yet-filed row) files all six in one or two passes, and `read chain` lists for each Issue the blockers the row's edges name; the same rows under `ready` in a twin repo reach the same Issues in the same order as they became filable; a cycle files none and names its keys; flipping the setting twice files no row twice. bun scripts/project-schema.ts --check and make check-fast pass."
+  decided: |-
+    A per-project setting, default off, so a rollback is the setting: this plan's (D2, D6: only for plans written in the new form).
+    Unknown references wait, fail closed, as other trackers do: this plan's (D2).
+    Plans are filed whole at merge, ordered by the slate's rank, not by tranche dates: this plan's (D6).
+  not: "Edits and deletes of a filed row's file: ch-file-amend-delete. The pilot on one repo: ch-pilot-filing-fpp. Rank: ch-slate and ch-effective-rank."

@@ -1,0 +1,12 @@
+title: Show one line per team member on the Pulse
+prio: -20
+needs:
+  - "#5423"
+  - "#5273"
+facts:
+  why: "The members need a place to be read: D1 and D7's line format, with the supervision Log gone (E5 region 7)."
+  what: apps/console/src/components/pulse/team.tsx (new), apps/console/src/lib/team-page.ts (new), apps/console/src/queries/team.ts (new), apps/console/src/lib/api.ts (fetchTeam), apps/console/src/routes/index.tsx (fills the footer slot wv-pulse-compose leaves), apps/console/test/team-page.test.ts (new).
+  change: "Premise to re-check first: the team track has shipped GET /v1/team (factory read team) with one line per member. Run factory read team --format json; if the verb does not exist, block the Issue with that reason and stop. Otherwise render one line per member in D7's format (\"Queue Manager · holds over 72 h 25 to 25, weatherorb is yours · runs dry first: argo 0.4 d\"): the status lamp (the Console's signature) lit only for a live shift, grey when the last shift ended nothing, the budget only past 80 %. Design loop of DESIGN.md, shots at 1180 by 820 and 1800 by 1200."
+  acceptance: "cd apps/console && bun test test/team-page.test.ts passes on a real shift line of the team read. make check-fast passes. Evidence: shots in both themes."
+  decided: "The format and lamp rules are D7's and E1's: this plan's reading; the read itself is the team track's."
+  not: "The read and the members' runtime: the team track."

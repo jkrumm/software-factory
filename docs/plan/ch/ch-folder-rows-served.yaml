@@ -1,0 +1,20 @@
+title: "Folder rows file and show as legacy rows do: equal states, the plan on each Issue"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - "#5279"
+  - "#5313"
+  - "#5402"
+facts:
+  why: Once the sync stores folder rows, the same rows must reach the filing path, the plan views and the chain read exactly as a legacy row does, so a repo can be split with no change a person can see. Rows are invisible for a median 4.4 h (p90 68 h) between their commit and their filing today; this row changes none of that, and its proof is that nothing else changes either.
+  what: apps/server/src/app/planning-pass.ts, apps/server/src/domains/planning/plan.ts, apps/server/src/read/chain.ts, apps/server/src/read/project-index.ts, apps/server/src/api/planning.ts, packages/contract/src/planning.ts, tests/scenarios/planning/plan-read.test.ts.
+  change: |-
+    1. `planViews` in `planning-pass.ts` takes the legacy rows and the folder rows (through `toLegacyRow`) as one list, so `rowStatuses` and the filing path serve both. A folder row's Issue is filed with its plan: the `filed` event carries `plan` and the Issue's plan column is set.
+    2. The chain read and the project-index read (`read/chain.ts`, `read/project-index.ts` above) take the rows of `plan_rows` beside the stored legacy plan, so an unfiled folder row shows in `read chain` as a plan row does today.
+    3. `ProjectPlanModel` (the plan route and the contract file above) and `factory plan show` carry the plan name and the row's file path, and a row's parse error on that row.
+  acceptance: "bun test tests/scenarios/planning/plan-read.test.ts passes: the same rows written in the legacy layout and as a folder (made with `plan split` from ch-plan-split's output) give the same states, reasons and filing order; a legacy file and a folder in one repo are both listed with their plan names; a broken row file shows its error on that row while every other row of the project is filed; a folder row's Issue has its plan. make check-fast passes."
+  decided: |-
+    Rows still file when they become filable; filing at merge is ch-file-at-merge, behind a setting: this plan's.
+    The proof of a split is equal states before and after: this plan's (D2).
+  not: "Filing at merge: ch-file-at-merge. Rank and status: ch-slate. The done folder: ch-plan-tidy, ch-land-done-move."

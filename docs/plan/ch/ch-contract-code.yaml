@@ -1,0 +1,31 @@
+title: "Contract, code: the docs/plan.yaml reader, the merge driver and the three old edge verbs leave"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - row: ch-migrate-sf
+    days: 7
+  - row: brain:ch-shelve-weatherorb
+    days: 7
+  - row: ch-pilot-filing-fpp
+    days: 7
+  - row: ch-legacy-probe
+    days: 7
+  - row: ch-read-chain
+    days: 7
+gates:
+  - date: 2027-03-09
+facts:
+  why: "Both layouts are read so that no day is without a valid plan; once every repo is split the second layout is dead weight: the 53-line merge driver (4 uses a month, none needed with one file per row), pruning that rewrote live edges, and a second way to change an edge (`plan after`, `plan unafter`, `plan settle` against `issue link`)."
+  what: apps/server/src/adapters/planning/git-projects.ts, apps/server/src/app/planning-sync.ts, apps/cli/src/plan-merge.ts, apps/cli/src/run.ts, apps/cli/src/land.ts, .gitattributes, apps/cli/test/land.test.ts.
+  change: |-
+    1. First check that no repo still holds legacy rows: `git show origin/HEAD:docs/plan.yaml` in each project of `factory project show` holds `rows: []` or no file. For a repo that does, `factory issue defer --after` its open hygiene Issue (ch-legacy-probe) and come back; never remove the reader before every repo is split.
+    2. Remove the `docs/plan.yaml` read in `git-projects.ts` and its storage in `planning-sync.ts`; a leftover legacy file with rows is a plan error naming the repo, never silently ignored.
+    3. Delete `plan-merge.ts`, its entry in `run.ts`, the `.gitattributes` line, and the driver's use and the plan check after a rebase in `land.ts` (the check keys on `merge=plan`); the land test loses its driver case.
+  acceptance: |-
+    rg -n "merge\.plan\.driver|merge=plan|plan-merge|/planning/after|/planning/unafter|plan unafter" over apps, packages, scripts, Makefile and .gitattributes finds nothing; bun apps/cli/scripts/generate.ts --check and make check pass (this row changes the CLI and the landing path, so the full gate runs in a slot); a fixture with a leftover legacy file shows the plan error; a rebase of two branches that each add a row file merges with no driver.
+    Before any removal: factory plan show over every project lists no docs/plan.yaml row (the legacy probe found none for 7 days), and a replay of rows, Issues and edges reconciles; otherwise the row stops and says which repo still holds rows.
+  decided: |-
+    Waits for every migration, the two-week read and a further week, so a defect in the new reader shows before the old one goes: this plan's (expand first, contract last).
+    Built for quality over December and January, no date: the owner's, 2026-12-06.
+  not: "The three old verbs and the pruning finding: ch-contract-verbs. The legacy fields in the schema and the old filing path: ch-contract-schema. The columns: ch-contract-drop-columns."

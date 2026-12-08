@@ -1,0 +1,20 @@
+title: Read the plain KB per lead session a week after the capped and written plain reads landed
+kind: chore
+needs:
+  - row: "#5235"
+    days: 7
+  - row: "#5296"
+    days: 7
+  - row: "#5297"
+    days: 7
+  - row: "#5161"
+    days: 7
+  - row: "#5234"
+    days: 7
+facts:
+  why: About 100 MB a week passes through lead contexts from reads and help (E3, today's sizes times counts, assumed). The rows cap and narrow the three biggest reads. The figure is plain KB read per lead session, with the baseline the retro row computed; no target exists yet.
+  what: apps/cli/src/retro-transcripts.ts and apps/cli/src/retro.ts (where row cli-retro-table defines the figure), `factory retro --days 7 --format plain` for the window, the baseline in the ship note of cli-retro-table, `factory read chain --issue … --format plain` for reference sizes.
+  change: Read plain KB per lead session (median and p90), calls and bytes per read for issue show, read chain and read flow, over the window from the latest close among the rows to seven days later. Write a Report with the figures beside the baseline and a proposed target of half the baseline; if a read still dominates, name the narrowing flag agents did not use.
+  acceptance: A Report records the median and p90 plain KB per lead session and the bytes per call of the three reads, each beside its baseline, or explains why the window cannot be read.
+  decided: The target of half the baseline is this plan's default, stated for him to change.
+  not: Any code change; the Console is untouched.

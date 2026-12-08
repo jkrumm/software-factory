@@ -1,0 +1,19 @@
+title: A row file edited or deleted after filing amends or cancels its Issue, and only changed edges write events
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - ch-file-at-merge
+facts:
+  why: "Correction rows rewrite later rows' facts: 24 content edits in 30 days landed after a row was filed and before its lead started, 65 after. Today the planning pass sends a note for changed facts; with filing at merge the file must also amend an unstarted Issue, cancel one whose file is gone, and never undo a member's heal when an untouched line of a stale branch merges."
+  what: apps/server/src/app/planning-pass.ts, apps/server/src/app/planning-sync.ts, apps/server/src/app/issue-amend.ts, apps/server/src/domains/planning/plan.ts, apps/server/test/planning/pass.test.ts, tests/scenarios/planning/plan.test.ts.
+  change: |-
+    1. A changed row file before its lead starts amends the Issue's title, facts, seat and edges (an `amended` event, actor `plan:<sha>`); after the lead started it sends the existing note of changed facts (`resendFacts`, keyed by content) and a changed edge is ignored with a warning in `errors`.
+    2. A deleted row file before the lead starts cancels its Issue as the factory (`removed from plan`); after, it puts a note on it.
+    3. The sync compares each row's blob with the one it stored and writes `edge_events` only for edges whose line changed in that blob diff, never the whole set. A later event wins when a verb and a file disagree on one edge.
+    4. A split (`X` deleted, `X1` and `X2` added with `supersedes: [X]`) leaves X's dependents needing both.
+  acceptance: "bun test apps/server/test/planning/pass.test.ts tests/scenarios/planning/plan.test.ts passes: (a) a facts edit before start amends the Issue; (b) after start it notes; (c) a member's relax of an edge survives a later commit that edits only the row's facts; (d) a changed `after` line adds or removes its edge event before start and warns after; (e) deleting a file cancels an unstarted Issue with `removed from plan` and notes a started one; (f) the split case leaves the dependent waiting for both. make check-fast passes."
+  decided: |-
+    Only edges whose line changed write events; the later event wins: this plan's (D6, E4).
+    A file deletion is the factory's act on a planning commit, not a member verb; the server still withholds cancelling an unshipped plan row from members: the owner's, 2026-12-06 (the withholding), applied here by this plan.
+  not: "Filing: ch-file-at-merge. Healing by verbs: ch-link-verbs, ch-refile-cascade."

@@ -1,0 +1,14 @@
+title: Read the owner's follow-ups on plans landed through /plan against the finances baseline
+kind: chore
+needs:
+  - row: "#5176"
+    days: 28
+  - row: "#5399"
+    days: 28
+facts:
+  why: "The /plan skill and its Beyond pass claim that what he forgets lands in the plan: lens D8's target is two follow-ups within 14 days of a plan's last row, against ten on the finances inbox (26 to 29 November). The owner is away from 11 February to 1 March 2027; plans landed before that are read after."
+  what: factory read follow-ups --repo <r> --days 90 --format json (pl-follow-ups-read) for each repo that has a plan landed through /plan (the plan.md pages, or the skill's log at ~/.local/state/plan/log.md, name them); factory plan show <repo>.
+  change: For each such plan whose last row closed at least 14 days ago, count the owner's follow-ups in the 14 days after, list them with their Issue, and say for each whether a plan row or the Beyond pass could have caught it (read the plan page's Later and Declined). Record per plan and in all, with the baseline, in a Report. If no plan has been landed by /plan 14 days after its last row, say so and stop.
+  acceptance: "A Report lists each plan with rows, follow-ups and the verdict per follow-up, and one line: moved if the mean is at most 3 per plan (the baseline is 10; the target 2), else the next lever, named."
+  decided: The bar is 3, one over lens D8's target, because the first plans run before the skill has been tuned. This plan's.
+  not: "Changing the skill: a follow-up row."

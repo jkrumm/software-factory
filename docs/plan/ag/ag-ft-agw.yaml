@@ -1,0 +1,16 @@
+title: agw workflow factory-throughput - the Throughput Engineer's judgment
+seat:
+  role: lead
+  moveUp: true
+repo: agent-workflows
+prio: -50
+needs:
+  - "#5244"
+  - "#5168"
+facts:
+  why: The nightly throughput loop ranks the week's costs in code; what a lead cannot see is the cluster behind them by code path (factory land reads only ci.yml, 3589, 3918 and 4748) and whether a shipped improvement moved its figure (4596 closed on 3 December and nobody read the flat slot minutes). The lens run's answer is a second agw workflow that judges a packet the factory builds and returns typed items.
+  what: packages/host/src/workflows/factory-throughput/module.ts, index.ts, schema.ts, guard.ts, README.md (new), agents/factory-throughput/agent.json and AGENTS.md (new), packages/routes/src/table/factory.ts (route factory.throughput), packages/host/test/factory-throughput.test.ts (new). Copy the sandbox of packages/host/src/workflows/factory-steward (shell over a checkout, the factory's read verbs through its read token, hdx tools).
+  change: "Input: the packet the factory builds in code (ranked candidates, failing tests, the top steps of the capacity read, improvement Issues at their read-after day with before and after, the factory deploys since the last run with changed paths). One agent step, route factory.throughput (HARD, effort high), read-only: rg, git log, the factory's read verbs. Output: a typed list of at most 5 items, each file, next-lever, revert-ask or mute-finder, with repo, title, facts, figure {kpi, before, target, unit, direction} and cites. guard.ts, in code: an item must cite a read verb or an existing file of the checkout, a repo the packet lists and a figure in the packet; anything else is dropped."
+  acceptance: "bun test packages/host/test/factory-throughput.test.ts: a packet with a repeated CI-path cluster yields one file item that cites paths; an item citing a file that does not exist is dropped; an item for an unlisted repo is dropped; invalid output retries once then fails the run; agw factory-throughput --help lists it; make check-fast passes."
+  decided: "The factory builds the packet, agw judges (the code half stays where the reads are): this plan's. The Monday sweep for disagreeing figure pairs is the team track's step in this member's charter, not here."
+  not: The caller, the filing and the figures ledger (ag-ft-factory); an eval suite (a row once a month of answers exists).

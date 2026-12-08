@@ -1,0 +1,19 @@
+title: plan tidy moves closed rows to done/, and the hygiene probe files one tidy Issue a repo a day
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - ch-folder-rows-served
+  - "#5260"
+facts:
+  why: "Pruning is 41 % of today's plan edits (1,579 of 3,815 row changes), 11 commits that rewrote live edges, and the hygiene probe files a finding only when more than 20 done rows pile up. In folders a closed row moves to `done/` and nothing is rewritten; a mover has to exist for the rows a landing does not move (cross-repo rows and closes without a landing: about 7 a day across all repos)."
+  what: apps/cli/src/plan-tidy.ts (new), apps/cli/src/plan.ts, apps/server/src/adapters/hygiene/probes/project.ts, apps/server/src/domains/hygiene/hygiene-model.ts, packages/contract/src/hygiene-catalogue.ts, apps/cli/test/plan-tidy.test.ts (new), apps/server/test/hygiene/project.test.ts.
+  change: |-
+    1. `factory plan tidy [project]` in a checkout: reads `factory plan show <project> --format json` for the Issue, outcome and close time of each open row file, and moves every file whose Issue is closed to `done/<key>.yaml` with `issue`, `outcome` and `closed` added, by `git mv`. It makes no commit; the caller commits as a plan-only change. Idempotent, and it never touches a row whose Issue is open.
+    2. The `project` hygiene probe: for a repo with a plan folder, files one finding per repo per day when closed rows wait in open folders (count and keys in its detail; reproduce `factory plan tidy`), which reaches the light seat by the hygiene rule. For a repo still on `docs/plan.yaml` the existing pruning finding stays until ch-contract-schema-docs.
+  acceptance: "bun test apps/cli/test/plan-tidy.test.ts apps/server/test/hygiene/project.test.ts passes: tidy moves closed and only closed rows, fills the three fields, is idempotent, and leaves the folder passing `plan check`; the probe files one finding with the count and keys, none when nothing waits, and none twice in a day; the legacy pruning finding is unchanged. make check-fast passes."
+  decided: |-
+    No stubs: an edge to a closed row resolves through the filed-rows record, so tidy rewrites no edge: this plan's (E4).
+    The key stays taken after the move: a row's key is never reused: this plan's.
+    A plan-only commit goes straight to master after `plan check`: the owner's, 2026-12-06.
+  not: "The landing commit moving its own row: ch-land-done-move. Measuring merges: ch-read-chain."

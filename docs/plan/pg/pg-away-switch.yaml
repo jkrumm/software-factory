@@ -1,0 +1,15 @@
+title: "factory away set, get and end: the record and its verbs"
+seat:
+  role: lead
+  moveUp: true
+gates:
+  - date: 2027-01-05
+facts:
+  why: "He is away from 11 February to 1 March 2027 (the owner's, 2026-12-06). Today nothing says he is away: pages go to his phone, Decisions wait for him, work repos run with colleagues' reviews, and a drain has no end (weatherorb's has held 25 Issues since 2026-11-22 with set_by null, app/capacity-queue.ts). One switch, one record, replaces quiet hours for its span."
+  what: 'packages/contract/src/away.ts (new, exported from the contract index); apps/server/migrations/<next free number, 1116 on 2026-12-06>_away.sql (new: a singleton table factory.away and an append-only factory.away_log); apps/server/src/domains/capacity/away.ts (new: the record and its state at a time); apps/server/src/app/away.ts (new: set, get, end); apps/server/src/api/capacity.ts (the routes) and apps/server/src/api/policy.ts (their rows); docs/operations.md (a section "Away") and docs/language.md (the word); apps/server/test/away.test.ts (new).'
+  change: "The record: from (default now), until (required, at most 60 days ahead), reach (letter or none, default letter), workRepos (park or run, default park), freeze (project names, default software-factory), creditCapUsd and signed (null and empty here: later rows fill them), letterTz (an IANA name, default the host's), setBy, setAt, reason. Verbs: factory away set (replaces the record, logs both), get (the record, its state scheduled, active or ended, and with --log the history; plain and json) and end (logs the end). The state is derived from from, until and the end mark, never stored. set and end are the owner's and the orchestrator's; get is a lead's read. A set whose until is past, or whose from is after until, is refused with the command that works."
+  acceptance: "bun test apps/server/test/away.test.ts and make check-fast pass. Scenarios under the test clock: a record from tomorrow reads scheduled today and active tomorrow; the same record reads ended after until and after end; two sets in a row replace the record and log both; a lead's set is 403; apps/server/test/policy.test.ts passes with the new rows; scripts/vocabulary.ts passes with the new word \"away\" in docs/language.md."
+  decided: |-
+    The owner's dates are 11 February to 1 March 2027 (the owner's, 2026-12-06). Work repos park and the core freezes while away: this plan's. The switch is the owner's, not an agent's: it is a queue switch, which the server withholds from agents (the owner's, 2026-12-06).
+    One table, not a setting: the factory has no settings store for owner state.
+  not: "The drains (row pg-away-drains), pages and Decisions (pg-away-park), the cap (pg-away-credit-cap), the letter (pg-away-letter), the checks (pg-away-checks). Showing the record on the Pulse: the Pulse reads GET /v1/away."

@@ -1,0 +1,18 @@
+title: "Contract, verbs: the old edge verbs and their aliases leave, and the legacy pruning finding with them"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - ch-contract-code
+gates:
+  - date: 2027-03-09
+facts:
+  why: "`plan after`, `plan unafter` and `plan settle` are a second way to change an edge that knows one kind; `issue link` and the verbs of ch-link-verbs replace them. The hygiene probe's pruning finding asks for a deletion that folders make unnecessary."
+  what: apps/server/src/api/planning.ts, apps/server/src/api/policy.ts, packages/contract/src/planning.ts, apps/cli/src/generated/operations.ts (generated), apps/server/src/adapters/hygiene/probes/project.ts, apps/server/test/policy.test.ts.
+  change: |-
+    1. Remove the routes `/planning/after`, `/planning/unafter` and the CLI verbs `plan after`, `plan unafter` and `plan settle` together with the names row cli-rename-plan-edges gave them (`issue after`, `issue unafter`, `issue settle`) and their counted aliases, their policy rows and their contract bodies (`AfterBody`, `UnafterBody`, `SettleBody` and answers). The internal use cases triage and the steward call (`settleIssue`, `addAfter`) stay where they are; before deleting a route `rg` for every caller and move it to the verb that replaces it.
+    2. Remove the pruning branch of the `project` probe (`readPlan`) and its `MAX_UNNEEDED_DONE_ROWS` bar; the tidy finding of ch-plan-tidy stays.
+    3. Regenerate the operations file.
+  acceptance: rg -n "planning/after|planning/unafter|plan unafter|plan settle|issue unafter|issue settle|MAX_UNNEEDED_DONE_ROWS" over apps, packages and scripts finds nothing outside git history; apps/server/test/policy.test.ts passes (a route with no row is 403, a row for no route fails); bun apps/cli/scripts/generate.ts --check and make check pass.
+  decided: "The use cases stay because the triage loop settles Issues through them: this plan's."
+  not: "The schema and filing path: ch-contract-schema."

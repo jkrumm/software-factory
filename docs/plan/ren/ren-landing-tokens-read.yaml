@@ -1,0 +1,22 @@
+title: Measure again how many of a lead's tokens come after its first land; above a fifth, commit the row for a light session that takes over the landing
+prio: -5
+needs:
+  - row: ren-read-flow
+    days: 7
+    closed: true
+facts:
+  why: "A lead's price is its calls times its context. Lens F12 read 771 archived transcripts of leads started from 17 to 26 November 2026: of the tokens of sessions that landed and closed done, 31 % on the strong row, 37 % on the lead row and 55 % on the light row came from the first `factory land` on. `ren-green-before-lock` shortens that loop. This row measures the share again and decides by it whether a cheaper session takes over the landing."
+  what: A new script `scripts/landing-tokens.ts` with its test, and `docs/plan.yaml`. It reads the archive of finished attempts' transcripts (`FACTORY_ARCHIVE_DIR`, zstd files; `apps/cli/src/retro-transcripts.ts` shows how one is read). No server code.
+  change: |-
+    1. The script takes a number of days and prints per first seat (light, lead row, strong row): the sessions that landed and closed done, their tokens, the tokens per call, and the share of tokens from the first tool call that runs `factory land` on.
+    2. Run it over the leads started since `ren-green-before-lock` deployed and hand in a Report (`factory artifact submit <id> --kind report`) with the table beside lens F12's three shares.
+    3. Above 20 % on the lead row or the strong row: commit one row `ren-landing-handover` to `docs/plan.yaml`. When `factory land` first enters the merge window, a session on the light row takes the Issue with a handover, lands, deploys and ships, and hands back on a conflict it cannot resolve. Its facts carry this row's figures.
+    4. At or under 20 % on both: the Report says so and no row is committed.
+  decided: |-
+    The mark is a fifth (the track's).
+    The script counts and never evaluates: transcript text is data (this plan's).
+  acceptance: |-
+    `bun scripts/landing-tokens.ts --days 7` prints the table, and a test proves the share over a fixture transcript with one `factory land` call.
+    The Report is on the Issue.
+    Either `docs/plan.yaml` holds `ren-landing-handover` and `factory plan check docs/plan.yaml` passes, or the Report states both shares at or under 20 %.
+    `make check-fast` passes.

@@ -1,0 +1,16 @@
+title: File the look review of the new Pulse as a Report he annotates
+kind: chore
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - wv-desk-extras
+  - wv-places-simplify
+  - wv-pulse-clean
+facts:
+  why: The owner judges UI at 1800 by 1200 against his references and annotates Reports (the memory of his taste; 10 comments on the plan page of 6 December). Per the brief, the owner reads a Report with a default instead of a gate.
+  what: The Report is filed with factory artifact new (a lead may call it); apps/console/templates/artifact.html is the template, apps/console/DESIGN.md the brief, the shots come from basalt-ui shot and tests/e2e/screenshots-desktop-dark.e2e.ts.
+  change: "Shoot the Pulse, Reading and Projects at 1180 by 820 and 1800 by 1200, dark and light, on live reads. File one HTML Report (inline images, the artifact template, both themes) with one section per screen: the shot, what was compared with his references and DESIGN.md, what is known to fall short, and at most five numbered questions, each with a recommended default and the cost of the other choice (column order, what folds at the tablet, the six health words, the planned-over-upkeep bars, the Next for you cap). The Report states that every default applies unless he annotates it. Link the Report to this Issue."
+  acceptance: factory artifact show <id> opens a Report with 12 shots (3 screens, 2 sizes, 2 themes), each default named, and no horizontal scroll at the two sizes as measured in the shots. The Issue ends with the Report's id.
+  decided: "A Report with defaults, not a gate checkpoint: this plan's, from the brief; his annotations are read by the next planning sitting, which turns them into rows."
+  not: "Fixing what his annotations find: the next sitting's rows."

@@ -1,0 +1,24 @@
+title: Split free-planning-poker's docs/plan.yaml into the v9 plan folder, with equal row states before and after
+seat:
+  role: lead
+  moveUp: true
+repo: free-planning-poker
+needs:
+  - ch-folder-rows-served
+  - "#5292"
+  - "#5291"
+facts:
+  why: "The pilot: free-planning-poker's plan is the largest live product plan (60 rows, 1,188 lines, 23 stubs) and the one the lens run already converted by hand (18 open files, 19 done files with text, 23 two-line done files, 0 mismatches over title, kind, seat, lane, repo, edges, dates, checkpoint and facts). Its `prio: 1` on every row and its `v9-table-pick` timer are the cases the folder and the slate answer."
+  what: docs/plan.yaml, docs/plan/v9/plan.md (new), docs/plan/v9/<key>.yaml (new, one per open row), docs/plan/v9/done/<key>.yaml (new, one per done row).
+  change: |-
+    1. Before: save `factory plan show free-planning-poker --format json` (every row's state and reason) to a scratch file.
+    2. `factory plan split docs/plan.yaml --plan v9 --verify`. Keep the converter's header-to-`plan.md` move; add `product: free-planning-poker` and the v9 destination from `docs/v9` to `plan.md` frontmatter. The lens run's hand conversion (`~/.local/state/lenses-2026-12/drafts/e4-sample/free-planning-poker`) is a reference, not an input.
+    3. `docs/plan.yaml` becomes `version: 1` and `rows: []`. Drop `prio: 1` from the rows (the slate holds the order, ch-slate).
+    4. `factory plan check docs/plan` passes; commit as one plan-only change (`docs(plan): split the plan into a folder`).
+    5. After the next sync (`factory project sync --fetch true`): compare the rows' states and reasons with the saved file.
+  acceptance: factory plan check docs/plan exits 0. After the sync, every row key has the same state and the same reason class (open, done, waiting by its after rows or date) as before, no Issue was filed or cancelled by the change (`factory issue list --repo free-planning-poker --state open` is the same list), and `factory plan show free-planning-poker --format plain` shows plan `v9` on each row. `rg -n "^  - key:" docs/plan.yaml` finds nothing.
+  decided: |-
+    One plan, `v9`: its rows are one destination with four stages, `group` keeps the stage: this plan's.
+    A plan-only change goes straight to master after `plan check` once the flow track's path exists; until then through the repo's pull request: the owner's, 2026-12-06 (the rule), this plan's (the interim).
+    Rows stay filed by the old path; the filing setting is ch-pilot-filing-fpp: this plan's.
+  not: "Turning on filing at merge: ch-pilot-filing-fpp. The two arena clones (`fpp-arena-table-astra`, `fpp-arena-table-fable`): the probe row ch-legacy-probe. The v9 plan's content."

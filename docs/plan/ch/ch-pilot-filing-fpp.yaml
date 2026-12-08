@@ -1,0 +1,20 @@
+title: Turn on filing at merge for free-planning-poker, and prove its Issues and blockers
+seat:
+  role: lead
+  moveUp: true
+repo: free-planning-poker
+needs:
+  - ch-migrate-fpp
+  - ch-file-amend-delete
+facts:
+  why: Filing at merge is a setting per project (ch-file-at-merge). The first repo to run it is the one whose plan is already a folder, whose rows are the most visible waits (17 behind `v9-table-pick`), and whose rollback is one line.
+  what: project.yaml (the `plan:` key), docs/plan/v9 (read only; one owner gate on the table pick, new in the row file).
+  change: |-
+    1. Before: save `factory read chain --format json` and `factory plan show free-planning-poker --format json`.
+    2. Set `plan: {filing: merge}` in `project.yaml`. Replace the `v9-table-pick` timer's step 1 ("defer by seven days and repeat") with an `owner` gate on that row: the question, `default: null`, no date (the owner has not ruled; a default is his).
+    3. After the next pass: every open row of the plan has an Issue, and `read chain` lists as each Issue's blockers exactly the Issues of the row's `after` and `needs` edges and its gates.
+  acceptance: "After the pass: `factory plan show free-planning-poker --format plain` has no `waiting` row whose reason is not an edge or a gate that names its root; each row's `blocking` list in `factory read chain --format json` equals its edges (checked by a short script in the Report); no row was filed twice (`factory issue list --repo free-planning-poker` has one Issue per row key); `factory read needs` lists the table-pick gate with 17 held. Rollback was tried once: `filing: ready` again files nothing new."
+  decided: |-
+    No default on the table pick: it is the arena verdict, product direction, and only his word ends it: this plan's (D6: a gate without a recommendation parks its chain; with one, date plus 24 h while he is away is the autonomy track's).
+    The setting stays on after the pilot unless the Report finds a defect; other repos follow by their migration: this plan's.
+  not: "The other repos' settings: each follows its own split via ch-legacy-probe. The read of the figures: ch-read-chain."

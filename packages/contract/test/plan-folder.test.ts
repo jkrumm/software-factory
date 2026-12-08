@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { stringify } from 'yaml'
-import { type PlanRow, parsePlan, parseYamlText } from '../src/plan-file.ts'
+import type { PlanRow } from '../src/plan-file.ts'
 import {
   folderOk,
   fromLegacyRow,
@@ -13,16 +11,6 @@ import {
   toLegacyRow,
 } from '../src/plan-folder.ts'
 import { PLAN_LIMITS } from '../src/planning.ts'
-
-const ROOT = join(import.meta.dir, '..', '..', '..')
-
-const legacyPlan = (): PlanRow[] => {
-  const read = parseYamlText(readFileSync(join(ROOT, 'docs', 'plan.yaml'), 'utf8'))
-  if (!read.ok) throw new Error(read.message)
-  const parsed = parsePlan(read.value, null)
-  if (!parsed.ok) throw new Error(parsed.message)
-  return parsed.plan.rows
-}
 
 const FIELDS = [
   'title',
@@ -41,21 +29,16 @@ const FIELDS = [
 
 const row = (extra: Record<string, unknown> = {}) => stringify({ title: 'A row', facts: { why: 'x' }, ...extra })
 
-/** The shapes the live plan may stop holding: it keeps open rows only, down to none. */
+/** One row of each shape a legacy plan writes. */
 const SAMPLES: PlanRow[] = [
   { key: 'read', title: 'A read', facts: { why: 'x' }, kind: 'chore', after: ['build'], after_days: 7 },
   { key: 'dated', title: 'A dated row', facts: { why: 'x' }, not_before: '2027-01-05', prio: 1 },
 ]
 
 describe('the legacy plan through the row file', () => {
-  const own = [
-    ...SAMPLES,
-    ...legacyPlan().filter((r) => r.issue === undefined && !SAMPLES.some((s) => s.key === r.key)),
-  ]
-
-  test("this repo's docs/plan.yaml converts and back with 0 mismatches", () => {
+  test('a legacy row converts and back with 0 mismatches', () => {
     const mismatches: string[] = []
-    for (const legacy of own) {
+    for (const legacy of SAMPLES) {
       const from = fromLegacyRow({ row: legacy })
       if (!from.ok) {
         mismatches.push(from.message)
@@ -80,13 +63,13 @@ describe('the legacy plan through the row file', () => {
 
   test('every converted row is a valid row file and the folder of them parses without an error', () => {
     const files: Record<string, string> = {}
-    for (const legacy of own) {
+    for (const legacy of SAMPLES) {
       const from = fromLegacyRow({ row: legacy })
       if (from.ok) files[`${from.value.key}.yaml`] = stringify(from.value.file)
     }
     const folder = parsePlanFolder({ files })
     expect(folder.problems.filter((p) => p.level === 'error')).toEqual([])
-    expect(folder.rows.length).toBe(own.length)
+    expect(folder.rows.length).toBe(SAMPLES.length)
   })
 
   test('a written row file keeps the field order', () => {

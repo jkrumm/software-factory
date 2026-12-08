@@ -1,0 +1,18 @@
+title: "Away: the letter, at most ten lines each morning by ntfy"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - pg-away-park
+  - pg-away-credit-cap
+  - pg-away-drains
+  - "#5363"
+gates:
+  - date: 2027-01-05
+facts:
+  why: 'While he is away one text a day replaces the pages; "a text an agent writes is one more thing that can fail" (D5), so it is built in code from reads. A base letter for days at home may be built by another row of this plan: read first.'
+  what: "apps/server/src/domains/capacity/away-letter.ts (new, pure: facts to at most ten lines), apps/server/src/app/away-letter.ts (new: gathers the facts from existing reads and the park query), apps/server/src/domains/checkpoints/page.ts (a page kind letter) with app/checkpoints-pages.ts (sendDuePages), apps/server/src/adapters/ntfy/ntfy.ts, apps/server/src/api/capacity.ts (GET /v1/away/letter?date=: the preview, no send) and the generated verb factory away letter [--date <d>], docs/operations.md, apps/server/test/away-letter.test.ts (new). Before you start: factory plan show software-factory and rg -n 'letter' apps/server/src docs/language.md; if a base letter exists, extend it and say so."
+  change: "Fixed order, an empty section omitted except the first: 1 shipped yesterday against the median of the last seven days, and the ready and queued counts; 2 parked since yesterday by class (Decisions, gates, Errands) with the oldest three; 3 defaults taken, each with its overrule command; 4 Errands parked for his hands, oldest first; 5 logins and tokens ending within 14 days (factory read health, ends_at); 6 one line per incident page that fired and how it ended; 7 credit used against the cap; 8 the drains away holds. Sent at 07:00 in the record's letterTz through the page queue (key letter plus the date: claimed, retried, at least once, never twice in a day) while reach is letter; factory away letter --date prints a past letter from the log. No e-mail: ntfy only."
+  acceptance: "bun test apps/server/test/away-letter.test.ts and make check-fast pass. Scenarios under the test clock over three mornings: one letter each, at most ten lines, each section equal to the seeded state; all sections empty gives the first line only; reach none sends nothing; a failed send is retried and not doubled; the preview endpoint sends nothing."
+  decided: "The letter is the only text while away; answers are optional; pages only for incidents (this plan's, from the D4 tendency). No e-mail channel: the factory server has no mail adapter and a secret to hold: this plan's; an open question for the owner."
+  not: The home letter's design. The dead-man page for a factory that stopped (another row of this plan, referenced here only as a line).

@@ -1,0 +1,15 @@
+title: Read the telemetry-review loop after four weekly passes
+kind: chore
+prio: 5
+needs:
+  - row: "#5408"
+    days: 28
+  - row: "#5255"
+    days: 28
+facts:
+  why: "The loop claims a figure: known production faults with no shipped fix go down. On 5 December email-gateway had a fault with no Issue for 14 days, and the lens run counted 2 step regressions and 45 high advisories with no owner. A finder that moves no figure ends (the manifesto's loop rule)."
+  what: apps/server/src/domains/improve/finders.ts (the gate's noise rule); factory read finders; factory issue list --repo email-gateway, argo and free-planning-poker; the agw run records of purpose software-factory.telemetry-review (agw run status on the run ids the loop logs); a Report with factory artifact new.
+  change: "Over the 28 days since the first weekly pass: findings filed per product and type; the share closed done, dropped, cancelled or flat after its read-after (the finder gate's noise share, mute line 50 %); the weeks the loop answered quiet; the weekly cost in agw run records against the 2 dollar run cap; whether a fault the owner knows of was missed. Compare with the baseline above (one fault with no Issue in 14 days). Verdict in the Report: keep, retune the prompt, or end the loop."
+  acceptance: A Report states each of the five figures with its window and the baseline, or says which cannot be read and why.
+  decided: "28 days is four passes: this plan's. The line (noise at most 50 %) is the finders' own."
+  not: "A change of the prompt or the seat: the verdict opens a row."

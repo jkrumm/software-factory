@@ -1,0 +1,20 @@
+title: "Read the telemetry rows a week after: spans with an Issue, anonymous error rows, joined agw traces; name the next sites"
+kind: chore
+needs:
+  - row: "#5151"
+    days: 7
+  - row: "#5152"
+    days: 7
+  - row: "#5153"
+    days: 7
+  - row: "#5154"
+    days: 7
+  - row: "#5227"
+    days: 7
+facts:
+  why: "Three gaps found on 2026-12-05 are closed by rows: spans per Issue (232 of 183,172 a day carried one), error rows without a name or a site (78 % of a week, 4,747 rows), and a factory pass that shares no trace with the agw run it asked for (none did)."
+  what: "Reads only (the attribute lists are in apps/server/src/kernel/telemetry.ts and docs/operations.md), through `agw hdx query` against ClickStack (the otel skill; `agw schema --index` lists the door): spans and logs of the factory server's service (its name from the service list of `agw hdx query`) for the 7 days after the last of the five rows closed, and the same query for the 24 hours before as baseline from the rows' ship notes."
+  change: 'Write a Report (`factory artifact new --repo software-factory --title "Telemetry read, <date>"`) with: (1) spans with `issue` per day (baseline 232 of 183,172; aim at least 1,000); (2) error logs with no event name besides `console.error` and no `site` (baseline 78 %; aim 0) and the ten most frequent `site` and event values with their counts; (3) pass traces that hold an agw run span, as a share of agw calls (baseline 0; aim at least 90 %); (4) which five sites to name next as events, from (2). If a figure missed, say which row and why.'
+  acceptance: The Report states the three figures with query, window and baseline, lists the top ten sites and names the next five to turn into events.
+  decided: "Aims are this plan's: 1,000 spans a day with an Issue, no anonymous error row, 90 % of agw calls joined."
+  not: Any code change; ClickStack dashboards and alerts (the telemetry steward's work in another track).

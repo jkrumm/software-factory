@@ -1,0 +1,12 @@
+title: Spike S9 - Effect spans and logs through the OpenTelemetry bridge into startTelemetry's exporters
+seat:
+  role: lead
+  moveUp: true
+prio: -10
+facts:
+  why: "The owner's, 2026-12-06: use the OpenTelemetry bridge despite its unstable tag. The shared telemetry entry is the point of the track (monitoring and observability wiring, his comment C9). What has to be measured is whether the bridge keeps one SDK, one trace per request and a drain that flushes."
+  what: "docs/spikes/s9.md (new, on master; code on branch spike/s9, never merged). Baseline to read: packages/server/src/telemetry/index.ts (the SDK, registered as global providers), packages/server/src/telemetry/TRACES.md and SIGNALS.md, packages/server/src/elysia/request-span.ts, packages/server/src/test-kit/telemetry.ts (recordingTelemetry), packages/server/package.json (OpenTelemetry pins: api 1.10.0, sdk 3.1.1, exporters 0.301.2)."
+  change: "On the branch, with Effect 4 as in S8, find which package carries the bridge (@effect/opentelemetry 4.2.0 on npm, or an effect/unstable path) and what its unstable tag covers; install it against the package's pins and show from the lockfile that no second copy of an @opentelemetry package arrives. Then, with recordingTelemetry: (a) Effect.withSpan inside a request continues the request span (same trace id, parent set); (b) Effect.log lands as OpenTelemetry log records carrying the trace id; (c) a span ended during a drain step reaches the exporter before telemetry.shutdown(); (d) a second construction that takes a caller's tracer provider instead of using the globals (agw owns its own provider in packages/middleware/src/telemetry.ts), which is the shape the audio runner needs."
+  acceptance: docs/spikes/s9.md on master states question, pass mark, branch and commit, Effect and bridge versions, the lockfile finding, and a table of (a) to (d) each pass, partial or fail with the evidence; make check passes and the branch is pushed.
+  decided: "The bridge is used despite its unstable tag: the owner's, 2026-12-06. Exact pins, reviewed on every Effect minor: this plan's."
+  not: The lifecycle and error model (ag-eff-spike-lifecycle), the entry, a metrics bridge beyond what (b) and (c) need.
