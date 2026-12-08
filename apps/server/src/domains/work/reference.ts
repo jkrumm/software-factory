@@ -75,7 +75,7 @@ const events = (): string[] =>
       EVENT_MEANS[kind],
       [
         ...ACTORS.filter((actor) => SENDERS[kind].includes(actor)),
-        ...(PLAN_SENDS.includes(kind) ? ['plan:<commit>'] : []),
+        ...(PLAN_SENDS.includes(kind) ? ['`plan:<commit>`'] : []),
       ].join(', '),
     ]),
   )
