@@ -203,6 +203,9 @@ describe('factory land', () => {
   })
 
   test('a push repo with no Makefile gate runs each step of its checks.full, and a red step refuses', async () => {
+    const npm = join(dir, 'bin', 'npm')
+    await writeFile(npm, '#!/bin/sh\n[ "$1" = run ] && shift\nexec bun run "$@"\n')
+    await chmod(npm, 0o755)
     await onMaster(
       'name: app\nship:\n  - { via: push }\nchecks: { fast: npm test, full: npm run typecheck && npm test }\n',
     )
