@@ -1151,6 +1151,24 @@ describe('a row file changed after its Issue was filed', () => {
     expect((await states())[0]?.plan?.rows[0]).toMatchObject({ key: 'a', state: 'done', issue: a })
   })
 
+  test('an owner gate restated with answers takes them and keeps the answer it was given', async () => {
+    await start({ a: rowFile('A', "gates: [{ owner: 'Ship the beta?' }]") })
+    const a = await filedIssue('app', 'a')
+    await world.db.sql`
+      UPDATE factory.planning_gates SET outcome = 'no', answered_by = 'owner', answered_at = now(), passed_at = now()
+      WHERE issue_id = ${a}`
+    const pass = await land('c2', {
+      a: rowFile(
+        'A',
+        "gates: [{ owner: 'Ship the beta?', answers: [{ answer: 'no', does: it waits }], default: 'no' }]",
+      ),
+    })
+    expect(pass.errors).toEqual([])
+    const gates = await world.db
+      .sql`SELECT outcome, default_answer, answers FROM factory.planning_gates WHERE issue_id = ${a}`
+    expect([...gates]).toEqual([{ outcome: 'no', default_answer: 'no', answers: [{ answer: 'no', does: 'it waits' }] }])
+  })
+
   test('a changed seat that names no role warns and leaves the rest of the sync alone', async () => {
     await start({ a: rowFile('A') })
     const a = await filedIssue('app', 'a')
