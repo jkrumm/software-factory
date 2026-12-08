@@ -35,6 +35,8 @@ export const pulseSearch = pulseFilters.extend(
       .optional(),
     project: z.unknown().optional(),
     origin: z.unknown().optional(),
+    /** the products of the board opened in place (`openProducts`) */
+    open: z.unknown().optional(),
   }),
 )
 

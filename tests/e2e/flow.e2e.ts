@@ -43,23 +43,37 @@ test('at the desk the board stands left of the lists, with Done and the engine u
   for (const id of LISTS) expect((await box(id)).x).toBeGreaterThan(board.x + board.width)
   expect(done.y).toBeGreaterThan(board.y + board.height)
   expect(Math.round(engine.y)).toBe(Math.round(done.y))
+  // the week grid stands last in the right column
+  expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-open')).y)
   // the old blocks are gone
   for (const id of ['pulse-work', 'pulse-runway', 'flow-trend', 'pulse-needs'])
     await expect(page.getByTestId(id)).toHaveCount(0)
 })
 
-test('a row of the board opens Work on the projects of its product', async ({ page, apiUrl }) => {
+const productsOf = async (apiUrl: string) => {
   const roadmap = await api<{ groups: { products: { name: string; homeProjects: string[] }[] }[] }>(
     apiUrl,
     '/v1/roadmap',
   )
-  const products = roadmap.groups.flatMap((group) => group.products)
+  return roadmap.groups.flatMap((group) => group.products)
+}
+
+test('at the desk a row of the board opens its plan rows in place, kept in the address', async ({ page, apiUrl }) => {
+  const products = await productsOf(apiUrl)
   await page.goto('/')
   const rows = page.getByTestId('board-row')
   await expect(rows).toHaveCount(products.length)
   const product = products[0]
   expect(product).toBeDefined()
-  await rows.getByRole('link', { name: product?.name ?? '', exact: true }).click()
+  const row = rows.getByRole('link', { name: product?.name ?? '', exact: true })
+  await row.click()
+  await expect(row).toHaveAttribute('aria-expanded', 'true')
+  expect(new URL(page.url()).searchParams.get('open')).toBe(product?.name ?? '')
+  const plan = page.getByTestId('board-plan')
+  await expect(plan.getByTestId('plan-line').first()).toBeVisible()
+  await page.reload()
+  await expect(plan.getByTestId('plan-line').first()).toBeVisible()
+  await plan.getByRole('link', { name: 'Open in Work' }).click()
   await expect(page).toHaveURL(/\/work\?project=/)
   expect(new URL(page.url()).searchParams.get('project')).toBe((product?.homeProjects ?? []).join(','))
   const filters = page.getByRole('list', { name: 'Active filters' })
@@ -68,6 +82,25 @@ test('a row of the board opens Work on the projects of its product', async ({ pa
   await page.goto('/work?project=argo,orion')
   await expect(filters).toContainText('argo')
   await expect(filters).toContainText('orion')
+})
+
+test.describe('on a tablet', () => {
+  test.use({ viewport: { width: 1180, height: 820 } })
+
+  test('the same click opens the plan rows in a peek, and Escape is one step back', async ({ page, apiUrl }) => {
+    const product = (await productsOf(apiUrl))[0]
+    await page.goto('/')
+    await page
+      .getByTestId('board-row')
+      .getByRole('link', { name: product?.name ?? '', exact: true })
+      .click()
+    const peek = page.getByRole('dialog', { name: /^Plan of / })
+    await expect(peek.getByTestId('plan-line').first()).toBeVisible()
+    await expect(page.getByTestId('board-plan')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(peek).toHaveCount(0)
+    await expect(page).toHaveURL(/\/$/)
+  })
 })
 
 interface Reach {
@@ -94,13 +127,25 @@ const reach = (page: Page): Promise<Reach> =>
  * scrolls the document; the Shell's `main` is the real scroller.
  */
 for (const { width, height, ids, absent, viewports } of [
-  { width: 1800, height: 1200, ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-engine'], absent: [], viewports: 1 },
-  { width: 1180, height: 820, ids: ['pulse-board', ...LISTS, 'pulse-done'], absent: ['pulse-engine'], viewports: 1.25 },
+  {
+    width: 1800,
+    height: 1200,
+    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-week'],
+    absent: [],
+    viewports: 1,
+  },
+  {
+    width: 1180,
+    height: 820,
+    ids: ['pulse-board', ...LISTS, 'pulse-done'],
+    absent: ['pulse-engine', 'pulse-week'],
+    viewports: 1.25,
+  },
   {
     width: 390,
     height: 844,
     ids: ['pulse-board', 'pulse-next'],
-    absent: ['pulse-engine', 'pulse-done', 'pulse-to-plan', 'pulse-open'],
+    absent: ['pulse-engine', 'pulse-done', 'pulse-to-plan', 'pulse-open', 'pulse-week'],
   },
 ] as const) {
   test.describe(`the Pulse at ${width}x${height}`, () => {

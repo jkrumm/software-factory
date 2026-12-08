@@ -19,6 +19,7 @@ const isField = (target: EventTarget | null): target is HTMLElement =>
 
 const labelOf = (peek: Peek): string => {
   if (peek.kind === 'need') return 'Needs you'
+  if (peek.kind === 'plan') return `Plan of ${peek.id.replaceAll(',', ', ')}`
   return peek.kind === 'issue' ? `Issue ${peek.id}` : 'Artifact'
 }
 

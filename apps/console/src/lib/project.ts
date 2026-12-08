@@ -163,6 +163,13 @@ export function planSummary({
 
 const NEXT_ORDER: Record<PlanRowView['state'], number> = { open: 0, filable: 1, waiting: 2, done: 3 }
 
+export const PLAN_ROW_WORDS: Record<PlanRowView['state'], string> = {
+  done: 'Done',
+  open: 'In flight',
+  filable: 'May file',
+  waiting: 'Waits',
+}
+
 /** The rows that are not done, the ones in flight first, then the ones that may file now, then the waiting ones; each group in plan order. */
 export function nextRows<Row extends Pick<PlanRowView, 'state'>>(rows: readonly Row[]): Row[] {
   return rows

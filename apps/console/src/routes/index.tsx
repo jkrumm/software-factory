@@ -10,6 +10,7 @@ import { Headline } from '@/components/pulse/head'
 import { NextForYou } from '@/components/pulse/next'
 import { OpenForYou } from '@/components/pulse/open-for-you'
 import { ToPlan } from '@/components/pulse/to-plan'
+import { WeekGrid } from '@/components/pulse/week-grid'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
 import { useNow } from '@/lib/now'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -108,6 +109,7 @@ function Pulse() {
           <NextForYou now={now} />
           <ToPlan />
           <OpenForYou />
+          {desk ? <WeekGrid /> : null}
         </div>
       </div>
     </Page>

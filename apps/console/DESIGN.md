@@ -142,7 +142,8 @@ The decision of Issue 664: a **side panel, not a modal**. A centred modal hides 
 click out; the panel leaves the page (and the Chain graph) readable beside it, lets the next card swap the panel in one
 click, and keeps the working screen where it was.
 
-- **Address.** `?peek=issues/<n>` or `?peek=artifacts/<id>` on any page, with `peekTab` (the Issue's tab) and `peekRevision`
+- **Address.** `?peek=issues/<n>` or `?peek=artifacts/<id>` on any page (`?peek=needs/<id>` for what waits on the owner,
+  `?peek=plans/<projects>` for a board row's open plan rows on a tablet), with `peekTab` (the Issue's tab) and `peekRevision`
   (the artifact's). A reload or a shared link restores it. Navigating to another page drops it.
 - **One handler.** A plain click on any link to `/issues/<n>` or `/artifacts/<id>` opens the peek (`components/peek/host.tsx`),
   so no screen wires it and a new link gets it free. Not intercepted: a modifier or middle click, a link with a `target`
@@ -207,7 +208,8 @@ Each screen of the navigation answers one question, shown under its title (`purp
   with its health, plan strip, horizon, 7 days of ships and what holds it (`docs/design/board.md`); beside it three short
   lists, Next for you, To plan and Open for you (`docs/design/next-for-you.md`); under the board the footer band: Done
   since 07:00 yesterday and the Engine card (pace, limit, host, logins), the team's lines beside it later. From 1200 px
-  all of it holds one 1800×1200 screen. From 840 to 1199 px (the tablet he keeps open) the board's rows take two lines (the wait, or the next row where nothing waits),
+  a board row opens in place to its plan's open rows (kept in `?open=`; on a tablet the same click opens a peek) and a
+  grid of planned ships by product and day stands last beside the board; the answers hold one 1800×1200 screen. From 840 to 1199 px (the tablet he keeps open) the board's rows take two lines (the wait, or the next row where nothing waits),
   Done sits under it, the lists run beside both and the Engine card is left out (the header's flow line keeps the pace);
   the page stays within 1.25 viewports at 1180×820. Below 840 px: the headline, Next for you and the board as names
   with health words. The page writes nothing and reads no marker. It has no page filters: an old `?show=`, `?state=`,

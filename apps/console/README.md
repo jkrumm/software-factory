@@ -53,8 +53,10 @@ screen of the navigation shows the question it answers under its title (`purpose
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with Capacity, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 The Products card above Done is the roadmap (`components/pulse/board.tsx`, screen plan `docs/design/board.md`): one row
-per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/roadmap-page.ts`; a row
-opens Work filtered to the product's projects.
+per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/roadmap-page.ts`; at 1200 px and
+up a row opens in place to the open rows of its plans (`product-plan.tsx`, kept in `?open=`), on a tablet the same click
+opens them in a peek (`?peek=plans/<projects>`), and on a phone it opens Work filtered to the product's projects.
+At the desk a heatmap of planned ships by product and day (`week-grid.tsx`) stands last beside the board.
 Beside it from a wide page are three short lists (`next.tsx`, `to-plan.tsx`, `open-for-you.tsx`, their words in
 `src/lib/next-page.ts`, screen plan `docs/design/next-for-you.md`): Next for you (`needs.next`), To plan (the roadmap's
 `toPlan`, so it follows the board's 60 s pace) and Open for you.
