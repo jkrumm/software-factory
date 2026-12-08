@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { resolution } from '../src/land-resolution.ts'
+import { resolution } from '../src/conflict-resolution.ts'
 
 const SIZE = 7
 const merged = [

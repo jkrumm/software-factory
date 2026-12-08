@@ -5,24 +5,39 @@ import * as z from 'zod'
 /** Where, in the common git dir, a land keeps what it knows of a review, one file (and its suffixes) per Issue. */
 export const REVIEWED_TIP_DIR = 'factory-reviewed-tip'
 
-/** The suffix of the reviews a land kept across generated files: one `AcceptedDrift` per line, never removed. */
+/** The suffix of the reviews a land kept: one `AcceptedReview` per line, never removed. */
 export const ACCEPTED_DRIFT_SUFFIX = '.accepted'
+
+/** The commit `factory land` makes of the generated files it rebuilt after a rebase. */
+export const REGENERATE_SUBJECT = 'chore: regenerate after rebase'
 
 /** What `git rebase` and `git merge-tree` are told so a generated file never stops them. */
 export const GENERATED_DRIVER = ['-c', 'merge.generated.driver=true']
+
+const Sha = z.string().regex(/^[0-9a-f]{40,64}$/)
 
 /**
  * A review a land kept: the reviewed range (`from..tip`), the head land made of it on `base`, and the migration renames
  * on the way. A pointer, not a verdict: a reader asks agw about `from..tip` and runs `differsByGeneratedOnly` itself.
  */
 export const AcceptedDrift = z.object({
-  from: z.string().regex(/^[0-9a-f]{40,64}$/),
-  tip: z.string().regex(/^[0-9a-f]{40,64}$/),
-  head: z.string().regex(/^[0-9a-f]{40,64}$/),
-  base: z.string().regex(/^[0-9a-f]{40,64}$/),
+  from: Sha,
+  tip: Sha,
+  head: Sha,
+  base: Sha,
   renames: z.array(z.tuple([z.string(), z.string()])),
 })
 export type AcceptedDrift = z.infer<typeof AcceptedDrift>
+
+/**
+ * A review a land kept across hand-resolved conflicts: the reviewed tip, and the head on `base` that settles it. A
+ * pointer too: a reader asks agw about the tip's range and runs `conflictOnly` itself.
+ */
+export const AcceptedResolution = z.object({ kind: z.literal('resolution'), tip: Sha, head: Sha, base: Sha })
+export type AcceptedResolution = z.infer<typeof AcceptedResolution>
+
+export const AcceptedReview = z.union([AcceptedResolution, AcceptedDrift])
+export type AcceptedReview = z.infer<typeof AcceptedReview>
 
 /** Runs a command and gives its exit code and all of its stdout. */
 export interface DriftGit {

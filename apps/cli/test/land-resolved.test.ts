@@ -1,7 +1,20 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BRANCH, COVERED, dir, git, land, state, useLandWorld, work } from './land-support.ts'
+import { ACCEPTED_DRIFT_SUFFIX, REVIEWED_TIP_DIR } from '@software-factory/contract'
+import {
+  BRANCH,
+  COVERED,
+  dir,
+  git,
+  land,
+  lastAccepted,
+  masterOf,
+  shipReads,
+  state,
+  useLandWorld,
+  work,
+} from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
 setDefaultTimeout(60_000)
@@ -62,6 +75,26 @@ describe('factory land', () => {
     expect(result.err).toContain('(README.md)')
     expect(result.err).not.toContain('landed without a review')
     expect(result.code).toBe(0)
+  })
+
+  test('the record the land leaves makes the ship read the resolved range as covered', async () => {
+    await resolvedByHand()
+    expect((await land().done).code).toBe(0)
+    const record = await lastAccepted()
+    if (!('kind' in record)) throw new Error('not a resolution record')
+    const { base, tip, head } = record
+    expect(head).toBe(await masterOf())
+    const reviewed = `${await git(work, 'merge-base', tip, base)}..${tip}`
+    const read = await shipReads({ base, head, reviewed, stale: () => true })
+    expect(read.stale).toEqual(['feat: the feature', 'docs: the readme'])
+    expect(read.status).toBe('covered')
+    // the server checks the head itself: a line the resolution did not have keeps nothing
+    await writeFile(join(work, 'README.md'), 'app\nmine\nbrand new\n')
+    await git(work, 'commit', '--quiet', '--amend', '-a', '--no-edit')
+    const forged = await git(work, 'rev-parse', 'HEAD')
+    const kept = join(work, '.git', REVIEWED_TIP_DIR, `7${ACCEPTED_DRIFT_SUFFIX}`)
+    await writeFile(kept, `${JSON.stringify({ ...record, head: forged })}\n`)
+    expect((await shipReads({ base, head: forged, reviewed, stale: () => true })).status).toBe('uncovered')
   })
 
   test('a resolution that adds a line to a file the base changed outside the conflict needs its review', async () => {

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach } from 'bun:test'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { ACCEPTED_DRIFT_SUFFIX, AcceptedReview, REVIEWED_TIP_DIR } from '@software-factory/contract'
+import { type Run, runProcess } from '../../server/src/adapters/process.ts'
+import { AgwReview } from '../../server/src/adapters/quality/review.ts'
+import { reviewOf } from '../../server/src/domains/quality/evidence.ts'
 
 export { pollGap } from '../src/land.ts'
 
@@ -218,6 +222,44 @@ export function land(args: string[] = [], env: Record<string, string> = {}, cwd 
       err: await new Response(stderr).text(),
     }))(),
   }
+}
+
+/**
+ * The ship's review read of what landed as `base..head`, with an agw that covers `reviewed` and calls the landed commits
+ * `stale` picks uncovered, as the ledger does after a land that rewrote them.
+ */
+export async function shipReads(input: {
+  base: string
+  head: string
+  reviewed: string
+  stale: (subject: string) => boolean
+}) {
+  const { base, head, reviewed } = input
+  const landed = (await git(work, 'log', '--reverse', '--format=%H %s', `${base}..${head}`)).split('\n').map((line) => {
+    const [sha = '', ...subject] = line.split(' ')
+    return { sha, subject: subject.join(' '), required: 'standard', reason: 'stale' }
+  })
+  const stale = landed.filter(({ subject }) => input.stale(subject))
+  const run: Run = async (cmd, timeoutMs, options) => {
+    if (cmd[0] !== 'agw') return runProcess(cmd, timeoutMs, options)
+    if (cmd[2] === 'route') return { exitCode: 0, stdout: '{"tier":"standard"}' }
+    const answer = cmd.includes(reviewed)
+      ? { covered: true, commits: [{ sha: head, subject: '', required: 'standard', coveredBy: 'rv_1' }], uncovered: [] }
+      : { covered: false, commits: landed, uncovered: stale.map(({ sha }) => sha) }
+    return { exitCode: 0, stdout: JSON.stringify(answer) }
+  }
+  const ranges = [{ base, head }]
+  const read = await new AgwReview({ bin: 'agw', run }).read({ repo: work, ranges, issue: 7 })
+  return {
+    stale: stale.map(({ subject }) => subject),
+    status: reviewOf({ ranges, read: read.ok ? read.value : null, problem: null }).status,
+  }
+}
+
+/** The last review a land recorded for the ship's read. */
+export async function lastAccepted(): Promise<AcceptedReview> {
+  const kept = await Bun.file(join(work, '.git', REVIEWED_TIP_DIR, `7${ACCEPTED_DRIFT_SUFFIX}`)).text()
+  return AcceptedReview.parse(JSON.parse(kept.trim().split('\n').at(-1) ?? ''))
 }
 
 export const masterOf = () => git(origin, 'rev-parse', 'refs/heads/master')

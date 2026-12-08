@@ -2,11 +2,21 @@ import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ACCEPTED_DRIFT_SUFFIX, AcceptedDrift, REVIEWED_TIP_DIR } from '@software-factory/contract'
-import { AgwReview } from '../../server/src/adapters/quality/review.ts'
-import { type Run, runProcess } from '../../server/src/adapters/process.ts'
-import { reviewOf } from '../../server/src/domains/quality/evidence.ts'
 import { chainRenames } from '../src/land-regenerate.ts'
-import { BRANCH, COVERED, dir, git, land, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
+import {
+  BRANCH,
+  COVERED,
+  dir,
+  git,
+  land,
+  lastAccepted,
+  masterOf,
+  origin,
+  shipReads,
+  state,
+  useLandWorld,
+  work,
+} from './land-support.ts'
 
 setDefaultTimeout(60_000)
 useLandWorld()
@@ -92,36 +102,18 @@ describe('factory land with generated files', () => {
     )
     expect((await land().done).code).toBe(0)
 
-    const kept = await readFile(join(work, '.git', REVIEWED_TIP_DIR, `7${ACCEPTED_DRIFT_SUFFIX}`), 'utf8')
-    const { from, tip, base, head } = AcceptedDrift.parse(JSON.parse(kept.trim().split('\n').at(-1) ?? ''))
+    const record = await lastAccepted()
+    if ('kind' in record) throw new Error('not a drift record')
+    const { from, tip, base, head } = record
     expect(head).toBe(await masterOf())
-    const landed = (await git(work, 'log', '--reverse', '--format=%H %s', `${base}..${head}`))
-      .split('\n')
-      .map((line) => {
-        const [sha = '', ...subject] = line.split(' ')
-        return { sha, subject: subject.join(' '), required: 'standard' }
-      })
-    const stale = landed.filter(({ subject }) => !subject.startsWith('fix: '))
-    expect(stale.map(({ subject }) => subject)).toEqual([
-      'feat: the feature',
-      'feat: a route',
-      'chore: regenerate after rebase',
-    ])
-    const run: Run = async (cmd, timeoutMs, options) => {
-      if (cmd[0] !== 'agw') return runProcess(cmd, timeoutMs, options)
-      if (cmd[2] === 'route') return { exitCode: 0, stdout: '{"tier":"standard"}' }
-      const answer = cmd.includes(`${from}..${tip}`)
-        ? {
-            covered: true,
-            commits: [{ sha: tip, subject: '', required: 'standard', coveredBy: 'rv_1' }],
-            uncovered: [],
-          }
-        : { covered: false, commits: landed, uncovered: stale.map(({ sha }) => sha) }
-      return { exitCode: 0, stdout: JSON.stringify(answer) }
-    }
-    const ranges = [{ base, head }]
-    const read = await new AgwReview({ bin: 'agw', run }).read({ repo: work, ranges, issue: 7 })
-    expect(reviewOf({ ranges, read: read.ok ? read.value : null, problem: null }).status).toBe('covered')
+    const read = await shipReads({
+      base,
+      head,
+      reviewed: `${from}..${tip}`,
+      stale: (subject) => !subject.startsWith('fix: '),
+    })
+    expect(read.stale).toEqual(['feat: the feature', 'feat: a route', 'chore: regenerate after rebase'])
+    expect(read.status).toBe('covered')
   })
 
   test('a hand-resolved conflict keeps its review through a rebase that regenerates', async () => {
@@ -162,6 +154,41 @@ describe('factory land with generated files', () => {
     const result = await land().done
     expect(result.err).toContain('does not mark merge=generated: README.md')
     expect(result.code).toBe(1)
+  })
+})
+
+describe('factory land that renumbered a migration', () => {
+  const MIGRATIONS = 'apps/server/migrations'
+
+  /** master took 0003 after the branch made its own and pushed it. */
+  test('the record the land leaves makes the ship read the renamed range as covered', async () => {
+    const guard = join(import.meta.dir, '..', '..', '..', 'scripts', 'merge-guard.ts')
+    await writeFile(join(work, 'Makefile'), `merge-renumber:\n\t@bun ${guard} --renumber\n`)
+    await mkdir(join(work, MIGRATIONS), { recursive: true })
+    await writeFile(join(work, MIGRATIONS, '0003_mine.sql'), 'select 1;\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'feat: a migration')
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    const other = join(dir, 'other')
+    await mkdir(join(other, MIGRATIONS), { recursive: true })
+    await writeFile(join(other, MIGRATIONS, '0003_theirs.sql'), 'select 3;\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'feat: theirs')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    await writeFile(join(state, 'covered-before'), COVERED)
+    await writeFile(join(state, 'covered'), STALE)
+    await writeFile(join(state, 'stale-at-head'), '')
+    const result = await land().done
+    expect(result.err).toContain('the migration renames are the only change')
+    expect(result.code).toBe(0)
+
+    const record = await lastAccepted()
+    if ('kind' in record) throw new Error('not a drift record')
+    const { from, tip, base, head } = record
+    expect(head).toBe(await masterOf())
+    const read = await shipReads({ base, head, reviewed: `${from}..${tip}`, stale: () => true })
+    expect(read.stale).toEqual(['feat: the feature', 'feat: a migration'])
+    expect(read.status).toBe('covered')
   })
 })
 

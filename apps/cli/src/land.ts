@@ -14,7 +14,6 @@ import {
 import { constants, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
-  REGENERATE_SUBJECT,
   type Regenerated,
   chainRenames,
   hasRegenerateRule,
@@ -34,6 +33,8 @@ import {
   LANDED_HEADS_DIR,
   MERGE_METHODS,
   REVIEWED_TIP_DIR,
+  REGENERATE_SUBJECT,
+  conflictOnly,
   differsByGeneratedOnly,
   generatedAmong,
   METHOD_FIELDS,
@@ -55,12 +56,12 @@ import {
   redRun,
   runIdsIn,
   scanGuard,
+  type AcceptedReview,
 } from '@software-factory/contract'
 import { type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
 import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
 import { FactoryError, usage } from './exit.ts'
-import { resolution } from './land-resolution.ts'
 import type { Io } from './operation.ts'
 import { exitCodeOf } from './slot.ts'
 
@@ -1228,6 +1229,10 @@ class Lander {
     }
     if (await this.onlyRenamed(base, readStep)) {
       this.moved = undefined
+      if (this.renamed) {
+        const { pre, head, map } = this.renamed
+        this.accept({ from: base, tip: pre, head, base, renames: map })
+      }
       this.out(
         `review: the migration renames are the only change since the reviewed head ${short(this.renamed?.pre ?? '')}: its review stands (git range-diff ${base}..${this.renamed?.pre} ${base}..HEAD)`,
       )
@@ -1236,8 +1241,7 @@ class Lander {
     if (await this.onlyRegenerated(base, readStep)) {
       this.moved = undefined
       this.keptByRegeneration = true
-      if (this.regenerated && this.repo.tip)
-        keepAccepted(`${this.repo.tip}${ACCEPTED_DRIFT_SUFFIX}`, { ...this.regenerated, base })
+      if (this.regenerated) this.accept({ ...this.regenerated, base })
       this.out(
         `review: generated files are the only change since the reviewed head ${short(this.regenerated?.tip ?? '')}: its review stands (git range-diff ${this.regenerated?.from}..${this.regenerated?.tip} ${base}..HEAD)`,
       )
@@ -1247,6 +1251,7 @@ class Lander {
       const resolved = await this.resolvedConflicts(base, readStep)
       if (resolved) {
         this.moved = undefined
+        if (this.resolved) this.accept({ kind: 'resolution', tip: this.resolved, base, head: this.head })
         this.out(
           `review: a conflict-only resolution keeps the review of the pushed tip: it is the reviewed change replayed on the base, each conflict settled as one side or both (${resolved.files.join(', ')}); read it with git range-diff ${resolved.compare}`,
         )
@@ -1269,14 +1274,17 @@ class Lander {
     )
   }
 
+  /** Records a review this land kept, so the ship's review read can check it again (`AcceptedReview`). */
+  private accept(record: AcceptedReview): void {
+    if (this.repo.tip) keepAccepted(`${this.repo.tip}${ACCEPTED_DRIFT_SUFFIX}`, record)
+  }
+
   /**
    * The files a hand-resolved rebase conflict changed, when that is all that differs: agw matches a review by patch, so a
    * resolution makes every commit it touched stale, though it adds nothing the resolved hunks do not show. The reviewed
-   * version is the tip last pushed to the pull request's branch (a push needs a review). The range counts as the reviewed one
-   * when that tip's range is covered, both ranges hold the same commit subjects in order, and every file of HEAD is the
-   * reviewed change replayed on the base with each conflict settled as one side or both (`resolvedFile`): any other text is
-   * a new change and needs its review. Null when the range is not that, or when no file needed a resolution (a clean rebase
-   * agw refused is agw's to say). A failed agw read on the tip's range refuses, as every review read does.
+   * version is the tip last pushed to the pull request's branch (a push needs a review). The range counts as the reviewed
+   * one when that tip's range is covered and `conflictOnly` holds. Null when the range is not that (a clean rebase agw
+   * refused is agw's to say). A failed agw read on the tip's range refuses, as every review read does.
    */
   private async resolvedConflicts(
     base: string,
@@ -1294,20 +1302,10 @@ class Lander {
       await this.sh.run(['git', 'fetch', '--quiet', 'origin', `refs/heads/${this.repo.branch}`])
       if ((await known()) === null) return null
     }
-    const mb = await this.sh.read(['git', 'merge-base', tip, base])
-    if (!mb) return null
-    // land's own regenerate commit and the generated files are no part of what was resolved: the repo's check holds them
-    const regenerates = hasRegenerateRule(this.repo.root)
-    const subjects = async (range: string) => this.sh.read(['git', 'log', '--format=%s', range])
-    const [then, now] = [await subjects(`${mb}..${tip}`), await subjects(`${base}..HEAD`)]
-    const authored = (log: string | null) =>
-      log
-        ?.split('\n')
-        .filter((subject) => !regenerates || subject !== REGENERATE_SUBJECT)
-        .join('\n')
-    if (!then || !now || authored(then) !== authored(now)) return null
+    const found = await conflictOnly(this.sh, this.repo.root, { base, tip, head: this.head })
+    if (!found) return null
     // only the final tree is compared: that is what a squash lands; a rebase or a merge lands each commit as it stands
-    if (now.includes('\n')) {
+    if (found.several) {
       try {
         if ((await this.method()) !== 'squash') return null
       } catch (error) {
@@ -1315,88 +1313,10 @@ class Lander {
         return null
       }
     }
-    if (!kept && (await this.uncovered(`${mb}..${tip}`, readStep)).length > 0) return null
-    const names = async (a: string, b: string) =>
-      (await this.sh.read(['git', '-c', 'core.quotepath=off', 'diff', '--no-renames', '--name-only', a, b]))
-        ?.split('\n')
-        .filter(Boolean)
-    const [before, after] = [await names(mb, tip), await names(base, 'HEAD')]
-    if (!before || !after) return null
-    const dir = mkdtempSync(join(tmpdir(), 'land-merge-'))
-    try {
-      const differing: string[] = []
-      const files = [...new Set([...before, ...after])]
-      const generated = regenerates ? await generatedAmong(this.sh, this.repo.root, files) : new Set<string>()
-      for (const file of files.filter((name) => !generated.has(name))) {
-        const verdict = await this.resolvedFile(dir, file, { mb, base, tip })
-        if (verdict === null) return null
-        if (verdict) differing.push(file)
-      }
-      if (differing.length === 0) return null
-      this.resolved = tip
-      this.keepTip(tip)
-      return { files: differing, compare: `${mb}..${tip} ${base}..HEAD` }
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-
-  /**
-   * One file of a resolved range: the reviewed change (merge base to tip) replayed on the base, as `git merge-file` does
-   * it. HEAD's file must be that merge with each conflict taken as one side or both. True when it needed a resolution, false
-   * when HEAD has the replay with no conflict in it, null when HEAD's file is anything else: text added by the resolver, a
-   * settled hunk dropped, or a file that is binary, added, deleted or renamed and not simply the one side that changed it.
-   */
-  private async resolvedFile(
-    dir: string,
-    file: string,
-    at: { mb: string; base: string; tip: string },
-  ): Promise<boolean | null> {
-    const revs = [at.mb, at.base, at.tip, 'HEAD']
-    // the tree entry, mode and blob id: a mode-only change is a change
-    const ids: (string | null)[] = []
-    for (const rev of revs) {
-      const entry = await this.sh.read(['git', '--literal-pathspecs', 'ls-tree', rev, '--', file])
-      ids.push(entry ? (entry.split('\t')[0] ?? null) : null)
-    }
-    const [m, b, t, r] = ids
-    // a file one side did not change is the other side's: HEAD has it as it is
-    if (r === t && b === m) return false
-    if (r === b && t === m) return false
-    if (ids.some((id) => id === null)) return null
-    const texts: Ran[] = []
-    for (const rev of revs) texts.push(await this.sh.run(['git', '--literal-pathspecs', 'show', `${rev}:${file}`]))
-    const sizes: (string | null)[] = []
-    for (const rev of revs)
-      sizes.push(await this.sh.read(['git', '--literal-pathspecs', 'cat-file', '-s', `${rev}:${file}`]))
-    // a byte that is no UTF-8 reads as U+FFFD, and two different ones would compare equal. The decoder also drops a leading
-    // BOM and replaces a bad byte, so a text whose UTF-8 length is not its blob's size is refused: that is any BOM, one or two.
-    if (
-      texts.some(
-        (ran, i) =>
-          ran.code !== 0 ||
-          ran.out.includes('\0') ||
-          ran.out.includes('\uFFFD') ||
-          sizes[i] !== String(Buffer.byteLength(ran.out)),
-      )
-    )
-      return null
-    // the replay's mode: the reviewed change's when it changed the mode, else the base's
-    const mode = (id: string | null | undefined) => id?.split(' ')[0]
-    if (mode(r) !== (mode(t) === mode(m) ? mode(b) : mode(t))) return null
-    const [mbText, baseText, tipText, head] = texts.map((ran) => ran.out) as [string, string, string, string]
-    // git merge-file <current> <common> <other>: the base takes the reviewed change
-    const paths = [baseText, mbText, tipText].map((text, i) => {
-      const path = join(dir, `${i}`)
-      writeFileSync(path, text)
-      return path
-    })
-    const size = 31
-    const merge = await this.sh.run(['git', 'merge-file', '-p', '--marker-size', String(size), ...paths])
-    // the exit code counts the conflicts; a negative one (255 and up) is an error
-    if (merge.code > 127) return null
-    const verdict = resolution(merge.out, head, size)
-    return verdict.ok ? verdict.conflicts > 0 : null
+    if (!kept && (await this.uncovered(`${found.mb}..${tip}`, readStep)).length > 0) return null
+    this.resolved = tip
+    this.keepTip(tip)
+    return { files: found.files, compare: `${found.mb}..${tip} ${base}..HEAD` }
   }
 
   /**

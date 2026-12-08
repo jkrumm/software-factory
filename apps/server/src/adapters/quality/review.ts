@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import {
   ACCEPTED_DRIFT_SUFFIX,
-  AcceptedDrift,
+  AcceptedReview,
+  conflictOnly,
   differsByGeneratedOnly,
   type DriftGit,
+  REGENERATE_SUBJECT,
   REVIEWED_TIP_DIR,
 } from '@software-factory/contract'
 import * as z from 'zod'
@@ -145,8 +147,9 @@ export class AgwReview implements Review {
 
   /**
    * The uncovered commits a land kept the review of: they sit in `base..head` of a record it left, agw covers the
-   * record's reviewed range, and only generated files (and the recorded renames) tell the head from that range replayed
-   * on the base. Anything unreadable keeps nothing, so the ship records what agw said.
+   * record's reviewed range, and the head is that range replayed on the base apart from what the record's kind allows
+   * (generated files and recorded renames, or conflicts settled as one side or both). Anything unreadable keeps nothing,
+   * so the ship records what agw said.
    */
   private async keptByLand(
     repo: string,
@@ -165,21 +168,31 @@ export class AgwReview implements Review {
     }
     try {
       for (const record of await acceptedOf(git, repo, issue)) {
-        const { from, tip, head, base } = record
+        const { tip, head, base } = record
+        const resolution = 'kind' in record
         const listed = await git.run(['git', '-C', repo, 'rev-list', '--first-parent', `${base}..${head}`])
         if (listed.code !== 0) continue
         const held = new Set(listed.out.split('\n'))
-        const here = open.filter((commit) => held.has(commit.sha) && !shas.has(commit.sha))
+        // a resolution answers for the commits it made stale, never for one with a finding still open
+        const here = open.filter(
+          (commit) =>
+            held.has(commit.sha) &&
+            !shas.has(commit.sha) &&
+            (!resolution || commit.reason === 'stale' || commit.subject === REGENERATE_SUBJECT),
+        )
         if (here.length === 0) continue
         const below = async (a: string, b: string) =>
           (await git.run(['git', '-C', repo, 'merge-base', '--is-ancestor', a, b])).code === 0
+        if (!(await below(base, head))) continue
+        const found = 'kind' in record ? await conflictOnly(git, repo, record) : null
+        const from = 'kind' in record ? found?.mb : record.from
         // an empty `from..tip` is covered by nobody, whatever agw answers for it
-        if (from === tip || !(await below(base, head)) || !(await below(from, tip))) continue
+        if (!from || from === tip || !(await below(from, tip))) continue
         const reviewed = CoveredAnswer.safeParse(
           valueOf(await this.ask('covered', ['--cwd', repo, '--range', `${from}..${tip}`], left())),
         )
         if (!reviewed.success || reviewed.data.commits.length === 0 || owes(reviewed.data)) continue
-        if (!(await differsByGeneratedOnly(git, repo, base, record))) continue
+        if (!('kind' in record) && !(await differsByGeneratedOnly(git, repo, base, record))) continue
         for (const commit of here) shas.add(commit.sha)
         jobs.push(...reviewed.data.commits.flatMap((commit) => (commit.coveredBy ? [commit.coveredBy] : [])))
       }
@@ -252,14 +265,14 @@ const owes = ({ covered, commits, uncovered }: z.infer<typeof CoveredAnswer>): b
 }
 
 /** The records `factory land` left for the Issue in the repo's common git dir; a line that does not parse is skipped. */
-async function acceptedOf(git: DriftGit, repo: string, issue: number): Promise<AcceptedDrift[]> {
+async function acceptedOf(git: DriftGit, repo: string, issue: number): Promise<AcceptedReview[]> {
   const common = await git.run(['git', '-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'])
   if (common.code !== 0) return []
   const file = Bun.file(join(common.out.trim(), REVIEWED_TIP_DIR, `${issue}${ACCEPTED_DRIFT_SUFFIX}`))
   if (!(await file.exists())) return []
   return (await file.text()).split('\n').flatMap((line) => {
     try {
-      const record = AcceptedDrift.safeParse(JSON.parse(line))
+      const record = AcceptedReview.safeParse(JSON.parse(line))
       return record.success ? [record.data] : []
     } catch {
       return []
