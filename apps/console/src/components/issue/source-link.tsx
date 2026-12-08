@@ -1,9 +1,12 @@
 import { ArrowUpRightIcon } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 
+/** Whether a signal's link is one to follow: http(s) only. */
+export const isOutsideLink = (href: string | null): href is string => href !== null && /^https?:\/\//i.test(href)
+
 /** An outside link, only when it is http(s). */
 export function SourceLink({ href, children }: { href: string | null; children: ReactNode }) {
-  if (href === null || !/^https?:\/\//i.test(href)) return null
+  if (!isOutsideLink(href)) return null
   return (
     <a
       href={href}

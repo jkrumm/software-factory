@@ -25,6 +25,7 @@ import {
 import { spanWords } from '@/lib/needs'
 import { aboutLine, signalParts, sourceLabel } from '@/lib/plain'
 import { Ago } from './ago'
+import { isOutsideLink } from './source-link'
 
 type Issue = ReadIssueDetail
 type SignalEntry = ComponentProps<typeof EventList>['items'][number]
@@ -195,8 +196,7 @@ function Triage({ issue, now }: { issue: Issue; now: number }) {
       title: title || kind,
       ...(body ? { body } : {}),
     }
-    // an outside link, only when it is http(s)
-    return line.link !== null && /^https?:\/\//i.test(line.link) ? { ...item, href: externalHref(line.link) } : item
+    return isOutsideLink(line.link) ? { ...item, href: externalHref(line.link) } : item
   })
   return (
     <EventList
