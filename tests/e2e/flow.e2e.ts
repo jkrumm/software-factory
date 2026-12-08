@@ -43,6 +43,9 @@ test('at the desk the board stands left of the lists, with Done and the engine u
   for (const id of LISTS) expect((await box(id)).x).toBeGreaterThan(board.x + board.width)
   expect(done.y).toBeGreaterThan(board.y + board.height)
   expect(Math.round(engine.y)).toBe(Math.round(done.y))
+  // the team's lines stand under the engine, one per member
+  expect((await box('pulse-team')).y).toBeGreaterThan(engine.y + engine.height)
+  await expect(page.getByTestId('team-line')).toHaveCount(2)
   // the week grid stands last in the right column
   expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-open')).y)
   // the old blocks are gone
@@ -129,14 +132,14 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 1800,
     height: 1200,
-    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-week'],
+    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-team', 'pulse-week'],
     absent: [],
     viewports: 1,
   },
   {
     width: 1180,
     height: 820,
-    ids: ['pulse-board', ...LISTS, 'pulse-done'],
+    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-team'],
     absent: ['pulse-engine', 'pulse-week'],
     viewports: 1.25,
   },
@@ -144,7 +147,7 @@ for (const { width, height, ids, absent, viewports } of [
     width: 390,
     height: 844,
     ids: ['pulse-board', 'pulse-next'],
-    absent: ['pulse-engine', 'pulse-done', 'pulse-to-plan', 'pulse-open', 'pulse-week'],
+    absent: ['pulse-engine', 'pulse-done', 'pulse-team', 'pulse-to-plan', 'pulse-open', 'pulse-week'],
   },
 ] as const) {
   test.describe(`the Pulse at ${width}x${height}`, () => {
