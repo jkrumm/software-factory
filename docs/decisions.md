@@ -737,3 +737,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   waited, most of them until the next minute. Decided: no lower ceiling on the aim (it is memory's own, NL68) and no longer
   tripwire. Revert: the one commit. Count after a week: no run of two or more minutes over load 72 that began with three or more
   grants in one minute.
+- **NL73 Places in a pull-request repo follow its merge window (Issue 5577, 2026-12-08).** No admission gate read a merge, so a
+  repo took leads until its window made them wait: from 19 to 26 November, the hours above 4 to 7 leads were 21 % of three
+  repos' hours and carried 83 % of their merge wait. The count starts at 2 and steps hourly on `factory.merge_windows`
+  (docs/project.md "Places"). Decided: a wait is counted in mean holds, not median ones. A hold has two modes (0.2 minutes
+  entered green, 8 with a moved head), so the median flips between them at a share entered green near one half (basalt-ui
+  stood at 48 % on 8 December) and would then take a place off for a wait of half a minute. Revert: `percentile_cont(0.5)`
+  for `avg(held)` in `mergeFigures`.

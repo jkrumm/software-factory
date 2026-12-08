@@ -453,6 +453,12 @@ export function composeLoops(ctx: LoopContext) {
           slots: planningEnv.slots,
           loadCeiling: hostRule(planningEnv).loadCeiling,
           swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
+          placeWaiters: async () => {
+            const view = await planning.capacity.queue()
+            return view.ok
+              ? new Set(view.value.queue.flatMap((e) => (e.countOnly && e.project ? [e.project] : [])))
+              : null
+          },
           leadWaiters: async () => {
             const view = await planning.capacity.queue()
             // the woken leads waiting for a place wait for the aim as the queued ones do
