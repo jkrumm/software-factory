@@ -517,6 +517,32 @@ describe('a stateful source: one episode per subject', () => {
     expect(open?.state).not.toBe('closed')
   })
 
+  test('an up on an Issue a request filed, then joined by a down, reads up again, since the request subject has no alert', async () => {
+    const request: Received = {
+      signal: alertSignal({
+        source: 'agent:argo',
+        kind: 'alert',
+        origin: 'factory',
+        trust: 'agent',
+        repo: 'vps',
+        title: 'Improve the retry',
+        fingerprint: 'a:retry',
+      }),
+      alert: null,
+    }
+    expect(done(await intake.receive(request))).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
+    triageAnswer = () => ok({ amend: 'issue_1' as IssueId })
+    expect(done(await intake.receive(down('kuma', 'api', 'e1')))).toMatchObject({
+      outcome: 'incident',
+      detail: 'joined',
+      issue: 'issue_1',
+    })
+    expect(done(await intake.receive(up('kuma', 'api', 'e2')))).toMatchObject({ outcome: 'amended', detail: 'matched' })
+    const [last] =
+      await db.sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'noted' ORDER BY id DESC LIMIT 1`
+    expect(last).toEqual({ text: 'up again: api is up' })
+  })
+
   test('an up after a lead started is a note, never a close', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     await send('issue_1' as IssueId, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
