@@ -104,7 +104,7 @@ filter; `?item=` stays the deep link, and the deep-linked item shows even when t
 (`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
 device. States and reasons are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract, `src/lib/work.ts`); what
 closed in the last day is listed once the state filter asks. Above the views, factory-wide, one cell per state, what holds
-the Ready work, whether it lasts and what the Pulse calls stuck (`components/work/summary.tsx`; those three lines are
+the Ready work and what the Pulse calls stuck (`components/work/summary.tsx`; those two lines are
 left out when no Issue is open). `DESIGN.md` "The screens" holds the design.
 
 **Chain** (`as=chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
@@ -133,7 +133,9 @@ what holds the factory back and what is left; `/throughput` and `/accounts` redi
 `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads and holds no rule: every verdict is the server's or
 `packages/accounts`'. The URL holds the window (`?hours=`), the lane (`?lane=`) and the open account (`?account=`). The
 four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
-of the listener's seventeen verbs. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
+of the listener's seventeen verbs. The closed fold "Queue over time" (`components/capacity/time-chart.tsx`, a chunk of
+its own) reads `GET /v1/flow` and `/v1/flow/trend`: `?series=shipped|running|waiting|notStarted` and a window of its own,
+`?w.trend.window=24h|7d|30d`. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
 
 ## Targets
 
