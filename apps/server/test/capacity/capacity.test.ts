@@ -876,7 +876,7 @@ describe('test slots', () => {
     // two base slots, up to six; the host has 1 GiB to give once the headroom is kept
     const mem = (growthMib: number, peakMib: number): SlotFit => ({
       peakMib,
-      peaksByName: new Map([
+      peakById: new Map([
         ['big', 5120],
         ['s1', 300],
         ['s2', 300],
@@ -983,7 +983,7 @@ describe('test slots', () => {
           name: 's1',
           slots: 2,
           runMs: 1,
-          fit: { ...mem(0, 300), peakFromByName: new Map([['big', 'default' as const]]) },
+          fit: { ...mem(0, 300), peakFromById: new Map([['big', 'default' as const]]) },
           passAfterMs: 10 * MIN,
         },
         at(11 * MIN),
@@ -1072,7 +1072,7 @@ describe('test slots', () => {
     // h1 is learned to run 30 min, h2 20 min: h2 ends 9 min from now (11 min in), and then big's 7270 MiB fit the free 4608 + 3000
     const fit = (stepRunMs: number | null, heldRunMsById?: Map<string, number | null>): SlotFit => ({
       peakMib: 300,
-      peaksByName: new Map([['big', 7270]]),
+      peakById: new Map([['big', 7270]]),
       heldPeakById: new Map([
         ['h1', 3000],
         ['h2', 3000],
@@ -1104,7 +1104,7 @@ describe('test slots', () => {
       expect(reservedStartMs(big, [held('h1', 3000), held('h2', 3000)], fit(null, unlearned), 2, at(11 * MIN))).toBe(0)
       // the head does not fit even with every holder gone, or its size is unknown: no reservation
       expect(reservedStartMs(big, [held('h1', 100), held('h2', 100)], fit(null), 2, at(11 * MIN))).toBeNull()
-      expect(reservedStartMs({ ...big, name: 'other' }, [held('h1', 3000)], fit(null), 2, at(11 * MIN))).toBeNull()
+      expect(reservedStartMs({ ...big, id: 'other' }, [held('h1', 3000)], fit(null), 2, at(11 * MIN))).toBeNull()
     })
 
     test('a short step is granted and the big waiter keeps its reserved start', () => {
@@ -1196,7 +1196,7 @@ describe('test slots', () => {
           name: 'd',
           slots: 2,
           runMs: 1,
-          fit: { ...mem(300), max: 6, peaksByName: new Map([['c', 300]]) },
+          fit: { ...mem(300), max: 6, peakById: new Map([['c', 300]]) },
         },
         at(2500),
       )

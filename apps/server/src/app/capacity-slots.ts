@@ -348,16 +348,16 @@ export async function touchSlot(
       heldPeakById.set(holder.id, size.mib)
       heldRunMsById.set(holder.id, size.runMs)
     }
-    const peaksByName = new Map<string, number | null>()
-    const peakFromByName = new Map<string, PeakFrom>()
-    const coresByName = new Map<string, number>()
-    const runMsByName = new Map<string, number | null>()
-    for (const waiter of [...waiting, { name: input.name, cwd: input.cwd ?? null }]) {
+    const peakById = new Map<string, number | null>()
+    const peakFromById = new Map<string, PeakFrom>()
+    const coresById = new Map<string, number>()
+    const runMsById = new Map<string, number | null>()
+    for (const waiter of [...waiting, { id: input.id, name: input.name, cwd: input.cwd ?? null }]) {
       const size = await sizeOf(waiter.name, waiter.cwd)
-      peaksByName.set(waiter.name, size.mib)
-      peakFromByName.set(waiter.name, size.from)
-      coresByName.set(waiter.name, size.cores)
-      runMsByName.set(waiter.name, size.runMs)
+      peakById.set(waiter.id, size.mib)
+      peakFromById.set(waiter.id, size.from)
+      coresById.set(waiter.id, size.cores)
+      runMsById.set(waiter.id, size.runMs)
     }
     let heldCores = 0
     for (const holder of holders) heldCores += (await sizeOf(holder.name, holder.cwd)).cores
@@ -477,8 +477,8 @@ export async function touchSlot(
             fit: {
               peakMib: mine.mib,
               peakFrom: mine.from,
-              peaksByName,
-              peakFromByName,
+              peakById,
+              peakFromById,
               heldPeakById,
               heldRunMsById,
               stepRunMs: mine.runMs,
@@ -495,9 +495,9 @@ export async function touchSlot(
               extraLoadFrom: 'the load ceiling, too few minute samples for the tripwire',
               cores: deps.cores,
               stepCores: mine.cores,
-              coresByName,
+              coresById,
               heldCores,
-              runMsByName,
+              runMsById,
             },
           },
           now,
@@ -570,7 +570,7 @@ export async function touchSlot(
       if (outlook) return outlook
       const looked: Awaited<ReturnType<typeof lookAt>>[] = []
       for (const option of options) looked.push(await lookAt(option))
-      const median = medianOf([...runMsByName.values()]) ?? DEFAULT_SLOT_RUN_ESTIMATE_MS
+      const median = medianOf([...runMsById.values()]) ?? DEFAULT_SLOT_RUN_ESTIMATE_MS
       const remaining = await Promise.all(
         holders.map(async (row) => {
           const ran = now.getTime() - (row.grantedAt?.getTime() ?? now.getTime())
