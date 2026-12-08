@@ -37,6 +37,10 @@ test('the schedule draws its grid lines and tick labels from chartLabels.axis', 
     size: 12,
   })
   expect(axis.ticks.length).toBeGreaterThan(5)
+  // the two ends are the domain's own (now and the last date); the ticks between them sit on UTC midnights
+  const inside = axis.ticks.filter((tick) => tick.at > 0 && tick.at < 1)
+  expect(inside.length).toBeGreaterThan(0)
+  expect(inside.every((tick) => tick.value.getUTCHours() === 0 && tick.value.getUTCMinutes() === 0)).toBe(true)
   expect(html.split('bg-grid').length - 1).toBe(axis.ticks.length)
   for (const tick of axis.ticks) expect(html).toContain(`>${utcLabel(tick.value)}</div>`)
 })
