@@ -20,6 +20,7 @@ import { loadProjects } from './project-page.ts'
 import { readReady } from './ready.ts'
 import { readLeadSeats } from './seats.ts'
 import { readShipSplit } from './ship-split.ts'
+import { readStoredPlanFiles } from './stored-plan-files.ts'
 import { percentile, windowOf } from './stats.ts'
 
 /**
@@ -84,29 +85,22 @@ export function pathDaysOf(nodes: ReadonlyMap<string, PathNode>): (id: string) =
   return finish
 }
 
-/** What a stored `docs/plan.yaml` adds: the Issues its rows adopt, and whether it holds a row not yet filed. */
-const StoredPlanFile = z.object({
-  rows: z.array(z.object({ key: z.string().optional(), issue: z.number().int().min(1).optional() })),
-})
-const FileRow = z.object({ name: z.string(), plan: z.unknown() })
 const FiledKey = z.object({ project: z.string(), row_key: z.string() })
 
+/** What a stored `docs/plan.yaml` adds: the Issues its rows adopt, and whether it holds a row not yet filed. */
 async function planFiles(sql: SQL) {
   const [stored, filed] = await Promise.all([
-    sql`SELECT name, plan FROM factory.planning_projects WHERE plan IS NOT NULL` as Promise<unknown[]>,
+    readStoredPlanFiles(sql),
     sql`SELECT project, row_key FROM factory.planning_filed_rows` as Promise<unknown[]>,
   ])
   const filedKeys = new Set(filed.map((raw) => FiledKey.parse(raw)).map((row) => `${row.project}:${row.row_key}`))
   const adopted = new Map<string, string>()
   const unfiled: string[] = []
-  for (const raw of stored) {
-    const { name, plan } = FileRow.parse(raw)
-    const parsed = StoredPlanFile.safeParse(typeof plan === 'string' ? JSON.parse(plan) : plan)
-    if (!parsed.success) continue
-    const id = `${name}/${FILE_PLAN}`
-    for (const row of parsed.data.rows) {
+  for (const { project, rows } of stored) {
+    const id = `${project}/${FILE_PLAN}`
+    for (const row of rows) {
       if (row.issue !== undefined) adopted.set(issueId(row.issue), id)
-      else if (!filedKeys.has(`${name}:${row.key ?? ''}`)) unfiled.push(id)
+      else if (!filedKeys.has(`${project}:${row.key ?? ''}`)) unfiled.push(id)
     }
   }
   return { adopted, unfiled }
