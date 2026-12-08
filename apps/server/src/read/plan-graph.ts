@@ -100,9 +100,9 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
   )
   const filed: { project: string; row_key: string; issue_id: string }[] = await sql`
     SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
-  const filedIssue = new Map(filed.map((row) => [`${row.project}:${row.row_key}`, row.issue_id]))
+  const filedIssue = new Map<string, string>(filed.map((row) => [`${row.project}:${row.row_key}`, row.issue_id]))
   // an adopted row of any plan names its Issue itself: it has no filed record
-  const adopted = new Map(
+  const adopted = new Map<string, string>(
     [...folderRows].flatMap(([owner, list]) =>
       list.flatMap((row) => {
         const issue = (row.head as Head | null)?.issue
@@ -192,8 +192,12 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
   const seats = await readLeadSeats(sql, issueIds, options.seatTable)
   // a row may ask for its seat by role: the role table says what that is today
   const roleSeats = new Map<string, { tier: string; effort: string }>()
-  for (const role of new Set(rows.flatMap((row) => (row.head.seat && 'role' in row.head.seat ? [row.head.seat.role] : [])))) {
-    const found = await options.seatTable?.row?.(role)().catch(() => null)
+  for (const role of new Set(
+    rows.flatMap((row) => (row.head.seat && 'role' in row.head.seat ? [row.head.seat.role] : [])),
+  )) {
+    const found = await options.seatTable
+      ?.row?.(role)()
+      .catch(() => null)
     if (found) roleSeats.set(role, found)
   }
   const approved: { issue_id: string }[] =
@@ -256,7 +260,11 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
   const blockerOf = (node: string) => {
     const issue = issues.get(node)
     const closed = issue ? issue.state === 'closed' : members.get(node)?.done === true
-    return { closed, closedAt: issue?.closed_at ?? null, unshipped: closed && issue?.outcome != null && !SHIPPED.has(issue.outcome) }
+    return {
+      closed,
+      closedAt: issue?.closed_at ?? null,
+      unshipped: closed && issue?.outcome != null && !SHIPPED.has(issue.outcome),
+    }
   }
   const declared = rows.flatMap((row) =>
     rowEdges(row.head)
