@@ -35,6 +35,7 @@ function isEmptied(text: string): boolean {
  * `factory plan merge <base> <ours> <theirs>`: a git merge driver (`git -c merge.plan.driver='factory plan merge %O %A %B'`
  * with `docs/plan.yaml merge=plan` in `.gitattributes`). Writes the merge into `<ours>` and exits 0, or, when a side
  * changed more than the end of the file, leaves git's own line merge with its conflict markers in `<ours>` and exits 1.
+ * An emptied target with an appended row exits 1 with a message naming the folder, and `<ours>` stays as it is.
  * Offline; no server, no token.
  */
 export function planMergeVerb(argv: readonly string[], io: Io): number {
