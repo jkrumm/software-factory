@@ -207,6 +207,12 @@ for (const [width, height] of [
     await page.goto('/needs-you?kind=decision')
     const first = page.getByTestId('needs-list').locator('[data-keynav]').first()
     await expect(first).toBeVisible()
+    // the title has the card's width to itself (16 px padding a side); the project is on the meta line under it
+    const card = page.getByTestId('needs-list').locator('article').first()
+    const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
+    await expect
+      .poll(async () => (await widthOf(card)) - (await widthOf(card.getByRole('heading'))))
+      .toBeLessThanOrEqual(34)
     if (width === 1800) {
       await first.focus()
       await page.keyboard.press('j')

@@ -85,29 +85,25 @@ export function NeedCard({
       <div
         className={cn('grid gap-1.5 px-4 py-3 transition-colors', open ? 'bg-accent' : 'has-[h3>a:hover]:bg-accent')}
       >
-        <div className="flex items-start gap-2">
-          <span className="flex h-6 items-center">
-            <ProjectChip item={item} />
-          </span>
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string; upstream:5967 */}
-          <h3 className="min-w-0 flex-1 text-md leading-normal font-medium wrap-anywhere">
-            <Link
-              ref={header}
-              data-keynav=""
-              to="/needs-you"
-              search={search}
-              aria-current={open ? 'page' : undefined}
-              onClick={onVisit}
-              className={cn(
-                'cursor-pointer rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                !open && 'after:absolute after:inset-0 after:rounded-xl',
-              )}
-            >
-              {item.title}
-            </Link>
-          </h3>
-        </div>
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string; upstream:5967 */}
+        <h3 className="min-w-0 text-md leading-normal font-medium wrap-anywhere">
+          <Link
+            ref={header}
+            data-keynav=""
+            to="/needs-you"
+            search={search}
+            aria-current={open ? 'page' : undefined}
+            onClick={onVisit}
+            className={cn(
+              'cursor-pointer rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+              !open && 'after:absolute after:inset-0 after:rounded-xl',
+            )}
+          >
+            {item.title}
+          </Link>
+        </h3>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <ProjectChip item={item} />
           <span className="relative z-1">
             {meta.lead}{' '}
             <time

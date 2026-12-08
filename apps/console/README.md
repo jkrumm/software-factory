@@ -84,8 +84,8 @@ heading with its own count: quarantined signals and long waits. **Set by you** (
 page: each project whose queue switch is not run and each Issue he paused, one line each with since when; it is not
 counted, a kind filter hides it and a project filter narrows it. Within a group the items are grouped by kind (each heading
 with its count and an InfoHint). Every
-card leads with its project, a chip that opens `/projects/<repo>` (the word "App feedback" when it names none), then the
-title, the age in the verb of its kind (open, raised, received; the absolute time on hover), a Stale lozenge, and the
+card leads with its title, on the card's full width. The line under it starts with the project, a chip that opens
+`/projects/<repo>` (the word "App feedback" when it names none), then the age in the verb of its kind (open, raised, received; the absolute time on hover), a Stale lozenge, and the
 Issue's title as a link. Closed, the whole card opens it (the title button is stretched over the card, the links sit above it).
 Opened, a Decision says what it is, shows the Judge's note when it passed it on, and lays its options out as cards with the
 reversible lozenge, the cost, the reason on the recommended one and the default-if-nobody-answers on the option that is the
