@@ -4,6 +4,7 @@ import { teamLoop, type TeamLoopDeps, teamWakePass } from '../../src/app/loops/t
 import type { AccountReading } from '../../src/domains/capacity/accounts.ts'
 import type { ReachedErrand } from '../../src/domains/improve/errand-repeats.ts'
 import type { FiledIssue } from '../../src/domains/team/queue-manager-wakes.ts'
+import { wakesToday } from '../../src/domains/team/record.ts'
 import { beginShift } from '../../src/domains/team/wakes.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
@@ -171,6 +172,56 @@ describe('events', () => {
         reason: '3 Issues from one repo within 30 minutes: issue_1, issue_2, issue_3',
       },
     ])
+  })
+
+  test("12 night bursts are one shift at 07:00 and leave the owner's day the cap", async () => {
+    const w = world()
+    const begun: Date[] = []
+    /** a pass, and the shift it makes due, closed at once */
+    const pass = async () => {
+      await w.run(MINUTE)
+      const shift = String(begun.length + 1)
+      const next = beginShift(w.store.rows, { member: 'queue-manager', shift, now: w.clock.now(), cap: 12 })
+      if (!next) return null
+      begun.push(next.event.at)
+      await w.store.append(next.event)
+      await w.store.append({
+        key: key('shift', shift, 'logged'),
+        member: 'queue-manager',
+        at: next.event.at,
+        kind: 'shift_logged',
+        payload: { shift, endState: 'nothing', line: 'none cancelled', issues: [] },
+      })
+      return next.wakes
+    }
+    for (let burst = 0; burst < 12; burst += 1) {
+      const at = local(7, 0, 31 * (burst + 1))
+      w.clock.set(at)
+      w.facts.filed = [1, 2, 3].map((n) => filedAt(burst * 3 + n, at))
+      expect(await pass()).toBeNull()
+    }
+    w.facts.filed = []
+    w.clock.set(local(7, 7))
+    expect((await pass())?.map((wake) => wake.kind)).toEqual(Array.from({ length: 12 }, () => 'folded'))
+    expect(begun).toHaveLength(1)
+    expect(wakesToday(w.store.rows, w.clock.now())['queue-manager']).toEqual({ queued: 0, folded: 12, capped: 0 })
+  })
+
+  test('a night wake that is no burst starts a shift and takes the held burst along', async () => {
+    const w = world()
+    w.facts.filed = [1, 2, 3].map((n) => filedAt(n, local(6, 23, 40 + n)))
+    await w.run(MINUTE)
+    const due = () => beginShift(w.store.rows, { member: 'queue-manager', shift: '1', now: w.clock.now(), cap: 12 })
+    expect(due()).toBeNull()
+    await w.store.append({
+      key: key('note', 'n1'),
+      member: 'owner',
+      at: START,
+      kind: 'noted',
+      payload: { text: 'look' },
+    })
+    await w.run(MINUTE)
+    expect(due()?.wakes.map((wake) => wake.key)).toEqual(['burst:issue_1,issue_2,issue_3', key('note', 'n1')])
   })
 
   test("a finder's burst is one wake, not a second one for the repo", async () => {

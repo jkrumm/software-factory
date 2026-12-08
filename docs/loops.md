@@ -51,7 +51,8 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 - `letter` (`app/loops/letter.ts`, `domains/team/letter.ts`): every 5 minutes; from 07:00 host time until the quiet hours, today's letter is built once, stored in `factory.letters` (one row a day) and sent on the owner's line until it takes it (at-least-once, as a page). The text is redacted as a page's is, cut to 160 characters a line and ten lines. Another track adds a section by an entry in `LETTER_SECTIONS` and its facts in `LetterFacts`. `factory read letter` shows it; the read token has no row, as it quotes the members' words.
 - `team` (`app/loops/team.ts`, `domains/team/queue-manager-wakes.ts`, `read/team-wake-facts.ts`): the Queue Manager's wake check, without a
   model, composed only while `FACTORY_TEAM` names it. Every 45 seconds, the events: a need whose Errands (grouped as the friction loop groups them) were raised
-  twice within 48 hours, one wake per time the need came back; 3 Issues of one finder, else one repo, filed within 30 minutes, each Issue in one burst only; an
+  twice within 48 hours, one wake per time the need came back; 3 Issues of one finder, else one repo, filed within 30 minutes, each Issue in one burst only (before 07:00 host time a burst folds and waits:
+  a night of bursts is one shift, `domains/team/wakes.ts`); an
   owner's `team note`; a failed shift of its own (a shift only a failed one had woken wakes nothing more). `team refer` queues its wake itself.
   Every 45 minutes, the sweep: each Issue of `read stale-waits` once a day, and no Issue ready for 60 minutes (`queue_intervals`) while an
   account has room, once a day per dry spell. A reason names ids, never a repo or an Issue's words. No condition, no wake, no shift.

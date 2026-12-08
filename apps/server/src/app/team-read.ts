@@ -17,6 +17,7 @@ import {
   type TeamEvent,
   type TeamFold,
 } from '../domains/team/record.ts'
+import { capHitAt } from '../domains/team/wakes.ts'
 import { localDay } from '../kernel/clock.ts'
 import { MEMBER_NAMES, type MemberName } from '../kernel/events.ts'
 
@@ -116,6 +117,7 @@ function memberView(facts: TeamFacts, fold: TeamFold, member: MemberName, figure
         }
       : null,
     shiftsToday: fold.days[localDay(now)]?.[member]?.started ?? 0,
+    capHitAt: facts.cap === null ? null : (capHitAt(events, member, now, facts.cap)?.toISOString() ?? null),
     wakesToday: fold.wakesToday[member] ?? { queued: 0, folded: 0, capped: 0 },
     idle: { shifts, nothing, share, tooLoose: share !== null && share > TEAM_IDLE_SHARE_MAX },
     referrals: fold.openReferrals

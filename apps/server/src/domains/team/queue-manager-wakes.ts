@@ -1,6 +1,6 @@
 import { localDay } from '../../kernel/clock.ts'
 import type { TeamEvent } from './record.ts'
-import { shiftWakes } from './wakes.ts'
+import { BURST_PREFIX, shiftWakes } from './wakes.ts'
 
 /**
  * When the Queue Manager is woken (row tm-wake-qm-conditions), as rules over what is stored: no model and no clock of its
@@ -36,7 +36,6 @@ export interface FiledIssue {
 }
 
 const ERRAND_PREFIX = 'errand-again:'
-const BURST_PREFIX = 'burst:'
 const FAILED_PREFIX = 'failed:'
 
 /**

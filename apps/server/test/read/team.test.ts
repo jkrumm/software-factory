@@ -5,6 +5,7 @@ import { postgresDriftStore } from '../../src/adapters/postgres/basalt-store.ts'
 import { postgresTeamStore } from '../../src/adapters/postgres/team-store.ts'
 import { hashOf, type DriftParts } from '../../src/domains/basalt/drift.ts'
 import type { TeamEvent } from '../../src/domains/team/record.ts'
+import { localDay } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { teamOf, type TeamFacts } from '../../src/app/team-read.ts'
 import { readTeamFacts } from '../../src/read/team.ts'
@@ -70,6 +71,16 @@ describe('teamOf on the seeded week', () => {
     expect(queue.wakesToday).toEqual({ queued: 3, folded: 1, capped: 0 })
     expect(queue.shiftsToday).toBe(2)
     expect(queue.listDollars).toEqual({ today: null, week: null })
+  })
+
+  test("when the day's cap was hit: the start of the shift that spent it, else none", () => {
+    expect(member(teamOf(facts({ cap: 3 })), 'queue-manager').capHitAt).toBeNull()
+    const starts = seededWeek()
+      .filter((e) => e.member === 'queue-manager' && e.kind === 'shift_started')
+      .map((e) => e.at)
+      .filter((at) => localDay(at) === localDay(NOW))
+      .sort((a, b) => a.getTime() - b.getTime())
+    expect(member(teamOf(facts({ cap: 2 })), 'queue-manager').capHitAt).toBe(starts[1]?.toISOString() ?? 'no start')
   })
 
   test('the state without a stop: warm, in a shift, parked by budget, none before a shift', () => {
