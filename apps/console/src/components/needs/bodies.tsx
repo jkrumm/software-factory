@@ -570,9 +570,11 @@ function CommentBody({ item, issueTitle }: BodyProps) {
     <div className="grid gap-4">
       <Lead hint="comment ask">Nothing waits on you: comment on the page if you disagree</Lead>
       {preview ? <p className="max-w-xl text-sm text-muted-foreground">{preview}</p> : null}
+      {/* the full page, never a peek: only the page is his read mark, which ends the ask */}
       <Link
         to="/artifacts/$id"
         params={{ id: item.id }}
+        data-peek="off"
         className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'justify-self-start')}
       >
         Open the full page

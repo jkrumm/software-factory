@@ -458,6 +458,20 @@ test.describe('nothing waits', () => {
   })
 })
 
+test('a comment ask opens as the full page, which is the read mark that ends it', async ({ page, apiUrl }) => {
+  const title = 'Look review: comment if you disagree'
+  const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title,
+    content: '# Look\n\nThe defaults.',
+    commentsWithin: 24,
+  })
+  await open(page, title)
+  await page.getByRole('link', { name: 'Open the full page' }).click()
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${artifact.id}`))
+  await expect.poll(async () => (await needs(apiUrl)).map((need) => need.id)).not.toContain(artifact.id)
+})
+
 test('a write the allow-list refuses stays refused through the listener, and a cross-site answer too', async ({
   playwright,
   consoleUrl,
