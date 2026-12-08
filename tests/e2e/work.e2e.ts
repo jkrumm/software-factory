@@ -55,7 +55,7 @@ test('Work lists every open Issue, and the summary counts them by state', async 
       String(count),
     )
   }
-  await expect(summary(page)).toContainText(/can start/)
+  await expect(page.getByTestId('work-stuck')).toBeAttached()
 })
 
 test('the address filters the list by state and reason, as the Pulse links it', async ({ page, apiUrl }) => {
@@ -98,13 +98,12 @@ test('the limit names the reason that holds ready work, with its figures, and op
       ready: ready.length,
       evidence: [{ reason, words: '4 of 4 test slots busy, 7 steps waiting', figures: {} }],
     }
-    body.runway = { ...(body.runway as object), ready: ready.length, hours: 7.6 }
     body.stale = false
     body.exceptions = [{ kind: 'stalled', issue: ready[0]?.id, project: null, words: 'the lead has stalled for 3 h' }]
     await route.fulfill({ response, json: body })
   })
   await page.goto('/work')
-  await expect(summary(page)).toContainText(/can start, .* of work/)
+  await expect(summary(page)).toContainText('Limit:')
   await expect(summary(page)).toContainText('4 of 4 test slots busy, 7 steps waiting')
   await expect(page.getByTestId('work-stuck')).toContainText('Stuck: #')
   await expect(page.getByTestId('work-stuck')).toContainText('the lead has stalled for 3 h')
@@ -171,7 +170,7 @@ test('loading, failed, empty and filtered-to-nothing each keep the page and say 
   })
   await page.goto('/work')
   await expect(page.getByText('No Issue is open. One shows here when it is filed.')).toBeVisible()
-  await expect(page.getByTestId('work-summary')).not.toContainText('can start')
+  await expect(page.getByTestId('work-summary')).not.toContainText('Limit')
   await shots('empty')
   await page.unroute('**/v1/flow')
 

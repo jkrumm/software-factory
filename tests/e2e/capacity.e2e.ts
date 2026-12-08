@@ -147,6 +147,24 @@ test('the host detail holds the five charts and the largest processes, and opens
   await expect(processes.locator('tbody tr')).toHaveCount(Math.min(5, model.host.topProcesses.length))
 })
 
+test('the queue over time is drawn only once opened, with its own series and 30 days', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await page.goto('/capacity')
+  await settled(page)
+  await expect(page.getByTestId('flow-trend')).toHaveCount(0)
+  await open(page, /^Queue over time/)
+  const chart = page.getByTestId('flow-trend')
+  await expect(chart.getByRole('heading', { name: 'Shipped over time' })).toBeVisible()
+  await chart.getByRole('tab', { name: 'Waiting' }).click()
+  await chart.getByRole('button', { name: '30 d', exact: true }).click()
+  await expect(page).toHaveURL(/series=waiting/)
+  await expect(page).toHaveURL(/w\.trend\.window=30d/)
+  await expect(chart.getByRole('heading', { name: 'Waiting over time' })).toBeVisible()
+  await networkQuiet(page)
+  await chart.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(OUT, 'capacity-1800-queue-over-time.png'), animations: 'disabled' })
+})
+
 test('the queue detail lists each reason with its hours', async ({ page, apiUrl }) => {
   const model = await read(apiUrl, 24)
   await page.goto('/capacity')

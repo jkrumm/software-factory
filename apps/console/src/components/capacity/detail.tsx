@@ -68,6 +68,7 @@ function Part({
 type Point = Model['host']['timeline']['points'][number]
 
 const HostChart = lazy(() => import('@/components/throughput/host-chart'))
+const QueueChart = lazy(() => import('./time-chart'))
 /** A short ChartCard's height, held while the chart code loads. */
 const HOST_CARD_HEIGHT = 228
 
@@ -718,6 +719,11 @@ export function Details({ model, loop }: { model: Model; loop: CapacityLoopModel
           <p className="text-sm text-muted-foreground">{model.answers.host.sentence}</p>
           <Timeline model={model} />
           <Processes model={model} />
+        </Detail>
+        <Detail title="Queue over time">
+          <Suspense fallback={<Skeleton height={HOST_CARD_HEIGHT} />}>
+            <QueueChart />
+          </Suspense>
         </Detail>
         <Detail title="Queue and lead time" count={model.answers.queue.byReason.length}>
           <Reasons model={model} />

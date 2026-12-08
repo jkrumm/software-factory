@@ -27,7 +27,7 @@ collection), then the recently active Issues and the commands.
 **Keys** (`src/lib/shortcuts.ts`, the one list; `?` shows it as an overlay by group, `components/shortcuts-dialog.tsx`):
 `g` then `o n c a p t i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
 one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` or a table's rows and Enter opens
-one, `[` and `]` step a chart's window (the Pulse's time chart, Targets' days, Capacity's hours). All through
+one, `[` and `]` step a chart's window (Targets' days, Capacity's hours). All through
 `@tanstack/react-hotkeys`; none fires in a text field.
 
 **Peek** (`components/peek/`, kit `Peek`): a plain click on any link to an Issue or an artifact opens it in a right-side
@@ -47,9 +47,8 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 `/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. Each
 screen of the navigation shows the question it answers under its title (`purpose` in `src/lib/screens.ts`, the table in
 `DESIGN.md`). The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
-`src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/endeavours` in
-`src/queries/pulse.ts`; `GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
-`src/lib/done-page.ts`); `GET /v1/open-for-you` (`useOpenForYou` in `src/queries/needs.ts`); the rest is `GET /v1/pulse`, `/v1/flow`, `/v1/flow/trend`, `/v1/needs`, `/v1/accounts` and
+`src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
+`src/lib/done-page.ts`); `GET /v1/open-for-you` (`useOpenForYou` in `src/queries/needs.ts`); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with Capacity, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 The Products card above Done is the roadmap (`components/pulse/board.tsx`, screen plan `docs/design/board.md`): one row
@@ -60,18 +59,8 @@ At the desk a heatmap of planned ships by product and day (`week-grid.tsx`) stan
 Beside it from a wide page are three short lists (`next.tsx`, `to-plan.tsx`, `open-for-you.tsx`, their words in
 `src/lib/next-page.ts`, screen plan `docs/design/next-for-you.md`): Next for you (`needs.next`), To plan (the roadmap's
 `toPlan`, so it follows the board's 60 s pace) and Open for you.
-It lists no Issues but the planned completions of its Done block: a state's line, an exception and an oldest-wait row open Work filtered, and an old `?show=`, `?state=`,
+It lists no Issues but the planned completions of its Done block: an exception opens Work filtered, and an old `?show=`, `?state=`,
 `?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
-
-- **Four states, not the three counts.** Running, Waiting, Ready and Held come from `GET /v1/pulse` and exclude each other
-  (`docs/language.md` "Where work stands"). The bar's legend counts them and the line under it opens `/work?state=<state>`.
-- **Oldest waits.** Three rows; the Issues a drain holds are one row per project, with the command that ends it and
-  "set by no one on record" when nobody is.
-- **Time chart** (`time-chart.tsx`): `?series=shipped|running|waiting|notStarted`, window `?w.trend.window=24h|7d|30d`,
-  `[` and `]` step it. Running, Waiting and Not started are peak and average per hour (per day at 30 d) from
-  `GET /v1/flow/trend`; Shipped is closed done per hour or per day from `/v1/flow`. Its code is a chunk of its own.
-- **Night** (`night.tsx`): shown on a device's first visit between 05:00 and noon, for 30 minutes.
-- **Phone** (`phone.tsx`): five tiles under the flow line, each a sheet holding the desk's card.
 
 **The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break wraps anywhere. `tests/e2e/flow.e2e.ts` asserts it at the four sizes (1800x1200, 1280x800, 900x1200, 390x844), also with long titles.
 
@@ -115,7 +104,7 @@ filter; `?item=` stays the deep link, and the deep-linked item shows even when t
 (`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
 device. States and reasons are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract, `src/lib/work.ts`); what
 closed in the last day is listed once the state filter asks. Above the views, factory-wide, one cell per state, what holds
-the Ready work, whether it lasts and what the Pulse calls stuck (`components/work/summary.tsx`; those three lines are
+the Ready work and what the Pulse calls stuck (`components/work/summary.tsx`; those two lines are
 left out when no Issue is open). `DESIGN.md` "The screens" holds the design.
 
 **Chain** (`as=chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
@@ -144,7 +133,9 @@ what holds the factory back and what is left; `/throughput` and `/accounts` redi
 `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads and holds no rule: every verdict is the server's or
 `packages/accounts`'. The URL holds the window (`?hours=`), the lane (`?lane=`) and the open account (`?account=`). The
 four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
-of the listener's seventeen verbs. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
+of the listener's seventeen verbs. The closed fold "Queue over time" (`components/capacity/time-chart.tsx`, a chunk of
+its own) reads `GET /v1/flow` and `/v1/flow/trend`: `?series=shipped|running|waiting|notStarted` and a window of its own,
+`?w.trend.window=24h|7d|30d`. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
 
 ## Targets
 
@@ -227,7 +218,7 @@ titles. `tests/e2e/speed.e2e.ts` holds the skeleton, the update and the hover gu
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
 burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/targets`: KPIs, friction, finding
-classes; on the Pulse: the time chart) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
+classes; on Capacity: the queue over time) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
 the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded
 beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route), the Markdown renderer

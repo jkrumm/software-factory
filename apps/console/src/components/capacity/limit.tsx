@@ -13,7 +13,6 @@ import {
   limitHolds,
   limitSeries,
   type LimitSeries,
-  runwayWords,
   stuckWords,
 } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
@@ -87,8 +86,8 @@ const notLimitWords = (pulse: PulseModel): string =>
   pulse.notLimits.length === 0 ? 'none read' : pulse.notLimits.map((n) => limitInSentence(n.reason)).join(', ')
 
 /**
- * The likely limit: what holds the most ready Issues, in words, its figure over the window, and beside it the ready work
- * left and the resources that are not the limit. A likely limit with its evidence, never a verdict.
+ * The likely limit: what holds the most ready Issues, in words, its figure over the window, and beside it what is stuck
+ * and the resources that are not the limit. A likely limit with its evidence, never a verdict.
  */
 export function LimitCard({
   pulse,
@@ -123,14 +122,7 @@ export function LimitCard({
       // with nothing holding the ready Issues the series is context, not the answer: it takes less of the page
       {...(model && !model.limit ? { height: 'short' as const } : {})}
       actions={[{ id: 'work', label: 'Open Work', icon: GraphIcon, href: navTarget(linkOptions({ to: '/work' })) }]}
-      footer={
-        model
-          ? [
-              { label: 'Work left', value: runwayWords(model.runway) },
-              { label: 'Stuck', value: stuckWords(model.states) },
-            ]
-          : undefined
-      }
+      footer={model ? [{ label: 'Stuck', value: stuckWords(model.states) }] : undefined}
       chart={(box) =>
         points.length === 0 ? (
           <p className="text-sm text-muted-foreground">{seriesState(series.query, LIMIT_SERIES_TITLE[kind])}</p>

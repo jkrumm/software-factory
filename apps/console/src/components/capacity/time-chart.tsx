@@ -1,28 +1,27 @@
-// fallow-ignore-file unused-file -- unmounted from the Pulse; row wv-pulse-clean deletes it
-import type { FlowModel } from '@software-factory/contract'
 import { createFormat, useControl } from 'basalt-ui'
-import { frameTabs, type QueryStateLike } from 'basalt-ui/cards'
+import { frameTabs } from 'basalt-ui/cards'
 import { Bars, ChartCard } from 'basalt-ui/charts'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { SERIES } from '@/components/kit/series'
 import { TimeChart } from '@/components/kit/time-chart'
-import { useWindowKeys } from '@/components/shortcuts'
 import { bucketWords } from '@/lib/flow'
-import { pulseFilters } from '@/lib/filters'
-import { CHART_WINDOWS, countPoints, SERIES_WORD, shippedPoints } from '@/lib/pulse-page'
-import { useFlowTrend } from '@/queries/work'
+import { capacityFilters } from '@/lib/filters'
+import { countPoints, SERIES_WORD, shippedPoints } from '@/lib/pulse-page'
+import { useFlow, useFlowTrend } from '@/queries/work'
 
 const figure = createFormat({ locale: 'en-GB' })
 const whole = (value: number): string => figure.number(value, { maximumFractionDigits: 1 })
 
 /**
- * The one time chart under the answers. Its tabs are the answers: running, waiting and not started draw the peak and the
- * average of that count per bucket, shipped draws what closed done per hour or per day. The address keeps the choice.
+ * The queue over time, behind Capacity's fold. Running, waiting and not started draw the peak and the average of that
+ * count per bucket, shipped draws what closed done per hour or per day. The window is the card's own, 30 days at most,
+ * and the address keeps both choices.
  */
-export default function PulseChart({ flow, query }: { flow?: FlowModel; query: QueryStateLike }) {
-  const [series] = useControl(pulseFilters.field.series)
-  const [window, setWindow] = useControl(pulseFilters.widget.trend.window)
-  useWindowKeys(CHART_WINDOWS, window, setWindow)
+export default function QueueChart() {
+  const query = useFlow()
+  const flow = query.data
+  const [series] = useControl(capacityFilters.field.series)
+  const [window] = useControl(capacityFilters.widget.trend.window)
   const bucket = window === '30d' ? 'day' : 'hour'
   const trend = useFlowTrend(window, bucket)
   const count = series === 'shipped' ? null : series
@@ -33,10 +32,14 @@ export default function PulseChart({ flow, query }: { flow?: FlowModel; query: Q
     <div data-testid="flow-trend" className="min-w-0">
       <ChartCard
         title={`${SERIES_WORD[series]} over time`}
-        headingLevel={2}
-        subtitle={count ? `the most at any instant of an ${per} and the average over it` : `closed done per ${per}`}
-        tabs={frameTabs(spec(pulseFilters.field.series, 'Series'))}
-        controls={filterSlot([spec(pulseFilters.widget.trend.window, 'Window', { as: 'segmented' })])}
+        headingLevel={3}
+        subtitle={
+          count
+            ? `the most at any instant of ${bucket === 'day' ? 'a day' : 'an hour'} and the average over it`
+            : `closed done per ${per}`
+        }
+        tabs={frameTabs(spec(capacityFilters.field.series, 'Series'))}
+        controls={filterSlot([spec(capacityFilters.widget.trend.window, 'Window', { as: 'segmented' })])}
         phase={count ? trend : query}
         figure={{
           value: count
