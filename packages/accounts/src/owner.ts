@@ -7,6 +7,16 @@ import { type HealthRow, type gradeMachine, healthSignature } from './health.ts'
 import type { HostPeer, ReloginCandidate } from './policy.ts'
 import { cacheDir } from './paths.ts'
 import { renderCommand, shQuote } from './host.ts'
+import {
+  PEER_PUSH_INTERVAL_MS,
+  type PeerStreak,
+  bumpPeerStreak,
+  claimStamp,
+  clearPeerStreak,
+  peerPushStampPath,
+  readPeerStreak,
+  releaseStamp,
+} from './store.ts'
 import { boundedSpawnSync, spawnDetached } from './spawn.ts'
 
 export const HOME_BIN = '$HOME/.local/bin/claude-account'
@@ -24,6 +34,71 @@ export function fetchPeerUsage(peer: HostPeer): unknown {
   if (r.error || r.status !== 0)
     throw new Error(`ssh ${peer.ssh.join(' ')} failed (${r.error?.message ?? `rc=${r.status}`})`)
   return JSON.parse(r.stdout)
+}
+
+/** From this many failed runs in a row the import takes the core path, pushes and shows in `health`. */
+const PEER_STREAK_LIMIT = 3
+const streakWords = (s: PeerStreak) =>
+  `ssh failed ${s.count} runs since ${new Date(s.since).toISOString().slice(0, 16)}Z`
+
+/**
+ * The import's read of the peer: ssh first on every run (success ends the streak). From the third failed run in a row the
+ * same call asks the peer's herdr-core, and a push goes out once per 6 h while the streak lasts. Throws the ssh error
+ * when neither path answered.
+ */
+export function fetchPeerUsageResilient(
+  peer: HostPeer,
+  o: { now: number; dir?: string; push?: (message: string) => void; log?: (msg: string) => void },
+): unknown {
+  const dir = o.dir ?? cacheDir()
+  try {
+    const usage = fetchPeerUsage(peer)
+    clearPeerStreak(dir)
+    return usage
+  } catch (e) {
+    const streak = bumpPeerStreak(o.now, dir)
+    if (streak.count < PEER_STREAK_LIMIT) throw e
+    const usage = peer.herdrCore ? (peerViaCore(peer) ?? peerViaItsCore(peer))?.usage : null
+    pushPeerStreak(
+      { ...o, dir },
+      `Peer ${peer.name}: ${streakWords(streak)}; ${usage ? 'samples now come through its core' : 'no samples this run'}.`,
+    )
+    if (!usage) throw e
+    return usage
+  }
+}
+
+/** A push is a courtesy: its failure gives the stamp back and never costs the import its samples. */
+function pushPeerStreak(
+  o: { now: number; dir: string; push?: (message: string) => void; log?: (msg: string) => void },
+  message: string,
+): void {
+  if (!o.push) return
+  const stamp = peerPushStampPath(o.dir)
+  try {
+    if (!claimStamp(stamp, o.now, PEER_PUSH_INTERVAL_MS)) return
+    try {
+      o.push(message)
+    } catch (e) {
+      releaseStamp(stamp)
+      throw e
+    }
+  } catch (e) {
+    o.log?.(`refresh: peer push failed: ${(e as Error).message}`)
+  }
+}
+
+/**
+ * The peer's rows with the streak on them: a reach row (warn) from the third failed run. A peer that is unreachable
+ * already has its (fail) reach row, which takes the words: readers key a row by machine and check.
+ */
+export function withPeerStreak(rows: HealthRow[], machine: string, dir = cacheDir()): HealthRow[] {
+  const streak = readPeerStreak(dir)
+  if (!streak || streak.count < PEER_STREAK_LIMIT) return rows
+  const words = streakWords(streak)
+  if (rows.some((r) => r.check === 'reach'))
+    return rows.map((r) => (r.check === 'reach' ? { ...r, detail: `${r.detail}; ${words}` } : r))
+  return [{ machine, id: '-', check: 'reach', state: 'warn', detail: words, fix: null }, ...rows]
 }
 
 /** A peer whose key runs fixed verbs only (word-split, no shell syntax) gets the verb; any other peer takes the shell command. */

@@ -62,7 +62,14 @@ import { latestSessionId, sessionAccount } from './sessions.ts'
 import { spawnDetached, spawner } from './spawn.ts'
 import { type HealthRow, gradeMachine, worst } from './health.ts'
 import { readHealthCache, writeHealthCache } from './health-cache.ts'
-import { fetchPeerUsage, machineSnapshot, notifyIfChanged, pushNotice, reloginAsk } from './owner.ts'
+import {
+  fetchPeerUsageResilient,
+  machineSnapshot,
+  notifyIfChanged,
+  pushNotice,
+  reloginAsk,
+  withPeerStreak,
+} from './owner.ts'
 import { versionLine } from './version.ts'
 import {
   type HistoryTarget,
@@ -183,7 +190,16 @@ async function refresh(
     manualRetry: !!o.ids,
     now: Date.now,
     log: (m) => console.error(m),
-    peerUsage: o.peer === false || !peer ? undefined : () => fetchPeerUsage(peer), // the synchronous pick-time refresh never waits on ssh
+    // the synchronous pick-time refresh never waits on ssh
+    peerUsage:
+      o.peer === false || !peer
+        ? undefined
+        : () =>
+            fetchPeerUsageResilient(peer, {
+              now: Date.now(),
+              push: reg.host?.push ? pushNotice(reg.host.push) : undefined,
+              log: (m) => console.error(m),
+            }),
     machine: resolveMachine(reg.host).name,
     history: historyTarget(() => reg),
   })
@@ -507,7 +523,9 @@ function gradeBothMachines(reg: Registry) {
         : null
   const rows: HealthRow[] = [
     ...gradeMachine(m.name, mine, fixFor(m.name, true)),
-    ...(m.peer && theirs ? gradeMachine(m.peer.name, theirs, fixFor(m.peer.name, false)) : []),
+    ...(m.peer && theirs
+      ? withPeerStreak(gradeMachine(m.peer.name, theirs, fixFor(m.peer.name, false)), m.peer.name)
+      : []),
   ]
   return { m, theirs, rows }
 }

@@ -106,7 +106,7 @@ export type AccountRow = z.infer<typeof AccountRow>
 /**
  * One row of `claude-account health`: a check of one account's login or quota on one machine, graded by the package
  * (`ok`, `warn`, `fail`). A login row carries when it ends and the days left; a row with `id` `-` is about the machine
- * (unreachable).
+ * (unreachable, or ssh to the peer failing run after run).
  */
 export const AccountHealthRow = z
   .object({
