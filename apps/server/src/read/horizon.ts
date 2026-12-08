@@ -167,11 +167,13 @@ async function plansRead(sql: SQL, options: HorizonOptions) {
   }
 }
 
-const productOfPlan = (products: Products, plan: string): string => products.productOf(plan.slice(0, plan.indexOf('/')))
+export const productOfPlan = (products: Products, plan: string): string => products.productOf(plan.slice(0, plan.indexOf('/')))
 
-interface Reading {
+export interface Reading {
   read: Awaited<ReturnType<typeof plansRead>>
   counted: Counted[]
+  /** where any open Issue stands; null: running */
+  standsOf: (issue: string) => Counted['stands']
   /** the critical path in days of each plan that has one */
   paths: Map<string, number>
   shipped: Map<string, number>
@@ -216,7 +218,7 @@ async function datedWaits(sql: SQL, now: Date) {
   return { notBefore, lags }
 }
 
-async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
+export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Reading> {
   const { now } = options
   const queue = options.queue ?? null
   const read = await plansRead(sql, options)
@@ -243,13 +245,11 @@ async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
       classOf.set(issue, root.class)
       if (root.class === 'gate' && root.gate?.kind === 'date') behindDate.add(issue)
     }
+  const standsOf = (issue: string): Counted['stands'] =>
+    readyIds.has(issue) ? 'ready' : (classOf.get(issue) ?? null)
   const counted = read.issues
     .filter((row) => row.open)
-    .map((row): Counted => ({
-      id: row.id,
-      plan: row.plan,
-      stands: readyIds.has(row.id) ? 'ready' : (classOf.get(row.id) ?? null),
-    }))
+    .map((row): Counted => ({ id: row.id, plan: row.plan, stands: standsOf(row.id) }))
 
   // what moves on its own: ready, running, behind work or behind a date; an owner's wait, a hold or a stop ends no date
   const moves = (id: string): boolean => {
@@ -293,12 +293,12 @@ async function reading(sql: SQL, options: HorizonOptions): Promise<Reading> {
     const own = project.planned + Object.values(project.upkeep).reduce((sum, n) => sum + n, 0)
     shipped.set(product, (shipped.get(product) ?? 0) + own)
   }
-  return { read, counted, paths, shipped }
+  return { read, counted, standsOf, paths, shipped }
 }
 
-const round = (value: number): number => Math.round(value * 100) / 100
+export const round = (value: number): number => Math.round(value * 100) / 100
 
-function figureOf(input: {
+export function figureOf(input: {
   issues: readonly Counted[]
   plans: number
   shipped7d: number
@@ -325,12 +325,12 @@ function planIds({ read, counted }: Reading): string[] {
   return [...new Set([...read.standing, ...counted.map((i) => i.plan)])].sort()
 }
 
-const longest = (paths: Reading['paths'], plans: readonly string[]): number =>
+export const longest = (paths: Reading['paths'], plans: readonly string[]): number =>
   plans.reduce((most, plan) => Math.max(most, paths.get(plan) ?? 0), 0)
 
 /** The days of planned supply per product (every product of a project the factory knows) and in all. */
 export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<HorizonModel> {
-  const found = await reading(sql, options)
+  const found = await readPlans(sql, options)
   const { read, counted, paths, shipped } = found
   const plans = planIds(found)
   const names = [...new Set(read.open.map((p) => read.products.productOf(p.name)))].sort()
@@ -359,6 +359,16 @@ export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<Ho
   }
 }
 
+/** `appetite.usd` of each plan that states one. */
+export function appetitesOf(plans: Reading['read']['plans']): Map<string, number> {
+  return new Map(
+    plans.flatMap((row) => {
+      const parsed = Appetite.safeParse(typeof row.appetite === 'string' ? JSON.parse(row.appetite) : row.appetite)
+      return parsed.success ? [[row.id, parsed.data.usd] as const] : []
+    }),
+  )
+}
+
 /** The slate (`domains/planning/slate.ts`), handed in: `read/` imports no domain code. */
 export type SlateOf = (
   plans: readonly string[],
@@ -370,7 +380,7 @@ export async function readPlanList(
   sql: SQL,
   options: HorizonOptions & { slate: SlateOf; product?: string | undefined },
 ): Promise<PlanListModel> {
-  const found = await reading(sql, options)
+  const found = await readPlans(sql, options)
   const { read, counted, paths, shipped } = found
   const rows: unknown[] = await sql`SELECT plan_id, kind, above FROM factory.plan_events ORDER BY id`
   const events = rows.map((raw) => {
@@ -381,12 +391,7 @@ export async function readPlanList(
     .slate(planIds(found), events)
     .filter((entry) => options.product === undefined || productOfPlan(read.products, entry.plan) === options.product)
 
-  const appetites = new Map(
-    read.plans.flatMap((row) => {
-      const parsed = Appetite.safeParse(typeof row.appetite === 'string' ? JSON.parse(row.appetite) : row.appetite)
-      return parsed.success ? [[row.id, parsed.data.usd] as const] : []
-    }),
-  )
+  const appetites = appetitesOf(read.plans)
   const costed = read.issues.filter((i) => appetites.has(i.plan) && slate.some((e) => e.plan === i.plan))
   const dollars =
     costed.length === 0

@@ -28,6 +28,7 @@ import type {
   HorizonFigure,
   HorizonModel,
   PlanListModel,
+  PlanStatsModel,
   ProjectPlanModel,
   ProjectSyncAnswer,
   ProjectView,
@@ -460,6 +461,32 @@ export function planListPlain(data: unknown): string {
         p.appetite ? `${p.appetite.usedUsd ?? '?'} of ${p.appetite.usd} usd` : '-',
       ].join('\t'),
     ),
+  ].join('\n')
+}
+
+/** `plan stats --format plain`: what was counted, the row classes that sum to the total, then one figure per line. */
+export function planStatsPlain(data: unknown): string {
+  const s = data as PlanStatsModel
+  const { total, planned, filed, running, blocked, ...rest } = s.rows
+  const or = (value: number | null, unit = ''): string => (value === null ? '-' : `${value}${unit}`)
+  const counts = [
+    ...Object.entries({ planned, filed, running }),
+    ...Object.entries(blocked).map(([name, n]) => [`blocked-${name}`, n] as const),
+    ...Object.entries(rest),
+  ]
+  const { followUpsByEdge: follows, fixFollow72h: fixes, firstVerification: first } = s
+  return [
+    `${s.scope} ${s.name}\t${s.plans.join(' ') || 'no plan'}\t${s.days === null ? 'all time' : `last ${s.days}d`}`,
+    ...(s.queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    [`rows ${total}`, ...counts.map(([name, n]) => `${name} ${n}`)].join('\t'),
+    `follow-ups by edge\t${or(follows.perShippedRow)} per shipped row (${follows.followUps} over ${follows.shippedRows})`,
+    `fix-follow 72h\t${or(fixes.share)} (${fixes.followed} of ${fixes.due})`,
+    `first verification passes\t${or(first.share)} (${first.passed} of ${first.watched})`,
+    `lead dollars\t${or(s.leadUsd, ' usd')}`,
+    `median filed to closed\t${or(s.medianFiledToClosedHours, 'h')}`,
+    `critical path left\t${s.criticalPathDays}d`,
+    `horizon\t${s.horizonDays}d`,
+    `appetite used\t${s.appetite ? `${s.appetite.usedUsd ?? '?'} of ${s.appetite.usd} usd` : '-'}`,
   ].join('\n')
 }
 

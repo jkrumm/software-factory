@@ -41,13 +41,18 @@ export type FollowShip = z.infer<typeof Row>
  * landed range's, else the first ship's. The strict link: one fix changed `LINK_LINES` or more of the Issue's code lines,
  * and they are `LINK_TENTHS` tenths of the code lines it changed. A fix the Issue shipped itself is no follow.
  */
-export async function readFollowShips(sql: SQL, w: { from: Date; to: Date }): Promise<FollowShip[]> {
+export async function readFollowShips(
+  sql: SQL,
+  w: { from: Date; to: Date; issues?: readonly string[] },
+): Promise<FollowShip[]> {
+  if (w.issues?.length === 0) return []
   const rows: unknown[] = await sql`
     WITH first AS (
       SELECT DISTINCT ON (q.issue_id) q.issue_id, q.id AS evidence_id, q.at AS first_at,
         q.payload->'landedRange' IS NOT NULL AS ranged
       FROM factory.quality_evidence q
       WHERE q.kind = 'commits' AND q.payload->>'landedAt' IS NOT NULL
+        AND ${w.issues === undefined ? sql`true` : sql`q.issue_id IN ${sql([...w.issues])}`}
       ORDER BY q.issue_id, q.at, q.id),
     ships AS (
       SELECT f.issue_id, i.repo, f.ranged, f.first_at, l.landed_at
