@@ -507,6 +507,7 @@ git -c merge.plan.driver='factory plan merge %O %A %B' rebase origin/master && f
 
 `factory plan merge <base> <ours> <theirs>` keeps master's file and appends what the branch added at the end of it. A
 side that also changed existing lines is no append: the driver leaves git's line merge with its conflict markers and
-exits 1, so two edits of one row stay a conflict to read. The resolution ends no merge window and owes no local
+exits 1, so two edits of one row stay a conflict to read. Once master holds `rows: []` (its rows moved to the plan folder), a branch's
+appended row stops the merge too: the driver exits 1 and names `docs/plan/<plan>/<key>.yaml` as the place for the row. The resolution ends no merge window and owes no local
 `make check`; `factory plan check` after it refuses a duplicate row key. Git's own `merge=union` is not used: it drops
 the lines two appended rows share and leaves a row corrupt.
