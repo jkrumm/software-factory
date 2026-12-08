@@ -7,6 +7,9 @@ needs:
   - wv-desk-extras
   - wv-places-simplify
   - wv-pulse-clean
+issue: 5730
+outcome: done
+closed: 2026-12-08T06:35:15.252Z
 facts:
   why: The owner judges UI at 1800 by 1200 against his references and annotates Reports (the memory of his taste; 10 comments on the plan page of 6 December). Per the brief, the owner reads a Report with a default instead of a gate.
   what: The Report is filed with factory artifact new (a lead may call it); apps/console/templates/artifact.html is the template, apps/console/DESIGN.md the brief, the shots come from basalt-ui shot and tests/e2e/screenshots-desktop-dark.e2e.ts.

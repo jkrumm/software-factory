@@ -6,6 +6,9 @@ repo: agent-workflows
 prio: -10
 needs:
   - ag-eff-agw-prep
+issue: 5773
+outcome: done
+closed: 2026-12-08T09:31:15.090Z
 facts:
   why: "The owner's, 2026-12-06: agw's audio step runner is the first consumer of the Effect track. Its cut paths are the class agw fixed by hand 8 times in 60 days (for example \"podcast synthesis stops with its step\"). A scope per process gives the cut a finalizer instead of a hand-written cleanup."
   what: packages/audio/src/run/ffmpeg.ts (new), packages/audio/src/run/index.ts, packages/audio/src/media/audio.ts (the process helper at about line 141 and the ffmpegMedia port delegate to it), packages/audio/src/run/ffmpeg.test.ts (new); media/audio.test.ts stays as it is.

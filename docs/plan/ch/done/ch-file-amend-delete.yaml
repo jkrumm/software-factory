@@ -4,6 +4,9 @@ seat:
   moveUp: true
 needs:
   - ch-file-at-merge
+issue: 5646
+outcome: done
+closed: 2026-12-08T05:30:47.334Z
 facts:
   why: "Correction rows rewrite later rows' facts: 24 content edits in 30 days landed after a row was filed and before its lead started, 65 after. Today the planning pass sends a note for changed facts; with filing at merge the file must also amend an unstarted Issue, cancel one whose file is gone, and never undo a member's heal when an untouched line of a stale branch merges."
   what: apps/server/src/app/planning-pass.ts, apps/server/src/app/planning-sync.ts, apps/server/src/app/issue-amend.ts, apps/server/src/domains/planning/plan.ts, apps/server/test/planning/pass.test.ts, tests/scenarios/planning/plan.test.ts.

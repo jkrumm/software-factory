@@ -1,6 +1,9 @@
 title: Reword NL11 - Effect is out of the core until the 30 day read of the entry
 kind: docs
 prio: -10
+issue: 5172
+outcome: done
+closed: 2026-12-08T14:04:01.549Z
 facts:
   why: "NL11 says \"Effect stays out of the factory\", an absolute the owner's decision of 2026-12-06 replaced: the factory core is revisited when the entry holds in two consumers, read 30 days after, not on a date. An absolute in the decisions file would make a lead refuse the read's verdict."
   what: docs/decisions.md (NL11 only; line 22 on 6 December).

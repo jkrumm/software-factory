@@ -6,6 +6,9 @@ repo: free-planning-poker
 needs:
   - ch-migrate-fpp
   - ch-file-amend-delete
+issue: 5714
+outcome: done
+closed: 2026-12-08T06:52:29.265Z
 facts:
   why: Filing at merge is a setting per project (ch-file-at-merge). The first repo to run it is the one whose plan is already a folder, whose rows are the most visible waits (17 behind `v9-table-pick`), and whose rollback is one line.
   what: project.yaml (the `plan:` key), docs/plan/v9 (read only; one owner gate on the table pick, new in the row file).

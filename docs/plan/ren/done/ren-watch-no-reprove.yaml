@@ -3,6 +3,9 @@ prio: -5
 after:
   - ren-read-flow
   - "#3520"
+issue: 5576
+outcome: done
+closed: 2026-12-08T06:17:22.300Z
 facts:
   why: |-
     `factory land` merges only a head that holds the default branch and has green CI, so the merged commit has the head's tree. The Watch then waits for a second run of that tree on the default branch: `MakeAndProbes.ci` in `apps/server/src/adapters/quality/proof.ts` asks `ofCommit` for the merged commit, and `ciCheck` in `apps/server/src/domains/quality/watch.ts` answers blocked while it runs. Lens F04, 19 to 26 November 2026: 504 such runs, a median dwell of 8.0 minutes, and 8 of the 10 regressions on that check shipped again with the same commits. Lens F17 found the one real catch: a workflow that runs only on push (Issue 2381).

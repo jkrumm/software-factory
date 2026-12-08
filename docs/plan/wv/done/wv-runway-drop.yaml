@@ -4,6 +4,9 @@ seat:
   moveUp: true
 needs:
   - wv-pulse-clean
+issue: 5731
+outcome: done
+closed: 2026-12-08T07:17:15.392Z
 facts:
   why: "Runway read 0 h while 133 shipped in 24 hours: filing keeps the ready stock at zero, so it measures nothing (G09 finding 2). The horizon replaces it. A drain with no setter stood as the Pulse's only exception for 15 days and repeats on Work and \"Set by you\" (finding 8); the board and Next for you now say it once."
   what: apps/server/src/read/pulse.ts (runway and the hold exceptions of exceptionsOf), packages/contract/src/read-models.ts (PulseModel), apps/server/src/api/read-models.ts (the /pulse summary), apps/server/test/read-models/pulse.test.ts, docs/design/capacity.md, docs/language.md (Retires cell of Runway).

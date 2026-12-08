@@ -5,6 +5,9 @@ seat:
 needs:
   - ch-plan-tidy
   - ch-file-amend-delete
+issue: 5713
+outcome: done
+closed: 2026-12-08T07:08:28.565Z
 facts:
   why: A separate pruning commit per ship would add a merge to the repo's line for every closed row; 1,096 of 1,280 row Issues (86 %) land in the repo that holds their plan, so the lead's own landing commit can carry the move at no extra merge.
   what: apps/cli/src/land.ts, apps/cli/src/land-row.ts (new), apps/cli/src/plan-tidy.ts, apps/cli/test/land-row.test.ts (new), docs/operations.md (the "Merging" section).

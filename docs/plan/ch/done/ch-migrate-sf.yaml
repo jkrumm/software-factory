@@ -7,6 +7,9 @@ needs:
   - "#5292"
   - ch-plan-tidy
   - ch-migrate-fpp
+issue: 5661
+outcome: done
+closed: 2026-12-08T05:24:36.336Z
 facts:
   why: "This file is the one every other change of this plan appends to while it moves: it holds 45 rows (stubs, read rows on `after_days`, the renovation's tails), and its merge driver exists only for it. It moves last of the owned plans and in one plan-only commit."
   what: docs/plan.yaml, docs/plan/<plan>/plan.md (new), docs/plan/<plan>/<key>.yaml (new), docs/plan/<plan>/done/<key>.yaml (new), .gitattributes (read only here).

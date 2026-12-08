@@ -7,6 +7,9 @@ prio: -50
 needs:
   - "#5244"
   - "#5168"
+issue: 5257
+outcome: done
+closed: 2026-12-08T10:38:10.612Z
 facts:
   why: The nightly throughput loop ranks the week's costs in code; what a lead cannot see is the cluster behind them by code path (factory land reads only ci.yml, 3589, 3918 and 4748) and whether a shipped improvement moved its figure (4596 closed on 3 December and nobody read the flat slot minutes). The lens run's answer is a second agw workflow that judges a packet the factory builds and returns typed items.
   what: packages/host/src/workflows/factory-throughput/module.ts, index.ts, schema.ts, guard.ts, README.md (new), agents/factory-throughput/agent.json and AGENTS.md (new), packages/routes/src/table/factory.ts (route factory.throughput), packages/host/test/factory-throughput.test.ts (new). Copy the sandbox of packages/host/src/workflows/factory-steward (shell over a checkout, the factory's read verbs through its read token, hdx tools).

@@ -6,6 +6,9 @@ repo: agent-workflows
 prio: -10
 needs:
   - ag-eff-agw-prep
+issue: 5774
+outcome: done
+closed: 2026-12-08T09:45:32.968Z
 facts:
   why: A poll failure once retried into a second billed prediction (af00f18f), and a step cut mid-poll left the prediction running (the cancel is deliberately not bound to the step signal today). A typed schedule and a finalizer make both structural.
   what: packages/audio/src/run/poll.ts (new), packages/audio/src/run/index.ts, packages/audio/src/speech/replicate.ts (pollPrediction, cancelPrediction and synthReplicateChunk delegate to it), packages/audio/src/speech/replicate.test.ts, packages/audio/src/run/poll.test.ts (new).

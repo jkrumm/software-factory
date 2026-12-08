@@ -5,6 +5,9 @@ seat:
 needs:
   - "#5292"
   - ch-migrate-fpp
+issue: 5655
+outcome: done
+closed: 2026-12-08T04:51:35.545Z
 facts:
   why: "Fourteen repos beyond the pilots hold a plan file with rows (row counts: brain 62, finances 13, home 13, basalt-ui 13, rb 12, paper 10, walkingpad-mac 9, king-smith-walkingpad-mac 9, ntfy-mac 8, argo 3, dotfiles 2, basalt-server 1, iris 1, shutterflow 1), two arena clones repeat free-planning-poker's file byte for byte, and king-smith-walkingpad-mac repeats walkingpad-mac's. Hand rows for that many mostly mechanical splits would cost more than the probe that already knows each checkout."
   what: apps/server/src/adapters/hygiene/probes/project.ts, apps/server/src/domains/hygiene/hygiene-model.ts, packages/contract/src/hygiene-catalogue.ts, docs/hygiene.md, apps/server/test/hygiene/project.test.ts.

@@ -3,6 +3,9 @@ seat:
   role: lead
   moveUp: true
 prio: -10
+issue: 5171
+outcome: done
+closed: 2026-12-08T07:14:08.341Z
 facts:
   why: "In 60 days the audio package and its door had 11 runtime fixes, 8 of them cancellation, timeout or leak (lens run E6). Two trials outside show the risks of agents writing Effect: 4,400 Effects awaited and never run (the failure Effect adds), and a migration that held only once contract tests existed first. So the guard and the tests of today's behaviour come before any Effect line."
   what: "package.json and packages/audio/package.json (effect pinned exactly, @effect/tsgo), .oxlintrc.effect.json (new), Makefile (static runs the Effect lint over packages/audio/src/run only), packages/audio/src/run/index.ts and errors.ts (new: the port and the six tagged errors, no logic), .claude/rules/effect.md (new), packages/audio/test/effect-boundary.test.ts (new), packages/audio/src/media/audio.test.ts and speech/replicate.test.ts (cases added). Model: free-planning-poker's .claude/rules/effect.md and its effect lint set."

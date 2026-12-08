@@ -3,6 +3,9 @@ seat:
   role: lead
   moveUp: true
 prio: -10
+issue: 5169
+outcome: done
+closed: 2026-12-08T06:13:10.100Z
 facts:
   why: "The owner's, 2026-12-06: basalt-server gets an Effect track, a spike first on an Effect-native lifecycle and error model beside today's API, then the entry. His question was whether leaving Effect out was laziness or the best long-term decision. The lifecycle owns signals, boot failures and the drain for every server, so what Effect's Scope can keep of its rules has to be measured before an entry is shaped."
   what: "docs/spikes/s8.md (new, on master; the code stays on branch spike/s8 and is never merged, as spike S7 did). Baseline to read: packages/server/src/lifecycle/lifecycle.ts, packages/server/src/lifecycle/DRAIN.md, packages/server/test/lifecycle/lifecycle.test.ts, packages/server/src/elysia/problem.ts, apps/reference/src/compose.ts."

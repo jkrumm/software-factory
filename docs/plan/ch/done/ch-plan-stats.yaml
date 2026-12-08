@@ -4,6 +4,9 @@ seat:
   moveUp: true
 needs:
   - ch-plan-list-horizon
+issue: 5665
+outcome: done
+closed: 2026-12-08T05:47:06.911Z
 facts:
   why: "The renovation's progress Report said \"130 of 145\" above a table summing to 79, because counts were read from a file that prunes its done rows. A plan's figures are joins of `issues`, `planning_filed_rows` and the edge table: none of them reads a file."
   what: apps/server/src/read/plan-stats.ts (new), apps/server/src/read/fix-follow.ts, apps/server/src/read/lead-costs.ts, apps/server/src/api/read-models.ts, packages/contract/src/read-models.ts, apps/cli/src/plain-forms.ts, apps/server/test/read-models/plan-stats.test.ts (new).

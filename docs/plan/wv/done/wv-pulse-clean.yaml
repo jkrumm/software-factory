@@ -5,6 +5,9 @@ seat:
 prio: -5
 needs:
   - "#5423"
+issue: 5552
+outcome: done
+closed: 2026-12-08T05:56:45.267Z
 facts:
   why: The new Pulse no longer mounts the four-state work card, oldest waits, runway, shipped, subscriptions, machines, limit, Overnight or the time chart. Dead components and the runway words on Work and Capacity would keep two vocabularies alive (G09 finding 7).
   what: apps/console/src/components/pulse/{night,runway,shipped,oldest,work,limit,capacity}.tsx (deleted), apps/console/src/components/pulse/phone.tsx, apps/console/src/components/pulse/time-chart.tsx (moves to apps/console/src/components/capacity/ and joins detail.tsx there as a fold), apps/console/src/components/work/summary.tsx, apps/console/src/components/capacity/limit.tsx, apps/console/src/lib/capacity.ts, apps/console/src/lib/pulse-page.ts, and their unit tests in apps/console/test.
