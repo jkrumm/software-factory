@@ -89,3 +89,47 @@ export const PlanListModel = z
   })
   .meta({ id: 'PlanListModel' })
 export type PlanListModel = z.infer<typeof PlanListModel>
+
+const share = z.number().min(0).nullable()
+
+/** Each row of a plan in exactly one class, so the classes sum to `total`. */
+export const PlanStatsRows = z.strictObject({
+  total: count,
+  /** no Issue yet */
+  planned: count,
+  /** filed, ready to start */
+  filed: count,
+  running: count,
+  /** by the root class of its wait (`read ready`) */
+  blocked: z.strictObject({ work: count, gate: count, owner: count, stranded: count }),
+  held: count,
+  shipped: count,
+  dropped: count,
+  cancelled: count,
+})
+export type PlanStatsRows = z.infer<typeof PlanStatsRows>
+
+export const PlanStatsModel = z
+  .strictObject({
+    at: z.iso.datetime(),
+    queueRead: z.boolean(),
+    name: z.string(),
+    scope: z.enum(['plan', 'product']),
+    plans: z.array(z.string()),
+    /** the window of the figures over closed and landed work; null: all time */
+    days: z.number().int().nullable(),
+    rows: PlanStatsRows,
+    /** `follows` edges onto the shipped rows' Issues; not the hand filings of `read follow-ups` */
+    followUpsByEdge: z.strictObject({ followUps: count, shippedRows: count, perShippedRow: share }),
+    fixFollow72h: z.strictObject({ due: count, followed: count, share }),
+    firstVerification: z.strictObject({ watched: count, passed: count, share }),
+    /** what the leads of the plans' Issues cost; null: the usage figures were not read */
+    leadUsd: z.number().min(0).nullable(),
+    medianFiledToClosedHours: z.number().min(0).nullable(),
+    criticalPathDays: z.number().min(0),
+    horizonDays: z.number().min(0),
+    /** the dollars of the plans that state an `appetite.usd` against it */
+    appetite: z.strictObject({ usd: z.number().min(0), usedUsd: z.number().min(0).nullable(), share }).nullable(),
+  })
+  .meta({ id: 'PlanStatsModel' })
+export type PlanStatsModel = z.infer<typeof PlanStatsModel>

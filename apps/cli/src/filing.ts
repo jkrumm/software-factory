@@ -26,6 +26,7 @@ import {
   roadmapPlain,
   horizonPlain,
   planListPlain,
+  planStatsPlain,
   donePlain,
   seatsPlain,
   shipNotice,
@@ -274,6 +275,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: "One line per plan in the one rank order, the unranked after them; <project>/plan.yaml is a project's plan file. --format plain prints rank, status, product, plan, days of supply, ready, blocked by root class, held, and the lead dollars of its Issues over appetite.usd of plan.md (reported only: it cuts nothing).",
     plain: planListPlain,
     narrow: '--product',
+  },
+  'plan.stats': {
+    help: "<name> is a plan (<project>/<plan>; <project>/plan.yaml is a project's plan file) or a product. Every row the factory filed or the plan still holds counts in one class, so the classes sum to the rows. Follow-ups are follows edges onto shipped rows. --days limits follow-ups, fix-follow, verification passes and the median to work closed or landed in the window; rows, dollars, path, horizon and appetite are as of now.",
+    plain: planStatsPlain,
   },
   'read.roadmap': {
     help: "One row per product in the owner's Herdr groups. --format plain prints one line per product (group, product, health, rows done of the plan, horizon in days, planned of shipped in 7 days, the root wait, the next row), one folded line per group for the products with no open row, with their names last, and one to-plan line per product that runs dry or has no plan. --format json has the plan strip (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon and the 7 UTC days of ships. Work repos are never on it.",

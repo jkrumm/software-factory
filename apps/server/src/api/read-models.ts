@@ -37,6 +37,7 @@ import {
   HorizonModel,
   PlanListModel,
   PlanListQuery,
+  PlanStatsModel,
   StaleWaitsModel,
   TeamModel,
   LetterModel,
@@ -78,6 +79,7 @@ import { readPlanGraph } from '../read/plan-graph.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
 import { slateOf } from '../app/planning-slate.ts'
+import { readPlanStats } from '../read/plan-stats.ts'
 import { readProjectDigests } from '../read/digests.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProjectIndex } from '../read/project-index.ts'
@@ -811,6 +813,31 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'plan.list',
           summary:
             'the slate as a table, one line per plan in rank order: rank, status, product, days of supply, ready, blocked by root class, held and appetite used; --product narrows it',
+        },
+      },
+    )
+    .get(
+      '/plans/:name/stats',
+      async ({ params, query }) => {
+        if (!deps) return unavailable
+        const name = projectParam(params.name)
+        const days = query.days === undefined ? undefined : Number(query.days)
+        const model = await readPlanStats(deps.sql, { ...(await horizonOptions()), name, days })
+        if (!model) {
+          return Response.json(ErrorBody.parse({ error: `no plan or product ${name}`, code: 'not_found' }), {
+            status: 404,
+          })
+        }
+        return Response.json(PlanStatsModel.parse(model))
+      },
+      {
+        params: z.object({ name: z.string().min(1).max(200) }),
+        query: DaysQuery,
+        response: { 200: PlanStatsModel, ...errorResponses(400, 404, 422, 503) },
+        detail: {
+          operationId: 'plan.stats',
+          summary:
+            "the figures of one plan (<project>/<plan>) or of a product's plans: each row in one class (planned, filed, running, blocked by root class, held, shipped, dropped, cancelled), follow-ups per shipped row by follows edge, fix-follow at 72 h, first verification passes, lead dollars, median filed-to-closed, critical path left, horizon and appetite used; --days limits the figures over closed and landed work (1 to 90, default all time). Work repos are never on it",
         },
       },
     )

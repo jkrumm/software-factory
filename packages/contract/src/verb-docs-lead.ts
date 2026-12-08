@@ -281,6 +281,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory plan ready --repo software-factory --explain --format plain',
     index: ['owner', 'orchestrator'],
   },
+  'plan stats': {
+    task: 'read',
+    line: 'one plan or product: row classes and figures',
+    example: 'factory plan stats software-factory --format plain',
+    index: ['owner', 'orchestrator'],
+  },
   'plan show': {
     task: 'read',
     line: "one project's plan rows and their state",

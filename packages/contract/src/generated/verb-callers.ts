@@ -117,6 +117,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'plan rank': ['owner', 'orchestrator'],
   'plan resume': ['owner', 'orchestrator'],
   'plan shelve': ['owner', 'orchestrator'],
+  'plan stats': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read project-index': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read project-digests': ['owner', 'orchestrator', 'agent', 'read', 'member'],
   'read project-page': ['owner', 'orchestrator', 'agent', 'read', 'member'],

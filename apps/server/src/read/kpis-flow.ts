@@ -157,12 +157,14 @@ const FirstWatchRow = z.object({
  * First watches that ended in the window: how long each took, what failed in its last run (`name|detail`), and whether
  * that run saw no CI.
  */
-export async function firstWatches(sql: SQL, w: Window) {
+export async function firstWatches(sql: SQL, w: Window & { issues?: readonly string[] }) {
+  if (w.issues?.length === 0) return []
   const rows: unknown[] = await sql`
     SELECT w.answer, extract(epoch FROM w.answered_at - w.started_at) * 1000 AS ms,
       (SELECT k.checks::text FROM factory.quality_checks k WHERE k.watch_key = w.key ORDER BY k.n DESC LIMIT 1) AS checks
     FROM factory.quality_watches w
-    WHERE w.watch = 1 AND w.answer IN ('passed', 'regressed') AND w.answered_at >= ${w.from} AND w.answered_at < ${w.to}`
+    WHERE w.watch = 1 AND w.answer IN ('passed', 'regressed') AND w.answered_at >= ${w.from} AND w.answered_at < ${w.to}
+      AND ${w.issues === undefined ? sql`true` : sql`w.issue_id IN ${sql([...w.issues])}`}`
   return rows.map((raw) => {
     const row = FirstWatchRow.parse(raw)
     const checks = row.checks === null ? [] : LastRun.parse(JSON.parse(row.checks))
