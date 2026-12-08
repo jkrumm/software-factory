@@ -1,13 +1,16 @@
 import { ArrowsCounterClockwiseIcon, DatabaseIcon, TextAlignLeftIcon, TimerIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
-import { useState } from 'react'
+import { externalHref } from 'basalt-ui'
+import { EventList } from 'basalt-ui/cards'
+import { Facts } from 'basalt-ui/page'
+import type { ComponentProps } from 'react'
 import { InfoHint } from '@/components/kit/info-hint'
 import { Lozenge } from '@/components/kit/lozenge'
 import { MiniBars } from '@/components/kit/mini-bars'
 import { Section } from '@/components/kit/section'
 import { StatCard } from '@/components/kit/stat-card'
 import { durationWords } from '@/components/kit/step-rail'
-import { countWords, originWords, SESSION_STATE_WORDS, triageKindWords, trustWords } from '@/lib/issue'
+import { agoWords, countWords, originWords, SESSION_STATE_WORDS, triageKindWords, trustWords } from '@/lib/issue'
 import {
   attemptSeries,
   cacheShare,
@@ -20,11 +23,11 @@ import {
   triageAt,
 } from '@/lib/issue-page'
 import { spanWords } from '@/lib/needs'
-import { aboutLine, type SignalPart, signalParts, sourceLabel } from '@/lib/plain'
+import { aboutLine, signalParts, sourceLabel } from '@/lib/plain'
 import { Ago } from './ago'
-import { SourceLink } from './source-link'
 
 type Issue = ReadIssueDetail
+type SignalEntry = ComponentProps<typeof EventList>['items'][number]
 
 /** A share as a percent; null (no prompt tokens) is `null` so the card draws its dash, never a word. */
 const percent = (share: number | null): string | null => (share === null ? null : `${Math.round(share * 100)}%`)
@@ -151,96 +154,60 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
             </div>
             {session.summary ? <p className="line-clamp-2">{session.summary}</p> : null}
           </div>
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- three right-aligned mono figures in a column at the row's end; Facts draws left-aligned text and takes its width from its parent, not from these figures; upstream:5798 */}
-          <dl className="hidden shrink-0 grid-cols-3 gap-x-5 text-right @regular:grid">
-            {[
-              { label: 'Active time', value: durationWords(session.insights.workingMs) },
-              { label: 'Tokens in', value: tokensOf(session.insights, session.insights.tokens.input) },
-              { label: 'Tokens out', value: tokensOf(session.insights, session.insights.tokens.output) },
-            ].map(({ label, value }) => (
-              <div key={label} className="min-w-20">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="font-mono text-xs tabular-nums" title={value === null ? TOKENS_NOT_COUNTED : undefined}>
-                  {value ?? '–'}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <div className="hidden shrink-0 @regular:block">
+            <Facts
+              layout="figures"
+              rows={[
+                { label: 'Active time', value: durationWords(session.insights.workingMs) },
+                { label: 'Tokens in', value: tokensOf(session.insights, session.insights.tokens.input) },
+                { label: 'Tokens out', value: tokensOf(session.insights, session.insights.tokens.output) },
+              ].map(({ label, value }) => ({
+                label,
+                value: value ?? <span title={TOKENS_NOT_COUNTED}>–</span>,
+              }))}
+            />
+          </div>
         </li>
       ))}
     </ol>
   )
 }
 
-/** A signal's words with its times as "5 min ago" (the absolute time on hover). */
-function Parts({ parts, now }: { parts: SignalPart[]; now: number }) {
-  return parts.map((part, index) =>
-    part.kind === 'time' ? (
-      <Ago key={`${index}|${part.iso}`} iso={part.iso} now={now} />
-    ) : (
-      <span key={`${index}|${part.text}`}>{part.text}</span>
-    ),
-  )
-}
+/** A signal's words as one string, its times as "5 min ago". */
+const signalWords = (value: string, now: number): string =>
+  signalParts(value)
+    .map((part) => (part.kind === 'time' ? agoWords(part.iso, now) : part.text))
+    .join('')
 
-/** A signal's text; a long one is clamped to four lines until asked for. */
-function SignalText({ parts, now }: { parts: SignalPart[]; now: number }) {
-  const [all, setAll] = useState(false)
-  const plain = parts.map((part) => (part.kind === 'text' ? part.text : '10 min ago')).join('')
-  const long = plain.length > 280 || plain.split('\n').length > 4
-  return (
-    <div className="flex max-w-xl flex-col items-start gap-1">
-      <p className={all || !long ? 'whitespace-pre-wrap' : 'line-clamp-4 whitespace-pre-wrap'}>
-        <Parts parts={parts} now={now} />
-      </p>
-      {long ? (
-        // oxlint-disable-next-line basalt/primitive-bypass -- a text link that unclamps the lines above it: ui/button has no link variant and Pressable takes no link styling; upstream:5798
-        <button
-          type="button"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-          className="cursor-pointer rounded-md text-xs text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          {all ? 'Show less' : 'Show all'}
-        </button>
-      ) : null}
-    </div>
-  )
-}
-
+/** How the Issue came to be: each signal whole, newest amendment last. */
 function Triage({ issue, now }: { issue: Issue; now: number }) {
-  if (issue.triage.length === 0)
-    return <p className="text-sm text-muted-foreground">Filed directly, not from a signal.</p>
+  const items = issue.triage.map((line, index): SignalEntry => {
+    const kind = [`${triageKindWords(line.kind)}, ${trustWords(line.trust)}`, sourceLabel(line.source)]
+      .filter(Boolean)
+      .join(' · ')
+    const title = signalWords(line.title, now)
+    const text = signalWords(line.text, now)
+    const body = [title ? kind : '', text].filter(Boolean).join('\n')
+    const item = {
+      id: `${line.at}|${line.title}|${line.text}`,
+      at: new Date(triageAt(issue, index)),
+      actor: `${index === 0 ? 'Filed by' : 'Amended by'} ${originWords(line.origin).toLowerCase()} ·`,
+      title: title || kind,
+      ...(body ? { body } : {}),
+    }
+    // an outside link, only when it is http(s)
+    return line.link !== null && /^https?:\/\//i.test(line.link) ? { ...item, href: externalHref(line.link) } : item
+  })
   return (
-    <ol className="flex flex-col text-sm">
-      {issue.triage.map((line, index) => {
-        const source = sourceLabel(line.source)
-        const title = signalParts(line.title)
-        const text = signalParts(line.text)
-        return (
-          // oxlint-disable-next-line basalt/primitive-bypass -- a signal's source line, title, whole text and link, parted by the Console's hairline (DESIGN.md); EventList folds a body to one line inside a titled card; upstream:5798
-          <li key={`${line.at}|${line.title}|${line.text}`} className="flex flex-col gap-1 py-3 not-first:border-t">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="font-medium">
-                {index === 0 ? 'Filed by' : 'Amended by'} {originWords(line.origin).toLowerCase()}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {triageKindWords(line.kind)}, {trustWords(line.trust)}
-              </span>
-              {source ? <span className="text-xs text-muted-foreground">{source}</span> : null}
-              <Ago iso={triageAt(issue, index)} now={now} className="font-mono text-xs text-muted-foreground" />
-            </div>
-            {title.length > 0 ? (
-              <p className="max-w-xl font-medium">
-                <Parts parts={title} now={now} />
-              </p>
-            ) : null}
-            {text.length > 0 ? <SignalText parts={text} now={now} /> : null}
-            <SourceLink href={line.link}>Open the source</SourceLink>
-          </li>
-        )
-      })}
-    </ol>
+    <EventList
+      title="How it came to be"
+      headingLevel={2}
+      text="whole"
+      bodyRows="fit"
+      now={now}
+      items={items}
+      empty={items.length === 0 ? { cause: 'Filed directly, not from a signal.' } : null}
+    />
   )
 }
 
@@ -258,9 +225,7 @@ export function Overview({ issue, now }: { issue: Issue; now: number }) {
       <Section title="Attempts" hint="attempt" aside={<span className="tabular-nums">{issue.sessions.length}</span>}>
         <Attempts issue={issue} now={now} />
       </Section>
-      <Section title="How it came to be">
-        <Triage issue={issue} now={now} />
-      </Section>
+      <Triage issue={issue} now={now} />
     </div>
   )
 }

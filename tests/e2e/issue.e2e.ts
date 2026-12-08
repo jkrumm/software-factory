@@ -236,16 +236,18 @@ test('the overview figures are the totals of the API, with a bar per attempt', a
     await expect(row).toContainText(`Turn ${session.turn}`)
   }
 
-  const triage = section(page, 'How it came to be')
+  // a titled card, not a named region: its heading names it
+  const triage = page
+    .locator('[data-slot="event-list"]')
+    .filter({ has: page.getByRole('heading', { level: 2, name: 'How it came to be' }) })
   await expect(triage.getByText('Filed by you')).toBeVisible()
   await expect(triage.getByText('Amended by you')).toBeVisible()
   await expect(triage.getByText('The job fails silently when the disk is full.')).toBeVisible()
   await expect(triage.getByText('It also needs to report the last run time.')).toBeVisible()
-  // an agent's amendment is words: the time is relative with the absolute one on hover, no source label, env name or command
+  // an agent's amendment is words: the time is relative, no source label, env name or command
   const steward = triage.getByRole('listitem').filter({ hasText: 'Amended by' }).last()
   await expect(steward).toContainText('Agent in orion')
-  await expect(steward.locator('time[title]').first()).toBeVisible()
-  await expect(steward).toContainText('idle since')
+  await expect(steward).toContainText(/idle since .*(ago|just now)/)
   const words = await triage.innerText()
   expect(words).not.toMatch(/\d{4}-\d\d-\d\dT|agent:|FACTORY_STEWARD|Reproduce/)
   await noIds(page, idsOf(issue))
