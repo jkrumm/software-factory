@@ -77,6 +77,7 @@ import {
   reloginCandidates,
   RELOGIN_ASK_INTERVAL_MS,
   RELOGIN_CAP_INTERVAL_MS,
+  RELOGIN_PUSH_INTERVAL_MS,
   type LoginRow,
   type RefreshResult,
   freshnessOf,
@@ -745,7 +746,7 @@ describe('re-login asks', () => {
     const dir = tmp()
     const asked: string[] = []
     const o = run(dir, NOW, [warn('me'), warn('iu')], (id) => void asked.push(id))
-    expect(o).toEqual({ asked: ['me'], failed: [], capped: ['iu'] })
+    expect(o).toEqual({ asked: ['me'], failed: [], capped: ['iu'], pushed: [] })
     expect(run(dir, NOW + 10 * 60_000, [warn('iu')], (id) => void asked.push(id)).capped).toEqual(['iu']) // still inside the hour
     expect(run(dir, NOW + RELOGIN_CAP_INTERVAL_MS, [warn('iu')], (id) => void asked.push(id)).asked).toEqual(['iu'])
     expect(asked).toEqual(['me', 'iu'])
@@ -764,7 +765,7 @@ describe('re-login asks', () => {
         if (c.id === 'me') throw new Error('spawn boom')
       },
     })
-    expect(first).toEqual({ asked: ['iu'], failed: ['me'], capped: [] })
+    expect(first).toEqual({ asked: ['iu'], failed: ['me'], capped: [], pushed: [] })
     expect(logs).toEqual(['re-login ask for me failed: spawn boom'])
     const asked: string[] = []
     // me retries on the next run (stamp and cap were given back by the failure; iu took the cap, so wait an hour)
@@ -808,6 +809,82 @@ describe('re-login asks', () => {
     writeFileSync(join(dir, 'me.relogin-ask.json'), JSON.stringify({ ts: NOW + 5 * RELOGIN_ASK_INTERVAL_MS }))
     expect(run(dir, NOW, [warn('me')], () => {}).asked).toEqual(['me'])
     expect(loadCache(dir).samples).toEqual({})
+    rmSync(dir, { recursive: true })
+  })
+
+  const pushRun = (dir: string, now: number, logins: LoginRow[], sent: string[], results = none) =>
+    askRelogins({ results, logins, now, dir, ask: () => {}, push: (m) => void sent.push(m) })
+
+  test('push: with the ask at t0, nothing at 5 h 59 min, again at 6 h', () => {
+    const dir = tmp()
+    const sent: string[] = []
+    expect(pushRun(dir, NOW, [warn('me')], sent)).toMatchObject({ asked: ['me'], pushed: ['me'] })
+    expect(sent).toEqual([
+      'Claude login me needs your approval (login ends in 3 d): approve the page that is open, or run claude-relogin me.',
+    ])
+    expect(pushRun(dir, NOW + RELOGIN_PUSH_INTERVAL_MS - 60_000, [warn('me')], sent).pushed).toEqual([])
+    expect(pushRun(dir, NOW + RELOGIN_PUSH_INTERVAL_MS, [warn('me')], sent)).toMatchObject({
+      asked: [],
+      pushed: ['me'],
+    })
+    expect(sent).toHaveLength(2)
+    rmSync(dir, { recursive: true })
+  })
+  test('push: a renewed login clears both stamps, and the next candidacy asks and pushes at once', () => {
+    const dir = tmp()
+    const sent: string[] = []
+    pushRun(dir, NOW, [warn('me')], sent)
+    pushRun(dir, NOW + 1000, [row('me', 'PASS')], sent, { me: 'auth-ok' })
+    expect(existsSync(join(dir, 'me.relogin-ask.json'))).toBe(false)
+    expect(existsSync(join(dir, 'me.relogin-push.json'))).toBe(false)
+    expect(pushRun(dir, NOW + RELOGIN_CAP_INTERVAL_MS, [warn('me')], sent)).toMatchObject({
+      asked: ['me'],
+      pushed: ['me'],
+    })
+    expect(sent).toHaveLength(2)
+    rmSync(dir, { recursive: true })
+  })
+  test('push: a dead login with a far end date keeps its stamps through a run that proves nothing', () => {
+    const dir = tmp()
+    const sent: string[] = []
+    pushRun(dir, NOW, [row('me', 'PASS')], sent, { me: 'auth-failed' })
+    for (const results of [none, { me: 'unresolved' as const }, { me: 'deferred' as const }])
+      expect(pushRun(dir, NOW + 1000, [row('me', 'PASS')], sent, results)).toMatchObject({ asked: [], pushed: [] })
+    expect(existsSync(join(dir, 'me.relogin-ask.json'))).toBe(true)
+    expect(existsSync(join(dir, 'me.relogin-push.json'))).toBe(true)
+    rmSync(dir, { recursive: true })
+  })
+  test('push: a capped account is not pushed; a capped re-ask of an asked one still is', () => {
+    const dir = tmp()
+    const sent: string[] = []
+    expect(pushRun(dir, NOW, [warn('me'), warn('iu')], sent).pushed).toEqual(['me'])
+    const later = NOW + RELOGIN_ASK_INTERVAL_MS
+    expect(pushRun(dir, later, [warn('iu'), warn('me')], sent)).toMatchObject({
+      asked: ['iu'],
+      capped: ['me'],
+      pushed: ['iu', 'me'],
+    })
+    rmSync(dir, { recursive: true })
+  })
+  test('push: a push that throws never fails the run and is retried; without a push command nothing is pushed', () => {
+    const dir = tmp()
+    const logs: string[] = []
+    const o = askRelogins({
+      results: none,
+      logins: [warn('me')],
+      now: NOW,
+      dir,
+      ask: () => {},
+      push: () => {
+        throw new Error('push boom')
+      },
+      log: (m) => logs.push(m),
+    })
+    expect(o).toEqual({ asked: ['me'], failed: [], capped: [], pushed: [] })
+    expect(logs).toEqual(['re-login push for me failed: push boom'])
+    expect(run(dir, NOW + 1000, [warn('me')], () => {}).pushed).toEqual([])
+    expect(existsSync(join(dir, 'me.relogin-push.json'))).toBe(false)
+    expect(pushRun(dir, NOW + 2000, [warn('me')], []).pushed).toEqual(['me'])
     rmSync(dir, { recursive: true })
   })
 })
@@ -2340,6 +2417,29 @@ describe('CLI (isolated HOME)', () => {
     cli(['refresh', '--ids', 'iu'], env)
     await Bun.sleep(300)
     expect(existsSync(asks)).toBe(false)
+  })
+
+  test('refresh --all pushes with the ask through the host push command, and a failing one never fails the run', async () => {
+    const pushes = join(home, 'pushes.log')
+    const registry = join(home, 'registry-push.json')
+    const base = JSON.parse(readFileSync(join(home, 'registry.json'), 'utf8')) as Registry
+    const push = `printf '%s\\n' {message} >> "${pushes}"; exit 1`
+    writeFileSync(registry, JSON.stringify({ ...base, host: { ...base.host, push } }))
+    const deadBin = join(home, 'bin-dead-push')
+    mkdirSync(deadBin, { recursive: true })
+    writeFileSync(join(deadBin, 'claude'), `#!/bin/sh\necho '{"loggedIn": false}'\n`)
+    chmodSync(join(deadBin, 'claude'), 0o755)
+    const r = cli(['refresh', '--all'], {
+      CLAUDE_ACCOUNTS_REGISTRY: registry,
+      CLAUDE_ACCOUNTS_RELOGIN: '/dev/null',
+      CLAUDE_ACCOUNTS_CACHE_DIR: join(home, 'cache-push'),
+      PATH: `${deadBin}:${bin}:${process.env.PATH}`,
+    })
+    expect(r.rc).toBe(0)
+    expect(r.err).toContain('pushed the re-login notice for iu')
+    for (let i = 0; i < 100 && !(existsSync(pushes) && readFileSync(pushes, 'utf8').trim() !== ''); i++)
+      await Bun.sleep(50)
+    expect(readFileSync(pushes, 'utf8')).toContain('Claude login iu needs your approval (login is dead)')
   })
 
   test('latest: newest transcript of the cwd under $HOME/.claude/projects; exit 1 when there is none', () => {

@@ -62,7 +62,7 @@ import { latestSessionId, sessionAccount } from './sessions.ts'
 import { spawnDetached, spawner } from './spawn.ts'
 import { type HealthRow, gradeMachine, worst } from './health.ts'
 import { readHealthCache, writeHealthCache } from './health-cache.ts'
-import { fetchPeerUsage, machineSnapshot, notifyIfChanged, reloginAsk } from './owner.ts'
+import { fetchPeerUsage, machineSnapshot, notifyIfChanged, pushNotice, reloginAsk } from './owner.ts'
 import { versionLine } from './version.ts'
 import {
   type HistoryTarget,
@@ -204,6 +204,7 @@ const loginExpiry = (reg: Registry, now: number, ids?: string[]) =>
 /**
  * Keepalive only: a dead login, or one inside its last 7 days, starts the host block's `reloginAsk` command once per 24 h,
  * detached. How it reaches the owner is the command's business; the login itself needs their approval in the browser.
+ * With a `push` command an asked login is pushed every 6 h until it is renewed.
  */
 function askForRelogins(reg: Registry, results: Record<string, RefreshResult>): void {
   if (!reg.host?.reloginAsk) return // no host block, no ask: the login is the user's to renew (health names the command)
@@ -214,9 +215,11 @@ function askForRelogins(reg: Registry, results: Record<string, RefreshResult>): 
       logins: loginExpiry(reg, now),
       now,
       ask: reloginAsk(reg.host.reloginAsk),
+      push: reg.host.push ? pushNotice(reg.host.push) : undefined,
       log: (m) => console.error(`claude-account: ${m}`),
     })
     for (const id of o.asked) console.error(`claude-account: started the re-login ask for ${id} (not again for 24 h)`)
+    for (const id of o.pushed) console.error(`claude-account: pushed the re-login notice for ${id} (not again for 6 h)`)
     if (o.capped.length)
       console.error(`claude-account: re-login ask for ${o.capped.join(', ')} deferred (one per hour)`)
   } catch (e) {

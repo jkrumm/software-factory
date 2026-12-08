@@ -18,7 +18,7 @@ lists the verbs, `claude-account <verb> --help` one in full; `claude-account --v
 | What | Where |
 |-|-|
 | Registry | `$CLAUDE_ACCOUNTS_REGISTRY`, else `~/.config/claude-accounts/registry.json` when it exists, else the dotfiles checkout's `config/claude-accounts.json` |
-| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.refresh.claim`, `.relogin-ask.json`; `feeds.jsonl` (one line per statusline feed: account, the config dir and how it resolved, session id and pid, the figures, `w_refused`; 256 KiB, then `feeds.jsonl.1`) |
+| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.refresh.claim`, `.relogin-ask.json`, `.relogin-push.json`; `feeds.jsonl` (one line per statusline feed: account, the config dir and how it resolved, session id and pid, the figures, `w_refused`; 256 KiB, then `feeds.jsonl.1`) |
 | Pick log | `~/.local/share/claude-accounts/picks.jsonl` (`$CLAUDE_ACCOUNTS_PICKS`); usage tracker, the browser extension and the dashboards read it |
 | History | `~/.local/share/claude-accounts/` (`$CLAUDE_ACCOUNTS_HISTORY` is the directory): `samples-YYYY-MM.jsonl` and `resets.jsonl` (§History) |
 | Mode overrides | `~/.local/share/claude-accounts/modes.json` (`$CLAUDE_ACCOUNTS_MODES`) and its audit `modes.jsonl` (§Modes) |
@@ -84,6 +84,7 @@ registry unreadable and names the field); keys it does not know are ignored.
       "wake": { "notify": "<local cmd, {message}>" } }
   ],
   "reloginAsk": "<cmd, {id} {reason}>",
+  "push": "<cmd, {message}>",
   "reloginFix": "claude-relogin {id} --machine {machine}",
   "afterAdd": "<cmd, {id} {dir} {plan}>"
 }
@@ -95,6 +96,7 @@ registry unreadable and names the field); keys it does not know are ignored.
 | `peer` | The other machine, reached with ssh (BatchMode, 5 s connect). `refresh` reads its `claude-account usage --json` once per run (20 s cap) and imports its samples; `health` reads its snapshot. `bin` is its claude-account (default `$HOME/.local/bin/claude-account`); `fixedVerbs`: its key runs the verbs `account-usage`, `account-snapshot`, `account-snapshot-core` only; `herdrCore`: `health` goes through the herdr-cores first, plain ssh only when none answers (a NOTE line says so) | `CLAUDE_ACCOUNTS_SSH`, `CLAUDE_ACCOUNTS_HC` |
 | `wake` | `health --wake` runs `notify` locally when the picture of non-ok rows changed (once per 12 h for the same one) | |
 | `reloginAsk` | `refresh --all` starts it detached for a dead login or one inside its last 7 days: once per 24 h per account, once per hour per machine. How it reaches the human (a browser page, a chat message) is the command's business | |
+| `push` | `refresh --all` starts it detached for a login that was asked for (`reloginAsk`) and still needs the human: with the ask, then every 6 h (stamp `<id>.relogin-push.json`). A push never opens a page. A login that works again and ends more than 7 days out gives both stamps back. `{message}` names the account and the reason, at most 300 characters | |
 | `reloginFix` | The repair hint of a `health` row. Absent: this machine's own login command (`claude auth login`, with `CLAUDE_CONFIG_DIR` for another dir) | |
 | `afterAdd` | Runs once after `add` wrote the entry and created the directory: machine setup such as rendered settings or MCP registration. `$CLAUDE_ACCOUNT_ID`, `_DIR` and `_PLAN` are set too. A failing command leaves the account registered and `add` exits 1 | |
 
