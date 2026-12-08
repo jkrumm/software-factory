@@ -1,0 +1,15 @@
+title: Audio step runner on Effect, part 1 - the ffmpeg and ffprobe runner
+seat:
+  role: lead
+  moveUp: true
+repo: agent-workflows
+prio: -10
+needs:
+  - ag-eff-agw-prep
+facts:
+  why: "The owner's, 2026-12-06: agw's audio step runner is the first consumer of the Effect track. Its cut paths are the class agw fixed by hand 8 times in 60 days (for example \"podcast synthesis stops with its step\"). A scope per process gives the cut a finalizer instead of a hand-written cleanup."
+  what: packages/audio/src/run/ffmpeg.ts (new), packages/audio/src/run/index.ts, packages/audio/src/media/audio.ts (the process helper at about line 141 and the ffmpegMedia port delegate to it), packages/audio/src/run/ffmpeg.test.ts (new); media/audio.test.ts stays as it is.
+  change: "Replace the process runner behind the unchanged MediaPort with an Effect program: the process acquired with acquireRelease and killed in the finalizer, stdin and output as today, a non-zero exit returned as today (not thrown), a cut as a typed ClientGone, run through one Effect.runPromise(program, { signal }) at the port. No effect/unstable: Bun.spawn wrapped in acquireRelease. Measure the cold start of the audio process boot and one 10 second transcode against main."
+  acceptance: The characterization tests of row ag-eff-agw-prep pass unchanged; bun test packages/audio passes; cold start and the transcode are within 50 ms of main (numbers in the Issue's ship note); the lint and boundary tests pass; make check-fast passes.
+  decided: "Behaviour identical, mechanism changed: this plan's. The 50 ms line is the lens run's (E6)."
+  not: The Replicate poll (ag-eff-agw-poll), telemetry (ag-eff-agw-entry).

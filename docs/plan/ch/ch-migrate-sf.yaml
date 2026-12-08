@@ -1,0 +1,22 @@
+title: Split the factory's own docs/plan.yaml into plan folders, keeping every key and every row state
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - ch-folder-rows-served
+  - "#5292"
+  - ch-plan-tidy
+  - ch-migrate-fpp
+facts:
+  why: "This file is the one every other change of this plan appends to while it moves: it holds 45 rows (stubs, read rows on `after_days`, the renovation's tails), and its merge driver exists only for it. It moves last of the owned plans and in one plan-only commit."
+  what: docs/plan.yaml, docs/plan/<plan>/plan.md (new), docs/plan/<plan>/<key>.yaml (new), docs/plan/<plan>/done/<key>.yaml (new), .gitattributes (read only here).
+  change: |-
+    1. Before: save `factory plan show software-factory --format json`.
+    2. `factory plan split --by-prefix --verify` (the prefixes are `ren` for the renovation, `lead` for the lead-brief rows, and whichever plans the other tracks have added by then); each `plan.md` takes its header comment.
+    3. `docs/plan.yaml` becomes `rows: []`. Rows that other tracks added to it since the plan split began are moved by the same command, never dropped; a key must not exist in both layouts.
+    4. `factory plan check docs/plan` passes; commit as one plan-only change; sync; compare states with the saved file.
+  acceptance: factory plan check docs/plan exits 0 and `rg -n "^  - key:" docs/plan.yaml` finds nothing. After the sync every row key has the same state and reason class as before, no Issue was filed or cancelled by the change, and the read rows with `after_days` (e.g. `ren-read-flow`) keep their release time.
+  decided: |-
+    Moved last, after the pilot and the probe's first repos, and after tidy exists, so the stubs go to `done/` in the same pass: this plan's.
+    The merge driver and the legacy reader stay until ch-contract-code, so a branch that still appends a legacy row is read, not lost: this plan's.
+  not: "Removing the driver, `.gitattributes`'s line and the legacy reader: ch-contract-code."

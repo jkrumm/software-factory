@@ -1,0 +1,11 @@
+title: Hand the queue duties of the build supervision to the Queue Manager when its first week holds
+kind: chore
+needs:
+  - tm-qm-week-read
+facts:
+  why: The hourly Opus supervision has had no subject since pass 129, costs about 88 list dollars a week, compacted 17 times and stalled three times at an account wall (E1). Its acts that mattered move to the Queue Manager (queue) and to the throughput work after his return.
+  what: brain/wiki/software-factory/build-2026-12/runbook.md (the build supervision runbook in the vault) only.
+  change: "Read tm-qm-week-read. If the Queue Manager held (stale waits falling, idle shifts under half, no reversed act left standing), edit the build supervision runbook (vault wiki/software-factory/build-2026-12/runbook.md) so the supervision stops acting on the queue (holds, Errands, bursts, seats) and keeps only the plan: progress, failed rows, re-cuts the Queue Manager cannot make. If it did not hold, write why in the runbook Log and leave both running."
+  acceptance: The runbook names the Queue Manager as the queue owner and lists what the supervision still does, or its Log says why not; nothing else changes.
+  decided: "The renovation supervision tab was replaced on 2026-12-06 by the build supervision, a named Herdr tab with a loop that governs this plan: the owner's, 2026-12-06."
+  not: "Closing the supervision tab: it ends with the plan."

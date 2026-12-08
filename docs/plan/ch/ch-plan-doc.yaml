@@ -1,0 +1,15 @@
+title: The plan page and the architecture chapter describe plan folders alone, as pictures
+needs:
+  - ch-contract-schema
+gates:
+  - date: 2027-03-09
+facts:
+  why: "`factory plan schema` prints docs/plan.md to every agent and the legacy layout fills most of it: rows, `after_needs`, pruning, stubs, the merge driver. After the contract the page must say one thing: a plan is a folder."
+  what: docs/plan.md, docs/architecture.md, docs/operations.md, docs/AGENTS.md (read first), apps/server/test/planning/plan.test.ts.
+  change: |-
+    1. Read docs/AGENTS.md. Rewrite `docs/plan.md` for folders: the model in one picture (plan, row, Issue, edges and gates), one rule per section, the row's fields, the four edge kinds and what a close does to each, the gates, `done/`, filing at merge, templates, the checks and what `plan check` prints. Keep one example row that the test parses, because agents copy it.
+    2. `docs/architecture.md`: the planning chapter in the same words. `docs/operations.md`: delete "Rebasing a plan file".
+    3. Run the repo's docs check (`make docs-check`) and, per docs/AGENTS.md, the picture and prose checks it names.
+  acceptance: apps/server/test/planning/plan.test.ts passes (the page's example parses under the folder schema); make docs-check and make check-fast pass; rg -n "plan\.yaml" docs finds nothing outside docs/decisions.md.
+  decided: "One example row stays in the page although docs are pictures: the page is the agents' only format reference: this plan's. The owner may overrule this."
+  not: "The /plan skill's text: the planning track."

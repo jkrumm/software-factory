@@ -37,7 +37,6 @@ describe('docs/plan.yaml', () => {
     const result = parsed(await Bun.file(join(ROOT, 'docs', 'plan.yaml')).text(), Object.keys(project.project.lanes))
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.plan.rows.length).toBeGreaterThan(0)
     // opus rows without a seat.why are warned about, never refused (the owner's plan carries them); nothing else warns
     expect(result.warnings.filter((warning) => !warning.includes('seat.why'))).toEqual([])
   })

@@ -1,0 +1,14 @@
+title: The Basalt Maintainer's packet states the share of the libraries' list dollars spent on consumer asks
+kind: feature
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - "#5425"
+facts:
+  why: "Its charter's line ends in consumer asks: <share> of library dollars. The packet of its first shift (7 December) carried release lag and waivers but no cost split by filer, so the line cannot state it; the member asked for it with signal file."
+  what: apps/server/src/read/packet-basalt-maintainer.ts (the Libraries section or the issue section), the usage record read the weekly budget uses (apps/server/src/read/team-spend.ts), apps/server/test/read/packet-basalt.test.ts, team/basalt-maintainer.md (Figure).
+  change: "The packet gives one line: of the list dollars spent on the three libraries' Issues in a stated window, the share spent on Issues a consumer asked for (filed by a signal of an agent: source that is a consumer). The window and the numerator and denominator are printed with the share. A usage record that cannot be read prints unread, never 0."
+  acceptance: bun test apps/server/test/read/packet-basalt.test.ts passes with a case giving two library Issues of known cost, one filed by a consumer, and the share; make check passes.
+  decided: A 7-day window and the share by list dollars (this plan's). A consumer is the filer when the Issue's signal source is agent:<consumer>.
+  not: "A new stored column or a read of its own: the packet line only. A work repo's name or words."

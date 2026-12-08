@@ -1,0 +1,13 @@
+title: Read the factory-throughput items 30 days after the first call
+kind: chore
+prio: -50
+needs:
+  - row: ag-ft-factory
+    days: 30
+facts:
+  why: The Throughput Engineer's figure is the red share of test-slot minutes (24.8 % in the lens run, G02) and the share of improvement Issues whose figure moved.
+  what: apps/server/src/domains/improve/throughput.ts (the ledger's figures); factory read throughput; factory read finders; a Report with factory artifact new.
+  change: "Over the 30 days: items filed by type, the share whose read-after said moved, flat or worse, the red share of slot minutes now against 24.8 %, calls made and their cost. Verdict: keep, retune or end."
+  acceptance: A Report states the figures with window and baseline, or says which cannot be read.
+  decided: "30 days: this plan's, because a ship's figure is read 3 days later and a month holds enough items."
+  not: Any change of the workflow.

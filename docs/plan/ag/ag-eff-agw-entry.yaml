@@ -1,0 +1,17 @@
+title: Audio runner takes basalt-server's Effect telemetry layer - spans for ffmpeg and the poll
+seat:
+  role: lead
+  moveUp: true
+repo: agent-workflows
+prio: -10
+needs:
+  - ag-eff-entry-telemetry
+  - ag-eff-agw-ffmpeg
+  - ag-eff-agw-poll
+facts:
+  why: "The owner's, 2026-12-06: agw's audio step runner is the first consumer of the entry. It proves the second shape of the layer, on a caller's own tracer provider, because agw owns its SDK (packages/middleware/src/telemetry.ts) at the same OpenTelemetry versions as basalt-server."
+  what: packages/audio/package.json (basalt-server exact, plus the bridge peer), bun.lock, packages/audio/src/run/telemetry.ts (new), packages/middleware/src/telemetry.ts (expose the provider the process built), packages/audio/src/run/ffmpeg.ts and poll.ts (named spans), packages/audio/test/effect-boundary.test.ts (the bridge allowed in run/telemetry.ts only).
+  change: Build the layer from agw's tracer provider through the entry's second constructor and give the two programs spans named audio.ffmpeg and audio.replicate.poll as children of the step's span. If adding basalt-server for one subpath drags in anything but optional peers, stop and report it in the ship note.
+  acceptance: A test with agw's in-memory exporter shows both spans as children of the step span with the run id; after the deploy agw hdx query clickstack_search over the audio service shows them for one real unit (the lead reads it back); cold start within 50 ms of main; make check-fast passes.
+  decided: "The bridge is used despite its unstable tag: the owner's, 2026-12-06. Exact pins: this plan's."
+  not: packages/runtime and packages/capabilities (the next seam only if the 30 day read says so).

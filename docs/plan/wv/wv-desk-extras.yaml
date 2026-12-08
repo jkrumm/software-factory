@@ -1,0 +1,14 @@
+title: Open a board row in place and add the week grid at the desk
+seat:
+  role: lead
+  moveUp: true
+prio: -5
+needs:
+  - "#5423"
+facts:
+  why: "At 1800 by 1200 the board has room for what the tablet folds: a row opens to its plan's rows, and a products-by-days grid of planned ships shows where the week went (E5 \"Desk\")."
+  what: apps/console/src/components/pulse/board-row.tsx, apps/console/src/components/pulse/week-grid.tsx (new), apps/console/src/queries/roadmap.ts, apps/console/src/lib/roadmap-page.ts, apps/console/src/routes/index.tsx, apps/console/test/roadmap-page.test.ts.
+  change: At 1200 and up a row opens in place, two levels at most (product, then its plan's rows with key, state, what each waits on), from the existing GET /v1/projects/<name>/plan read (ProjectPlanModel), not a new one; on the tablet the same click opens a peek. Add the week grid as a Heatmap of planned ships by product and day from the roadmap week field. Chain column and critical path are not built here (they need the plan graph of the work-graph change).
+  acceptance: "cd apps/console && bun test test/roadmap-page.test.ts passes (expansion state follows the address, the grid cells sum to the strip's planned count). make check-fast passes. Evidence: shots at 1800 by 1200 with free-planning-poker and brain opened, both themes, three review rounds."
+  decided: "Expansion uses the project plan read: this plan's, no new read for two levels."
+  not: "The chain column: a row after the work-graph change's graph read. The tablet layout: wv-pulse-compose."

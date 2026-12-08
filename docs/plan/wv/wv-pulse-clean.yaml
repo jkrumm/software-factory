@@ -1,0 +1,14 @@
+title: Delete the Pulse blocks the new layout replaced
+seat:
+  role: lead
+  moveUp: true
+prio: -5
+needs:
+  - "#5423"
+facts:
+  why: The new Pulse no longer mounts the four-state work card, oldest waits, runway, shipped, subscriptions, machines, limit, Overnight or the time chart. Dead components and the runway words on Work and Capacity would keep two vocabularies alive (G09 finding 7).
+  what: apps/console/src/components/pulse/{night,runway,shipped,oldest,work,limit,capacity}.tsx (deleted), apps/console/src/components/pulse/phone.tsx, apps/console/src/components/pulse/time-chart.tsx (moves to apps/console/src/components/capacity/ and joins detail.tsx there as a fold), apps/console/src/components/work/summary.tsx, apps/console/src/components/capacity/limit.tsx, apps/console/src/lib/capacity.ts, apps/console/src/lib/pulse-page.ts, and their unit tests in apps/console/test.
+  change: "Delete the unmounted blocks and what only they used (nightVisit, nightFigures, runway words and the 'Arrivals keep up' sentence in the two lib files). Move the time chart to Capacity as one closed fold (\"Queue over time\", drawn only when opened, like the other details). Work's summary and Capacity's limit card stop reading runway: remove the lines, keep what else they show. The server still sends runway until wv-runway-drop: the Console just stops reading it."
+  acceptance: "the Console unit tests of the Pulse and Capacity pass; rg -i \"runway|night\" apps/console/src finds only the retired-word allow lines and the unrelated word; make check-fast passes. Evidence: a shot of Capacity with the new fold open, and of Work's summary, at 1800 by 1200."
+  decided: "The time chart moves, it is not deleted: this plan's, the chart is the only 30-day view of the queue states and Capacity is where throughput detail lives (the owner's, 2026-12-06, C8: \"those whole sub usage or throughput etc. are good for some view\")."
+  not: "The server's runway field: wv-runway-drop. The endeavours and their Console readers: wv-places-simplify and the endeavours rows."

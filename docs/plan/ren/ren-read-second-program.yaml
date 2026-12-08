@@ -1,0 +1,24 @@
+title: "Read after a week: what the OpenCode seat shipped, its fix-follow, move-ups and dollars against the light row"
+kind: chore
+prio: -10
+needs:
+  - row: "#4284"
+    days: 7
+facts:
+  why: "For seven days light Issues of open projects could start on the open seat (an OpenCode lead on an open model). It is judged by one line: one light Issue a day ships on it without a hand. The plan's rule: a change like this is judged by fix-follow, not by argument. Before it, the light row took 261 Issues a week at 0.61 dollars; 96.2 % passed their first watch, 20 % moved up."
+  what: "No code. The reads: factory read seats --days 7 --format json, factory read friction --days 7, factory read session for the open seat's sessions, their usage rows, the spend snapshot the open seat's rule reads."
+  change: |-
+    Write a Report for the seven days:
+    1. Issues whose first lead ran on the open seat; how many shipped there; per day.
+    2. Of those, how many had a fix within 72 hours, beside the light row's share.
+    3. Move-ups from the open seat by sign, beside the light row's.
+    4. Dollars per Issue beside the light row's, and the key's rolling 30-day spend against the stop.
+    5. Every act of a person on one of these Issues (a note, an Errand, a Decision, a cancel).
+    6. What kept light Issues off the seat: work project, two leads running, the gate, the credit.
+  decided: |-
+    The line is met when seven Issues or more shipped on the open seat in the seven days with no act of a person (this plan's).
+    If not met, the largest cause becomes one plan row, committed to docs/plan.yaml with this Issue; nobody is asked (this plan's).
+  acceptance: |-
+    A Report (factory artifact submit --kind report) holds the six figures, each with its command or query, and says met or not met in its first sentence.
+    Not met: docs/plan.yaml has one new row for the largest cause, and factory plan check passes.
+    Met: the Issue is closed done, the Report's id in the reason.

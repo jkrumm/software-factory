@@ -1,0 +1,13 @@
+title: "Read the Basalt Maintainer's first fortnight: release lag, idle shifts, bump quality, untagged waivers"
+kind: chore
+needs:
+  - row: "#5425"
+    days: 14
+    closed: true
+facts:
+  why: "Figures claimed by this track: release lag stays 0 days for 14 days; overnight shifts 0 when nothing changed; waivers without an upstream id fall from 73 of 78; bumps reach a consumer once a day, not once a release (24 in one day on 5 December)."
+  what: factory read team (apps/server/src/read/team.ts), factory read packet basalt-maintainer (apps/server/src/read/packet-basalt-maintainer.ts, one sample), factory issue list --state closed for the finder basalt-bump, the drift job's stored hash history (apps/server/src/domains/basalt/drift.ts), and the npm versions of the three libraries. A Report with factory artifact new; docs/plan.yaml for a follow-up row.
+  change: "Window: from tm-basalt-cutover's closedAt inclusive to 14 days later exclusive. Report each figure beside its baseline (release lag, idle share of shifts against the steward's 87 of 135, bumps per consumer per release, the share of bump Issues that merged on the first lead attempt, untagged waivers 73 of 78, list dollars a week against about 100), with counts, window and the query. End with a verdict and, for the largest unmet claim, one row committed to docs/plan.yaml."
+  acceptance: A Report records the six figures with counts, window and baseline, or says why one cannot be read.
+  decided: The claims are the ones above (this plan's).
+  not: "Changing the member's seat or cap: only if a claim names it."

@@ -1,0 +1,21 @@
+title: factory land moves the landed Issue's row file to done/ inside its own commit
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - ch-plan-tidy
+  - ch-file-amend-delete
+facts:
+  why: A separate pruning commit per ship would add a merge to the repo's line for every closed row; 1,096 of 1,280 row Issues (86 %) land in the repo that holds their plan, so the lead's own landing commit can carry the move at no extra merge.
+  what: apps/cli/src/land.ts, apps/cli/src/land-row.ts (new), apps/cli/src/plan-tidy.ts, apps/cli/test/land-row.test.ts (new), docs/operations.md (the "Merging" section).
+  change: |-
+    1. `land-row.ts`: from the branch's Issue number (`issueOfBranch`), ask `factory plan show <repo>` whether a row file in this repo's folder belongs to that Issue; if it does and the file exists on the branch, `git mv` it to `done/` with `issue` and `outcome: done` and amend the branch's head commit, before the review check so the reviewer sees it.
+    2. `land.ts` calls it once after the rebase and before the review check (the step that today runs `factory plan check` for the plan merge driver), then runs `plan check` on the folder.
+    3. An Issue with no row, a row of another repo, a row already in `done/` or a rerun changes nothing.
+  acceptance: |-
+    bun test apps/cli/test/land-row.test.ts apps/cli/test/land.test.ts passes: a branch for a folder row's Issue lands with its file moved to `done/` with `issue` and `outcome` in the same commit (`git show --stat`); a branch for an Issue with no row, or a row of another repo, changes no file; a rerun is idempotent; `plan check` passes after the move. make check-fast passes. The figure (no merge added for row moves outside tidy) is read by ch-read-chain.
+    A test proves a move into done/ keeps the row and its Issue: no amend, no cancel.
+  decided: |-
+    `outcome` is written as `done` at landing; the server's record stays the truth if the Issue later drops, and the file is history: this plan's.
+    Cross-repo rows and closes without a landing are tidy's: this plan's (D2).
+  not: "Tidy itself: ch-plan-tidy. Landing plan-only changes straight to master: the flow track."

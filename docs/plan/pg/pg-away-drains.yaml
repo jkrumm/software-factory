@@ -1,0 +1,17 @@
+title: "Away: drain the work repos and the frozen core while the record is active, lift exactly those at its end"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - pg-away-switch
+gates:
+  - date: 2027-01-05
+facts:
+  why: "Colleagues' reviews wait 5 to 10 days with nobody to nudge them, and a core change landing while he is away has nobody to read the first bad night. Work repos park and the core freezes (this plan's). The factory already has the mechanism: a project drain stops new leads, running leads finish, an incident passes it (domains/capacity/queue-state.ts). What it lacks is a drain that knows who set it and ends with the window: weatherorb's drain has held 25 Issues since 2026-11-22 with no setter."
+  what: "apps/server/src/app/away.ts (reconcile), apps/server/src/app/checkpoints-pages.ts (runCheckpointPass: reconcile as its first step), apps/server/src/app/capacity-queue.ts (setQueueState, getQueueStates: reused, not changed), apps/server/src/read/work.ts (isWorkRepo, loadOpenProjects), apps/server/src/domains/capacity/away.ts, apps/server/test/away-drains.test.ts (new), docs/operations.md."
+  change: "Reconcile on every checkpoints pass. When the record turns active: drain, with the reason \"away until <date>\" and setBy the record's setter, every project in freeze and, when workRepos is park, every project isWorkRepo names; write the names it drained to factory.away_log. When the record turns ended: lift only the drains whose setBy and reason still read as away's, and log them; a drain the owner set by hand in the meantime is never lifted, and a scope already draining stays as it was. A project that appears after the set (a new work repo) is drained at the next pass. Reconcile is idempotent and runs once per pass."
+  acceptance: "bun test apps/server/test/away-drains.test.ts and make check-fast pass. Scenarios under the test clock: a scheduled record drains nothing today and the right projects tomorrow; workRepos run drains only freeze; a hand-set drain on weatherorb is neither touched nor lifted; end and the until date lift exactly the logged names; a second pass changes nothing; an incident Issue in a drained project still starts (factory queue get shows the away reason)."
+  decided: |-
+    Work repos park and the core freezes while he is away: this plan's (revision 4 tendencies). The owner's dates are 11 February to 1 March 2027 (the owner's, 2026-12-06).
+    Away drains only what it lists and lifts only what it drained: this plan's.
+  not: Giving every other drain an end or a reason (a line of the T-7 list, row pg-away-t7). Pages and Decisions (pg-away-park).

@@ -1,0 +1,17 @@
+title: The factory calls factory-throughput nightly and after a rollout, and files its items
+seat:
+  role: lead
+  moveUp: true
+prio: -50
+needs:
+  - ag-ft-agw
+  - "#5256"
+gates:
+  - date: 2027-03-02
+facts:
+  why: The Throughput Engineer's judgment needs a caller. It touches the throughput loop's files, which the core freezes while the owner is away (11 February to 1 March 2027), so this row waits for his return.
+  what: apps/server/src/app/loops/throughput.ts, apps/server/src/domains/improve/throughput.ts (the packet builder, no I/O), packages/contract/src/loops.ts and fixtures/loops.json (request and answer copied from the agw workflow's schema), apps/server/src/kernel/workflows.ts, apps/server/test/loops/throughput.test.ts.
+  change: After each nightly pass, and once after a factory deploy that changes the lead brief, a program or a hook (at most 12 calls a day), build the packet and call agw factory-throughput with maxCostUsd 2. File each item through the same intake and finder gate the pass already uses, with its figure and direction so the ledger reads it after 3 days; a revert-ask and a mute-finder file an Issue to the owner of the cause, never a revert.
+  acceptance: "Tests with a fake agw: one call after a pass; a deploy that changes no brief, program or hook makes none; items file with a figure and direction; a dropped item files nothing; apps/server/test/loops/declared.test.ts and make check-fast pass."
+  decided: "Waits for his return: the plan's rule that the core is frozen while he is away (this plan's). 12 calls a day: D7's wake cap, this plan's."
+  not: "The telemetry loop (ag-tr-loop). A new loop: it extends the throughput pass."

@@ -1,0 +1,14 @@
+title: Read the workhorse view two weeks after its last removal
+kind: chore
+needs:
+  - row: wv-endeavours-read-drop
+    days: 14
+  - row: "#5179"
+    days: 14
+facts:
+  why: "The change claims figures: the marker no longer moves by reads, the Pulse is one screen at the desk, and the digest model calls stop. A change counts when its figure moved (manifesto principle 8)."
+  what: "Reads only: factory read since, factory read pulse, factory read roadmap, factory read done, apps/console/src/routes/index.tsx for the block count, the agw run list for the digest workflow, one Report."
+  change: "Record in one Report: (1) the visit marker: run factory read since as the owner with a tailnet peer header twice 10 minutes apart and show console_visit unchanged; count POST /v1/since/visit calls in the 14 days. (2) Pulse blocks counted in routes/index.tsx and its document height at 1180 by 820 and 1800 by 1200 against 11 blocks and 1,877 px at 900 on 5 December (G09). (3) agw digest workflow runs per week against the 7 days before wv-endeavours-words-drop closed, from the agw run list. (4) The planned share of shipped per product for the 14 days, against G14's 15 % of ships on product work. (5) Whether the headline and the letter's first line agree on 3 mornings, if the letter has shipped."
+  acceptance: The Report states each of the five figures with its window, its baseline and the command that produced it, or says why one cannot be read; if a figure missed, it names one follow-up row with a path.
+  decided: "Fourteen days, because a planned share needs two weeks of ships: this plan's."
+  not: "Changes: the follow-up row, if any."

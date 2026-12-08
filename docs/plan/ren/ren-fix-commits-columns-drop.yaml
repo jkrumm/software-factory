@@ -1,0 +1,15 @@
+title: The three unwritten columns of factory.fix_commits are dropped
+kind: chore
+prio: -10
+needs:
+  - row: "#3559"
+    days: 7
+facts:
+  why: Row `ren-loops-removed-fix-classes` stopped writing `class`, `by` and `reason` of `factory.fix_commits`; nothing reads them. Migration `1088_fix_commit_class_unwritten.sql` gave `class` and `by` defaults so the code before it still ran. This is the contract step.
+  what: One migration in `apps/server/migrations` and the comment in `domains/hygiene/fix-commits.ts` that names the table's first migration, if it needs a word.
+  change: 1. A new migration drops the columns `class`, `by` and `reason` of `factory.fix_commits`. Its number is the next free one `make merge-guard` names at the last rebase.
+  decided: "The table and its other columns stay: fix-follow reads the stored commits (this plan's)."
+  acceptance: |-
+    - The three columns are gone from `factory.fix_commits` in production.
+    - A pass of the fix-causes loop after the deploy ends without an error.
+    - `make check-fast` passes.

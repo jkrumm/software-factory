@@ -1,0 +1,15 @@
+title: "Away: a cap on the metered API credit the factory spends while he is away"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - pg-away-switch
+gates:
+  - date: 2027-01-05
+facts:
+  why: The factory's judgments go through agw to the metered key; the gateway's wallet gate refuses only at the key's own ceiling. For three weeks nobody reads the spend, so the cap is the owner's brake (a revision 4 tendency).
+  what: "apps/server/src/adapters/agw/port.ts (the AgwPort the loops call), apps/server/src/adapters/leads/spend.ts (readSpend: the key's rolling 30-day dollars from the usage-tracker snapshot, null when stale), apps/server/src/domains/capacity/away.ts, apps/server/src/app/away.ts, apps/server/test/away-cap.test.ts (new), docs/operations.md."
+  change: "away set takes --credit-cap-usd N: the cap for the whole window, and stores readSpend at that moment as the baseline (a null snapshot refuses the set with the command that works). While active, AgwPort.run answers a refused PortError with retryAfterMs until 07:00 the next day when readSpend minus the baseline is at least N, or when the snapshot is stale or missing (fail closed, as agent-workflows packages/limits/src/spend.ts does). The loops keep their own backoff and rule screens. away get prints spend against cap."
+  acceptance: "bun test apps/server/test/away-cap.test.ts and make check-fast pass. Scenarios: under the cap a call runs; at the cap it is refused and a retry after retryAfterMs runs when the spend fell; a stale snapshot refuses only while a cap is set; no record, no cap: today's behaviour."
+  decided: "A cap for the window, measured as the rise of the rolling 30-day figure over the baseline, because no weekly figure exists: this plan's. Its value is the owner's to give at set."
+  not: "The wallet gate in agent-workflows. Subscription accounts (Max logins): the quota loops handle them."

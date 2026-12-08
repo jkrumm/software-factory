@@ -1,0 +1,26 @@
+title: "Words the renovation emptied stop being live: checkpoint spec, the classes that mean decide it yourself, the kinds spec and cap"
+kind: chore
+prio: -10
+needs:
+  - row: "#4619"
+    days: 7
+  - row: "#4338"
+    days: 7
+  - row: "#4001"
+    days: 7
+facts:
+  why: "Three rows empty a word and leave it parsed. After `ren-spec-waits-leave` a plan row's `checkpoint: spec` means nothing. After `ren-judge-leaves` some classes of `factory issue ask` only answer \"decide it yourself\". After `ren-loop-issues-last-caps` no code answers the queue reason `cap`, and no Issue stands under `spec`. A word that parses and does nothing is one more thing a reader of the contract has to rule out (maturity check M1, finding 7)."
+  what: "`packages/contract/src/plan-file.ts` (`checkpoint`; the way `stable_days` is retired there: read, warned, never evaluated), `DECISION_CLASSES` and `DECISION_CLASS_WORDS` in `packages/contract/src/checkpoints.ts`, `QUEUE_REASONS` in `packages/contract/src/capacity.ts`, the reason table in `packages/contract/src/work-words.ts`, `docs/plan.md` and `docs/language.md`."
+  change: |-
+    1. `checkpoint: spec` is retired the way `stable_days` is: a file that carries it still parses, `factory plan check` warns and names the fix (delete the key, or write `gate`), and nothing evaluates it. `docs/plan.md` lists it as retired.
+    2. The classes that only answer "decide it yourself" leave `DECISION_CLASSES`: read `ren-judge-leaves` as shipped for the list (`own_surface` and `owner_fact` on 27 November). `issue ask` with a class that left answers as it does for no class.
+    3. `spec` and `cap` move from the live queue reasons to a list of history kinds: stored intervals and old events still read, and the reason table keeps their rows marked history.
+  decided: |-
+    This plan's:
+    - No plan file breaks and no ask is refused: a retired word is read and answered, never rejected. The maturity check asked for the value to leave the schema; a strict schema would hold a whole plan at its last valid version for one old row.
+    - Seven days after the three rows, so a rollback of any of them finds the words it wrote.
+  acceptance: |-
+    - A plan file with `checkpoint: spec` passes `factory plan check` with one warning that names the fix.
+    - `factory issue ask` with a class that left exits 0 with the words it prints for no class.
+    - A contract test: no code path outside the history readers and the migrations names the queue kinds `spec` or `cap`.
+    - `make check-fast` passes.

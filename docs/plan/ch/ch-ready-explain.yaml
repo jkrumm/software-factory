@@ -1,0 +1,21 @@
+title: "plan ready --explain: every wait walks to its root and says what kind of root it is"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - "#5402"
+  - "#5379"
+facts:
+  why: "Of the 98 waiting plan rows on 6 December none waited on running work: 46 behind weatherorb's drain, 17 behind an owner verdict a lead re-checks on a timer, 13 on dates, a release cooldown polled by a lead in another repo. Nothing says so in one place; 28 Issues were stale waits of 72 hours or more on 5 December. A wait without a named root is the one failure the design forbids."
+  what: apps/server/src/read/ready.ts (new), apps/server/src/read/holds.ts, apps/server/src/read/chain.ts, apps/server/src/api/read-models.ts, packages/contract/src/read-models.ts, apps/cli/src/plain-forms.ts, apps/server/test/read-models/ready.test.ts (new).
+  change: |-
+    0. Premise to re-check first: `rg -n "rootKindOf" apps/server/src/read` (row wv-roadmap-roots may have shipped a root classifier). If it exists, this row extends it so there is one root function, and maps its kinds to the five classes below; if not, the walk is `holdsOf` in `holds.ts` read the other way (blockers, not dependents), over edge kinds and gates.
+    1. `read ready` (and `factory plan ready [--plan | --repo | --product] [--explain]`): the ready Issues in queue order; with `--explain` every other open Issue with its root. The walk follows blocking edges (`after`, `needs`) and open gates from an Issue to the first Issue that waits on nothing in the graph, and names the root's class: `work` (running or ready), `gate` (kind, reference, next check), `owner` (an owner gate, a Decision, a Spec under review or an Errand), `held` (a broken edge: which Issue closed how), `stranded` (the root's plan is paused or shelved, or its project is drained).
+    2. The answer groups by root with the count held behind it and the critical path of the plan; a cycle is reported, never looped.
+    3. The plain form prints, for example: `ready 0 · blocked 17 · gate 1. Root v9-table-pick #4439: owner gate (the arena verdict), asked 3 Dec; holds 17 rows`.
+  acceptance: "bun test apps/server/test/read-models/ready.test.ts passes: on a fixture the three classes appear (a drained project strands its queued Issues, an owner gate is the root of its held rows with their count, a cancelled `needs` blocker gives `held` naming the Issue and outcome); the classes' counts sum to the open waiting Issues (an invariant test); a cycle is reported. make check-fast passes. On the live read the sum of the classes equals the count of open waiting Issues in `factory read pulse`."
+  decided: |-
+    The walk is a read, never a stored flag: 565 edges and chains 15 deep walk in 12 ms, so no cache: this plan's (E4's measurement).
+    A root's class is the first of the five that applies: this plan's.
+    The five classes are the manifesto's words (work, gate, owner, held, stranded); the Console's own kinds (you, clock, person, machine) map onto them in its row: this plan's.
+  not: "The slate list and the horizon: ch-plan-list-horizon. The picture: ch-plan-graph. Acting on a root: the Queue Manager (team track)."

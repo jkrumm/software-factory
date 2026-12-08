@@ -1,0 +1,23 @@
+title: "Read the merge window a week after land proves green first: wait per repo, windows entered green, burned windows, overtakes"
+prio: -5
+needs:
+  - row: "#3521"
+    days: 7
+facts:
+  why: |-
+    The merge window is where queued hours go: leads waited 150 hours for it in the week to 26 November 2026 (lens F04). `ren-green-before-lock` changed the entry. Four rows wait for this read: the places rule is tuned on the window hold that the entry fix changes.
+    Baseline, 20 to 27 November 2026, `factory read throughput --hours 168`: basalt-ui 407 windows, 39.8 hours waited, p90 17.6 minutes; software-factory 258, 44.0 hours, p90 30.5; weatherorb 147, 52.7 hours, p90 66.3. Lens F04's week: 10 % of basalt-ui's windows entered green, burned windows took 17 to 26 % of window time, 22 to 42 % of waits were overtaken.
+  what: "`apps/server/src/read/throughput-account.ts` (the `mergeLock` block per project, read from `factory.merge_windows`), its contract schema and its test; `docs/plan.yaml`."
+  change: |-
+    1. `project[].mergeLock` of `factory read throughput` gains `merged` (exit 0), `burned` and `burnedMinutes` (acquired, held 20 s or longer, not merged), `enteredGreen` (share of acquired windows), `overtaken` (waits during which a later request got the window first), `gaveUp` (never acquired), `holdMedianMinutes` over merged windows and `refusedBy` (count per `step`).
+    2. Run it over the seven days since `ren-green-before-lock` deployed and hand in a Report (`factory artifact submit <id> --kind report`): one table per repo beside the baseline.
+    3. In the same pull request write the measured median hold per repo into the `why` of `ren-places-follow-merge` in `docs/plan.yaml`, and correct any figure of `ren-lock-is-queue`, `ren-watch-no-reprove` and `ren-landing-tokens-read` that the week contradicts.
+    Added 29 November 2026: also count the windows whose head changed inside (the default branch had moved during the wait) with their hold, and the CI runs per merged change. On the first day a window held 16 to 26 minutes against 6 to 10 that morning, and a merge cost 4.5 runs.
+  decided: |-
+    The read is built here and reads backwards: the ledger has the columns since `ren-green-before-lock` deployed (this plan's).
+    This row drops no row. A waiting row whose premise the week removed stays, with corrected facts (this plan's).
+  acceptance: |-
+    `factory read throughput --hours 168 --format json` prints the new fields for the three repos.
+    A test of the read covers a burned window, an overtaken wait and a window that entered green.
+    The Report is on the Issue and holds both tables.
+    `factory plan check docs/plan.yaml` and `make check-fast` pass.

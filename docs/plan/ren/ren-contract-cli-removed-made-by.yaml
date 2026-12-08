@@ -1,0 +1,14 @@
+title: The made_by column leaves factory.intake_signals
+kind: chore
+prio: 30
+needs:
+  - row: "#4219"
+    days: 7
+facts:
+  why: "Row ren-contract-cli-removed-unused stopped every reader and writer of factory.intake_signals.made_by: the loop guard that read it had no sender, and 0 of 2,737 stored signals carried a value (27 November). Migrations are expand then contract, so the column goes only once the release that stopped using it has run for a week."
+  what: One migration in apps/server/migrations with the next free number. The column was added by 0200_intake.sql (line 19). Nothing else.
+  change: "Run rg -n \"made_by\" apps packages first: it must find only migrations. Then write the migration that drops the column. Take the migration's number from make merge-guard at the last rebase (bun scripts/merge-guard.ts --next-migration), never from this row."
+  acceptance: |-
+    rg -n "made_by" apps packages finds only files under apps/server/migrations.
+    make check-fast passes.
+    make verify passes after the deploy.

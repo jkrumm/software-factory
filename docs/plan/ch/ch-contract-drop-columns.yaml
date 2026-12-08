@@ -1,0 +1,22 @@
+title: "Contract, store: planning_projects.plan and plan_warnings are dropped once nothing reads them"
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - row: ch-contract-schema
+    days: 7
+gates:
+  - date: 2027-03-09
+facts:
+  why: "The expand left the stored plan blob in place so every reader could move to `plan_rows` first. With the legacy reader gone, `planning_projects.plan` and `plan_warnings` are written by nothing and read by nothing: one parsed blob per project that one error stops."
+  what: apps/server/migrations/<next number>_drop_legacy_plan.sql (new), apps/server/src/adapters/postgres/planning-store.ts, apps/server/src/domains/planning/sync.ts, apps/server/src/adapters/postgres/checkpoint-store.ts, apps/server/src/read/chain.ts, apps/server/src/read/project-index.ts, apps/server/test/planning/plan-tables.test.ts.
+  change: |-
+    1. `rg -n "planning_projects" apps/server/src` and `rg -n "\.plan\b" apps/server/src`: every remaining reader of the blob moves to `plan_rows` first (`checkpoint-store.ts` reads rows that say `checkpoint: gate` from it; `read/chain.ts` and `read/project-index.ts` read it for unfiled rows).
+    2. The migration drops `plan` and `plan_warnings` (and `plan_sha` and `plan_error` only if nothing reads them after step 1); a number used once, never edited after it ran.
+    3. `StoredProject` loses the fields; the store and the sync lose their writes.
+    4. `planning_edges` stays as the table the queue reads and `edge_events` as its record; the replay test of ch-expand-edge-events keeps them equal. Reading from a view instead is a later choice of the planning domain's, not this row's.
+  acceptance: make check passes in a slot; a fresh database built from all migrations has no `planning_projects.plan`; `bun test apps/server/test/planning tests/scenarios/planning` is green; the deployed server's next sync stores every project's plan rows from `plan_rows` and `factory project show` prints the same rows as before the migration (compare the saved output).
+  decided: |-
+    Expand then contract: dropped at least a week after the code stopped reading it: this plan's (AGENTS.md rule on migrations).
+    `planning_edges` is kept as the fold's table, not dropped: this plan's (the queue reads it every look; the replay test is the guard).
+  not: Any change to `edge_events` or `gates`. The Issue tables.

@@ -1,0 +1,21 @@
+title: The hygiene probe files one light Issue per repo that still holds a docs/plan.yaml with rows
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - "#5292"
+  - ch-migrate-fpp
+facts:
+  why: "Fourteen repos beyond the pilots hold a plan file with rows (row counts: brain 62, finances 13, home 13, basalt-ui 13, rb 12, paper 10, walkingpad-mac 9, king-smith-walkingpad-mac 9, ntfy-mac 8, argo 3, dotfiles 2, basalt-server 1, iris 1, shutterflow 1), two arena clones repeat free-planning-poker's file byte for byte, and king-smith-walkingpad-mac repeats walkingpad-mac's. Hand rows for that many mostly mechanical splits would cost more than the probe that already knows each checkout."
+  what: apps/server/src/adapters/hygiene/probes/project.ts, apps/server/src/domains/hygiene/hygiene-model.ts, packages/contract/src/hygiene-catalogue.ts, docs/hygiene.md, apps/server/test/hygiene/project.test.ts.
+  change: |-
+    1. The `project` probe: for a repo whose `docs/plan.yaml` holds rows and that has no plan folder, one finding per repo (a stable key, so one open Issue): "Split docs/plan.yaml into a plan folder". Its detail names the row count, how many are stubs, and a procedure: `factory plan show <repo> --format json` to a file, `factory plan split --by-prefix --verify`, `factory plan check docs/plan`, commit as a plan-only change, sync, and compare the row states with the saved file. A repo that holds per-row brief files in `facts.brief` keeps those paths as they are.
+    2. An arena clone or any repo whose plan equals another project's is named in the detail so the lead does not split a clone.
+    3. The finding reaches the light seat by the hygiene rule; `docs/hygiene.md` lists it.
+    4. The finding stops when the file holds `rows: []` and a folder exists.
+  acceptance: "bun test apps/server/test/hygiene/project.test.ts passes: a checkout with a plan file of rows and no folder files one finding with the count and the procedure; one with `rows: []` or a folder files none; the finding's key is stable across days; the weatherorb checkout is excluded while its plan is shelved. make check-fast passes."
+  decided: |-
+    A finder per repo, not a row per repo: the migration is mechanical after the pilot, and each repo's lead checks equal row states with the same saved-file comparison: this plan's.
+    basalt-ui's rows are stubs plus one open row whose brief stays a path in `facts.brief`; the 642 brief files are not merged into rows: this plan's (they are history).
+    software-factory's own file is ch-migrate-sf, because other tracks write to it while it moves: this plan's.
+  not: "The pilot repos: ch-migrate-fpp, ch-shelve-weatherorb. Removing the legacy reader: ch-contract-code, which waits for every repo."

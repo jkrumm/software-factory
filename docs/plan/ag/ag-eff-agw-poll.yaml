@@ -1,0 +1,15 @@
+title: Audio step runner on Effect, part 2 - the Replicate poll as a Schedule with typed errors
+seat:
+  role: lead
+  moveUp: true
+repo: agent-workflows
+prio: -10
+needs:
+  - ag-eff-agw-prep
+facts:
+  why: A poll failure once retried into a second billed prediction (af00f18f), and a step cut mid-poll left the prediction running (the cancel is deliberately not bound to the step signal today). A typed schedule and a finalizer make both structural.
+  what: packages/audio/src/run/poll.ts (new), packages/audio/src/run/index.ts, packages/audio/src/speech/replicate.ts (pollPrediction, cancelPrediction and synthReplicateChunk delegate to it), packages/audio/src/speech/replicate.test.ts, packages/audio/src/run/poll.test.ts (new).
+  change: The poll loop as an Effect with a Schedule (exponential, capped, today's deadline and the one extra window), retried only on PollTransient; a PredictionBilled error is never retried; the prediction's cancel runs in the scope's finalizer when the step is cut or the poll gives up; errors map to the door's existing answers (ReplicateSynthError, retryable flag unchanged). Public functions keep their signatures and take the AbortSignal.
+  acceptance: The characterization tests of row ag-eff-agw-prep pass unchanged; a new test shows a cut step cancels the prediction exactly once and creates no second; a billed prediction is not retried; bun test packages/audio and make check-fast pass.
+  decided: "Typed errors as in the lens run's design (E6): this plan's. Behaviour identical, mechanism changed."
+  not: The ffmpeg runner (ag-eff-agw-ffmpeg).

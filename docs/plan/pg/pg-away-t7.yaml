@@ -1,0 +1,15 @@
+title: "T-7: file the six departure Errands with their checks"
+kind: chore
+needs:
+  - pg-away-trial-read
+gates:
+  - date: 2027-02-04
+facts:
+  why: "The owner's hands are needed on six things before he leaves on 11 February: logins, signed commands, gates, drains, supply and the switch values (the seventh line, the drill, is row pg-away-drill). D4 files them as one batch with a check each, so a finished line closes itself and an open one is listed in the letter."
+  what: "No code. Run: factory errand request six times (a lead verb), factory errand check on each, factory away check all, factory errand list. Read: docs/operations.md (section Away) and the check lines of apps/cli/src/away-check.ts."
+  change: "File six requests, each with --source away-t7, --key away-t7-<n>, --need hands, --where any, --expires 2027-02-11T00:00:00Z and --check 'factory away check <line> --leave 2027-02-11 --until 2027-03-01': 1 logins, \"Renew the three Claude logins so each ends after 2027-03-08 (claude-account expiry)\"; 2 signed, \"Approve or turn back every open Errand that needs a secret or your yes; list the commands that may run unattended (factory away set --sign)\"; 3 gates, \"Answer, date or cancel each open Decision and gate Spec in your queue (factory read needs), or leave it to park\"; 4 drains, \"End or give a reason to every drain (factory queue get): weatherorb's first\"; 5 supply, \"Plan 14 days ahead: Quick and Mechanical sittings can be done from the phone (factory read throughput for the pace)\"; 6 switch, \"Set the switch: factory away set --from 2027-02-11 --until 2027-03-01 --reach letter --work-repos park --freeze software-factory --credit-cap-usd <N>\". The seventh check line, drill, has no Errand: row pg-away-drill closes it. Run factory errand check on each and read the answer."
+  acceptance: factory errand list shows six open requests with keys away-t7-1 to away-t7-6, each with its check and expiry; factory errand check answers needed or closes it for each; the ship note lists the six ids.
+  decided: |-
+    He leaves 11 February and is back 1 March 2027 (the owner's, 2026-12-06). Work repos park, the core freezes, a credit cap applies, one letter a day: this plan's.
+    A line left open parks and appears in the letter; it never blocks his departure: this plan's.
+  not: Doing any of the six (his hands, or the rows that close them). Setting the switch.

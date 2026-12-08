@@ -1,0 +1,13 @@
+title: Simplify Reading and Projects now the Pulse answers where each product stands
+seat:
+  role: lead
+  moveUp: true
+needs:
+  - "#5423"
+facts:
+  why: "G09 and E5: Reading is a feed of lead evidence he does not open (74 artifact marks in one burst, none for 37 hours), Endeavours read zero for 13 of 15, and the Projects table's plan column answers the board's question twice. The seven places stay; their duties shift."
+  what: apps/console/src/routes/_reading.tsx, apps/console/src/components/reading/list.tsx, apps/console/src/components/reading/endeavours.tsx (deleted), apps/console/src/lib/reading-list.ts, apps/console/src/lib/project-table.ts, apps/console/src/components/project/{table,cells}.tsx, apps/console/src/lib/screens.ts, their unit tests in apps/console/test, and the Reading and Projects paragraphs of the Console's design brief with the two design pages of docs/design.
+  change: "Reading: the Changed since you looked list takes only items where addressedToOwner is true (the predicate wv-open-read exports from the contract); lead evidence appears under \"Show all\" and on its Issue; the Endeavours section and its query leave; Shelves and All by period stay. Projects: drop the Plan column (planShare and its cell; the project page's Plan tab stays), keep repos, hygiene and setup; its screen purpose in the screens table follows. Update the design brief paragraphs and the two design pages in the same commit."
+  acceptance: "the Console unit tests of reading-list, project-table and screens pass (evidence never in Changed, Show all lists it, the table has no plan column). make check-fast passes. Evidence: shots of Reading and Projects at 1180 by 820 and 1800 by 1200, both themes."
+  decided: "Endeavours retire and Reading shrinks to what is addressed to him: this plan's, from E5 and G09 (the owner's 3 December ask for an overview of the big endeavours is answered by the board). Hygiene on Projects stays as it is: this plan's, G03 owns it."
+  not: "Deleting the endeavours read and its words: wv-endeavours-read-drop. Runway on Work and Capacity: wv-runway-drop."

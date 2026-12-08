@@ -1,0 +1,19 @@
+title: "factory away check: the seven departure lines as read-only checks"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - pg-away-switch
+  - pg-away-drains
+  - pg-away-park
+  - pg-away-credit-cap
+  - pg-away-letter
+gates:
+  - date: 2027-01-05
+facts:
+  why: The T-7 list is only useful if each line closes itself. Errand requests close when their check exits 1 to 125 (errand request --check), so each line needs a command that exits 0 while it is still needed.
+  what: "apps/cli/src/away-check.ts (new), apps/cli/src/run.ts (the hand-written verb table and its help line), apps/cli/test/away-check.test.ts (new), docs/operations.md. It calls reads that exist: factory read health, errand list, decision list, read needs, queue get, away get, plan show, read throughput, and the jobrun state file of the weekly drill (~/.local/state/jobs/com.jkrumm.software-factory-drill.json)."
+  change: "factory away check <line|all> [--leave <date>] [--until <date>], one line of output each: \"<line>: needed|done, why, the command that does it\", exit 0 while needed and 1 when done (the errand-check convention), 2 when it cannot read. Lines: logins (every mini login in read health ends at least seven days after until); signed (no open Errand of need secret or approval older than 24 hours); gates (no open Decision other than class look and no gate Spec waiting for him); drains (no drain without a reason, besides the ones away set); supply (rows not done across every project's plan, over the last seven days' shipped per day, at least 14 days); switch (away get holds the owner's dates, a reach, a work-repo rule and a credit cap); drill (the weekly drill's jobrun state file has rc 0 and last_ok within the 36 hours before leave). Dates default to the record, else the flags."
+  acceptance: bun test apps/cli/test/away-check.test.ts and make check-fast pass; each line has a test for needed and done with fixed read bodies; factory away check all prints seven lines against the live factory with exit 0 today.
+  decided: "Supply is 14 days, not 21: the planned work of this plan and the self-filed floor carry the third week (D6): this plan's. A line left open when he leaves parks and is listed in the letter: this plan's."
+  not: Filing the Errands (row pg-away-t7). The switch itself.

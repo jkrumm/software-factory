@@ -1,0 +1,28 @@
+title: "Read after seven days: hand-filed Issues reworked, Decisions that reached the owner, what the plan steward changed and how often it was undone"
+kind: chore
+prio: 30
+needs:
+  - row: "#4263"
+    days: 7
+    closed: true
+  - row: "#4620"
+    days: 7
+    closed: true
+facts:
+  why: "The planning rows removed the Judge and the Spec outside an owner gate, rewrote the lead's contract and added a plan steward. They are judged by three lines: hand-filed Issues reworked (24 % in the week to 26 November, aim 10 %), questions that reach the owner per 100 Issues, and fix-follow within 72 hours (8.4 %, not worse). This row reads them a week later."
+  what: "Reads only: factory read friction, judgments, kpis, and fix-follow if it exists. Where no read answers, read-only SQL on factory.issue_events and factory.decisions: SELECT only, a statement timeout of five seconds, a LIMIT. No code changes; one plan row is added to docs/plan.yaml."
+  change: |-
+    Write a Report (factory artifact new --repo software-factory --title "Planning after the renovation, <date>") for the seven days before the read, each figure beside its baseline, with its count, window and query:
+    1. Hand-filed Issues reworked: of the Issues filed under the owner's or the orchestrator's token, the share with a later note, cancel or amend under either token (a note within 15 seconds of the filing is the brief). Baseline 45 of 190. Per filing session where the filer is stored.
+    2. Decisions that reached the owner: the count, per 100 shipped Issues, by class, with the share that ended on the default. Baseline: 33 answers from 1 to 26 November.
+    3. The plan steward: ops by kind; of the seats it set, how many leads finished on that seat and how many moved up; steward amendments, and how many were emptied; amendments that reached a lead after its start (the aim is none); hours from an event to the removed edge, against the 1 h 57 min to 4 h 17 min a Replan Issue waited for a place.
+    4. Fix-follow within 72 hours against 8.4 %, and of Issues with a recorded split against those without; "not read" if the read does not exist.
+    5. Decisions leads took themselves: "Decided:" lines in the week's merged pull request descriptions, per repo.
+    Then commit one plan row to docs/plan.yaml for the largest gap between a figure and its aim. If the split comparison shows a gain, that row applies the split.
+  decided: |-
+    A Report and one row; no new read verb. This plan's.
+    If fix-follow within 72 hours reads more than two points above 8.4 %, the one row restores what the week removed (the Spec for Issues of ten or more files first), whatever the other gaps are. This plan's.
+  acceptance: |-
+    The ship names the Report's id; the Report holds the five figures, each with count, window and query.
+    The new plan row is on master and factory plan check docs/plan.yaml exits 0.
+    make check-fast passes.

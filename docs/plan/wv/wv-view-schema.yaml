@@ -1,0 +1,14 @@
+title: Define the view spec and check it offline
+seat:
+  role: lead
+  moveUp: true
+prio: -10
+gates:
+  - date: 2027-03-09
+facts:
+  why: "Questions asked once (\"why did free-planning-poker slow down this week\", \"how much of last week's dollars went to product work\") are answered today by a session that writes an HTML Report with figures a model typed. A view is a spec from the Console's own catalogue whose numbers are bound to factory reads, so no number comes from a model (E5; 2026 studies: one-shot generated dashboards misstate the objective in up to 77.5 % of cases, a declarative spec with repair raised correctness from 52 % to 80 %)."
+  what: packages/contract/src/view-spec.ts (new, exported from index.ts), packages/contract/test/view-spec.test.ts (new), apps/cli/src/artifact-check.ts (new), apps/cli/src/run.ts (registers the verb), packages/contract/src/checkpoints.ts (the artifact format list gains view), apps/server/src/domains/checkpoints/artifact.ts, docs/design/artifact-views.md (new).
+  change: "ViewSpec is {version 1, title, blocks}. The catalogue: Headline, StatRow, BarList, Lines, Heatmap, DataTable, ChainView, Text. Every data block carries a binding {read, args, path} where read is one of an allow list VIEW_READS (the operationIds of the factory's read verbs with their argument schemas, taken from apps/cli/src/generated/operations.ts), args is parsed against that read's query schema, and path is a dotted path into its answer. A sentence that cites a figure is a template with named bindings. Artifacts gain the content format view (JSON) beside markdown and html: the contract list, the server's artifact checks and the read model carry it, with no migration if the format column is text (check apps/server/migrations for its type first). factory artifact check <file> validates offline, as plan check does (apps/cli/src/plan.ts), exits 2 with every problem and its path, and names the nearest read for a read that is not on the list."
+  acceptance: bun test packages/contract/test/view-spec.test.ts passes (a valid spec, an unknown block, an unknown read, bad args, a bad path, a template naming an unbound figure). factory artifact check on a fixture spec exits 0 and on a broken one exits 2 with the problem's path. make check-fast passes.
+  decided: "A closed catalogue and an allow list of reads: this plan's, E5 (\"its limit is a feature: a question no read answers files the missing read instead of guessing\"). Spec writers are any session with the CLI for now; an agw workflow for it is a later row of the agw track."
+  not: "Resolving bindings: wv-view-resolver. Rendering: wv-view-render."

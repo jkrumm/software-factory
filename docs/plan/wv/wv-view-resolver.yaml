@@ -1,0 +1,16 @@
+title: Resolve a view's bindings on the server when it opens
+seat:
+  role: lead
+  moveUp: true
+prio: -10
+needs:
+  - wv-view-schema
+gates:
+  - date: 2027-03-09
+facts:
+  why: A view stays live and its numbers cannot come from a model only if the server resolves each binding when the view opens (E5).
+  what: apps/server/src/read/view-resolve.ts (new), apps/server/src/api/read-views.ts (new plugin) and its mount in apps/server/src/api/app.ts, packages/contract/src/view-spec.ts (the resolved model), apps/server/test/read-models/view-resolve.test.ts (new).
+  change: GET /v1/artifacts/<id>/view (operationId read.artifact-view) loads a view-format artifact, validates the latest revision with ViewSpec, runs each binding through the in-process handler of its allow-listed read with the caller's own class (the read token's redaction stays), takes the path, and answers the spec with values filled in plus per-binding status (ok, no such path, read failed). A failed binding degrades to a plain table of what resolved, never to an invented number. Results are cached for 60 seconds per artifact.
+  acceptance: "bun test apps/server/test/read-models/view-resolve.test.ts passes: the figures of a spec bound to roadmap and done equal those reads called directly, a bad path reports no such path, the read token never sees a work-repo field, and a failing read leaves the other blocks intact. make check-fast passes."
+  decided: "Cache for 60 seconds: this plan's. Redaction follows the caller: the same rule as every read (NL18)."
+  not: "Drawing blocks: wv-view-render."

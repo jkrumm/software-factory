@@ -74,7 +74,7 @@ describe('factory plan check', () => {
     expect(result.code).toBe(0)
     expect(result.err).toBe('')
     expect(result.out).toContain(`ok: ${result.path}, 4 rows`)
-    const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan.yaml')])
+    const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan')])
     expect(own.code).toBe(0)
   })
 

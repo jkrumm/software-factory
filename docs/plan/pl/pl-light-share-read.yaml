@@ -1,0 +1,12 @@
+title: Read the share of plan rows that start on the light seat seven days after the checklist rule
+kind: chore
+needs:
+  - row: "#5201"
+    days: 7
+facts:
+  why: "pl-light-rule claims that planned work reaches the light seat. Baseline, lens G07 (21 November to 5 December): 42 of 538 plan rows started light (8 %), 8 of those moved up (19 %); light first pass 96.2 % and light fix-follow 0.9 % (factory read seats, 5 December). Lens D3's proof asks for over 40 % within seven days."
+  what: factory read seats --days 7 --format json (apps/server/src/read/seats.ts defines the first seat); read-only SQL (SELECT only, five-second statement timeout, LIMIT) over factory.planning_filed_rows, factory.issues and factory.issue_events as lens G07 read them (the first lead_started seat of each plan-row Issue, moved_up events); factory issue show for ten sampled light-started plan rows.
+  change: Read the exact window from pl-light-rule's closedAt to seven days later. Count plan-row Issues first started in the window and the share whose first lead ran on light or open-light, the share of those that moved up, their first-pass rate and cost per Issue, and the share started on opus. Name the ten sampled rows and say for each whether the move-up or the first pass was a checklist miss. Record the counts, window, query and baseline in a Report.
+  acceptance: "A Report holds the four shares against the baseline above, the query, and one verdict line: moved if the light share is over 40 % and the light move-up share is at most 30 % and the light first pass is at least 94 %; otherwise flat or worse, with the one follow-up row (tighten an item, or revert the branch) filed in docs/plan.yaml."
+  decided: The thresholds are lens D3's proof (over 40 %) and 3 points under today's light first pass. This plan's.
+  not: "Any change to the rule: a follow-up row, not this one."

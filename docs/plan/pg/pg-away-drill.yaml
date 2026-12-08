@@ -1,0 +1,14 @@
+title: "T-1: run the drill under work and report the departure state"
+kind: chore
+after:
+  - pg-away-trial-read
+  - pg-away-checks
+gates:
+  - date: 2027-02-10
+facts:
+  why: The drill of 2026-12-06 passed all five cases; the one before leaving must pass with real work running (a case is SKIPPED while a deploy holds the lock or the host is over its load gate). It is the last proof before three weeks with no one at the mini.
+  what: 'No code. Run: scripts/gameday/drill.sh through its installed job (deploy/com.jkrumm.software-factory-drill.plist.template, label com.jkrumm.software-factory-drill), the evidence under ~/.local/share/factory/gameday-evidence/, ~/.local/state/jobs/com.jkrumm.software-factory-drill.json, docs/operations.md "The weekly drill".'
+  change: "Confirm work is running (factory read pulse: at least one lead running and one Issue ready). Start the installed job (launchctl kickstart -k gui/$(id -u)/com.jkrumm.software-factory-drill: its own environment resolves the owner's token) and read its jobrun state file until rc is written; if the start is refused, say so and use the Sunday 2027-02-07 04:30 run's evidence. Each SKIPPED case is run again later that day, at most three times. Write a Report: five lines GREEN, NOT GREEN or SKIPPED with their reasons, the evidence directory, the number of running leads at the start, and the output of factory away check all."
+  acceptance: 'A Report holds the five case lines, the evidence path, the running-leads count and seven check lines; any NOT GREEN case has a signal "Drill: <case> failed" on software-factory (the drill files it) and the Report says the departure should wait for its fix or go on knowing it.'
+  decided: "The drill under work runs the day before he leaves: the brief of this plan. 2027-02-10 is a Wednesday, one day before the owner leaves (the owner's, 2026-12-06)."
+  not: "Fixing a red case. A core restart (never: it would end every session on the host)."

@@ -1,0 +1,10 @@
+title: Reword NL11 - Effect is out of the core until the 30 day read of the entry
+kind: docs
+prio: -10
+facts:
+  why: "NL11 says \"Effect stays out of the factory\", an absolute the owner's decision of 2026-12-06 replaced: the factory core is revisited when the entry holds in two consumers, read 30 days after, not on a date. An absolute in the decisions file would make a lead refuse the read's verdict."
+  what: docs/decisions.md (NL11 only; line 22 on 6 December).
+  change: "Reword NL11: the core stays plain TypeScript and zod; Effect lives in basalt-server's optional entry and at the audio runner of agent-workflows; the core is reopened by the Report of row ag-eff-read-30d when the entry holds in two consumers, and earlier only if Effect-shaped fixes pass 10 % of the factory's fixes in a 30 day window or an orphaned-work incident traces to the pass signal."
+  acceptance: docs/decisions.md NL11 names the owner's trigger and the two earlier triggers, and no sentence says "never"; bun scripts/retired-words.ts and make docs-check pass; plan-only change straight to master.
+  decided: The trigger is the owner's, 2026-12-06. The two earlier triggers (10 %, an orphaned-work incident) are this plan's, from the lens run (E6).
+  not: Any Effect code in apps/server.

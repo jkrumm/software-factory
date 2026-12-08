@@ -1,0 +1,15 @@
+title: basalt-server/effect telemetry layer through the OpenTelemetry bridge, then release the minor
+seat:
+  role: lead
+  moveUp: true
+repo: basalt-server
+prio: -10
+needs:
+  - ag-eff-entry-core
+facts:
+  why: The shared telemetry entry is the second half of the owner's decision (2026-12-06) and what agw's audio runner and a second server consume. It ships the entry to npm so consumers can pin it.
+  what: packages/server/src/effect/telemetry.ts (new), packages/server/src/effect/index.ts, packages/server/package.json (the bridge an optional peer, exact), packages/server/test/effect/telemetry.test.ts (new), packages/server/AGENTS.md, .changes/unreleased/basalt-server.lead.md (a minor needs one to three sentences), one fragment. Read docs/release.md before the release.
+  change: "Two constructors as the Report's default says: one on the global providers startTelemetry registers (no second SDK), one that takes a caller's tracer provider. Effect spans parent to the request span; Effect logs carry the trace id; spans ended in a drain step reach the exporter before telemetry.shutdown. After the merge run make release-dry PKG=basalt-server, then make release PKG=basalt-server and wait for npm."
+  acceptance: "bun test packages/server/test/effect/telemetry.test.ts with recordingTelemetry: a withSpan in a request has the request span as parent and the same trace id; the drain test passes; make check passes; agw web package npm basalt-server names the new minor as latest and make pack-test of that version imports ./effect."
+  decided: "The bridge is used despite its unstable tag: the owner's, 2026-12-06. A minor, not a major (additive): this plan's."
+  not: Consumers' bumps (ag-eff-agw-entry, ag-eff-fpp-entry).

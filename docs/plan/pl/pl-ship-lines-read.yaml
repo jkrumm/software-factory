@@ -1,0 +1,12 @@
+title: Read how many ships carry Decided and Idea lines seven days after the brief change
+kind: chore
+needs:
+  - row: "#5413"
+    days: 7
+facts:
+  why: "pl-brief-lead-silence and pl-ship-decided-idea claim that decisions become a record. Baseline, lens D8: 218 Decided lines in 103 of 120 merged software-factory pull requests (86 %, 3 to 6 December), 186 with a Revert clause, no Idea lines counted."
+  what: factory read decided --repo software-factory --days 7 --format json (apps/server/src/read/decided.ts, pl-read-decided); factory.issue_events kind shipped, read-only SQL (SELECT only, five-second statement timeout, LIMIT); gh pr list --state merged for the same window.
+  change: Read the window from pl-brief-lead-silence's closedAt to seven days later. Count the shipped events of plan-row Issues and of all Issues, the share carrying at least one decided line, the share carrying an idea line, the lines with and without a Revert clause, and the Issues in the window that merged a pull request with a Decided line in its body but stored none. Record counts, window, query and baseline in a Report.
+  acceptance: "A Report states the shares against the baseline and one verdict line: moved if at least 70 % of plan-row ships carry a decided line, idea lines appear on at least five ships, and fewer than 10 % of pull requests with a Decided line stored none; otherwise it names the lead step that drops them."
+  decided: "The 70 % bar sits under the 86 % baseline on purpose: the flag is one more step. This plan's."
+  not: "A change to the brief or the flags: a follow-up row."

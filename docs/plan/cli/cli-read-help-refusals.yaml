@@ -1,0 +1,22 @@
+title: Read the CLI refusals and help reads a week after the generated index and the corrections landed
+kind: chore
+needs:
+  - row: "#5157"
+    days: 7
+  - row: "#5159"
+    days: 7
+  - row: "#5233"
+    days: 7
+  - row: "#5351"
+    days: 7
+  - row: "#5396"
+    days: 7
+  - row: "#5235"
+    days: 7
+facts:
+  why: "These rows claim figures: refusals 4.6 per 1,000 lead invocations (210 of 45,856) to 2, help reads per lead session median 4 and p90 9 to a median of 1, help share of lead calls 22 % (OpenCode leads 41 %) to under 10 %. A change counts when its figure moved."
+  what: "`factory retro --days 7 --format plain` (row cli-retro-table) for the window from the latest close among the rows to seven days later; the E3 memo's baseline of 29 November to 6 December 2026; docs/plan.yaml for none."
+  change: "Read the three figures and the ten costliest refusal classes over the window. Write a Report: each figure beside its baseline and target, the classes that remain with two excerpts each, and one cause for the largest. If a target is missed, file the largest class with `factory signal file` naming the evidence; if all are met, say so."
+  acceptance: A Report records refusals per 1,000, help reads per session (median and p90) and the help share, each with window, count and baseline, or explains why the retro cannot read the window.
+  decided: "A read, not a change: this plan's. Targets are E3's: refusals 2 per 1,000, help reads median 1."
+  not: "Fixing a class: that is the Issue the signal files."
