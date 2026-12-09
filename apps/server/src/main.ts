@@ -1,4 +1,5 @@
 import { REVIEWER_CHEAP_ROLE, REVIEWER_ROLE } from '@software-factory/contract'
+import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { connect } from './adapters/postgres/connection.ts'
 import { agwAmend } from './adapters/agw/amend.ts'
 import { clearStallSwitches } from './adapters/loops/stall-switch.ts'
@@ -418,6 +419,8 @@ async function serve(booted: Booted): Promise<void> {
     // any other MacBook command that needs no human is the lead's own, over this alias
     macbookSsh: loopSettings.askHumanHost,
     recheckAfterMs: loopSettings.recheckAfterMs,
+    // the owner's away record: no page but an incident's, look defaults after a day, signed Errands run
+    awayRead: () => postgresCapacityStore(sql).away(),
   }
   const checkpoints = checkpointUses(checkpointDeps)
   // One outbox runs every effect: the leads' tick, with quality's port for the Watch.

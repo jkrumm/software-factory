@@ -57,6 +57,8 @@ export const statusOf = (decision: Pick<DecisionRecord, 'answeredAt' | 'withdraw
 export interface DecisionFilter {
   issueId?: IssueId
   status?: DecisionStatus
+  /** answered at or after this time, by the default step, with a source that starts with `sourcePrefix` (the defaults the away took) */
+  defaultsSince?: { at: Date; sourcePrefix: string }
   limit: number
 }
 
@@ -315,6 +317,11 @@ export interface CheckpointStore {
   planPage(page: Page, at: Date): Promise<boolean>
   /** a checkpoint settled: its unsent pages are never sent */
   cancelPages(checkpoint: string, at: Date): Promise<void>
+  /**
+   * The unsent pages planned in [from, to) that are no incident's are never sent: the window an away record held them in has
+   * ended. Answers how many.
+   */
+  cancelPagesPlannedIn(input: { from: Date; to: Date; at: Date }): Promise<number>
   /** takes the due pages for a send; `incidentsOnly` leaves every page of an Issue that is no incident where it is */
   claimPages(input: {
     now: Date

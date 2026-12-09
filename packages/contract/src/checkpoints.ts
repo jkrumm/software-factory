@@ -689,7 +689,7 @@ export const ErrandView = z
     /** when the owner pressed Approve: its command was started on the mini */
     approvedAt: iso.nullable(),
     /** set when the orchestrator gave that Approve on the owner's word */
-    approvalRelayedBy: z.literal('orchestrator').optional(),
+    approvalRelayedBy: z.enum(['orchestrator', 'away']).optional(),
     expiresAt: iso.nullable(),
     requestKey: z.string().nullable(),
     /** how it ended and who ended it; null while open */

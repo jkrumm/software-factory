@@ -1,8 +1,15 @@
-import { defaultDue, type DecisionForm, type DecisionId, type Answerer } from '../domains/checkpoints/decision.ts'
+import {
+  awayLookDue,
+  defaultDue,
+  type DecisionForm,
+  type DecisionId,
+  type Answerer,
+} from '../domains/checkpoints/decision.ts'
 import { answerLink, decisionPage, deepLink } from '../domains/checkpoints/page.ts'
 import { type DecisionRecord, type DecisionStatus, statusOf } from '../domains/checkpoints/ports.ts'
 import { type MacbookVerbPort } from '../domains/errands/ports.ts'
 import type { AgwPort } from '../kernel/agw.ts'
+import { issueNumber } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import {
   type CheckpointDeps,
@@ -14,6 +21,7 @@ import {
   waitingOn,
 } from './checkpoints.ts'
 import { kindAttrs, reportLine } from '../kernel/telemetry.ts'
+import { activeAway, AWAY_SOURCE_PREFIX } from './checkpoints-away.ts'
 
 export interface CheckpointLoopDeps extends CheckpointDeps {
   /** the Errand screen and the other loops' workflows go through this one port */
@@ -73,6 +81,10 @@ export async function tryAnswer(deps: CheckpointLoopDeps, id: DecisionId): Step<
   // The Decision changed under the step: leave it as it is, the next pass takes it up.
   if (defaulted.value === BUSY) return current(deps, id)
   if (defaulted.value) return ok(outcomeOf(defaulted.value))
+  const taken = await awayStep(deps, first.value.decision)
+  if (!taken.ok) return lostRace(taken.error) ? current(deps, id) : taken
+  if (taken.value === BUSY) return current(deps, id)
+  if (taken.value) return ok(outcomeOf(taken.value))
   const owner = await ownerStep(deps, first.value.decision)
   if (!owner.ok) return owner
   return current(deps, id)
@@ -124,6 +136,31 @@ async function defaultStep(deps: CheckpointLoopDeps, decision: DecisionRecord): 
       by: 'default',
       source: `no answer within ${minutes} minutes: the default`,
       note: `No one answered within ${minutes} minutes, so the default was taken: ${label} (a reversible option). The owner can overrule it with a note. A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
+    })
+    return outcome.ok && outcome.value.status === 'answered' ? answered(outcome) : outcome.ok ? ok(null) : outcome
+  })
+}
+
+/**
+ * While the owner is away: a look Decision with no default of its own that nobody answered for 24 hours takes its
+ * recommendation (`awayLookDue`). The note names the command that overrules it. Every other Decision is left as it is and
+ * parks for him; `awayParked` lists it.
+ */
+async function awayStep(deps: CheckpointLoopDeps, decision: DecisionRecord): StepResult {
+  if (awayLookDue(decision.form, decision.askedAt, deps.clock.now()) === null) return ok(null)
+  if ((await activeAway(deps)) === null) return ok(null)
+  return deps.uow.run<Stepped, CheckpointError>(async (stores) => {
+    const at = deps.clock.now()
+    const label = awayLookDue(decision.form, decision.askedAt, at)
+    if (label === null) return ok(null)
+    if (!(await unchanged(stores.checkpoints, decision.id, decision.form))) return ok(BUSY)
+    await stores.checkpoints.recordStep(decision.id, 'default', { outcome: 'answered', detail: label, at })
+    const outcome = await answerIn(stores, deps, {
+      decision,
+      text: label,
+      by: 'default',
+      source: `${AWAY_SOURCE_PREFIX} no answer within 24 hours, the recommendation taken`,
+      note: `No one answered within 24 hours while the owner is away, so the recommendation was taken: ${label} (a reversible option). He can overrule it when he is back: factory issue note ${issueNumber(decision.issueId)} "<his words>". A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
     })
     return outcome.ok && outcome.value.status === 'answered' ? answered(outcome) : outcome.ok ? ok(null) : outcome
   })

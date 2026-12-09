@@ -24,6 +24,7 @@ import {
   refuseNoOpDefault,
   type Answerer,
 } from '../domains/checkpoints/decision.ts'
+import type { Away } from '../domains/capacity/away.ts'
 import { picturesRefusal } from '../domains/checkpoints/pictures.ts'
 import { type ChangedSinceSeen, changedSince } from '../domains/checkpoints/seen.ts'
 import { specFormRefusal } from '../domains/checkpoints/spec-form.ts'
@@ -117,6 +118,8 @@ export interface CheckpointDeps extends WriteDeps {
   queuedAsks?: (issue: number) => Promise<QueuedAsk[]>
   /** the MacBook's ssh alias, which refuses an Errand for a command the mini runs there itself; absent, none is refused */
   macbookSsh?: string | null
+  /** the owner's away record, whatever its state (`app/checkpoints-away.ts` reads it against the clock); absent, he is never away */
+  awayRead?: () => Promise<Away | null>
 }
 
 export type CheckpointError =

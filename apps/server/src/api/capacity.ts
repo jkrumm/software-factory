@@ -76,6 +76,7 @@ export interface CapacityApi {
     reach: AwaySetBody['reach']
     workRepos: AwaySetBody['workRepos']
     freeze: string[]
+    sign: string[]
     letterTz: string | null
     creditCapUsd: number | null
     reason: string | null

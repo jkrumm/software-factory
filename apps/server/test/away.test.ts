@@ -129,6 +129,14 @@ describe('the away record', () => {
     expect((await get()).log).toBeUndefined()
   })
 
+  test('signed commands are kept normalized and once each', async () => {
+    await set({
+      until: iso(new Date(TODAY.getTime() + 5 * DAY_MS)),
+      sign: ['make  deploy ;', 'make deploy', ' make release '],
+    })
+    expect((await get()).record?.signed).toEqual(['make deploy', 'make release'])
+  })
+
   test("the owner's own dates are settable today: 11 February to 1 March 2027", async () => {
     const put = await set({ from: '2027-02-11T00:00:00Z', until: '2027-03-01T00:00:00Z' })
     expect(put.status).toBe(200)

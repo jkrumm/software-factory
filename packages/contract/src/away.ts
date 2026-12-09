@@ -17,8 +17,9 @@ const AwayActor = z.enum(['owner', 'orchestrator', 'owner:hermes'])
 /**
  * The owner's one record of being away: the span, who may reach him, what work repos do, which projects freeze. One record at
  * a time; a new set replaces it and the log keeps both. `creditCapUsd` is the metered API credit the factory may spend over the
- * whole window and `creditBaselineUsd` the key's rolling 30-day spend when it was set (both null with no cap); `signed` stays
- * empty until the row that reads it lands. `endedAt` is the end mark of `factory away end`: null while none was set.
+ * whole window and `creditBaselineUsd` the key's rolling 30-day spend when it was set (both null with no cap); `signed` holds the
+ * commands he signed for the time he is away, normalized (`factory away set --sign`): an approval Errand whose command is exactly
+ * one of them runs by itself. `endedAt` is the end mark of `factory away end`: null while none was set.
  */
 export const AwayRecord = z
   .object({
@@ -91,6 +92,8 @@ export const AwaySetBody = z
     reach: z.enum(AWAY_REACH).default('letter'),
     /** what work repos do: `park` their Issues or `run` them */
     workRepos: z.enum(AWAY_WORK).default('park'),
+    /** commands signed for the time away, each matched exactly (whitespace collapsed, no trailing `;`), never as a pattern; `factory away set --sign '<command>'`, repeatable */
+    sign: z.array(z.string().min(1).max(1000)).max(50).default([]),
     /** the projects that freeze while away */
     freeze: z
       .array(z.string().min(1).max(100))
