@@ -1,0 +1,21 @@
+title: "Needs you: say exactly what to do, where, with the command to copy"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-needs-page
+issue: 6158
+outcome: done
+facts:
+  why: |-
+    Owner's comment on the Concept, 2026-12-09: Needs you always had the challenge of showing what he effectively needs to do: give him the proper command to copy and say on which machine or which steps to take, exactly. Most items resolve on their own, and friction dropped a little.
+  what: |-
+    apps/console/src/components/needs/ (card.tsx, bodies.tsx, headings.tsx, a new do-this.tsx), apps/server/src/read/needs.ts and needs-next.ts, packages/contract/src/ (the needs shapes), apps/server/test/read-models/, docs/design/needs-you.md.
+  change: |-
+    Each item of every kind gets a 'Do this' block: the steps in one to three lines, the machine named (mini, MacBook, iPhone, the Console itself), and where a command does it a copy button with that command (a decision's answer is the Console's own button; a pause or drain gives `factory ...` to lift it; an errand gives its where and its need; a held signal and a long wait give the verb that releases them). The server read supplies the command and the machine in the item (never the Console composing a command from words); where an item will end by itself it says when and what happens at its default date. Items with nothing for him to do but read say so.
+  acceptance: |-
+    A test per kind in the read-model fixture asserts the steps, machine and command; Playwright: each kind's card shows its Do this block and the copy button copies the command. Shots at the three sizes. `make check-fast` and the touched e2e files pass.
+  decided: |-
+    The commands come from the server, not the Console: this plan's, the Console holds no logic the API could hold (docs/operations.md).
+  not: |-
+    A new kind of item.
