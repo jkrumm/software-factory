@@ -220,6 +220,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
+| `factory read artifact-view <id>` | a view (an artifact of the format view) with its figures filled in: its latest revision's every binding is read now, in-process, as the caller's own token reads it (the read token's redaction stays), and the path taken from the answer |
 | `factory read capacity-loop` | what the capacity loop did over the last days (1 to 90, default 7): Issues closed, queued hours by reason, minutes over the load ceiling, test-slot wait, the steps and repos that take most memory, processes the reaper ended, and the settings in force that tune it |
 | `factory read chain` | the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo |
 | `factory read decided` | the Decided and Idea lines the leads stated on their ships (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 with the count of the rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided\|idea\|both (default both) |

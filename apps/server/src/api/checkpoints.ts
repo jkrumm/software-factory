@@ -59,6 +59,15 @@ export type OpenProjects = () => Promise<readonly OpenProject[]>
 
 const iso = (at: Date): string => at.toISOString()
 
+/** Whether the read token may see an artifact: one outside the work repos that is no Decision; any other answers it as an unknown id. */
+export function readTokenSees(
+  artifact: Pick<ArtifactRecord, 'kind' | 'repo' | 'issueRepo'>,
+  open: readonly OpenProject[],
+): boolean {
+  const repo = artifact.repo ?? artifact.issueRepo ?? null
+  return artifact.kind !== 'decision' && repo !== null && !isWorkRepo(repo, open)
+}
+
 const judgeOf = (d: DecisionRecord): DecisionView['judge'] => {
   const step = d.steps.find((candidate) => candidate.step === 'judge')
   return step ? { outcome: step.outcome, detail: step.detail, at: step.at ? iso(step.at) : null } : null
@@ -470,11 +479,8 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         // the read token reads an artifact outside the work repos, a Decision aside: a work repo's artifact, a Decision and an artifact
         // with no repo answer as an unknown id does, and the owner's own words (annotations, verdicts) are blanked
         if (redact) {
-          const repo = detail.artifact.repo ?? detail.artifact.issueRepo ?? null
           const open = openProjects ? await openProjects() : []
-          if (detail.artifact.kind === 'decision' || repo === null || isWorkRepo(repo, open)) {
-            return unknownId('artifact', params.id)
-          }
+          if (!readTokenSees(detail.artifact, open)) return unknownId('artifact', params.id)
         }
         return Response.json(
           ArtifactDetail.parse({

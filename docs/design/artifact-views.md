@@ -1,7 +1,7 @@
 # Artifact views
 
 The spec behind the artifact format **view**: a page whose every number is read from the factory when it is opened, so no
-figure is typed by a model. This row defines the spec and checks it offline; resolving its bindings is `wv-view-resolver`,
+figure is typed by a model. This row defines the spec and checks it offline; resolving its bindings is `wv-view-resolver` (the section "Opening a view"),
 drawing it is `wv-view-render`.
 
 ## Why
@@ -53,8 +53,19 @@ with every problem and its path, as `plan check` does) and the server's artifact
 
 One block's wrong shape does not hide the problems of another.
 
+## Opening a view
+
+`GET /v1/artifacts/<id>/view` (`factory read artifact-view <id>`) answers the latest revision with its figures filled in (`ResolvedView`
+in `view-spec.ts`). Each binding is read in-process through the handler of its read with the caller's own token, so the policy and the
+read token's redaction are those of the read itself; the path is then taken from the answer. Every binding reports `ok`, `no_such_path`
+or `read_failed`. A block with a binding that is not `ok` is `degraded`: it carries a plain table of what resolved and none of its own
+fields, so a failed read shows as a gap and never as a number. The other blocks are unaffected. A list block leaves out a row whose value
+is no number. The same artifact revision and caller share one reading for 60 seconds.
+
 ## Decided
+
 
 - A closed catalogue and a closed list of reads: its limit is a feature (plan E5).
 - A view takes any session with the CLI as its writer for now; an `agw` workflow for it is a later row of the agw track.
+- The reading is cached for 60 seconds per artifact revision and caller: this plan's. Redaction follows the caller, as every read does.
 - Until `wv-view-render` lands, the Console shows a view as its JSON.

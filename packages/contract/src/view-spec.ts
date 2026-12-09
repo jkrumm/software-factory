@@ -101,7 +101,8 @@ export const VIEW_READS = {
 export type ViewReadId = keyof typeof VIEW_READS
 export const VIEW_READ_IDS = Object.keys(VIEW_READS) as ViewReadId[]
 
-const isReadId = (id: string): id is ViewReadId => Object.hasOwn(VIEW_READS, id)
+/** Whether a name is a read on the list; the server asks it again when a view opens, for a stored spec the list has since lost a read of. */
+export const isReadId = (id: string): id is ViewReadId => Object.hasOwn(VIEW_READS, id)
 
 // -- the nearest name ---------------------------------------------------------------------------------------------------
 
@@ -372,6 +373,89 @@ export const ViewSpec = z.strictObject({
   blocks: z.array(ViewBlock).min(1).max(MAX_VIEW_BLOCKS),
 })
 export type ViewSpec = z.infer<typeof ViewSpec>
+
+// -- the resolved view --------------------------------------------------------------------------------------------------
+
+/**
+ * What came of one binding when the view opened: `ok`, `no_such_path` (the read answered but the path is not in its answer,
+ * or ends where the block cannot use it) or `read_failed` (the read is off the list, was refused to this caller or failed).
+ */
+export const BindingStatus = z.enum(['ok', 'no_such_path', 'read_failed'])
+export type BindingStatus = z.infer<typeof BindingStatus>
+
+const Scalar = z.union([z.string(), z.number(), z.boolean(), z.null()])
+export type ViewScalar = z.infer<typeof Scalar>
+
+/** One binding of a block as it resolved: what it is called there (a figure name, a stat label, `rows`), the read and path, and the value (a figure, or the list's length) or why there is none. */
+export const ResolvedBinding = z.strictObject({
+  label: z.string(),
+  read: z.string(),
+  path: z.string(),
+  status: BindingStatus,
+  value: Scalar.optional(),
+  detail: z.string().optional(),
+})
+export type ResolvedBinding = z.infer<typeof ResolvedBinding>
+
+/** The plain table a block degrades to when a binding did not resolve: only what resolved, the rest by status. */
+export const ViewTable = z.strictObject({ columns: z.array(z.string()), rows: z.array(z.array(Scalar)) })
+export type ViewTable = z.infer<typeof ViewTable>
+
+const resolvedBlock = <Name extends ViewBlockName, Shape extends z.ZodRawShape>(block: Name, shape: Shape) =>
+  z.strictObject({
+    block: z.literal(block),
+    title: z.string().optional(),
+    /** `degraded`: a binding of the block did not resolve; `table` holds what did and the block's own fields are absent */
+    status: z.enum(['ok', 'degraded']),
+    bindings: z.array(ResolvedBinding),
+    table: ViewTable.optional(),
+    ...shape,
+  })
+
+export const ResolvedBlock = z.discriminatedUnion('block', [
+  resolvedBlock('Headline', { text: z.string().optional() }),
+  resolvedBlock('Text', { text: z.string().optional() }),
+  resolvedBlock('StatRow', {
+    stats: z.array(z.strictObject({ label: z.string(), value: Scalar, unit: z.string().optional() })).optional(),
+  }),
+  resolvedBlock('BarList', {
+    unit: z.string().optional(),
+    rows: z.array(z.strictObject({ label: Scalar, value: z.number() })).optional(),
+  }),
+  resolvedBlock('Lines', {
+    series: z
+      .array(
+        z.strictObject({
+          label: z.string(),
+          points: z.array(z.strictObject({ x: Scalar, y: z.number() })),
+        }),
+      )
+      .optional(),
+  }),
+  resolvedBlock('Heatmap', {
+    cells: z.array(z.strictObject({ x: Scalar, y: Scalar, value: z.number() })).optional(),
+  }),
+  resolvedBlock('DataTable', {
+    columns: z.array(z.string()).optional(),
+    rows: z.array(z.array(Scalar)).optional(),
+  }),
+  resolvedBlock('ChainView', { chain: ChainModel.optional() }),
+])
+export type ResolvedBlock = z.infer<typeof ResolvedBlock>
+
+/** `GET /v1/artifacts/<id>/view`: the latest revision of a view with its figures filled in, as the caller's own token reads them. */
+export const ResolvedView = z
+  .strictObject({
+    artifact: z.string(),
+    revision: z.number().int().min(1),
+    version: z.literal(VIEW_VERSION),
+    title: z.string(),
+    /** when the figures were read; a view opened within 60 seconds of it is served from the same reading */
+    resolvedAt: z.iso.datetime(),
+    blocks: z.array(ResolvedBlock),
+  })
+  .meta({ id: 'ResolvedView' })
+export type ResolvedView = z.infer<typeof ResolvedView>
 
 // -- the check ----------------------------------------------------------------------------------------------------------
 
