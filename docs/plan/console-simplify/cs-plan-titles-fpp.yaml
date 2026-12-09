@@ -1,0 +1,20 @@
+title: "Name the chunks of the free-planning-poker v9 plan"
+seat:
+  role: light
+  moveUp: true
+after:
+  - cs-plan-chunks
+repo: free-planning-poker
+facts:
+  why: |-
+      v9 holds about 96 rows and is the biggest plan on the roadmap. Its keys have irregular segments (core, presence, client, multitab, room, ui, table, site, v1, cutover ...), so the roadmap needs the chunk names stated.
+  what: |-
+      docs/plan/v9/plan.md of the free-planning-poker repo (frontmatter only).
+  change: |-
+      Add `chunks` to the frontmatter so the segments form these chunks: Core rules (core, presence, client, multitab, server, kick), Room (room, ui), Table (table), Rail to basalt-ui (rail), Site (site, umami, stats, vps, next, readme), API (api), Tests (tests, e2e), Launch and cutover (v1, cutover, release, plan, budgets, selfhost, importer, load). Check against the rows' keys first: every segment is in exactly one chunk.
+  acceptance: |-
+      `factory plan check docs/plan` in the repo exits 0 and the repo's own check passes.
+  decided: |-
+      The chunk names: the Concept's mock-up, which the owner passed with 'Looks good' (2026-12-09).
+  not: |-
+      Row files; title (already readable).

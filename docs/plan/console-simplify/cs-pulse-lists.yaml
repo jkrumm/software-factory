@@ -1,0 +1,20 @@
+title: "Pulse: Waits on you, To read and one line of counts"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-pulse-roadmap
+  - cs-needs-page
+facts:
+  why: |-
+      Look review verdict 2026-12-08: much text and much agent figure; he cannot tell which Reports matter. Concept: the Pulse keeps what waits on him and what is new to read, and three counts.
+  what: |-
+      apps/console/src/routes/index.tsx, apps/console/src/components/pulse/next.tsx and open-for-you.tsx (rewritten as waits-on-you.tsx and to-read.tsx), apps/console/src/lib/pulse-page.ts, docs/design/pulse.md, docs/design/next-for-you.md.
+  change: |-
+      Above the roadmap one line of counts: N wait on you, N to read, N shipped since your last visit (the figure Needs you's shipped count uses; the Pulse still writes nothing and moves no mark), and N endeavours paused when there are some. Beside it (desk) or above it (tablet and phone): Waits on you, one line per act or hold (a dot, the title, its age, a link to its Needs you item), and To read, the reports that are for him and new or revised since he read them (a dot, title, revision and age, a link that opens the peek). No second line of words under a row.
+  acceptance: |-
+      Playwright on the seeded world: both lists show their lines and open the right item, the counts equal Needs you's and Reading's, and the page makes no non-GET request. Shots at the three sizes. `make check-fast` and the touched e2e files pass.
+  decided: |-
+      To read uses the 'For you' rule of Reading (cs-artifact-list-fields) once it exists; until then the Open for you read: this plan's.
+  not: |-
+      The roadmap card; the old blocks' removal.

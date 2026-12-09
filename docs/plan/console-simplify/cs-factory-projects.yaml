@@ -1,0 +1,19 @@
+title: "Factory: the projects that need a look, and why the Projects place goes"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-factory-page
+facts:
+  why: |-
+      Owner's note on choice 3, 2026-12-09: it was not bad to see how many Issues are left, hygiene (he thinks it has bugs) and production status (also bugs): find a place for those two or three, though they are probably the factory's more than his. Look review: eight amber 'Regressed' rows make the warning ordinary.
+  what: |-
+      apps/console/src/routes/projects.index.tsx, components/project/table.tsx and card.tsx, a new components/factory/projects.tsx, apps/console/src/lib/project-table.ts, apps/server/src/read/hygiene-reads.ts and health.ts (to check the figures), apps/console/DESIGN.md, docs/design/projects.md, the e2e files that open Projects.
+  change: |-
+      First check the figures: for three projects compare the Console's hygiene findings, production status (incidents and regressions) and open-Issue count with their sources (`factory project show`, `factory read health`, the hygiene probes) and list every wrong or misleading one, including the Production and Hygiene explanations the look review found wrong. A defect inside these three figures is fixed in this row; any other defect is filed with `factory signal file --repo software-factory`. Then add a Projects section to Factory: one line per project that has something (a red production status, hygiene findings, open Issues), exceptions first, with three figures: Issues left, hygiene findings, production; the clean projects are one folded line. A line opens the project page, which stays and is reached from here, the roadmap and the palette. /projects redirects to /factory (the section). Drop the index's sparklines, cycle, queue wait and command footer. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): shoot the place at 1800 by 1200, 1180 by 820 and 390 wide, open each shot beside the Concept's mock-up of it (`factory artifact show artifact_01a2569e-461d-7272-b0d2-9226827b41bc`) and put the shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+      The evidence lists the figures checked and what was wrong. Playwright: the section shows exceptions first, a line opens its project, /projects redirects. Shots at the three sizes. `make check-fast` and the touched e2e files pass.
+  decided: |-
+      The Projects index leaves the sidebar and its useful figures move to Factory: the owner's note 2026-12-09 on choice 3 (find a place for the 2-3 useful figures); the three figures and the fold: this plan's.
+  not: |-
+      The project page's tabs. A new health model.

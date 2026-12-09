@@ -1,0 +1,19 @@
+title: "Needs you: only what waits on you, with what you set beside it"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-frame
+facts:
+  why: |-
+      Owner's verdict 2026-12-08: much shown is agent KPI. Concept: Needs you holds only what waits on him; the 'Since you were here' columns and the load line leave.
+  what: |-
+      apps/console/src/routes/needs-you.tsx, apps/console/src/components/needs/ (since-band.tsx, owner-load.tsx, set-by-you.tsx, desk.tsx), apps/console/src/lib/needs.ts, since.ts, apps/console/DESIGN.md, docs/design/needs-you.md, the e2e file needs-you.
+  change: |-
+      A list of what waits on him (decisions, reviews, gates, errands, held signals, long waits, and what he set: a drain or a pause) beside the selected item's detail; on the phone a sheet. The 'Since you were here' band goes: its shipped count is on the Pulse, dropped and turned-away Issues are Work's Done tab, the new-Issues column is nowhere. The acts-per-100 and errands lines move to Factory (cs-factory-page has the section). Selection stays a deep link; the answer forms are unchanged.
+  acceptance: |-
+      Playwright: the list shows every kind including set-by-you, the band is gone, selection survives a reload, the answer forms still answer. Shots at the three sizes. `make check-fast` and `make e2e E2E_FILES="needs-you phone-fit"` pass.
+  decided: |-
+      Only what waits on you: the owner's 2026-12-08 verdict and the Concept he passed.
+  not: |-
+      What an item says to do (cs-needs-action).

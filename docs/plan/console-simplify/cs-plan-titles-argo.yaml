@@ -1,0 +1,20 @@
+title: "Give the argo repo's plan a readable title"
+seat:
+  role: light
+  moveUp: true
+after:
+  - cs-plan-chunks
+repo: argo
+facts:
+  why: |-
+      argo/be has the slug title be; the roadmap shows a plan's title.
+  what: |-
+      docs/plan/be/plan.md of the argo repo.
+  change: |-
+      Set a readable title read from its rows.
+  acceptance: |-
+      `factory plan check docs/plan` in the repo exits 0 and the repo's check passes.
+  decided: |-
+      Titles only: this plan's.
+  not: |-
+      Row files.

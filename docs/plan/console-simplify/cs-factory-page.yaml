@@ -1,0 +1,17 @@
+title: "Factory: Capacity and Targets as one page with the engine and team figures"
+seat:
+  role: lead
+  moveUp: true
+facts:
+  why: |-
+      Owner's verdict 2026-12-08: much of what shows is agent KPI, not his. Concept: Capacity and Targets become one Factory page, ruled off in the sidebar; the Pulse's Engine and Team move there; pace goes (choice 4 A).
+  what: |-
+      apps/console/src/routes/capacity.tsx, targets.tsx, accounts.tsx, throughput.tsx, improve.tsx, a new factory.tsx, apps/console/src/components/capacity/, components/pulse/engine.tsx and team.tsx (moved), apps/console/src/lib/nav.ts, apps/console/DESIGN.md, docs/design/capacity.md (becomes factory.md), the e2e files shell, capacity and any targets file.
+  change: |-
+      A route /factory with sections: Accounts (week used, login ends, Pause and Fill first), Machines (CPU and memory together, the MacBook's state, the likely limit in one line), Targets (the six KPIs against target, compact), Friction (the list), Team (the lines). The old addresses /capacity, /targets, /accounts, /throughput and /improve redirect to /factory with their filters (tests/e2e/shell.e2e.ts holds each). No figure of pace appears. The Pulse's Engine card is not touched here (it leaves in cs-pulse-clean). Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): shoot the place at 1800 by 1200, 1180 by 820 and 390 wide, open each shot beside the Concept's mock-up of it (`factory artifact show artifact_01a2569e-461d-7272-b0d2-9226827b41bc`) and put the shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+      Playwright: /factory renders each section and every old address leads there; the account controls still write what they wrote. phone-fit passes. Shots at the three sizes. `make check-fast` and `make e2e E2E_FILES="shell capacity phone-fit"` pass.
+  decided: |-
+      Capacity and Targets merge, pace is gone from every screen: Owner's verdict 'Looks good' on the Concept, 2026-12-09 (choices 3 A and 4 A).
+  not: |-
+      The projects section (cs-factory-projects). The sidebar (cs-frame).

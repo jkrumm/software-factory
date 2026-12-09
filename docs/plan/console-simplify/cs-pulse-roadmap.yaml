@@ -1,0 +1,19 @@
+title: "Pulse: the roadmap, one row per plan with chunks, shipped days and the way ahead"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-roadmap-read
+facts:
+  why: |-
+      Owner's verdict 2026-12-08 (look review): the Pulse is hard to scan, the Products board overwhelms, the Done bar does not show where a plan stands. He asked for a Gantt-like roadmap of the plans and their big chunks. Concept 2026-12-09: the Pulse is the roadmap.
+  what: |-
+      apps/console/src/routes/index.tsx, apps/console/src/components/pulse/roadmap.tsx (new) and its parts, apps/console/src/queries/roadmap.ts, apps/console/src/lib/roadmap-page.ts, apps/console/DESIGN.md, docs/design/pulse.md and a new docs/design/roadmap.md, apps/console/tests/e2e/ (the Pulse's file).
+  change: |-
+      Add the roadmap card to the Pulse from the plan-roadmap read, beside what is already there (the old blocks leave in cs-pulse-clean): rows grouped by product; per row a disclosure caret, the plan title, a rows-done bar with the count, a time axis from 9 days back to 13 days ahead with today marked, shipped days as marks scaled by the day's closes, the estimate as a dashed bar, owner gates as amber diamonds, dated reads as open circles, and the state word on the right (paused and waits on you in warn). A row opens its chunks, each with its own done bar. The folded plans are one line under the card with the date of the next read. Every chunk, gate and dated read has a tooltip with its row title and date; a plan name links to its project's Plan tab. 1180: the same with fewer axis labels; 390: the rows without the axis, name, bar, state. The axis and the marks are basalt-charts parts or drawn with its mark rules (`basalt-charts` skill), colours from the series tokens.
+  acceptance: |-
+      A Playwright check on the seeded world: the card shows one row per plan with open rows, a plan opens its chunks, a gate shows as a diamond, a folded line appears, and nothing ends past the viewport at 390, 1180 and 1800 (phone-fit). Shots at the three sizes beside the Concept's. `make check-fast` passes and `make e2e E2E_FILES="<the Pulse's file> phone-fit"` passes.
+  decided: |-
+      The Pulse is the roadmap (choice 1 A) and the shape is a time axis in days (choice 2 A): Owner's verdict 'Looks good' on the Concept, 2026-12-09.
+  not: |-
+      Removing the old blocks (cs-pulse-clean). The lists beside it (cs-pulse-lists). A figure of pace.

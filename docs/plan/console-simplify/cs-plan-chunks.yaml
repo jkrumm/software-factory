@@ -1,0 +1,17 @@
+title: "Name the chunks of a plan: an optional chunks map in plan.md"
+seat:
+  role: lead
+  moveUp: true
+facts:
+  why: |-
+      The owner wants the roadmap to show tangible chunks of each plan (his comment on the Concept, 2026-12-09). Chunks come from row keys (the second segment: ag-eff-spike is chunk eff), but a plan such as v9 has segments that belong under one name (v1, cutover, release, budgets).
+  what: |-
+      packages/contract/src/plan-folder.ts (the plan.md frontmatter schema), the sync that stores a plan's frontmatter (rg plan-folder apps/server/src), apps/cli plan check, docs/plan.md (the plan folder section), their tests.
+  change: |-
+      Add an optional `chunks` field to the plan.md frontmatter: a map from a readable chunk name to the list of row-key segments it holds, for example `Launch: [v1, cutover, release]`. A segment named by no entry is its own chunk, named by the segment. A key listed in two chunks, or a name with no segment, is a `plan check` error. The server stores it with the plan and serves it where the plan is served (the plan read and the plan-graph read). Nothing reads it for display yet.
+  acceptance: |-
+      A test parses a plan.md with and without chunks, refuses a segment in two chunks, and the stored plan carries the map. `factory plan check docs/plan` still exits 0. docs/plan.md describes the field in one paragraph. `make check-fast` passes.
+  decided: |-
+      The shape (name to segments, unlisted segments their own chunk, no chunk field on a row): this plan's. Chunks by the second key segment: this plan's, from the Concept.
+  not: |-
+      The roadmap read (cs-roadmap-read) and any screen.

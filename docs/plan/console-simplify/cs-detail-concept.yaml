@@ -1,0 +1,20 @@
+title: "The detail screens for a human: project page, Issue page, hygiene and production"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-text-sweep
+checkpoint: gate
+facts:
+  why: |-
+      Owner's comment on the Concept, 2026-12-09: he is hyped to see how the other detail screens, hygiene and production status, and how projects look, get optimized for humans.
+  what: |-
+      apps/console (the project page and its tabs, the Issue page, the artifact header), apps/console/DESIGN.md, docs/design/.
+  change: |-
+      After the places are built, take the same inventory of the project page (Overview, Work, Plan, Shipped, Hygiene, Setup), the Issue page and the peek: each figure and block sorted into the owner's and the agents', each agent item with where it moves. Write a Concept with mock-ups at 1800, 1180 and 390 and at most five choices, submit it, and wait for his verdict; then write the rows into docs/plan/console-simplify.
+  acceptance: |-
+      The Concept holds both lists for every screen named and shows each at the three sizes; his verdict is recorded; after it, `factory plan check docs/plan/console-simplify` exits 0.
+  decided: |-
+      A Concept first, because the look has variants and the owner passed the last one with comments: this plan's.
+  not: |-
+      Building any screen before his verdict.

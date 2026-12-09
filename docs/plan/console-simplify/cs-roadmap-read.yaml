@@ -1,0 +1,19 @@
+title: "Read the roadmap by plan: chunks, shipped days, the way ahead, gates and dates"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-plan-chunks
+facts:
+  why: |-
+      The owner wants a roadmap (Gantt-like) of the plans and their big chunks: where each endeavour is, what comes next, what waits on him. The Pulse board reads per product; the roadmap needs per plan, with time.
+  what: |-
+      apps/server/src/read/roadmap.ts and plan-graph.ts (the live plan model), packages/contract/src/roadmap.ts, apps/server/src/api/console.ts (the GET list), apps/server/src/api/policy.ts, a CLI verb `factory read plan-roadmap` with its entry in packages/contract/src/verb-docs-*.ts and bun apps/cli/scripts/generate.ts, apps/server/test/read-models/.
+  change: |-
+      A read that returns one entry per plan that has open rows (a shelved plan flagged, a legacy docs/plan.yaml plan named by its product): product, title, the rows done, in work, waiting and held; the chunks (by plan.md `chunks`, else the second key segment) each with done and total; the rows closed per UTC day for the last 14 days; `estimateDays`, the remaining critical path in days from the live plan-graph, null when unknown; the marks ahead (an owner gate with its row and default date, a dated read, a release or pull-request gate, each with its date or the days it is expected); a state word: building, next, waits_on_you, paused, runs_dry, waiting_for_date, done. A plan whose every open row is a dated read (not before, after_days) is not an entry but counted in `folded` with the date of the next one. Served to the Console listener and as the CLI verb. No screen yet.
+  acceptance: |-
+      A test with a fixture of four plans (one building with two chunks, one with an owner gate, one only waiting on dated reads, one shelved) asserts the entries, the per-day closes, the folded count and the state words. `factory read plan-roadmap --format plain` on the live server prints the plans of 9 December 2026 (checked by eye in the evidence). The policy row exists (test/policy.test.ts) and `apps/cli/test/verb-docs.test.ts` passes. `make check-fast` passes.
+  decided: |-
+      Per plan, not per product; the folding of date-only plans; the estimate is the critical path, drawn later as an estimate: this plan's, from the Concept.
+  not: |-
+      The Pulse screen (cs-pulse-roadmap). Removing the product roadmap read: its other consumers stay.
