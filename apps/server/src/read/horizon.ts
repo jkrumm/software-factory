@@ -177,6 +177,8 @@ export interface Reading {
   standsOf: (issue: string) => Counted['stands']
   /** the critical path in days of each plan that has one */
   paths: Map<string, number>
+  /** the Issues that wait on a date, directly or through an open blocker: not runnable days */
+  dated: ReadonlySet<string>
   shipped: Map<string, number>
 }
 
@@ -312,7 +314,7 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
     const own = project.planned + Object.values(project.upkeep).reduce((sum, n) => sum + n, 0)
     shipped.set(product, (shipped.get(product) ?? 0) + own)
   }
-  return { read, counted, standsOf, paths, shipped }
+  return { read, counted, standsOf, paths, shipped, dated }
 }
 
 export const round = (value: number): number => Math.round(value * 100) / 100
@@ -349,8 +351,16 @@ export const longest = (paths: Reading['paths'], plans: readonly string[]): numb
 
 /** The days of planned supply per product (every product of a project the factory knows) and in all. */
 export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<HorizonModel> {
+  return (await readHorizonDated(sql, options)).model
+}
+
+/** `readHorizon`, and the Issues that wait on a date: the roadmap counts those apart from its runnable days. */
+export async function readHorizonDated(
+  sql: SQL,
+  options: HorizonOptions,
+): Promise<{ model: HorizonModel; dated: ReadonlySet<string> }> {
   const found = await readPlans(sql, options)
-  const { read, counted, paths, shipped } = found
+  const { read, counted, paths, shipped, dated } = found
   const plans = planIds(found)
   const names = [...new Set(read.open.map((p) => read.products.productOf(p.name)))].sort()
   const products = names.map((product) => {
@@ -365,7 +375,7 @@ export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<Ho
       }),
     }
   })
-  return {
+  const model: HorizonModel = {
     at: options.now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
     all: figureOf({
@@ -376,6 +386,7 @@ export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<Ho
     }),
     products,
   }
+  return { model, dated }
 }
 
 /** `appetite.usd` of each plan that states one. */
