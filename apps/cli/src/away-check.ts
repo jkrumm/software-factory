@@ -39,6 +39,8 @@ export interface AwayCheckContext {
 
 /** The days of work the plans must hold at leave: this plan's choice, the third week is carried by the self-filed floor. */
 const SUPPLY_DAYS = 14
+/** The window of the shipped-per-day pace. */
+const SUPPLY_PACE_DAYS = 7
 /** How long before the leave a login must still hold after he is back. */
 const LOGIN_MARGIN_DAYS = 7
 /** An Errand of need secret or approval older than this is one he has not answered: it must be settled before he goes. */
@@ -62,19 +64,22 @@ const AwayRecord = z.object({
   endedAt: z.string().nullable(),
 })
 const AwayAnswer = z.object({ state: z.string().nullable(), record: AwayRecord.nullable() })
+/** Narrow on purpose: each read parses the few fields its line judges, so a field the server adds never turns a line unreadable. The live run of `all` is what catches a renamed one. */
 const AccountsAnswer = z.object({
-  health: z.object({
-    rows: z.array(
-      z.object({
-        machine: z.string(),
-        id: z.string(),
-        check: z.string(),
-        detail: z.string().optional(),
-        fix: z.string().nullable().optional(),
-        ends_at: z.string().optional(),
-      }),
-    ),
-  }),
+  health: z
+    .object({
+      rows: z.array(
+        z.object({
+          machine: z.string(),
+          id: z.string(),
+          check: z.string(),
+          detail: z.string().optional(),
+          fix: z.string().nullable().optional(),
+          ends_at: z.string().optional(),
+        }),
+      ),
+    })
+    .nullable(),
 })
 const ErrandsAnswer = z.object({
   errands: z.array(z.object({ id: z.string(), need: z.string().nullable(), raisedAt: z.string() })),
@@ -94,8 +99,13 @@ const ProjectsAnswer = z.object({
     z.object({ name: z.string(), plan: z.object({ rows: z.array(z.object({ state: z.string() })) }).nullable() }),
   ),
 })
-const FlowAnswer = z.object({ throughput: z.object({ total: z.number(), days: z.number().optional() }) })
-const DrillState = z.object({ rc: z.number().nullable(), last_ok: z.string().nullable() })
+const CapacityLoopAnswer = z.object({ throughput: z.object({ total: z.number() }) })
+/** What jobrun writes for a job (`rc`, `last_ok` and the `tail` of its output, as in the weekly drill's own state file). */
+const DrillState = z.object({
+  rc: z.number().nullable(),
+  last_ok: z.string().nullable(),
+  tail: z.array(z.string()).optional(),
+})
 
 /** The read `path` parsed by `schema`; a body of another shape is a line that cannot be read, saying which read. */
 async function readAs<T extends z.ZodType>(
@@ -144,6 +154,7 @@ const done = (line: AwayLine, why: string): AwayLineResult => ({ line, state: 'd
 async function logins(context: AwayCheckContext): Promise<AwayLineResult> {
   const { until } = await datesOf(context)
   const { health } = await readAs(context, AccountsAnswer, '/v1/accounts')
+  if (!health) throw new Error('/v1/accounts has no login health yet: the package has not read it')
   const rows = health.rows.filter((row) => row.machine === 'mini' && row.check === 'login')
   if (!rows.length) throw new Error('/v1/accounts holds no login row of the mini')
   const floor = new Date(until.getTime() + LOGIN_MARGIN_DAYS * DAY_MS)
@@ -222,10 +233,9 @@ async function drains(context: AwayCheckContext): Promise<AwayLineResult> {
 async function supply(context: AwayCheckContext): Promise<AwayLineResult> {
   const [{ projects }, loop] = await Promise.all([
     readAs(context, ProjectsAnswer, '/projects'),
-    readAs(context, FlowAnswer, '/v1/capacity-loop', { days: '7' }),
+    readAs(context, CapacityLoopAnswer, '/v1/capacity-loop', { days: String(SUPPLY_PACE_DAYS) }),
   ])
-  const days = loop.throughput.days ?? 7
-  const perDay = loop.throughput.total / days
+  const perDay = loop.throughput.total / SUPPLY_PACE_DAYS
   if (!(perDay > 0)) throw new Error('nothing shipped in the last 7 days: no pace to divide the rows by')
   const rows = projects.reduce((sum, p) => sum + (p.plan?.rows.filter((r) => r.state !== 'done').length ?? 0), 0)
   const cover = rows / perDay
@@ -264,10 +274,14 @@ async function drill(context: AwayCheckContext): Promise<AwayLineResult> {
   const state = DrillState.safeParse(JSON.parse(text))
   if (!state.success)
     throw new Error(`the drill's state file did not parse: ${state.error.issues[0]?.message ?? 'unparseable'}`)
-  const { rc, last_ok: lastOk } = state.data
+  const { rc, last_ok: lastOk, tail } = state.data
   const floor = new Date(leave.getTime() - DRILL_FRESH_HOURS * HOUR_MS)
   if (rc !== 0) return needed('drill', `the last drill run ended rc ${rc ?? 'unknown'}`, command)
   if (!lastOk) return needed('drill', 'the drill has no green run on record', command)
+  // a drill during a deploy or an unhealthy factory skips every case and still exits 0: a run counts when a case was GREEN
+  if (tail && !tail.some((line) => line.startsWith('GREEN'))) {
+    return needed('drill', 'the last run exited 0 with no case GREEN (every case was skipped)', command)
+  }
   if (time(lastOk, "the drill's last_ok") < floor) {
     return needed('drill', `last green ${lastOk}, needs ${floor.toISOString()} or later`, command)
   }

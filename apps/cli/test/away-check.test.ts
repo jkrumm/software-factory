@@ -43,7 +43,7 @@ const BODIES: Bodies = {
       { name: 'b', plan: null },
     ],
   },
-  '/v1/capacity-loop': { throughput: { total: 140, days: 7 } },
+  '/v1/capacity-loop': { throughput: { total: 140 } },
 }
 
 const DRILL_OK = JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z' })
@@ -118,6 +118,10 @@ describe('factory away check', () => {
         },
       })
       expect(result).toMatchObject({ state: 'needed', command: 'claude-relogin me --machine mini' })
+    })
+    test('a login health not read yet is unreadable, not judged', async () => {
+      const result = await one('logins', { bodies: { '/v1/accounts': { health: null } } })
+      expect(result.state).toBe('unreadable')
     })
     test('takes its until from the away record when no flag is given', async () => {
       const base = context()
@@ -239,6 +243,14 @@ describe('factory away check', () => {
       const result = await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T19:00:00Z' }) })
       expect(result.state).toBe('needed')
       expect(result.command).toContain('make drill')
+    })
+    test('needed when the run exited 0 with every case skipped', async () => {
+      const drill = JSON.stringify({
+        rc: 0,
+        last_ok: '2026-12-19T10:00:00Z',
+        tail: ['SKIPPED killed server: deploy running'],
+      })
+      expect((await one('drill', { drill })).why).toContain('every case was skipped')
     })
     test('done at exactly 36 hours before leave', async () => {
       expect((await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T20:00:00Z' }) })).state).toBe(
