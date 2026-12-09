@@ -334,6 +334,25 @@ describe('the resolver', () => {
     expect(blocks[2]).toMatchObject({ status: 'degraded', bindings: [{ status: 'read_failed', detail: 'boom' }] })
   })
 
+  test('bindings and the degraded table keep the declared order whichever read answers first', async () => {
+    const read: ViewReader = async (id, args) => {
+      await new Promise((resolve) => setTimeout(resolve, args.slow === true ? 20 : 0))
+      return args.slow === true ? { ok: true, value: { v: 1 } } : { ok: false, detail: `${id} failed` }
+    }
+    const [stats] = await resolveBlocks(
+      spec({
+        block: 'StatRow',
+        stats: [
+          { label: 'Slow', value: { read: 'read.flow', args: { slow: true }, path: 'v' } },
+          { label: 'Fast', value: { read: 'read.flow', args: { slow: false }, path: 'v' } },
+        ],
+      }),
+      read,
+    )
+    expect(stats?.bindings.map((binding) => binding.label)).toEqual(['Slow', 'Fast'])
+    expect(stats?.table?.rows.map((row) => row[0])).toEqual(['Slow', 'Fast'])
+  })
+
   test('Lines with one failing series keep the rows of the other in the table', async () => {
     const read: ViewReader = async (id, args) =>
       args.ok === true ? { ok: true, value: [{ t: 1, v: 5 }] } : { ok: false, detail: `${id} failed` }

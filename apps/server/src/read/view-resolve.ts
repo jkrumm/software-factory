@@ -68,6 +68,9 @@ class Block {
 
   private async take(label: string, binding: ViewBinding, want: 'figure' | 'list' | 'any'): Promise<Bound> {
     const path = binding.path ?? ''
+    // the slot is taken before the read is awaited, so the bindings stay in the order the spec declares them
+    const slot = this.bindings.length
+    this.bindings.push({ label, read: binding.read, path, status: 'read_failed' })
     const got = await this.bound(binding)
     let result: Bound = got
     if (got.status === 'ok' && want === 'figure' && !isScalar(got.value)) {
@@ -79,7 +82,7 @@ class Block {
     if (got.status === 'ok' && want === 'list' && !Array.isArray(got.value)) {
       result = { status: 'no_such_path', detail: `"${path}" is not a list` }
     }
-    this.bindings.push({
+    this.bindings[slot] = {
       label,
       read: binding.read,
       path,
@@ -91,7 +94,7 @@ class Block {
             ? { value: result.value }
             : {}
         : { detail: result.detail }),
-    })
+    }
     return result
   }
 
