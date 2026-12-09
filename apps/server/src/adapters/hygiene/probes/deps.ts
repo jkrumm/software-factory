@@ -706,8 +706,10 @@ async function judgeRuntime(pins: RuntimePin[], lookup: Lookup, released: Releas
   const rows = pins.flatMap((pin, index): DependencyRow[] => {
     const latest = answers[index]
     if (latest === undefined) return []
-    const behind = pin.floating || Bun.semver.order(pin.version, latest) < 0
-    if (!behind) return []
+    // a floating pin is a row unless its line is past what is judged (a Node line newer than the newest LTS is no step down)
+    const filled = pin.version.split('.').concat(['0', '0']).slice(0, 3).join('.')
+    const ahead = pin.version !== '' && Bun.semver.order(filled, latest) > 0
+    if (pin.floating ? ahead : Bun.semver.order(pin.version, latest) >= 0) return []
     const size = pin.floating
       ? ((pin.version ? gap(pin.version, latest) : undefined) ?? 'patch')
       : severity(pin.version, latest)

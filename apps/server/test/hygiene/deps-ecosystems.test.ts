@@ -278,7 +278,11 @@ describe('runtime pins', () => {
   const NOW = new Date('2026-12-09T12:00:00Z')
   const runtimeLookup: Lookup = async ({ ecosystem, name, current }) => {
     if (ecosystem !== 'runtime') return undefined
-    return name === 'bun' ? '1.4.5' : current.startsWith('20') || current === '' ? '24.2.0' : '22.12.0'
+    return name === 'bun'
+      ? '1.4.5'
+      : current.startsWith('20') || current.startsWith('25') || current === ''
+        ? '24.2.0'
+        : '22.12.0'
   }
   const released = async ({ ecosystem, version }: { ecosystem: string; version: string }) =>
     ecosystem === 'runtime' && version.startsWith('1.4.5') ? new Date('2026-11-19') : undefined
@@ -352,6 +356,11 @@ describe('runtime pins', () => {
       now: NOW,
     })
     expect(folded.findings[0]?.lines[0]).toBe('Why filed: 1 runtime major behind (node)')
+  })
+
+  test('a pin on a line newer than the judged release is no row, floating or exact', async () => {
+    const newer = repo({ '.nvmrc': '25\n', Dockerfile: 'FROM node:25.1.0-slim\nFROM node:25-alpine\n' })
+    expect((await probe(newer)).outcome).toBe('clean')
   })
 
   test('pins at the newest version are clean; a floating pin is always a row', async () => {
