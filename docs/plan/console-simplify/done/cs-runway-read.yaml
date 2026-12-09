@@ -2,6 +2,8 @@ title: "Runway: when the queued work runs dry, per project and in all, without t
 seat:
   role: lead
   moveUp: true
+issue: 6238
+outcome: done
 facts:
   why: |-
     Owner's comment on the Concept, 2026-12-09: he misses a global overview of how many agents work, how much shipped and when the factory runs dry with the work actually queued, not the issues dated far ahead: roughly how long the queue runs, per project, depending on which lead takes how long, and how many run and ship.
