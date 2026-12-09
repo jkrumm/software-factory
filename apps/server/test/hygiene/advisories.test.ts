@@ -173,9 +173,13 @@ describe('advisoriesProbe', () => {
     expect((await advisoriesProbe(tools({}), repo({ 'requirements.txt': 'flask>=1.0\n' }))).outcome).toBe('skipped')
   })
 
-  test('skip: osv-scanner not installed is a skip, never a finding', async () => {
+  test('osv-scanner not installed is a check that did not run, never a finding', async () => {
     const outcome = await advisoriesProbe(tools({ osv: join(base, 'no-such-osv') }), repo({ 'Cargo.lock': '' }))
-    expect(outcome).toEqual({ outcome: 'skipped', detail: 'osv-scanner is not installed on this host', findings: [] })
+    expect(outcome).toEqual({
+      outcome: 'failed',
+      detail: 'osv: osv-scanner is not installed on this host',
+      findings: [],
+    })
   })
 
   test('unusual: bun audit cannot reach the registry (exit 1, no JSON) is failed, never a finding', async () => {
@@ -197,6 +201,8 @@ describe('advisoriesProbe', () => {
     expect(outcome.detail).toContain('bun: bun audit failed')
     // the part that did not run says nothing about its key: the lifecycle must not heal advisories:bun on this run
     expect(outcome.unjudged).toEqual(['advisories:bun'])
+    // and it is a check that did not run, though the probe ended clean
+    expect(outcome.partlyRun).toBe(true)
   })
 
   test('unusual: osv-scanner exit 127 (usage or network error) is failed; 128 (no packages) is clean', async () => {

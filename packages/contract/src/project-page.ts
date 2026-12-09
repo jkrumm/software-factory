@@ -24,6 +24,24 @@ export type ProjectCounts = z.infer<typeof ProjectCounts>
 
 export const HYGIENE_OUTCOMES = ['answered', 'failed', 'skipped'] as const
 
+/**
+ * A project's checks, the same on the Projects table, the Overview and the Hygiene tab: what the newest full hygiene pass
+ * that made a checkout found. A daily or steady pass, or one with no checkout, changes none of it.
+ */
+export const ProjectChecks = z
+  .strictObject({
+    /** that pass; null: the project was never swept in full */
+    lastPassAt: at.nullable(),
+    /** its document judgment: only `answered` has judged the documents */
+    outcome: z.enum(HYGIENE_OUTCOMES).nullable(),
+    /** its findings: the probes' and the document judgment's */
+    findings: z.number().int().min(0),
+    /** its probes that could not run (no test slot, a tool missing, a failed command): not findings, not clean */
+    notRun: z.number().int().min(0),
+  })
+  .meta({ id: 'ProjectChecks' })
+export type ProjectChecks = z.infer<typeof ProjectChecks>
+
 // -- the list ------------------------------------------------------------------------------------------------------------
 
 /** The hours of the index's shipped series: 7 days by the hour, oldest first. */
@@ -69,18 +87,8 @@ export const ProjectIndexRow = z
     /** the Herdr group the project's space is filed under (`Infra`, `Tooling`, …), from the groups file; `Other` when none lists it */
     group: z.string(),
     counts: ProjectCounts,
-    /** the newest hygiene pass; null: the project was never swept */
-    hygiene: z.strictObject({
-      lastPassAt: at.nullable(),
-      outcome: z.enum(HYGIENE_OUTCOMES).nullable(),
-      /** findings of the newest pass */
-      findings: z.number().int().min(0),
-      /** probes the newest pass ran clean, of the probes it ran (a skipped or never-run probe is in neither) */
-      clean: z.number().int().min(0),
-      run: z.number().int().min(0),
-      /** since when the longest-standing finding of the newest pass has stood: the oldest of an unbroken run of passes back from the newest (within 30 days) that raised it; null: none */
-      oldestFindingAt: at.nullable(),
-    }),
+    /** the checks, and since when the longest-standing finding has stood: the oldest of an unbroken run of full passes back from the newest (within 30 days) that raised it; null: none */
+    hygiene: ProjectChecks.extend({ oldestFindingAt: at.nullable() }).meta({ id: 'ProjectIndexHygiene' }),
     /** Issues closed done or healed per hour, `PROJECT_SHIPPED_HOURS` of them, the last hour ending at `at`; the newest ship ever */
     shipped: z.strictObject({
       hours: z.array(z.number().int().min(0)).length(PROJECT_SHIPPED_HOURS),
@@ -94,7 +102,7 @@ export const ProjectIndexRow = z
       /** incidents whose Issue is open, and when the oldest of them opened */
       incidents: z.number().int().min(0),
       incidentAt: at.nullable(),
-      /** the newest regression of the last 7 days whose Issue is still open: a regression healed and closed is history, not a status */
+      /** the oldest first regression among the Issues still open: a regression healed and closed is history, not a status */
       regressionAt: at.nullable(),
     }),
     /** the plan's rows, and those whose Issue closed (`factory project show`'s `done`); 0 of 0 with no plan */
@@ -209,9 +217,9 @@ export const ProjectPageModel = z
     production: z.strictObject({
       /** shipped and held for their Watch */
       watching: z.array(PageIssue.extend({ since: at })),
-      /** incidents opened in the last 7 days, each with whether its Issue is still open */
+      /** every open incident however old, and the closed ones opened in the last 7 days */
       incidents: z.array(PageIssue.extend({ openedAt: at, open: z.boolean() })),
-      /** regressions in the last 7 days */
+      /** the Issues that regressed and are not closed, each dated by its first regression */
       regressions: z.array(PageIssue.extend({ at })),
       /** empty for the read token */
       monitors: z.array(ProjectMonitor),
@@ -233,11 +241,11 @@ export const HygieneProbeRow = z
     /** a declared probe's `make` target */
     target: z.string().nullable(),
     status: z.enum(PROBE_STATUSES),
-    /** what the last run said: what ran and how long, or why it was skipped or failed; the project's reason for a probe it opted out of */
+    /** what its run in the newest full pass said: what ran and how long, or why it was skipped or failed; the project's reason for a probe it opted out of */
     detail: z.string(),
-    /** findings of the newest pass this probe raised */
+    /** findings of the newest full pass this probe raised */
     findings: z.number().int().min(0),
-    /** when the probe last ran in this project; null before its first run */
+    /** when that full pass ran it; null when it did not */
     ranAt: at.nullable(),
     /** the catalogue's entry for it (`HYGIENE_CATALOGUE`): what it checks, whether it is on, its cost and cadence, how to silence it */
     catalogue: HygieneCatalogueEntry,
@@ -271,7 +279,7 @@ export const HygieneFindingRow = z
     title: z.string(),
     /** how many items it groups (broken links in a file) */
     count: z.number().int().min(0),
-    /** how the newest pass handled it (`HYGIENE_FINDING_STATUSES`); `reason` says why for `refused`, `reopened` and `kept` */
+    /** how the newest full pass handled it (`HYGIENE_FINDING_STATUSES`); `reason` says why for `refused`, `reopened` and `kept` */
     status: z.enum(HYGIENE_FINDING_STATUSES),
     reason: z.string().nullable(),
     /** the newest Issue this finding's key filed (`loop_findings`), and how it stands; null with none */
@@ -334,9 +342,10 @@ export const ProjectHygieneModel = z
     /** the project's own words for why `make check` is not run as a probe; null: it is run */
     skipCheck: z.string().nullable(),
     probes: z.array(HygieneProbeRow),
-    /** the newest pass; null: the project was never swept */
+    checks: ProjectChecks,
+    /** the newest full pass that made a checkout; null: none yet */
     lastPass: HygienePassRow.nullable(),
-    /** how many living documents the newest pass found stale, and edited lately */
+    /** how many living documents that pass found stale, and edited lately */
     documents: z.strictObject({ stale: z.number().int().min(0), slop: z.number().int().min(0) }),
     findings: z.array(HygieneFindingRow),
     /** what the recent passes did to findings already filed (healed, noted, reopened, kept), newest first, at most 20 */

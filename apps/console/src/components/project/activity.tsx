@@ -305,17 +305,12 @@ export function ProductionSection({ page, now }: { page: ProjectPageModel; now: 
             now={now}
           />
           <IssueList
-            label="Incidents, last 7 days"
+            label="Incidents, open or last 7 days"
             items={production.incidents.map((i) => ({ ...i, at: i.openedAt, note: i.open ? 'open' : 'closed' }))}
             empty="No incident."
             now={now}
           />
-          <IssueList
-            label="Regressions, last 7 days"
-            items={production.regressions}
-            empty="Nothing regressed."
-            now={now}
-          />
+          <IssueList label="Open regressions" items={production.regressions} empty="Nothing regressed." now={now} />
         </div>
       </div>
     </Section>

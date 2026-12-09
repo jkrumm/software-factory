@@ -2,6 +2,8 @@ title: "Hygiene and production: one definition for the Factory page, the Overvie
 seat:
   role: lead
   moveUp: true
+issue: 6236
+outcome: done
 facts:
   why: |-
     Owner's suspicion that the hygiene and production figures have bugs; the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80) lists nine, read from the code: the Factory page, the project Overview and the Hygiene tab count the same things differently.

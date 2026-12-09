@@ -96,7 +96,7 @@ function lockfileAbove(tracked: string[], dir: string): boolean {
 export async function deadcodeProbe(tools: Tools, path: string): Promise<Outcome> {
   const tracked = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0')
   if (!tracked.includes('package.json')) return skipped('no package.json')
-  if (!installed(tools.fallow)) return skipped('fallow is not installed on this host')
+  if (!installed(tools.fallow)) return failed('fallow is not installed on this host')
 
   const notes: string[] = []
   let depsAreReliable = true

@@ -196,7 +196,7 @@ The same from a shell: `printf 'FACTORY-FINDING %s\n' '{"key":"orders-by-day","r
 
 Known security advisories of severity high and up in the lockfiles: `bun audit` for a `bun.lock`, `osv-scanner` for `Cargo.lock`, `uv.lock`, `requirements*.txt` and `Package.resolved`. An advisory with a fixed version files the `deps` refresh; one with none is listed on the tab and read again every pass, never filed.
 
-- **Default:** on when detection finds what it reads: a lockfile of one of those kinds is tracked; the Cargo, Python and Swift ones are skipped on a host without `osv-scanner`.
+- **Default:** on when detection finds what it reads: a lockfile of one of those kinds is tracked; on a host without `osv-scanner` the Cargo, Python and Swift ones count as a check that did not run.
 - **Runs:** in the weekly pass; runs an analyzer or asks a registry.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 
@@ -270,7 +270,7 @@ Remote branches merged into the default branch (or whose pull request merged at 
 
 Unused files, exports and dependencies of a JavaScript or TypeScript repo (fallow, the analyzer behind the `analyze` skill); only the top findings.
 
-- **Default:** on when detection finds what it reads: the repo has a `package.json` and `fallow` is installed on the host.
+- **Default:** on when detection finds what it reads: the repo has a `package.json`; on a host without `fallow` it counts as a check that did not run.
 - **Runs:** in the weekly pass; runs an analyzer or asks a registry.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 

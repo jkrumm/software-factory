@@ -7,9 +7,9 @@ export interface Tools {
   git: string
   make: string
   bun: string
-  /** the dead-code analyzer (`deadcode` probe); absent from the PATH the probe is skipped */
+  /** the dead-code analyzer (`deadcode` probe); absent from the PATH the probe is `failed`: a check that did not run */
   fallow: string
-  /** the advisory scanner for Cargo, Python and Swift lockfiles (`advisories` probe); absent from the PATH those lockfiles are skipped */
+  /** the advisory scanner for Cargo, Python and Swift lockfiles (`advisories` probe); absent from the PATH those lockfiles are a part that did not run */
   osv: string
   /** GitHub's CLI, for facts about the repo on GitHub (`ci`, `deps`) */
   gh: string

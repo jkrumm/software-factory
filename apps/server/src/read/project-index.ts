@@ -16,16 +16,18 @@ import { projectOf } from '../kernel/project-of.ts'
 import { reusesKey } from '../kernel/row-facts.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { SHIPPED_OUTCOMES } from './kpis-cycle.ts'
+import { readIncidents, readOpenRegressions } from './production.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { readProjectQueues } from './project-queue.ts'
 import { admissionWaits } from './queue-time.ts'
 import {
   DOCUMENT_PREFIX,
-  documentKeys,
-  findingCount,
+  checksOf,
+  findingKeys,
   iso,
   issuesOf,
   loadProjects,
+  NO_REF,
   passOf,
   type Pass,
   type Project,
@@ -105,16 +107,13 @@ function shippedHours(issues: readonly DigestIssue[], now: Date): number[] {
   return hours
 }
 
-/** A pass's finding keys: the probes' and the document judgment's. */
-const keysOf = (pass: Pass): Set<string> => new Set([...pass.report.findings.map((f) => f.key), ...documentKeys(pass)])
-
 /**
  * Since when the longest-standing finding of the newest pass has stood: for each of its keys, the oldest pass of an
  * unbroken run of passes back from the newest that all raised it (a pass that did not ends the run); null when the
  * newest raises none.
  */
 export function oldestFindingAt(newest: Pass, earlier: readonly { at: Date; keys: Set<string> }[]): Date | null {
-  const keys = keysOf(newest)
+  const keys = findingKeys(newest)
   if (keys.size === 0) return null
   const before = earlier.filter((pass) => pass.at < newest.at).sort((a, b) => b.at.getTime() - a.at.getTime())
   let oldest = newest.at
@@ -129,18 +128,10 @@ export function oldestFindingAt(newest: Pass, earlier: readonly { at: Date; keys
   return oldest
 }
 
-/** The hygiene figures of the newest pass: probes clean of probes run, and the oldest finding still raised. */
+/** The checks of the newest full pass (`checksOf`), and since when its oldest finding has stood. */
 function hygieneOf(pass: Pass | undefined, earlier: readonly { at: Date; keys: Set<string> }[]) {
-  const runs = pass?.report.runs.filter((r) => r.outcome !== 'skipped') ?? []
   const found = pass ? oldestFindingAt(pass, earlier) : null
-  return {
-    lastPassAt: pass ? iso(pass.at) : null,
-    outcome: pass?.judgment.outcome ?? null,
-    findings: pass ? findingCount(pass) : 0,
-    clean: runs.filter((r) => r.outcome === 'clean').length,
-    run: runs.length,
-    oldestFindingAt: found ? iso(found) : null,
-  }
+  return { ...checksOf(pass), oldestFindingAt: found ? iso(found) : null }
 }
 
 /** Plan rows done of all rows, per project: a row is done when its Issue (adopted or filed) is closed, as `rowStatuses` says. */
@@ -208,9 +199,9 @@ export async function readProjectIndex(
   const projects = await loadProjects(sql)
   const issues = await issuesOf(sql, projects, now)
   const twoWeeks = new Date(now.getTime() - 2 * WEEK_MS)
-  const weekAgo = new Date(now.getTime() - WEEK_MS)
 
-  // the list shows the weekly (full) passes: a daily pass runs the cheap probes only, so counting it would end every weekly finding's run.
+  // the list shows the full passes that made a checkout: a daily pass runs the cheap probes only, and a pass with no checkout nothing,
+  // so counting either would hide or end every weekly finding.
   // The store writes each of these columns as a JSON string inside the jsonb, so `->` and `->>` read nothing until they are decoded.
   const passRows: unknown[] = await sql`
     WITH p AS (
@@ -220,7 +211,7 @@ export async function readProjectIndex(
         CASE WHEN jsonb_typeof(over_budget) = 'string' THEN (over_budget #>> '{}')::jsonb ELSE over_budget END AS over_budget,
         CASE WHEN jsonb_typeof(failed) = 'string' THEN (failed #>> '{}')::jsonb ELSE failed END AS failed
       FROM factory.hygiene_passes)
-    SELECT DISTINCT ON (repo) * FROM p WHERE COALESCE(report->>'scope', 'full') = 'full' ORDER BY repo, at DESC`
+    SELECT DISTINCT ON (repo) * FROM p WHERE COALESCE(report->>'scope', 'full') = 'full' AND ref <> ${NO_REF} ORDER BY repo, at DESC`
   const newest = new Map<string, Pass>()
   for (const pass of passRows.map(passOf)) {
     const owner = projectOf(projects, pass.repo)
@@ -235,7 +226,7 @@ export async function readProjectIndex(
         CASE WHEN jsonb_typeof(over_budget) = 'string' THEN (over_budget #>> '{}')::jsonb ELSE over_budget END AS over_budget,
         CASE WHEN jsonb_typeof(failed) = 'string' THEN (failed #>> '{}')::jsonb ELSE failed END AS failed
       FROM factory.hygiene_passes
-      WHERE at >= ${new Date(now.getTime() - FINDING_LOOKBACK_MS)})
+      WHERE at >= ${new Date(now.getTime() - FINDING_LOOKBACK_MS)} AND ref <> ${NO_REF})
     SELECT repo, at, report->'findings' AS keys, coalesce(filed, '[]'::jsonb) || coalesce(over_budget, '[]'::jsonb) || coalesce(failed, '[]'::jsonb) AS entries
     FROM p WHERE COALESCE(report->>'scope', 'full') = 'full'`
   const earlier = byProject(
@@ -278,23 +269,8 @@ export async function readProjectIndex(
     ).map((raw) => RepoMs.parse(raw)),
   )
   const waits = byProject(projects, await admissionWaits(sql, { from: twoWeeks, to: now }))
-  const incidents = byProject(
-    projects,
-    (
-      (await sql`
-      SELECT i.repo, n.opened_at AS at FROM factory.intake_incidents n JOIN factory.issues i ON i.id = n.issue_id
-      WHERE i.state <> 'closed'`) as unknown[]
-    ).map((raw) => RepoAt.parse(raw)),
-  )
-  const regressions = byProject(
-    projects,
-    (
-      (await sql`
-      SELECT i.repo, max(e.at) AS at FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
-      WHERE e.kind = 'regressed' AND e.result = 'applied' AND e.at >= ${weekAgo} AND i.state <> 'closed'
-      GROUP BY i.repo`) as unknown[]
-    ).map((raw) => RepoAt.parse(raw)),
-  )
+  const incidents = byProject(projects, await readIncidents(sql))
+  const regressions = byProject(projects, await readOpenRegressions(sql))
   const plans = await plansOf(sql)
   const queueOf = await readProjectQueues(sql, now)
   const digestRows: unknown[] = await sql`
@@ -340,7 +316,7 @@ export async function readProjectIndex(
         production: {
           incidents: incidents.get(project.name)?.length ?? 0,
           incidentAt: at(earliest(incidents.get(project.name))),
-          regressionAt: at(latest(regressions.get(project.name))),
+          regressionAt: at(earliest(regressions.get(project.name))),
         },
         plan: plans.get(project.name) ?? { done: 0, total: 0 },
         leads: {

@@ -192,6 +192,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
           detail: outcome.detail,
           covers,
           ...(outcome.unjudged?.length ? { unjudged: outcome.unjudged } : {}),
+          ...(outcome.partlyRun ? { partlyRun: true } : {}),
         })
         findings.push(...outcome.findings)
       }

@@ -188,7 +188,7 @@ async function bunPart(tools: Tools, path: string, locks: string[]): Promise<Par
 }
 
 async function osvPart(tools: Tools, path: string, lockfiles: string[]): Promise<Part> {
-  if (!installed(tools.osv)) return { kind: 'skipped', reason: 'osv-scanner is not installed on this host' }
+  if (!installed(tools.osv)) return { kind: 'failed', reason: 'osv-scanner is not installed on this host' }
   const args = lockfiles.slice(0, MAX_OSV_LOCKS).flatMap((lock) => ['-L', lock])
   const result = await execKeepingStderr(
     [tools.osv, 'scan', 'source', ...args, '--format', 'json'],
@@ -287,8 +287,10 @@ export async function advisoriesProbe(tools: Tools, path: string): Promise<Outco
   const checked = ran.map(({ name }) => name).join(' and ')
   // a part that failed or was skipped says nothing about its key: it is not green because the other part is
   const unjudged = parts.flatMap(({ name, part }) => (part.kind === 'ran' ? [] : [`advisories:${name}`]))
+  const partly = parts.some(({ part }) => part.kind === 'failed') ? { partlyRun: true } : {}
   if (!findings.length)
-    return unjudging(clean(`no high or critical advisories (${checked})${suffix}${extra}`), unjudged)
+    return { ...unjudging(clean(`no high or critical advisories (${checked})${suffix}${extra}`), unjudged), ...partly }
   const total = findings.reduce((sum, item) => sum + item.count, 0)
-  return unjudging(found(`${total} high or critical advisories (${checked})${suffix}${extra}`, findings), unjudged)
+  const detail = `${total} high or critical advisories (${checked})${suffix}${extra}`
+  return { ...unjudging(found(detail, findings), unjudged), ...partly }
 }

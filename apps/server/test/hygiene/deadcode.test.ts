@@ -141,10 +141,10 @@ describe('deadcodeProbe', () => {
     expect(outcome.outcome).toBe('clean')
   })
 
-  test('skip: no package.json; fallow not installed', async () => {
+  test('skip: no package.json; a missing fallow is a check that did not run', async () => {
     expect((await deadcodeProbe(tools({}), repo({ 'a.txt': 'x' }))).outcome).toBe('skipped')
     expect(await deadcodeProbe(tools({ fallow: join(base, 'no-such-fallow') }), repo(withModules))).toEqual({
-      outcome: 'skipped',
+      outcome: 'failed',
       detail: 'fallow is not installed on this host',
       findings: [],
     })
