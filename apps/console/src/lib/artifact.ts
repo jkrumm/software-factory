@@ -355,7 +355,6 @@ export function pictureSources(content: string, format: 'markdown' | 'html'): Ma
 }
 
 export const KIND_WORDS = { concept: 'Concept', spec: 'Spec', decision: 'Decision', report: 'Report' } as const
-export const FORMAT_WORDS = { markdown: 'Markdown', html: 'HTML' } as const
 /** How the lead handled a comment: the word, and the tone the owner reads it in (a decline is not an error, so it is not red). */
 export const DISPOSITION_WORDS = { applied: 'Applied', deferred: 'Deferred', declined: 'Declined' } as const
 export const DISPOSITION_TONE = { applied: 'good', deferred: 'warn', declined: 'neutral' } as const
@@ -413,6 +412,36 @@ export function headingIds(texts: readonly string[]): string[] {
 
 export interface TocItem extends Heading {
   id: string
+}
+
+/** The shallowest level a Contents entry hides until the section it sits under is the one in view. */
+const TOC_NESTED_FROM = 3
+
+/**
+ * The ids of the Contents entries to show: every entry above level 3, and a level-3 or deeper entry only while its
+ * parent (the nearest heading before it of a smaller level) is the section in view or holds it.
+ */
+export function tocShown(items: readonly TocItem[], section: string | null): Set<string> {
+  // the section in view and the headings that hold it
+  const open = new Set<string>()
+  const stack: TocItem[] = []
+  for (const item of items) {
+    while (stack.length > 0 && (stack.at(-1)?.level ?? 0) >= item.level) stack.pop()
+    stack.push(item)
+    if (item.id === section) {
+      for (const held of stack) open.add(held.id)
+      break
+    }
+  }
+  const shown = new Set<string>()
+  const parents: TocItem[] = []
+  for (const item of items) {
+    while (parents.length > 0 && (parents.at(-1)?.level ?? 0) >= item.level) parents.pop()
+    const parent = parents.at(-1)
+    if (item.level < TOC_NESTED_FROM || (parent !== undefined && open.has(parent.id))) shown.add(item.id)
+    parents.push(item)
+  }
+  return shown
 }
 
 /** What a link in a document does: scroll to a heading, open a new tab, open a Console page, or nothing. */
