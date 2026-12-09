@@ -9,6 +9,7 @@ import {
   type ShipSplitModel,
 } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
+import { planningOf } from '../../src/read/needs-next.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
 import type { ProjectGroups } from '../../src/read/project-groups.ts'
@@ -484,6 +485,65 @@ test('to plan lists what runs dry and what has no plan, and not a product on tra
     { product: 'basalt', health: 'noPlan', why: 'no open row, 105 shipped, all upkeep', start: '/plan basalt' },
     { product: 'argo', health: 'runsDry', why: '0.4 days, 2 Issues of supply', start: '/plan argo' },
   ])
+})
+
+test('a product whose open rows all wait on a date is not to plan; a dry one with an undated row still is', () => {
+  const dated = (key: string) =>
+    node(`row:software-factory:${key}`, 'software-factory', { notBefore: '2026-12-11T00:00:00Z' })
+  const answer = roadmapOf(
+    facts({
+      plans: [
+        {
+          project: 'software-factory',
+          pruned: 0,
+          rows: [
+            row('d1', 'waiting', { reason: 'after x' }),
+            row('d2', 'waiting', { reason: 'after x' }),
+            row('c1', 'waiting', { reason: 'after d1' }),
+          ],
+        },
+        { project: 'argo', pruned: 0, rows: [row('w1', 'waiting', { reason: 'after x' })] },
+      ],
+      chain: {
+        nodes: [
+          dated('d1'),
+          dated('d2'),
+          node('row:software-factory:c1', 'software-factory'),
+          node('row:argo:w1', 'argo'),
+        ],
+        // c1 waits behind the dated d1: a date all the way down
+        edges: [{ from: 'row:software-factory:c1', to: 'row:software-factory:d1', closed: false }],
+      },
+      horizon: horizonFor({}),
+      drains: new Map(),
+    }),
+  )
+  expect(answer.toPlan).toEqual([
+    {
+      product: 'argo',
+      health: 'runsDry',
+      why: '0 days, 0 Issues of supply, none ready or running',
+      start: '/plan argo',
+    },
+  ])
+})
+
+test('the planning line skips a product that only waits on dates, and names one with no open row', () => {
+  const dated = (key: string) =>
+    node(`row:software-factory:${key}`, 'software-factory', { notBefore: '2026-12-11T00:00:00Z' })
+  const plans = [
+    {
+      project: 'software-factory',
+      pruned: 0,
+      rows: [row('d1', 'waiting', { reason: 'after x' }), row('d2', 'waiting', { reason: 'after x' })],
+    },
+    { project: 'basalt-ui', pruned: 105, rows: [] },
+  ]
+  const chain = { nodes: [dated('d1'), dated('d2')], edges: [] }
+  const withBasalt = roadmapOf(facts({ plans, chain, horizon: horizonFor({}), drains: new Map() }))
+  expect(planningOf(withBasalt)).toEqual({ product: 'basalt', words: 'plan basalt, no open row, /plan basalt' })
+  const onlyDated = roadmapOf(facts({ plans: plans.slice(0, 1), chain, horizon: horizonFor({}), drains: new Map() }))
+  expect(planningOf(onlyDated)).toBeNull()
 })
 
 test('an Issue stored under the path of its checkout keeps its root', () => {

@@ -205,6 +205,24 @@ const noPlanWhy = (ships: { planned: number; shipped: number }): string => {
   return `no open row, ${ships.shipped} shipped, ${ships.planned === 0 ? 'all upkeep' : `${ships.planned} planned`}`
 }
 
+/**
+ * The nodes that wait on a date: dated ahead themselves (`notBefore`), or behind an open edge to one, all the way down the
+ * chain.
+ */
+function datedNodesOf(chain: RoadmapFacts['chain'], now: Date): Set<string> {
+  const dated = new Set(
+    chain.nodes
+      .filter((node) => node.notBefore !== null && Date.parse(node.notBefore) > now.getTime())
+      .map((node) => node.id),
+  )
+  let size = -1
+  while (dated.size !== size) {
+    size = dated.size
+    for (const edge of chain.edges) if (!edge.closed && dated.has(edge.to)) dated.add(edge.from)
+  }
+  return dated
+}
+
 /** The roadmap as of `facts.now`: the products with an open row in their group's slate order, the rest folded. */
 export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const { products, groups, split } = facts
@@ -278,6 +296,9 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
   const { now, issues, drains, gates } = facts
   const rootsFor = productRootsOf({ now, chain, issues, drains, gates })
+  // a product whose open rows all wait on a date (or run) has no dry supply: its dates are its supply
+  const datedNodes = datedNodesOf(chain, now)
+  const waitingOnDates = new Set<string>()
   const drained = (projects: readonly string[]): boolean => ['', ...projects].some((p) => facts.drains.has(p))
 
   for (const tally of tallies.values()) {
@@ -291,6 +312,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       placed(label).folded.push(tally)
       continue
     }
+    if (tally.open.every((row) => row.count === 'inWork' || datedNodes.has(row.node))) waitingOnDates.add(tally.name)
     const members = new Set([
       ...tally.open.map((row) => row.node),
       ...chain.nodes
@@ -369,7 +391,9 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     return [
       ...[...entry.products]
         .sort(slate)
-        .flatMap((p) => (p.health === 'runsDry' ? [toPlanOf(p.name, p.health, dryWhy(p))] : [])),
+        .flatMap((p) =>
+          p.health === 'runsDry' && !waitingOnDates.has(p.name) ? [toPlanOf(p.name, p.health, dryWhy(p))] : [],
+        ),
       // a worked-off plan is `no plan`, unless a switch of the owner's covers it
       ...[...entry.folded]
         .sort((a, b) => a.name.localeCompare(b.name, 'en'))
