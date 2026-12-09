@@ -672,6 +672,7 @@ describe('the desk pass', () => {
       workRepos: 'park',
       freeze: [],
       creditCapUsd: null,
+      creditBaselineUsd: null,
       signed: [],
       letterTz: 'UTC',
       setBy: 'owner',

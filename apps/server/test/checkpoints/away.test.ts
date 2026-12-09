@@ -58,6 +58,7 @@ const awayFrom = (from: Date, days: number, patch: Partial<Away> = {}): Away => 
   workRepos: 'park',
   freeze: [],
   creditCapUsd: null,
+  creditBaselineUsd: null,
   signed: [],
   letterTz: 'UTC',
   setBy: 'owner',
