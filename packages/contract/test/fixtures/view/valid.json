@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "title": "free-planning-poker, this week",
+  "blocks": [
+    {
+      "block": "Headline",
+      "text": "{shipped} Issues shipped since {from}",
+      "bind": {
+        "shipped": {
+          "read": "read.done",
+          "path": "totals.shipped"
+        },
+        "from": {
+          "read": "read.done",
+          "path": "from"
+        }
+      }
+    },
+    {
+      "block": "StatRow",
+      "stats": [
+        {
+          "label": "Dropped",
+          "value": {
+            "read": "read.done",
+            "path": "totals.dropped"
+          }
+        },
+        {
+          "label": "Filed to closed, median",
+          "value": {
+            "read": "plan.stats",
+            "args": {
+              "name": "free-planning-poker",
+              "days": 7
+            },
+            "path": "medianFiledToClosedHours"
+          },
+          "unit": "h"
+        }
+      ]
+    },
+    {
+      "block": "Lines",
+      "title": "In work by hour",
+      "series": [
+        {
+          "label": "Running",
+          "points": {
+            "read": "read.flow-trend",
+            "args": {
+              "window": "7d"
+            },
+            "path": "buckets"
+          },
+          "x": "at",
+          "y": "running.peak"
+        }
+      ]
+    },
+    {
+      "block": "BarList",
+      "title": "KPIs",
+      "rows": {
+        "read": "read.kpis",
+        "args": {
+          "days": 7
+        },
+        "path": "kpis"
+      },
+      "label": "label",
+      "value": "value",
+      "limit": 10
+    },
+    {
+      "block": "DataTable",
+      "rows": {
+        "read": "read.chain",
+        "args": {
+          "repo": "free-planning-poker"
+        },
+        "path": "nodes"
+      },
+      "columns": [
+        {
+          "title": "Issue",
+          "path": "title"
+        },
+        {
+          "title": "State",
+          "path": "state"
+        }
+      ]
+    },
+    {
+      "block": "ChainView",
+      "title": "What waits on what",
+      "chain": {
+        "read": "read.chain",
+        "args": {
+          "repo": "free-planning-poker"
+        }
+      }
+    },
+    {
+      "block": "Text",
+      "text": "Counts are read from the factory when the page opens."
+    }
+  ]
+}

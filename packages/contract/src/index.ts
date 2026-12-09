@@ -23,6 +23,7 @@ export * from './plan-roadmap.ts'
 export * from './horizon.ts'
 export * from './vocab.ts'
 export * from './verb-docs.ts'
+export * from './view-spec.ts'
 export { VERB_CALLERS } from './generated/verb-callers.ts'
 export {
   AmendBody,
@@ -168,6 +169,8 @@ export {
   PassReply,
   ReviseBody,
   SubmitBody,
+  ARTIFACT_FORMATS,
+  type ArtifactFormat,
   NewArtifactBody,
   LinkArtifactBody,
   CollectionList,

@@ -9,6 +9,7 @@ import {
   readComment,
   readDisposition,
   readSubmission,
+  viewRefusals,
   renderDecisionForm,
   type Verdict,
   VERDICTS,
@@ -865,6 +866,8 @@ export async function reviseArtifact(
     if (artifact.kind === 'decision') return err({ kind: 'invalid', detail: 'a Decision is not revised: ask again' })
     const unfit = artifact.kind === 'spec' ? specFormRefusal(content, artifact.format) : null
     if (unfit) return err({ kind: 'invalid', detail: unfit })
+    const unviewable = viewRefusals(content, artifact.format)
+    if (unviewable.length > 0) return err({ kind: 'invalid', detail: unviewable.join('\n') })
     const unloaded = deps.imageHosts
       ? picturesRefusal(content, artifact.format, deps.imageHosts, deps.clock.now())
       : null

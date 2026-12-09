@@ -266,6 +266,13 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory loop list --format plain',
     index: ['agent', 'read', 'hermes'],
   },
+  'artifact check': {
+    task: 'read',
+    line: 'check a view spec offline',
+    example: 'factory artifact check view.json',
+    callers: ['agent', 'owner', 'orchestrator'],
+    index: ['agent'],
+  },
   'merge-lock': {
     task: 'land',
     line: "run a command under the project's merge lock",

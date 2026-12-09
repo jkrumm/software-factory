@@ -1,4 +1,4 @@
-import { imageQuote, MAX_IMAGE_LABEL, srcHash } from '@software-factory/contract'
+import { type ArtifactFormat, imageQuote, MAX_IMAGE_LABEL, srcHash } from '@software-factory/contract'
 import * as z from 'zod'
 
 /** The pure parts of the artifact page: quotes, paths, the frame's messages, the text index highlights are found in. */
@@ -341,8 +341,9 @@ function srcOfTag(tag: string): string | null {
  * The sources of an artifact's pictures by their `srcHash`, to show a comment's thumbnail: an HTML artifact's `<img src>` or a
  * Markdown image's link, read from the text (nothing is parsed into a document, so nothing loads or runs). An inline svg has none.
  */
-export function pictureSources(content: string, format: 'markdown' | 'html'): Map<string, string> {
+export function pictureSources(content: string, format: ArtifactFormat): Map<string, string> {
   const found = new Map<string, string>()
+  if (format === 'view') return found
   const note = (src: string | null) => {
     if (src && thumbnailSource(src) && !found.has(srcHash(src))) found.set(srcHash(src), src)
   }

@@ -1,3 +1,4 @@
+import type { ArtifactFormat } from '@software-factory/contract'
 import { format } from './format.ts'
 
 /** Pure helpers that turn machine text (ids, ISO times, env names, markdown, HTML source) into words for the screen. */
@@ -175,7 +176,8 @@ function markdownTldr(markdown: string): string | null {
 }
 
 /** A few sentences of an artifact for the card that opens it (its TLDR, else a markdown artifact's first paragraph), or null. */
-export function artifactPreview(format: 'markdown' | 'html', content: string): string | null {
+export function artifactPreview(format: ArtifactFormat, content: string): string | null {
+  if (format === 'view') return null
   const text = format === 'html' ? htmlTldr(content) : markdownTldr(content)
   return text ? cutAtWord(text) : null
 }

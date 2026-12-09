@@ -22,6 +22,7 @@ import { filingContract, filingGuide } from './filing.ts'
 import { exampleLine, fullHelp, shortHelp, usageOf } from './help.ts'
 import { followVerb } from './follow.ts'
 import { OPERATIONS } from './generated/operations.ts'
+import { artifactCheckVerb } from './artifact-check.ts'
 import { planVerb } from './plan.ts'
 import { projectVerb } from './project.ts'
 import { planMergeVerb } from './plan-merge.ts'
@@ -114,6 +115,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     "a fresh token for a source in the door's tokens file, printed once (offline)",
   ],
   ['issue schema', 'the Issue-filing contract: facts keys, example, flags, which path to use (offline)'],
+  [
+    'artifact check <file> [--format json|plain]',
+    "check a view spec (the JSON of an artifact of the format view; - is stdin) offline: its shape, every read against the list of reads, every path against that read's answer, every template against its bindings; each problem with its path, the nearest read for one not on the list; exit 2 on a problem",
+  ],
   ['plan schema', "the plan file's format page, docs/plan.md (offline)"],
   [
     'plan new <project>/<plan> [--template <name> --var k=v ...]',
@@ -553,6 +558,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'follow') return await followVerb(argv.slice(1), io)
     if (argv[0] === 'retro') return await retroVerb(argv.slice(1), io)
     if (argv[0] === 'issue' && argv[1] === 'schema') return issueSchemaVerb(argv.slice(2), io)
+    if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && ['schema', 'new', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)

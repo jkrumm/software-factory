@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "title": "broken",
+  "blocks": [
+    {
+      "block": "Headline",
+      "text": "{shipped} shipped, {share} of them product",
+      "bind": {
+        "shipped": {
+          "read": "read.done",
+          "path": "totals.shipped"
+        }
+      }
+    },
+    {
+      "block": "StatRow",
+      "stats": [
+        {
+          "label": "KPIs",
+          "value": {
+            "read": "read.kpi",
+            "path": "days"
+          }
+        }
+      ]
+    },
+    {
+      "block": "BarList",
+      "rows": {
+        "read": "read.kpis",
+        "args": {
+          "days": 400
+        },
+        "path": "kpis"
+      },
+      "label": "label",
+      "value": "valeu"
+    },
+    {
+      "block": "StatRow",
+      "stats": [
+        {
+          "label": "Gone",
+          "value": {
+            "read": "read.done",
+            "path": "totals.shiped"
+          }
+        }
+      ]
+    },
+    {
+      "block": "Pie",
+      "slices": []
+    }
+  ]
+}

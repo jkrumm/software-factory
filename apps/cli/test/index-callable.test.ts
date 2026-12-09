@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { type CallerClass, VERB_DOCS, type VerbDoc } from '@software-factory/contract'
 import { type Caller, CALLERS, ruleFor } from '@software-factory/server/policy'
 import { lockArgs } from '../src/deploy-lock.ts'
+import { parseArtifactCheck } from '../src/artifact-check.ts'
 import { parseDoorToken } from '../src/door.ts'
 import { parseFollow } from '../src/follow.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
@@ -22,6 +23,7 @@ const indexOf = (caller: string, docs: readonly VerbDoc[] = VERB_DOCS): VerbDoc[
 
 /** Each hand-written verb's own flag parser, given the words of the example after `factory`. */
 const HAND_PARSERS: Readonly<Record<string, (words: string[]) => unknown>> = {
+  'artifact check': (words) => parseArtifactCheck(words.slice(2)),
   'deploy-lock': (words) => lockArgs(words.slice(1), 'deploy'),
   'merge-lock': (words) => lockArgs(words.slice(1), 'merge'),
   'door token new': (words) => parseDoorToken(words.slice(2)),

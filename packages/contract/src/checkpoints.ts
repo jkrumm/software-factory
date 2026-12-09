@@ -129,6 +129,10 @@ const NoAnswerInput = z.object({
 const STEPS = ['policy', 'judge', 'default', 'owner'] as const
 const ANSWERERS = [...STEPS, 'orchestrator', 'owner:hermes'] as const
 const ARTIFACT_KINDS = ['concept', 'spec', 'decision', 'report'] as const
+
+/** How an artifact's content is written: Markdown, an HTML page, or a view (a JSON spec of bound figures: `view-spec.ts`). */
+export const ARTIFACT_FORMATS = ['markdown', 'html', 'view'] as const
+export type ArtifactFormat = (typeof ARTIFACT_FORMATS)[number]
 export const VERDICTS = ['looks_good', 'with_notes', 'changes', 'no_longer_applies'] as const
 
 /**
@@ -282,7 +286,7 @@ const ArtifactSummary = z.object({
   links: z.array(z.string()).default([]),
   kind: z.enum(ARTIFACT_KINDS),
   title: z.string(),
-  format: z.enum(['markdown', 'html']),
+  format: z.enum(ARTIFACT_FORMATS),
   author: z.enum(['lead', 'factory']),
   createdAt: iso,
   /** a Report that asks for the owner's comments (`--comments-within`): from this time its author may take its defaults; null for one that asks nothing */
@@ -323,8 +327,8 @@ export const SubmitBody = z
     attempt: z.number().int().min(1),
     kind: z.enum(ARTIFACT_KINDS).optional(),
     title: z.string().optional(),
-    /** `markdown` (the default) or `html`; not `format`, which is the CLI's own flag */
-    contentFormat: z.enum(['markdown', 'html']).optional(),
+    /** `markdown` (the default), `html` or `view` (a Report only); not `format`, which is the CLI's own flag */
+    contentFormat: z.enum(ARTIFACT_FORMATS).optional(),
     content: z.string().optional(),
     commentsWithin: CommentsWithin,
   })
@@ -340,7 +344,7 @@ export const NewArtifactBody = z
     /** only `report`: a Spec or Concept waits for a verdict, which an Issue's lead does */
     kind: z.enum(['report']).optional(),
     title: z.string().optional(),
-    contentFormat: z.enum(['markdown', 'html']).optional(),
+    contentFormat: z.enum(ARTIFACT_FORMATS).optional(),
     content: z.string().optional(),
     issue: z.array(IssueRefInput).max(MAX_AFTER_IDS).optional(),
     key: z.string().trim().min(1).max(200).optional(),

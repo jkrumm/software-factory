@@ -72,11 +72,12 @@ function markdownProblem(src: string, hosts: readonly string[], now: Date): stri
 /** The pictures of `content` the Console would show as alt text, each with why; empty when all load. */
 export function unloadedPictures(
   content: string,
-  format: 'markdown' | 'html',
+  format: 'markdown' | 'html' | 'view',
   hosts: readonly string[],
   now: Date,
 ): UnloadedPicture[] {
   const found: UnloadedPicture[] = []
+  if (format === 'view') return found
   if (format === 'html') {
     for (const match of content.matchAll(HTML_IMG)) {
       const src = (match[1] ?? match[2] ?? match[3] ?? '').trim()
@@ -100,7 +101,7 @@ export function unloadedPictures(
 /** The refusal a lead reads, or null where every picture loads. */
 export function picturesRefusal(
   content: string,
-  format: 'markdown' | 'html',
+  format: 'markdown' | 'html' | 'view',
   hosts: readonly string[],
   now: Date,
 ): string | null {

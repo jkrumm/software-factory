@@ -248,6 +248,29 @@ describe('asking', () => {
     expect(await eventsOf(issueId)).toEqual(['filed', 'settled', 'admitted', 'lead_started'])
   })
 
+  test('a view is stored as a view, and a revision of it is checked as one', async () => {
+    const issueId = await workingIssue()
+    const view = (title: string) =>
+      JSON.stringify({ version: 1, title, blocks: [{ block: 'Text', text: 'Written by hand.' }] })
+    const stored = value(
+      await submitArtifact(deps, {
+        issueId,
+        attempt: 1,
+        raw: { kind: 'report', title: 'A view', contentFormat: 'view', content: view('one') },
+      }),
+    ).artifact
+    expect(stored.format).toBe('view')
+    const refused = await reviseArtifact(deps, {
+      artifactId: stored.id,
+      attempt: null,
+      content: '{"version":1,"title":"two","blocks":[{"block":"Pie"}]}',
+      note: null,
+    })
+    expect(!refused.ok && refused.error).toMatchObject({ kind: 'invalid' })
+    expect(!refused.ok && refused.error.kind === 'invalid' && refused.error.detail).toContain('blocks.0.block')
+    value(await reviseArtifact(deps, { artifactId: stored.id, attempt: null, content: view('two'), note: null }))
+  })
+
   test('a Decision names a Spec of its own Issue, and its pictures must be ones that Spec holds', async () => {
     const issueId = await workingIssue()
     const other = await workingIssue()
