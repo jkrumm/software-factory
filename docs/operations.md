@@ -67,7 +67,7 @@ fails on any raw colour.
   file or folder, offline), `plan graph` (offline; `--live` reads `read plan-graph`) and `plan merge` are hand-written. `plan merge` is the git merge driver
   that appends a branch's rows to master's `docs/plan.yaml` (`.gitattributes` `merge=plan`), so a rebase of that file ends
   no merge window.
-- On the host a call with neither `FACTORY_TOKEN` nor `FACTORY_READ_TOKEN` resolves a token itself
+- On the host a call with neither `FACTORY_TOKEN` nor `FACTORY_READ_TOKEN` resolves a token itself; the CLI does not read `FACTORY_HERMES_TOKEN`, so Hermes sets it as `FACTORY_TOKEN`
   (`apps/cli/src/credentials.ts`: the deployed release's `.env.tpl` through `secrets-run`): the owner's, and in a session
   the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. A set token always wins, so an
   interactive `claude` session on the mini (which starts with the orchestrator token set) is the orchestrator, not the owner:
