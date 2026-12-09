@@ -2,13 +2,15 @@ import type { EventId, IssueId } from './ids.ts'
 import type { Key } from './keys.ts'
 
 /**
- * Who caused an event: the owner, the owner's delegate agent (the orchestrator), a lead, the factory's own code, one of its loops
- * that act on judgment (the steward, the judge, the plan steward), or a member of a team (`team:<name>`, one actor per member, not
- * one per shift). A member's acts are neither the owner's nor the orchestrator's: the owner-act counts do not read them.
+ * Who caused an event: the owner, the owner's delegate agent (the orchestrator), Hermes acting with the owner's rights
+ * (`owner:hermes`), a lead, the factory's own code, one of its loops that act on judgment (the steward, the judge, the plan
+ * steward), or a member of a team (`team:<name>`, one actor per member, not one per shift). A member's acts and Hermes's are
+ * neither the owner's nor the orchestrator's: the owner-act counts do not read them.
  */
 export const ACTORS = [
   'owner',
   'orchestrator',
+  'owner:hermes',
   'lead',
   'factory',
   'steward',
@@ -31,7 +33,11 @@ export type Actor = (typeof ACTORS)[number] | PlanActor
  */
 export const PRODUCTION_ANALYST = 'team:production-analyst' satisfies Actor
 
-/** The two principals that hold the owner's rights over an Issue: the owner himself and his delegate agent. */
+/**
+ * The two principals the routes resolve a caller to: the owner himself and his delegate agent. `owner:hermes` is an actor the
+ * event table accepts, not yet a caller: its class, token and routes are row hw-ses-hermes-caller, which widens this with the
+ * stores whose columns take it.
+ */
 export type OwnerActor = Extract<Actor, 'owner' | 'orchestrator'>
 
 /**
