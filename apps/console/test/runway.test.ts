@@ -28,6 +28,7 @@ test('a range is in hours under a day, in days from there, whole from ten', () =
   // work that rounds to nothing is still work, never "0 h"
   expect(runwayRangeWords({ low: 0, high: 0.01 })).toBe('under 1 h')
   expect(runwayRangeWords({ low: 0, high: 3.7 })).toBe('under 1 h to 3.7 days')
+  expect(runwayRangeWords({ low: 0, high: 0.05 })).toBe('up to 1 h')
 })
 
 test('nothing queued is dry, most shipped first; queued work stands shortest first, no pace last', () => {
