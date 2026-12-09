@@ -197,6 +197,9 @@ beforeAll(async () => {
       '{"outcome":"skipped","reason":"no checkout"}'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)`
   await issue('issue_11', 'coded-app', 'Healed', 'closed', ago(30), 'done')
   await event('issue_11', 2, 'regressed', ago(20), { to: 'waiting' })
+  // a regression given up on healed nothing
+  await issue('issue_15', 'coded-app', 'Given up', 'closed', ago(30), 'dropped')
+  await event('issue_15', 2, 'regressed', ago(20), { to: 'waiting' })
   // still open: an incident 9 days old, and an Issue that first regressed 12 days ago and again today
   await issue('issue_12', 'coded-app', 'Old incident', 'working', ago(24 * 9))
   await db.sql`INSERT INTO factory.intake_incidents (issue_id, group_key, opened_at, last_alert_at) VALUES ('issue_12', 'old', ${ago(24 * 9)}, ${ago(24 * 9)})`

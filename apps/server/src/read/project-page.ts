@@ -406,7 +406,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
   }
   const builtIn = BUILT_IN_PROBES.map((name): HygieneProbeRow => {
     const catalogue = entryOf(name)
-    const base = { name, declared: false, target: null, catalogue } as const
+    const base = { name, declared: false, target: null, catalogue, partlyRun: false } as const
     const skip = hygiene.skip.find((s) => s.probe === name)
     if (skip) return { ...base, status: 'skipped', detail: skip.reason, findings: 0, ranAt: null }
     if (name === 'check' && !hygiene.check) {
@@ -416,6 +416,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
     return {
       ...base,
       status: last ? probeStatus(last.run) : 'never',
+      partlyRun: last?.run.partlyRun ?? false,
       detail: last?.run.detail ?? never,
       findings: last ? last.pass.report.findings.filter((f) => f.probe === name).length : 0,
       ranAt: last ? iso(last.pass.at) : null,
@@ -432,6 +433,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
       target: probe.target,
       catalogue: entryOf('probe'),
       status: last ? probeStatus(last.run) : 'never',
+      partlyRun: last?.run.partlyRun ?? false,
       detail: last?.run.detail ?? never,
       findings: last ? last.pass.report.findings.filter((f) => f.key === `probe:${probe.name}`).length : 0,
       ranAt: last ? iso(last.pass.at) : null,
@@ -442,6 +444,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
     declared: false,
     target: null,
     catalogue: entryOf('judgment'),
+    partlyRun: false,
     status: !pass
       ? 'never'
       : pass.judgment.outcome === 'failed'

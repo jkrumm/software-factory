@@ -318,7 +318,7 @@ test('Health shows the seeded incident, regression and findings, and its folds o
   await expect(findings.filter({ hasText: 'A run rule is broken' })).toContainText('No Issue: the factory refused it')
   await page.getByRole('button', { name: /Checks that did not run/ }).click()
   await expect(page.getByRole('list', { name: 'Checks that did not run' })).toContainText('no test slot')
-  await page.getByRole('button', { name: /What agents fixed on their own/ }).click()
+  await page.getByRole('button', { name: /What agents did on their own/ }).click()
   await expect(page.getByRole('table', { name: 'Scripted fixes' })).toContainText('rewrote 2 links')
   await page.getByRole('button', { name: 'Probe settings' }).click()
   const probes = page.getByRole('table', { name: 'Probes' })

@@ -381,13 +381,20 @@ export function closedIncidents(production: Production) {
   return production.incidents.filter((incident) => !incident.open && !healed.has(incident.id))
 }
 
+/** What History lists as in Watch: an open incident or regression stands above it already. */
+export function watchingOnly(production: Production) {
+  const open = new Set(productionProblems(production).map((problem) => problem.id))
+  return production.watching.filter((issue) => !open.has(issue.id))
+}
+
 /** What History holds, in words; empty when it holds nothing. */
 export function historyWords(production: Production): string {
   const closed = closedIncidents(production).length
+  const watching = watchingOnly(production).length
   return [
     closed > 0 ? plural(closed, 'closed incident') : '',
     production.healed.length > 0 ? plural(production.healed.length, 'healed regression') : '',
-    production.watching.length > 0 ? `${production.watching.length} in Watch` : '',
+    watching > 0 ? `${watching} in Watch` : '',
   ]
     .filter(Boolean)
     .join(', ')

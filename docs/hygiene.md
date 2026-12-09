@@ -4,7 +4,7 @@
 
 Hygiene is the factory's standing check on a project's health: probes read a throwaway checkout of the default branch, and
 what they find becomes a signal, then an Issue like any other. The probes are one catalogue in code. This page, the project
-page's Hygiene tab and `factory read project-hygiene <name>` render that one list, so they cannot disagree.
+page's Health tab and `factory read project-hygiene <name>` render that one list, so they cannot disagree.
 
 ## How a pass runs
 
@@ -49,7 +49,7 @@ procedure once. It is filed only when it clears the bar; versions still inside t
 | a runtime dependency is a minor or more behind and its latest is at least this old | 30 days |
 | this many dependencies are behind in all, dev tools and patches included | 10 |
 
-Below the bar nothing is filed: the `deps` run on the Hygiene tab says what is behind. An advisory with no fixed version is never
+Below the bar nothing is filed: the `deps` run on the Health tab says what is behind. An advisory with no fixed version is never
 filed; the `advisories` run lists it and the next pass reads it again. A project changes the numbers under `hygiene` (see below),
 with its reason.
 
@@ -63,7 +63,7 @@ those Issues and from the next pass's verdict, never stored.
 | red | none, or closed healed, dropped or cancelled | files a section of the pass's Issue (a new Issue when none is open) |
 | red | open | nothing: the Issue is the finding's life |
 | red | closed done, within 29 days | reopens that Issue with the evidence of its red keys; no second Issue |
-| red | closed done and already reopened twice | leaves it to a person, and says so on the Hygiene tab |
+| red | closed done and already reopened twice | leaves it to a person, and says so on the Health tab |
 | green (ran, did not raise the key), every key of the Issue | queued or settling: no lead has started | closes it as healed, with the probe's run as the reason |
 | green, every key of the Issue | a lead is working or waiting | tells the lead once; the lead decides |
 | green, some keys; others still red | open | tells the Issue which keys are green and which are not; it stays open |
@@ -73,10 +73,10 @@ those Issues and from the next pass's verdict, never stored.
 script runs in the pass's throwaway checkout, then the same probe runs again. What it no longer raises files nothing, and an
 Issue of that key that no lead has started is closed as healed by the table above. A fix that failed, or left something red,
 leaves the finding as it was with the script's output on it, and the Issue goes to a light lead as always. Every attempt is
-listed on the Hygiene tab (`fixes` of `factory read project-hygiene <name>`).
+listed on the Health tab (`fixes` of `factory read project-hygiene <name>`).
 
 A run that was skipped or failed says nothing about a key, so it never heals. The document judgment never heals: it reads a
-few documents, and absence proves nothing. Every action is recorded on the pass and listed on the Hygiene tab.
+few documents, and absence proves nothing. Every action is recorded on the pass and listed on the Health tab.
 
 ## A probe that finds many things
 
@@ -122,7 +122,7 @@ Issue in the old one is left to its lead. A declared probe's name must be unique
 - a key red again after its Issue closed done reopens that Issue, as for any key.
 
 **The cap and a first batch.** The cap of a pass is unchanged: at most 3 probe findings (and 5 sections in all) per pass of the probing
-project, all owners together, ranked by key; the rest are named in the pass record and on the Hygiene tab, never dropped. A key
+project, all owners together, ranked by key; the rest are named in the pass record and on the Health tab, never dropped. A key
 with an open Issue is not filed again, so each weekly pass takes the next three that are not held: a first run that holds 35
 findings spreads over about twelve weekly passes. A finder that mostly ends dropped, cancelled or flat stops filing for 14 days.
 
@@ -316,7 +316,7 @@ One agent reads the living documents whose code moved on since they were last ed
 
 ## For a repo author
 
-- **See what runs.** `factory read project-hygiene <name>` or the project's Hygiene tab: each probe with its last run,
+- **See what runs.** `factory read project-hygiene <name>` or the project's Health tab: each probe with its last run,
   the findings that stand and what became of each.
 - **Silence a probe** with its reason; the reason is required and the pass shows it:
 

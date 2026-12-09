@@ -248,6 +248,8 @@ export const HygieneProbeRow = z
     status: z.enum(PROBE_STATUSES),
     /** what its run in the newest full pass said: what ran and how long, or why it was skipped or failed; the project's reason for a probe it opted out of */
     detail: z.string(),
+    /** part of its run could not run, whatever its status says of the rest */
+    partlyRun: z.boolean(),
     /** findings of the newest full pass this probe raised */
     findings: z.number().int().min(0),
     /** when that full pass ran it; null when it did not */

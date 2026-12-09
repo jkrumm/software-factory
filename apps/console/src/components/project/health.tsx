@@ -23,6 +23,7 @@ import {
   FIX_TONES,
   FIX_WORDS,
   historyWords,
+  watchingOnly,
   ISSUE_STATE_WORDS,
   NOBODY_WORDS,
   PASS_TONES,
@@ -181,7 +182,7 @@ function History({ production, now }: { production: Production; now: number }) {
   return (
     <Fold title={`History: ${words}`} wrap>
       <ul aria-label="History" className="grid min-w-0 gap-1">
-        {production.watching.map((issue) => (
+        {watchingOnly(production).map((issue) => (
           <PastRow key={issue.id} id={issue.id} title={issue.title} what="In Watch since" at={issue.since} now={now} />
         ))}
         {closedIncidents(production).map((incident) => (
@@ -217,6 +218,8 @@ function FindingRow({ finding, now }: { finding: ProjectHygieneModel['findings']
   const age = standingAge(finding.since, now)
   const standing = finding.issueStanding ? standingWords(finding.issueStanding) : null
   const closed = finding.issueState && finding.issueState !== 'open' ? ISSUE_STATE_WORDS[finding.issueState] : null
+  // an Issue that closed is on nothing: where the sweep then filed no other, that is the answer
+  const nobody = finding.issue && !closed ? undefined : NOBODY_WORDS[finding.status]
   return (
     <Row issue={finding.issue}>
       <span className="flex min-w-0 items-baseline gap-2">
@@ -228,17 +231,14 @@ function FindingRow({ finding, now }: { finding: ProjectHygieneModel['findings']
       <span className={SECOND}>
         <span>{aboutWords(finding.probe)}</span>
         <span aria-hidden="true">·</span>
-        {finding.issue ? (
+        {finding.issue && !nobody ? (
           <span>
             filed as #{numberOf(finding.issue)}
             {standing ? <Stand standing={standing} /> : null}
             {closed ? `, ${closed.toLowerCase()}` : null}
           </span>
-        ) : (
-          <span title={finding.reason ?? FINDING_WHY[finding.status]}>
-            {NOBODY_WORDS[finding.status] ?? 'No Issue'}
-          </span>
-        )}
+        ) : null}
+        {nobody ? <span title={finding.reason ?? FINDING_WHY[finding.status]}>{nobody}</span> : null}
         {finding.status === 'kept' || finding.status === 'reopened' ? (
           <span title={finding.reason ?? FINDING_WHY[finding.status]}>
             <Lozenge tone={FINDING_TONES[finding.status]}>{FINDING_WORDS[finding.status]}</Lozenge>
