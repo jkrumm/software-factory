@@ -4,12 +4,5 @@
   },
   "apps/console/src/components/project/setup.tsx": {
     "basalt/primitive-bypass": 1
-  },
-  "apps/console/src/components/project/table.tsx": {
-    "basalt/control-home": 1,
-    "basalt/primitive-bypass": 3,
-    "basalt/tw-off-law": 4,
-    "shadcn/no-arbitrary-values": 2,
-    "shadcn/no-inline-styles": 1
   }
 }

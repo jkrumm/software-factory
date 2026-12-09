@@ -50,7 +50,7 @@ test('the root is the Pulse: the headline, then the board left of what is next',
   await expect(page).toHaveURL(/\/work\?.*reason=watching/)
 })
 
-test('the rail lists the six places in the order of screens.ts', async ({ page }) => {
+test('the rail lists the five places in the order of screens.ts', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('pulse-head')).toBeVisible()
   const hrefs = await main(page)
@@ -124,7 +124,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
   await press('/')
   await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
-  await page.goto('/projects')
+  await page.goto('/')
   await expect(page.getByTestId('page-purpose')).toBeVisible()
   await press('/')
   await expect(palette(page)).toBeVisible()

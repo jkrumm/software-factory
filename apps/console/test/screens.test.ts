@@ -34,7 +34,7 @@ describe('shortcuts', () => {
     expect(parentOf('/issues/12')).toBe('/')
     expect(parentOf('/artifacts/abc')).toBe('/reading')
     expect(parentOf('/artifacts/collections/x')).toBe('/reading')
-    expect(parentOf('/projects/argo/plan')).toBe('/projects')
+    expect(parentOf('/projects/argo/plan')).toBe('/factory')
     expect(parentOf('/projects')).toBeNull()
     expect(parentOf('/')).toBeNull()
   })

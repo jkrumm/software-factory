@@ -94,7 +94,7 @@ export const ProjectIndexRow = z
       /** incidents whose Issue is open, and when the oldest of them opened */
       incidents: z.number().int().min(0),
       incidentAt: at.nullable(),
-      /** the newest regression of the last 7 days */
+      /** the newest regression of the last 7 days whose Issue is still open: a regression healed and closed is history, not a status */
       regressionAt: at.nullable(),
     }),
     /** the plan's rows, and those whose Issue closed (`factory project show`'s `done`); 0 of 0 with no plan */

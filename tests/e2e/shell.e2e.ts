@@ -7,7 +7,6 @@ const SCREENS = [
   { label: 'Needs you', path: '/needs-you', key: 'N' },
   { label: 'Work', path: '/work', key: 'C' },
   { label: 'Reading', path: '/reading', key: 'A' },
-  { label: 'Projects', path: '/projects', key: 'P' },
   { label: 'Factory', path: '/factory', key: 'F' },
 ] as const
 
@@ -24,7 +23,7 @@ test('the root is the Pulse, the badge is the API count and no id leaks onto the
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
-test('every address a screen had before the six places leads to the place that took it', async ({ page }) => {
+test('every address a screen had before the five places leads to the place that took it', async ({ page }) => {
   for (const [from, to] of [
     ['/flow', /\/$/],
     ['/chain', /\/work\?.*as=chain/],
@@ -36,13 +35,14 @@ test('every address a screen had before the six places leads to the place that t
     ['/improve', /\/factory$/],
     ['/checkpoints/unknown', /\/needs-you\?.*item=unknown/],
     ['/kit', /\/$/],
+    ['/projects', /\/factory#projects$/],
   ] as const) {
     await page.goto(from)
     await expect(page, from).toHaveURL(to)
   }
 })
 
-test('the six places open from the rail, and from G then O, N, C, P, A and F', async ({ page }) => {
+test('the five places open from the rail, and from G then O, N, C, A and F', async ({ page }) => {
   await page.goto('/needs-you')
   for (const { label, path } of SCREENS) {
     await nav(page)

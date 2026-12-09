@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AccountSheet } from '@/components/capacity/account-detail'
 import { Subscriptions } from '@/components/capacity/subscriptions'
 import { MachineDetails, MachinesSection } from '@/components/factory/machines'
+import { ProjectsSection } from '@/components/factory/projects'
 import { TargetsSection, FrictionPanel } from '@/components/factory/targets'
 import { TeamSection } from '@/components/factory/team'
 import { Page, PageHeader } from '@/components/page'
@@ -20,7 +21,7 @@ export const Route = createFileRoute('/factory')({
 
 /**
  * The agents' side of the factory and the owner's account controls on one page: each account's week and login with
- * Pause and Fill first, the machines and what limits them, the six targets, the friction and the team's lines
+ * Pause and Fill first, the projects that need a look, the machines and what limits them, the six targets, the friction and the team's lines
  * (`docs/design/factory.md`). Each section reads and shows its own loading and failure, so one slow read holds up no other.
  */
 function Factory() {
@@ -36,6 +37,7 @@ function Factory() {
       <PageHeader title="Factory" {...(note ? { note } : {})} />
       <div className="grid min-w-0 gap-10 @container">
         <Subscriptions query={accounts} lane={chosen} now={now} />
+        <ProjectsSection now={now.getTime()} />
         <MachinesSection now={now} />
         <TargetsSection />
         <div className="grid min-w-0 items-start gap-10 @wide:grid-cols-2">
