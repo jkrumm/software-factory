@@ -107,8 +107,8 @@ function notesBefore(history: readonly AppliedRecord[], attempt: number, replace
     .map((record) => ({
       at: record.at,
       text: String((record.payload as { text?: unknown }).text ?? ''),
-      // the orchestrator is the owner's delegate: its steer has the owner's budget in the brief
-      fromOwner: record.actor === 'owner' || record.actor === 'orchestrator',
+      // the orchestrator and Hermes are the owner's delegates: their steer has the owner's budget in the brief
+      fromOwner: record.actor === 'owner' || record.actor === 'orchestrator' || record.actor === 'owner:hermes',
     }))
   // Each kind has its own budget: a run of alert repeats must not push the owner's steer out of the brief.
   const owner = fitNotes(notes.filter((note) => note.fromOwner))

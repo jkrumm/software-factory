@@ -4,6 +4,8 @@
 FACTORY_SIGNAL_TOKEN=op://mini/software-factory/FACTORY_SIGNAL_TOKEN
 # The owner's delegate agent (the orchestrator): the owner's rights bar nine judgment routes (policy.ts), its own actor in the log. Must differ from every other token.
 FACTORY_ORCHESTRATOR_TOKEN=op://mini/software-factory/FACTORY_ORCHESTRATOR_TOKEN
+# Hermes: the owner's verbs bar a verdict, an Errand's approve and done, and the owner's read mark; recorded as owner:hermes. Must differ from every other token.
+FACTORY_HERMES_TOKEN=op://mini/software-factory/FACTORY_HERMES_TOKEN
 # The uptime count in the overview (Argo's Kuma snapshot), off without FACTORY_UPTIME_URL; FACTORY_UPTIME_URL is a non-secret setting in ~/.config/factory/env.
 FACTORY_UPTIME_TOKEN=op://common/api/SECRET
 # The capacity figures pushed to ClickStack (adapters/otel/), off without the endpoint. The same two refs Argo's exporter reads: the ingest URL and key.

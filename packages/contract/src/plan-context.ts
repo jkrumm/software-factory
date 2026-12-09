@@ -98,7 +98,7 @@ export const PlanContextHold = z
     /** what is held: the project or the whole queue (a drain), the date, the blocking Issue, or the Spec */
     subject: z.string(),
     /** a drain's setter; null: nobody is recorded (every other kind is set by nobody) */
-    setBy: z.enum(['owner', 'orchestrator']).nullable(),
+    setBy: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
     since: at,
     reason: z.string().nullable(),
     /** what ends it: a time, an Issue closing, a verdict, or the command that releases a drain */

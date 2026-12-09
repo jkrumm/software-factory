@@ -19,7 +19,7 @@ import {
 import { type Routes } from './intake-routes.ts'
 
 /** Who promotes or dismisses a quarantined signal: the owner, his delegate agent (recorded as itself) or the screen. */
-export type Releaser = 'owner' | 'orchestrator' | 'screen'
+export type Releaser = 'owner' | 'orchestrator' | 'owner:hermes' | 'screen'
 
 /** A quarantined signal the owner, his orchestrator or the Judge promotes to an Issue or dismisses. */
 export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger }) {

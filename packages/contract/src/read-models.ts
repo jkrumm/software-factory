@@ -2887,7 +2887,7 @@ export const PulseHold = z
     kind: z.enum(HOLD_KINDS),
     since: at,
     /** a drain's or a plan hold's setter; null for a drain set before the factory recorded it, and for every other kind (nobody sets those) */
-    setBy: z.enum(['owner', 'orchestrator']).nullable(),
+    setBy: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
     /** a drain's reason; null otherwise */
     reason: z.string().nullable(),
     /** a drain's project; null for the whole queue and for every other kind */

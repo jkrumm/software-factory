@@ -53,6 +53,7 @@ describe('the tokens', () => {
         FACTORY_DOOR_TOKEN: 'door-token-0123456789',
         FACTORY_SIGNAL_TOKEN: 'signal-token-0123456789',
         FACTORY_ORCHESTRATOR_TOKEN: 'orchestrator-token-0123456789',
+        FACTORY_HERMES_TOKEN: 'hermes-token-0123456789',
         FACTORY_READ_TOKEN: 'read-token-0123456789',
       }).tokens,
     ).toEqual({
@@ -61,6 +62,7 @@ describe('the tokens', () => {
       machine: 'door-token-0123456789',
       signal: 'signal-token-0123456789',
       orchestrator: 'orchestrator-token-0123456789',
+      hermes: 'hermes-token-0123456789',
       read: 'read-token-0123456789',
     })
   })
@@ -83,6 +85,12 @@ describe('the tokens', () => {
     )
     expect(() => loadSettings({ ...base, FACTORY_ORCHESTRATOR_TOKEN: base.FACTORY_TOKEN })).toThrow(
       /FACTORY_TOKEN and FACTORY_ORCHESTRATOR_TOKEN/,
+    )
+    expect(() => loadSettings({ ...base, FACTORY_HERMES_TOKEN: base.FACTORY_TOKEN })).toThrow(
+      /FACTORY_TOKEN and FACTORY_HERMES_TOKEN/,
+    )
+    expect(() => loadSettings({ ...base, FACTORY_HERMES_TOKEN: same, FACTORY_SIGNAL_TOKEN: same })).toThrow(
+      /FACTORY_SIGNAL_TOKEN and FACTORY_HERMES_TOKEN/,
     )
     expect(() => loadSettings({ ...base, FACTORY_AGENT_TOKEN: same, FACTORY_DOOR_TOKEN: same })).toThrow(
       /FACTORY_AGENT_TOKEN and FACTORY_DOOR_TOKEN/,

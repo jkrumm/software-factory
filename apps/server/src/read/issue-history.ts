@@ -63,7 +63,7 @@ function noteWords({ kind, payload }: { kind: string; payload: unknown }): strin
 export async function loadNotes(sql: SQL, issue: string): Promise<ReadNoteLine[]> {
   const events: { at: Date; version: number; kind: string; payload: unknown }[] = await sql`
     SELECT at, version, kind, payload FROM factory.issue_events
-    WHERE issue_id = ${issue} AND kind IN ('noted', 'amended') AND actor IN ('owner', 'orchestrator') AND key NOT LIKE 'noted:signal:%' AND result = 'applied' ORDER BY version`
+    WHERE issue_id = ${issue} AND kind IN ('noted', 'amended') AND actor IN ('owner', 'orchestrator', 'owner:hermes') AND key NOT LIKE 'noted:signal:%' AND result = 'applied' ORDER BY version`
   if (events.length === 0) return []
   const deliveries: { key: string; attempt: number; typed_at: Date | null }[] = await sql`
     SELECT key, attempt, typed_at FROM factory.lead_deliveries WHERE issue_id = ${issue} AND kind = 'note'`

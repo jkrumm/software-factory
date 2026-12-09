@@ -154,7 +154,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'one Errand: what is needed and how it ended',
     example: 'factory errand show errand_0199',
-    index: ['orchestrator', 'owner'],
+    index: ['orchestrator', 'hermes', 'owner'],
   },
   follow: {
     task: 'read',
@@ -191,7 +191,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'Issues by newest activity',
     example: 'factory issue list --repo software-factory --state open --format plain',
-    index: ['agent', 'owner', 'orchestrator', 'read'],
+    index: ['agent', 'owner', 'orchestrator', 'hermes', 'read'],
   },
   'issue note': {
     task: 'steer',
@@ -225,7 +225,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'one Issue, its timeline, asks and Errands',
     example: 'factory issue show 5128 --format plain',
-    index: ['agent', 'owner', 'orchestrator', 'read'],
+    index: ['agent', 'owner', 'orchestrator', 'hermes', 'read'],
   },
   'issue withdraw': {
     task: 'stop',
@@ -273,19 +273,19 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'the slate: each plan with rank, supply and waits',
     example: 'factory plan list --format plain',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'hermes'],
   },
   'plan ready': {
     task: 'read',
     line: 'ready Issues; --explain names every root wait',
     example: 'factory plan ready --repo software-factory --explain --format plain',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'hermes'],
   },
   'plan stats': {
     task: 'read',
     line: 'one plan or product: row classes and figures',
     example: 'factory plan stats software-factory --format plain',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'hermes'],
   },
   'plan show': {
     task: 'read',
@@ -320,7 +320,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'queue switches and who set them',
     example: 'factory queue get --project software-factory --format plain',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'hermes'],
   },
   'read capacity-loop': {
     task: 'read',
@@ -332,7 +332,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'the dependency chain and what blocks work',
     example: 'factory read chain --format plain',
-    index: ['agent', 'owner', 'orchestrator'],
+    index: ['agent', 'owner', 'orchestrator', 'hermes'],
   },
   'read decided': {
     task: 'read',
@@ -527,7 +527,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'file',
     line: 'file follow-up work for another lead',
     example: 'factory signal file --from agent:your-repo --title "Fix check" --text @facts.md',
-    index: ['agent', 'owner', 'orchestrator', 'signal'],
+    index: ['agent', 'owner', 'orchestrator', 'hermes', 'signal'],
   },
   'signal list': {
     task: 'read',

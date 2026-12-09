@@ -49,7 +49,7 @@ import {
 } from '../domains/checkpoints/ports.ts'
 import { idOf } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
-import { callerOf, collabActorOf, ownerActorOf } from './auth.ts'
+import { callerOf, collabActorOf, delegateActorOf, ownerActorOf } from './auth.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 
@@ -667,7 +667,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
           verdict: body.verdict,
           note: body.note ?? null,
           revision: body.revision ?? null,
-          by: ownerActorOf(request),
+          by: delegateActorOf(request),
         })
         if (!result.ok) return failed(result.error)
         const { artifact, revisions, issue, verdict } = result.value
@@ -826,7 +826,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
       async ({ params, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
-        const relayedBy = ownerActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
+        const relayedBy = delegateActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
         const result = await uses.approveErrand({ errandId: id, relayedBy })
         if (!result.ok) return failed(result.error)
         // answers at once: the command runs on and records what it came to

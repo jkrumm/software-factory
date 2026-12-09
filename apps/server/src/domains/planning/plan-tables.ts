@@ -8,7 +8,7 @@ export { PLAN_EVENT_KINDS, type PlanEventKind } from '../../kernel/plan-status.t
 export const GATE_KINDS = ['date', 'release', 'owner', 'pr'] as const
 export type GateKind = (typeof GATE_KINDS)[number]
 
-export const GATE_ANSWERERS = ['owner', 'orchestrator', 'factory'] as const
+export const GATE_ANSWERERS = ['owner', 'orchestrator', 'owner:hermes', 'factory'] as const
 export type GateAnswerer = (typeof GATE_ANSWERERS)[number]
 
 /** One plan of a project; its rank and status are the fold of its `PlanEvent`s, not fields. */

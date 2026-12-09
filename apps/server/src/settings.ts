@@ -23,6 +23,8 @@ const Env = z.object({
   FACTORY_SIGNAL_TOKEN: token.optional(),
   /** the token the orchestrator calls the API with */
   FACTORY_ORCHESTRATOR_TOKEN: token.optional(),
+  /** the token Hermes calls the API with: the owner's verbs bar the judgment, hands and team rows, recorded as owner:hermes */
+  FACTORY_HERMES_TOKEN: token.optional(),
   /** a read-only token for the read API */
   FACTORY_READ_TOKEN: token.optional(),
   /** the Postgres database the server stores into (secrets-run supplies it) */
@@ -66,6 +68,7 @@ export interface Tokens {
   machine?: string
   signal?: string
   orchestrator?: string
+  hermes?: string
   read?: string
 }
 
@@ -133,6 +136,7 @@ export function loadSettings(env: Environment): Settings {
     'FACTORY_DOOR_TOKEN',
     'FACTORY_SIGNAL_TOKEN',
     'FACTORY_ORCHESTRATOR_TOKEN',
+    'FACTORY_HERMES_TOKEN',
     'FACTORY_READ_TOKEN',
   ] as const) {
     const value = data[key]
@@ -156,6 +160,7 @@ export function loadSettings(env: Environment): Settings {
       ...(data.FACTORY_DOOR_TOKEN ? { machine: data.FACTORY_DOOR_TOKEN } : {}),
       ...(data.FACTORY_SIGNAL_TOKEN ? { signal: data.FACTORY_SIGNAL_TOKEN } : {}),
       ...(data.FACTORY_ORCHESTRATOR_TOKEN ? { orchestrator: data.FACTORY_ORCHESTRATOR_TOKEN } : {}),
+      ...(data.FACTORY_HERMES_TOKEN ? { hermes: data.FACTORY_HERMES_TOKEN } : {}),
       ...(data.FACTORY_READ_TOKEN ? { read: data.FACTORY_READ_TOKEN } : {}),
     },
     databaseUrl: data.DATABASE_URL,

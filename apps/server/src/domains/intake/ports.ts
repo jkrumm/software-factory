@@ -10,7 +10,7 @@ export type SignalState = 'held' | 'filed' | 'amended' | 'incident' | 'promoted'
 /** Why, by whom and when a signal was turned away: set exactly when its state is `dismissed`. */
 export interface Dismissal {
   reason: string
-  by: 'owner' | 'orchestrator' | 'triage' | 'screen' | 'judge' | 'probe'
+  by: 'owner' | 'orchestrator' | 'owner:hermes' | 'triage' | 'screen' | 'judge' | 'probe'
   at: Date
 }
 

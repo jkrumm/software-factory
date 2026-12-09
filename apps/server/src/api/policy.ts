@@ -5,7 +5,7 @@ import type { MemberName } from '../kernel/events.ts'
  *
  * **Tokens.** A caller is resolved from `Authorization: Bearer <token>` and nothing else. `FACTORY_TOKEN` is the owner's
  * and is required; `FACTORY_AGENT_TOKEN` (a lead's session), `FACTORY_DOOR_TOKEN` (the alert door),
- * `FACTORY_SIGNAL_TOKEN` (Hermes' filing), `FACTORY_ORCHESTRATOR_TOKEN` (the owner's delegate agent) and `FACTORY_READ_TOKEN` are optional, and a caller whose token is not set does not exist. Every token is at least 16
+ * `FACTORY_SIGNAL_TOKEN` (Hermes' filing), `FACTORY_ORCHESTRATOR_TOKEN` (the owner's delegate agent), `FACTORY_HERMES_TOKEN` (Hermes with the owner's verbs) and `FACTORY_READ_TOKEN` are optional, and a caller whose token is not set does not exist. Every token is at least 16
  * characters and all are different (`settings.ts`). A member of a team (`MEMBER_NAMES`) has a token derived, not stored:
  * the hex of HMAC-SHA256 keyed by `FACTORY_TOKEN` over `member:<name>` (`kernel/member-token.ts`); it resolves to the
  * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A token is
@@ -45,6 +45,8 @@ import type { MemberName } from '../kernel/events.ts'
  * - verdict: `POST /v1/artifacts/:id/verdict` is an owner row. The orchestrator's verdict on a Spec that is no owner gate is recorded as its own (`by: orchestrator`); on an owner gate, a Concept or a Report it is the owner's, relayed on his word (`relayedBy`). His own verdict on the same revision replaces either.
  * - orchestrator: the owner's delegate agent. It has the owner's rights on every other row (it steers, cancels, reopens, files and
  *   answers) so the log and the owner-touch counts can tell it from the owner; its token is the only difference.
+ * - hermes: the owner's other delegate, recorded as `owner:hermes` (`ownerActorOf`), so the owner-act counts read neither it nor the orchestrator. It is on every row the orchestrator is bar the judgment, hands and team rows:
+ *   a verdict, `POST /v1/errands/:id/approve` (it runs a shell command on the mini) and the owner's read mark (`OWNER_AND_DELEGATE`), an Errand's done, and the team record (`TEAM`: `api/team.ts` names no writer for it). Beside it the signal caller stays exactly `POST /signals`.
  * - machine: exactly `POST /signals/alerts`, `POST /signals/feedback` and `POST /door/reports`, the door's three calls (the owner may make them too).
  * - signal: exactly `POST /signals`, and only as `owner:hermes` (`app/intake.ts`): the narrow caller that files the owner's
  *   words, so no surface holds the owner's token.
@@ -52,7 +54,7 @@ import type { MemberName } from '../kernel/events.ts'
  * Adding a route: add its row here, in the class it belongs to. `test/policy.test.ts` walks the OpenAPI document and
  * fails on a route without a row.
  */
-export const CALLERS = ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'] as const
+export const CALLERS = ['owner', 'orchestrator', 'hermes', 'agent', 'machine', 'signal', 'read', 'member'] as const
 export type Caller = (typeof CALLERS)[number]
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -68,15 +70,19 @@ export interface Rule {
 }
 
 const PERSON: readonly Caller[] = ['owner']
-const OWNER: readonly Caller[] = ['owner', 'orchestrator']
+const OWNER: readonly Caller[] = ['owner', 'orchestrator', 'hermes']
+/** the rows Hermes is off: a verdict's relay, an approve (it runs a shell command on the mini) and the owner's read mark */
+const OWNER_AND_DELEGATE: readonly Caller[] = ['owner', 'orchestrator']
+/** the team record: Hermes is off it, as `api/team.ts` names a writer for the owner and his planner only */
+const TEAM: readonly Caller[] = ['owner', 'orchestrator', 'member']
 /** the team's verbs: the owner, his delegate and the members write one record */
-const COLLAB: readonly Caller[] = ['owner', 'orchestrator', 'member']
+const COLLAB: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'member']
 const LEAD: readonly Caller[] = ['owner', 'orchestrator', 'agent']
 /** a lead's verb or read that a member shares */
-const SHARED: readonly Caller[] = ['owner', 'orchestrator', 'agent', 'member']
-const READ: readonly Caller[] = ['owner', 'orchestrator', 'agent', 'read', 'member']
+const SHARED: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 'member']
+const READ: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member']
 const DOOR: readonly Caller[] = ['owner', 'orchestrator', 'machine']
-const FILE: readonly Caller[] = ['owner', 'orchestrator', 'agent', 'signal', 'member']
+const FILE: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 'signal', 'member']
 
 const rule = (method: Method, route: string, callers: Rule['callers']): Rule => ({ method, route, callers })
 
@@ -166,14 +172,14 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/supersede', COLLAB),
   rule('POST', '/v1/errands/:id/turn-back', COLLAB),
   // the team record: a member logs and answers only as itself, writes a note, and pauses a member (the handler refuses `all`)
-  rule('POST', '/v1/team/log', COLLAB),
-  rule('POST', '/v1/team/refer', COLLAB),
-  rule('POST', '/v1/team/take', COLLAB),
-  rule('POST', '/v1/team/decline', COLLAB),
-  rule('POST', '/v1/team/note', COLLAB),
-  rule('POST', '/v1/team/pause', COLLAB),
+  rule('POST', '/v1/team/log', TEAM),
+  rule('POST', '/v1/team/refer', TEAM),
+  rule('POST', '/v1/team/take', TEAM),
+  rule('POST', '/v1/team/decline', TEAM),
+  rule('POST', '/v1/team/note', TEAM),
+  rule('POST', '/v1/team/pause', TEAM),
   // lifting a stop is the owner's and the orchestrator's alone: a member that could resume would lift its own pause
-  rule('POST', '/v1/team/resume', OWNER),
+  rule('POST', '/v1/team/resume', OWNER_AND_DELEGATE),
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),
@@ -186,7 +192,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/decisions/:id/answer', OWNER),
   rule('POST', '/v1/artifacts/:id/annotations', PERSON),
   // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's
-  rule('POST', '/v1/artifacts/:id/read', OWNER),
+  rule('POST', '/v1/artifacts/:id/read', OWNER_AND_DELEGATE),
   // a collection's read mark stays his own
   rule('POST', '/v1/artifact-collections/:id/read', PERSON),
   // his look at the Console: the visit marker moves by his mark alone, never by a read
@@ -194,11 +200,11 @@ export const POLICY: readonly Rule[] = [
   rule('PATCH', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
   rule('DELETE', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
   // his delegate gives a Spec's verdict as `orchestrator`, or relays his own where it was his alone (`giveVerdict`); his own verdict replaces either
-  rule('POST', '/v1/artifacts/:id/verdict', OWNER),
+  rule('POST', '/v1/artifacts/:id/verdict', OWNER_AND_DELEGATE),
   // the orchestrator and a member close an Errand only with evidence, as `done`, recorded as themselves; a lead closes its own
   // Issue's Errand as `not_needed` with a note, recorded as the lead (`finishErrand` checks each); an approve is his, or relayed
-  rule('POST', '/v1/errands/:id/done', SHARED),
-  rule('POST', '/v1/errands/:id/approve', OWNER),
+  rule('POST', '/v1/errands/:id/done', ['owner', 'orchestrator', 'agent', 'member']),
+  rule('POST', '/v1/errands/:id/approve', OWNER_AND_DELEGATE),
   // a pin is one reversible timestamp, and an Issue may be filed for the owner to have one pinned: a lead pins like it retires
   rule('POST', '/v1/artifact-collections/:id/pin', LEAD),
   rule('POST', '/v1/artifact-collections/:id/unpin', LEAD),

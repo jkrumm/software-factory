@@ -18,18 +18,18 @@ export const VERB_DOCS_EDGES: Readonly<Record<string, VerbEntry>> = {
     task: 'plan',
     line: 'add an edge to a queued Issue, or relax a needs edge',
     example: 'factory issue link 12 --needs 10 --reason "builds on its schema"',
-    index: ['owner', 'orchestrator', 'member'],
+    index: ['owner', 'orchestrator', 'hermes', 'member'],
   },
   'issue unlink': {
     task: 'plan',
     line: 'remove an edge from a queued Issue',
     example: 'factory issue unlink 12 --after 10',
-    index: ['owner', 'orchestrator', 'member'],
+    index: ['owner', 'orchestrator', 'hermes', 'member'],
   },
   'issue supersede': {
     task: 'plan',
     line: "move a closed Issue's dependents to the one replacing it",
     example: 'factory issue supersede 10 --by 14',
-    index: ['owner', 'orchestrator', 'member'],
+    index: ['owner', 'orchestrator', 'hermes', 'member'],
   },
 }

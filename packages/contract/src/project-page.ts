@@ -51,7 +51,7 @@ export const ProjectQueue = z.strictObject({
   prio: z.number().int(),
   whole: z.boolean(),
   setAt: at.nullable(),
-  setBy: z.enum(['owner', 'orchestrator']).nullable(),
+  setBy: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   /** the end its setter gave a drain; null: none, and under `run` */
   until: at.nullable(),

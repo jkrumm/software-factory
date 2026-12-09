@@ -11,7 +11,7 @@ const QueueScope = z.object({
   state: z.enum(['run', 'drain']),
   prio: z.number().int(),
   set_at: z.date(),
-  set_by: z.enum(['owner', 'orchestrator']).nullable(),
+  set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   until: z.date().nullable(),
 })

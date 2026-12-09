@@ -140,7 +140,7 @@ const QueueStateRow = z.object({
   state: z.enum(QUEUE_STATES),
   prio: z.number().int(),
   set_at: z.date(),
-  set_by: z.enum(['owner', 'orchestrator']).nullable(),
+  set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   until: z.date().nullable(),
 })
