@@ -3,6 +3,8 @@ seat:
   role: lead
   moveUp: true
 prio: -10
+issue: 6181
+outcome: done
 facts:
   why: "Questions asked once (\"why did free-planning-poker slow down this week\", \"how much of last week's dollars went to product work\") are answered today by a session that writes an HTML Report with figures a model typed. A view is a spec from the Console's own catalogue whose numbers are bound to factory reads, so no number comes from a model (E5; 2026 studies: one-shot generated dashboards misstate the objective in up to 77.5 % of cases, a declarative spec with repair raised correctness from 52 % to 80 %)."
   what: packages/contract/src/view-spec.ts (new, exported from index.ts), packages/contract/test/view-spec.test.ts (new), apps/cli/src/artifact-check.ts (new), apps/cli/src/run.ts (registers the verb), packages/contract/src/checkpoints.ts (the artifact format list gains view), apps/server/src/domains/checkpoints/artifact.ts, docs/design/artifact-views.md (new).
