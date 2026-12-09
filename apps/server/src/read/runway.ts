@@ -19,7 +19,7 @@ import { readShipSplit } from './ship-split.ts'
 import { windowOf } from './stats.ts'
 import { readProjectTierMinutes } from './tier-minutes.ts'
 
-/** The runway (`read runway`): the filed work over the minutes the leads deliver. A work repo is not on it. Read-only SQL. */
+/** The runway (`read runway`): the filed work over the minutes the leads deliver. A work repo is on no row, and counted only in what shipped in all (`all.shipped`, `shipped24h`). Read-only SQL. */
 
 type Root = Parameters<NonNullable<ReadyOptions['onRoot']>>[1]
 
