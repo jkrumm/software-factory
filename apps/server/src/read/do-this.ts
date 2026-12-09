@@ -101,7 +101,9 @@ function gatePlan(facts: DoThisFacts): Plan {
   const steps =
     answers.length === 0
       ? [
-          'Write your answer in place of <answer>.',
+          facts.defaultAnswer !== null
+            ? `The command gives the default "${facts.defaultAnswer}"; change the answer to give another.`
+            : 'Write your answer in place of <answer>.',
           'Run the command in a terminal on the mini: the Console cannot answer a gate.',
         ]
       : [

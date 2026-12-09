@@ -80,6 +80,10 @@ test('an owner gate with answers leaves each answer its command; one with none g
   expect(none).toMatchObject({ machine: 'mini', command: gateCommand('gate_13', null), ends: null })
   expect(gateCommand('gate_13', null)).toBe('factory gate answer gate_13 --answer <answer>')
   expect(none.steps[0]).toStartWith('Write your answer')
+  // a legacy gate with a default and no answers: the command already holds the default
+  const legacy = doThisOf(facts({ kind: 'gate', id: 'gate_14', defaultAnswer: 'yes' }))
+  expect(legacy.command).toBe(gateCommand('gate_14', 'yes'))
+  expect(legacy.steps[0]).toStartWith('The command gives the default "yes"')
 })
 
 test('the place is worded once: the header and the steps come from one table, and a gate answer has one composer', () => {

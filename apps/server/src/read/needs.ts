@@ -37,6 +37,9 @@ import { isWorkRepo, loadOpenProjects, type OpenProject, REDACTED_SUMMARY, REDAC
 
 export { isWorkRepo, REDACTED_SUMMARY, REDACTED_TITLE }
 
+/** An owner gate's id as every surface names it. */
+const gateIdOf = (row: number): string => `gate_${row}`
+
 /** Waiting longer than this is stale. */
 const STALE_MS = 24 * 3_600_000
 
@@ -457,7 +460,7 @@ export async function readNeeds(
     })),
     ...gates.map((raw): Unseated => {
       const row = GateRow.parse(raw)
-      const gateId = `gate_${row.id}`
+      const gateId = gateIdOf(row.id)
       return {
         ...base(row.created_at),
         kind: 'gate',
@@ -637,7 +640,7 @@ export async function readNeeds(
     defaulted: defaultedRows.map((raw): ScopedDefaulted => {
       const row = DefaultedRow.parse(raw)
       return {
-        id: `gate_${row.id}`,
+        id: gateIdOf(row.id),
         issue: row.issue_id,
         repo: row.repo,
         question: plain(row.question, 120),
