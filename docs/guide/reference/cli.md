@@ -27,7 +27,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory artifact read <id>` | the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since |
 | `factory artifact retire <id>` | a Report leaves the artifact list (`GET /v1/artifacts?retired=true` still has it); its address and revisions keep working |
 | `factory artifact revise <id>` | a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a Report, one handed over with an Issue (`issue new --spec`) included |
-| `factory artifact show <id>` | an artifact with one revision, its annotations (and the Unanchored ones) and verdicts |
+| `factory artifact show <id>` | an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of an artifact outside the work repos, with those three empty, and 404 for any other or a Decision |
 | `factory artifact submit <id>` | the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits; --comments-within &lt;hours> puts it on Needs you until he opens it); a Report no Issue owns is `artifact new` |
 | `factory artifact verdict <id>` | the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn |
 

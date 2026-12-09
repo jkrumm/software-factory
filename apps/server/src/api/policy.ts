@@ -137,7 +137,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/artifacts', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),
   rule('GET', '/v1/artifact-collections/:id', SHARED),
-  rule('GET', '/v1/artifacts/:id', SHARED),
+  // by id only, and the handler answers the read token with an artifact outside the work repos (a Decision aside), 404 for any other
+  rule('GET', '/v1/artifacts/:id', [...SHARED, 'read']),
   rule('GET', '/v1/pages', SHARED),
   // tenant and repo names of work repos: the read token never sees them; a lead and a member read the figures with those names redacted
   rule('GET', '/v1/throughput', SHARED),

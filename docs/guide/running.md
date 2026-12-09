@@ -71,7 +71,7 @@ A caller is decided by its bearer token alone, and one table says which caller e
 | `agent` | `FACTORY_AGENT_TOKEN` | a lead's verbs on its own Issue, and reads |
 | `machine` | `FACTORY_DOOR_TOKEN` | alerts, feedback and door reports |
 | `signal` | `FACTORY_SIGNAL_TOKEN` | filing signals, as one narrow filer |
-| `read` | `FACTORY_READ_TOKEN` | reads, and never a work repo's words |
+| `read` | `FACTORY_READ_TOKEN` | reads, and never a work repo's words; one artifact's content by id, never a work repo's or a Decision's |
 | `member` | derived from `FACTORY_TOKEN` for each team member's name, never stored | the team's verbs beside the owner's (filing, amends, seats, priorities, edges, notes, a cancel, an Errand turned back or closed on evidence), recorded as the member, and every read a lead has; never a wake, a queue switch or drain, a pause or reopen, a capacity write, a loop run, an answer, a verdict or an approval |
 
 A caller whose token is unset does not exist; a member exists for each name the server knows. Only `GET /health` is public.

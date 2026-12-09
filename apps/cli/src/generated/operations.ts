@@ -1474,7 +1474,8 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['artifact', 'show'],
     method: 'GET',
     path: '/v1/artifacts/{id}',
-    summary: 'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts',
+    summary:
+      'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of an artifact outside the work repos, with those three empty, and 404 for any other or a Decision',
     pathParams: ['id'],
     queryParams: ['revision'],
     body: false,
@@ -1482,7 +1483,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'revision', numeric: 'integer', min: 1 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read'],
     responses: {
       200: ArtifactDetail,
       400: ErrorBody,

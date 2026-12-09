@@ -114,11 +114,21 @@ describe('the policy table', () => {
     }
   })
 
-  test('the read token cannot read the whole text of a Decision, an artifact or a page', () => {
-    for (const route of ['/v1/decisions', '/v1/decisions/:id', '/v1/artifacts', '/v1/artifacts/:id', '/v1/pages']) {
+  test('the read token cannot read the whole text of a Decision, a list of artifacts or a page', () => {
+    for (const route of [
+      '/v1/decisions',
+      '/v1/decisions/:id',
+      '/v1/artifacts',
+      '/v1/artifact-collections',
+      '/v1/pages',
+    ]) {
       expect(allowed('GET', route)).not.toContain('read')
       expect(allowed('GET', route)).toContain('agent')
     }
+  })
+
+  test('the read token reads one artifact by id (the handler hides a work repo’s), never the list', () => {
+    expect(allowed('GET', '/v1/artifacts/:id')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read'])
   })
 
   test('the throughput read names tenants and repos of work repos: a lead gets it redacted, the read token not at all', () => {
