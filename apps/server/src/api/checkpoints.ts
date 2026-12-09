@@ -6,6 +6,7 @@ import {
   ArtifactReply,
   AskBody,
   AskReply,
+  addressedToOwner,
   DecisionList,
   DecisionReply,
   DecisionView,
@@ -32,7 +33,7 @@ import {
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
-import { type CheckpointError, type ErrandWritten, PLAN_ANSWER } from '../app/checkpoints.ts'
+import { type CheckpointError, type ErrandWritten, type ListedArtifact, PLAN_ANSWER } from '../app/checkpoints.ts'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer } from '../domains/checkpoints/artifact.ts'
 import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
@@ -100,30 +101,44 @@ export const summaryOf = (
   revisions: readonly RevisionRecord[],
   links: readonly string[],
   changed?: ChangedSinceSeen,
-) => ({
-  id: artifact.id,
-  issueId: artifact.issueId,
-  repo: artifact.repo ?? null,
-  links: [...links],
-  kind: artifact.kind,
-  title: artifact.title,
-  format: artifact.format,
-  author: artifact.author,
-  createdAt: iso(artifact.createdAt),
-  commentsBy: artifact.commentsBy ? iso(artifact.commentsBy) : null,
-  retiredAt: artifact.retiredAt ? iso(artifact.retiredAt) : null,
-  collectionId: artifact.collectionId ?? null,
-  issueClosed: artifact.issueClosed ?? null,
-  issueRepo: artifact.issueRepo ?? null,
-  changedSinceSeen: changed ? changedView(changed) : null,
-  revisions: revisions.map((r) => ({
-    n: r.n,
-    sha256: r.sha256,
-    bytes: r.bytes,
-    note: r.note,
-    createdAt: iso(r.createdAt),
-  })),
-})
+  listed?: Pick<ListedArtifact, 'stats' | 'readRevision'>,
+) => {
+  const latestRevisionAt = listed?.stats.latestRevisionAt ?? revisions.at(-1)?.createdAt
+  return {
+    id: artifact.id,
+    issueId: artifact.issueId,
+    repo: artifact.repo ?? null,
+    links: [...links],
+    kind: artifact.kind,
+    title: artifact.title,
+    format: artifact.format,
+    author: artifact.author,
+    createdAt: iso(artifact.createdAt),
+    commentsBy: artifact.commentsBy ? iso(artifact.commentsBy) : null,
+    retiredAt: artifact.retiredAt ? iso(artifact.retiredAt) : null,
+    collectionId: artifact.collectionId ?? null,
+    issueClosed: artifact.issueClosed ?? null,
+    issueRepo: artifact.issueRepo ?? null,
+    changedSinceSeen: changed ? changedView(changed) : null,
+    revisionCount: listed?.stats.revisionCount ?? revisions.length,
+    latestRevisionAt: latestRevisionAt ? iso(latestRevisionAt) : null,
+    openComments: listed?.stats.openComments ?? 0,
+    readAt: changed?.seenAt ? iso(changed.seenAt) : null,
+    readRevision: listed?.readRevision ?? null,
+    forOwner: addressedToOwner({
+      issueId: artifact.issueId,
+      kind: artifact.kind,
+      retiredAt: artifact.retiredAt ?? null,
+    }),
+    revisions: revisions.map((r) => ({
+      n: r.n,
+      sha256: r.sha256,
+      bytes: r.bytes,
+      note: r.note,
+      createdAt: iso(r.createdAt),
+    })),
+  }
+}
 
 const verdictView = (v: VerdictRecord) => ({
   revision: v.revision,
@@ -420,7 +435,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         if (!result.ok) return failed(result.error)
         // The list shows each artifact without its revisions' detail; `artifact show` has them.
         return Response.json(
-          ArtifactList.parse({ artifacts: result.value.map((a) => summaryOf(a.artifact, [], a.links, a.changed)) }),
+          ArtifactList.parse({ artifacts: result.value.map((a) => summaryOf(a.artifact, [], a.links, a.changed, a)) }),
         )
       },
       {

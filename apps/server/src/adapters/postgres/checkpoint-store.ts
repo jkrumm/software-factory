@@ -16,6 +16,7 @@ import type { ChangeFact, SeenMark } from '../../domains/checkpoints/seen.ts'
 import {
   type AnnotationRecord,
   type ArtifactRecord,
+  type ArtifactStats,
   type CheckpointStore,
   type DecisionRecord,
   type PageRecord,
@@ -489,6 +490,27 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
             THEN EXCLUDED.relayed_by ELSE factory.artifact_seen.relayed_by END
         RETURNING subject_id`
       return rows.length === 1
+    },
+
+    async artifactStats(ids) {
+      const stats = new Map<ArtifactId, ArtifactStats>()
+      if (ids.length === 0) return stats
+      const rows: { id: string; revision_count: number; latest_at: Date | null; open_comments: number }[] = await tx`
+        SELECT a.id,
+          (SELECT count(*)::int FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) AS revision_count,
+          (SELECT max(r.created_at) FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) AS latest_at,
+          (SELECT count(*)::int FROM factory.annotations n
+            WHERE n.artifact_id = a.id AND n.author = 'owner' AND n.disposition IS NULL) AS open_comments
+        FROM factory.artifacts a
+        WHERE a.id IN ${tx([...ids] as string[])}`
+      for (const row of rows) {
+        stats.set(row.id as ArtifactId, {
+          revisionCount: row.revision_count,
+          latestRevisionAt: row.latest_at,
+          openComments: row.open_comments,
+        })
+      }
+      return stats
     },
 
     async seenMarks(ids) {

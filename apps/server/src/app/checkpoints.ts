@@ -70,6 +70,7 @@ import { deepLink, reviewPage } from '../domains/checkpoints/page.ts'
 import type {
   AnnotationRecord,
   ArtifactRecord,
+  ArtifactStats,
   BlobStore,
   CheckpointStore,
   DecisionFilter,
@@ -1338,25 +1339,38 @@ export async function showArtifact(
   })
 }
 
+/** One entry of the artifact list: the artifact and what the list says about it. */
+export interface ListedArtifact {
+  artifact: ArtifactRecord
+  links: IssueId[]
+  changed: ChangedSinceSeen
+  /** the revision the owner had seen at his mark; null while he has not looked */
+  readRevision: number | null
+  stats: ArtifactStats
+}
+
 /**
- * Artifacts newest first, each with the Issues it is linked to and what changed since the owner last looked;
+ * Artifacts newest first, each with the Issues it is linked to, what changed since the owner last looked, its revisions and the comments waiting;
  * `issueId` matches the owner and the links.
  */
 export function listArtifacts(
   deps: CheckpointDeps,
   filter: { issueId?: IssueId; kind?: ArtifactKind; retired?: boolean; limit: number },
-): Promise<CheckpointResult<{ artifact: ArtifactRecord; links: IssueId[]; changed: ChangedSinceSeen }[]>> {
+): Promise<CheckpointResult<ListedArtifact[]>> {
   return deps.uow.run(async ({ checkpoints }) => {
     const artifacts = await checkpoints.artifacts(filter)
     const ids = artifacts.map((artifact) => artifact.id)
     const links = await checkpoints.artifactLinks(ids)
     const marks = await checkpoints.seenMarks(ids)
     const facts = await checkpoints.artifactChanges([...marks.keys()])
+    const stats = await checkpoints.artifactStats(ids)
     return ok(
       artifacts.map((artifact) => ({
         artifact,
         links: links.get(artifact.id) ?? [],
         changed: changedSince(marks.get(artifact.id) ?? null, facts.get(artifact.id) ?? []),
+        readRevision: marks.get(artifact.id)?.revision ?? null,
+        stats: stats.get(artifact.id) ?? { revisionCount: 0, latestRevisionAt: null, openComments: 0 },
       })),
     )
   })

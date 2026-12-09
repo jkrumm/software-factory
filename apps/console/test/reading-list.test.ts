@@ -44,6 +44,12 @@ const artifact = (id: string, createdAt: string, seen: Seen, repo = 'argo'): Art
   format: 'html',
   author: 'lead',
   createdAt,
+  revisionCount: 0,
+  latestRevisionAt: null,
+  openComments: 0,
+  readAt: null,
+  readRevision: null,
+  forOwner: false,
   revisions: [],
 })
 
@@ -58,6 +64,10 @@ const collection = (id: string, pinnedAt: string | null, members: string[], seen
   memberCount: members.length,
   lastChange: fresh,
   openComments: 0,
+  revisionCount: 0,
+  latestRevisionAt: null,
+  readAt: null,
+  forOwner: false,
   changedSinceSeen: seen,
 })
 

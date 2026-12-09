@@ -23,7 +23,16 @@ export interface Collection {
 type CollectionDeps = Pick<StandaloneArtifactDeps, 'uow' | 'clock' | 'ids' | 'locate'>
 type CollectionResult = Result<Collection, StandaloneArtifactError | PortError>
 
-const EMPTY: CollectionStats = { members: [], lastChange: null, openComments: 0, seen: null, changes: [] }
+const EMPTY: CollectionStats = {
+  members: [],
+  lastChange: null,
+  openComments: 0,
+  revisionCount: 0,
+  latestRevisionAt: null,
+  addresses: [],
+  seen: null,
+  changes: [],
+}
 
 const read = async (collections: CollectionStore, collection: CollectionRecord) =>
   (await collections.collectionStats([collection.id])).get(collection.id) ?? EMPTY

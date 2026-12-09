@@ -97,6 +97,13 @@ export interface CollectionRecord {
   createdAt: Date
 }
 
+/** What the artifact list shows besides the artifact: its revisions and the comments waiting for the lead. */
+export interface ArtifactStats {
+  revisionCount: number
+  latestRevisionAt: Date | null
+  openComments: number
+}
+
 /** What a collection's card shows, read off its members. */
 export interface CollectionStats {
   members: ArtifactId[]
@@ -104,6 +111,11 @@ export interface CollectionStats {
   lastChange: Date | null
   /** the owner's comments on its members that the lead has not answered */
   openComments: number
+  /** the revisions of all its pages together, and the newest one's time; null with none */
+  revisionCount: number
+  latestRevisionAt: Date | null
+  /** what the address rule needs of each page (`addressedToOwner`); a retired page is not listed */
+  addresses: { issueId: string | null; kind: string; retiredAt: null }[]
   /** the owner's mark on the collection itself; null while he has not looked */
   seen: SeenMark | null
   /** what is newer than that mark: pages added, members revised, replies to his comments */
@@ -245,6 +257,8 @@ export interface CheckpointStore {
     at: Date,
     relayedBy?: 'orchestrator',
   ): Promise<boolean>
+  /** per artifact: its revisions, the newest one's time, and the owner's comments the lead has not answered */
+  artifactStats(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, ArtifactStats>>
   /** the owner's marks on these artifacts; one he has not looked at has none */
   seenMarks(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, SeenMark>>
   /** per marked artifact, what is newer than its mark: revisions past the one he saw, replies to his comments since, oldest first */

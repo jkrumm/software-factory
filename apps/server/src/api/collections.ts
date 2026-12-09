@@ -1,4 +1,10 @@
-import { CollectionList, CollectionReply, EditCollectionBody, NewCollectionBody } from '@software-factory/contract'
+import {
+  addressedToOwner,
+  CollectionList,
+  CollectionReply,
+  EditCollectionBody,
+  NewCollectionBody,
+} from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { Collection } from '../app/artifact-collections.ts'
@@ -15,7 +21,7 @@ import { failure } from './written.ts'
 const iso = (at: Date): string => at.toISOString()
 
 /** A collection as the API names it: its pages oldest first, the lead page, what the card shows. */
-const collectionView = (collection: CollectionRecord, stats: CollectionStats) => ({
+export const collectionView = (collection: CollectionRecord, stats: CollectionStats) => ({
   id: collection.id,
   title: collection.title,
   repo: collection.repo,
@@ -26,6 +32,10 @@ const collectionView = (collection: CollectionRecord, stats: CollectionStats) =>
   memberCount: stats.members.length,
   lastChange: stats.lastChange ? iso(stats.lastChange) : null,
   openComments: stats.openComments,
+  revisionCount: stats.revisionCount,
+  latestRevisionAt: stats.latestRevisionAt ? iso(stats.latestRevisionAt) : null,
+  readAt: stats.seen ? iso(stats.seen.at) : null,
+  forOwner: addressedToOwner({ members: stats.addresses }),
   changedSinceSeen: changedView(changedSince(stats.seen, stats.changes)),
 })
 
