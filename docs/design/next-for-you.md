@@ -1,20 +1,23 @@
-# Pulse: the three lists
+# Pulse: Waits on you, To read and the counts
 
-The owner, on the home screen: what do I act on next, which product do I plan, and what is written for me to read?
+The owner, on the home screen: what waits on me, what is new for me to read, and which product do I plan?
 
-- Surface: three short cards in the right column of `/` from 840 px; the phone keeps Next for you alone (`pulse.md`).
-  Each answers one question, so they stay three.
-- Rows: one act or hold (`GET /v1/needs`, `next`), one product to plan (`GET /v1/roadmap`, `toPlan`), one Report or
-  collection (`GET /v1/open-for-you`).
-- Measures: what an act holds (plan rows, Issues), its age, its default's date; a product's days of supply; pages read and
-  comments answered. No figure adds across rows.
-- Form: a card frame (`Card`, `CardBand`, `CardPhase`, `Inset`) with a list; `RowList` has no icon and no chip, which the
-  first list needs, and the three share one frame. `Badge` for what is held, `CopyButton` for the planning line.
-- Actions: a line opens its item in the peek (an item that waits, a Report) or its page (a collection, a paused Issue,
-  the switches on Needs you). The Console starts no planning session.
+- Surface: one line of counts under the headline of `/`, and two short cards, Waits on you and To read. At the desk they stand in the
+  right column beside the roadmap; on the tablet and the phone they stand above it (two columns, then stacked). To plan stays in the
+  right column from 840 px and is left out on the phone (`pulse.md`).
+- Rows: one act or hold (`GET /v1/needs`, `next`), one Report or collection that is new or revised since he read it (the
+  For you rule of Reading, `GET /v1/artifacts` and `/v1/artifacts/collections`), one product to plan (`GET /v1/roadmap`, `toPlan`).
+- Measures: the counts are the pages' own: N wait on you is Needs you's own count, N to read is the unread rows of Reading's For
+  you tab, N shipped since your last visit is the shipped count of `GET /v1/since` (a read that moves no marker), and N
+  endeavours paused is the paused plans of the roadmap, shown only when there are some. A line has a dot, its title and its age; a
+  To read line adds its revision. No figure adds across rows.
+- Form: a card frame (`Card`, `CardBand`, `CardPhase`, `Inset`) with a list of single lines, a title that truncates and never a
+  second line of words. The dot is lit for an act that waits on him and for a Report to read, quiet for a hold he set himself.
+- Actions: a Waits on you line opens its item on Needs you (a paused Issue its page, the switches Needs you); a To read line opens the
+  Report in the peek (the shell takes the click) or the collection in Reading. A count opens the page it counts. The Console starts
+  no planning session and the Pulse writes nothing: it posts no visit mark.
 
-States: each card holds its height while it reads, says a failed read with a retry, and says why it is empty. No marker is
-read or moved.
+States: each card holds its height while it reads, says a failed read with a retry, and says why it is empty. A count appears when
+its read is in, so none shows a zero before it is known. No marker is read or moved.
 
-Pass criteria: the first line of each list reads without hover; warn appears only on what waits on his act; nothing ends
-past the viewport at 390, 1180 or 1800.
+Pass criteria: the first line of each list reads without hover; nothing ends past the viewport at 390, 1180 or 1800.

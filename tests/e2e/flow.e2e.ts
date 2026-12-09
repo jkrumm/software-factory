@@ -19,7 +19,7 @@ interface Pulse {
   headline: { parts: { text: string; target: 'board' | 'needs' | 'capacity' | null }[] }
 }
 
-const LISTS = ['pulse-next', 'pulse-to-plan', 'pulse-open'] as const
+const LISTS = ['pulse-waits', 'pulse-read', 'pulse-to-plan'] as const
 
 test('the headline stands under the title, each part a link to what it counts', async ({ page, apiUrl }) => {
   const { headline } = await api<Pulse>(apiUrl, '/v1/pulse')
@@ -49,9 +49,70 @@ test('at the desk the board stands left of the lists, with Done and the engine u
   expect(done.y).toBeGreaterThan(board.y + board.height)
   expect(Math.round(engine.y)).toBe(Math.round(done.y))
   // the week grid stands last in the right column
-  expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-open')).y)
+  expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-read')).y)
   // the old blocks are gone
   for (const id of ['pulse-work', 'flow-trend', 'pulse-needs']) await expect(page.getByTestId(id)).toHaveCount(0)
+})
+
+/** The integer a count of the line says. */
+const figure = async (page: Page, id: string): Promise<number> => {
+  const text = await page.getByTestId('pulse-counts').locator(`[data-count="${id}"]`).innerText()
+  return Number.parseInt(text, 10)
+}
+
+test('the counts line equals Needs you, Reading and the shipped read, and the page only reads', async ({
+  page,
+  apiUrl,
+}) => {
+  // a Report of its own, so To read holds a line whatever other files marked read
+  await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: 'Pulse to-read line', content: '# Pulse to-read line\n' })
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`)
+  })
+  await routePlans(page)
+  await page.goto('/')
+  const counts = page.getByTestId('pulse-counts')
+  await expect(counts.locator('[data-count="waits"]')).toBeVisible()
+  await expect(counts.locator('[data-count="read"]')).toBeVisible()
+  await expect(counts.locator('[data-count="shipped"]')).toBeVisible()
+  await networkQuiet(page)
+  const needs = await api<{ counts: { yours: number } }>(apiUrl, '/v1/needs')
+  const since = await api<{ categories: { shipped: { count: number } } }>(apiUrl, '/v1/since')
+  expect(await figure(page, 'waits')).toBe(needs.counts.yours)
+  expect(await figure(page, 'shipped')).toBe(since.categories.shipped.count)
+  const toRead = await figure(page, 'read')
+  expect(toRead).toBeGreaterThan(0)
+  expect(writes).toEqual([])
+  // Reading's For you tab marks the same rows unread
+  await page.goto('/reading')
+  await expect(page.locator('[data-reading-list] [data-unread]')).toHaveCount(toRead)
+})
+
+test('Waits on you and To read show their lines and open the right item', async ({ page, apiUrl }) => {
+  await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: 'Pulse opens this one', content: '# Opens\n' })
+  const { next } = await api<{ next: { kind: string; ref: string }[] }>(apiUrl, '/v1/needs')
+  const act = next.find((line) => ['errand', 'decision', 'review', 'gate', 'comment'].includes(line.kind))
+  await routePlans(page)
+  await page.goto('/')
+  const waits = page.getByTestId('waits-line')
+  await expect(waits).toHaveCount(Math.min(5, next.length))
+  const reads = page.getByTestId('read-line')
+  await expect(reads.first()).toBeVisible()
+  expect(await reads.count()).toBeLessThanOrEqual(5)
+  // no line carries a second line of words: each is one row of its card
+  for (const line of [...(await waits.all()), ...(await reads.all())]) {
+    expect((await line.boundingBox())?.height ?? 99).toBeLessThan(44)
+  }
+  if (act) {
+    await waits.locator(`a[href*="item="]`).first().click()
+    await expect(page).toHaveURL(/\/needs-you\?.*item=/)
+    await page.goBack()
+  }
+  const link = reads.filter({ hasText: 'Pulse opens this one' }).getByRole('link')
+  const id = (await link.getAttribute('href'))?.split('/').pop() ?? ''
+  await link.click()
+  await expect(page).toHaveURL(new RegExp(id))
 })
 
 test('the roadmap draws a row for each plan with an open row: its chunks open, a gate is a diamond, the date-only plans are one line', async ({
@@ -188,13 +249,14 @@ for (const { width, height, ids, absent, viewports } of [
     height: 820,
     ids: ['pulse-roadmap', 'pulse-board', ...LISTS, 'pulse-done'],
     absent: ['pulse-engine', 'pulse-team', 'pulse-week'],
-    viewports: 1.25,
+    // the two lists above the roadmap add a row; the board and Done leave in cs-pulse-clean, which restores 1.25
+    viewports: 1.6,
   },
   {
     width: 390,
     height: 844,
-    ids: ['pulse-roadmap', 'pulse-board', 'pulse-next'],
-    absent: ['pulse-engine', 'pulse-done', 'pulse-team', 'pulse-to-plan', 'pulse-open', 'pulse-week'],
+    ids: ['pulse-roadmap', 'pulse-board', 'pulse-waits', 'pulse-read'],
+    absent: ['pulse-engine', 'pulse-done', 'pulse-team', 'pulse-to-plan', 'pulse-week'],
   },
 ] as const) {
   test.describe(`the Pulse at ${width}x${height}`, () => {

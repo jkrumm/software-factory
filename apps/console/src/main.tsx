@@ -56,7 +56,7 @@ const whenIdle = (run: () => void) =>
   'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1500)
 whenIdle(() => void router.preloadRoute({ to: '/work' }))
 
-const SNAPSHOT_EXCLUDED = new Set(['artifact', 'issue'])
+const SNAPSHOT_EXCLUDED = new Set(['artifact', 'issue', 'since'])
 
 createRoot(root).render(
   <StrictMode>
@@ -66,7 +66,7 @@ createRoot(root).render(
         persister,
         maxAge: SNAPSHOT_MAX_AGE_MS,
         buster: __BUILD_ID__,
-        // an artifact's text can be a megabyte and an Issue's detail carries its whole timeline, notes and signal text: both stay out of the snapshot, and so does the since band
+        // an artifact's text can be a megabyte and an Issue's detail carries its whole timeline, notes and signal text: both stay out of the snapshot, and so does the since read (a restored count would be of an older visit)
         dehydrateOptions: {
           shouldDehydrateQuery: (query) =>
             defaultShouldDehydrateQuery(query) && !SNAPSHOT_EXCLUDED.has(String(query.queryKey[0])),

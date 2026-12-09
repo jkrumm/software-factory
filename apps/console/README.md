@@ -46,7 +46,7 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 `/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
 `src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
-`src/lib/done-page.ts`); `GET /v1/open-for-you` (`useOpenForYou` in `src/queries/needs.ts`); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/accounts` and
+`src/lib/done-page.ts`); `GET /v1/since` (`useSince` in `src/queries/needs.ts`, the shipped count of the counts line, read once a screen and on focus); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/artifacts`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with the Factory page, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 The Roadmap card tops the left column (`components/pulse/roadmap.tsx`, screen plan `docs/design/roadmap.md`): one row per plan with an open row from `GET /v1/plan-roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/plan-roadmap.ts`.
@@ -55,9 +55,12 @@ per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geo
 up a row opens in place to the open rows of its plans (`product-plan.tsx`, kept in `?open=`), on a tablet the same click
 opens them in a peek (`?peek=plans/<projects>`), and on a phone it opens Work filtered to the product's projects.
 At the desk a heatmap of planned ships by product and day (`week-grid.tsx`) stands last beside the board.
-Beside it from a wide page are three short lists (`next.tsx`, `to-plan.tsx`, `open-for-you.tsx`, their words in
-`src/lib/next-page.ts`, screen plan `docs/design/next-for-you.md`): Next for you (`needs.next`), To plan (the roadmap's
-`toPlan`, so it follows the board's 60 s pace) and Open for you.
+Under the headline stands one line of counts (`counts.tsx`, `pulseCounts` in `src/lib/pulse-page.ts`): what waits on him
+(Needs you's `counts.yours`), what is to read (Reading's unread For you rows, `toReadRows` in `src/lib/reading-list.ts`), what shipped since his last
+visit (`GET /v1/since`, which moves no marker) and the paused endeavours when there are some. Beside the roadmap (desk) or above it
+(tablet and phone) are two short lists, Waits on you (`waits-on-you.tsx`, `needs.next`, words in `src/lib/next-page.ts`) and To read
+(`to-read.tsx`, Reading's rows), and To plan (`to-plan.tsx`, the roadmap's `toPlan`) from the tablet up; screen plan
+`docs/design/next-for-you.md`.
 It lists no Issues but the planned completions of its Done block: an exception opens Work filtered, and an old `?show=`, `?state=`,
 `?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 

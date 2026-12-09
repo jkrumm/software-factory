@@ -5,6 +5,8 @@ seat:
 after:
   - cs-pulse-roadmap
   - cs-needs-page
+issue: 6159
+outcome: done
 facts:
   why: |-
       Look review verdict 2026-12-08: much text and much agent figure; he cannot tell which Reports matter. Concept: the Pulse keeps what waits on him and what is new to read, and three counts.

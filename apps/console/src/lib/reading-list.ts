@@ -153,6 +153,10 @@ export const readingListed = (
         return why === undefined || why === 'evidence'
       })
 
+/** What is new to him: the For you rows he has not read since they changed. Reading marks the same rows unread. */
+export const toReadRows = (rows: readonly ReadingRow[]): ReadingRow[] =>
+  rows.filter((row) => row.forOwner && row.unread)
+
 /** The rows of a tab. */
 export const rowsOfTab = (rows: readonly ReadingRow[], tab: ReadingTab): ReadingRow[] =>
   rows.filter((row) => row.forOwner === (tab === 'for-you'))

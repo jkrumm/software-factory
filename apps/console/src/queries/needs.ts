@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
-import { fetchDecision, fetchErrands, fetchIssueCards, fetchNeeds, fetchOpenForYou, markVisit } from '@/lib/api'
+import { fetchDecision, fetchErrands, fetchIssueCards, fetchNeeds, fetchSince, markVisit } from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
 /** The first screen's list, shared by the hook and by the prefetch at boot. */
@@ -14,14 +14,18 @@ export function useNeeds() {
   return useQuery(needsQuery)
 }
 
-const openForYouQuery = liveQuery(
-  queryOptions({ queryKey: ['open-for-you'], queryFn: ({ signal }) => fetchOpenForYou(signal) }),
-  streamFed,
+/**
+ * What happened since the owner's last visit; the Pulse reads its shipped count. A read moves no marker: it begins at the
+ * server's stored visit start. It does not poll and the stream's changes never refetch it: it loads when the screen opens
+ * and when the window gets focus. The visit is marked by `useVisitMark`. Never persisted (`SNAPSHOT_EXCLUDED` in `main.tsx`).
+ */
+const sinceQuery = liveQuery(
+  queryOptions({ queryKey: ['since'], queryFn: ({ signal }) => fetchSince(signal) }),
+  'standard',
 )
 
-/** The Reports addressed to the owner that are open for him; a read moves no marker. */
-export function useOpenForYou() {
-  return useQuery(openForYouQuery)
+export function useSince() {
+  return useQuery(sinceQuery)
 }
 
 /** How long after a pointer, key, wheel or touch move the owner counts as being there. */
