@@ -1,5 +1,7 @@
+import { parse } from 'yaml'
+
 // The landing rules that the hygiene pass's pull request landing (server), `factory land` (cli), `make merge-guard` (scripts) and
-// the brief's "has a merge guard" line each need. Pure, so the four read one rule and cannot drift apart.
+// the brief's "has a merge guard" line each need. Pure, so each caller reads the same helper and tests pin it.
 
 /**
  * Under a repo's common git directory: one file per Issue, a line per branch head `factory land` landed. The CLI writes
@@ -168,6 +170,27 @@ export function lastJudgedRun(runs: readonly BranchRun[]): BranchRun | undefined
 export function redRun(runs: readonly BranchRun[]): BranchRun | undefined {
   const last = lastJudgedRun(runs)
   return last && last.conclusion !== 'success' ? last : undefined
+}
+
+/** A run as `gh run list --json workflowName` lists it; a run whose workflow name is not read has none. */
+export type NamedRun = BranchRun & { workflowName?: string | undefined }
+
+/** A workflow's name as GitHub words a run of it: its `name:`, else its path in the repo (also when the file does not parse). */
+export function workflowNameOf(file: string, text: string): string {
+  try {
+    const name = (parse(text) as { name?: unknown } | null)?.name
+    return typeof name === 'string' ? name : file
+  } catch {
+    return file
+  }
+}
+
+/**
+ * The red run among the runs of workflows whose file is on the default branch (`liveNames`, named by `workflowNameOf`): a
+ * deleted workflow's old red run judges nothing; a run without a workflow name still counts.
+ */
+export function redRunOnBase(runs: readonly NamedRun[], liveNames: ReadonlySet<string>): BranchRun | undefined {
+  return redRun(runs.filter((run) => !run.workflowName || liveNames.has(run.workflowName)))
 }
 
 /** The Makefile names `make` reads, first found wins (GNU make's order). */

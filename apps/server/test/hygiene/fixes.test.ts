@@ -43,7 +43,10 @@ function fixture(files: Record<string, string> = { 'a.txt': 'a' }) {
   git(origin, ['init', '-q', '--bare', '-b', 'master'])
   git(work, ['init', '-q', '-b', 'master'])
   git(work, ['remote', 'add', 'origin', origin])
-  for (const [file, text] of Object.entries(files)) writeFileSync(join(work, file), text)
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, file)), { recursive: true })
+    writeFileSync(join(work, file), text)
+  }
   git(work, ['add', '-A'])
   git(work, ['commit', '-q', '-m', 'init'])
   git(work, ['push', '-q', 'origin', 'master'])
@@ -578,7 +581,10 @@ const PASSTHROUGH = ['sh', '-c', 'while [ "$1" != -- ]; do shift; done; shift; e
  * (and the first `pending` calls of it print a running check), `pr merge` lands the branch on origin's master, `pr close`
  * deletes the branch. Every call is a line of `calls.log`.
  */
-function fakeGh(options: { checks?: string; pending?: number; repoView?: string } = {}): { gh: string; dir: string } {
+function fakeGh(options: { checks?: string; pending?: number; repoView?: string; runs?: string } = {}): {
+  gh: string
+  dir: string
+} {
   const dir = mkdtempSync(join(base, 'gh-'))
   writeFileSync(join(dir, 'checks.json'), options.checks ?? GREEN)
   writeFileSync(join(dir, 'pending'), String(options.pending ?? 0))
@@ -596,7 +602,7 @@ case "$1 $2" in
     n=$(cat "$d/pending")
     if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$d/pending"; echo '[{"name":"ci","bucket":"pending"}]'; exit 8; fi
     cat "$d/checks.json" ;;
-  "run list") echo '[{"status":"completed","conclusion":"success"}]' ;;
+  "run list") echo '${options.runs ?? '[{"status":"completed","conclusion":"success"}]'}' ;;
   "pr merge") git push -q origin HEAD:refs/heads/master ;;
   "pr close") git push -q origin :refs/heads/factory/hygiene-deps ;;
 esac
@@ -692,6 +698,29 @@ describe('fixDeps for a repo that ships by pull request', () => {
     expect(entry).toMatchObject({ outcome: 'deferred', detail: expect.stringContaining('merge window') })
     expect(callsOf(dir)).not.toContain('pr create')
     expect(remoteBranches(f.origin)).toEqual(['master'])
+  })
+
+  test('the guard counts a red run only of a workflow on the default branch: a deleted workflow judges nothing', async () => {
+    const f = fixture({ ...files, '.github/workflows/ci.yml': 'name: build\non: push\n' })
+    const { gh, dir } = fakeGh({
+      runs: '[{"status":"completed","conclusion":"failure","workflowName":"retired"},{"status":"completed","conclusion":"success","workflowName":"build"}]',
+    })
+    const [entry] = await fixDeps(byPr(gh), f.checkout, prInput)
+    expect(entry).toMatchObject({ outcome: 'fixed' })
+    expect(callsOf(dir)).toContain('pr merge 7 --squash --delete-branch')
+  })
+
+  test('a red run of a workflow on the default branch, or one with no workflow name, still defers the merge', async () => {
+    for (const runs of [
+      '[{"status":"completed","conclusion":"failure","workflowName":"build"}]',
+      '[{"status":"completed","conclusion":"failure"}]',
+    ]) {
+      const f = fixture({ ...files, '.github/workflows/ci.yml': 'name: build\non: push\n' })
+      const { gh, dir } = fakeGh({ runs })
+      const [entry] = await fixDeps(byPr(gh), f.checkout, prInput)
+      expect(entry).toMatchObject({ outcome: 'deferred', detail: expect.stringContaining('merge guard refused') })
+      expect(callsOf(dir)).not.toContain('pr merge')
+    }
   })
 
   test("the repo's own merge guard is run when the Makefile has one, and its refusal defers the merge", async () => {
