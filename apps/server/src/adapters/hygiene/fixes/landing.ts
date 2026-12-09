@@ -7,7 +7,9 @@ import {
   nextGreens,
   probeGuard,
   readChecks,
-  redRun,
+  type NamedRun,
+  redRunOnBase,
+  workflowNameOf,
 } from '@software-factory/contract'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -154,6 +156,26 @@ async function waitForCi(tools: Tools, cwd: string, number: number, wait: CiWait
 }
 
 /**
+ * The names GitHub gives the workflows whose file is on `origin/<base>`: each file's `name:`, else its path, as `factory land`
+ * reads them. Undefined when a file cannot be read.
+ */
+async function workflowNamesOn(tools: Tools, cwd: string, base: string): Promise<Set<string> | undefined> {
+  const listed = await exec(
+    [tools.git, 'ls-tree', '--name-only', `origin/${base}`, '.github/workflows/'],
+    GIT_TIMEOUT_MS,
+    cwd,
+  )
+  if (listed.exitCode !== 0) return undefined
+  const names = new Set<string>()
+  for (const file of listed.stdout.split('\n').filter(Boolean)) {
+    const text = await exec([tools.git, 'show', `origin/${base}:${file}`], GIT_TIMEOUT_MS, cwd)
+    if (text.exitCode !== 0) return undefined
+    names.add(workflowNameOf(file, text.stdout))
+  }
+  return names
+}
+
+/**
  * The guard of the merge window: the repo's own `make merge-guard` where it has one (`make -n` says so for any Makefile name
  * and any `include`; a Makefile that is broken refuses, never reads as no guard), else the branch contains master and master's
  * last judged run is not red (the rule `factory land` and `make merge-guard` read).
@@ -178,13 +200,15 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
   const contains = await exec([tools.git, 'merge-base', '--is-ancestor', `origin/${base}`, 'HEAD'], GIT_TIMEOUT_MS, cwd)
   if (contains.exitCode !== 0) return [`the branch does not contain origin/${base}`]
   const runs = await exec(
-    [tools.gh, 'run', 'list', '--branch', base, '--limit', '10', '--json', 'status,conclusion'],
+    [tools.gh, 'run', 'list', '--branch', base, '--limit', '10', '--json', 'status,conclusion,workflowName'],
     GH_TIMEOUT_MS,
     cwd,
   ).catch(() => undefined)
   if (runs?.exitCode !== 0) return [`the runs of ${base} could not be read`]
+  const live = await workflowNamesOn(tools, cwd, base)
+  if (live === undefined) return [`the workflow files of ${base} could not be read`]
   try {
-    const red = redRun(JSON.parse(runs.stdout) as { status?: string; conclusion?: string }[])
+    const red = redRunOnBase(JSON.parse(runs.stdout) as NamedRun[], live)
     if (red) return [`the last finished run of ${base} is ${red.conclusion}`]
   } catch {
     return [`the runs of ${base} could not be read`]

@@ -10,6 +10,8 @@ import {
   probeGuard,
   readChecks,
   redRun,
+  redRunOnBase,
+  workflowNameOf,
   reviewDecisionOf,
   runIdIn,
   runIdsIn,
@@ -136,4 +138,15 @@ test('reviewDecisionOf: the forge decision wins; with none, an approval of someo
     'changes_requested',
   )
   expect(reviewDecisionOf({})).toBe('none')
+})
+
+test('a red run counts only when its workflow is on the default branch, or it has no workflow name', () => {
+  expect(workflowNameOf('.github/workflows/ci.yml', 'name: build\non: push\n')).toBe('build')
+  expect(workflowNameOf('.github/workflows/ci.yml', 'on: push\n')).toBe('.github/workflows/ci.yml')
+  expect(workflowNameOf('.github/workflows/x.yml', ': : not yaml [')).toBe('.github/workflows/x.yml')
+  const live = new Set(['build'])
+  const run = (conclusion: string, workflowName?: string) => ({ status: 'completed', conclusion, workflowName })
+  expect(redRunOnBase([run('failure', 'retired'), run('success', 'build')], live)).toBeUndefined()
+  expect(redRunOnBase([run('failure', 'build')], live)).toEqual(run('failure', 'build'))
+  expect(redRunOnBase([run('failure')], live)).toEqual(run('failure'))
 })
