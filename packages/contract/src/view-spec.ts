@@ -56,7 +56,7 @@ interface ViewRead {
 }
 
 const NONE = z.object({})
-/** `read flow` and `read chain` declare their query in the route, not in the contract: the same bounds, held equal by `apps/cli/test/artifact-check.test.ts`. */
+/** `read flow` and `read chain` declare their query in the route, not in the contract: the same bounds, copied here: `apps/cli/test/artifact-check.test.ts` holds only the keys equal, so a change of a bound on either route is made here too. */
 const FlowQuery = z.object({ repo: z.string().min(1).max(200).optional() })
 const ChainQuery = z.object({
   paths: z.enum(['true', 'false']).optional(),

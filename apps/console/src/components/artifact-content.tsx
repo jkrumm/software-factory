@@ -683,8 +683,12 @@ function HtmlContent({
   )
 }
 
-const FENCE = '```'
-const fenced = (text: string) => `${FENCE}json\n${text}\n${FENCE}`
+/** The spec as one code block: a fence longer than any run of backticks in it, so a template that holds some cannot close it early. */
+function fenced(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+  return `${fence}json\n${text}\n${fence}`
+}
 
 export function ArtifactContent({ format, ...props }: ContentProps) {
   if (format === 'html') return <HtmlContent {...props} />
