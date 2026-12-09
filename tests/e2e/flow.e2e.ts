@@ -88,9 +88,15 @@ test('the roadmap draws a row for each plan with an open row: its chunks open, a
 
 test('the roadmap reads the seeded world: a row for each plan of the live read', async ({ page, apiUrl }) => {
   const roadmap = await api<{ entries: unknown[]; folded: { count: number } }>(apiUrl, '/v1/plan-roadmap')
+  // the card made the read itself: a wrong path or a dropped hook would leave it in its loading frame, not in a state of the read
+  const read = page.waitForResponse((response) => response.url().endsWith('/v1/plan-roadmap'))
   await page.goto('/')
-  await expect(page.getByTestId('pulse-roadmap')).toBeVisible()
-  await expect(page.getByTestId('roadmap-row')).toHaveCount(roadmap.entries.length)
+  expect((await read).ok()).toBe(true)
+  const card = page.getByTestId('pulse-roadmap')
+  await expect(card).toBeVisible()
+  if (roadmap.entries.length === 0 && roadmap.folded.count === 0)
+    await expect(card).toContainText('No plan has an open row')
+  else await expect(page.getByTestId('roadmap-row')).toHaveCount(roadmap.entries.length)
 })
 
 const productsOf = async (apiUrl: string) => {

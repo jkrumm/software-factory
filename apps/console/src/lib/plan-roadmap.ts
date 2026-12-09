@@ -79,7 +79,8 @@ export const rowsLabel = ({ done, total }: { done: number; total: number }): str
 export const chunkSentence = (chunk: PlanRoadmapChunk): string =>
   `${chunk.name}: ${chunk.done} of ${chunk.total} rows done`
 
-const dayWords = (at: number): string => format.date(at, 'day')
+/** A date in the axis's own zone: the gates are UTC dates and the axis is drawn in UTC days. */
+const dayWords = (at: number): string => format.date(at, 'day', { timeZone: 'UTC' })
 
 /** The days of a plan's closes, today last, as far back as the axis reaches. */
 export function shippedDays(entry: PlanRoadmapEntry, axis: RoadmapAxis): { day: string; rows: number }[] {
