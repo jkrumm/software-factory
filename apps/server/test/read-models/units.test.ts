@@ -75,6 +75,7 @@ const need = (id: string, work: boolean, kind: ScopedNeed['kind'] = 'decision'):
   wait: null,
   holds: { issues: [], rows: 0, wentAhead: { issues: [], rows: 0 } },
   seat: null,
+  doThis: { steps: ['Open it.'], machine: 'console', command: null, ends: null },
   work,
 })
 
@@ -135,6 +136,7 @@ test('needsModel: intake is counted apart, and under the read token a work switc
     summary: `summary of ${id}`,
     since: '2026-11-07T10:00:00.000Z',
     until: null,
+    doThis: { steps: ['Open it.'], machine: 'console', command: null, ends: null },
     work,
   })
   const needs = {

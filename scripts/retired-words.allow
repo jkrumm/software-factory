@@ -19,6 +19,8 @@ apps/server/test/hygiene/hygiene.test.ts wave  # fixture documents the sweep mus
 apps/server/src/adapters/checkpoints/queued-asks.ts human queue  # ask-human.sh's queue directory is the dotfiles' word, read as it is
 packages/contract/src/read-models.ts held signal  # the Needs item kind `held_signal`, a wire name the installed Herdr bar reads (integrations/herdr)
 apps/server/src/read/needs.ts held signal  # writes the Needs item kind `held_signal`, a wire name the installed Herdr bar reads
+apps/server/src/read/do-this.ts held signal  # switches on the Needs item kind `held_signal`, a wire name
+apps/server/test/read-models/do-this.test.ts held signal  # fixtures of the Needs item kind `held_signal`, a wire name
 apps/console/src/components/needs/bodies.tsx held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/console/src/lib/needs.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/console/src/routes/needs-you.tsx held signal  # reads the Needs item kind `held_signal`, a wire name

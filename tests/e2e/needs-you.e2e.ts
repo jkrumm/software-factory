@@ -18,6 +18,7 @@ interface Need {
   id: string
   title: string
   repo: string | null
+  doThis: { steps: string[]; machine: string | null; command: string | null; ends: string | null }
 }
 
 const needs = async (apiUrl: string): Promise<Need[]> => (await api<{ items: Need[] }>(apiUrl, '/v1/needs')).items
@@ -67,7 +68,9 @@ test('the list groups what waits and the open cards show everything the owner de
   }
   await expect(row(page, 'Which logging library').getByText('Open 2 hours')).toBeVisible()
   const everything = async () => {
-    const text = await page.locator('body').innerText()
+    // a command to copy names its id: the one place an id may show
+    let text = await page.locator('body').innerText()
+    for (const need of all) if (need.doThis.command) text = text.replaceAll(need.doThis.command, '')
     expect(text).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
     expect(text).not.toMatch(/\b(decision|errand|artifact|signal|issue)_[a-z0-9]+/)
     for (const need of all) expect(text).not.toContain(need.id)
@@ -108,6 +111,63 @@ test('the list groups what waits and the open cards show everything the owner de
       .first(),
   ).toBeVisible()
   await everything()
+})
+
+test('each open card says what to do, on which machine, and a command copies as the server wrote it', async ({
+  page,
+  apiUrl,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const doThis = (title: string) => card(page, title).getByTestId('do-this')
+
+  await open(page, 'Which logging library')
+  await expect(doThis('Which logging library').getByTestId('do-this-machine')).toHaveText('In the Console')
+  await expect(doThis('Which logging library')).toContainText('press the option you choose')
+  await expect(doThis('Which logging library').getByTestId('do-this-ends')).toContainText('The factory takes "pino"')
+
+  await open(page, 'The queue spec')
+  await expect(doThis('The queue spec').getByTestId('do-this-machine')).toHaveText('In the Console')
+  await expect(doThis('The queue spec')).toContainText('give a verdict')
+
+  await open(page, 'Rotate the argo deploy key')
+  await expect(doThis('Rotate the argo deploy key').getByTestId('do-this-machine')).toHaveText('In a web portal')
+  await expect(doThis('Rotate the argo deploy key')).toContainText('do what the detail says')
+
+  // an Errand with a command: the machine its words name, the command as the server wrote it
+  await api(apiUrl, '/v1/errands/requests', {
+    source: 'e2e-agent',
+    text: 'Reseal the secrets cache on the MacBook for the do-this check',
+    command: 'make secrets-seed',
+    key: 'e2e-do-this',
+    expires: 'never',
+  })
+  await open(page, 'Reseal the secrets cache on the MacBook for the do-this check')
+  const mac = doThis('Reseal the secrets cache on the MacBook for the do-this check')
+  await expect(mac.getByTestId('do-this-machine')).toHaveText('On the MacBook')
+  await expect(mac.locator('code')).toHaveText('make secrets-seed')
+  const copyMac = mac.getByRole('button', { name: 'Copy', exact: true })
+  await copyMac.click()
+  await expect(copyMac).toHaveAttribute('data-copied', '')
+  expect(await page.evaluate('navigator.clipboard.readText()')).toBe('make secrets-seed')
+
+  // a quarantined signal: the command that promotes it, from the server's read
+  const held = (await needs(apiUrl)).find((need) => need.kind === 'held_signal')
+  if (!held?.doThis.command) throw new Error('a quarantined signal carries no command')
+  await open(page, held.title)
+  const signal = doThis(held.title)
+  await expect(signal.getByTestId('do-this-machine')).toHaveText('In the Console')
+  await expect(signal.locator('code')).toHaveText(held.doThis.command)
+  const copySignal = signal.getByRole('button', { name: 'Copy', exact: true })
+  await copySignal.click()
+  await expect(copySignal).toHaveAttribute('data-copied', '')
+  expect(await page.evaluate('navigator.clipboard.readText()')).toBe(held.doThis.command)
+
+  // the request this test added is closed, so the other tests see the seed's list
+  await page.goto('/needs-you?mode=desk')
+  const requested = page.locator('article').filter({ hasText: 'for the do-this check' })
+  await requested.getByRole('button', { name: 'Not needed' }).click()
+  await expect(requested).toHaveCount(0)
 })
 
 test('an answer from the Console reaches the lead as its next turn', async ({ page, apiUrl }) => {

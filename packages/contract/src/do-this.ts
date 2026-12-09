@@ -1,0 +1,24 @@
+import * as z from 'zod'
+
+/**
+ * "Do this": what the owner does about one item of Needs you, built on the server so the Console never composes a command
+ * from words. Each step is one line; `command` is what a copy button puts on the clipboard.
+ */
+
+/** Where his hands are for it: a machine, a device, a web portal, the Console's own buttons, or any terminal. */
+export const DO_MACHINES = ['console', 'mini', 'macbook', 'iphone', 'portal', 'anywhere'] as const
+export type DoMachine = (typeof DO_MACHINES)[number]
+
+export const DoThis = z
+  .strictObject({
+    /** one to three lines, each one act */
+    steps: z.array(z.string()).min(1).max(3),
+    /** where to do it; null for an item that is only to read */
+    machine: z.enum(DO_MACHINES).nullable(),
+    /** the command to copy, whole; null where the Console's own button does it, or nothing is to be run */
+    command: z.string().nullable(),
+    /** when the item ends by itself and what then happens (the default date); null when only his act ends it */
+    ends: z.string().nullable(),
+  })
+  .meta({ id: 'DoThis' })
+export type DoThis = z.infer<typeof DoThis>

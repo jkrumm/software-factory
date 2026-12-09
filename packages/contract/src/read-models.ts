@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { QueueReason, QueueStatesView } from './capacity.ts'
+import { DoThis } from './do-this.ts'
 import { Headline } from './headline.ts'
 import { HorizonFigures } from './horizon.ts'
 import { NeedNext, NEEDS_NEXT_MAX } from './needs-next.ts'
@@ -89,6 +90,8 @@ export const NeedItem = z
     }),
     /** the seat of the item's Issue's lead (`LeadSeat`); null for an item with no Issue or none known */
     seat: LeadSeat.nullable(),
+    /** what he does about it, where, and the command to copy; for a work-repo item the caller may not read, only that it is read */
+    doThis: DoThis,
     /** the title and summary were replaced: the item is work-repo text and the caller may not read it */
     redacted: z.boolean(),
     /** an owner gate's question, answers and default, whole (`title` and `summary` are cut); only on a `gate` item the caller may read. `defaultAt` is its date */
@@ -142,6 +145,8 @@ export const SetByYou = z
     since: at,
     /** when a pause ends by itself, or the end a drain's setter gave it (it holds nothing once passed); null: only his word ends it */
     until: at.nullable(),
+    /** how to lift it: the command and the machine; for a work-repo item the caller may not read, only that it is read */
+    doThis: DoThis,
     /** the title and summary were replaced: work-repo text the caller may not read */
     redacted: z.boolean(),
   })

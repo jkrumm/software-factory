@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { drainLapsed, queueSwitchWords, type SetByYou } from '@software-factory/contract'
+import { liftOf, REDACTED_DO_THIS } from './do-this.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
 
@@ -74,6 +75,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: 
   return [
     ...rows.map((row): ScopedSetting => {
       const repo = row.project === '' ? null : row.project
+      const until = row.until?.toISOString() ?? null
       return {
         kind: 'switch',
         id: `switch:${row.project}`,
@@ -83,12 +85,14 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: 
         title: repo === null ? `The whole queue is set to ${row.state}` : plain(`${repo} is set to ${row.state}`, 120),
         summary: switchSummary(row, wholeDrained),
         since: row.set_at.toISOString(),
-        until: row.until?.toISOString() ?? null,
+        until,
+        doThis: liftOf({ kind: 'switch', repo, issue: null, until }, now),
         work: repo !== null && isWorkRepo(repo, open),
       }
     }),
     ...pauses.map((raw): ScopedSetting => {
       const row = PauseRow.parse(raw)
+      const until = row.until === null ? null : new Date(row.until).toISOString()
       return {
         kind: 'pause',
         id: row.id,
@@ -98,7 +102,8 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: 
         title: plain(row.title ?? 'A paused Issue', 120),
         summary: plain(row.detail ?? '', 200),
         since: row.began.toISOString(),
-        until: row.until === null ? null : new Date(row.until).toISOString(),
+        until,
+        doThis: liftOf({ kind: 'pause', repo: row.repo, issue: row.id, until }, now),
         work: isWorkRepo(row.repo, open),
       }
     }),
@@ -118,6 +123,7 @@ export function settingsModel(settings: readonly ScopedSetting[], options: { red
         ...setting,
         title: hide ? REDACTED_TITLE : setting.title,
         summary: hide ? REDACTED_SUMMARY : setting.summary,
+        doThis: hide ? REDACTED_DO_THIS : setting.doThis,
         redacted: hide,
       },
     ]
