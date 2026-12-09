@@ -253,6 +253,62 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  /** master with a CI workflow file of its own: a run is judged only when its workflow's file is on the default branch. */
+  async function workflowOnMaster(name: string): Promise<void> {
+    await git(work, 'checkout', '--quiet', 'master')
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'ci.yml'), `name: ${name}\n`)
+    await git(work, 'add', '.github')
+    await git(work, 'commit', '--quiet', '-m', 'ci: workflow')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'checkout', '--quiet', BRANCH)
+    await git(work, 'rebase', '--quiet', 'master')
+  }
+
+  test('a push repo whose last red run belongs to a workflow deleted from its default branch lands: the guard reads only live workflows', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await workflowOnMaster('ci')
+    const env = await onGitHubOrigin()
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://ci/deploy","workflowName":"Deploy"}]',
+    )
+    const result = await land([], env).done
+    expect(result.err).not.toContain('last finished CI run')
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a red run without its workflow name still refuses the push: an unattributable run counts', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await workflowOnMaster('ci')
+    const env = await onGitHubOrigin()
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://ci/unnamed"}]',
+    )
+    const before = await masterOf()
+    const refused = await land([], env).done
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('last finished CI run is failure (https://ci/unnamed)')
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a red run of a workflow still on the default branch refuses the push, whatever the newer deleted workflow ran', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await workflowOnMaster('ci')
+    const env = await onGitHubOrigin()
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"success","url":"https://ci/deploy","workflowName":"Deploy"},{"status":"completed","conclusion":"failure","url":"https://ci/red","workflowName":"ci"}]',
+    )
+    const before = await masterOf()
+    const refused = await land([], env).done
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('last finished CI run is failure (https://ci/red)')
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a push repo whose origin is a local path pushes without reading the default branch CI runs', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await writeFile(
