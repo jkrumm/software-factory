@@ -242,6 +242,20 @@ describe('parsePlanFolder', () => {
     expect(problem({ 'plan.md': big })).toEqual([expect.objectContaining({ file: 'plan.md', level: 'error' })])
   })
 
+  test('chunks: absent, written, or refused when a segment is in two chunks or a name has none', () => {
+    const md = (chunks: string) => `---\nproduct: p\ntitle: T\n${chunks}---\n`
+    const ok = parsePlanMd(md(''))
+    expect(ok.ok && ok.front.chunks).toBeUndefined()
+    const named = parsePlanMd(md('chunks:\n  Launch: [v1, cutover]\n  Budgets: [budgets]\n'))
+    expect(named.ok && named.front.chunks).toEqual({ Launch: ['v1', 'cutover'], Budgets: ['budgets'] })
+    const twice = parsePlanMd(md('chunks:\n  Launch: [v1, cutover]\n  Early: [v1]\n'))
+    expect(twice).toEqual({ ok: false, message: expect.stringContaining('segment v1 is in chunks Launch and Early') })
+    expect(parsePlanMd(md('chunks:\n  Launch: []\n')).ok).toBe(false)
+    expect(problem({ 'x/plan.md': md('chunks:\n  A: [v1]\n  B: [v1]\n') })).toEqual([
+      expect.objectContaining({ file: 'x/plan.md', level: 'error', unread: true }),
+    ])
+  })
+
   test('a bad plan.md is refused with its file', () => {
     expect(parsePlanMd('no frontmatter').ok).toBe(false)
     expect(problem({ 'x/plan.md': '---\nproduct: p\n---\n' })).toEqual([

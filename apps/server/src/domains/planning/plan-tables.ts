@@ -20,6 +20,8 @@ export interface PlanRecord {
   product: string | null
   appetite: unknown
   decided: unknown
+  /** the `chunks` of the plan.md: chunk name to row-key segments; null: none written */
+  chunks: unknown
   /** the git blob and the commit it was read at */
   blob: string
   commit: string

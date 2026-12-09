@@ -6,7 +6,7 @@ import {
   type PlanGraphModel,
   type PlanGraphNode,
 } from '@software-factory/contract'
-import { type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
+import { PlanChunks, type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
 import { SPEC_APPROVED_SQL } from '../kernel/spec-approval.ts'
 import { readChain } from './chain.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
@@ -82,6 +82,14 @@ export type PlanGraphOptions = Omit<ReadyOptions, 'plan' | 'repo' | 'product' | 
   /** `<project>/<plan>` */
   id: string
   seatTable?: SeatTable | undefined
+}
+
+/** The chunks the plan's plan.md names; none when it names none or the plan has no plan.md. */
+async function chunksOf(sql: SQL, id: string): Promise<PlanChunks> {
+  const found: { chunks: unknown }[] = await sql`SELECT chunks FROM factory.plans WHERE id = ${id}`
+  const stored = found[0]?.chunks
+  const parsed = PlanChunks.safeParse(typeof stored === 'string' ? JSON.parse(stored) : stored)
+  return parsed.success ? parsed.data : {}
 }
 
 /** Null: no such plan, or one the caller may not see. */
@@ -305,5 +313,12 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
     ...new Map([...declared, ...kept].map((edge) => [`${edge.from}>${edge.to}>${edge.kind}`, edge])).values(),
   ].filter((edge) => shown.has(edge.to) && !hiddenEnd(edge.from))
 
-  return { at: now.toISOString(), plan: id, nodes, edges, critical: criticalChain(nodes, edges) }
+  return {
+    at: now.toISOString(),
+    plan: id,
+    nodes,
+    edges,
+    critical: criticalChain(nodes, edges),
+    chunks: await chunksOf(sql, id),
+  }
 }

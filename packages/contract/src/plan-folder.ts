@@ -155,6 +155,31 @@ export const doneSchemaOf = (value: unknown): typeof PlanDoneStub | typeof PlanD
 /** The fields of a row file in the order a writer puts them. */
 export const ROW_FIELD_ORDER: readonly string[] = [...Object.keys(HEAD), 'issue', 'outcome', 'closed', 'facts']
 
+/** A segment of a row key after its first dash: the `eff` of `ag-eff-spike`. */
+const ChunkSegment = z.string().regex(/^[a-z0-9]+$/, 'a key segment: lowercase letters and digits')
+
+/**
+ * The named chunks of a plan: a readable name to the row-key segments it holds. A segment that no entry names is its own chunk,
+ * named by the segment. A segment in two chunks is refused, and so is a name with no segment.
+ */
+export const PlanChunks = z
+  .record(z.string().trim().min(1).max(80), z.array(ChunkSegment).min(1).max(40))
+  .superRefine((chunks, ctx) => {
+    const owner = new Map<string, string>()
+    for (const [name, segments] of Object.entries(chunks))
+      segments.forEach((segment, index) => {
+        const first = owner.get(segment)
+        if (first !== undefined && first !== name)
+          ctx.addIssue({
+            code: 'custom',
+            path: [name, index],
+            message: `segment ${segment} is in chunks ${first} and ${name}`,
+          })
+        else owner.set(segment, name)
+      })
+  })
+export type PlanChunks = z.output<typeof PlanChunks>
+
 /** The frontmatter of `plan.md`; its body is free text. */
 export const PlanMdFront = z.strictObject({
   product: z.string().trim().min(1).max(100),
@@ -171,6 +196,8 @@ export const PlanMdFront = z.strictObject({
       }),
     )
     .optional(),
+  /** readable names for groups of row-key segments (the second segment of a key is its chunk): `Launch: [v1, cutover]` */
+  chunks: PlanChunks.optional(),
 })
 export type PlanMdFront = z.output<typeof PlanMdFront>
 

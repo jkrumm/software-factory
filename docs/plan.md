@@ -103,7 +103,9 @@ last valid `docs/plan.yaml` stays in force. The schemas are in `packages/contrac
 unknown fields are refused, and a file is at most 64 KiB.
 
 `plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `concept` (where the
-concept lives), `appetite` (`{usd, days}`) and `decided` (a list of `{date, words}`). The body is free text.
+concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`) and `chunks`. The body is free text.
+
+`chunks` names the chunks of a plan. A row's chunk is the second segment of its key (`ag-eff-spike` is in chunk `eff`); `chunks` maps a readable name to the segments it holds, for example `Launch: [v1, cutover, release]`, and a segment no entry names is its own chunk, named by the segment. A segment in two chunks, or a name with no segment, is a `factory plan check` error. The server stores the map with the plan and serves it in `plan show` (`chunks`, by plan folder) and `read plan-graph`; nothing draws it yet.
 
 The key of a row is its file name, never a field. A key is used once: across open and done files, every plan of the folder
 and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and optionally `kind`, `group`, `seat`, `repo`,

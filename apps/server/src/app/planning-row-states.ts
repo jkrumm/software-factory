@@ -1,7 +1,13 @@
-import { legacyServed, type Need, type ServedRow, servedFolderRows } from '@software-factory/contract/plan-folder'
+import {
+  legacyServed,
+  type Need,
+  PlanChunks,
+  type ServedRow,
+  servedFolderRows,
+} from '@software-factory/contract/plan-folder'
 import { rowWarnings } from '@software-factory/contract/plan'
 import { fullRef, type PlanOf, type PlanRow, rowStatuses, type RowStatus } from '../domains/planning/plan.ts'
-import type { PlanEvent, PlanRowRecord } from '../domains/planning/plan-tables.ts'
+import type { PlanEvent, PlanRecord, PlanRowRecord } from '../domains/planning/plan-tables.ts'
 import { planStatus } from '../domains/planning/slate.ts'
 import type { StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -17,6 +23,8 @@ export interface PlanView {
   rows: RowStatus[]
   /** the rows as written, both layouts: `docs/plan.yaml`'s in file order, then the folder's */
   written: ServedRow[]
+  /** the plan.md chunks of each plan folder that writes any, by folder name */
+  chunks: Record<string, Record<string, string[]>>
   /** done rows that left the plan file: filed rows the plan no longer names whose Issue closed `done` */
   pruned: number
   /** the project files its folder rows at merge (`plan: {filing: merge}`) */
@@ -144,6 +152,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
   const closedAt = await stores.reads.closedAtOf(ids)
   const pruned = new Map(plans.map(({ project, plan }) => [project, prunedOf(project, plan, filed)] as const))
   const outcomes = await stores.reads.outcomesOf(ids)
+  const chunks = chunksOf(await stores.planning.plans())
   const named = new Set(plans.flatMap(({ project, plan }) => plan.rows.map((row) => `${project}:${row.key}`)))
   const filedClosed = [...filed].flatMap(([ref, id]) => (named.has(ref) && states.get(id) === 'closed' ? [id] : []))
   const filedTexts = await stores.reads.filedTextsOf(filedClosed)
@@ -174,9 +183,20 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     ],
     rows: statuses.filter((s) => s.project === project),
     written,
+    chunks: chunks.get(project) ?? {},
     pruned: (pruned.get(project) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
       .length,
   }))
+}
+
+/** The chunks of each stored plan.md that writes some, by project then plan folder; a value that does not read as chunks is none. */
+function chunksOf(plans: readonly PlanRecord[]): Map<string, Record<string, Record<string, string[]>>> {
+  const out = new Map<string, Record<string, Record<string, string[]>>>()
+  for (const { project, plan, chunks } of plans) {
+    const parsed = PlanChunks.safeParse(chunks)
+    if (parsed.success) out.set(project, { ...out.get(project), [plan]: parsed.data })
+  }
+  return out
 }
 
 /** The filed Issues of a project's rows that its plan no longer names: the pruned rows (`docs/plan.md` "Pruning"). */

@@ -70,7 +70,7 @@ const rowOf = (
   ...extra,
 })
 const planOf = (name: string, rows: ProjectPlanModel['rows']): ProjectPlanModel =>
-  ProjectPlanModel.parse({ project: name, sha: 'abc', error: null, warnings: [], pruned: 0, rows })
+  ProjectPlanModel.parse({ project: name, sha: 'abc', error: null, warnings: [], pruned: 0, chunks: {}, rows })
 
 describe('over the database', () => {
   let db: TestCluster

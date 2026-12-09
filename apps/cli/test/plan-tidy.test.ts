@@ -14,7 +14,8 @@ beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-cli-tidy-')
   server = Bun.serve({
     port: 0,
-    fetch: () => Response.json({ project: 'repo-a', sha: null, error: null, warnings: [], pruned: 0, rows }),
+    fetch: () =>
+      Response.json({ project: 'repo-a', sha: null, error: null, warnings: [], pruned: 0, chunks: {}, rows }),
   })
 })
 
