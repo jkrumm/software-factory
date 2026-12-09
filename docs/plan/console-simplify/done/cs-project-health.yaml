@@ -4,6 +4,8 @@ seat:
   moveUp: true
 after:
   - cs-health-read
+issue: 6266
+outcome: done
 facts:
   why: |-
     Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09: the project page's Hygiene tab is the agents' table and production is hidden in the Shipped tab. Concept choice 2A: Health answers is it healthy, what is wrong and who is on it.
