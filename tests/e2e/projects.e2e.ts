@@ -113,6 +113,7 @@ test('/projects redirects to the Projects section of Factory and the rail has no
   await page.goto('/projects')
   await expect(page).toHaveURL(/\/factory#projects$/)
   await expect(page.getByRole('heading', { level: 2, name: 'Projects' })).toBeVisible()
+  await expect(page.locator('section#projects')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Projects' })).toHaveCount(0)
 })
 

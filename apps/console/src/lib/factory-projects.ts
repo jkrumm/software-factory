@@ -39,6 +39,8 @@ export interface ProjectLine {
   /** probes of the newest weekly pass that did not end clean; null: no pass ran (a work repo, or one never swept) */
   gaps: number | null
   probes: number
+  /** findings of that pass: the probes' and the document judgment's */
+  findings: number
   /** how long the longest-standing finding has stood; null: none */
   standingMs: number | null
   /** the production status: an incident open, or a regression whose Issue is still open */
@@ -60,7 +62,7 @@ export function lineOf(row: ProjectIndexRow, now: number): ProjectLine {
         ? 'regressed'
         : standingMs !== null && standingMs > STANDING_FINDING_MS
           ? 'standing'
-          : left > 0 || (gaps ?? 0) > 0
+          : left > 0 || (gaps ?? 0) > 0 || hygiene.findings > 0
             ? 'open'
             : 'clean'
   return {
@@ -72,6 +74,7 @@ export function lineOf(row: ProjectIndexRow, now: number): ProjectLine {
     held: queue.state !== 'run',
     gaps,
     probes: hygiene.run,
+    findings: hygiene.findings,
     standingMs,
     production: status,
     productionSince:
@@ -117,9 +120,12 @@ export function leftWords(line: ProjectLine): string {
 /** "5 of 13 probes not clean, 3 d": how long the oldest finding has stood; a project never swept is a dash. */
 export function hygieneWords(line: ProjectLine): string {
   if (line.gaps === null) return '\u2013'
-  if (line.gaps === 0) return 'Clean'
   const stood = line.standingMs === null ? '' : `, ${ageShort(line.standingMs)}`
-  return `${line.gaps} of ${line.probes} probes not clean${stood}`
+  if (line.gaps > 0) return `${line.gaps} of ${line.probes} probes not clean${stood}`
+  // every probe ended clean, but the document judgment raised findings
+  return line.findings > 0
+    ? `${line.findings} document ${line.findings === 1 ? 'finding' : 'findings'}${stood}`
+    : 'Clean'
 }
 
 export const PRODUCTION_WORDS = { incident: 'Incident open', regressed: 'Regressed' } as const

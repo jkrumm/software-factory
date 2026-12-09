@@ -33,9 +33,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and its title is basalt-ui's `h3`.
   `value: null` is a figure nobody counted: a dash, no delta pill, `valueNote` as the sub line and in the ⓘ. A footer pair
   takes `value: null` with a `note`, or a `hint`; both words go to the ⓘ. A zero is only ever a counted zero.
-- **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick` (the Pulse's Shipped). The Projects phone card is its own
-  (`components/project/card.tsx`).
-- **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
+- **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick` (the Pulse's Shipped).- **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
 - **SeatBadge** is the lead's seat as letters (`SH` is Sonnet at high effort; `XX` is max), solid when started, dashed and
   muted when planned, its words in the tooltip. It takes `seat` (a `LeadSeat`), and each
   screen places it itself.

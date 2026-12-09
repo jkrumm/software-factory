@@ -110,6 +110,31 @@ test('hygiene is the probes that did not end clean, and how long the oldest find
   expect([never.gaps, hygieneWords(never), never.severity]).toEqual([null, '\u2013', 'clean'])
 })
 
+test('a finding of the document judgment counts when every probe ended clean', () => {
+  const doc = lineOf(
+    row('d', {
+      hygiene: {
+        lastPassAt: ago(2),
+        outcome: 'answered',
+        findings: 2,
+        clean: 8,
+        run: 8,
+        oldestFindingAt: ago(24 * 10),
+      },
+    }),
+    NOW,
+  )
+  expect(hygieneWords(doc)).toBe('2 document findings, 10 d')
+  expect(doc.severity).toBe('standing')
+  const young = lineOf(
+    row('y', {
+      hygiene: { lastPassAt: ago(2), outcome: 'answered', findings: 1, clean: 8, run: 8, oldestFindingAt: ago(24) },
+    }),
+    NOW,
+  )
+  expect(young.severity).toBe('open')
+})
+
 test('production is an incident open or a regression waiting for its fix, with how long', () => {
   const incident = lineOf(row('a', { production: { incidents: 1, incidentAt: ago(3), regressionAt: ago(1) } }), NOW)
   expect(incident.production).toBe('incident')
