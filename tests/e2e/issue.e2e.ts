@@ -116,6 +116,12 @@ test('the strip says what waits on you and leads there; a closed Issue has none'
   await strip.getByRole('link', { name: 'Answer on Needs you' }).click()
   await expect(page).toHaveURL(new RegExp(`/needs-you\\?item=${ask.id}`))
 
+  const waiting = await api<{ issues: { ref: string; title: string }[] }>(apiUrl, '/v1/issues?state=open')
+  const spec = waiting.issues.find((card) => card.title === 'Write the cache spec')
+  if (!spec) throw new Error('the seeded gate Issue is gone')
+  await open(page, spec.ref)
+  await expect(section(page, 'Waits on you').getByRole('link', { name: 'Open the Spec' })).toBeVisible()
+
   const { done } = chained()
   await open(page, done)
   expect((await detailOf(apiUrl, done)).state).toBe('closed')

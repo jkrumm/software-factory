@@ -205,6 +205,7 @@ describe('the read token', () => {
       plan: 'work-repo-1/upkeep',
       ranOn: null,
       edges: { after: [], before: [] },
+      atOwner: { decisions: [], review: null },
       errands: [
         {
           id: 'errand_1',

@@ -279,31 +279,23 @@ export interface Waiting {
 }
 
 /**
- * The first open Decision, else the artifact a review wait holds (a Concept or Spec before a Report, one without a verdict
- * before a revised one); null for a closed Issue and when neither waits. A Report an Issue merely filed waits for nobody.
+ * The first open Decision that is with the owner, else the artifact a review holds for him; null for a closed Issue. What
+ * is with him is the server's word (`atOwner`, the rules of Needs you), never guessed from the state or the artifacts.
  */
-export function waitingOnYou(
-  issue: Pick<ReadIssueDetail, 'state' | 'reason' | 'asks' | 'artifacts' | 'timeline'>,
-): Waiting | null {
+export function waitingOnYou(issue: Pick<ReadIssueDetail, 'state' | 'asks' | 'atOwner'>): Waiting | null {
   if (issue.state === 'closed') return null
-  const ask = issue.asks.find((one) => one.status === 'open')
+  const { decisions, review } = issue.atOwner
+  const ask = issue.asks.find((one) => decisions.includes(one.id))
   if (ask)
     return { kind: 'decision', id: ask.id, what: ask.question, action: 'Answer on Needs you', since: ask.askedAt }
-  if (issue.state !== 'waiting' || issue.reason !== 'review') return null
-  const own = issue.artifacts.filter((one) => !one.linked)
-  const verdictKinds = own.filter((one) => one.kind !== 'report')
-  const held =
-    verdictKinds.findLast((one) => one.verdict === null) ??
-    verdictKinds.at(-1) ??
-    own.findLast((one) => one.verdict === null)
-  if (!held) return null
-  const noun = artifactNoun(held.kind)
+  if (!review) return null
+  const noun = artifactNoun(review.kind)
   return {
     kind: 'artifact',
-    id: held.id,
+    id: review.artifactId,
     what: `Give your verdict on the ${noun}.`,
     action: `Open the ${noun}`,
-    since: issue.timeline.findLast((line) => line.kind === 'submitted')?.at ?? held.at,
+    since: review.since,
   }
 }
 
@@ -346,24 +338,14 @@ function redoOf(issue: Pick<ReadIssueDetail, 'timeline' | 'shipping'>): { label:
 export function milestones(
   issue: Pick<
     ReadIssueDetail,
-    | 'state'
-    | 'reason'
-    | 'outcome'
-    | 'gate'
-    | 'createdAt'
-    | 'closedAt'
-    | 'timeline'
-    | 'shipping'
-    | 'triage'
-    | 'asks'
-    | 'artifacts'
+    'state' | 'outcome' | 'gate' | 'createdAt' | 'closedAt' | 'timeline' | 'shipping' | 'triage' | 'asks' | 'atOwner'
   >,
 ): Milestone[] {
   const { timeline } = issue
   const redo = redoOf(issue)
   const closed = issue.state === 'closed'
   const waiting = waitingOnYou(issue)
-  const review = waiting?.kind === 'artifact' ? issue.artifacts.find((one) => one.id === waiting.id) : undefined
+  const review = waiting?.kind === 'artifact' ? issue.atOwner.review : null
   const first = (kind: string) => timeline.find((line) => line.kind === kind)?.at
   const latest = (kind: string) => timeline.findLast((line) => line.kind === kind && (!redo || line.at > redo.at))?.at
   const steps = [
@@ -383,7 +365,7 @@ export function milestones(
   const ahead: Milestone[] = []
   steps.forEach((step, index) => {
     if (step.at !== undefined) {
-      const you = step.key === 'submitted' && review !== undefined
+      const you = step.key === 'submitted' && review !== null
       done.push({ key: step.key, label: step.done, at: step.at, mark: you ? 'you' : null })
     } else if (!closed && index > reached && (step.key !== 'submitted' || issue.gate)) {
       ahead.push({ key: step.key, label: step.todo, at: null, mark: 'later' })
@@ -412,9 +394,7 @@ export function milestones(
 const SAYS_NOTHING = new Set(['Running: a lead is on it.'])
 
 /** The summary under the title; null where the chips or the strip already say it. */
-export function headerSummary(
-  issue: Pick<ReadIssueDetail, 'summary' | 'state' | 'reason' | 'asks' | 'artifacts' | 'timeline'>,
-): string | null {
+export function headerSummary(issue: Pick<ReadIssueDetail, 'summary' | 'state' | 'asks' | 'atOwner'>): string | null {
   if (!issue.summary || SAYS_NOTHING.has(issue.summary) || waitingOnYou(issue)) return null
   return issue.summary
 }

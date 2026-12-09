@@ -16,6 +16,9 @@ let lw: LeadsWorld
 let issue = ''
 let sha = ''
 let old = ''
+/** what was with the owner while the Decision was open */
+let whileAsked: ReadIssueDetail['atOwner'] | undefined
+let askedId = ''
 
 const body = (value: unknown): string[] => ['--body', JSON.stringify(value)]
 const json = async (args: string[]) =>
@@ -71,6 +74,12 @@ beforeAll(async () => {
   ])
   // a note taken while the Issue waits is typed with the note_lead of the answer that ends the wait
   await lw.note(issue, 'keep the probe cheap')
+  askedId = asked.decision.id
+  await until('the Decision to be with the owner', async () => {
+    await tick(lw)
+    whileAsked = (await detail()).atOwner
+    return whileAsked.decisions.length > 0
+  })
   await must(lw, ['decision', 'answer', asked.decision.id, 'winston'])
   await tick(lw)
   const submitted = await json([
@@ -139,6 +148,11 @@ test('asks: the Decision with its id, recommendation, status and who settled it'
     settledBy: 'owner',
   })
   expect(asks[0]?.answeredAt).not.toBeNull()
+})
+
+test('at the owner: the open Decision while it is with him, nothing once he answered', async () => {
+  expect(whileAsked).toEqual({ decisions: [askedId], review: null })
+  expect((await detail()).atOwner).toEqual({ decisions: [], review: null })
 })
 
 test('artifacts: the Spec with its revisions and the owner’s verdict', async () => {

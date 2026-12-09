@@ -286,49 +286,45 @@ const decision = (over: Partial<ReadIssueDetail['asks'][number]> = {}) =>
     ...over,
   }) as ReadIssueDetail['asks'][number]
 
-const artifact = (id: string, kind: string, verdict: string | null = null, linked = false) =>
-  ({ id, kind, verdict, linked, at: '2026-11-08T09:00:00.000Z' }) as ReadIssueDetail['artifacts'][number]
+const withHim = (over: Partial<ReadIssueDetail['atOwner']> = {}): ReadIssueDetail['atOwner'] => ({
+  decisions: [],
+  review: null,
+  ...over,
+})
+
+const concept = { artifactId: 'c1', kind: 'concept', since: '2026-11-08T11:00:00.000Z' }
 
 const waits = (over: Partial<Parameters<typeof waitingOnYou>[0]> = {}) =>
-  waitingOnYou({ state: 'working', reason: null, asks: [], artifacts: [], timeline: [], ...over })
+  waitingOnYou({ state: 'working', asks: [], atOwner: withHim(), ...over })
 
-test('the strip leads with the first open Decision, and nothing waits on a closed Issue', () => {
-  const asks = [decision({ id: 'a1', status: 'answered' }), decision({ id: 'a2' })]
-  expect(waits({ asks })).toEqual({
+test('the strip leads with the first Decision that is with him, and nothing waits on a closed Issue', () => {
+  const asks = [decision({ id: 'a1' }), decision({ id: 'a2' })]
+  const atOwner = withHim({ decisions: ['a2'] })
+  expect(waits({ asks, atOwner })).toEqual({
     kind: 'decision',
     id: 'a2',
     what: 'Warn or fail?',
     action: 'Answer on Needs you',
     since: '2026-11-08T10:00:00.000Z',
   })
-  expect(waits({ asks, state: 'closed' })).toBeNull()
-  expect(waits()).toBeNull()
+  expect(waits({ asks, atOwner, state: 'closed' })).toBeNull()
+  // an open Decision the factory still has with its policy is not his yet
+  expect(waits({ asks })).toBeNull()
 })
 
-test('the strip names the artifact a review holds, since its submit', () => {
-  const review = {
-    state: 'waiting' as const,
-    reason: 'review',
-    artifacts: [artifact('c1', 'concept'), artifact('r1', 'report'), artifact('s1', 'spec', null, true)],
-    timeline: [line(new Date('2026-11-08T11:00:00.000Z'), 'submitted', 'Handed over for review.')],
-  }
-  expect(waits(review)).toEqual({
+test('the strip names the artifact a review holds for him', () => {
+  expect(waits({ atOwner: withHim({ review: concept }) })).toEqual({
     kind: 'artifact',
     id: 'c1',
     what: 'Give your verdict on the Concept.',
     action: 'Open the Concept',
     since: '2026-11-08T11:00:00.000Z',
   })
-  // a revised Spec keeps its older verdict and waits again
-  expect(waits({ ...review, artifacts: [artifact('s2', 'spec', 'changes')] })?.action).toBe('Open the Spec')
-  // a Report an Issue filed waits for nobody while no review holds the Issue
-  expect(waits({ artifacts: [artifact('r1', 'report')] })).toBeNull()
 })
 
 const standing = (over: Partial<Parameters<typeof milestones>[0]> = {}) =>
   milestones({
     state: 'working',
-    reason: null,
     outcome: null,
     gate: false,
     createdAt: '2026-11-08T10:00:00.000Z',
@@ -337,7 +333,7 @@ const standing = (over: Partial<Parameters<typeof milestones>[0]> = {}) =>
     shipping: [],
     triage: [{ origin: 'factory' }] as ReadIssueDetail['triage'],
     asks: [],
-    artifacts: [],
+    atOwner: withHim(),
     ...over,
   })
 
@@ -363,15 +359,14 @@ test('the milestones mark the next one and leave out a submit nothing asks for',
 test('a held artifact marks the submit as his, and a regression takes the ship back', () => {
   const rows = standing({
     state: 'waiting',
-    reason: 'review',
-    artifacts: [artifact('c1', 'concept')],
+    atOwner: withHim({ review: concept }),
     timeline: [event(11, 'lead_started'), event(12, 'submitted')],
   })
   expect(rows.map((row) => [row.label, row.mark]).slice(-2)).toEqual([
     ['Concept submitted', 'you'],
     ['It ships', 'later'],
   ])
-  const asked = standing({ asks: [decision()] })
+  const asked = standing({ asks: [decision()], atOwner: withHim({ decisions: ['a1'] }) })
   expect(asked.find((row) => row.mark === 'you')?.label).toBe('Decision asked')
   expect(asked.map((row) => row.mark)).not.toContain('next')
   const regressed = standing({ timeline: [event(11, 'lead_started'), event(12, 'shipped'), event(13, 'regressed')] })
@@ -390,10 +385,12 @@ test('a closed Issue has nothing to come, and one closed without a ship says how
 })
 
 test('the summary is left out where the chips or the strip say it', () => {
-  const issue = { state: 'working' as const, reason: null, asks: [], artifacts: [], timeline: [] }
+  const issue = { state: 'working' as const, asks: [], atOwner: withHim() }
   expect(headerSummary({ ...issue, summary: 'Running: a lead is on it.' })).toBeNull()
   expect(headerSummary({ ...issue, summary: 'Cancelled.' })).toBe('Cancelled.')
-  expect(headerSummary({ ...issue, summary: 'Not started.', asks: [decision()] })).toBeNull()
+  expect(
+    headerSummary({ ...issue, summary: 'Not started.', asks: [decision()], atOwner: withHim({ decisions: ['a1'] }) }),
+  ).toBeNull()
 })
 
 test('a last ship whose watch regressed is a row, and what it is shows once', () => {
@@ -406,10 +403,8 @@ test('a last ship whose watch regressed is a row, and what it is shows once', ()
   ).toEqual(['Lead started', 'Regressed', 'It ships'])
   const issue = {
     state: 'working' as const,
-    reason: null,
     asks: [],
-    artifacts: [],
-    timeline: [],
+    atOwner: withHim(),
     title: 'A probe',
     filedTitle: 'A probe',
     about: 'The job fails silently.',

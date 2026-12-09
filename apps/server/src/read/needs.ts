@@ -30,7 +30,7 @@ import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readRoadmap } from './roadmap.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { readSetByYou, type ScopedSetting, settingsModel } from './set-by-you.ts'
-import { specAtOwner } from './spec-path.ts'
+import { decisionAtOwner, reviewAtOwner } from './at-owner.ts'
 import { DEFAULT_LONG_WAIT_MS } from './needs-settings.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
@@ -281,13 +281,7 @@ async function readYoursRows(sql: SQL): Promise<{
       (SELECT j.detail FROM factory.decision_steps j WHERE j.decision_id = d.id AND j.step = 'judge') AS judge,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = d.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin
     FROM factory.decisions d
-    WHERE d.answered_at IS NULL AND d.withdrawn_at IS NULL
-      AND (
-        EXISTS (SELECT 1 FROM factory.decision_steps s WHERE s.decision_id = d.id AND s.step = 'owner' AND s.outcome = 'open')
-        -- a default still running down its wait records no owner step (and pages no one), but the Issue waits on the owner and
-        -- he can answer now
-        OR d.no_answer->>'default' IS NOT NULL
-      )
+    WHERE ${decisionAtOwner(sql)}
     ORDER BY d.asked_at DESC, d.id DESC`
   const reviews: unknown[] = await sql`
     SELECT i.id AS issue_id, i.repo, e.wait->'holds'->>'id' AS artifact_id, a.title, a.kind,
@@ -300,8 +294,7 @@ async function readYoursRows(sql: SQL): Promise<{
       WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
     ) e ON true
     LEFT JOIN factory.artifacts a ON a.id = e.wait->'holds'->>'id'
-    WHERE i.state = 'waiting' AND i.wait_reason = 'review' AND e.wait->>'verdictGiven' IS NULL
-      AND ${specAtOwner(sql)}
+    WHERE ${reviewAtOwner(sql)}
     ORDER BY e.at DESC, i.id DESC`
   const errands: unknown[] = await sql`
     SELECT r.id, r.issue_id, i.repo, r.summary, r.detail, r.raised_at, r.screen_note, r.source, r.command, r.host,
