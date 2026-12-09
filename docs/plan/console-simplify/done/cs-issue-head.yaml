@@ -2,6 +2,8 @@ title: "Issue page: what waits on you first, one line of dates, plainer tabs"
 seat:
   role: lead
   moveUp: true
+issue: 6237
+outcome: done
 facts:
   why: |-
     Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09: the Issue page opens with badges, a summary and several time and size figures; what the owner must do is a small link.
