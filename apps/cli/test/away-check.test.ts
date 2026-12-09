@@ -60,7 +60,8 @@ function context(over: { bodies?: Bodies; drill?: string | null; leave?: Date; u
     },
     readFile: async () => {
       const drill = over.drill === undefined ? DRILL_OK : over.drill
-      if (drill === null) throw new Error('ENOENT')
+      if (drill === null) throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
+      if (drill === 'denied') throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
       return drill
     },
     now: NOW,
@@ -181,6 +182,7 @@ describe('factory away check', () => {
       })
       expect(result.state).toBe('needed')
       expect(result.command).toContain('factory queue set run --project weatherorb')
+      expect(result.command).toContain('factory queue set drain --project weatherorb --reason')
     })
     test('a drain with a reason, such as the away own, is done', async () => {
       const result = await one('drains', {
@@ -215,6 +217,18 @@ describe('factory away check', () => {
         },
       })
       expect(result).toMatchObject({ state: 'needed', why: '100 rows not done, 20 shipped per day: 5.0 days of 14' })
+    })
+    test('nothing shipped is needed, not unreadable', async () => {
+      const result = await one('supply', {
+        bodies: {
+          '/v1/capacity-loop': {
+            window: { from: '2026-12-02T12:00:00Z', to: '2026-12-09T12:00:00Z' },
+            throughput: { total: 0 },
+          },
+        },
+      })
+      expect(result.state).toBe('needed')
+      expect(result.why).toContain('nothing shipped')
     })
     test('done from 14 days: 280 rows at 20 a day', async () => {
       const result = await one('supply', {
@@ -264,6 +278,10 @@ describe('factory away check', () => {
       })
       expect(result.state).toBe('needed')
       expect(result.command).toContain('make drill')
+    })
+    test('a state file that cannot be read is unreadable, not never ran', async () => {
+      const result = await one('drill', { drill: 'denied' })
+      expect(result).toMatchObject({ state: 'unreadable', why: 'permission denied' })
     })
     test('a state with no tail has no GREEN case on record', async () => {
       expect((await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z' }) })).state).toBe(

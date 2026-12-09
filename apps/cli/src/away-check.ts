@@ -229,7 +229,7 @@ async function drains(context: AwayCheckContext): Promise<AwayLineResult> {
   return needed(
     'drains',
     `${plural(bare.length, 'drain')} without a reason: ${names.join(', ')}`,
-    `factory queue set run${flag} (or drain${flag} --reason "<why>")`,
+    `factory queue set run${flag}, or give the drain its reason: factory queue set drain${flag} --reason "<why>"`,
   )
 }
 
@@ -245,8 +245,15 @@ async function supply(context: AwayCheckContext): Promise<AwayLineResult> {
     DAY_MS
   if (!(counted > 0)) throw new Error('/v1/capacity-loop counted an empty window')
   const perDay = loop.throughput.total / counted
-  if (!(perDay > 0)) throw new Error('nothing shipped in the last 7 days: no pace to divide the rows by')
   const rows = projects.reduce((sum, p) => sum + (p.plan?.rows.filter((r) => r.state !== 'done').length ?? 0), 0)
+  // nothing shipped: the factory is not moving, so no number of rows is a supply for the weeks away
+  if (!(perDay > 0)) {
+    return needed(
+      'supply',
+      `${plural(rows, 'row')} not done and nothing shipped in the counted window: 0 days of ${SUPPLY_DAYS}`,
+      'factory read flow --format plain',
+    )
+  }
   const cover = rows / perDay
   const why = `${plural(rows, 'row')} not done, ${perDay.toFixed(0)} shipped per day: ${cover.toFixed(1)} days of ${SUPPLY_DAYS}`
   return cover >= SUPPLY_DAYS
@@ -278,7 +285,11 @@ async function switchSet(context: AwayCheckContext): Promise<AwayLineResult> {
 async function drill(context: AwayCheckContext): Promise<AwayLineResult> {
   const { leave } = await datesOf(context)
   const command = 'make drill (in the main checkout on the mini)'
-  const text = await context.readFile(`${context.home}/${DRILL_STATE}`).catch(() => null)
+  const text = await context.readFile(`${context.home}/${DRILL_STATE}`).catch((error: unknown) => {
+    // only a missing file means it never ran; an unreadable one is a line that cannot be read
+    if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return null
+    throw error
+  })
   if (text === null) return needed('drill', 'the drill has no jobrun state file: it never ran', command)
   const state = DrillState.safeParse(JSON.parse(text))
   if (!state.success)
