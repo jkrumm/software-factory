@@ -139,7 +139,7 @@ const watchHint = (issue: Issue): string =>
 const watchIsOn = refused(({ issue }) => watchHint(issue))
 /** The owner reopens a closed Issue; everyone else files the work as a signal. */
 const closedWay = (issue: Issue, actor: Actor): string =>
-  actor === 'owner' || actor === 'orchestrator'
+  actor === 'owner' || actor === 'orchestrator' || actor === 'owner:hermes'
     ? `reopen it with \`factory issue reopen ${issue.id} --reason "..."\``
     : `file the work as a signal with \`factory signal file --from agent:${issue.repo} --repo ${issue.repo} --title "..." --text "..."\``
 const isClosed = refused(({ issue, event }) => `it is closed: ${closedWay(issue, event.actor)}`)
@@ -576,7 +576,7 @@ const answerOf = (wait: Wait): string =>
 /** A pause ends with the owner's word (or the orchestrator's), or when the factory's clock reaches the time he gave. */
 function endsPause(ctx: Ctx<'woken'>, wait: Wait & { reason: 'paused' }): Cell {
   const { actor } = ctx.event
-  if (actor === 'owner' || actor === 'orchestrator') return resume(ctx.issue)
+  if (actor === 'owner' || actor === 'orchestrator' || actor === 'owner:hermes') return resume(ctx.issue)
   if (actor === 'factory' && wait.until !== undefined && Date.parse(wait.until) <= ctx.now.getTime()) {
     return resume(ctx.issue)
   }
