@@ -77,6 +77,7 @@ export interface CapacityApi {
     workRepos: AwaySetBody['workRepos']
     freeze: string[]
     letterTz: string | null
+    creditCapUsd: number | null
     reason: string | null
     by: OwnerActor
   }): Promise<Result<AwayRead, PortError>>
@@ -138,10 +139,11 @@ const refusedSet = (error: PortError): ErrorBody =>
   error.detail.startsWith('until ') ? failure(error.detail, 'invalid_until') : outsideRoots(error)
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 
-const awayView = ({ record, state, log }: AwayRead): AwayView =>
+const awayView = ({ record, state, credit, log }: AwayRead): AwayView =>
   AwayView.parse({
     state,
     record: record && awayToRecord(record),
+    ...(credit ? { credit } : {}),
     ...(log
       ? {
           log: log.map((line) => ({
@@ -435,7 +437,8 @@ export const capacityRoutes = (api?: CapacityApi) => {
         response: { 200: AwayView, ...errorResponses(400, 503) },
         detail: {
           operationId: 'away.get',
-          summary: "the owner's away record and whether it is scheduled, active or ended now; --log adds the history",
+          summary:
+            "the owner's away record and whether it is scheduled, active or ended now, the credit cap against the spend when one is set; --log adds the history",
         },
       },
     )
@@ -453,7 +456,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         detail: {
           operationId: 'away.set',
           summary:
-            'set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze; replaces the record and logs both',
+            'set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze, and a cap on the metered API credit (dollars) for the whole window; replaces the record and logs both',
         },
       },
     )

@@ -23,6 +23,8 @@ export interface Away {
   workRepos: AwayWork
   freeze: readonly string[]
   creditCapUsd: number | null
+  /** the key's rolling 30-day spend when the cap was set: the cap counts the rise over it; null with no cap */
+  creditBaselineUsd: number | null
   signed: readonly string[]
   letterTz: string
   setBy: OwnerActor
@@ -48,6 +50,7 @@ export const awayToRecord = (a: Away): AwayRecord => ({
   workRepos: a.workRepos,
   freeze: [...a.freeze],
   creditCapUsd: a.creditCapUsd,
+  creditBaselineUsd: a.creditBaselineUsd,
   signed: [...a.signed],
   letterTz: a.letterTz,
   setBy: a.setBy,
@@ -97,6 +100,8 @@ export interface AwaySetInput {
   workRepos: AwayWork
   freeze: readonly string[]
   letterTz: string | null
+  /** the cap on the metered credit for the whole window, in dollars; null: none */
+  creditCapUsd: number | null
   reason: string | null
   by: OwnerActor
 }
@@ -104,9 +109,15 @@ export interface AwaySetInput {
 /**
  * The record a set builds at `now`, or the refusal with the command that works: an `until` that is no time or is already past,
  * a `from` at or after `until`, a span over the longest away, a time zone that is no IANA name. `hostZone` is the letter's
- * default zone. The reason is one line, null when blank.
+ * default zone. The reason is one line, null when blank. `spendUsd` is the key's rolling 30-day spend now (null: no fresh
+ * snapshot): it becomes the baseline of a cap, and a cap cannot be set without it.
  */
-export function buildAway(input: AwaySetInput, now: Date, hostZone: string): Result<Away, PortError> {
+export function buildAway(
+  input: AwaySetInput,
+  now: Date,
+  hostZone: string,
+  spendUsd: number | null,
+): Result<Away, PortError> {
   const weekAhead = new Date(now.getTime() + 7 * DAY_MS)
   const from = input.from === null ? ok(now) : parseTime('from', input.from, now)
   if (!from.ok) return from
@@ -143,13 +154,21 @@ export function buildAway(input: AwaySetInput, now: Date, hostZone: string): Res
         `letterTz ${letterTz} is no IANA time zone name: factory away set --letter-tz ${hostZone} --until ${input.until}`,
       ),
     )
+  if (input.creditCapUsd !== null && spendUsd === null)
+    return err(
+      portError(
+        'refused',
+        `no fresh spend snapshot to start the credit cap from: factory away set --until ${until.value.toISOString()} (no cap), or the same with --credit-cap-usd ${input.creditCapUsd} once the spend snapshot is fresh`,
+      ),
+    )
   return ok({
     from: from.value,
     until: until.value,
     reach: input.reach,
     workRepos: input.workRepos,
     freeze: [...new Set(input.freeze)],
-    creditCapUsd: null,
+    creditCapUsd: input.creditCapUsd,
+    creditBaselineUsd: input.creditCapUsd === null ? null : spendUsd,
     signed: [],
     letterTz,
     setBy: input.by,
@@ -158,4 +177,56 @@ export function buildAway(input: AwaySetInput, now: Date, hostZone: string): Res
     endedAt: null,
     endedBy: null,
   })
+}
+
+/** The credit cap against the spend now: the rise over the baseline, and whether the cap refuses. */
+export interface CreditStanding {
+  capUsd: number
+  baselineUsd: number
+  /** null: no fresh snapshot, which holds the cap shut (fail closed) */
+  spentUsd: number | null
+  held: boolean
+}
+
+/** The standing of a record's cap at `spendUsd` (the key's rolling 30-day figure, null when stale); null for a record with no cap. */
+export function creditStanding(away: Away, spendUsd: number | null): CreditStanding | null {
+  if (away.creditCapUsd === null || away.creditBaselineUsd === null) return null
+  const spentUsd = spendUsd === null ? null : spendUsd - away.creditBaselineUsd
+  return {
+    capUsd: away.creditCapUsd,
+    baselineUsd: away.creditBaselineUsd,
+    spentUsd,
+    held: spentUsd === null || spentUsd >= away.creditCapUsd,
+  }
+}
+
+/** The next 07:00 on the host's clock after `now`: when a refused call is asked again. */
+export function nextSevenAm(now: Date): Date {
+  const at = new Date(now)
+  at.setHours(7, 0, 0, 0)
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1)
+  return at
+}
+
+const dollars = (usd: number): string => `$${usd.toFixed(2)}`
+
+/**
+ * Why a call to the metered API is refused now, with when to ask again, or null: no record, no cap, a window that is not
+ * active, or a rise still under the cap. A stale or missing snapshot refuses while a cap is active (fail closed, as the
+ * gateway's wallet gate does).
+ */
+export function creditHold(
+  away: Away | null,
+  now: Date,
+  spendUsd: number | null,
+): { detail: string; retryAfterMs: number } | null {
+  if (away === null || awayStateAt(away, now) !== 'active') return null
+  const standing = creditStanding(away, spendUsd)
+  if (standing === null || !standing.held) return null
+  const retryAfterMs = nextSevenAm(now).getTime() - now.getTime()
+  const detail =
+    standing.spentUsd === null
+      ? `the away credit cap holds every call: the spend snapshot is stale or missing; asked again at 07:00`
+      : `the away credit cap of ${dollars(standing.capUsd)} is reached (${dollars(standing.spentUsd)} since it was set); asked again at 07:00`
+  return { detail, retryAfterMs }
 }

@@ -36,8 +36,8 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory away end` | end the away record now; the log keeps the end |
-| `factory away get` | the owner's away record and whether it is scheduled, active or ended now; --log adds the history |
-| `factory away set` | set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze; replaces the record and logs both |
+| `factory away get` | the owner's away record and whether it is scheduled, active or ended now, the credit cap against the spend when one is set; --log adds the history |
+| `factory away set` | set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze, and a cap on the metered API credit (dollars) for the whole window; replaces the record and logs both |
 
 ## capacity
 

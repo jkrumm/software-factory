@@ -25,6 +25,7 @@ const AwayRow = z.object({
   work_repos: z.enum(['park', 'run']),
   frozen: z.unknown(),
   credit_cap_usd: z.number().nullable(),
+  credit_baseline_usd: z.number().nullable(),
   signed: z.unknown(),
   letter_tz: z.string(),
   set_by: OwnerActorWord,
@@ -48,6 +49,7 @@ const awayOf = (r: z.infer<typeof AwayRow>): Away => ({
   workRepos: r.work_repos,
   freeze: words.parse(parsed(r.frozen)),
   creditCapUsd: r.credit_cap_usd,
+  creditBaselineUsd: r.credit_baseline_usd,
   signed: words.parse(parsed(r.signed)),
   letterTz: r.letter_tz,
   setBy: r.set_by,
@@ -335,13 +337,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async replaceAway(away) {
       await tx`
-        INSERT INTO factory.away (one, from_at, until_at, reach, work_repos, frozen, credit_cap_usd, signed, letter_tz, set_by, set_at, reason, ended_at, ended_by)
+        INSERT INTO factory.away (one, from_at, until_at, reach, work_repos, frozen, credit_cap_usd, credit_baseline_usd, signed, letter_tz, set_by, set_at, reason, ended_at, ended_by)
         VALUES (true, ${away.from}, ${away.until}, ${away.reach}, ${away.workRepos}, ${JSON.stringify(away.freeze)}::text::jsonb,
-          ${away.creditCapUsd}, ${JSON.stringify(away.signed)}::text::jsonb, ${away.letterTz}, ${away.setBy}, ${away.setAt}, ${away.reason},
+          ${away.creditCapUsd}, ${away.creditBaselineUsd}, ${JSON.stringify(away.signed)}::text::jsonb, ${away.letterTz}, ${away.setBy}, ${away.setAt}, ${away.reason},
           ${away.endedAt}, ${away.endedBy})
         ON CONFLICT (one) DO UPDATE SET from_at = EXCLUDED.from_at, until_at = EXCLUDED.until_at, reach = EXCLUDED.reach,
           work_repos = EXCLUDED.work_repos, frozen = EXCLUDED.frozen, credit_cap_usd = EXCLUDED.credit_cap_usd,
-          signed = EXCLUDED.signed, letter_tz = EXCLUDED.letter_tz, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at,
+          credit_baseline_usd = EXCLUDED.credit_baseline_usd, signed = EXCLUDED.signed, letter_tz = EXCLUDED.letter_tz, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at,
           reason = EXCLUDED.reason, ended_at = EXCLUDED.ended_at, ended_by = EXCLUDED.ended_by`
     },
 
