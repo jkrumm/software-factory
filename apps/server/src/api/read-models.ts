@@ -1,3 +1,4 @@
+import { sharedRun } from '../kernel/fresh-for.ts'
 import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import {
   CapacityLoopModel,
@@ -248,6 +249,49 @@ const FOLLOW_UPS_DAYS = 30
 export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (request: Request) => Caller = callerOf) => {
   const now = () => (deps?.now ?? (() => new Date()))()
   const days = (query: { days?: string | undefined }) => (query.days === undefined ? DEFAULT_DAYS : Number(query.days))
+  /** the polled screens: concurrent asks for one answer share one run (a key is what the answer depends on) */
+  const needsRun = sharedRun(async (redact: string) => {
+    if (!deps) return null
+    const [queue, groups, productsFile] = await Promise.all([
+      deps.queueReasons?.().catch(() => null),
+      readProjectGroups(deps.projectGroupsFile),
+      readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+    ])
+    const needs = await readNeeds(deps.sql, now(), {
+      longWaitMs: deps.longWaitMs,
+      seatTable: deps.seatTable,
+      epoch: deps.epoch,
+      queue,
+      roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
+    })
+    return NeedsModel.parse(needsModel(needs, { redact: redact === 'redact' }))
+  })
+  const flowRun = sharedRun(async (key: string) => {
+    if (!deps) return null
+    const { redact, repo } = JSON.parse(key) as { redact: boolean; repo?: string }
+    const queue = await deps.queueReasons?.().catch(() => null)
+    return FlowModel.parse(
+      await readFlow(deps.sql, { now: now(), repo, queue: queue ?? undefined, redact, seatTable: deps.seatTable }),
+    )
+  })
+  const pulseRun = sharedRun(async (redact: string) => {
+    if (!deps) return null
+    const sources = { ...deps, machine: deps.machine, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }
+    return PulseModel.parse(await readPulseModel(sources, { now: now(), redact: redact === 'redact' }))
+  })
+  const findersRun = sharedRun(async (_key: string) => {
+    if (!deps) return null
+    return FindersModel.parse(
+      await finders(loopReads(deps.sql), now(), { cost: (issues) => costOfIssues(deps.sql, issues) }),
+    )
+  })
+  const frictionRun = sharedRun(async (window: string) => {
+    if (!deps) return null
+    return FrictionModel.parse(
+      await readFriction(deps.sql, { now: now(), days: Number(window), compare: true, epoch: deps.epoch ?? null }),
+    )
+  })
+  const redactKey = (request: Request) => (caller(request) === 'read' ? 'redact' : 'full')
   /** `read ready` and `plan ready` are one read under both nouns */
   const ready = async (request: Request, query: ReadyQuery) => {
     if (!deps) return unavailable
@@ -282,20 +326,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/needs',
       async ({ request }) => {
-        if (!deps) return unavailable
-        const [queue, groups, productsFile] = await Promise.all([
-          deps.queueReasons?.().catch(() => null),
-          readProjectGroups(deps.projectGroupsFile),
-          readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-        ])
-        const needs = await readNeeds(deps.sql, now(), {
-          longWaitMs: deps.longWaitMs,
-          seatTable: deps.seatTable,
-          epoch: deps.epoch,
-          queue,
-          roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
-        })
-        return Response.json(NeedsModel.parse(needsModel(needs, { redact: caller(request) === 'read' })))
+        const model = await needsRun(redactKey(request))
+        return model ? Response.json(model) : unavailable
       },
       {
         response: { 200: NeedsModel, ...errorResponses(503) },
@@ -309,20 +341,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/flow',
       async ({ query, request }) => {
-        if (!deps) return unavailable
-        const queue = await deps.queueReasons?.().catch(() => null)
-        const redact = caller(request) === 'read'
-        return Response.json(
-          FlowModel.parse(
-            await readFlow(deps.sql, {
-              now: now(),
-              repo: query.repo,
-              queue: queue ?? undefined,
-              redact,
-              seatTable: deps.seatTable,
-            }),
-          ),
-        )
+        const model = await flowRun(JSON.stringify({ redact: caller(request) === 'read', repo: query.repo }))
+        return model ? Response.json(model) : unavailable
       },
       {
         query: z.object({ repo: z.string().min(1).max(200).optional() }),
@@ -337,15 +357,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/pulse',
       async ({ request }) => {
-        if (!deps) return unavailable
-        const sources = {
-          ...deps,
-          machine: deps.machine,
-          productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
-        }
-        return Response.json(
-          PulseModel.parse(await readPulseModel(sources, { now: now(), redact: caller(request) === 'read' })),
-        )
+        const model = await pulseRun(redactKey(request))
+        return model ? Response.json(model) : unavailable
       },
       {
         response: { 200: PulseModel, ...errorResponses(503) },
@@ -978,12 +991,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/friction',
       async ({ query }) => {
-        if (!deps) return unavailable
-        return Response.json(
-          FrictionModel.parse(
-            await readFriction(deps.sql, { now: now(), days: days(query), compare: true, epoch: deps.epoch ?? null }),
-          ),
-        )
+        const model = await frictionRun(String(days(query)))
+        return model ? Response.json(model) : unavailable
       },
       {
         query: DaysQuery,
@@ -1091,13 +1100,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/finders',
       async () => {
-        if (!deps) return unavailable
-        const at = now()
-        return Response.json(
-          FindersModel.parse(
-            await finders(loopReads(deps.sql), at, { cost: (issues) => costOfIssues(deps.sql, issues) }),
-          ),
-        )
+        const model = await findersRun('')
+        return model ? Response.json(model) : unavailable
       },
       {
         response: { 200: FindersModel, ...errorResponses(503) },
