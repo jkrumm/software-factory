@@ -3326,7 +3326,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/projects',
     summary:
-      "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), shipped per hour over 7 days, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, its newest hygiene pass and digest; the read token gets no work project",
+      "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), shipped per hour over 7 days, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found, and its digest; the read token gets no work project",
     pathParams: [],
     queryParams: [],
     body: false,
@@ -3381,7 +3381,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/projects/{name}/hygiene',
     summary:
-      "one project's hygiene: each probe (built-in, declared, opted out with its reason) with its last run, the newest pass with the findings it raised and how each ended (filed, left out, refused), and the last five passes; the read token gets 404 for a work project",
+      "one project's hygiene: what the newest full pass found (findings, checks that did not run) with how each finding ended (filed, left out, refused), each probe (built-in, declared, opted out with its reason) with its run in that pass, and the last five passes; the read token gets 404 for a work project",
     pathParams: ['name'],
     queryParams: [],
     body: false,
