@@ -439,6 +439,7 @@ test('a new revision keeps one anchored comment and resolves the other; compare 
   await expect(right).toContainText(DROPPED)
   await expect(left).not.toContainText(DROPPED)
   await expect(left).toContainText('A failed row is retried at once.')
+  await page.getByRole('button', { name: 'Reading options' }).click()
   await page.getByLabel('Compare with').selectOption('')
   await expect(page).not.toHaveURL(/compare=/)
 })
