@@ -180,7 +180,7 @@ function History({ production, now }: { production: Production; now: number }) {
   const words = historyWords(production)
   if (words === '') return null
   return (
-    <Fold title={`History: ${words}`} wrap>
+    <Fold title="History" summary={words}>
       <ul aria-label="History" className="grid min-w-0 gap-1">
         {watchingOnly(production).map((issue) => (
           <PastRow key={issue.id} id={issue.id} title={issue.title} what="In Watch since" at={issue.since} now={now} />
