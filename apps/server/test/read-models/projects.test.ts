@@ -257,7 +257,22 @@ test('a healed regression is counted nowhere; an open one is dated by its first 
   expect((await codedPage()).production.regressions.map((r) => [r.id, r.at])).toEqual([
     ['issue_13', ago(24 * 12).toISOString()],
   ])
-  expect((await codedRow()).production.regressionAt).toBe(ago(24 * 12).toISOString())
+  // its Issue waits, so the fix is in work; a healed one gives neither a date nor a fix
+  expect((await codedRow()).production).toMatchObject({
+    regressionAt: ago(24 * 12).toISOString(),
+    regressionFix: 'inWork',
+  })
+})
+
+test('with several open regressions the fix furthest off is said, however new', async () => {
+  await issue('issue_14', 'coded-app', 'Newer regression', 'queued', ago(24 * 2))
+  await event('issue_14', 2, 'regressed', ago(3), { to: 'waiting' })
+  expect((await codedRow()).production).toMatchObject({
+    regressionAt: ago(24 * 12).toISOString(),
+    regressionFix: 'notStarted',
+  })
+  await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = 'issue_14'`
+  expect((await codedRow()).production.regressionFix).toBe('inWork')
 })
 
 test('a 9 day old open incident shows on the table and on the project page', async () => {
@@ -307,6 +322,7 @@ test("the list groups by the owner's Herdr groups and carries what the table dra
     incidents: 1,
     incidentAt: ago(4).toISOString(),
     regressionAt: ago(6).toISOString(),
+    regressionFix: expect.any(String),
   })
   expect(open.plan).toEqual({ done: 3, total: 4 })
   expect(open.leads).toEqual({ running: 1, cap: 3 })

@@ -19,7 +19,12 @@ interface Index {
     group: string
     counts: { done7d: number; work: Work }
     shipped: { hours: number[]; lastAt: string | null }
-    production: { incidents: number; incidentAt: string | null; regressionAt: string | null }
+    production: {
+      incidents: number
+      incidentAt: string | null
+      regressionAt: string | null
+      regressionFix: string | null
+    }
     plan: { done: number; total: number }
     hygiene: { clean: number; run: number; lastPassAt: string | null }
     digest: { headline: string } | null
@@ -90,7 +95,7 @@ test('the Factory page lists the projects that need a look, the worst first, and
   await expect(page.getByRole('region', { name: 'Projects' }).getByRole('link')).toHaveCount(index.projects.length)
 })
 
-test("a line shows the API's Issues left and opens its project", async ({ page, apiUrl }) => {
+test("a line shows the API's Issues left and opens its project's Health tab", async ({ page, apiUrl }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')
   const argo = index.projects.find((p) => p.name === PROJECT)
   if (!argo) throw new Error('argo is not a project')
@@ -99,7 +104,7 @@ test("a line shows the API's Issues left and opens its project", async ({ page, 
   const line = lines(page).and(page.locator(`[data-project="${PROJECT}"]`))
   if (left(argo) > 0) await expect(line).toContainText(String(left(argo)))
   await line.getByRole('link', { name: PROJECT, exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}$`))
+  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/hygiene$`))
 })
 
 test('a regression whose Issue is closed is no production status', async ({ page, apiUrl }) => {
@@ -132,14 +137,14 @@ test('the page reads the projects in one request', async ({ page }) => {
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
-  test('a line stacks and opens its project', async ({ page }) => {
+  test('a line stacks and opens its Health tab', async ({ page }) => {
     await page.goto('/factory')
     await expect(lines(page).first()).toBeVisible()
     await lines(page)
       .and(page.locator(`[data-project="${PROJECT}"]`))
       .getByRole('link', { name: PROJECT, exact: true })
       .click()
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}$`))
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/hygiene$`))
   })
 })
 

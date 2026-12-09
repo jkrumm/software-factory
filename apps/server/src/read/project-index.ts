@@ -1,9 +1,12 @@
 import {
   DigestAnswer,
+  IN_WORK_TREND_STATES,
   PROJECT_SHIPPED_HOURS,
   type ProjectIndexModel,
   type ProjectIndexRow,
   type ProjectMedian,
+  type ReasonCount,
+  WORK_TREND_STATES,
 } from '@software-factory/contract'
 import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
@@ -16,7 +19,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { reusesKey } from '../kernel/row-facts.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { SHIPPED_OUTCOMES } from './kpis-cycle.ts'
-import { readIncidents, readOpenRegressions } from './production.ts'
+import { readIncidents, readOpenRegressions, type RegressionRow } from './production.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { readProjectQueues } from './project-queue.ts'
 import { admissionWaits } from './queue-time.ts'
@@ -92,6 +95,15 @@ function medianOf(samples: readonly { at: Date; ms: number }[], now: Date): Proj
   const recent = samples.filter((s) => s.at.getTime() >= cut).map((s) => s.ms)
   const before = samples.filter((s) => s.at.getTime() < cut).map((s) => s.ms)
   return { ms: percentile(recent, 0.5), n: recent.length, beforeMs: percentile(before, 0.5), beforeN: before.length }
+}
+
+/** The count of the open regression whose fix is furthest off: not started before in work before checking; null with none. */
+function fixOf(rows: readonly RegressionRow[] | undefined): ReasonCount | null {
+  const states: readonly string[] = (rows ?? []).map((r) => r.state)
+  const among = (counted: readonly string[]) => states.some((state) => counted.includes(state))
+  if (among(WORK_TREND_STATES.notStarted)) return 'notStarted'
+  if (among(IN_WORK_TREND_STATES)) return 'inWork'
+  return among(WORK_TREND_STATES.checking) ? 'checking' : null
 }
 
 /** Shipped per hour, oldest first, the last hour ending at `now`. */
@@ -317,6 +329,7 @@ export async function readProjectIndex(
           incidents: incidents.get(project.name)?.length ?? 0,
           incidentAt: at(earliest(incidents.get(project.name))),
           regressionAt: at(earliest(regressions.get(project.name))),
+          regressionFix: fixOf(regressions.get(project.name)),
         },
         plan: plans.get(project.name) ?? { done: 0, total: 0 },
         leads: {

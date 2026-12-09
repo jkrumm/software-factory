@@ -1,3 +1,4 @@
+import { ISSUE_STATES } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 
@@ -17,7 +18,7 @@ const IncidentRow = z.object({
 })
 export type IncidentRow = z.infer<typeof IncidentRow>
 
-const RegressionRow = IncidentRow.omit({ open: true })
+const RegressionRow = IncidentRow.omit({ open: true }).extend({ state: z.enum(ISSUE_STATES) })
 export type RegressionRow = z.infer<typeof RegressionRow>
 
 /** Every open incident, and with `closedSince` the closed ones opened since then (the page's history); newest first. */
@@ -33,15 +34,15 @@ export async function readIncidents(sql: SQL, closedSince: Date | null = null): 
   return rows.map((raw) => IncidentRow.parse(raw))
 }
 
-/** The Issues that regressed and are not closed, each once with its first regression; newest first. */
+/** The Issues that regressed and are not closed, each once with its first regression and the state it stands in now; newest first. */
 export async function readOpenRegressions(sql: SQL): Promise<RegressionRow[]> {
   const rows: unknown[] = await sql`
-    SELECT i.repo, e.issue_id, f.payload->>'title' AS title, f.payload->>'kind' AS kind, min(e.at) AS at
+    SELECT i.repo, e.issue_id, f.payload->>'title' AS title, f.payload->>'kind' AS kind, min(e.at) AS at, i.state
     FROM factory.issue_events e
     JOIN factory.issues i ON i.id = e.issue_id
     LEFT JOIN factory.issue_events f ON f.issue_id = e.issue_id AND f.kind = 'filed' AND f.version = 1
     WHERE e.kind = 'regressed' AND e.result = 'applied' AND i.state <> 'closed'
-    GROUP BY i.repo, e.issue_id, f.payload
+    GROUP BY i.repo, i.state, e.issue_id, f.payload
     ORDER BY min(e.at) DESC, e.issue_id DESC`
   return rows.map((raw) => RegressionRow.parse(raw))
 }
