@@ -317,7 +317,7 @@ outlasts the gap between merges, so unserialised leads rebased against each othe
 
 The guard refuses, with the reason: a branch that does not contain `origin/master`, a new migration whose number master (or
 the branch) already uses or that sorts before master's newest (the migrator would refuse it at the deploy), a head with no finished green CI run on its exact sha, and a master whose last finished CI run is
-red (a cancelled run was superseded and a skipped one judged nothing, so both are passed over; the hygiene pass's landing and `factory land` read the same rule from `packages/contract/src/landing.ts`; an unreadable `gh` refuses too; a master run still running is not a
+red (a cancelled run was superseded and a skipped one judged nothing, so both are passed over; the hygiene pass's landing and `factory land` read the red-run rule from `packages/contract/src/landing.ts`, and the workflow filter (a deleted workflow's run judges nothing) is on the hygiene landing now and reaches `factory land` with Issue 6215; an unreadable `gh` refuses too; a master run still running is not a
 refusal). `factory land --allow-red` (`MERGE_GUARD_ARGS=--allow-red`) is for the one change that fixes a red master and
 never skips the head's CI.
 

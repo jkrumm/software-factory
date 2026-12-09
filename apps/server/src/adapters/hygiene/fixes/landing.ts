@@ -156,8 +156,8 @@ async function waitForCi(tools: Tools, cwd: string, number: number, wait: CiWait
 }
 
 /**
- * The names GitHub gives the workflows whose file is on `origin/<base>`: each file's `name:`, else its path, as `factory land`
- * reads them. Undefined when a file cannot be read.
+ * The names GitHub gives the workflows whose file is on `origin/<base>`: each file's `name:`, else its path (the rule Issue 6215
+ * gives `factory land`; the CLI copy is on that Issue's branch). Undefined when a file cannot be read.
  */
 async function workflowNamesOn(tools: Tools, cwd: string, base: string): Promise<Set<string> | undefined> {
   const listed = await exec(

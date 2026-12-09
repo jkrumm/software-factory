@@ -1,7 +1,7 @@
 import { parse } from 'yaml'
 
 // The landing rules that the hygiene pass's pull request landing (server), `factory land` (cli), `make merge-guard` (scripts) and
-// the brief's "has a merge guard" line each need. Pure, so the four read one rule and cannot drift apart.
+// the brief's "has a merge guard" line each need. Pure, so each caller reads the same helper and tests pin it.
 
 /**
  * Under a repo's common git directory: one file per Issue, a line per branch head `factory land` landed. The CLI writes
@@ -179,7 +179,7 @@ export type NamedRun = BranchRun & { workflowName?: string | undefined }
 export function workflowNameOf(file: string, text: string): string {
   try {
     const name = (parse(text) as { name?: unknown } | null)?.name
-    return typeof name === 'string' ? name : file
+    return typeof name === 'string' || typeof name === 'number' ? String(name) : file
   } catch {
     return file
   }
@@ -190,7 +190,7 @@ export function workflowNameOf(file: string, text: string): string {
  * deleted workflow's old red run judges nothing; a run without a workflow name still counts.
  */
 export function redRunOnBase(runs: readonly NamedRun[], liveNames: ReadonlySet<string>): BranchRun | undefined {
-  return redRun(runs.filter((run) => run.workflowName === undefined || liveNames.has(run.workflowName)))
+  return redRun(runs.filter((run) => !run.workflowName || liveNames.has(run.workflowName)))
 }
 
 /** The Makefile names `make` reads, first found wins (GNU make's order). */
