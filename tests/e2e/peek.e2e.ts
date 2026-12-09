@@ -166,7 +166,9 @@ test('an artifact with revisions switches revision inside the panel and has no c
   const { revised } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { revised: string }
   await page.goto(`/needs-you?peek=artifacts/${revised}`)
   await expect(panel(page)).toBeVisible()
-  await expect(panel(page).getByLabel('Compare with')).toHaveCount(0)
+  await panel(page).getByRole('button', { name: 'Reading options' }).click()
+  await expect(page.getByRole('group', { name: 'Reading size' })).toBeVisible()
+  await expect(page.getByLabel('Compare with')).toHaveCount(0)
   const revisions = panel(page).getByRole('navigation', { name: 'Revisions' })
   await revisions.getByRole('link', { name: '1', exact: true }).click()
   await expect(page).toHaveURL(/peekRevision=1/)
