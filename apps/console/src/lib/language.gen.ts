@@ -3,7 +3,7 @@ export const LANGUAGE = {
   account:
     "One Claude Code subscription the factory runs leads on. Whether it takes work, why not, when it opens again and the order of the open ones are packages/accounts' to decide (claude-account status, GET /v1/accounts); the factory adds only the leads running on it, and no count of them closes an account. A mode (normal, drain, reserve, paused) can be set on it for a time",
   'active time':
-    'How long a lead worked on this Issue, summed over its attempts. Time spent waiting on a person, a timer or another Issue is not in it. What to do: when elapsed time is far above active time, read the Activity tab to see what it waited on',
+    'How long a lead worked on this Issue, summed over its attempts. Time spent waiting on a person, a timer or another Issue is not in it. What to do: when elapsed time is far above active time, read the History tab to see what it waited on',
   actor:
     "Who caused an event in the log: owner, orchestrator (his delegate), owner:hermes (Hermes, acting with the owner's rights: it sends the owner's events in the Sent by column below, never a verdict or an Errand done, and its acts are counted as neither's; no caller reaches it yet), lead, factory, the loops steward, judge and plan-steward, and one actor per member of a team: team:queue-manager, team:basalt-maintainer, team:production-analyst (the member's name in kebab case behind team:; the Production Analyst has no tab or token yet and only files, through the telemetry-review loop). A member has one actor for all its shifts, not one per shift. Which events each may send is the Sent by column below; a member sends filing, notes, amends, seats, a duplicate's cancel, an Errand turned back and one closed on evidence, and never a wake, a pause, an answer or a verdict. A member calls the API with a token derived from the owner's for its name (the caller member), on the collab rows of apps/server/src/api/policy.ts",
   amend: "Adding to an open Issue's scope or facts instead of filing a new one. The lead hears it as a note",
@@ -31,7 +31,7 @@ export const LANGUAGE = {
     'The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason',
   'broken edge': 'A needs edge whose blocker closed without shipping',
   'cache read share':
-    'The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in Activity for a restart or a compaction',
+    'The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in History for a restart or a compaction',
   caller:
     "Who a request comes from, decided by its token: owner, orchestrator (the owner's delegate agent: the owner's rights bar five routes, its own actor in the log), agent (a lead session), machine (the alert door), signal (Hermes, which files the owner's words), read (the surfaces)",
   cancelled:
@@ -276,7 +276,7 @@ export const LANGUAGE = {
   'turn back':
     "The owner's or the orchestrator's verb that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn",
   turns:
-    'How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in Activity',
+    'How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in History',
   'upkeep plan': "A product's standing plan: a figure's bound, a weekly budget, no-gos",
   verdict:
     "The answer on an artifact: Looks good (with an optional note; the lead applies the note and every open comment), Changes, No longer applies. With notes is retired: the API and the CLI still accept with_notes, store it as looks_good, and a stored one reads as Looks good. Every verdict says who gave it (by): the owner; the factory for him (the default after 24 hours, a settle by rule, a withdrawal); or the orchestrator, his delegate, on a Spec that is no owner gate, which he reopens with his own verdict. The last two are never read as his. On an owner gate, a Concept or a Report the orchestrator records the owner's own, on his word (by: owner, relayedBy: orchestrator)",

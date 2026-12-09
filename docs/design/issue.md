@@ -1,0 +1,12 @@
+# Issue page
+
+**Who and question.** The owner, from a link or the peek: does this Issue wait on me, and where does it stand?
+
+**Answer at rest.** The strip when something waits on him (what to do, one button), the milestones with the next one
+marked. Dates and size are one line.
+
+**Surface.** Header: state chips, title, summary, strip, meta line. Tabs: Overview, History, Evidence, Asks (their
+`?tab=` values are unchanged: overview, activity, evidence, checkpoints). Beside them the properties and the chain.
+
+**Form.** `Alert` for the strip, `RowList` for "Where it stands" (`lib/issue-page.ts`: `waitingOnYou`, `milestones`).
+The agents' figures stay on Overview under the milestones.

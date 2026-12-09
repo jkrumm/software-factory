@@ -10,13 +10,16 @@ import { Section } from '@/components/kit/section'
 import { Skeleton } from '@/components/kit/skeleton'
 import { issueNumber, lozengeOf } from '@/lib/chain'
 import { originWords } from '@/lib/issue'
-import { type ChainLink, chainAround, dollars } from '@/lib/issue-page'
+import { type ChainLink, chainAround, dollars, sizeLetter } from '@/lib/issue-page'
 import { useChain } from '@/queries/work'
 import { accountMeter, resetWords } from '@/lib/strip'
 import { ProjectChip } from './project-chip'
 import { LINK_CLASS, SourceLink } from './source-link'
 
 type Issue = ReadIssueDetail
+
+const seatWords = ({ tier, effort, role }: NonNullable<Issue['ranOn']>) =>
+  [tier, effort, role].filter(Boolean).join(' · ')
 
 function WeeklyQuota({ issue, now }: { issue: Issue; now: number }) {
   if (!issue.quota) return null
@@ -57,7 +60,7 @@ export function Properties({ issue, now }: { issue: Issue; now: number }) {
         rows={[
           { label: 'Project', value: <ProjectChip name={issue.repoName} /> },
           { label: 'Kind', value: orNone(issue.kind ? <span className="capitalize">{issue.kind}</span> : null) },
-          { label: 'Size', value: orNone(issue.size) },
+          { label: 'Size', value: orNone(issue.size ? sizeLetter(issue.size) : null) },
           {
             label: 'Origin',
             value: orNone(
@@ -69,8 +72,9 @@ export function Properties({ issue, now }: { issue: Issue; now: number }) {
               ) : null,
             ),
           },
+          { label: 'Seat', value: orNone(issue.ranOn ? seatWords(issue.ranOn) : null) },
           { label: 'Account', value: orNone(issue.account) },
-          { label: 'Weekly quota', value: <WeeklyQuota issue={issue} now={now} /> },
+          { label: 'Weekly quota', value: orNone(issue.quota ? <WeeklyQuota issue={issue} now={now} /> : null) },
           { label: 'Models', value: orNone(issue.insights.models.join(', ')) },
           { label: 'Cost', value: orNone(dollars(issue.insights.cost)) },
           {

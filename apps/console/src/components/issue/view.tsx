@@ -58,16 +58,20 @@ export function IssueView({
   return (
     // the page's own column widths follow this container; a peek stays one column
     <div className="@container flex flex-col gap-8">
-      <Header issue={data} now={now} narrow={peek} />
+      <Header issue={data} now={now} />
       <div className={cn('grid items-start gap-8', !peek && '@wide:grid-cols-[minmax(0,1fr)_auto]')}>
         <Tabs value={tabOf(tab)} onValueChange={(value) => onTab(tabOf(value))}>
           <TabsList aria-label="Issue sections">
             {TAB_KEYS.map((key) => (
               <TabsTab key={key} value={key}>
                 {TAB_LABEL[key]}
-                {counts[key] === null ? null : (
-                  <span className="text-xs font-normal text-muted-foreground tabular-nums">{counts[key]}</span>
-                )}
+                {/* while something is open its dot is the count: two numbers side by side read as one */}
+                {counts[key] && !(key === 'checkpoints' && open > 0) ? (
+                  // a narrow column has no room for them: the last tab would leave the screen
+                  <span className="hidden text-xs font-normal text-muted-foreground tabular-nums @regular:inline">
+                    {counts[key]}
+                  </span>
+                ) : null}
                 {key === 'checkpoints' && open > 0 ? (
                   <span
                     className={cn(
