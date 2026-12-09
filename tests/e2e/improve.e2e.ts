@@ -338,7 +338,12 @@ test('muted finders read what the API says: a line when none is muted, else each
   const list = page.getByRole('list', { name: 'Muted finders' })
   for (const c of quiet) {
     const row = list.getByRole('listitem').filter({ hasText: `${c.loop} · ${c.finder}` })
-    await expect(row).toContainText(`${c.noise} of ${c.decided} dropped or cancelled`)
+    // a finder on probation with nothing closed yet has no counts to show
+    await expect(row).toContainText(
+      c.status === 'probation' && c.decided === 0
+        ? 'no Issue closed yet'
+        : `${c.noise} of ${c.decided} dropped, cancelled or flat`,
+    )
   }
 })
 
