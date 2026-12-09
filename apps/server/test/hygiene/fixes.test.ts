@@ -279,7 +279,7 @@ const withBun = (table = TABLE, slot = ['env']): Tools => ({ ...defaultTools(), 
 const MAKE_GREEN = 'check-fast:\n\t@echo green\n'
 
 describe('fixDeps', () => {
-  test('bumps the patches and minors past their cooldown, runs the check, pushes to the default branch', async () => {
+  test('bumps the patches past their cooldown, runs the check, pushes to the default branch; a minor is left to a lead', async () => {
     const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
     const entries = await fixDeps(withBun(), f.checkout, {
       landing: 'push',
@@ -291,14 +291,36 @@ describe('fixDeps', () => {
     expect(entries[0]).toMatchObject({
       key: 'deps',
       outcome: 'fixed',
-      detail: expect.stringContaining('bumped 2 packages'),
+      detail: expect.stringContaining('bumped 1 package (hono)'),
     })
-    expect(git(f.origin, ['log', '-1', '--format=%s', 'master']).trim()).toBe(
-      'chore(deps): bump 2 patch and minor packages',
-    )
+    expect(git(f.origin, ['log', '-1', '--format=%s', 'master']).trim()).toBe('chore(deps): bump 1 patch package')
     const pkg = JSON.parse(git(f.origin, ['show', 'master:package.json']))
     expect(pkg.dependencies.hono).toBe('4.2.9')
-    expect(pkg.devDependencies.typescript).toBe('5.9.1')
+    expect(pkg.devDependencies.typescript).toBe('5.8.0')
+  })
+
+  test('a minor bump is no scripted commit: nothing is pushed and the finding stays for a lead', async () => {
+    const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
+    const before = git(f.origin, ['rev-parse', 'master']).trim()
+    const table =
+      '|--|\n| Package | Current | Update | Latest |\n|--|\n| typescript (dev) | 5.8.0 | 5.9.1 | 5.9.1 |\n|--|\n'
+    const input = { landing: 'push' as const, ciWorkflow: 'ci.yml', released: released(30), now: NOW }
+    expect(await fixDeps(withBun(table), f.checkout, input)).toEqual([])
+    expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
+    // through the sweep: the rerun still names the finding, so the Issue for a lead is filed
+    const finding = { probe: 'deps' as const, key: 'deps', title: 't', lines: [], count: 1 }
+    const report = { ref: f.checkout.ref, scope: 'full' as const, runs: [], findings: [finding], stale: [], slop: [] }
+    const { report: after, fixes } = await runFixes({
+      tools: withBun(table),
+      checkout: f.checkout,
+      report,
+      options: { sweep: { holds: [] }, landing: 'push', project: 'demo', ciWorkflow: 'ci.yml' },
+      released: released(30),
+      now: NOW,
+      sweepAgain: async () => report,
+    })
+    expect(fixes).toEqual([])
+    expect(after.findings.map((item) => item.key)).toEqual(['deps'])
   })
 
   test('a red check pushes nothing and puts its output on the failure', async () => {
@@ -460,15 +482,16 @@ const releasedByName =
     released(ages[`${name}@${version}`] ?? otherwise)()
 
 describe('fixDeps across workspaces', () => {
-  test('bumps every workspace in one commit: exact stays exact, a caret keeps its caret', async () => {
+  test('bumps the patches of every workspace in one commit: exact stays exact, a caret keeps its caret', async () => {
     const f = monorepo()
     const before = git(f.origin, ['rev-parse', 'master']).trim()
     const [entry] = await runWs(f, WS_TABLE, released(30))
-    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 5 packages') })
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 3 packages') })
     expect(git(f.origin, ['rev-list', '--count', `${before}..master`]).trim()).toBe('1')
     expect(pushed(f.origin).dependencies).toEqual({ hono: '4.2.9' })
-    expect(pushed(f.origin).devDependencies).toEqual({ typescript: '^5.9.1' })
-    expect(pushed(f.origin, 'apps/api/').dependencies).toEqual({ elysia: '1.4.32', zod: '^3.23.8' })
+    // the minors (typescript, zod) stay with a lead
+    expect(pushed(f.origin).devDependencies).toEqual({ typescript: '^5.8.0' })
+    expect(pushed(f.origin, 'apps/api/').dependencies).toEqual({ elysia: '1.4.32', zod: '^3.22.0' })
     expect(pushed(f.origin, 'packages/lib/').dependencies).toEqual({ hono: '4.2.9', kleur: '4.1.5' })
     expect(pushed(f.origin, 'packages/lib/').devDependencies).toEqual({ ms: '^2.1.3' })
     // a package of two workspaces is one line of the message
@@ -490,38 +513,32 @@ describe('fixDeps across workspaces', () => {
   test('a version younger than seven days in a workspace is held', async () => {
     const f = monorepo()
     const [entry] = await runWs(f, WS_TABLE, releasedByName({ 'kleur@4.1.5': 6 }))
-    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 4 packages') })
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 2 packages') })
     expect(pushed(f.origin, 'packages/lib/').dependencies).toEqual({ hono: '4.2.9', kleur: '4.1.0' })
   })
 
-  test('an elysia candidate is taken exactly after seven days, a major of anything else is not', async () => {
+  test('a basalt-server candidate, a minor and a major are never scripted, whatever their age; a patch beside them is', async () => {
     const f = monorepo(holds({ elysia: '2.0.0-rc.3', zod: '4.0.0' }))
-    // bun names the registry's latest, which is not the candidate; a major of kleur stays with a lead
     const table = recursiveTable(
       ['elysia', '1.4.32', '2.1.0', '@x/api'],
       ['kleur', '4.1.0', '5.0.0', '@x/lib'],
       ['zod', '3.22.0', '3.23.8', '@x/api'],
+      ['hono', '4.2.3', '4.2.9', 'mono'],
     )
-    const asked: string[] = []
-    const [entry] = await runWs(f, table, async (query) => {
-      asked.push(`${query.name}@${query.version}`)
-      return released(query.name === 'elysia' ? 8 : 30)()
-    })
-    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 2 packages') })
-    expect(asked).not.toContain('elysia@2.1.0')
-    expect(pushed(f.origin, 'apps/api/').dependencies).toEqual({ elysia: '2.0.0-rc.3', zod: '^3.23.8' })
+    const [entry] = await runWs(f, table, released(30))
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 1 package (hono)') })
+    expect(pushed(f.origin).dependencies?.hono).toBe('4.2.9')
+    expect(pushed(f.origin, 'apps/api/').dependencies).toEqual({ elysia: '1.4.32', zod: '^3.22.0' })
     expect(pushed(f.origin, 'packages/lib/').dependencies?.kleur).toBe('4.1.0')
-    expect(git(f.origin, ['log', '-1', '--format=%s', 'master']).trim()).toBe('chore(deps): bump 2 packages')
+    expect(git(f.origin, ['log', '-1', '--format=%s', 'master']).trim()).toBe('chore(deps): bump 1 patch package')
   })
 
-  test('a candidate bun lists no row for is still found, and waits its seven days', async () => {
+  test('a candidate bun lists no row for is no scripted bump either, at any age', async () => {
     const f = monorepo(holds({ elysia: '2.0.0-rc.3' }))
     const before = git(f.origin, ['rev-parse', 'master']).trim()
     expect(await runWs(f, recursiveTable(), released(6))).toEqual([])
+    expect(await runWs(f, recursiveTable(), released(30))).toEqual([])
     expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
-    const [entry] = await runWs(f, recursiveTable(), released(7))
-    expect(entry).toMatchObject({ outcome: 'fixed' })
-    expect(pushed(f.origin, 'apps/api/').dependencies?.elysia).toBe('2.0.0-rc.3')
   })
 
   test('a package past its held version is left alone, never moved to latest or back', async () => {
@@ -530,15 +547,6 @@ describe('fixDeps across workspaces', () => {
       'node_modules/elysia/package.json': '{"version":"2.0.0-rc.5"}',
     })
     expect(await runWs(f, recursiveTable(['elysia', '2.0.0-rc.5', '2.1.0', '@x/api']), released(30))).toEqual([])
-  })
-
-  test("the lowest of two installs holds, and a workspace's own install is read", async () => {
-    const f = monorepo({
-      ...holds({ elysia: '2.0.0-rc.5' }),
-      'apps/api/node_modules/basalt-server/versions.json': '{"elysia":"2.0.0-rc.3"}',
-    })
-    await runWs(f, recursiveTable(), released(30))
-    expect(pushed(f.origin, 'apps/api/').dependencies?.elysia).toBe('2.0.0-rc.3')
   })
 
   test('without a usable versions.json the run is byte for byte the same', async () => {
@@ -553,7 +561,7 @@ describe('fixDeps across workspaces', () => {
       })
     }
     const without = await run({})
-    expect(without).toContain('bump 2 patch and minor packages')
+    expect(without).toContain('bump 1 patch package')
     for (const versions of ['not json', '[]', '{}', { react: '19.0.0' }, { elysia: 'latest' }, { elysia: 2 }])
       expect(await run(holds(versions))).toBe(without)
   }, 60_000) // seven whole runs against real git
@@ -624,7 +632,7 @@ describe('fixDeps for a repo that ships by pull request', () => {
     })
     const calls = callsOf(dir)
     expect(calls).toContain(
-      'pr create --base master --head factory/hygiene-deps --title chore(deps): bump 2 patch and minor packages',
+      'pr create --base master --head factory/hygiene-deps --title chore(deps): bump 1 patch package',
     )
     expect(calls).toContain('pr merge 7 --squash --delete-branch')
     expect(calls.match(/pr checks/g)).toHaveLength(4)
@@ -817,9 +825,11 @@ describe('exact peer pins and recorded holds', () => {
     const table = (zod: string) =>
       recursiveTable(['kleur', '4.1.0', '4.1.5', '@x/lib'], ['zod', '3.22.0', zod, '@x/api'])
     const both = monorepo(PINNING)
-    const [entry] = await runWs(both, table('3.23.8'), released(30))
+    const [entry] = await runWs(both, table('3.22.4'), released(30))
     expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('bumped 2 packages') })
-    // a major of the pinner is a lead's, so what it pins is too
+    // a major or a minor of the pinner is a lead's, so what it pins is too
+    const minor = monorepo(PINNING)
+    expect(await runWs(minor, table('3.23.8'), released(30))).toEqual([])
     const alone = monorepo(PINNING)
     expect(await runWs(alone, table('4.0.0'), released(30))).toEqual([])
   })
@@ -838,12 +848,6 @@ describe('exact peer pins and recorded holds', () => {
       holds: [{ name: 'hono', version: '4', reason: 'r', ecosystem: 'npm' }],
     })
     expect(held).toEqual([])
-  })
-
-  test("basalt-server's candidate goes before another package's exact pin", async () => {
-    const f = monorepo({ ...holds({ elysia: '2.0.0-rc.3' }), ...peers('zod', '3.22.0', { elysia: '1.4.32' }) })
-    await runWs(f, recursiveTable(), released(30))
-    expect(pushed(f.origin, 'apps/api/').dependencies?.elysia).toBe('2.0.0-rc.3')
   })
 
   test('a package installed below its pin is offered exactly the pinned version', async () => {

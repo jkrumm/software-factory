@@ -1150,6 +1150,16 @@ describe('deps probe: the Issue carries the upgrade procedure', () => {
       '7. Report',
     ])
       expect(text).toContain(part)
+    // no bump is blind: research for minors, majors and every runtime pin, one call per batch; a deployed service ends in verify
+    for (const rule of [
+      'for every minor and every major, and for every runtime-pin bump (Bun, Node, a base image) at any level, a patch included',
+      'one call per batch',
+      'each with a source link',
+      'scan each release',
+      "the dependency ship ends in deploy and the repo's verify",
+      'A red verify reverts the batch',
+    ])
+      expect(text).toContain(rule)
   })
 
   test('the signal text the lead reads carries the plan after the evidence', async () => {

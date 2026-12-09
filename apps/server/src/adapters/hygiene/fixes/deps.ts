@@ -95,12 +95,12 @@ const fail = (detail: string, output?: string[]): FixEntry[] => [
 ]
 
 /**
- * The scripted fix of the `deps` probe, for `bun`: every patch or minor, in the root's or a workspace's `package.json`, that
- * is past its cooldown (the probe's own plan: 7 days, release date known, not held back by bun's own age gate) is set with
+ * The scripted fix of the `deps` probe, for `bun`: every PATCH, in the root's or a workspace's `package.json`, that is past
+ * its cooldown (the probe's own plan: 7 days, release date known, not held back by bun's own age gate) is set with
  * `bun add --exact name@version` in that package's directory (a caret range gets its caret back), the repo's check runs in a
- * test slot, and on green one commit is pushed to the default branch. Nothing is pushed on red. `elysia` and `@elysia/*` that
- * an installed `basalt-server` holds go to its version, a major included. Any other major, a version still in its cooldown and
- * any range style but exact and caret stay with a lead. A repo
+ * test slot, and on green one commit is pushed to the default branch. Nothing is pushed on red. A minor, a major (a version
+ * `basalt-server` holds included), a runtime pin, a version still in its cooldown and any range style but exact and caret
+ * stay with a lead, who reads the release notes first (`procedureLines`): a bump is never taken blind. A repo
  * that ships by push gets the commit on its default branch; one that ships by pull request gets it through `landByPullRequest`
  * (the merge window, the pull request, its CI, the guard, the merge). The probe, run again, says whether the finding is still
  * past its bar.
@@ -143,7 +143,7 @@ export async function fixDeps(
   const read = await bunPlan(tools, path, input.released, input.now, input.holds)
   if (typeof read === 'string') return fail(read)
   const ready = read.plan.batches.flatMap((batch) =>
-    batch.kind === 'major' ? batch.rows.filter((row) => row.candidate) : batch.rows,
+    batch.kind === 'runtime' ? [] : batch.rows.filter((row) => row.size === 'patch'),
   )
   const all = await workspaces(tools, path)
   const bumps = besidePinners(
@@ -204,8 +204,6 @@ export async function fixDeps(
   // a package in several workspaces is named once
   const names = [...new Set(bumps.map((bump) => bump.row.name))]
   const steps = [...new Set(bumps.map(({ row }) => `- ${row.name} ${row.current} -> ${row.latest} (${row.size})`))]
-  // only a held candidate brings a major this far
-  const kind = bumps.some((bump) => bump.row.size === 'major') ? '' : 'patch and minor '
 
   const started = Date.now()
   const check = await exec(withStderr([...tools.slot, tools.make, target]), CHECK_TIMEOUT_MS, path)
@@ -223,7 +221,7 @@ export async function fixDeps(
   }
 
   const message = [
-    `chore(deps): bump ${names.length} ${kind}package${names.length === 1 ? '' : 's'}`,
+    `chore(deps): bump ${names.length} patch package${names.length === 1 ? '' : 's'}`,
     '',
     ...steps,
     '',
