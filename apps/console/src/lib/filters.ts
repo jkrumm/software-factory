@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
 import { listStateOf } from './flow.ts'
+import { READING_TABS } from './reading-list.ts'
 import { CHART_SERIES, CHART_WINDOWS, SERIES_WORD, WINDOW_WORD } from './pulse-page.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
 import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
@@ -50,9 +51,17 @@ export const needsFilters = defineControls({
 export const readingFilters = defineControls({
   id: 'reading',
   scope: 'page',
-  fields: { kind: field.enum(['', ...ARTIFACT_KINDS], ''), project: field.string(''), all: field.boolean(false) },
+  fields: {
+    kind: field.enum(['', ...ARTIFACT_KINDS], ''),
+    project: field.string(''),
+    all: field.boolean(false),
+    /** `for-you`: what is addressed to the owner; `agent`: what the agents filed besides */
+    tab: field.enum(READING_TABS, 'for-you').labels({ 'for-you': 'For you', agent: 'Agent output' }),
+    /** the words the title holds */
+    q: field.string(''),
+  },
   // the filters stay while the reader steps from one document to the next
-  retain: ['kind', 'project', 'all'],
+  retain: ['kind', 'project', 'all', 'tab', 'q'],
 })
 
 /** The window tabs are words (`30d`) so the address stays readable; the old numbers (`?days=30`, `?hours=168`) still open. */

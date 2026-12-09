@@ -1,175 +1,183 @@
-import { addressedToOwner, type ArtifactList, type CollectionList } from '@software-factory/contract'
+import type { ArtifactList } from '@software-factory/contract'
+import { ageWords } from './age.ts'
 import { type ArtifactFilters, type ArtifactRow, type CollectionEntry, type Hidden, visibleRows } from './artifacts.ts'
+import { ARTIFACT_KIND_LABEL } from './needs.ts'
 
-type Changes = NonNullable<ArtifactList['artifacts'][number]['changedSinceSeen']>
-type Collection = CollectionList['collections'][number]
+type Artifact = ArtifactList['artifacts'][number]
 
-/** An unmarked item counts as new only this long: older ones the owner never opened are in All, not in Changed. */
-const NEW_FOR_MS = 7 * 24 * 60 * 60 * 1000
+/** The two tabs: what is addressed to the owner, and what the agents filed besides. */
+export const READING_TABS = ['for-you', 'agent'] as const
+export type ReadingTab = (typeof READING_TABS)[number]
 
-/** One thing the list opens: an artifact or a collection of pages. */
-export type Subject =
-  | { kind: 'artifact'; key: string; id: string; row: ArtifactRow }
-  | { kind: 'collection'; key: string; id: string; entry: CollectionEntry }
+/** The kind column's values: an artifact's kind, or a collection of pages. */
+export type ReadingKind = Artifact['kind'] | 'collection'
+
+/** One line of the Reading table: an artifact or a collection of pages, with what the owner needs to triage it. */
+export interface ReadingRow {
+  /** `a:<id>` or `c:<id>`: the key a path names (`keyOfPath`) */
+  key: string
+  id: string
+  kind: 'artifact' | 'collection'
+  title: string
+  /** the project; empty when none is known */
+  project: string
+  type: ReadingKind
+  /** "Report", "Collection" */
+  typeWords: string
+  /** pages of a collection; null for an artifact */
+  pages: number | null
+  /** who filed it, in words; empty for a collection */
+  author: string
+  forOwner: boolean
+  /** something changed since the owner looked, or he never did: the server's `changedSinceSeen` says both */
+  unread: boolean
+  /** why Show all brought it back; null for a row the default view keeps */
+  hidden: Hidden | null
+  /** the newest change (filing, revision, comment, verdict), epoch ms */
+  changedAt: number
+  /** revisions of the artifact, or of all pages of a collection; 0 for none */
+  revisions: number
+  /** a revision exists that the owner's last look did not include */
+  revisionUnread: boolean
+  readAt: number | null
+  readRevision: number | null
+  openComments: number
+  pinned: boolean
+}
 
 const artifactKey = (id: string): string => `a:${id}`
-export const collectionKey = (id: string): string => `c:${id}`
+const collectionKey = (id: string): string => `c:${id}`
 
-export interface Changed {
-  subject: Subject
-  /** the change in words: the first one, and how many more */
-  words: string
-  /** when it changed, for the order; the filing time of a new one */
-  at: number
-  isNew: boolean
-}
+const time = (iso: string | null): number | null => (iso ? Date.parse(iso) : null)
 
-const wordsOf = (changes: Changes['changes']): string => {
-  const [first, ...rest] = changes
-  if (!first) return ''
-  return rest.length > 0 ? `${first.text} (+${rest.length} more)` : first.text
-}
-
-const latest = (times: readonly (string | null)[], fallback: number): number =>
-  Math.max(...times.flatMap((t) => (t ? [Date.parse(t)] : [])), fallback)
-
-/** What a subject changed since the owner last looked, or null when nothing did (or it is old and never opened). */
-function changedOf(subject: Subject, seen: Changes | null | undefined, filedAt: number, now: number): Changed | null {
-  if (!seen || seen.changes.length === 0) return null
-  if (seen.seenAt === null) {
-    if (now - filedAt > NEW_FOR_MS) return null
-    return { subject, words: 'New', at: filedAt, isNew: true }
-  }
-  return {
-    subject,
-    words: wordsOf(seen.changes),
-    at: latest(
-      seen.changes.map((c) => c.at),
-      Date.parse(seen.seenAt),
-    ),
-    isNew: false,
-  }
-}
-
-const artifactSubject = (row: ArtifactRow): Subject => ({
-  kind: 'artifact',
-  key: artifactKey(row.artifact.id),
-  id: row.artifact.id,
-  row,
-})
-const collectionSubject = (entry: CollectionEntry): Subject => ({
-  kind: 'collection',
-  key: collectionKey(entry.collection.id),
-  id: entry.collection.id,
-  entry,
-})
-
-const collectionFiled = (collection: Collection): number => Date.parse(collection.lastChange ?? collection.createdAt)
+const AUTHOR_WORDS: Record<Artifact['author'], string> = { lead: 'Lead', factory: 'Factory' }
 
 const collectionShown = (entry: CollectionEntry, filters: ArtifactFilters): boolean =>
   (!filters.project || entry.collection.repo === filters.project) &&
   (!filters.kind || entry.members.some((row) => row.artifact.kind === filters.kind))
 
-/**
- * What changed since the owner looked, newest change first: loose artifacts and collections (a collection stands for its
- * pages), only those addressed to him (`addressedToOwner`), whatever Show all says. A row the default view hides (a
- * replaced copy) is no news.
- */
-export function changedItems(
-  rows: readonly ArtifactRow[],
-  collections: readonly CollectionEntry[],
-  hidden: ReadonlyMap<string, Hidden>,
-  filters: ArtifactFilters,
-  now: number,
-): Changed[] {
-  const grouped = new Set(collections.flatMap((entry) => entry.collection.members))
-  const found: (Changed | null)[] = [
-    ...collections
-      .filter(
-        (entry) =>
-          collectionShown(entry, filters) && addressedToOwner({ members: entry.members.map((row) => row.artifact) }),
-      )
-      .map((entry) =>
-        changedOf(collectionSubject(entry), entry.collection.changedSinceSeen, collectionFiled(entry.collection), now),
-      ),
-    ...visibleRows(rows, filters)
-      .filter((row) => !grouped.has(row.artifact.id) && !hidden.has(row.artifact.id) && addressedToOwner(row.artifact))
-      .map((row) =>
-        changedOf(artifactSubject(row), row.artifact.changedSinceSeen, Date.parse(row.artifact.createdAt), now),
-      ),
+/** The newest of an artifact's own times: filed, last revision, and the changes the owner has not seen. */
+function changedAtOf(artifact: Artifact): number {
+  const times = [
+    Date.parse(artifact.createdAt),
+    time(artifact.latestRevisionAt),
+    ...(artifact.changedSinceSeen?.changes.map((change) => time(change.at)) ?? []),
   ]
-  return found.flatMap((item) => (item ? [item] : [])).sort((a, b) => b.at - a.at)
+  return Math.max(...times.flatMap((t) => (t === null ? [] : [t])))
 }
 
-/** The pinned collections that pass the filters, in the server's order (latest pin first). */
-export const shelves = (collections: readonly CollectionEntry[], filters: ArtifactFilters): CollectionEntry[] =>
-  collections.filter((entry) => entry.collection.pinnedAt && collectionShown(entry, filters))
+function artifactRow(row: ArtifactRow, hidden: Hidden | null): ReadingRow {
+  const { artifact } = row
+  const readRevision = artifact.readRevision
+  return {
+    key: artifactKey(artifact.id),
+    id: artifact.id,
+    kind: 'artifact',
+    title: artifact.title,
+    project: row.project ?? '',
+    type: artifact.kind,
+    typeWords: ARTIFACT_KIND_LABEL[artifact.kind] ?? artifact.kind,
+    pages: null,
+    author: AUTHOR_WORDS[artifact.author],
+    forOwner: artifact.forOwner,
+    unread: artifact.changedSinceSeen ? artifact.changedSinceSeen.changes.length > 0 : artifact.readAt === null,
+    hidden,
+    changedAt: changedAtOf(artifact),
+    revisions: artifact.revisionCount,
+    revisionUnread: readRevision !== null && readRevision < artifact.revisionCount,
+    readAt: time(artifact.readAt),
+    readRevision,
+    openComments: artifact.openComments,
+    pinned: false,
+  }
+}
 
-export interface Dated {
-  subject: Subject
-  at: number
-  /** why Show all brought it back */
-  hidden: Hidden | null
+function collectionRow(entry: CollectionEntry): ReadingRow {
+  const { collection } = entry
+  return {
+    key: collectionKey(collection.id),
+    id: collection.id,
+    kind: 'collection',
+    title: collection.title,
+    project: collection.repo,
+    type: 'collection',
+    typeWords: 'Collection',
+    pages: collection.memberCount,
+    author: '',
+    forOwner: collection.forOwner,
+    unread: collection.changedSinceSeen.changes.length > 0,
+    hidden: null,
+    changedAt: Date.parse(collection.lastChange ?? collection.createdAt),
+    revisions: collection.revisionCount,
+    revisionUnread: false,
+    readAt: time(collection.readAt),
+    readRevision: null,
+    openComments: collection.openComments,
+    pinned: collection.pinnedAt !== null,
+  }
 }
 
 /**
- * Everything that is no pinned shelf, newest first: unpinned collections stand for their pages, every other artifact for
- * itself. `rows` are already the ones the page lists (the default view or Show all).
+ * Every line of the table, pinned collections first and then the newest change first: loose artifacts and collections
+ * (a collection stands for its pages) that pass the kind and project filters. `rows` are the ones the page lists (the
+ * default view or Show all); lead evidence belongs to the Agent output tab, so it stays in whichever view.
  */
-export function datedItems(
+export function readingRows(
   rows: readonly ArtifactRow[],
   collections: readonly CollectionEntry[],
   hidden: ReadonlyMap<string, Hidden>,
   filters: ArtifactFilters,
-): Dated[] {
+): ReadingRow[] {
   const grouped = new Set(collections.flatMap((entry) => entry.collection.members))
   return [
-    ...collections
-      .filter((entry) => !entry.collection.pinnedAt && collectionShown(entry, filters))
-      .map((entry) => ({ subject: collectionSubject(entry), at: collectionFiled(entry.collection), hidden: null })),
+    ...collections.filter((entry) => collectionShown(entry, filters)).map(collectionRow),
     ...visibleRows(rows, filters)
       .filter((row) => !grouped.has(row.artifact.id))
-      .map((row) => ({
-        subject: artifactSubject(row),
-        at: Date.parse(row.artifact.createdAt),
-        hidden: hidden.get(row.artifact.id) ?? null,
-      })),
-  ].sort((a, b) => b.at - a.at)
+      .map((row) => artifactRow(row, hidden.get(row.artifact.id) ?? null)),
+  ].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.changedAt - a.changedAt)
 }
 
-const DAY = 24 * 60 * 60 * 1000
+/**
+ * The rows the page lists: every one with Show all, else those the default view keeps. Lead evidence is the agents' output
+ * and has a tab of its own, so the default view keeps it; a replaced copy and a closed Issue's Spec stay behind Show all.
+ */
+export const readingListed = (
+  rows: readonly ArtifactRow[],
+  hidden: ReadonlyMap<string, Hidden>,
+  all: boolean,
+): ArtifactRow[] =>
+  all
+    ? [...rows]
+    : rows.filter((row) => {
+        const why = hidden.get(row.artifact.id)
+        return why === undefined || why === 'evidence'
+      })
 
-export const PERIODS = ['This week', 'Last week', 'Earlier'] as const
-export type Period = (typeof PERIODS)[number]
+/** The rows of a tab. */
+export const rowsOfTab = (rows: readonly ReadingRow[], tab: ReadingTab): ReadingRow[] =>
+  rows.filter((row) => row.forOwner === (tab === 'for-you'))
 
-/** The period of a time against Monday 00:00 of the reader's week. */
-export function periodOf(at: number, now: number): Period {
-  const today = new Date(now)
-  today.setHours(0, 0, 0, 0)
-  const monday = today.getTime() - ((today.getDay() + 6) % 7) * DAY
-  if (at >= monday) return 'This week'
-  return at >= monday - 7 * DAY ? 'Last week' : 'Earlier'
+/** The rows whose title holds every word of the search, in any case. */
+export function searched(rows: readonly ReadingRow[], q: string): ReadingRow[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  return words.length === 0 ? [...rows] : rows.filter((row) => words.every((w) => row.title.toLowerCase().includes(w)))
 }
 
-/** Whether a subject passes the page's kind and project filters. */
-export const subjectShown = (subject: Subject, filters: ArtifactFilters): boolean =>
-  subject.kind === 'collection'
-    ? collectionShown(subject.entry, filters)
-    : visibleRows([subject.row], filters).length > 0
+/** What the owner's last look was: "Never", or when and which revision. */
+export function readWords(row: ReadingRow, now: number): string {
+  if (row.readAt === null) return 'Never'
+  const when = ageWords(Math.max(0, now - row.readAt))
+  return row.readRevision === null ? when : `${when} · Rev ${row.readRevision}`
+}
 
-/** The item the pane shows before one is chosen: the first the list draws, top to bottom. */
-export function firstKey(
-  changed: readonly Changed[],
-  pinned: readonly CollectionEntry[],
-  dated: readonly Dated[],
-): Subject['key'] | undefined {
-  return (
-    changed[0]?.subject.key ?? (pinned[0] ? collectionKey(pinned[0].collection.id) : undefined) ?? dated[0]?.subject.key
-  )
+/** One thing the list opens, as its address names it. */
+export interface Subject {
+  kind: 'artifact' | 'collection'
+  id: string
 }
 
 /** The item an address names, as a list key; null for any other address. */
-export function keyOfPath(pathname: string): Subject['key'] | null {
+export function keyOfPath(pathname: string): string | null {
   const [, root, second, third] = pathname.split('/')
   if (root !== 'artifacts' || !second) return null
   if (second === 'collections') return third ? collectionKey(decodeURIComponent(third)) : null
@@ -177,6 +185,6 @@ export function keyOfPath(pathname: string): Subject['key'] | null {
 }
 
 /** A key back to what it opens. */
-export function idOfKey(key: string): { kind: Subject['kind']; id: string } {
+export function idOfKey(key: string): Subject {
   return key.startsWith('c:') ? { kind: 'collection', id: key.slice(2) } : { kind: 'artifact', id: key.slice(2) }
 }

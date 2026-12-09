@@ -5,12 +5,12 @@ import {
   entriesOf,
   hiddenRows,
   kindCounts,
-  listedRows,
   projectCounts,
   projectsOfRows,
   rowsOf,
   visibleRows,
 } from '../src/lib/artifacts.ts'
+import { readingListed } from '../src/lib/reading-list.ts'
 
 type Artifact = ArtifactList['artifacts'][number]
 
@@ -127,9 +127,15 @@ describe('what the default view hides', () => {
     expect(Object.fromEntries(hiddenRows(copies('issue_5')))).toEqual({ second: 'evidence' })
   })
 
-  test('Show all lists every row', () => {
-    expect(listedRows(rows, false).map((r) => r.artifact.id)).toEqual(['spec-open', 'new'])
-    expect(listedRows(rows, true)).toHaveLength(6)
+  test('Show all lists every row, the default view all but the closed and replaced ones', () => {
+    const hidden = hiddenRows(rows)
+    // lead evidence has its own tab, so the default view keeps it
+    expect(
+      readingListed(rows, hidden, false)
+        .map((r) => r.artifact.id)
+        .sort(),
+    ).toEqual(['new', 'old', 'report-closed', 'spec-open'])
+    expect(readingListed(rows, hidden, true)).toHaveLength(6)
   })
 
   test('an Issue the cards do not reach is closed and has its project from the list itself', () => {

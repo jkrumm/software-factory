@@ -6,39 +6,119 @@ import { openFilter, pickFilter } from './shell-support.ts'
 
 const seeded = (): SeededArtifacts => JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
 
-const documents = (page: Page) =>
-  page.getByRole('region', { name: 'Artifacts and collections' }).or(page.locator('[data-reading-list]'))
 const list = (page: Page) => page.locator('[data-reading-list]')
-const card = (page: Page, title: string) => list(page).locator('[data-slot="row-list"]').filter({ hasText: title })
+/** The table's row of a title: its cell holds the link. */
+const row = (page: Page, title: string) =>
+  list(page)
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: new RegExp(title) }) })
+const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name })
 
-test('/artifacts leads to Reading with its filters, and the first item renders beside the list', async ({ page }) => {
+/** A Report of its own: the seeded ones are marked read by other tests, and the same words twice are one artifact. */
+async function fileReport(apiUrl: string, title: string): Promise<string> {
+  const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title,
+    content: `# ${title}\n\nKeep a week.\n`,
+  })
+  return artifact.id
+}
+
+test('/artifacts leads to Reading with its filters, and Reading is a table', async ({ page }) => {
   await page.goto('/artifacts?kind=report')
   await expect(page).toHaveURL(/\/reading\?kind=report/)
-  await expect(documents(page).first()).toBeVisible()
-  // beside the list, a document is on screen before the reader picks one
-  await expect(page.locator('main article, main iframe, main h1').first()).toBeVisible()
+  await expect(list(page).getByRole('table')).toBeVisible()
+  await expect(list(page).getByRole('columnheader', { name: 'Title' })).toBeVisible()
 })
 
-test('a row opens beside the list, j and k step through it, and Mark read takes an item out of Changed', async ({
-  page,
-}) => {
+test('both tabs list the right artifacts, each with its count', async ({ page }) => {
+  const { collections } = seeded()
   await page.goto('/reading')
-  const changed = card(page, 'Changed since you looked')
-  const rows = changed.getByRole('link')
-  await expect(rows.first()).toBeVisible()
-  const first = rows.first()
-  await first.click()
+  // For you: a Report no Issue owns, and the collections of such pages
+  await expect(tab(page, /^For you/)).toHaveAttribute('aria-selected', 'true')
+  await expect(row(page, collections.copy.title)).toHaveCount(1)
+  await expect(row(page, collections.pinned.title)).toHaveCount(1)
+  await expect(row(page, 'The launch report')).toHaveCount(0)
+
+  await tab(page, /^Agent output/).click()
+  await expect(page).toHaveURL(/tab=agent/)
+  await expect(row(page, 'The launch report')).toHaveCount(1)
+  await expect(row(page, collections.copy.title)).toHaveCount(0)
+
+  // the counts are those of the lists
+  const forYou = await tab(page, /^For you/).innerText()
+  const agent = await tab(page, /^Agent output/).innerText()
+  expect(forYou).toMatch(/\d/)
+  expect(agent).toMatch(/\d/)
+})
+
+test('an unread row is bold with its dot, Enter opens it and clears the dot', async ({ page, apiUrl }) => {
+  const title = `Unread notes ${Date.now()}`
+  const id = await fileReport(apiUrl, title)
+  await page.goto('/reading')
+  const mine = row(page, title)
+  await expect(mine).toHaveCount(1)
+  await expect(mine.locator('[data-unread]')).toHaveCount(1)
+  const link = mine.getByRole('link', { name: new RegExp(title) })
+  expect(Number(await link.evaluate((el) => getComputedStyle(el).fontWeight))).toBeGreaterThanOrEqual(600)
+  await expect(mine).toContainText('Never')
+
+  await mine.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${id}`))
+  // the document marks itself read and the table keeps its row, now without the dot
+  const open = row(page, title)
+  await expect(open).toHaveCount(1)
+  await expect(open.locator('[data-unread]')).toHaveCount(0)
+  expect(
+    Number(await open.getByRole('link', { name: new RegExp(title) }).evaluate((el) => getComputedStyle(el).fontWeight)),
+  ).toBeLessThan(600)
+})
+
+test('a revision after the reader looked shows its chip and is unread again', async ({ page, apiUrl }) => {
+  const title = `Retention notes ${Date.now()}`
+  const id = await fileReport(apiUrl, title)
+  await api(apiUrl, `/v1/artifacts/${id}/read`, { revision: 1 })
+  await page.goto('/reading')
+  await expect(row(page, title).locator('[data-unread]')).toHaveCount(0)
+  await expect(row(page, title)).toContainText('Rev 1')
+
+  await api(apiUrl, `/v1/artifacts/${id}/revisions`, { content: '# Retention\n\nKeep a month.\n', note: 'A month now' })
+  await page.reload()
+  const revised = row(page, title)
+  await expect(revised.locator('[data-unread]')).toHaveCount(1)
+  await expect(revised).toContainText('Rev 2')
+  await expect(revised).toContainText('Rev 1')
+})
+
+test('Mark read takes the dot off, and the search narrows the table by title', async ({ page, apiUrl }) => {
+  const title = `Findable notes ${Date.now()}`
+  await fileReport(apiUrl, title)
+  await page.goto('/reading')
+  await page.getByRole('searchbox', { name: 'Search titles' }).fill('findable')
+  await expect(page).toHaveURL(/q=findable/)
+  const rows = list(page)
+    .getByRole('row')
+    .filter({ has: page.getByRole('link') })
+  await expect(rows).toHaveCount(1)
+  const mine = row(page, title)
+  await mine.getByRole('button', { name: 'Row actions' }).click()
+  await page.getByRole('menuitem', { name: 'Mark read' }).click()
+  await expect(mine.locator('[data-unread]')).toHaveCount(0)
+})
+
+test('a row opens beside the table, j and k step through it', async ({ page }) => {
+  await page.goto('/reading')
+  const links = list(page).getByRole('link')
+  await expect(links.first()).toBeVisible()
+  await links.first().click()
   await expect(page).toHaveURL(/\/artifacts\//)
   await expect(page).not.toHaveURL(/peek=/)
-  await expect(first).toHaveAttribute('aria-current', 'page')
   const opened = page.url()
-  // a row turns read once its page is on screen: each is waited for, so no row changes under the Mark read below
-  const read = changed.getByRole('button', { name: 'Mark read', disabled: true })
-  await expect(read).toHaveCount(1)
+  await expect(list(page).getByRole('row').and(page.locator('[aria-current]'))).toHaveCount(1)
 
   await page.locator('body').press('j')
   await expect(page).not.toHaveURL(opened)
-  await expect(read).toHaveCount(2)
   await page.locator('body').press('k')
   await expect(page).toHaveURL(opened)
   // a dialog over the page has the keys
@@ -48,49 +128,37 @@ test('a row opens beside the list, j and k step through it, and Mark read takes 
   await page.keyboard.press('?')
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(page).toHaveURL(opened)
-  // the list stays beside the document
-  await expect(card(page, 'Shelves')).toBeVisible()
-
-  // a read row's button is off: the first live one takes its row out (the next one may move up into the cap)
-  const unread = changed
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('button', { name: 'Mark read', disabled: false }) })
-    .first()
-  const href = await unread.getByRole('link').getAttribute('href')
-  const picked = changed.getByRole('listitem').filter({ has: page.locator(`a[href="${href}"]`) })
-  await picked.getByRole('button', { name: 'Mark read' }).click()
-  await expect(picked).toHaveCount(0)
 })
 
 test("kind, project and Show all are the page bar's, and the address keeps them while the reader steps", async ({
   page,
 }) => {
   const { closedSpec, copy } = seeded().collections
-  await page.goto('/reading')
-  const all = list(page)
-  await expect(all.getByRole('link', { name: new RegExp(copy.title) }).first()).toBeVisible()
-  await expect(all.getByRole('link', { name: new RegExp(closedSpec.title) })).toHaveCount(0)
+  await page.goto('/reading?tab=agent')
+  await expect(row(page, 'The launch report')).toHaveCount(1)
+  await expect(row(page, closedSpec.title)).toHaveCount(0)
 
   await openFilter(page, 'Show all')
   await page.getByRole('switch', { name: 'Show all' }).click()
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/all=true/)
-  await expect(all.getByRole('link', { name: new RegExp(closedSpec.title) }).first()).toContainText('Issue closed')
+  await expect(row(page, closedSpec.title)).toContainText('Issue closed')
 
   await pickFilter(page, 'Kind', /^Spec/)
   await expect(page).toHaveURL(/kind=spec/)
-  await all
-    .getByRole('link', { name: new RegExp(closedSpec.title) })
-    .first()
-    .click()
+  await row(page, closedSpec.title).getByRole('link').click()
   await expect(page).toHaveURL(/\/artifacts\/.*kind=spec/)
+  await expect(page).toHaveURL(/tab=agent/)
+  // the older copy of a title was replaced: Show all lists it, For you holds the newer one
+  await page.goto('/reading?all=true')
+  await expect(list(page).getByRole('row').filter({ hasText: copy.title })).toHaveCount(2)
 })
 
-test('the pinned collection is a shelf: it opens beside the list with its pages, and unpins', async ({ page }) => {
+test('the pinned collection is a row: it opens beside the table with its pages, and unpins', async ({ page }) => {
   const { pinned } = seeded().collections
   await page.goto('/reading')
-  const shelf = card(page, 'Shelves')
-  await shelf.getByRole('link', { name: new RegExp(pinned.title) }).click()
+  await expect(row(page, pinned.title)).toContainText('Pinned')
+  await row(page, pinned.title).getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`/artifacts/collections/${pinned.id}`))
   await expect(page.getByRole('heading', { name: pinned.title })).toBeVisible()
   const pages = page.locator('main [data-slot="row-list"]').filter({ hasText: 'Pages' }).last()
@@ -98,36 +166,9 @@ test('the pinned collection is a shelf: it opens beside the list with its pages,
   await expect(pages.getByRole('link').first()).toContainText('Overview')
 
   await page.getByRole('button', { name: `Unpin ${pinned.title}` }).click()
-  await expect(shelf.getByRole('link', { name: new RegExp(pinned.title) })).toHaveCount(0)
+  await expect(row(page, pinned.title)).not.toContainText('Pinned')
   await page.getByRole('button', { name: `Pin ${pinned.title}` }).click()
-  await expect(shelf.getByRole('link', { name: new RegExp(pinned.title) })).toBeVisible()
-})
-
-test('a revision after the reader looked is listed with its note', async ({ page, apiUrl }) => {
-  // its own Report: the seeded ones are marked read by other tests, and the same words twice are the same artifact
-  const title = `Retention notes ${Date.now()}`
-  const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
-    repo: 'ember',
-    title,
-    content: '# Retention\n\nKeep a week.\n',
-  })
-  await api(apiUrl, `/v1/artifacts/${artifact.id}/read`, { revision: 1 })
-  await api(apiUrl, `/v1/artifacts/${artifact.id}/revisions`, {
-    content: '# Retention\n\nKeep a month.\n',
-    note: 'A month now',
-  })
-  await page.goto('/reading')
-  const row = card(page, 'Changed since you looked').getByRole('link', { name: new RegExp(title) })
-  await expect(row).toContainText('Revision 2: A month now')
-})
-
-test('the item shown before one is chosen follows a new filter', async ({ page }) => {
-  await page.goto('/reading')
-  const head = page.locator('main header').filter({ hasText: 'Revision' })
-  for (const project of ['orion', 'atlas']) {
-    await pickFilter(page, 'Project', new RegExp(`^${project}`))
-    await expect(head).toContainText(project)
-  }
+  await expect(row(page, pinned.title)).toContainText('Pinned')
 })
 
 const SIZES = [
@@ -142,7 +183,7 @@ for (const size of SIZES) {
     test.use({ viewport: { width: size.width, height: size.height } })
 
     test(
-      size.beside ? 'the list and the document sit side by side' : 'the list, then the page full screen',
+      size.beside ? 'the table and the document sit side by side' : 'the table, then the page full screen',
       async ({ page }) => {
         const { shotReport } = seeded()
         await page.goto(`/artifacts/${shotReport}`)
@@ -165,3 +206,34 @@ for (const size of SIZES) {
     )
   })
 }
+
+test.describe('the columns follow the width', () => {
+  test('1800: project and comments are columns', async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 1200 })
+    await page.goto('/reading')
+    for (const name of ['Title', 'Project', 'Kind', 'Revision', 'Changed', 'You read it', 'Comments'])
+      await expect(list(page).getByRole('columnheader', { name })).toBeVisible()
+  })
+
+  test('1180: project, when you read it and comments drop', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 900 })
+    await page.goto('/reading')
+    for (const name of ['Title', 'Kind', 'Revision', 'Changed'])
+      await expect(list(page).getByRole('columnheader', { name })).toBeVisible()
+    for (const name of ['Project', 'You read it', 'Comments'])
+      await expect(list(page).getByRole('columnheader', { name })).toHaveCount(0)
+  })
+
+  test('390: a row is two lines', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/reading')
+    const first = list(page)
+      .getByRole('row')
+      .filter({ has: page.getByRole('link') })
+      .first()
+    expect((await first.boundingBox())?.height ?? 0).toBeLessThan(90)
+    expect(await page.evaluate<number>('document.documentElement.scrollWidth - window.innerWidth')).toBeLessThanOrEqual(
+      0,
+    )
+  })
+})

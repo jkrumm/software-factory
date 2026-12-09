@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import type { ArtifactList } from '@software-factory/contract'
-import { type Collection, entriesOf, hiddenRows, listedRows, rowsOf } from '../src/lib/artifacts.ts'
+import { type Collection, entriesOf, hiddenRows, rowsOf } from '../src/lib/artifacts.ts'
 import {
-  changedItems,
-  datedItems,
-  firstKey,
+  idOfKey,
   keyOfPath,
-  periodOf,
-  shelves,
-  subjectShown,
+  readingListed,
+  readingRows,
+  readWords,
+  rowsOfTab,
+  searched,
 } from '../src/lib/reading-list.ts'
 
 type Artifact = ArtifactList['artifacts'][number]
@@ -28,7 +28,13 @@ const revised: Seen = {
   ],
 }
 
-const artifact = (id: string, createdAt: string, seen: Seen, repo = 'argo'): Artifact => ({
+const artifact = (
+  id: string,
+  createdAt: string,
+  seen: Seen,
+  repo = 'argo',
+  extra: Partial<Artifact> = {},
+): Artifact => ({
   id,
   issueId: null,
   repo,
@@ -51,6 +57,7 @@ const artifact = (id: string, createdAt: string, seen: Seen, repo = 'argo'): Art
   readRevision: null,
   forOwner: false,
   revisions: [],
+  ...extra,
 })
 
 const collection = (id: string, pinnedAt: string | null, members: string[], seen: Seen): Collection => ({
@@ -84,62 +91,123 @@ const rows = rowsOf(
 const entries = entriesOf([collection('shelf', fresh, ['member'], revised), collection('loose', null, [], quiet)], rows)
 const hidden = hiddenRows(rows)
 
-describe('changedItems', () => {
-  const items = changedItems(rows, entries, hidden, {}, NOW)
+describe('readingRows', () => {
+  const items = readingRows(rows, entries, hidden, {})
+  const row = (key: string) => items.find((item) => item.key === key)
 
-  test('holds what is new or changed, a collection for its pages, never an old unopened one', () => {
-    expect(items.map((i) => i.subject.key).sort()).toEqual(['a:new', 'a:revised', 'c:shelf'])
+  test('one line per loose artifact and per collection; a collection stands for its pages', () => {
+    expect(items.map((item) => item.key).sort()).toEqual([
+      'a:new',
+      'a:old-unread',
+      'a:quiet',
+      'a:revised',
+      'c:loose',
+      'c:shelf',
+    ])
   })
 
-  test('says the change in words, with how many more', () => {
-    expect(items.find((i) => i.subject.key === 'a:revised')?.words).toBe('Revision 2: 4507 shipped (+1 more)')
-    expect(items.find((i) => i.subject.key === 'a:new')).toMatchObject({ words: 'New', isNew: true })
+  test('the pinned collection leads, then the newest change first', () => {
+    expect(items[0]?.key).toBe('c:shelf')
+    expect(items.slice(1).map((item) => item.changedAt)).toEqual(
+      items
+        .slice(1)
+        .map((item) => item.changedAt)
+        .sort((a, b) => b - a),
+    )
   })
 
-  test('leaves a Decision to Needs you', () => {
-    const decision = rowsOf([{ ...artifact('decision_1', fresh, never), kind: 'decision' }], [])
-    expect(changedItems(decision, [], new Map(), {}, NOW)).toEqual([])
+  test('unread is what the server says changed, or an item never looked at', () => {
+    expect(row('a:new')?.unread).toBe(true)
+    expect(row('a:old-unread')?.unread).toBe(true)
+    expect(row('a:revised')?.unread).toBe(true)
+    expect(row('a:quiet')).toMatchObject({ unread: false })
   })
 
-  test("never lists a lead's evidence, alone or as a collection; Show all lists it", () => {
-    const evidence = { ...artifact('evidence', fresh, never), issueId: 'issue_1' }
-    const page = { ...artifact('page', fresh, never), issueId: 'issue_1' }
-    const mine = rowsOf([evidence, page, artifact('report', fresh, never)], [])
-    const held = entriesOf([collection('proof', null, ['page'], revised)], mine)
-    const left = hiddenRows(mine)
-    expect(changedItems(mine, held, left, {}, NOW).map((i) => i.subject.key)).toEqual(['a:report'])
-    expect(left.get('evidence')).toBe('evidence')
-    const keys = (all: boolean) => datedItems(listedRows(mine, all), held, left, {}).map((d) => d.subject.key)
-    expect(keys(false)).not.toContain('a:evidence')
-    expect(keys(true)).toContain('a:evidence')
+  test('the change time is the newest of filing, revision and the changes not seen', () => {
+    expect(row('a:revised')?.changedAt).toBe(Date.parse(fresh))
+    expect(row('a:quiet')?.changedAt).toBe(Date.parse(fresh))
+    expect(row('c:shelf')).toMatchObject({ pinned: true, pages: 1, type: 'collection' })
+  })
+
+  test('a revision the last look did not include is marked', () => {
+    const revisions = readingRows(
+      rowsOf(
+        [
+          artifact('seen', fresh, quiet, 'argo', { revisionCount: 3, readRevision: 3, readAt: fresh }),
+          artifact('behind', fresh, revised, 'argo', { revisionCount: 3, readRevision: 2, readAt: fresh }),
+          artifact('unopened', fresh, never, 'argo', { revisionCount: 1 }),
+        ],
+        [],
+      ),
+      [],
+      new Map(),
+      {},
+    )
+    const by = (key: string) => revisions.find((item) => item.key === key)
+    expect(by('a:seen')).toMatchObject({ revisions: 3, revisionUnread: false })
+    expect(by('a:behind')).toMatchObject({ revisions: 3, revisionUnread: true })
+    expect(by('a:unopened')).toMatchObject({ revisionUnread: false, readRevision: null })
   })
 
   test('follows the filters', () => {
-    expect(changedItems(rows, entries, hidden, { project: 'other' }, NOW)).toEqual([])
+    expect(readingRows(rows, entries, hidden, { project: 'other' })).toEqual([])
   })
 })
 
-describe('shelves and dates', () => {
-  test('the pinned collections are the shelves; the rest is by date, members through their collection', () => {
-    expect(shelves(entries, {}).map((e) => e.collection.id)).toEqual(['shelf'])
-    const dated = datedItems(rows, entries, hidden, {})
-    expect(dated.map((d) => d.subject.key)).not.toContain('a:member')
-    expect(dated.map((d) => d.subject.key)).toContain('c:loose')
+describe('tabs, search and the default view', () => {
+  const mixed = rowsOf(
+    [
+      artifact('mine', fresh, never, 'argo', { forOwner: true, title: 'Retention notes' }),
+      artifact('theirs', fresh, never, 'argo', { title: 'Lead evidence for 4507', issueId: 'issue_1' }),
+      artifact('copy', old, never, 'argo', { title: 'Retention notes' }),
+    ],
+    [],
+  )
+  const gone = hiddenRows(mixed)
+  const all = readingRows(mixed, [], gone, {})
+
+  test('For you holds what is addressed to the owner, Agent output the rest', () => {
+    expect(rowsOfTab(all, 'for-you').map((item) => item.key)).toEqual(['a:mine'])
+    expect(
+      rowsOfTab(all, 'agent')
+        .map((item) => item.key)
+        .sort(),
+    ).toEqual(['a:copy', 'a:theirs'])
   })
 
-  test('periods are cut at Monday', () => {
-    expect(periodOf(NOW, NOW)).toBe('This week')
-    expect(periodOf(Date.parse('2026-11-25T12:00:00.000Z'), NOW)).toBe('Last week')
-    expect(periodOf(Date.parse(old), NOW)).toBe('Earlier')
+  test("the default view keeps a lead's evidence for its tab and leaves a replaced copy to Show all", () => {
+    const keep = (on: boolean) =>
+      readingListed(mixed, gone, on)
+        .map((r) => r.artifact.id)
+        .sort()
+    expect(gone.get('theirs')).toBe('evidence')
+    expect(gone.get('copy')).toBe('superseded')
+    expect(keep(false)).toEqual(['mine', 'theirs'])
+    expect(keep(true)).toEqual(['copy', 'mine', 'theirs'])
   })
 
-  test('the first item shown is the first the list draws', () => {
-    const changed = changedItems(rows, entries, hidden, {}, NOW)
-    expect(firstKey(changed, shelves(entries, {}), [])).toBe(changed[0]?.subject.key)
-    expect(firstKey([], shelves(entries, {}), [])).toBe('c:shelf')
-    expect(firstKey([], [], [])).toBeUndefined()
+  test('the search finds titles by every word, in any case', () => {
+    expect(
+      searched(all, 'RETENTION')
+        .map((item) => item.key)
+        .sort(),
+    ).toEqual(['a:copy', 'a:mine'])
+    expect(searched(all, 'notes evidence')).toEqual([])
+    expect(searched(all, '  ')).toHaveLength(all.length)
   })
+})
 
+describe('when the owner looked', () => {
+  test('never, or how long ago and at which revision', () => {
+    const [unopened] = readingRows(rowsOf([artifact('n', fresh, never)], []), [], new Map(), {})
+    if (!unopened) throw new Error('no row')
+    expect(readWords(unopened, NOW)).toBe('Never')
+    expect(readWords({ ...unopened, readAt: Date.parse(fresh), readRevision: 2 }, NOW)).toBe('1 d ago · Rev 2')
+    expect(readWords({ ...unopened, readAt: Date.parse(fresh), readRevision: null }, NOW)).toBe('1 d ago')
+  })
+})
+
+describe('addresses and keys', () => {
   test('an address names the item it opens', () => {
     expect(keyOfPath('/artifacts/a1')).toBe('a:a1')
     expect(keyOfPath('/artifacts/collections/c1')).toBe('c:c1')
@@ -147,10 +215,8 @@ describe('shelves and dates', () => {
     expect(keyOfPath('/projects/argo/plan')).toBeNull()
   })
 
-  test('an item kept from earlier in the visit still passes the filters or leaves', () => {
-    const [item] = changedItems(rows, entries, hidden, {}, NOW)
-    if (!item) throw new Error('no item')
-    expect(subjectShown(item.subject, { project: 'argo' })).toBe(true)
-    expect(subjectShown(item.subject, { project: 'other' })).toBe(false)
+  test('a key gives back what it opens', () => {
+    expect(idOfKey('a:a1')).toEqual({ kind: 'artifact', id: 'a1' })
+    expect(idOfKey('c:c1')).toEqual({ kind: 'collection', id: 'c1' })
   })
 })
