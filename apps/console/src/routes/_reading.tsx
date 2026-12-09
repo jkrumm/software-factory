@@ -21,7 +21,7 @@ import { idOfKey, keyOfPath, readingListed, readingRows, rowsOfTab, searched } f
 import { stepIndex } from '@/lib/shortcuts'
 
 export const Route = createFileRoute('/_reading')({
-  /** `kind` shows one kind, `project` one project, `tab` the tab and `all` the pages the default view leaves out: `/reading?kind=report` is a linkable view. */
+  /** `kind` shows one kind, `project` one project, `who` the tab (For you or Agent output) and `all` the pages the default view leaves out: `/reading?kind=report` is a linkable view. */
   validateSearch: readingFilters.validateSearch,
   search: { middlewares: readingFilters.middlewares },
   component: Reading,
