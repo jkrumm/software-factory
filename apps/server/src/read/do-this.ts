@@ -12,12 +12,20 @@ const utc = (at: Date | string): string => `${new Date(at).toISOString().slice(0
 /** `text` as one shell word. */
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
 
+/** The command that gives one answer to an owner gate: the one place it is composed. */
+export const gateCommand = (gate: string, answer: string): string =>
+  `factory gate answer ${gate} --answer ${quoted(answer)}`
+
+/** A block before its place is worded. */
+type Plan = Omit<DoThis, 'where'>
+
 const number = (issue: string): string => issue.replace(/^issue_/, '')
 
 /** What a work-repo item shows the read token: that there is something, never what. */
 export const REDACTED_DO_THIS: DoThis = {
   steps: ['The words of work in a private repository are not shown here.'],
   machine: null,
+  where: null,
   command: null,
   ends: null,
 }
@@ -63,7 +71,7 @@ export interface DoThisFacts {
 const takenAt = (at: Date, now: Date): string =>
   at.getTime() > now.getTime() ? `on ${utc(at)}` : `at its next pass (due since ${utc(at)})`
 
-function errandDoThis(facts: DoThisFacts): DoThis {
+function errandPlan(facts: DoThisFacts): Plan {
   if (facts.need === 'approval')
     return {
       steps: [
@@ -88,10 +96,9 @@ function errandDoThis(facts: DoThisFacts): DoThis {
   }
 }
 
-function gateDoThis(facts: DoThisFacts): DoThis {
+function gatePlan(facts: DoThisFacts): Plan {
   const answers = facts.answers ?? []
-  const command = (answer: string): string => `factory gate answer ${facts.id} --answer ${quoted(answer)}`
-  const given = facts.defaultAnswer !== null ? command(facts.defaultAnswer) : null
+  const given = facts.defaultAnswer !== null ? gateCommand(facts.id, facts.defaultAnswer) : null
   const steps =
     answers.length === 0
       ? [
@@ -115,8 +122,7 @@ function gateDoThis(facts: DoThisFacts): DoThis {
   }
 }
 
-/** What to do about one item, by its kind. */
-export function doThisOf(facts: DoThisFacts): DoThis {
+function planOf(facts: DoThisFacts): Plan {
   switch (facts.kind) {
     case 'decision':
       return {
@@ -147,9 +153,9 @@ export function doThisOf(facts: DoThisFacts): DoThis {
           : null,
       }
     case 'gate':
-      return gateDoThis(facts)
+      return gatePlan(facts)
     case 'errand':
-      return errandDoThis(facts)
+      return errandPlan(facts)
     case 'held_signal': {
       const repo = facts.repo ?? facts.unrouted?.proposal ?? '<repo>'
       return {
@@ -181,10 +187,19 @@ export function doThisOf(facts: DoThisFacts): DoThis {
   }
 }
 
-/** How to lift what he set himself: a drain is set to run, a pause is woken by his word. */
-export function liftOf(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'>, now: Date): DoThis {
+/** A plan with the words of its place, the one table the steps use too. */
+const finish = (plan: Plan): DoThis => ({ ...plan, where: plan.machine ? WHERE_WORDS[plan.machine] : null })
+
+/** What to do about one item, by its kind. */
+export const doThisOf = (facts: DoThisFacts): DoThis => finish(planOf(facts))
+
+/** How to lift what he set himself: a drain is set to run, a pause is woken by his word. `over` is `drainLapsed`'s answer for a switch. */
+export function liftOf(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'>, over: boolean): DoThis {
+  return finish(liftPlan(setting, over))
+}
+
+function liftPlan(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'>, over: boolean): Plan {
   if (setting.kind === 'switch') {
-    const over = setting.until !== null && Date.parse(setting.until) <= now.getTime()
     return {
       steps: [
         over

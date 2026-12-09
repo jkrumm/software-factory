@@ -86,7 +86,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: 
         summary: switchSummary(row, wholeDrained),
         since: row.set_at.toISOString(),
         until,
-        doThis: liftOf({ kind: 'switch', repo, issue: null, until }, now),
+        doThis: liftOf({ kind: 'switch', repo, issue: null, until }, row.lapsed),
         work: repo !== null && isWorkRepo(repo, open),
       }
     }),
@@ -103,7 +103,7 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: 
         summary: plain(row.detail ?? '', 200),
         since: row.began.toISOString(),
         until,
-        doThis: liftOf({ kind: 'pause', repo: row.repo, issue: row.id, until }, now),
+        doThis: liftOf({ kind: 'pause', repo: row.repo, issue: row.id, until }, false),
         work: isWorkRepo(row.repo, open),
       }
     }),

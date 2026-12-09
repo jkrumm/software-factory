@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { DoThis } from '@software-factory/contract'
-import { doThisOf, type DoThisFacts, liftOf, REDACTED_DO_THIS } from '../../src/read/do-this.ts'
+import { doThisOf, type DoThisFacts, gateCommand, liftOf, REDACTED_DO_THIS } from '../../src/read/do-this.ts'
 
 /** What the owner does about each kind of need: the steps, the machine, the command and when it ends by itself. */
 const NOW = new Date('2026-12-09T12:00:00Z')
@@ -81,6 +81,18 @@ test('an owner gate gives the command of its default, or the command to fill in,
   expect(none.steps[0]).toStartWith('Write your answer')
 })
 
+test('the place is worded once: the header and the steps come from one table, and a gate answer has one composer', () => {
+  expect(doThisOf(facts({ kind: 'errand', id: 'errand_7', host: 'portal' }))).toMatchObject({
+    machine: 'portal',
+    where: 'In the web portal it names',
+  })
+  expect(doThisOf(facts({ kind: 'review', id: 'artifact_1' })).where).toBe('In the Console')
+  expect(gateCommand('gate_12', "it's the grid")).toBe("factory gate answer gate_12 --answer 'it'\\''s the grid'")
+  expect(doThisOf(facts({ kind: 'gate', id: 'gate_12', defaultAnswer: 'a', answers: [{ answer: 'a' }] })).command).toBe(
+    gateCommand('gate_12', 'a'),
+  )
+})
+
 test('an Errand names the machine its words name, and an approval is the Console button', () => {
   const mac = parsed(
     doThisOf(facts({ kind: 'errand', id: 'errand_1', host: 'macbook', command: 'make secrets-seed', need: 'secret' })),
@@ -132,27 +144,27 @@ test('a long wait says nothing is to be done, gives the look at it and says when
 
 test('what he set himself is lifted by a command from the mini, with the date it ends by itself', () => {
   expect(
-    parsed(liftOf({ kind: 'switch', repo: 'argo', issue: null, until: '2026-12-10T06:00:00Z' }, NOW)),
+    parsed(liftOf({ kind: 'switch', repo: 'argo', issue: null, until: '2026-12-10T06:00:00Z' }, false)),
   ).toMatchObject({
     machine: 'mini',
     command: 'factory queue set run --project argo',
     ends: 'The drain ends by itself on 2026-12-10 06:00 UTC.',
   })
-  expect(liftOf({ kind: 'switch', repo: null, issue: null, until: null }, NOW)).toMatchObject({
+  expect(liftOf({ kind: 'switch', repo: null, issue: null, until: null }, false)).toMatchObject({
     command: 'factory queue set run',
     ends: null,
   })
-  expect(liftOf({ kind: 'switch', repo: 'argo', issue: null, until: '2026-12-09T06:00:00Z' }, NOW).ends).toBeNull()
-  expect(liftOf({ kind: 'pause', repo: 'argo', issue: 'issue_301', until: null }, NOW)).toMatchObject({
+  expect(liftOf({ kind: 'switch', repo: 'argo', issue: null, until: '2026-12-09T06:00:00Z' }, true).ends).toBeNull()
+  expect(liftOf({ kind: 'pause', repo: 'argo', issue: 'issue_301', until: null }, false)).toMatchObject({
     machine: 'mini',
     command: "factory issue note 301 'go on' --wake",
     ends: null,
   })
-  expect(liftOf({ kind: 'pause', repo: 'argo', issue: 'issue_301', until: '2026-12-11T09:00:00Z' }, NOW).ends).toBe(
+  expect(liftOf({ kind: 'pause', repo: 'argo', issue: 'issue_301', until: '2026-12-11T09:00:00Z' }, false).ends).toBe(
     'It wakes by itself on 2026-12-11 09:00 UTC.',
   )
 })
 
 test('the redacted block names no command, machine or date', () => {
-  expect(parsed(REDACTED_DO_THIS)).toMatchObject({ machine: null, command: null, ends: null })
+  expect(parsed(REDACTED_DO_THIS)).toMatchObject({ machine: null, where: null, command: null, ends: null })
 })

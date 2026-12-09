@@ -100,7 +100,7 @@ export const NeedItem = z
         question: z.string(),
         default: z.string().nullable(),
         /** each answer and what it does; absent for a gate whose row stated none */
-        answers: z.array(GateOption).optional(),
+        answers: z.array(GateOption.extend({ command: z.string() })).optional(),
       })
       .optional(),
   })

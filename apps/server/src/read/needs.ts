@@ -10,7 +10,7 @@ import {
   YOURS_KINDS,
 } from '@software-factory/contract'
 import { readChain } from './chain.ts'
-import { doThisOf, REDACTED_DO_THIS } from './do-this.ts'
+import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { type HeldCounts, nextOf, type Planning, planningOf, readSettingHolds } from './needs-next.ts'
@@ -465,7 +465,16 @@ export async function readNeeds(
         repo: row.repo,
         title: plain(row.question, 120),
         summary: plain(gateSummary(row.default_answer, row.due), 200),
-        gate: { question: row.question, default: row.default_answer, ...(row.answers && { answers: row.answers }) },
+        gate: {
+          question: row.question,
+          default: row.default_answer,
+          ...(row.answers && {
+            answers: row.answers.map((option) => ({
+              ...option,
+              command: gateCommand(`gate_${row.id}`, option.answer),
+            })),
+          }),
+        },
         defaultAt: row.default_answer !== null && row.due !== null ? row.due.toISOString() : null,
         judge: null,
         link: { type: 'issue', id: row.issue_id },

@@ -64,7 +64,8 @@
         "steps": ["On the MacBook, run the command.", "Then press Done, or Turn back with a note."],
         "machine": "macbook",
         "command": "run-install --host laptop",
-        "ends": null
+        "ends": null,
+        "where": "On the MacBook"
       }
     }
   ],
@@ -95,7 +96,8 @@
         "steps": ["Run the command on the mini to set it to run."],
         "machine": "mini",
         "command": "factory queue set run",
-        "ends": null
+        "ends": null,
+        "where": "In a terminal on the mini"
       }
     }
   ],

@@ -988,8 +988,16 @@ describe('filing at merge', () => {
       question: 'Ship the beta?',
       default: 'yes',
       answers: [
-        { answer: 'yes', does: 'the beta ships' },
-        { answer: 'no', does: 'it waits' },
+        {
+          answer: 'yes',
+          does: 'the beta ships',
+          command: expect.stringMatching(/^factory gate answer gate_\d+ --answer 'yes'$/),
+        },
+        {
+          answer: 'no',
+          does: 'it waits',
+          command: expect.stringMatching(/^factory gate answer gate_\d+ --answer 'no'$/),
+        },
       ],
     })
     const queue = value(await queueView(world.deps)).queue

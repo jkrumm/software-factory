@@ -131,7 +131,9 @@ test('each open card says what to do, on which machine, and a command copies as 
   await expect(doThis('The queue spec')).toContainText('give a verdict')
 
   await open(page, 'Rotate the argo deploy key')
-  await expect(doThis('Rotate the argo deploy key').getByTestId('do-this-machine')).toHaveText('In a web portal')
+  await expect(doThis('Rotate the argo deploy key').getByTestId('do-this-machine')).toHaveText(
+    'In the web portal it names',
+  )
   await expect(doThis('Rotate the argo deploy key')).toContainText('do what the detail says')
 
   // an Errand with a command: the machine its words name, the command as the server wrote it
