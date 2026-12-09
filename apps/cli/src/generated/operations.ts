@@ -1762,6 +1762,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'until', flag: 'until', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'reach', flag: 'reach', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'workRepos', flag: 'work-repos', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'sign', flag: 'sign', kind: 'string', repeatable: true, required: false, untyped: false },
       { name: 'freeze', flag: 'freeze', kind: 'string', repeatable: true, required: false, untyped: false },
       { name: 'letterTz', flag: 'letter-tz', kind: 'string', repeatable: false, required: false, untyped: false },
       {
