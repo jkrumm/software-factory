@@ -6,6 +6,7 @@ apps/console/src/lib/plan-roadmap.ts paused  # the state word of a plan (read pl
 apps/console/src/lib/pulse-page.ts waiting  # the Pulse's four states (Running, Waiting, Ready, Held), the words of the concept the owner read (docs/language.md "Where work stands")
 apps/console/src/lib/pulse-page.ts ready  # the Pulse's four states (Running, Waiting, Ready, Held), the words of the concept the owner read (docs/language.md "Where work stands")
 apps/console/src/lib/pulse-page.ts held  # the Pulse's four states (Running, Waiting, Ready, Held), the words of the concept the owner read (docs/language.md "Where work stands")
+apps/console/src/lib/work-table.tsx held  # the Held tab of Work: one of the Pulse's four states, the words of the concept the owner read (docs/language.md "Where work stands")
 apps/console/src/lib/roadmap-page.ts waiting  # the board's plan strip classes plan rows, not Issues: ready, waiting on the factory, held (docs/language.md "Where work stands"; RoadmapStrip)
 apps/console/src/lib/roadmap-page.ts ready  # the board's plan strip classes plan rows, not Issues: ready, waiting on the factory, held (docs/language.md "Where work stands"; RoadmapStrip)
 apps/console/src/lib/roadmap-page.ts held  # the board's plan strip classes plan rows, not Issues: ready, waiting on the factory, held (docs/language.md "Where work stands"; RoadmapStrip)

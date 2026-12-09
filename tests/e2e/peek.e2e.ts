@@ -89,10 +89,11 @@ test('the peek address reloads into the same state, and back closes it', async (
 
 test('another card swaps what the peek shows in one history step; Escape closes it all', async ({ page, apiUrl }) => {
   const flow = await api<Flow>(apiUrl, '/v1/flow')
-  const open = Object.values(flow.states).flatMap((s) => s.issues)
-  const a = open[0]
+  // Work's first tab lists what moves: a queued Issue may be held, so it is left out
+  const open = Object.entries(flow.states).flatMap(([stored, s]) => (stored === 'queued' ? [] : s.issues))
+  const a = open.find((issue) => open.some((other) => other.id !== issue.id && other.repo === issue.repo))
   const b = open.find((issue) => issue.id !== a?.id && issue.repo === a?.repo)
-  if (!a || !b) throw new Error('the seed has fewer than two open Issues of one project')
+  if (!a || !b) throw new Error('the seed has fewer than two moving Issues of one project')
   await page.goto(`/work?project=${a.repo}`)
   await page.getByRole('link', { name: a.title, exact: true }).first().click()
   await expect(panel(page).getByRole('heading', { level: 1, name: a.title })).toBeVisible()

@@ -6,7 +6,6 @@ import {
   type IssueOutcome,
   limitName,
   OPEN_ISSUE_STATES,
-  type PulseModel,
   PULSE_STATES,
   pulseReasonOf,
   pulseStateOf,
@@ -22,6 +21,19 @@ export type WorkState = (typeof WORK_STATES)[number]
 
 export const STATE_WORDS: Record<WorkState, string> = { ...STATE_WORD, closed: 'Closed' }
 
+/** The tabs of Work: three lists of Issues by what they do now, and the chain of who waits on whom. */
+export const WORK_TABS = ['moving', 'held', 'done', 'chain'] as const
+export type WorkTab = (typeof WORK_TABS)[number]
+
+const TAB_STATES: Record<Exclude<WorkTab, 'chain'>, readonly WorkState[]> = {
+  moving: ['running', 'waiting', 'ready'],
+  held: ['held'],
+  done: ['closed'],
+}
+
+/** Whether a row stands on a tab; the chain speaks of every open Issue. */
+export const inTab = (row: Pick<WorkRow, 'state'>, tab: WorkTab): boolean =>
+  tab === 'chain' ? row.state !== 'closed' : TAB_STATES[tab].includes(row.state)
 /** The reason in the words the list shows: one word per stored kind, so the filter's choices are told apart. */
 export const REASON_WORDS: Record<ReasonKind, string> = {
   working: 'A lead works on it',
@@ -63,9 +75,18 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   regressed: 'Stalled, regressed',
 }
 
-export const REASON_KEYS = Object.keys(REASON_WORDS) as ReasonKind[]
+/** How a closed Issue ended: its "why" in the Done tab. */
+const OUTCOME_WORDS: Record<IssueOutcome, string> = {
+  done: 'Done',
+  dropped: 'Dropped',
+  healed: 'Healed',
+  cancelled: 'Cancelled',
+}
 
-export const reasonLabel = (key: string): string => REASON_WORDS[key as ReasonKind] ?? key
+/** What the "why" column says: the reason an open Issue stands where it does, the outcome of a closed one. */
+export const WHY_WORDS: Record<string, string> = { ...REASON_WORDS, ...OUTCOME_WORDS }
+
+export const WHY_KEYS = Object.keys(WHY_WORDS)
 
 /** One Issue as the list, the board and the chain read it. */
 export interface WorkRow {
@@ -76,23 +97,14 @@ export interface WorkRow {
   origin: IssueOrigin
   kind: IssueKind
   state: WorkState
-  /** the stored reason (`?reason=`); null for a closed Issue */
+  /** the stored reason (`?reason=`), or for a closed Issue how it ended */
   reason: string | null
-  /** the sentence behind the reason, or how a closed Issue ended */
-  detail: string | null
   seat: FlowIssue['seat']
   /** when it entered its state (closed: when it closed) */
   since: string
   /** the time in that state, ms, and the longest of all listed rows, filtered ones too: a filter keeps the bar's length */
   age: number
   oldest: number
-}
-
-const OUTCOME_WORDS: Record<IssueOutcome, string> = {
-  done: 'Done',
-  dropped: 'Dropped',
-  healed: 'Healed',
-  cancelled: 'Cancelled',
 }
 
 type Unaged = Omit<WorkRow, 'age' | 'oldest'>
@@ -111,7 +123,6 @@ export function workRows(data: FlowModel, now: number, closed: boolean): WorkRow
         kind: issue.kind,
         state: pulseStateOf(input),
         reason: pulseReasonOf(input),
-        detail: issue.queue?.message ?? null,
         seat: issue.seat,
         since: issue.since,
       }
@@ -126,8 +137,7 @@ export function workRows(data: FlowModel, now: number, closed: boolean): WorkRow
         origin: issue.origin,
         kind: issue.kind,
         state: 'closed',
-        reason: null,
-        detail: OUTCOME_WORDS[issue.outcome],
+        reason: issue.outcome,
         seat: issue.seat,
         since: issue.closedAt,
       }))
@@ -142,44 +152,6 @@ export const stateCounts = (rows: readonly Pick<WorkRow, 'state'>[]): Record<Wor
   for (const row of rows) counts[row.state] += 1
   return counts
 }
-
-/** The longest time an Issue of a state has stood in it, ms; null for none. */
-export const oldestOf = (rows: readonly Pick<WorkRow, 'state' | 'age'>[], state: WorkState): number | null =>
-  rows.reduce<number | null>((most, row) => (row.state === state ? Math.max(most ?? 0, row.age) : most), null)
-
-/** What the Ready work stands on when no one limit holds it: "4 being filed, 1 next in line"; '' with nothing ready. */
-export function readyBreakdown(rows: readonly Pick<WorkRow, 'state' | 'reason'>[]): string {
-  const counts = new Map<string, number>()
-  for (const row of rows)
-    if (row.state === 'ready' && row.reason) counts.set(row.reason, (counts.get(row.reason) ?? 0) + 1)
-  return [...counts]
-    .toSorted((a, b) => b[1] - a[1])
-    .map(([reason, count]) => `${count} ${reasonLabel(reason).toLowerCase()}`)
-    .join(', ')
-}
-
-/** One lead the Pulse calls stalled. */
-export interface Stuck {
-  number: number
-  words: string
-}
-
-/** What the server itself calls stuck: a stalled lead. A hold is no exception, and an incident is not stuck work. */
-export const stuckOf = (exceptions: PulseModel['exceptions']): Stuck[] =>
-  exceptions.flatMap((entry) =>
-    entry.kind === 'stalled' && entry.issue ? [{ number: numberOf(entry.issue), words: entry.words }] : [],
-  )
-
-/** The verdict of a state's cell: only Waiting (a stalled lead) can be stuck. */
-export function stuckVerdict(
-  state: WorkState,
-  named: number | null,
-): { tone: 'warn' | 'good'; label: string } | undefined {
-  if (named === null || state !== 'waiting') return undefined
-  return { tone: named > 0 ? 'warn' : 'good', label: named > 0 ? `${named} stalled` : 'none stalled' }
-}
-
-export const NOTHING_STUCK = 'No stalled lead'
 
 const IN_WORK_REASONS = [
   'working',
@@ -218,5 +190,32 @@ export function workSearchOf(search: Record<string, unknown>): Record<string, un
       ? LEGACY_FILTERS[list]
       : null
   if (!picked && !project && !origin) return null
-  return { ...rest, ...(project ? { project } : {}), ...(origin ? { origin } : {}), ...picked }
+  const target = { ...rest, ...(project ? { project } : {}), ...(origin ? { origin } : {}), ...picked }
+  return workTabSearch(target) ?? target
+}
+
+const LIST_STATES = ['running', 'waiting', 'ready', 'held', 'closed'] as const
+
+/**
+ * The search an address of the retired forms stands for, or null where it is right as it is: `as=list` and `as=board`
+ * are the Moving tab, and a `state` filter that names only Held or only Closed is the Held or the Done tab (Moving
+ * lists the other states, so a filter naming Held beside them narrows to those).
+ */
+export function workTabSearch(search: Record<string, unknown>): Record<string, unknown> | null {
+  const { as, state, ...rest } = search
+  if (as === 'held' || as === 'done' || as === 'chain') return null
+  const asked = typeof state === 'string' ? state.split(',').filter((word) => LIST_STATES.some((s) => s === word)) : []
+  const moving = asked.filter((word) => TAB_STATES.moving.some((s) => s === word))
+  const closed = asked.includes('closed')
+  const held = asked.includes('held')
+  const retired = as !== undefined && as !== 'moving'
+  if (moving.length === 0 && (held || closed)) {
+    // a reason of the Held tab stays; a closed Issue has no reason but how it ended
+    if (!closed || held) return { ...rest, as: 'held' }
+    const { reason: _reason, ...kept } = rest
+    return { ...kept, as: 'done' }
+  }
+  const same = typeof state !== 'string' || moving.join(',') === state
+  if (!retired && same) return null
+  return { ...rest, ...(moving.length > 0 ? { state: moving.join(',') } : {}) }
 }
