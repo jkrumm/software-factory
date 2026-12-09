@@ -4,6 +4,7 @@ import {
   type ProjectIndexModel,
   type ProjectIndexRow,
   type ProjectMedian,
+  type ReasonCount,
 } from '@software-factory/contract'
 import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
@@ -16,7 +17,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { reusesKey } from '../kernel/row-facts.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { SHIPPED_OUTCOMES } from './kpis-cycle.ts'
-import { readIncidents, readOpenRegressions } from './production.ts'
+import { readIncidents, readOpenRegressions, type RegressionRow } from './production.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { readProjectQueues } from './project-queue.ts'
 import { admissionWaits } from './queue-time.ts'
@@ -92,6 +93,14 @@ function medianOf(samples: readonly { at: Date; ms: number }[], now: Date): Proj
   const recent = samples.filter((s) => s.at.getTime() >= cut).map((s) => s.ms)
   const before = samples.filter((s) => s.at.getTime() < cut).map((s) => s.ms)
   return { ms: percentile(recent, 0.5), n: recent.length, beforeMs: percentile(before, 0.5), beforeN: before.length }
+}
+
+/** The count the Issue of the oldest regression is in, by its state: its fix is not started, in work or being checked. */
+function fixOf(rows: readonly RegressionRow[] | undefined): ReasonCount | null {
+  const oldest = (rows ?? []).reduce<RegressionRow | null>((min, r) => (min === null || r.at < min.at ? r : min), null)
+  if (!oldest || oldest.state === 'closed') return null
+  if (oldest.state === 'watching') return 'checking'
+  return oldest.state === 'working' || oldest.state === 'waiting' ? 'inWork' : 'notStarted'
 }
 
 /** Shipped per hour, oldest first, the last hour ending at `now`. */
@@ -317,6 +326,7 @@ export async function readProjectIndex(
           incidents: incidents.get(project.name)?.length ?? 0,
           incidentAt: at(earliest(incidents.get(project.name))),
           regressionAt: at(earliest(regressions.get(project.name))),
+          regressionFix: fixOf(regressions.get(project.name)),
         },
         plan: plans.get(project.name) ?? { done: 0, total: 0 },
         leads: {

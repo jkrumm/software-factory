@@ -1,8 +1,9 @@
-import type { ProjectIndexModel, ProjectIndexRow } from '@software-factory/contract'
+import type { ProjectIndexModel, ProjectIndexRow, ReasonCount } from '@software-factory/contract'
+import { format } from './format.ts'
 
 /**
  * The Projects section of the Factory page: which projects have something to look at and why. A line carries three
- * figures, the Issues left, the hygiene findings and the production status; a project with none of them is folded into
+ * figures, the Issues left, the hygiene findings and the production sentence; a project with none of them is folded into
  * one line. The read is `GET /v1/projects` (`ProjectIndexRow`), the screen `components/factory/projects.tsx`.
  */
 
@@ -32,7 +33,7 @@ export interface ProjectLine {
   /** Issues not started or in work: the Issues left to do */
   left: number
   running: number
-  /** Issues in Watch: shipped, their watch is on; they are not left to do */
+  /** Issues in Watch: shipped, their watch is on; they are not left to do, and the production sentence counts them */
   watching: number
   /** a queue switch holds the project: its Issues are held, not waiting for a lead */
   held: boolean
@@ -47,6 +48,8 @@ export interface ProjectLine {
   /** the production status: an incident open, or a regression whose Issue is still open */
   production: 'incident' | 'regressed' | null
   productionSince: string | null
+  /** where the oldest regression's Issue stands; null with no regression */
+  fix: ReasonCount | null
   severity: Severity
 }
 
@@ -81,6 +84,7 @@ export function lineOf(row: ProjectIndexRow, now: number): ProjectLine {
     production: status,
     productionSince:
       status === 'incident' ? production.incidentAt : status === 'regressed' ? production.regressionAt : null,
+    fix: status === 'regressed' ? production.regressionFix : null,
     severity,
   }
 }
@@ -92,6 +96,10 @@ export interface ProjectLines {
   clean: string[]
 }
 
+/** Among regressions the one whose fix is furthest off comes first; every other line ranks alike. */
+const FIX_RANK: Record<ReasonCount, number> = { notStarted: 0, inWork: 1, checking: 2 }
+const fixRank = (line: ProjectLine): number => (line.severity === 'regressed' && line.fix ? FIX_RANK[line.fix] : 0)
+
 export function projectLines(model: ProjectIndexModel, now: number): ProjectLines {
   const all = model.projects.map((row) => lineOf(row, now))
   const lines = all
@@ -99,6 +107,7 @@ export function projectLines(model: ProjectIndexModel, now: number): ProjectLine
     .sort(
       (a, b) =>
         RANK[b.severity] - RANK[a.severity] ||
+        fixRank(a) - fixRank(b) ||
         b.left - a.left ||
         (b.findings ?? 0) - (a.findings ?? 0) ||
         a.name.localeCompare(b.name),
@@ -112,32 +121,48 @@ export function projectLines(model: ProjectIndexModel, now: number): ProjectLine
 
 // -- words ---------------------------------------------------------------------------------------------------------------
 
-/** "3 left" with what runs: "3 left, 1 running"; a project under the owner's switch says so; none left is a dash. */
+/** "3, 1 running": the Issues left and how many a lead works on now; a project under the owner's switch says so. */
 export function leftWords(line: ProjectLine): string {
-  if (line.left === 0) return line.watching > 0 ? `${line.watching} in Watch` : 'None'
-  if (line.held) return `${line.left} behind your switch`
+  if (line.left === 0) return 'None'
+  if (line.held) return `${line.left}, held by your switch`
   return line.running > 0 ? `${line.left}, ${line.running} running` : String(line.left)
 }
 
-/** "5 findings, 3 d, 1 check did not run": what the newest full pass found; a project never swept is a dash. */
-export function hygieneWords(line: ProjectLine): string {
-  if (line.findings === null) return '\u2013'
-  const parts: string[] = []
-  if (line.findings > 0) {
-    parts.push(`${line.findings} ${line.findings === 1 ? 'finding' : 'findings'}`)
-    if (line.standingMs !== null) parts.push(ageShort(line.standingMs))
-  }
-  if (line.notRun > 0) parts.push(`${line.notRun} ${line.notRun === 1 ? 'check' : 'checks'} did not run`)
-  if (line.judgment !== 'answered') parts.push(line.judgment === 'failed' ? 'judgment failed' : 'files not judged')
-  const words = parts.join(', ')
-  return words ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : 'Clean'
+export interface HygieneWords {
+  /** the findings and the age of the oldest; with none, "Clean" only when everything ran; "Not checked yet" before the first pass */
+  found: string
+  /** what did not run: never a finding, said apart and quietly */
+  note: string | null
 }
 
-export const PRODUCTION_WORDS = { incident: 'Incident open', regressed: 'Regressed' } as const
+/** "5 findings, oldest 3 d" and, apart from it, "1 check did not run": what the newest full pass found. */
+export function hygieneWords(line: ProjectLine): HygieneWords {
+  if (line.findings === null) return { found: 'Not checked yet', note: null }
+  const notes: string[] = []
+  if (line.notRun > 0) notes.push(`${line.notRun} ${line.notRun === 1 ? 'check' : 'checks'} did not run`)
+  if (line.judgment !== 'answered') notes.push('docs not checked')
+  const note = notes.join(', ')
+  if (line.findings === 0) return note ? { found: 'No findings', note } : { found: 'Clean', note: null }
+  const single = line.findings === 1
+  // a pass of this minute has nothing to say about age
+  const stood = line.standingMs === null || line.standingMs < MINUTE ? null : ageShort(line.standingMs)
+  const age = stood === null ? '' : single ? `, ${stood} old` : `, oldest ${stood}`
+  return { found: `${line.findings} ${single ? 'finding' : 'findings'}${age}`, note: note || null }
+}
 
-/** "Incident open, 3 h": what the status is and how long it has stood. */
-export function productionWords(line: ProjectLine, now: number): string {
-  if (!line.production) return '\u2013'
-  const since = line.productionSince ? `, ${ageShort(now - Date.parse(line.productionSince))}` : ''
-  return `${PRODUCTION_WORDS[line.production]}${since}`
+/** Where a regression's fix stands, as it reads after "Regressed, ". */
+const FIX_WORDS: Record<ReasonCount, string> = {
+  notStarted: 'fix not started',
+  inWork: 'fix in work',
+  checking: 'fix in Watch',
+}
+
+/** "Incident open since 6 Dec", "Regressed, fix in work", "2 Issues in Watch", or nothing: what production has to say. */
+export function productionWords(line: ProjectLine): string {
+  if (line.production === 'incident') {
+    const since = line.productionSince ? ` since ${format.date(new Date(line.productionSince), 'day')}` : ''
+    return `Incident open${since}`
+  }
+  if (line.production === 'regressed') return line.fix ? `Regressed, ${FIX_WORDS[line.fix]}` : 'Regressed'
+  return line.watching > 0 ? `${line.watching} ${line.watching === 1 ? 'Issue' : 'Issues'} in Watch` : ''
 }

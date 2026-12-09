@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { HygieneCatalogueEntry } from './hygiene-catalogue.ts'
 import { IssueRef } from './planning.ts'
+import { REASON_COUNTS } from './reasons.ts'
 import { WorkCounts } from './work-words.ts'
 
 /**
@@ -104,6 +105,8 @@ export const ProjectIndexRow = z
       incidentAt: at.nullable(),
       /** the oldest first regression among the Issues still open: a regression healed and closed is history, not a status */
       regressionAt: at.nullable(),
+      /** where that regression's Issue stands, the fix's own count (not started, in work, checking); null with no regression */
+      regressionFix: z.enum(REASON_COUNTS).nullable(),
     }),
     /** the plan's rows, and those whose Issue closed (`factory project show`'s `done`); 0 of 0 with no plan */
     plan: z.strictObject({ done: z.number().int().min(0), total: z.number().int().min(0) }),

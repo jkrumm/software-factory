@@ -7,102 +7,107 @@ import { ROW_LINK } from '@/components/pulse/list-card'
 import {
   hygieneWords,
   leftWords,
-  PRODUCTION_WORDS,
   productionWords,
   projectLines,
   type ProjectLine,
   STANDING_FINDING_MS,
 } from '@/lib/factory-projects'
-import { prefetchProject, useProjectIndex } from '@/queries/projects'
+import { prefetchProject, prefetchProjectTab, useProjectIndex } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
 
-/** The list is one grid of the project and three figures; a line takes its tracks from it, so the figures align down the page. Below that width a line is its name and the figures it has, side by side. */
-const TRACKS = '@regular:grid-cols-[2fr_1fr_1fr_1fr]'
+/** The list is one grid of the project and three figures; a line takes its tracks from it, so the figures align down the page. Below that width a line is its name, then each figure it has on a line of its own behind the column's name, an incident or a regression first. */
+const TRACKS = '@regular:grid-cols-[1fr_2fr_2fr_1fr]'
 const LINE = '@regular:col-span-4 @regular:grid-cols-subgrid'
 const MUTED = 'text-muted-foreground'
 
-const LEFT_TITLE =
-  'Issues not started or in work. Issues in Watch are shipped and not counted; a project under your switch shows what it holds back.'
-
-function hygieneTitle(line: ProjectLine): string {
-  if (line.findings === null) return 'No hygiene pass has run in this project.'
-  const stood =
-    line.standingMs === null
-      ? ''
-      : ` The longest-standing finding has stood ${Math.floor(line.standingMs / 86_400_000)} days.`
-  const found = `The newest full pass has ${line.findings} ${line.findings === 1 ? 'finding' : 'findings'}; ${line.notRun} of its checks did not run.`
-  const verdict = line.judgment === 'failed' ? 'failed' : 'was skipped'
-  const judged = line.judgment === 'answered' ? '' : ` Its judgment of the repo's files ${verdict}.`
-  return `${found}${judged}${stood}`
+interface FigureProps {
+  /** the column's name, in front of the figure on a narrow line, where the column heads are gone */
+  head?: string
+  /** a figure with nothing to say stands in the grid and is left out on a narrow line */
+  empty?: boolean
+  children: React.ReactNode
 }
 
-/** A figure with nothing to say (a dash, or a quiet status) stands in the grid and is left out on a narrow line. */
-const emptyOnNarrow = (words: string): string => (words === '\u2013' ? 'hidden @regular:block' : '')
-
-/** The column's name in front of a figure on a narrow line, where the column heads are gone. */
-function Head({ children }: { children: string }) {
-  return <span className={cn('text-xs @regular:hidden', MUTED)}>{children}</span>
+function Figure({ head, empty = false, children }: FigureProps) {
+  return (
+    <span
+      className={cn(
+        'min-w-0 tabular-nums',
+        head && '@max-regular:flex @max-regular:items-baseline @max-regular:gap-2',
+        empty && '@max-regular:hidden',
+      )}
+    >
+      {head ? <span className={cn('w-20 shrink-0 text-xs @regular:hidden', MUTED)}>{head}</span> : null}
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">{children}</span>
+    </span>
+  )
 }
 
-function Line({ line, now }: { line: ProjectLine; now: number }) {
+/** An incident or a regression carries a lamp: red while open, amber while a fix is still to land, none lit once it is in Watch. */
+function Production({ line }: { line: ProjectLine }) {
+  const words = productionWords(line)
+  if (!line.production) {
+    return (
+      <Figure head="Production" empty={words === ''}>
+        <span className={MUTED}>{words}</span>
+      </Figure>
+    )
+  }
+  const tone = line.production === 'incident' ? 'bad' : line.fix === 'checking' ? 'neutral' : 'warn'
+  return (
+    <Figure>
+      <Status tone={tone}>{words}</Status>
+    </Figure>
+  )
+}
+
+function Line({ line }: { line: ProjectLine }) {
   const standing = line.standingMs !== null && line.standingMs > STANDING_FINDING_MS
-  const left = leftWords(line)
-  const hygiene = hygieneWords(line)
-  const production = productionWords(line, now)
+  const { found, note } = hygieneWords(line)
   return (
     <li
       data-testid="project-line"
       data-project={line.name}
       data-severity={line.severity}
       className={cn(
-        'relative flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 border-t px-2 py-1 text-sm hover:bg-accent @regular:grid @regular:gap-x-6',
+        'relative flex min-w-0 flex-col gap-y-0.5 border-t px-2 py-1 text-sm hover:bg-accent @regular:grid @regular:items-baseline @regular:gap-x-6',
         LINE,
       )}
     >
-      <div className="flex min-w-0 basis-full items-baseline gap-2 @regular:basis-auto">
-        <Link
-          to="/projects/$name"
-          params={{ name: line.name }}
-          data-keynav=""
-          className={cn(ROW_LINK, 'min-w-6 truncate font-medium')}
-          onPointerEnter={() => prefetchProject(line.name)}
-        >
-          {line.name}
-        </Link>
-      </div>
-      <span title={LEFT_TITLE} className={cn('tabular-nums', line.left === 0 && MUTED, emptyOnNarrow(left))}>
-        {left}
-      </span>
-      <span
-        title={hygieneTitle(line)}
-        className={cn('flex items-baseline gap-1 tabular-nums', !standing && MUTED, emptyOnNarrow(hygiene))}
+      <Link
+        to="/projects/$name/hygiene"
+        params={{ name: line.name }}
+        data-keynav=""
+        className={cn(ROW_LINK, 'min-w-6 truncate font-medium @max-regular:font-semibold')}
+        onPointerEnter={() => prefetchProjectTab(line.name, 'hygiene')}
       >
-        <Head>Hygiene</Head>
-        {standing ? <Status tone="bad">{hygiene}</Status> : hygiene}
-      </span>
-      <span
-        title={
-          line.production
-            ? `${PRODUCTION_WORDS[line.production]}: ${line.production === 'incident' ? 'an incident of this project is open' : 'a shipped change regressed and its fix is not closed'}.`
-            : 'No incident is open and no regression is still being fixed.'
-        }
-        className={cn('flex items-baseline gap-1 tabular-nums', emptyOnNarrow(production))}
-      >
-        <Head>Production</Head>
-        {line.production ? (
-          <Status tone={line.production === 'incident' ? 'bad' : 'warn'}>{production}</Status>
+        {line.name}
+      </Link>
+      <Production line={line} />
+      <Figure head="Hygiene">
+        {standing ? (
+          <Status tone="bad">{found}</Status>
         ) : (
-          <span className={MUTED}>{production}</span>
+          <span className={cn(line.findings === null && MUTED)}>{found}</span>
         )}
-      </span>
+        {note === null ? null : (
+          <span className={cn(MUTED, '@max-regular:basis-full')}>
+            <span className="@max-regular:hidden">· </span>
+            {note}
+          </span>
+        )}
+      </Figure>
+      <Figure head="Issues left" empty={line.left === 0}>
+        <span className={cn(line.left === 0 && MUTED)}>{leftWords(line)}</span>
+      </Figure>
     </li>
   )
 }
 
 /**
  * The projects that need a look and why: one line each with the Issues left, the hygiene findings and the production
- * status, the worst first; a project with none of the three is folded into one line below. A line opens the project's
- * page. The read is `GET /v1/projects` (`docs/design/projects.md`).
+ * sentence, the worst first; a project with none of the three is folded into one line below. A line opens the project's
+ * Hygiene tab, its health today. The read is `GET /v1/projects` (`docs/design/projects.md`).
  */
 export function ProjectsSection({ now }: { now: number }) {
   const index = shotState(useProjectIndex())
@@ -111,8 +116,7 @@ export function ProjectsSection({ now }: { now: number }) {
   return (
     <Section
       title="Projects"
-      info="A line for each project that has Issues left, something in its checks or a production status. Hygiene counts the findings of the newest full pass, then how long the longest-standing one has stood, then the checks that did not run and a judgment of the repo's files that did not answer. Exceptions come first: an incident open, then a regression whose Issue is still open, then a finding standing for over 7 days. Hover a figure for how it is counted."
-      {...(model ? { summary: `${lines.length} of ${model.projects.length}` } : {})}
+      info="Worst first: an open incident, a regression, a finding older than 7 days, then the most Issues left. Held by your switch: you stopped the project's queue. Red dot: an incident or such a finding. Amber: a regression whose fix has not shipped. Grey: its fix is in Watch, shipped and still being checked. Hygiene is what the newest full check of the repo found. Issues left are not started or in work. A line opens the project's Hygiene tab."
     >
       <div className="grid min-w-0 gap-3 @container">
         {model ? (
@@ -121,18 +125,18 @@ export function ProjectsSection({ now }: { now: number }) {
               <p className={cn('text-sm', MUTED)}>
                 {model.projects.length === 0
                   ? 'No project is read yet. One shows here once the factory has read its project.yaml.'
-                  : 'No project needs a look: none has Issues left, anything in its checks or a production status.'}
+                  : 'No project needs a look: none has Issues left, findings or trouble in production.'}
               </p>
             ) : (
               <ul aria-label="Projects with something to look at" className={cn('grid min-w-0', TRACKS)}>
                 <li aria-hidden="true" className={cn('hidden gap-x-6 px-2 text-xs @regular:grid', MUTED, LINE)}>
                   <span>Project</span>
-                  <span>Issues left</span>
-                  <span>Hygiene</span>
                   <span>Production</span>
+                  <span>Hygiene</span>
+                  <span>Issues left</span>
                 </li>
                 {lines.map((line) => (
-                  <Line key={line.name} line={line} now={now} />
+                  <Line key={line.name} line={line} />
                 ))}
               </ul>
             )}
