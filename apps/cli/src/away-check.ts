@@ -99,8 +99,11 @@ const ProjectsAnswer = z.object({
     z.object({ name: z.string(), plan: z.object({ rows: z.array(z.object({ state: z.string() })) }).nullable() }),
   ),
 })
-/** `days` is the window the server counted: shorter than asked when the counting epoch lies inside it. */
-const CapacityLoopAnswer = z.object({ days: z.number().positive(), throughput: z.object({ total: z.number() }) })
+/** `window` is the span the server counted: it starts at the counting epoch when that lies inside the asked days (`days` is that span rounded up, so the pace divides by the span itself). */
+const CapacityLoopAnswer = z.object({
+  window: z.object({ from: z.string(), to: z.string() }),
+  throughput: z.object({ total: z.number() }),
+})
 /** What jobrun writes for a job (`rc`, `last_ok` and the `tail` of its output, as in the weekly drill's own state file). */
 const DrillState = z.object({
   rc: z.number().nullable(),
@@ -236,7 +239,12 @@ async function supply(context: AwayCheckContext): Promise<AwayLineResult> {
     readAs(context, ProjectsAnswer, '/projects'),
     readAs(context, CapacityLoopAnswer, '/v1/capacity-loop', { days: String(SUPPLY_PACE_DAYS) }),
   ])
-  const perDay = loop.throughput.total / loop.days
+  const counted =
+    (time(loop.window.to, 'the counted window end').getTime() -
+      time(loop.window.from, 'the counted window start').getTime()) /
+    DAY_MS
+  if (!(counted > 0)) throw new Error('/v1/capacity-loop counted an empty window')
+  const perDay = loop.throughput.total / counted
   if (!(perDay > 0)) throw new Error('nothing shipped in the last 7 days: no pace to divide the rows by')
   const rows = projects.reduce((sum, p) => sum + (p.plan?.rows.filter((r) => r.state !== 'done').length ?? 0), 0)
   const cover = rows / perDay

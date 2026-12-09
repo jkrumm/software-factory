@@ -43,7 +43,10 @@ const BODIES: Bodies = {
       { name: 'b', plan: null },
     ],
   },
-  '/v1/capacity-loop': { days: 7, throughput: { total: 140 } },
+  '/v1/capacity-loop': {
+    window: { from: '2026-12-02T12:00:00Z', to: '2026-12-09T12:00:00Z' },
+    throughput: { total: 140 },
+  },
 }
 
 const DRILL_OK = JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z', tail: ['GREEN killed server: closed done'] })
@@ -199,10 +202,15 @@ describe('factory away check', () => {
       expect(result.state).toBe('needed')
       expect(result.why).toBe('2 rows not done, 20 shipped per day: 0.1 days of 14')
     })
-    test('divides by the days the server counted, not the days asked', async () => {
+    test('divides by the counted window, not the days asked or the rounded days', async () => {
       const result = await one('supply', {
         bodies: {
-          '/v1/capacity-loop': { days: 2, throughput: { total: 40 } },
+          // the epoch cut the window to 1.5 days; the server's rounded days would say 2
+          '/v1/capacity-loop': {
+            days: 2,
+            window: { from: '2026-12-08T00:00:00Z', to: '2026-12-09T12:00:00Z' },
+            throughput: { total: 30 },
+          },
           '/projects': { projects: [{ name: 'a', plan: { rows: [...Array(100)].map(() => ({ state: 'open' })) } }] },
         },
       })
@@ -251,7 +259,9 @@ describe('factory away check', () => {
       ).toContain('rc 1')
     })
     test('needed when the last green is older than 36 hours before leave', async () => {
-      const result = await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T19:00:00Z' }) })
+      const result = await one('drill', {
+        drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T19:00:00Z', tail: ['GREEN a'] }),
+      })
       expect(result.state).toBe('needed')
       expect(result.command).toContain('make drill')
     })
