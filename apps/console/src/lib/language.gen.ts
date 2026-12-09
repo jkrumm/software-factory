@@ -208,6 +208,8 @@ export const LANGUAGE = {
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',
   running:
     "In work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here",
+  runway:
+    'How long the filed work lasts at the pace the leads deliver, per project and in all; date and owner waits are not in it',
   screen:
     "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed). A failed call is retried with a backoff, with no end",
   seat: "The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (factory issue seat, the event seated)",

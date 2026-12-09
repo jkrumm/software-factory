@@ -134,6 +134,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read ready': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'read retro': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'read roadmap': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+  'read runway': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'schema project': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'read seats': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'read sessions': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],

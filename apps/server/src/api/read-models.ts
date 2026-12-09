@@ -39,6 +39,7 @@ import {
   ReadyModel,
   ReadyQuery,
   HorizonModel,
+  RunwayModel,
   PlanListModel,
   PlanListQuery,
   PlanRoadmapModel,
@@ -84,6 +85,7 @@ import { readPlanGraph } from '../read/plan-graph.ts'
 import { readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
+import { readRunway } from '../read/runway.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { readPlanStats } from '../read/plan-stats.ts'
 import { readProjectDigests } from '../read/digests.ts'
@@ -831,7 +833,23 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.horizon',
           summary:
-            "the days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain; it promises no date. Work repos are never on it",
+            "the days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain, on which a date wait adds nothing; it promises no date. Work repos are never on it",
+        },
+      },
+    )
+    .get(
+      '/runway',
+      async ({ request }) => {
+        if (!deps) return unavailable
+        const options = { ...(await horizonOptions()), redact: caller(request) === 'read' }
+        return Response.json(RunwayModel.parse(await readRunway(deps.sql, options)))
+      },
+      {
+        response: { 200: RunwayModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.runway',
+          summary:
+            "how long the filed work lasts, per project and in all: the running, ready and work-blocked Issues, each at its seat tier's median working minutes of 7 days, over the working minutes the leads delivered a day, as a range of the 7 and 14 day paces with the weekday it runs dry; leads running, Issues ready and blocked and shipped per day over 14 days; date and owner waits are listed apart and counted nowhere. Work repos are never on it",
         },
       },
     )

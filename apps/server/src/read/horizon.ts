@@ -19,7 +19,7 @@ import { costOfIssueAttempts } from './kpis-seats.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
-import { readReady } from './ready.ts'
+import { readReady, type ReadyOptions } from './ready.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
 import { readShipSplit } from './ship-split.ts'
 import { readStoredPlanFiles } from './stored-plan-files.ts'
@@ -42,6 +42,8 @@ export interface HorizonOptions {
   productsFile: unknown
   /** the seat an unstarted Issue is planned on; absent, it weighs as the lead row's */
   seatTable?: SeatTable | undefined
+  /** the read token: a work repo's words go from a root's `why`, which an answer of this one may repeat */
+  redact?: boolean
 }
 
 const PlanIssueRow = z.object({ id: z.string(), plan: z.string().nullable(), open: z.boolean() })
@@ -221,22 +223,24 @@ async function datedWaits(sql: SQL, now: Date) {
   return { notBefore, lags }
 }
 
-export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Reading> {
+/**
+ * Where every open Issue stands and what waits on a date: the one rule of the horizon and the runway. A day wait on a
+ * blocker still open is a date wait too, though `read ready` roots it in the blocker's work.
+ */
+export async function readStanding(sql: SQL, options: HorizonOptions, onRoot?: ReadyOptions['onRoot']) {
   const { now } = options
   const queue = options.queue ?? null
-  const read = await plansRead(sql, options)
-  const lead = (await options.seatTable?.lead().catch(() => null))?.tier ?? null
-  const [ready, chain, split, minutesOf, own] = await Promise.all([
+  const [ready, chain, own] = await Promise.all([
     readReady(sql, {
       now,
       queue,
       explain: true,
       groups: { order: [], of: () => 'Other' },
       productsFile: options.productsFile,
+      onRoot,
+      redact: options.redact === true,
     }),
     readChain(sql, now, { queue: queue ?? undefined }),
-    readShipSplit(sql, { now, days: HORIZON_WINDOW_DAYS, projects: read.open }),
-    readTierMinutes(sql, now, lead),
     datedWaits(sql, now),
   ])
 
@@ -248,7 +252,52 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
       classOf.set(issue, root.class)
       if (root.class === 'gate' && root.gate?.kind === 'date') behindDate.add(issue)
     }
-  const standsOf = (issue: string): Counted['stands'] => (readyIds.has(issue) ? 'ready' : (classOf.get(issue) ?? null))
+  const blockers = new Map<string, string[]>()
+  for (const edge of chain.edges)
+    if (!edge.closed) blockers.set(edge.from, [...(blockers.get(edge.from) ?? []), edge.to])
+  // a dated wait, and every Issue behind one through an open blocker, is not runnable: its days are counted apart on the
+  // roadmap (`dated`), not in the path
+  const live = chain.nodes.filter((node) => node.state !== 'closed')
+  const dated = new Set(
+    live
+      .filter(
+        (node) =>
+          behindDate.has(node.id) ||
+          (node.notBefore !== null && Date.parse(node.notBefore) > now.getTime()) ||
+          (own.notBefore.get(node.id) ?? 0) > 0 ||
+          // only an Issue that waits: a running one started, whatever edge it still carries
+          (classOf.has(node.id) && own.lags.has(node.id)),
+      )
+      .map((node) => node.id),
+  )
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [id, ups] of blockers)
+      if (!dated.has(id) && ups.some((up) => dated.has(up))) {
+        dated.add(id)
+        grew = true
+      }
+  }
+  /** where any open Issue stands; null: running */
+  const standsOf = (issue: string): Counted['stands'] => {
+    if (readyIds.has(issue)) return 'ready'
+    const found = classOf.get(issue)
+    if (found === undefined) return null
+    return found === 'work' && dated.has(issue) ? 'gate' : found
+  }
+  return { chain, blockers, live, dated, behindDate, classOf, standsOf }
+}
+
+export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Reading> {
+  const { now } = options
+  const read = await plansRead(sql, options)
+  const lead = (await options.seatTable?.lead().catch(() => null))?.tier ?? null
+  const [{ chain, blockers, live, dated, behindDate, classOf, standsOf }, split, minutesOf] = await Promise.all([
+    readStanding(sql, options),
+    readShipSplit(sql, { now, days: HORIZON_WINDOW_DAYS, projects: read.open }),
+    readTierMinutes(sql, now, lead),
+  ])
   const counted = read.issues
     .filter((row) => row.open)
     .map((row): Counted => ({ id: row.id, plan: row.plan, stands: standsOf(row.id) }))
@@ -264,31 +313,6 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
     openIssues.map((node) => node.id),
     options.seatTable,
   )
-  const blockers = new Map<string, string[]>()
-  for (const edge of chain.edges)
-    if (!edge.closed) blockers.set(edge.from, [...(blockers.get(edge.from) ?? []), edge.to])
-  // a dated wait, and every Issue behind one through an open blocker, is not runnable: its days are counted apart on the
-  // roadmap (`dated`), not in the path
-  const live = chain.nodes.filter((node) => node.state !== 'closed')
-  const dated = new Set(
-    live
-      .filter(
-        (node) =>
-          behindDate.has(node.id) ||
-          (node.notBefore !== null && Date.parse(node.notBefore) > now.getTime()) ||
-          (own.notBefore.get(node.id) ?? 0) > 0,
-      )
-      .map((node) => node.id),
-  )
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const [id, ups] of blockers)
-      if (!dated.has(id) && ups.some((up) => dated.has(up))) {
-        dated.add(id)
-        grew = true
-      }
-  }
   const nodes = new Map<string, PathNode>(
     live.map((node) => [
       node.id,
@@ -297,8 +321,8 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
           node.kind === 'issue' && moves(node.id) && !dated.has(node.id)
             ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000)
             : 0,
+        // no date wait lifts the floor: the date itself and a day wait alike
         notBefore: 0,
-        lags: own.lags.get(node.id) ?? new Map(),
         blockers: blockers.get(node.id) ?? [],
       },
     ]),

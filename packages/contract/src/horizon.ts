@@ -29,7 +29,7 @@ export const HorizonFigure = z.strictObject({
   workBlocked: count,
   /** every Issue shipped in the last 7 days, planned or not */
   shipped7d: count,
-  /** the longest remaining chain, each Issue at its seat tier's median working time, a date wait at its date */
+  /** the longest remaining chain, each Issue at its seat tier's median working time; a date wait adds nothing */
   criticalPathDays: days,
   /** why it reads 0; null when it does not */
   why: z.string().nullable(),
