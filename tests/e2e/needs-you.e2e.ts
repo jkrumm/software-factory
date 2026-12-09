@@ -1,10 +1,10 @@
 import { join } from 'node:path'
+import { SQL } from 'bun'
 import type { Locator, Page } from '@playwright/test'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
 import { sessionOf } from '../scenarios/flow.ts'
 import { expect, test } from './fixtures.ts'
 import { expectHint } from './hints.ts'
-import { textWithoutBand } from './screen-text.ts'
 import { api, holdSignal } from './seed.ts'
 
 /**
@@ -67,7 +67,7 @@ test('the list groups what waits and the open cards show everything the owner de
   }
   await expect(row(page, 'Which logging library').getByText('Open 2 hours')).toBeVisible()
   const everything = async () => {
-    const text = await textWithoutBand(page)
+    const text = await page.locator('body').innerText()
     expect(text).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
     expect(text).not.toMatch(/\b(decision|errand|artifact|signal|issue)_[a-z0-9]+/)
     for (const need of all) expect(text).not.toContain(need.id)
@@ -188,9 +188,9 @@ test('with nothing selected the list spans the page, and a selection puts the an
   const pane = page.locator('[data-slot="split-page-list"]')
   const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
   await expect(page.getByTestId('needs-list')).toBeVisible()
-  const band = page.getByRole('region', { name: 'Since you were here' })
-  await expect.poll(async () => (await widthOf(band)) - (await widthOf(pane))).toBe(0)
-  const full = await widthOf(band)
+  const modes = page.getByRole('navigation', { name: 'View' })
+  await expect.poll(async () => (await widthOf(modes)) - (await widthOf(pane))).toBe(0)
+  const full = await widthOf(modes)
   await page.getByTestId('needs-list').locator('[data-keynav]').first().click()
   await expect(page.getByTestId('need-detail')).toBeVisible()
   expect(await widthOf(pane)).toBeLessThan(full / 2)
@@ -399,6 +399,67 @@ test.describe('answered elsewhere first', () => {
     await expect(row(page, 'Which cache store')).toHaveCount(0)
     expect(await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision.id}`)).toMatchObject({ answer: 'redis' })
   })
+})
+
+test('the page holds only what waits on him: no band, no load line, and a selection survives a reload', async ({
+  page,
+  apiUrl,
+}) => {
+  const scope = { project: 'chat', state: 'drain' }
+  await api(apiUrl, '/queue', scope, 'PUT')
+  try {
+    await page.goto('/needs-you')
+    await expect(page.getByTestId('needs-list')).toBeVisible()
+    await expect(page.getByRole('region', { name: /^Set by you/ })).toBeVisible()
+    for (const gone of ['Since you were here', /acts per 100/, /Errands per day/]) {
+      await expect(page.getByText(gone)).toHaveCount(0)
+    }
+    await titleOf(page, 'Which logging library').click()
+    await expect(page).toHaveURL(/item=/)
+    await expect(page.getByTestId('need-detail')).toBeVisible()
+    await page.reload()
+    await expect(titleOf(page, 'Which logging library')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('need-detail')).toBeVisible()
+  } finally {
+    await api(apiUrl, '/queue', { ...scope, state: 'run' }, 'PUT')
+  }
+})
+
+test('the visit is marked only by his input: a focus alone posts nothing, a click then a focus posts once', async ({
+  page,
+}) => {
+  const url = process.env.E2E_DATABASE_URL
+  if (!url) throw new Error('E2E_DATABASE_URL is not set: the global setup starts the database')
+  const sql = new SQL(url, { max: 1 })
+  try {
+    // a visit seen a moment ago, so a mark here is inside it and starts no return (no desk pass for the other tests)
+    await sql`INSERT INTO factory.console_visit (id, seen_at, since_at) VALUES (true, now(), now() - interval '1 hour')
+      ON CONFLICT (id) DO UPDATE SET seen_at = EXCLUDED.seen_at, since_at = EXCLUDED.since_at`
+    const marks: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/since/visit')
+        marks.push(request.url())
+    })
+    await page.goto('/needs-you')
+    await expect(page.getByTestId('needs-list')).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForTimeout(500)
+    expect(marks).toHaveLength(0)
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await expect.poll(() => marks.length).toBe(1)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForTimeout(500)
+    expect(marks).toHaveLength(1)
+  } finally {
+    await sql.close()
+  }
+})
+
+test('a deep link opens its item even where a filter hides its kind', async ({ page, apiUrl }) => {
+  const need = await needNamed(apiUrl, 'Which logging library')
+  await page.goto(`/needs-you?kind=review&item=${need.id}`)
+  await expect(page.getByTestId('need-detail')).toBeVisible()
+  await expect(card(page, 'Which logging library')).toBeVisible()
 })
 
 test('his list comes first, intake after it with its own count, and what he set himself with since when', async ({

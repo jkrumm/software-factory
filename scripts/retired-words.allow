@@ -30,7 +30,6 @@ apps/server/test/read-models/owner-list.test.ts held signal  # reads the Needs i
 apps/server/test/read-models/models.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 apps/server/test/read-models/units.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 tests/e2e/needs-you.e2e.ts held signal  # reads the Needs item kind `held_signal`, a wire name
-tests/e2e/since-band.e2e.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 tests/scenarios/clients/requests.ts held signal  # the recorded Herdr bar request reads the Needs count `held_signal`
 tests/scenarios/loops/screen.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name
 tests/scenarios/read/models.test.ts held signal  # reads the Needs item kind `held_signal`, a wire name

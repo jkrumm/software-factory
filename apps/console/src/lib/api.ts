@@ -40,7 +40,6 @@ import {
   ReadIssueDetail,
   SignalAck,
   SignalDismissed,
-  SinceModel,
   SinceVisit,
   TeamModel,
   ThroughputModel,
@@ -149,7 +148,6 @@ export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-road
 /** The Reports and collections addressed to the owner that are open for him; moves no marker. */
 export const fetchOpenForYou = (signal?: AbortSignal) => getJson('/v1/open-for-you', OpenForYouModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
-export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 /** What was done since 07:00 yesterday (the server's default window); reads and moves no visit marker. */
 export const fetchDone = (signal?: AbortSignal) => getJson('/v1/done', DoneModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)

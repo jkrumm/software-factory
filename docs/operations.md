@@ -35,7 +35,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   - `errands/:id/turn-back` (the owner or the orchestrator ends an Errand wait: not done, the lead hears the note)
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
   - `artifacts/:id/read` and `artifact-collections/:id/read` (his read marks: one timestamp and the revision he saw; the lists then say what changed since)
-  - `POST /v1/since/visit` (his visit mark: one timestamp, what "Since you were here" counts from)
+  - `POST /v1/since/visit` (his visit mark: one timestamp; a return after two hours away starts the desk pass)
   - `artifact-collections/:id/pin` and `/unpin` (one timestamp)
   - `POST` and `DELETE accounts/:id/mode` (Capacity's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
 - Each write but the `DELETE` needs `content-type: application/json` (415), no cross-site `sec-fetch-site` and no foreign

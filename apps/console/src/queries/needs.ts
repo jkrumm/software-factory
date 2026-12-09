@@ -1,15 +1,7 @@
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
-import {
-  fetchDecision,
-  fetchErrands,
-  fetchIssueCards,
-  fetchNeeds,
-  fetchOpenForYou,
-  fetchSince,
-  markVisit,
-} from '@/lib/api'
+import { fetchDecision, fetchErrands, fetchIssueCards, fetchNeeds, fetchOpenForYou, markVisit } from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
 /** The first screen's list, shared by the hook and by the prefetch at boot. */
@@ -32,45 +24,6 @@ export function useOpenForYou() {
   return useQuery(openForYouQuery)
 }
 
-/** Resolves when the tab is on screen (at once when it already is): a hidden tab that reloads must not read the band. */
-function untilVisible(signal: AbortSignal): Promise<void> {
-  if (document.visibilityState === 'visible') return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    const listeners = new AbortController()
-    const onChange = () => {
-      if (document.visibilityState !== 'visible') return
-      listeners.abort()
-      resolve()
-    }
-    const onAbort = () => {
-      listeners.abort()
-      reject(signal.reason)
-    }
-    document.addEventListener('visibilitychange', onChange, { signal: listeners.signal })
-    signal.addEventListener('abort', onAbort, { signal: listeners.signal })
-  })
-}
-
-/**
- * The "Since you were here" band. A read moves no marker: it begins at the server's stored visit start. It does not poll
- * and the stream's changes never refetch it: it loads when the screen opens and when the window gets focus, and only while the tab is on screen (a hidden tab that reloads after a deploy waits).
- * The visit is marked by `useVisitMark`. Never persisted (`SNAPSHOT_EXCLUDED` in `main.tsx`).
- */
-const sinceQuery = liveQuery(
-  queryOptions({
-    queryKey: ['since'],
-    queryFn: async ({ signal }) => {
-      await untilVisible(signal)
-      return fetchSince(signal)
-    },
-  }),
-  'standard',
-)
-
-export function useSince() {
-  return useQuery(sinceQuery)
-}
-
 /** How long after a pointer, key, wheel or touch move the owner counts as being there. */
 const TOUCH_WINDOW_MS = 120_000
 /** One mark per tab in this span; the server's visit gap (30 minutes) is the rule on its side. */
@@ -82,23 +35,18 @@ let lastMark: number | null = null
 /**
  * The owner's visit mark, the only thing that moves the server's visit marker. Posts once when the tab is visible and the
  * owner touched it (pointerdown, keydown, or a wheel or touch move: a scroll event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab: never on
- * focus alone, never from a poll or a stream change. Only the Needs-you band mounts it. The answer is the band of the visit
- * and replaces the query's data.
+ * focus alone, never from a poll or a stream change. Only the Needs-you screen mounts it.
  */
 export function useVisitMark(): void {
-  const client = useQueryClient()
   useEffect(() => {
     const mark = () => {
       const at = Date.now()
       if (document.visibilityState !== 'visible' || at - lastTouch > TOUCH_WINDOW_MS) return
       if (lastMark !== null && at - lastMark < MARK_GAP_MS) return
       lastMark = at
-      markVisit().then(
-        ({ returned: _returned, ...band }) => client.setQueryData(sinceQuery.queryKey, band),
-        () => {
-          lastMark = null
-        },
-      )
+      markVisit().catch(() => {
+        lastMark = null
+      })
     }
     const touch = () => {
       lastTouch = Date.now()
@@ -114,7 +62,7 @@ export function useVisitMark(): void {
       window.removeEventListener('focus', mark)
       document.removeEventListener('visibilitychange', mark)
     }
-  }, [client])
+  }, [])
 }
 
 /** The open Issues' cards (a twentieth of the palette's list): enough for the title of the Issue a waiting item belongs to. */

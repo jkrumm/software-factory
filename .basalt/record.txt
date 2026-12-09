@@ -53,7 +53,6 @@ waiver basalt/primitive-bypass apps/console/src/components/needs/decision-case.t
 waiver basalt/primitive-bypass apps/console/src/components/needs/exhibit.tsx -- the few rows a lead wrote into the exhibit, one per option: fixed content with nothing to sort or page
 waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- revision and compare are this route's own validated params, no store field holds them
-waiver basalt/router-search apps/console/src/components/needs/since-band.tsx -- the Issue page's tab is its route's own validated param, no store field holds it
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws

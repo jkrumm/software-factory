@@ -87,7 +87,7 @@ const debouncedRoot: RootRule = () => false
 
 /**
  * Every root (`queryKey[0]`) of a `pushed` query, with the changes that can alter it. The account and machine readings
- * (not in the stream), the "Since you were here" band (a tab left open must not keep refetching it), a project's setup and the host history are not pushed: no change refetches them.
+ * (not in the stream), a project's setup and the host history are not pushed: no change refetches them.
  */
 const BY_ROOT: Record<string, RootRule> = {
   needs: listsAffected,

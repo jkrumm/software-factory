@@ -11,7 +11,7 @@ import { CardGrid } from 'basalt-ui/page'
 
 const busy = (label: string) => ({ 'aria-busy': true as const, 'aria-label': label })
 
-/** The checkpoints below the "Since you were here" band: a kind with its cards (a Decision's is 98 px with its answer line), then one whose cards are a title and a line (72 px). */
+/** The list of what waits: a kind with its cards (a Decision's is 98 px with its answer line), then one whose cards are a title and a line (72 px). */
 export function NeedsSkeleton() {
   return (
     <div {...busy('Loading what needs you')} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">

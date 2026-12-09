@@ -83,7 +83,7 @@ export const LANGUAGE = {
   event:
     'A fact recorded on an Issue, stored with who sent it and what it did. State is derived from events, never the other way',
   filed:
-    "An Issue that came into being: the owner's request, an agent's, or a signal triage turned into one. The band's New Issues counts them once each and names where they came from",
+    "An Issue that came into being: the owner's request, an agent's, or a signal triage turned into one. Work counts them once each and names where they came from",
   finder:
     "A kind of finding a loop files Issues for: the loop plus the finding's first key segment (a probe, a kind of judgment, a friction pattern group; the plan-tidy finding, which comes back by design, is its whole key and is never gated; stored as loop_findings.class). Mostly dropped, cancelled or flat (the figure did not move 10 %) Issues mute it for 14 days; a finder with no closed Issue, or one just unmuted, is on probation, one Issue at a time; two Issues for one key in one repo within a week hold that subject (GET /v1/finders, Improve)",
   'first verification pass':
@@ -243,7 +243,7 @@ export const LANGUAGE = {
   steward:
     'The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision',
   'still-needed look':
-    'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are the "Errands closed without you" band of the next since read',
+    'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are counted as closed without the owner',
   'strong seat':
     "The role table's strong row (opus, high): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
   subscription:
@@ -278,11 +278,11 @@ export const LANGUAGE = {
   verdict:
     "The answer on an artifact: Looks good (with an optional note; the lead applies the note and every open comment), Changes, No longer applies. With notes is retired: the API and the CLI still accept with_notes, store it as looks_good, and a stored one reads as Looks good. Every verdict says who gave it (by): the owner; the factory for him (the default after 24 hours, a settle by rule, a withdrawal); or the orchestrator, his delegate, on a Spec that is no owner gate, which he reopens with his own verdict. The last two are never read as his. On an owner gate, a Concept or a Report the orchestrator records the owner's own, on his word (by: owner, relayedBy: orchestrator)",
   verified:
-    'A shipped change whose watch passed: it is live and Verify and the probes found nothing broken. The "Since you were here" band counts these as Shipped and verified, one per Issue',
+    'A shipped change whose watch passed: it is live and Verify and the probes found nothing broken. The Pulse counts these as shipped, one per Issue',
   verify:
     "The check that ends the watch: make verify, probes, and for an Issue an alert filed the alert check: red while one of its subjects is down (retried, then a regression), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up",
   visit:
-    'The owner\'s run of visit marks (his touches of the Console) with no gap of 30 minutes. The "Since you were here" band counts what happened since the visit before it ended (the first ever looks back 24 hours), so a page reload inside a visit shows the same band',
+    "The owner's run of visit marks (his touches of the Console) with no gap of 30 minutes. The visit mark starts the desk pass when he returns after two hours away",
   wait: 'A pause with a named exit',
   waiting: "State: a lead started and the Issue waits on a named wait; shown as In work with the wait's reason",
   walled: 'Session state: its account hit a limit',
