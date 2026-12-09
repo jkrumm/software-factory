@@ -53,7 +53,7 @@ function Reading() {
   const [rawProject] = useControl(readingFilters.field.project)
   const project = rawProject === '' ? undefined : rawProject
   const [all] = useControl(readingFilters.field.all)
-  const [tab] = useControl(readingFilters.field.tab)
+  const [tab] = useControl(readingFilters.field.who)
   const [q] = useControl(readingFilters.field.q)
   const filters = useMemo(() => ({ ...(kind ? { kind } : {}), ...(project ? { project } : {}) }), [kind, project])
   const listed = useMemo(() => readingListed(data.rows, data.hidden, all), [data.rows, data.hidden, all])
@@ -180,7 +180,7 @@ function Reading() {
           title="Reading"
           controls={controls}
           tabs={{
-            state: readingFilters.field.tab,
+            state: readingFilters.field.who,
             label: 'Reading',
             badges: { 'for-you': { count: forYou }, agent: { count: everything.length - forYou } },
           }}

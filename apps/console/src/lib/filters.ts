@@ -55,13 +55,14 @@ export const readingFilters = defineControls({
     kind: field.enum(['', ...ARTIFACT_KINDS], ''),
     project: field.string(''),
     all: field.boolean(false),
-    /** `for-you`: what is addressed to the owner; `agent`: what the agents filed besides */
-    tab: field.enum(READING_TABS, 'for-you').labels({ 'for-you': 'For you', agent: 'Agent output' }),
+    /** the tab: `for-you` is what is addressed to the owner, `agent` what the agents filed besides */
+    // not `tab`: the Issue page's own `?tab=` would ride along onto an artifact opened from it
+    who: field.enum(READING_TABS, 'for-you').labels({ 'for-you': 'For you', agent: 'Agent output' }),
     /** the words the title holds */
     q: field.string(''),
   },
   // the filters stay while the reader steps from one document to the next
-  retain: ['kind', 'project', 'all', 'tab', 'q'],
+  retain: ['kind', 'project', 'all', 'who', 'q'],
 })
 
 /** The window tabs are words (`30d`) so the address stays readable; the old numbers (`?days=30`, `?hours=168`) still open. */

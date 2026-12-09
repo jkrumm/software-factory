@@ -41,7 +41,7 @@ test('both tabs list the right artifacts, each with its count', async ({ page })
   await expect(row(page, 'The launch report')).toHaveCount(0)
 
   await tab(page, /^Agent output/).click()
-  await expect(page).toHaveURL(/tab=agent/)
+  await expect(page).toHaveURL(/who=agent/)
   await expect(row(page, 'The launch report')).toHaveCount(1)
   await expect(row(page, collections.copy.title)).toHaveCount(0)
 
@@ -134,7 +134,7 @@ test("kind, project and Show all are the page bar's, and the address keeps them 
   page,
 }) => {
   const { closedSpec, copy } = seeded().collections
-  await page.goto('/reading?tab=agent')
+  await page.goto('/reading?who=agent')
   await expect(row(page, 'The launch report')).toHaveCount(1)
   await expect(row(page, closedSpec.title)).toHaveCount(0)
 
@@ -148,7 +148,7 @@ test("kind, project and Show all are the page bar's, and the address keeps them 
   await expect(page).toHaveURL(/kind=spec/)
   await row(page, closedSpec.title).getByRole('link').click()
   await expect(page).toHaveURL(/\/artifacts\/.*kind=spec/)
-  await expect(page).toHaveURL(/tab=agent/)
+  await expect(page).toHaveURL(/who=agent/)
   // the older copy of a title was replaced: Show all lists it, For you holds the newer one
   await page.goto('/reading?all=true')
   await expect(list(page).getByRole('row').filter({ hasText: copy.title })).toHaveCount(2)
