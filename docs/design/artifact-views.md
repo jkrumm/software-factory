@@ -72,7 +72,7 @@ part the Console already uses (`apps/console/src/components/view/`, one file per
 | Headline | one sentence, the server's filled template |
 | Text | prose, a blank line starting a paragraph |
 | StatRow | basalt-ui `StatGroup` of `StatCell` tiles: figures with no base |
-| BarList | basalt-ui `BarList`, in the order the read gave the rows |
+| BarList | basalt-ui `BarList`, ranked largest first whatever order the read gave the rows |
 | Lines | `ChartCard` over basalt-ui `Lines`, one colour per series from the Console's series file; day texts are UTC dates |
 | Heatmap | `ChartCard` over basalt-ui `Heatmap`, columns and rows in the order they first appear |
 | DataTable | basalt-ui `DataTable`; a column whose every value is a figure sorts as figures, one with a gap is text |
