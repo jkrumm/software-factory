@@ -4,7 +4,6 @@ import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
 import { sessionOf } from '../scenarios/flow.ts'
 import { expect, test } from './fixtures.ts'
 import { expectHint } from './hints.ts'
-import { textWithoutBand } from './screen-text.ts'
 import { api, holdSignal } from './seed.ts'
 
 /**
@@ -67,7 +66,7 @@ test('the list groups what waits and the open cards show everything the owner de
   }
   await expect(row(page, 'Which logging library').getByText('Open 2 hours')).toBeVisible()
   const everything = async () => {
-    const text = await textWithoutBand(page)
+    const text = await page.locator('body').innerText()
     expect(text).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
     expect(text).not.toMatch(/\b(decision|errand|artifact|signal|issue)_[a-z0-9]+/)
     for (const need of all) expect(text).not.toContain(need.id)
@@ -188,9 +187,9 @@ test('with nothing selected the list spans the page, and a selection puts the an
   const pane = page.locator('[data-slot="split-page-list"]')
   const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
   await expect(page.getByTestId('needs-list')).toBeVisible()
-  const band = page.getByRole('region', { name: 'Since you were here' })
-  await expect.poll(async () => (await widthOf(band)) - (await widthOf(pane))).toBe(0)
-  const full = await widthOf(band)
+  const modes = page.getByRole('navigation', { name: 'View' })
+  await expect.poll(async () => (await widthOf(modes)) - (await widthOf(pane))).toBe(0)
+  const full = await widthOf(modes)
   await page.getByTestId('needs-list').locator('[data-keynav]').first().click()
   await expect(page.getByTestId('need-detail')).toBeVisible()
   expect(await widthOf(pane)).toBeLessThan(full / 2)
@@ -399,6 +398,30 @@ test.describe('answered elsewhere first', () => {
     await expect(row(page, 'Which cache store')).toHaveCount(0)
     expect(await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision.id}`)).toMatchObject({ answer: 'redis' })
   })
+})
+
+test('the page holds only what waits on him: no band, no load line, and a selection survives a reload', async ({
+  page,
+  apiUrl,
+}) => {
+  const scope = { project: 'chat', state: 'drain' }
+  await api(apiUrl, '/queue', scope, 'PUT')
+  try {
+    await page.goto('/needs-you')
+    await expect(page.getByTestId('needs-list')).toBeVisible()
+    await expect(page.getByRole('region', { name: /^Set by you/ })).toBeVisible()
+    for (const gone of ['Since you were here', /acts per 100/, /Errands per day/]) {
+      await expect(page.getByText(gone)).toHaveCount(0)
+    }
+    await titleOf(page, 'Which logging library').click()
+    await expect(page).toHaveURL(/item=/)
+    await expect(page.getByTestId('need-detail')).toBeVisible()
+    await page.reload()
+    await expect(titleOf(page, 'Which logging library')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('need-detail')).toBeVisible()
+  } finally {
+    await api(apiUrl, '/queue', { ...scope, state: 'run' }, 'PUT')
+  }
 })
 
 test('his list comes first, intake after it with its own count, and what he set himself with since when', async ({

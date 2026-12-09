@@ -65,18 +65,8 @@ It lists no Issues but the planned completions of its Done block: an exception o
 
 ## Needs you
 
-`/needs-you` opens with the **Since you were here** band, then the checkpoints. The band is `GET /v1/since`: one figure and
-label per category (Shipped and verified, Regressed, Dropped, Turned away, New Issues
-with its by-origin words, Incidents), a quiet figure when a category is empty, the newest three items of each as compact `SinceRow`s (an
-icon for what happened, the number, the title clamped to one line, the project, the age; no card) and a Fold for the rest
-the server sent. A row is a button: hovering it, focusing it with the keyboard or tapping it opens a popover to its side
-with the full title, what happened, the outcome and the links (the Issue, and for shipped and regressed ones its
-verification evidence). When every count is zero it is
-one line ("Nothing changed since 09:12"). The categories, labels, tones and words are pure logic in `src/lib/since.ts`.
-**The visit marker** lives on the server and no read moves it: the band reads `GET /v1/since` (from the stored start), and the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30
-quiet minutes; inside a visit the band stays). The band posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab, never on focus alone and never from a poll; no other screen posts. The query (`['since']`)
-never polls, is never refetched by the stream and never enters the persisted snapshot, and it loads when the screen opens and when the window gets focus, and only while the tab is on screen (a hidden tab that reloads after a deploy waits until it is shown). The mark's answer (the band of the new visit) replaces the query's data. A
-loading band is a skeleton of its height, and an error leaves the band out while the checkpoints show.
+`/needs-you` holds only what waits on the owner: the list below, with the item he selected beside it. It shows no band of what changed since his last visit and no load line.
+**The visit marker** lives on the server and no read moves it; the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30 quiet minutes, a return after two hours starts the desk pass). `useVisitMark` posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab, never on focus alone and never from a poll; no other screen posts.
 
 The list has three groups. **Yours** is the Decisions, Reviews, Comment asks, Gates and Errands: `counts.yours`, the one number of the rail's badge, the section bar, the header, the view link and the page note, and the Herdr bar's. **Intake** follows under its own
 heading with its own count: quarantined signals and long waits. **Set by you** (`components/needs/set-by-you.tsx`) ends the

@@ -6,7 +6,10 @@ import {
   type UpkeepClass,
 } from '@software-factory/contract'
 import { format } from './format.ts'
-import { clockOf } from './since.ts'
+
+/** The local wall-clock time of an instant: "09:12". */
+const clockOf = (iso: string): string =>
+  format.time(new Date(iso), { hour: '2-digit', minute: '2-digit', hour12: false })
 
 /** The planned completions the block lists; the rest is a link to Work. */
 export const DONE_SHOWN = 8

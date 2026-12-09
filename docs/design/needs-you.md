@@ -4,7 +4,7 @@ The owner opens this inbox to answer a question, review a gate, or clear an Erra
 It answers: what needs my attention now, and can I act without losing my place?
 The list shows the kind and age of each item; the selected item's question and evidence determine the action.
 
-Keep the shell, filters, load, and desk view. Pair the grouped inbox with one selected detail; use a sheet on the phone. Share selection through the existing deep link. Keep the answer form and what enters the inbox unchanged.
+Keep the shell, filters and desk view; the page holds only what waits on the owner, so it has no band of what happened since his last visit and no line of his load. Pair the grouped inbox with one selected detail; use a sheet on the phone. Share selection through the existing deep link. Keep the answer form and what enters the inbox unchanged.
 
 - Row: one waiting item.
 - Measure: time open, not additive.
