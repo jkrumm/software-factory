@@ -121,7 +121,7 @@ describe('a request', () => {
       kind: 'errand',
       redacted: true,
       command: null,
-      doThis: { machine: null, where: null, command: null, ends: null },
+      doThis: { machine: null, where: 'Not shown here', command: null, ends: null },
     })
     expect(read.items[0]?.title).not.toContain('Renew')
     const needs = needsModel(await readNeeds(db.sql, clock.now()), { redact: false })

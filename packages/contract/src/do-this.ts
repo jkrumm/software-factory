@@ -15,8 +15,8 @@ export const DoThis = z
     steps: z.array(z.string()).min(1).max(3),
     /** where to do it; null for an item that is only to read */
     machine: z.enum(DO_MACHINES).nullable(),
-    /** the machine in words, for the line over the steps; null where machine is */
-    where: z.string().nullable(),
+    /** the machine in words, for the line over the steps (what a work-repo item hides says so) */
+    where: z.string(),
     /** the command to copy, whole; null where the Console's own button does it, or nothing is to be run */
     command: z.string().nullable(),
     /** when the item ends by itself and what then happens (the default date); null when only his act ends it */

@@ -615,11 +615,7 @@ function GateBody({ item, issueTitle }: BodyProps) {
           { label: 'Open since', value: <When item={item} /> },
         ]}
       />
-      {answers.length === 0 ? (
-        item.doThis.command ? (
-          <Command command={item.doThis.command} />
-        ) : null
-      ) : (
+      {answers.length === 0 ? null : (
         <ul className="grid gap-3">
           {answers.map(({ answer, does, command }) => (
             <li key={answer} className="grid gap-1">

@@ -457,10 +457,11 @@ export async function readNeeds(
     })),
     ...gates.map((raw): Unseated => {
       const row = GateRow.parse(raw)
+      const gateId = `gate_${row.id}`
       return {
         ...base(row.created_at),
         kind: 'gate',
-        id: `gate_${row.id}`,
+        id: gateId,
         issue: row.issue_id,
         repo: row.repo,
         title: plain(row.question, 120),
@@ -471,7 +472,7 @@ export async function readNeeds(
           ...(row.answers && {
             answers: row.answers.map((option) => ({
               ...option,
-              command: gateCommand(`gate_${row.id}`, option.answer),
+              command: gateCommand(gateId, option.answer),
             })),
           }),
         },

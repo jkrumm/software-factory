@@ -13,11 +13,11 @@ const utc = (at: Date | string): string => `${new Date(at).toISOString().slice(0
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
 
 /** The command that gives one answer to an owner gate: the one place it is composed. */
-export const gateCommand = (gate: string, answer: string): string =>
-  `factory gate answer ${gate} --answer ${quoted(answer)}`
+export const gateCommand = (gate: string, answer: string | null): string =>
+  `factory gate answer ${gate} --answer ${answer === null ? '<answer>' : quoted(answer)}`
 
 /** A block before its place is worded. */
-type Plan = Omit<DoThis, 'where'>
+type Plan = Omit<DoThis, 'where' | 'machine'> & { machine: DoMachine }
 
 const number = (issue: string): string => issue.replace(/^issue_/, '')
 
@@ -25,7 +25,7 @@ const number = (issue: string): string => issue.replace(/^issue_/, '')
 export const REDACTED_DO_THIS: DoThis = {
   steps: ['The words of work in a private repository are not shown here.'],
   machine: null,
-  where: null,
+  where: 'Not shown here',
   command: null,
   ends: null,
 }
@@ -98,7 +98,6 @@ function errandPlan(facts: DoThisFacts): Plan {
 
 function gatePlan(facts: DoThisFacts): Plan {
   const answers = facts.answers ?? []
-  const given = facts.defaultAnswer !== null ? gateCommand(facts.id, facts.defaultAnswer) : null
   const steps =
     answers.length === 0
       ? [
@@ -114,7 +113,7 @@ function gatePlan(facts: DoThisFacts): Plan {
   return {
     steps,
     machine: 'mini',
-    command: given ?? `factory gate answer ${facts.id} --answer <answer>`,
+    command: gateCommand(facts.id, facts.defaultAnswer),
     ends:
       facts.defaultAnswer !== null && facts.defaultAt
         ? `The default "${facts.defaultAnswer}" is taken ${takenAt(facts.defaultAt, facts.now)}.`
@@ -188,7 +187,7 @@ function planOf(facts: DoThisFacts): Plan {
 }
 
 /** A plan with the words of its place, the one table the steps use too. */
-const finish = (plan: Plan): DoThis => ({ ...plan, where: plan.machine ? WHERE_WORDS[plan.machine] : null })
+const finish = (plan: Plan): DoThis => ({ ...plan, where: WHERE_WORDS[plan.machine] })
 
 /** What to do about one item, by its kind. */
 export const doThisOf = (facts: DoThisFacts): DoThis => finish(planOf(facts))

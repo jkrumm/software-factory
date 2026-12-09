@@ -13,7 +13,7 @@ export function DoThisBlock({ doThis }: { doThis: DoThis }) {
             data-testid="do-this-machine"
             className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
           >
-            {doThis.where ?? 'Read only'}
+            {doThis.where}
           </p>
           <ol className="grid list-decimal gap-1 pl-5 text-sm wrap-anywhere">
             {doThis.steps.map((step) => (

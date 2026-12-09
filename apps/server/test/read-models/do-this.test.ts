@@ -77,7 +77,8 @@ test('an owner gate gives the command of its default, or the command to fill in,
     ends: 'The default "the second arena" is taken on 2026-12-09 18:00 UTC.',
   })
   const none = parsed(doThisOf(facts({ kind: 'gate', id: 'gate_13' })))
-  expect(none).toMatchObject({ machine: 'mini', command: 'factory gate answer gate_13 --answer <answer>', ends: null })
+  expect(none).toMatchObject({ machine: 'mini', command: gateCommand('gate_13', null), ends: null })
+  expect(gateCommand('gate_13', null)).toBe('factory gate answer gate_13 --answer <answer>')
   expect(none.steps[0]).toStartWith('Write your answer')
 })
 
@@ -166,5 +167,5 @@ test('what he set himself is lifted by a command from the mini, with the date it
 })
 
 test('the redacted block names no command, machine or date', () => {
-  expect(parsed(REDACTED_DO_THIS)).toMatchObject({ machine: null, where: null, command: null, ends: null })
+  expect(parsed(REDACTED_DO_THIS)).toMatchObject({ machine: null, where: 'Not shown here', command: null, ends: null })
 })
