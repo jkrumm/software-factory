@@ -692,7 +692,7 @@ function fenced(text: string): string {
 
 export function ArtifactContent({ format, ...props }: ContentProps) {
   if (format === 'html') return <HtmlContent {...props} />
-  // a view shows as its spec until the Console draws it (plan row wv-view-render)
+  // a view is drawn by `components/view` from its resolved figures; here it is its spec, for an older revision and a comparison
   if (format === 'view') return <MarkdownContent {...props} content={fenced(props.content)} />
   return <MarkdownContent {...props} />
 }

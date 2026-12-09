@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
-import { fetchArtifact, fetchIssue } from '@/lib/api'
-import { retryUnlessMissing, streamFed, streamFedUnlessMissing, warm } from './client.ts'
+import { fetchArtifact, fetchArtifactView, fetchIssue } from '@/lib/api'
+import { polled, retryUnlessMissing, streamFed, streamFedUnlessMissing, warm } from './client.ts'
 import { prefetchDecision } from './needs.ts'
 
 /** One artifact revision (the latest when `revision` is undefined); polls like the lists. */
@@ -16,6 +16,20 @@ export const artifactQuery = (id: string, revision?: number) =>
 
 export function useArtifact(id: string, revision?: number, enabled = true) {
   return useQuery({ ...artifactQuery(id, revision), enabled })
+}
+
+/** A view's figures, read when it opens and again on the poll; the server serves one reading for 60 seconds. */
+const artifactViewQuery = (id: string) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['artifact-view', id],
+      queryFn: ({ signal }) => fetchArtifactView(id, signal),
+    }),
+    polled,
+  )
+
+export function useArtifactView(id: string, enabled: boolean) {
+  return useQuery({ ...artifactViewQuery(id), enabled })
 }
 
 /** One Issue's page, by number or ref; polls like the lists. An unknown Issue (404) is not retried and not polled. */
