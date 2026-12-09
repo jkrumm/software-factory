@@ -7,10 +7,11 @@ import { Board } from '@/components/pulse/board'
 import { DoneCard } from '@/components/pulse/done'
 import { EngineCard } from '@/components/pulse/engine'
 import { Headline } from '@/components/pulse/head'
+import { Counts } from '@/components/pulse/counts'
 import { Roadmap } from '@/components/pulse/roadmap'
-import { NextForYou } from '@/components/pulse/next'
-import { OpenForYou } from '@/components/pulse/open-for-you'
 import { ToPlan } from '@/components/pulse/to-plan'
+import { ToRead } from '@/components/pulse/to-read'
+import { WaitsOnYou } from '@/components/pulse/waits-on-you'
 import { WeekGrid } from '@/components/pulse/week-grid'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
 import { useNow } from '@/lib/now'
@@ -47,10 +48,10 @@ function Engine({ now }: { now: number }) {
 }
 
 /**
- * The home screen: what is done, where each product stands and what is next for him. The window class picks the
- * composition (`docs/design/pulse.md`): the desk and the tablet put the board left of his three lists, the phone stacks
- * the headline, the next acts and the products' names. Every block reads and refreshes on its own; the page writes
- * nothing and reads no marker.
+ * The home screen: what is done, where each product stands and what waits on him. The window class picks the composition
+ * (`docs/design/pulse.md`): the desk puts the roadmap and the board left of his lists, the tablet and the phone put
+ * Waits on you and To read above the roadmap. Every block reads and refreshes on its own; the page writes nothing and
+ * reads no marker.
  */
 function Pulse() {
   const pulseQuery = usePulse()
@@ -65,8 +66,11 @@ function Pulse() {
   const header = (
     <>
       <PageHeader title="Pulse" compact {...(note ? { note } : {})} />
-      <div className="pb-3">
+      <div className="pb-2">
         <Headline pulse={pulseQuery.data} query={pulseQuery} />
+      </div>
+      <div className="pb-3">
+        <Counts />
       </div>
     </>
   )
@@ -78,7 +82,8 @@ function Pulse() {
       <Page fluid>
         {header}
         <div className="flex flex-col gap-3">
-          <NextForYou now={now} />
+          <WaitsOnYou now={now} />
+          <ToRead now={now} />
           <Roadmap now={now} />
           <Board />
         </div>
@@ -88,31 +93,43 @@ function Pulse() {
   return (
     <Page fluid>
       {header}
-      {/* the lists run beside the board and the footer band, so their height costs the page nothing */}
-      <div className="grid grid-cols-7 items-start gap-3">
-        <div data-testid="pulse-main" className="col-span-5 flex min-w-0 flex-col gap-3">
-          <Roadmap now={now} />
-          <Board />
-          {desk ? (
-            <div className="grid grid-cols-5 gap-3">
-              <div className="col-span-3 min-w-0">
-                <DoneCard now={now} oneColumn />
+      <div className="flex flex-col gap-3">
+        {desk ? null : (
+          <div className="grid grid-cols-2 items-start gap-3">
+            <WaitsOnYou now={now} />
+            <ToRead now={now} />
+          </div>
+        )}
+        {/* the lists run beside the board and the footer band, so their height costs the page nothing */}
+        <div className="grid grid-cols-7 items-start gap-3">
+          <div data-testid="pulse-main" className="col-span-5 flex min-w-0 flex-col gap-3">
+            <Roadmap now={now} />
+            <Board />
+            {desk ? (
+              <div className="grid grid-cols-5 gap-3">
+                <div className="col-span-3 min-w-0">
+                  <DoneCard now={now} oneColumn />
+                </div>
+                <div className="col-span-2 flex min-w-0 flex-col gap-3">
+                  <Engine now={now} />
+                </div>
               </div>
-              <div className="col-span-2 flex min-w-0 flex-col gap-3">
-                <Engine now={now} />
-              </div>
-            </div>
-          ) : (
-            <>
-              <DoneCard now={now} />
-            </>
-          )}
-        </div>
-        <div data-testid="pulse-lists" className="col-span-2 flex min-w-0 flex-col gap-3">
-          <NextForYou now={now} />
-          <ToPlan />
-          <OpenForYou />
-          {desk ? <WeekGrid /> : null}
+            ) : (
+              <>
+                <DoneCard now={now} />
+              </>
+            )}
+          </div>
+          <div data-testid="pulse-lists" className="col-span-2 flex min-w-0 flex-col gap-3">
+            {desk ? (
+              <>
+                <WaitsOnYou now={now} />
+                <ToRead now={now} />
+              </>
+            ) : null}
+            <ToPlan />
+            {desk ? <WeekGrid /> : null}
+          </div>
         </div>
       </div>
     </Page>

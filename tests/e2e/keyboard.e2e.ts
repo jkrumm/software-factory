@@ -44,7 +44,7 @@ test('the root is the Pulse: the headline, then the board left of what is next',
     return (await page.getByTestId(id).boundingBox()) ?? { x: -1, y: -1 }
   }
   expect((await box('pulse-head')).y).toBeLessThan((await box('pulse-board')).y)
-  expect((await box('pulse-board')).x).toBeLessThan((await box('pulse-next')).x)
+  expect((await box('pulse-board')).x).toBeLessThan((await box('pulse-waits')).x)
   // the old address keeps its search
   await page.goto('/flow?state=checking')
   await expect(page).toHaveURL(/\/work\?.*reason=watching/)

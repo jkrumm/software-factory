@@ -5,8 +5,11 @@ import {
   type FlowModel,
   type FlowTrendSeries,
   type MachinesModel,
+  type NeedsModel,
+  type PlanRoadmapModel,
   type PulseModel,
   type PulseState,
+  type SinceModel,
   limitInSentence,
 } from '@software-factory/contract'
 import { busyPct } from './capacity.ts'
@@ -33,6 +36,64 @@ export function ageShort(since: string, now: number): string {
   if (ms >= 2 * 86_400_000) return `${Math.floor(ms / 86_400_000)} d`
   if (ms >= 3_600_000) return `${Math.floor(ms / 3_600_000)} h`
   return `${Math.floor(ms / 60_000)} min`
+}
+
+// -- the line of counts -------------------------------------------------------------------------------------------------------
+
+export interface PulseCount {
+  id: 'waits' | 'read' | 'shipped' | 'paused'
+  value: number
+  words: string
+  /** where the count is looked at; null for a figure with no page of its own */
+  to: '/needs-you' | '/reading' | null
+}
+
+/**
+ * The line above the roadmap, in the order waits, read, shipped, paused. A count appears once its read is in, so none shows
+ * a zero before it is known; the paused figure only when some endeavour is paused. The figures are the pages' own: Needs
+ * you's `counts.yours`, Reading's unread For you rows, the shipped count of `GET /v1/since` (which moves no marker).
+ */
+export function pulseCounts(input: {
+  needs?: Pick<NeedsModel, 'counts'> | undefined
+  toRead?: readonly unknown[] | undefined
+  since?: Pick<SinceModel, 'categories'> | undefined
+  plans?: Pick<PlanRoadmapModel, 'entries'> | undefined
+}): PulseCount[] {
+  const { needs, toRead, since, plans } = input
+  const paused = plans ? plans.entries.filter((entry) => entry.state === 'paused').length : 0
+  return [
+    ...(needs
+      ? [
+          {
+            id: 'waits',
+            value: needs.counts.yours,
+            words: needs.counts.yours === 1 ? 'waits on you' : 'wait on you',
+            to: '/needs-you',
+          } as const,
+        ]
+      : []),
+    ...(toRead ? [{ id: 'read', value: toRead.length, words: 'to read', to: '/reading' } as const] : []),
+    ...(since
+      ? [
+          {
+            id: 'shipped',
+            value: since.categories.shipped.count,
+            words: 'shipped since your last visit',
+            to: null,
+          } as const,
+        ]
+      : []),
+    ...(paused > 0
+      ? [
+          {
+            id: 'paused',
+            value: paused,
+            words: paused === 1 ? 'endeavour paused' : 'endeavours paused',
+            to: null,
+          } as const,
+        ]
+      : []),
+  ]
 }
 
 // -- the likely limit ------------------------------------------------------------------------------------------------------

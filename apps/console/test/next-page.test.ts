@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
-import type { NeedNext, NeedsModel, OpenForYouItem } from '@software-factory/contract'
+import type { NeedNext, NeedsModel } from '@software-factory/contract'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ListCard } from '../src/components/pulse/list-card.tsx'
-import { EMPTY_CAUSE, holdsShort, nextLines, OPEN_SHOWN, openLines } from '../src/lib/next-page.ts'
+import { EMPTY_CAUSE, waitsLines } from '../src/lib/next-page.ts'
+import { pulseCounts } from '../src/lib/pulse-page.ts'
+import { type ReadingRow, toReadRows } from '../src/lib/reading-list.ts'
 
 const line = (over: Partial<NeedNext>): NeedNext => ({
   kind: 'decision',
@@ -15,8 +17,8 @@ const line = (over: Partial<NeedNext>): NeedNext => ({
   ...over,
 })
 
-const needs = (next: NeedNext[], items: { id: string; defaultAt: string | null }[] = []) =>
-  nextLines({ next, items: items as NeedsModel['items'] })
+const needs = (next: NeedNext[], items: { id: string; kind?: string; title?: string }[] = []) =>
+  waitsLines({ next, items: items as NeedsModel['items'] })
 
 test('the lines keep the order of the read, each with what it opens', () => {
   const lines = needs([
@@ -34,64 +36,76 @@ test('the lines keep the order of the read, each with what it opens', () => {
   ])
 })
 
-test('what is held warns only where the line waits on his act', () => {
-  const holds = { rows: 17, issues: 0 }
-  const [act, own, none] = needs([
-    line({ holds }),
-    line({ kind: 'switch', ref: 'switch:', holds }),
-    line({ ref: 'decision_2' }),
+test('a line is lit only where it waits on his act', () => {
+  const lines = needs([
+    line({ kind: 'errand', ref: 'errand_1' }),
+    line({ kind: 'gate', ref: 'gate_1' }),
+    line({ kind: 'switch', ref: 'switch:' }),
+    line({ kind: 'pause', ref: 'issue_3' }),
   ])
-  expect(act?.holds).toEqual({ words: 'holds 17 rows', tone: 'warn' })
-  expect(own?.holds).toEqual({ words: 'holds 17 rows', tone: 'neutral' })
-  expect(none?.holds).toBeNull()
-  expect(holdsShort({ rows: 1, issues: 25 })).toBe('holds 1 row, 25 Issues')
+  expect(lines.map((l) => l.acts)).toEqual([true, true, false, false])
 })
 
-test('a gate line shows its default date', () => {
-  const [gated, open] = needs(
-    [line({ kind: 'gate', ref: 'gate_1', holds: { rows: 17, issues: 0 } }), line({ ref: 'decision_2' })],
-    [
-      { id: 'gate_1', defaultAt: '2026-12-20T12:00:00.000Z' },
-      { id: 'decision_2', defaultAt: null },
-    ],
+test('a gate line shows its question, since the line draws its age itself', () => {
+  const [gated] = needs(
+    [line({ kind: 'gate', ref: 'gate_1', words: 'Which arena stays? gate 1, 3 days, holds 17 rows' })],
+    [{ id: 'gate_1', kind: 'gate', title: 'Which arena stays?' }],
   )
-  expect(gated?.holds?.tone).toBe('warn')
-  expect(gated?.target).toEqual({ type: 'need', id: 'gate_1' })
-  expect(gated?.defaultWords).toMatch(/^Default applies .*20/)
-  expect(gated?.defaultWords).toContain('Dec')
-  expect(open?.defaultWords).toBeNull()
+  expect(gated?.words).toBe('Which arena stays?')
 })
 
-test('an Errand shows its last failure', () => {
-  const [errand] = needs([line({ kind: 'errand', ref: 'errand_1', tried: 'tried, failed: bad mode' })])
-  expect(errand?.tried).toBe('tried, failed: bad mode')
-})
-
-const item = (over: Partial<OpenForYouItem>): OpenForYouItem => ({
+const row = (over: Partial<ReadingRow>): ReadingRow => ({
+  key: 'a:1',
+  id: '1',
   kind: 'artifact',
-  id: 'art_1',
-  title: 'Lens round 3',
+  title: 'A report',
   project: 'argo',
-  filedAt: '2026-12-01T08:00:00.000Z',
-  state: 'unread',
-  progress: null,
-  comments: { owner: 0, answered: 0 },
-  words: '',
-  redacted: false,
+  type: 'report',
+  typeWords: 'Report',
+  pages: null,
+  author: 'Lead',
+  forOwner: true,
+  unread: true,
+  hidden: null,
+  changedAt: 0,
+  revisions: 1,
+  revisionUnread: false,
+  readAt: null,
+  readRevision: null,
+  openComments: 0,
+  pinned: false,
   ...over,
 })
 
-test('an open item says its project, state and counts', () => {
-  const { lines, more } = openLines([
-    item({ kind: 'collection', id: 'col_1', progress: { read: 0, total: 6 } }),
-    item({ state: 'comments-open', comments: { owner: 10, answered: 3 } }),
+test('to read is the For you rows that are unread', () => {
+  const rows = [
+    row({ key: 'a:1' }),
+    row({ key: 'a:2', unread: false }),
+    row({ key: 'a:3', forOwner: false }),
+    row({ key: 'c:4', kind: 'collection' }),
+  ]
+  expect(toReadRows(rows).map((r) => r.key)).toEqual(['a:1', 'c:4'])
+})
+
+test('the counts appear as their reads come in, and paused only when some plan is', () => {
+  expect(pulseCounts({})).toEqual([])
+  const counts = pulseCounts({
+    needs: { counts: { yours: 1 } } as NeedsModel,
+    toRead: [1, 2, 3],
+    since: { categories: { shipped: { count: 7 } } } as never,
+    plans: { entries: [{ state: 'paused' }, { state: 'paused' }, { state: 'building' }] } as never,
+  })
+  expect(counts.map((c) => `${c.value} ${c.words}`)).toEqual([
+    '1 waits on you',
+    '3 to read',
+    '7 shipped since your last visit',
+    '2 endeavours paused',
   ])
-  expect(lines.map((l) => l.about)).toEqual([
-    'argo · Unread · 0 of 6 pages read',
-    'argo · Comments open · 10 comments, 3 answered',
-  ])
-  expect(more).toBe(0)
-  expect(openLines(Array.from({ length: OPEN_SHOWN + 2 }, (_, n) => item({ id: `art_${n}` }))).more).toBe(2)
+  const quiet = pulseCounts({
+    needs: { counts: { yours: 4 } } as NeedsModel,
+    plans: { entries: [{ state: 'next' }] } as never,
+  })
+  expect(quiet.map((c) => c.id)).toEqual(['waits'])
 })
 
 // the card every list is drawn in, over an empty read: it shows the line that says why, and no list
@@ -112,13 +126,5 @@ test('empty lists say why', () => {
     expect(html).toContain(cause)
     expect(html).not.toContain('<ul')
   }
-  expect(EMPTY_CAUSE.next).toBe('Nothing waits on you.')
-})
-
-test('a gate line shows its question, since the card draws age, holds and date itself', () => {
-  const [gated] = needs(
-    [line({ kind: 'gate', ref: 'gate_1', words: 'Which arena stays? gate 1, 3 days, holds 17 rows' })],
-    [{ id: 'gate_1', defaultAt: null, kind: 'gate', title: 'Which arena stays?' } as never],
-  )
-  expect(gated?.words).toBe('Which arena stays?')
+  expect(EMPTY_CAUSE.waits).toBe('Nothing waits on you.')
 })

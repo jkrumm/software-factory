@@ -29,9 +29,7 @@ export const Route = createFileRoute('/_reading')({
 
 const refreshMarks = () =>
   Promise.all(
-    ['artifact-list', 'artifact-collections', 'open-for-you', 'needs'].map((key) =>
-      queryClient.invalidateQueries({ queryKey: [key] }),
-    ),
+    ['artifact-list', 'artifact-collections', 'needs'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
   )
 
 /** Reading: the table of what is there to read, and beside it, once one is open, the document. */
