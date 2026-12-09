@@ -19,6 +19,7 @@ export function MiniChart({ query }: { query: UseQueryResult<ThroughputModel> })
   return (
     <ChartCard
       title="mini: CPU and memory"
+      height="short"
       info={[LANGUAGE['cpu busy'], LANGUAGE['memory used']]}
       phase={query}
       figure={{

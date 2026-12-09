@@ -66,57 +66,11 @@ export function machineFigure(machine: MachineEntry, contact: string): { value: 
   }
 }
 
-/** The accounts in service and, of them, those that take work in the lane. */
-export function accountsOpen(view: Pick<AccountsView, 'accounts'>, lane: string): { open: number; total: number } {
-  const inService = view.accounts.filter((a) => a.enabled)
-  return { open: inService.filter((a) => a.lanes[lane]?.open === true).length, total: inService.length }
-}
-
-/** The subscriptions as one resource: all take work, some do, or none. */
-export function subscriptionState(view: Pick<AccountsView, 'accounts'>, lane: string): ResourceState {
-  const { open, total } = accountsOpen(view, lane)
-  if (open === 0) return 'off'
-  return open === total ? 'available' : 'constrained'
-}
-
-export function subscriptionMeaning(view: Pick<AccountsView, 'accounts'>, lane: string): string {
-  const { open, total } = accountsOpen(view, lane)
-  if (total === 0) return 'No account in service.'
-  if (open === 0) return 'No new lead starts.'
-  return open === total ? 'Takes new leads.' : 'Fewer take new leads.'
-}
-
-/** Why a resource is not simply available, whole: each constrained or off machine's reason and the closed accounts. */
-export function resourceReasons(
-  machines: readonly MachineEntry[],
-  view: Pick<AccountsView, 'accounts'> | undefined,
-  lane: string,
-): { label: string; value: string }[] {
-  const held = machines.flatMap((m) =>
+/** Why a machine is not simply available, whole: each constrained or off machine's reason. */
+export function resourceReasons(machines: readonly MachineEntry[]): { label: string; value: string }[] {
+  return machines.flatMap((m) =>
     m.state === 'available' || m.reason === null ? [] : [{ label: m.name, value: m.reason }],
   )
-  const closed = view?.accounts.filter((a) => a.enabled && a.lanes[lane]?.open !== true) ?? []
-  if (closed.length === 0) return held
-  const names = closed.map((a) => `${a.id} (${a.lanes[lane]?.why ?? a.closed?.why ?? 'no reason given'})`)
-  return [...held, { label: 'Closed accounts', value: names.join(', ') }]
-}
-
-/** The limit's figure over time: what is drawn for the reasons that hold the ready Issues. */
-export type LimitSeries = 'tests' | 'load' | 'memory' | 'running'
-
-export function limitSeries(limit: PulseModel['limit']): LimitSeries {
-  const reasons = limit?.reasons ?? []
-  if (reasons.includes('tests')) return 'tests'
-  if (reasons.includes('load')) return 'load'
-  if (reasons.includes('memory')) return 'memory'
-  return 'running'
-}
-
-export const LIMIT_SERIES_TITLE: Record<LimitSeries, string> = {
-  tests: 'Test slot wait, median per day',
-  load: 'Load against its ceiling',
-  memory: 'Memory used on the mini',
-  running: 'Issues running, the peak',
 }
 
 /** The figure of the limit card: the reason's name, or that nothing holds a ready Issue. */

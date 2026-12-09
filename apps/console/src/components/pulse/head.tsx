@@ -10,10 +10,10 @@ const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** Where a part of the headline is looked at: the board on this page, what waits on him, or Capacity. */
-const HEADLINE_LINK: Record<HeadlineTarget, { to: '/' | '/needs-you' | '/capacity'; hash?: string }> = {
+const HEADLINE_LINK: Record<HeadlineTarget, { to: '/' | '/needs-you' | '/factory'; hash?: string }> = {
   board: { to: '/', hash: 'pulse-board' },
   needs: { to: '/needs-you' },
-  capacity: { to: '/capacity' },
+  capacity: { to: '/factory' },
 }
 
 /** The factory in one sentence, as the server words it; every part that has a place is a link to it. */

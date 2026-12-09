@@ -27,7 +27,7 @@ import {
 } from '@/lib/accounts'
 import { ageWords } from '@/lib/age'
 import { fullRange } from '@/lib/capacity'
-import { capacityFilters } from '@/lib/filters'
+import { factoryFilters } from '@/lib/filters'
 import { resetWords } from '@/lib/strip'
 import { useSteer } from './steer'
 
@@ -264,10 +264,10 @@ function AccountBody({ account, view, now }: { account: AccountRow; view: Accoun
  * and the four intents with their expiry. The URL names the open account, so a link opens it.
  */
 export function AccountSheet({ view, now }: { view: AccountsView; now: Date }) {
-  const [id] = capacityFilters.field.account.useValue()
+  const [id] = factoryFilters.field.account.useValue()
   const account = view.accounts.find((a) => a.id === id)
   return (
-    <Sheet state={capacityFilters.field.account}>
+    <Sheet state={factoryFilters.field.account}>
       <SheetContent title={account ? account.id : 'Account'}>
         {account ? <AccountBody account={account} view={view} now={now} /> : <p>No account named {id}.</p>}
       </SheetContent>

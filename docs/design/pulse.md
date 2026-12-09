@@ -17,13 +17,11 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 | To plan, Open for you | right column | right column | left out |
 | Done | under the board, one column | under the board, two columns | left out |
 | Engine | beside Done | left out: the header's flow line keeps the pace | left out |
-| Team | under the engine | under Done | left out |
 | Planned ships by day | last in the right column | left out | left out |
 
 The week grid is where the week went, not an answer: it stands last, and with many products its lower rows are under the
 first screen. The desk shows every answer without scrolling; the tablet's page stays within 1.25 viewports at 1180 by 820, because
-the right column runs beside the board and Done. The team's lines (one per member: lamp, name and the whole line of the
-last shift) go under the engine (desk) or under Done (tablet); the phone leaves them out. To plan shows three products and Open for you three, so the right column holds the screen.
+the right column runs beside the board and Done. The team's lines are on the Factory page, not here. To plan shows three products and Open for you three, so the right column holds the screen.
 
 Refresh: "Next for you" and "Open for you" follow the live stream, as does the headline with the pulse query; the board
 and To plan refetch at most once a minute; Done every 5 minutes. The shell's stale line names a block whose data is older

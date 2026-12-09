@@ -5,7 +5,6 @@ seam cell apps/console/src/lib/work-table.tsx
 seam cell apps/console/src/lib/work-table.tsx
 seam control-kind apps/console/src/lib/pick-control.tsx
 seam custom-field apps/console/src/lib/work-table.tsx
-seam frame-body apps/console/src/components/capacity/limit.tsx
 seam frame-body apps/console/src/components/capacity/time-chart.tsx
 seam frame-body apps/console/src/components/throughput/host-chart.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
@@ -13,7 +12,6 @@ seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/issue/overview.tsx
 seam frame-region apps/console/src/components/kit/stat-card.tsx
-seam frame-region apps/console/src/routes/targets.tsx
 seam hand-frame apps/console/src/components/needs/desk.tsx
 seam hand-frame apps/console/src/components/project/card.tsx
 seam hand-frame apps/console/src/components/pulse/board.tsx

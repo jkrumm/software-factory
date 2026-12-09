@@ -120,11 +120,10 @@ const liveShaped = async (page: Page) => {
 }
 
 const PATHS = [
-  '/targets',
-  '/targets?days=30',
-  '/targets?days=90',
-  '/capacity',
-  '/capacity?hours=168',
+  '/factory',
+  '/factory?days=30',
+  '/factory?days=90',
+  '/factory?hours=168',
   '/needs-you',
   '/',
   '/work',

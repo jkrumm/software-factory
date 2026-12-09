@@ -5,7 +5,7 @@ import { filterSlot, spec } from 'basalt-ui/controls'
 import { SERIES } from '@/components/kit/series'
 import { TimeChart } from '@/components/kit/time-chart'
 import { bucketWords } from '@/lib/flow'
-import { capacityFilters } from '@/lib/filters'
+import { factoryFilters } from '@/lib/filters'
 import { countPoints, SERIES_WORD, shippedPoints } from '@/lib/pulse-page'
 import { useFlow, useFlowTrend } from '@/queries/work'
 
@@ -20,8 +20,8 @@ const whole = (value: number): string => figure.number(value, { maximumFractionD
 export default function QueueChart() {
   const query = useFlow()
   const flow = query.data
-  const [series] = useControl(capacityFilters.field.series)
-  const [window] = useControl(capacityFilters.widget.trend.window)
+  const [series] = useControl(factoryFilters.field.series)
+  const [window] = useControl(factoryFilters.widget.trend.window)
   const bucket = window === '30d' ? 'day' : 'hour'
   const trend = useFlowTrend(window, bucket)
   const count = series === 'shipped' ? null : series
@@ -38,8 +38,8 @@ export default function QueueChart() {
             ? `the most at any instant of ${bucket === 'day' ? 'a day' : 'an hour'} and the average over it`
             : `closed done per ${per}`
         }
-        tabs={frameTabs(spec(capacityFilters.field.series, 'Series'))}
-        controls={filterSlot([spec(capacityFilters.widget.trend.window, 'Window', { as: 'segmented' })])}
+        tabs={frameTabs(spec(factoryFilters.field.series, 'Series'))}
+        controls={filterSlot([spec(factoryFilters.widget.trend.window, 'Window', { as: 'segmented' })])}
         phase={count ? trend : query}
         figure={{
           value: count

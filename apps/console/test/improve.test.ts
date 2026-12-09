@@ -3,21 +3,16 @@ import { KPI_CATALOG, KPI_KEYS, type Finder, type Kpi } from '@software-factory/
 import {
   changeTone,
   changeWords,
-  chartTarget,
-  drawsHistory,
   finderWords,
   judgmentsLineWords,
   missWords,
   overTheLine,
   shareWords,
   finderRow,
-  comparisonWords,
   countedSentence,
   besideWords,
   distanceWords,
   formatKpi,
-  historyLabels,
-  historyXLabels,
   kpiChange,
   partWords,
   KPI_HINT,
@@ -55,15 +50,6 @@ const kpi = (over: Partial<Kpi>): Kpi => ({
   beside: [],
   history: history(0.3, 0.28, 0.4, 0.22, 0.2, 0.25),
   ...over,
-})
-
-test('drawsHistory: a target gives one reading a place, no target needs a trend of three, nothing measured draws nothing', () => {
-  const none = { kind: 'unset', min: null, max: null } as const
-  expect(drawsHistory(kpi({ history: history(null, null, null, null, null, 0.2) }))).toBe(true)
-  expect(drawsHistory(kpi({ history: history(null, null, null, null, null, null) }))).toBe(false)
-  expect(drawsHistory(kpi({ target: none, history: history(null, null, null, null, 0.1, 0.2) }))).toBe(false)
-  expect(drawsHistory(kpi({ target: none, history: history(null, null, null, 0.1, 0.2, 0.3) }))).toBe(true)
-  expect(drawsHistory(kpi({ measured: false }))).toBe(false)
 })
 
 test('formatKpi by unit, and why a value is missing', () => {
@@ -213,28 +199,7 @@ test('kpiChange compares with the window before and judges it by the target', ()
   expect(kpiChange(kpi({ value: null, history: history(1, 1, 1, 1, 1, null) })).text).toBe('no earlier data')
 })
 
-test('the chart draws the target as the kind says', () => {
-  expect(chartTarget({ kind: 'between', min: 0.05, max: 0.07 })).toEqual({ min: 0.05, max: 0.07 })
-  expect(chartTarget(AT_LEAST)).toBe(0.9)
-  expect(chartTarget(AT_MOST)).toBe(0.25)
-  expect(chartTarget({ kind: 'trend', min: null, max: null })).toBeUndefined()
-  expect(chartTarget({ kind: 'unset', min: null, max: null })).toBeUndefined()
-  expect(chartTarget({ kind: 'at_most', min: null, max: null })).toBeUndefined()
-})
-
-test('history labels, x labels, subtitle and footer', () => {
-  const windows = [
-    { from: '2026-10-05T00:00:00.000Z', to: '2026-10-12T00:00:00.000Z' },
-    { from: '2026-10-12T00:00:00.000Z', to: '2026-10-19T00:00:00.000Z' },
-    { from: '2026-10-19T00:00:00.000Z', to: '2026-10-26T00:00:00.000Z' },
-    { from: '2026-10-26T00:00:00.000Z', to: '2026-11-02T00:00:00.000Z' },
-    { from: '2026-11-02T00:00:00.000Z', to: '2026-11-09T00:00:00.000Z' },
-  ]
-  const labels = historyLabels(kpi({ key: 'owner_acts', history: [point(1, 1), point(null, 0)] }), windows)
-  expect(labels).toEqual(['Oct 5 to Oct 12, 1 shipped Issue', 'Oct 12 to Oct 19, 0 shipped Issues'])
-  expect(historyXLabels(7, windows)).toEqual(['Oct 5', '7-day windows', 'Nov 9'])
-  expect(historyXLabels(7, [])).toEqual(['', '7-day windows', ''])
-  expect(comparisonWords(30)).toBe('Last 30 days against the 30 before')
+test('footer', () => {
   // a rate says its absolute count first, beside the Issues it stands on
   expect(kpiFooter(kpi({ n: 4 }))).toEqual([
     { label: 'Target', value: '0.05 to 0.07' },
