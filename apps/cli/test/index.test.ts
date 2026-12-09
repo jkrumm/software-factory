@@ -24,7 +24,7 @@ async function cli(argv: string[], env: Record<string, string> = {}) {
 
 const LEAD = { FACTORY_SESSION: 'lead-1-1' }
 
-const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member') =>
+const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member' | 'read' | 'hermes') =>
   listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
 
 /** One noun's line in a noun index, its wrapped continuation lines included. */
@@ -110,7 +110,16 @@ describe('factory --help', () => {
     expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
     expect(nounEntry(out, 'decision')).toMatch(/\banswer\b/)
     expect(nounEntry(out, 'read')).toMatch(/\boverview\b/)
-    expect(nounEntry(out, 'artifact')).not.toContain('verdict')
+    expect(commandsFor('hermes')).not.toContain('artifact verdict')
+  })
+
+  test.each(['read', 'hermes'] as const)('the %s index lists every read verb its class may call', (caller) => {
+    const granted = VERB_DOCS.filter(
+      (doc) =>
+        doc.task === 'read' && (doc.callers ?? VERB_CALLERS[doc.callersLike ?? doc.command] ?? []).includes(caller),
+    ).map((doc) => doc.command)
+    expect(granted.length).toBeGreaterThan(0)
+    expect(commandsFor(caller)).toEqual(expect.arrayContaining(granted))
   })
 
   test('--all lists every verb, in a session too', async () => {
