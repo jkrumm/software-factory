@@ -57,6 +57,8 @@ const NO_NAME = 'the body names no call or key, so a repeat is not known as one'
 
 /** Asked again only after a refused connection, whatever the body carries; each with why (`docs/operations.md`). */
 export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
+  'away.end': NO_NAME,
+  'away.set': NO_NAME,
   'accounts.mode': NO_NAME,
   'artifact.annotate': NO_NAME,
   'artifact.annotation-reply': NO_NAME,

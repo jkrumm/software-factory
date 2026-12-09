@@ -3,6 +3,7 @@ import type { AccountMode, AccountModeBody, AccountRow, AccountsView, StepPhases
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Result } from '../../kernel/result.ts'
 import type { AccountReading } from './accounts.ts'
+import type { Away, AwayLog } from './away.ts'
 import type { Claim } from './claims.ts'
 import type { SnapshotProc } from './classes.ts'
 import type { MemoryReading } from './host.ts'
@@ -55,6 +56,16 @@ export interface CapacityStore {
   latestAssignment(issue: IssueId): Promise<Assignment | null>
   /** the newest assignment of each of these Issues, however old (`recentAssignments` is the newest rows only) */
   latestAssignments(issues: readonly IssueId[]): Promise<Assignment[]>
+
+  /** the owner's away record, or null before any was set (`away.ts`) */
+  away(): Promise<Away | null>
+  /** replaces the record; the caller appends the log line in the same transaction */
+  replaceAway(away: Away): Promise<void>
+  /** the end mark of the record; says whether there was a record to mark */
+  markAwayEnded(at: Date, by: Away['endedBy']): Promise<boolean>
+  appendAwayLog(entry: AwayLog): Promise<void>
+  /** the history, newest first */
+  awayLog(): Promise<AwayLog[]>
 
   /** a drain whose `until` has passed at `now` reads as `run`, its switch kept and `lapsed`; nothing is written */
   queueStates(now: Date): Promise<QueueStates>

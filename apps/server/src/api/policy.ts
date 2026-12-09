@@ -232,6 +232,10 @@ export const POLICY: readonly Rule[] = [
   // the settings in force (an acceptance line names `factory capacity get`): a lead reads them, the read token does not
   rule('GET', '/capacity', SHARED),
   rule('POST', '/capacity/refresh', OWNER),
+  // the owner's away record: a lead and the Pulse read it, only the owner and his orchestrator set or end it (a queue-class switch no agent holds)
+  rule('GET', '/v1/away', READ),
+  rule('PUT', '/v1/away', OWNER_AND_DELEGATE),
+  rule('POST', '/v1/away/end', OWNER_AND_DELEGATE),
   // a mode override on an account (packages/accounts/docs/accounts.md §Modes): owner and orchestrator, written through packages/accounts so claude-account sees it
   rule('POST', '/v1/accounts/:id/mode', OWNER),
   rule('DELETE', '/v1/accounts/:id/mode', OWNER),

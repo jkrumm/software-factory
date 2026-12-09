@@ -7,6 +7,24 @@ import type { VerbEntry } from './verb-docs.ts'
  * agent. The policy row is the caller's truth, not this file. Filled by plan row cli-verb-docs-owner.
  */
 export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
+  'away get': {
+    task: 'read',
+    line: 'the away record and whether it is scheduled, active or ended',
+    example: 'factory away get --log --format plain',
+    index: ['owner', 'orchestrator', 'hermes', 'read'],
+  },
+  'away set': {
+    task: 'steer',
+    line: 'set the owner away until a date, replacing the record',
+    example: 'factory away set --from 2027-02-11T00:00:00Z --until 2027-03-01T00:00:00Z --reason "holiday"',
+    index: ['owner', 'orchestrator'],
+  },
+  'away end': {
+    task: 'steer',
+    line: 'end the away record now',
+    example: 'factory away end',
+    index: ['owner', 'orchestrator'],
+  },
   'plan graph': {
     task: 'plan',
     line: 'draw a plan, or its live chain, as an SVG',

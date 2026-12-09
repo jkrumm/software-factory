@@ -31,6 +31,14 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory artifact submit <id>` | the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits; --comments-within &lt;hours> puts it on Needs you until he opens it); a Report no Issue owns is `artifact new` |
 | `factory artifact verdict <id>` | the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn |
 
+## away
+
+| Command | What it does |
+|-|-|
+| `factory away end` | end the away record now; the log keeps the end |
+| `factory away get` | the owner's away record and whether it is scheduled, active or ended now; --log adds the history |
+| `factory away set` | set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze; replaces the record and logs both |
+
 ## capacity
 
 | Command | What it does |

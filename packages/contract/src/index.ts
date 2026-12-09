@@ -1,5 +1,6 @@
 export { ErrorBody } from './errors.ts'
 export * from './accounts.ts'
+export * from './away.ts'
 export * from './open-for-you.ts'
 export * from './read.ts'
 export * from './read-models.ts'
