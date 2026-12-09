@@ -8,6 +8,9 @@ prio: -10
 needs:
   - ag-eff-spike-lifecycle
   - ag-eff-spike-telemetry
+issue: 6040
+outcome: done
+closed: 2026-12-09T05:12:04.452Z
 facts:
   why: "The owner annotates the design before the entry is built; the design has to carry its numbers, its options and a default so that his silence is a decision, not a stall (the plan's rule: a Report with a default instead of a gate)."
   what: A standalone Report (factory artifact new) with pictures in the repo's report style and no code blocks; docs/spikes/s8.md and s9.md (read), packages/server/package.json, packages/server/versions.json, AGENTS.md (the rule on when a part enters a package).

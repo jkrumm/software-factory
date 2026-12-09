@@ -4,6 +4,9 @@ prio: -10
 needs:
   - row: "#4284"
     days: 7
+issue: 6039
+outcome: done
+closed: 2026-12-09T05:11:54.617Z
 facts:
   why: "For seven days light Issues of open projects could start on the open seat (an OpenCode lead on an open model). It is judged by one line: one light Issue a day ships on it without a hand. The plan's rule: a change like this is judged by fix-follow, not by argument. Before it, the light row took 261 Issues a week at 0.61 dollars; 96.2 % passed their first watch, 20 % moved up."
   what: "No code. The reads: factory read seats --days 7 --format json, factory read friction --days 7, factory read session for the open seat's sessions, their usage rows, the spend snapshot the open seat's rule reads."

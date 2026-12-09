@@ -3,6 +3,9 @@ seat:
   role: lead
   moveUp: true
 prio: -10
+issue: 5170
+outcome: done
+closed: 2026-12-09T05:10:27.644Z
 facts:
   why: "The owner's, 2026-12-06: use the OpenTelemetry bridge despite its unstable tag. The shared telemetry entry is the point of the track (monitoring and observability wiring, his comment C9). What has to be measured is whether the bridge keeps one SDK, one trace per request and a drain that flushes."
   what: "docs/spikes/s9.md (new, on master; code on branch spike/s9, never merged). Baseline to read: packages/server/src/telemetry/index.ts (the SDK, registered as global providers), packages/server/src/telemetry/TRACES.md and SIGNALS.md, packages/server/src/elysia/request-span.ts, packages/server/src/test-kit/telemetry.ts (recordingTelemetry), packages/server/package.json (OpenTelemetry pins: api 1.10.0, sdk 3.1.1, exporters 0.301.2)."
