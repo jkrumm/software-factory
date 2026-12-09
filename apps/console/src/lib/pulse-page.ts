@@ -1,23 +1,13 @@
 // The Pulse screen's figures and words, as pure functions over the reads (`GET /v1/pulse`, `/v1/flow`, `/v1/machines`,
 // `/v1/accounts`, `/v1/flow/trend`). Nothing here fetches or draws.
 import {
-  type AccountsView,
   type FlowModel,
   type FlowTrendSeries,
-  type MachinesModel,
   type NeedsModel,
   type PlanRoadmapModel,
-  type PulseModel,
   type PulseState,
   type SinceModel,
-  limitInSentence,
 } from '@software-factory/contract'
-import { busyPct } from './capacity.ts'
-import { type LoginEnd, LOGIN_WARN_DAYS, loginEnds } from './login-ends.ts'
-import { paceWord } from './pulse.ts'
-
-const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`
-const round1 = (value: number): number => Math.round(value * 10) / 10
 
 // -- the four states ------------------------------------------------------------------------------------------------------
 
@@ -94,111 +84,6 @@ export function pulseCounts(input: {
         ]
       : []),
   ]
-}
-
-// -- the likely limit ------------------------------------------------------------------------------------------------------
-
-/** The ready work the limit holds, as one sentence; with no limit, that none is held. */
-function limitSentence(pulse: Pick<PulseModel, 'limit' | 'states'>): string {
-  const { limit } = pulse
-  if (limit) return `${limit.issues} of ${limit.ready} ready Issues wait on it.`
-  const ready = pulse.states.ready.count
-  return ready === 0
-    ? 'No ready work waits on a resource.'
-    : `${plural(ready, 'ready Issue')}, none held by a resource.`
-}
-
-// -- the engine card ---------------------------------------------------------------------------------------------------------
-
-export type EngineLogin = LoginEnd
-
-export interface EngineHost {
-  name: string
-  cpu: number | null
-  memory: number | null
-  pressure: 'normal' | 'warning' | 'critical' | null
-}
-
-export interface EngineWords {
-  pace: {
-    word: string
-    tone: 'good' | 'warn' | 'neutral'
-    /** shipped in the last hour */
-    hour: number
-    /** the median hour of the last 7 days */
-    median: number
-    /** "3 shipped in the last hour, median hour 7" */
-    line: string
-  }
-  limit: {
-    /** "the test line", or "no limit" */
-    word: string
-    /** the ready Issues it holds; the same sentence with no limit */
-    holds: string
-  }
-  /** the machine that runs the work; null before the machines are read */
-  host: EngineHost | null
-  /** each login's end, the soonest first; empty before the accounts are read */
-  logins: EngineLogin[]
-  /** "All logins valid 14 d or more", or the soonest that is not */
-  loginNote: string
-}
-
-/** The machine that runs the work: the factory host, else the first one read. */
-function engineHost(view: Pick<MachinesModel, 'machines'>): EngineHost | null {
-  const machine = view.machines.find((m) => m.role === 'factory') ?? view.machines[0]
-  if (!machine) return null
-  return {
-    name: machine.name,
-    cpu: busyPct(machine.usage.cpuBusyPct),
-    memory: machine.usage.memoryUsedPct,
-    pressure: machine.usage.memoryPressure,
-  }
-}
-
-/** What the engine card says: the pace against the median hour, the limit, the host's CPU and memory, the logins' ends. */
-export function engineLine(input: {
-  pulse: Pick<PulseModel, 'flow' | 'limit' | 'states'>
-  machines?: Pick<MachinesModel, 'machines'> | undefined
-  accounts?: Pick<AccountsView, 'accounts' | 'health'> | undefined
-  now: Date
-}): EngineWords {
-  const { pulse, now } = input
-  const { flow } = pulse
-  const word = paceWord(flow)
-  const tone = flow.pace === 'idle' ? 'warn' : flow.pace === 'under' ? 'neutral' : 'good'
-  const median = round1(flow.medianHour)
-  const pace = {
-    word,
-    tone,
-    hour: flow.shippedLastHour,
-    median,
-    line: `${flow.shippedLastHour} shipped in the last hour, median ${median} an hour`,
-  } as const
-  const limit = {
-    word: pulse.limit ? pulse.limit.reasons.map(limitInSentence).join(' and ') : 'no limit',
-    holds: limitSentence(pulse),
-  }
-  const logins = input.accounts ? loginEnds(input.accounts, now) : []
-  const soonest = logins[0]
-  const loginNote = !input.accounts
-    ? 'Logins not read'
-    : !soonest
-      ? 'No login reading'
-      : soonest.days === null
-        ? `Login of ${soonest.id}: ${soonest.text.toLowerCase()}`
-        : soonest.ended
-          ? `Login of ${soonest.id} ended`
-          : soonest.soon
-            ? `Login of ${soonest.id} ends in ${soonest.days} d`
-            : `All logins valid ${LOGIN_WARN_DAYS} d or more`
-  return {
-    pace,
-    limit,
-    host: input.machines ? engineHost(input.machines) : null,
-    logins,
-    loginNote,
-  }
 }
 
 // -- the time chart ---------------------------------------------------------------------------------------------------------

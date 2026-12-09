@@ -11,7 +11,7 @@ import { createLive } from '@/lib/live'
 import { markRecovered } from '@/lib/restart'
 import { needsQuery } from '@/queries/needs'
 import { pulseQuery } from '@/queries/pulse'
-import { planRoadmapQuery, roadmapQuery } from '@/queries/roadmap'
+import { planRoadmapQuery } from '@/queries/roadmap'
 import { persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/queries/client'
 import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
@@ -47,7 +47,6 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 void queryClient.query(needsQuery).catch(() => undefined)
 if (location.pathname === '/' || location.pathname === '/flow') {
   void queryClient.query(pulseQuery).catch(() => undefined)
-  void queryClient.query(roadmapQuery).catch(() => undefined)
   void queryClient.query(planRoadmapQuery).catch(() => undefined)
 }
 

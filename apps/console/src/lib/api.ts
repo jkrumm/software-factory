@@ -11,7 +11,6 @@ import {
   CollectionReply,
   DecisionReply,
   DecisionView,
-  DoneModel,
   ErrandList,
   DeskPushReply,
   ErrandApproveReply,
@@ -35,7 +34,6 @@ import {
   NeedsModel,
   PulseModel,
   ReadIssueCards,
-  RoadmapModel,
   ReadIssueDetail,
   SignalAck,
   SignalDismissed,
@@ -141,14 +139,10 @@ export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsMo
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
 /** Each standing team member and the line of its last shift. */
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
-/** One row per product with its plan strip, horizon and health. */
-export const fetchRoadmap = (signal?: AbortSignal) => getJson('/v1/roadmap', RoadmapModel, signal)
 /** One entry per plan with an open row: its rows, chunks, shipped days and the gates and dates ahead. */
 export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-roadmap', PlanRoadmapModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
-/** What was done since 07:00 yesterday (the server's default window); reads and moves no visit marker. */
-export const fetchDone = (signal?: AbortSignal) => getJson('/v1/done', DoneModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) => getJson('/v1/projects', ProjectIndexModel, signal)
 /** One project's page; an unknown project (404) is an `ApiError`. */

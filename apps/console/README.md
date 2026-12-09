@@ -45,15 +45,11 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 ## Pulse
 
 `/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
-`src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
-`src/lib/done-page.ts`); `GET /v1/since` (`useSince` in `src/queries/needs.ts`, the shipped count of the counts line, read once a screen and on focus); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/artifacts`, `/v1/accounts` and
+`src/lib/pulse-page.ts`, the reads only this screen makes: `GET /v1/since` (`useSince` in `src/queries/needs.ts`, the shipped count of the counts line, read once a screen and on focus); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/artifacts`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with the Factory page, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 The Roadmap card tops the left column (`components/pulse/roadmap.tsx`, screen plan `docs/design/roadmap.md`): one row per plan with an open row from `GET /v1/plan-roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/plan-roadmap.ts`.
-The Products card above Done is the roadmap (`components/pulse/board.tsx`, screen plan `docs/design/board.md`): one row
-per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/roadmap-page.ts`; at 1200 px and
-up a row opens in place to the open rows of its plans (`product-plan.tsx`, kept in `?open=`), on a tablet the same click
-opens them in a peek (`?peek=plans/<projects>`), and on a phone it opens Work filtered to the product's projects.
+The Products board, Done, the Engine card, To plan and the week grid are gone (plan `cs-pulse-clean`). `product-plan.tsx` stays: the peek of a plan draws its open rows with it.
 At the desk a heatmap of planned ships by product and day (`week-grid.tsx`) stands last beside the board.
 Under the headline stands one line of counts (`counts.tsx`, `pulseCounts` in `src/lib/pulse-page.ts`): what waits on him
 (Needs you's `counts.yours`), what is to read (Reading's unread For you rows, `toReadRows` in `src/lib/reading-list.ts`), what shipped since his last

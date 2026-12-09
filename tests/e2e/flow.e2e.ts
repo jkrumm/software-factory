@@ -19,7 +19,19 @@ interface Pulse {
   headline: { parts: { text: string; target: 'board' | 'needs' | 'capacity' | null }[] }
 }
 
-const LISTS = ['pulse-waits', 'pulse-read', 'pulse-to-plan'] as const
+const LISTS = ['pulse-waits', 'pulse-read'] as const
+
+/** The blocks the Pulse no longer draws: the Products board, Done, the Engine card, To plan, the week grid and the old ones. */
+const REMOVED = [
+  'pulse-board',
+  'pulse-done',
+  'pulse-engine',
+  'pulse-week',
+  'pulse-to-plan',
+  'pulse-work',
+  'flow-trend',
+  'pulse-needs',
+] as const
 
 test('the headline stands under the title, each part a link to what it counts', async ({ page, apiUrl }) => {
   const { headline } = await api<Pulse>(apiUrl, '/v1/pulse')
@@ -30,10 +42,10 @@ test('the headline stands under the title, each part a link to what it counts', 
   await expect(page).toHaveURL(/\/factory$/)
 })
 
-test('at the desk the board stands left of the lists, with Done and the engine under it', async ({ page }) => {
+test('at the desk the roadmap stands left of the lists, which stand beside it', async ({ page }) => {
   await routePlans(page)
   await page.goto('/')
-  // the roadmap stands above the board: its read settles first, so no block moves under a box that was measured
+  // the roadmap's read settles first, so no block moves under a box that was measured
   await expect(page.getByTestId('roadmap-row').first()).toBeVisible()
   await networkQuiet(page)
   const box = async (id: string) => {
@@ -42,16 +54,11 @@ test('at the desk the board stands left of the lists, with Done and the engine u
     if (!found) throw new Error(`${id} has no box`)
     return found
   }
-  const board = await box('pulse-board')
-  const done = await box('pulse-done')
-  const engine = await box('pulse-engine')
-  for (const id of LISTS) expect((await box(id)).x).toBeGreaterThan(board.x + board.width)
-  expect(done.y).toBeGreaterThan(board.y + board.height)
-  expect(Math.round(engine.y)).toBe(Math.round(done.y))
-  // the week grid stands last in the right column
-  expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-read')).y)
-  // the old blocks are gone
-  for (const id of ['pulse-work', 'flow-trend', 'pulse-needs']) await expect(page.getByTestId(id)).toHaveCount(0)
+  const roadmap = await box('pulse-main')
+  for (const id of LISTS) expect((await box(id)).x).toBeGreaterThan(roadmap.x + roadmap.width)
+  // Waits on you stands above To read in the right column
+  expect((await box('pulse-read')).y).toBeGreaterThan((await box('pulse-waits')).y)
+  for (const id of REMOVED) await expect(page.getByTestId(id)).toHaveCount(0)
 })
 
 /** The integer a count of the line says. */
@@ -160,59 +167,6 @@ test('the roadmap reads the seeded world: a row for each plan of the live read',
   else await expect(page.getByTestId('roadmap-row')).toHaveCount(roadmap.entries.length)
 })
 
-const productsOf = async (apiUrl: string) => {
-  const roadmap = await api<{ groups: { products: { name: string; homeProjects: string[] }[] }[] }>(
-    apiUrl,
-    '/v1/roadmap',
-  )
-  return roadmap.groups.flatMap((group) => group.products)
-}
-
-test('at the desk a row of the board opens its plan rows in place, kept in the address', async ({ page, apiUrl }) => {
-  const products = await productsOf(apiUrl)
-  await page.goto('/')
-  const rows = page.getByTestId('board-row')
-  await expect(rows).toHaveCount(products.length)
-  const product = products[0]
-  expect(product).toBeDefined()
-  const row = rows.getByRole('link', { name: product?.name ?? '', exact: true })
-  await row.click()
-  await expect(row).toHaveAttribute('aria-expanded', 'true')
-  expect(new URL(page.url()).searchParams.get('open')).toBe(product?.name ?? '')
-  const plan = page.getByTestId('board-plan')
-  await expect(plan.getByTestId('plan-line').first()).toBeVisible()
-  await page.reload()
-  await expect(plan.getByTestId('plan-line').first()).toBeVisible()
-  await plan.getByRole('link', { name: 'Open in Work' }).click()
-  await expect(page).toHaveURL(/\/work\?project=/)
-  expect(new URL(page.url()).searchParams.get('project')).toBe((product?.homeProjects ?? []).join(','))
-  const filters = page.getByRole('list', { name: 'Active filters' })
-  await expect(filters).toContainText(`Project is ${product?.homeProjects[0]}`)
-  // a product with two projects names both in one filter
-  await page.goto('/work?project=argo,orion')
-  await expect(filters).toContainText('argo')
-  await expect(filters).toContainText('orion')
-})
-
-test.describe('on a tablet', () => {
-  test.use({ viewport: { width: 1180, height: 820 } })
-
-  test('the same click opens the plan rows in a peek, and Escape is one step back', async ({ page, apiUrl }) => {
-    const product = (await productsOf(apiUrl))[0]
-    await page.goto('/')
-    await page
-      .getByTestId('board-row')
-      .getByRole('link', { name: product?.name ?? '', exact: true })
-      .click()
-    const peek = page.getByRole('dialog', { name: /^Plan of / })
-    await expect(peek.getByTestId('plan-line').first()).toBeVisible()
-    await expect(page.getByTestId('board-plan')).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(peek).toHaveCount(0)
-    await expect(page).toHaveURL(/\/$/)
-  })
-})
-
 interface Reach {
   scrollWidth: number
   innerWidth: number
@@ -240,23 +194,23 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 1800,
     height: 1200,
-    ids: ['pulse-roadmap', 'pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-week'],
-    absent: [],
+    ids: ['pulse-roadmap', ...LISTS],
+    absent: REMOVED,
     viewports: 1,
   },
   {
     width: 1180,
     height: 820,
-    ids: ['pulse-roadmap', 'pulse-board', ...LISTS, 'pulse-done'],
-    absent: ['pulse-engine', 'pulse-team', 'pulse-week'],
-    // the two lists above the roadmap add a row; the board and Done leave in cs-pulse-clean, which restores 1.25
+    ids: ['pulse-roadmap', ...LISTS],
+    absent: REMOVED,
+    // the two lists above the roadmap add a row
     viewports: 1.6,
   },
   {
     width: 390,
     height: 844,
-    ids: ['pulse-roadmap', 'pulse-board', 'pulse-waits', 'pulse-read'],
-    absent: ['pulse-engine', 'pulse-done', 'pulse-team', 'pulse-to-plan', 'pulse-week'],
+    ids: ['pulse-roadmap', 'pulse-waits', 'pulse-read'],
+    absent: REMOVED,
   },
 ] as const) {
   test.describe(`the Pulse at ${width}x${height}`, () => {
