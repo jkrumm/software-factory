@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { SQL } from 'bun'
 import type { Locator, Page } from '@playwright/test'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
 import { sessionOf } from '../scenarios/flow.ts'
@@ -422,6 +423,43 @@ test('the page holds only what waits on him: no band, no load line, and a select
   } finally {
     await api(apiUrl, '/queue', { ...scope, state: 'run' }, 'PUT')
   }
+})
+
+test('the visit is marked only by his input: a focus alone posts nothing, a click then a focus posts once', async ({
+  page,
+}) => {
+  const url = process.env.E2E_DATABASE_URL
+  if (!url) throw new Error('E2E_DATABASE_URL is not set: the global setup starts the database')
+  const sql = new SQL(url, { max: 1 })
+  try {
+    // a visit seen a moment ago, so a mark here is inside it and starts no return (no desk pass for the other tests)
+    await sql`INSERT INTO factory.console_visit (id, seen_at, since_at) VALUES (true, now(), now() - interval '1 hour')
+      ON CONFLICT (id) DO UPDATE SET seen_at = EXCLUDED.seen_at, since_at = EXCLUDED.since_at`
+    const marks: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/since/visit')
+        marks.push(request.url())
+    })
+    await page.goto('/needs-you')
+    await expect(page.getByTestId('needs-list')).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForTimeout(500)
+    expect(marks).toHaveLength(0)
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await expect.poll(() => marks.length).toBe(1)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForTimeout(500)
+    expect(marks).toHaveLength(1)
+  } finally {
+    await sql.close()
+  }
+})
+
+test('a deep link opens its item even where a filter hides its kind', async ({ page, apiUrl }) => {
+  const need = await needNamed(apiUrl, 'Which logging library')
+  await page.goto(`/needs-you?kind=review&item=${need.id}`)
+  await expect(page.getByTestId('need-detail')).toBeVisible()
+  await expect(card(page, 'Which logging library')).toBeVisible()
 })
 
 test('his list comes first, intake after it with its own count, and what he set himself with since when', async ({
