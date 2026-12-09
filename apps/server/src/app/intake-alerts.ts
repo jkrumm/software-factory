@@ -76,16 +76,16 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
    * A new alert that files its own Issue while other Issues of its repo are watched: the change may have broken it, so each
    * watched Issue goes back to its lead with the alert's text. The incident Issue is filed as usual.
    */
-  async function regressWatched(s: Stores, r: Received, alert: Alert): Out<number> {
-    let regressed = 0
+  async function regressWatched(s: Stores, r: Received, alert: Alert): Out<void> {
+    // Two downs of one repo at once would read a watched Issue at one version and the second write would conflict.
+    await s.intake.lock(`repo:${r.signal.repo}`)
     for (const id of await s.intake.watchedIn(r.signal.repo as string)) {
       const issue = await loadIssue(s.work, id)
       if (!issue) continue
       const recorded = await regressIfWatching(s, r, alert, issue, noteText(r), issue.id)
       if (!recorded.ok) return recorded
-      if (recorded.value) regressed++
     }
-    return ok(regressed)
+    return ok(undefined)
   }
 
   async function amendOpen(s: Stores, r: Received, alert: Alert, issue: Issue, subject: SubjectRow): Out<Triaged> {

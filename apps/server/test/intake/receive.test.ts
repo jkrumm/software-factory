@@ -606,6 +606,17 @@ describe('a new alert while another Issue of its repo is watched', () => {
     expect(await regressed('issue_1')).toHaveLength(1)
   })
 
+  test('two downs of the repo at once file two Issues and regress the watched one once', async () => {
+    await watch('api', 'e1', 'argo')
+    const outs = await Promise.all([
+      intake.receive(down('kuma', 'cache', 'e2', 'argo')),
+      intake.receive(down('kuma', 'queue', 'e3', 'argo')),
+    ])
+    expect(outs.map((out) => done(out).outcome)).toEqual(['filed', 'filed'])
+    expect((await issues())[0]).toMatchObject({ state: 'working' })
+    expect(await regressed('issue_1')).toHaveLength(1)
+  })
+
   test('a down in another repo leaves the watch alone', async () => {
     await watch('api', 'e1', 'argo')
     const out = done(await intake.receive(down('kuma', 'cache', 'e2', 'vps')))
