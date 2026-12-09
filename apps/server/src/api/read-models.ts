@@ -37,6 +37,7 @@ import {
   HorizonModel,
   PlanListModel,
   PlanListQuery,
+  PlanRoadmapModel,
   PlanStatsModel,
   StaleWaitsModel,
   TeamModel,
@@ -76,6 +77,7 @@ import { finders } from '../app/loops/finders.ts'
 import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.ts'
 import { readChain } from '../read/chain.ts'
 import { readPlanGraph } from '../read/plan-graph.ts'
+import { readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
 import { slateOf } from '../app/planning-slate.ts'
@@ -771,6 +773,22 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.plan-graph',
           summary:
             "one plan folder on the live chain (--plan <project>/<plan>): its rows and Issues with state, seat, open gates and the root class of what waits; the edges (after, needs, follows, supersedes) with days and whether one broke; the longest remaining chain by the median working minutes of each seat's tier",
+        },
+      },
+    )
+    .get(
+      '/plan-roadmap',
+      async () => {
+        if (!deps) return unavailable
+        const options = { ...(await horizonOptions()), slate: slateOf }
+        return Response.json(PlanRoadmapModel.parse(await readPlanRoadmap(deps.sql, options)))
+      },
+      {
+        response: { 200: PlanRoadmapModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.plan-roadmap',
+          summary:
+            'the roadmap by plan: each plan with an open row (a shelved one flagged, a legacy plan file named by its product) with its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; a plan whose every open row waits on a date is counted in folded with the next date. Work repos are never on it',
         },
       },
     )

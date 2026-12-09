@@ -375,6 +375,16 @@ export type SlateOf = (
   events: readonly { kind: PlanEventKind; plan: string; above: string | null }[],
 ) => SlateEntry[]
 
+/** The plans in play as the slate: each with its status, the ranked ones first in rank order. */
+export async function readSlate(sql: SQL, found: Reading, slate: SlateOf): Promise<SlateEntry[]> {
+  const rows: unknown[] = await sql`SELECT plan_id, kind, above FROM factory.plan_events ORDER BY id`
+  const events = rows.map((raw) => {
+    const row = PlanEventRow.parse(raw)
+    return { plan: row.plan_id, kind: row.kind as PlanEventKind, above: row.above }
+  })
+  return slate(planIds(found), events)
+}
+
 /** The slate as a table: one line per plan in rank order, the unranked after them. */
 export async function readPlanList(
   sql: SQL,
@@ -382,14 +392,9 @@ export async function readPlanList(
 ): Promise<PlanListModel> {
   const found = await readPlans(sql, options)
   const { read, counted, paths, shipped } = found
-  const rows: unknown[] = await sql`SELECT plan_id, kind, above FROM factory.plan_events ORDER BY id`
-  const events = rows.map((raw) => {
-    const row = PlanEventRow.parse(raw)
-    return { plan: row.plan_id, kind: row.kind as PlanEventKind, above: row.above }
-  })
-  const slate = options
-    .slate(planIds(found), events)
-    .filter((entry) => options.product === undefined || productOfPlan(read.products, entry.plan) === options.product)
+  const slate = (await readSlate(sql, found, options.slate)).filter(
+    (entry) => options.product === undefined || productOfPlan(read.products, entry.plan) === options.product,
+  )
 
   const appetites = appetitesOf(read.plans)
   const costed = read.issues.filter((i) => appetites.has(i.plan) && slate.some((e) => e.plan === i.plan))

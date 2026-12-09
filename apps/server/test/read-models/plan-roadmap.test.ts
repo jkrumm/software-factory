@@ -1,0 +1,319 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { type PlanGraphModel, type PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
+import type { TestCluster } from '@software-factory/tests/pg'
+import { createApp } from '../../src/api/app.ts'
+import { type GateFact, type PlanRoadmapFacts, planRoadmapOf } from '../../src/read/plan-roadmap.ts'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
+
+const NOW = new Date('2026-12-09T12:00:00Z')
+
+const node = (key: string, over: Partial<PlanGraphNode> = {}): PlanGraphNode => ({
+  id: `row:app:${key}`,
+  key,
+  repo: 'app',
+  title: `title of ${key}`,
+  issue: null,
+  state: 'row',
+  closed: false,
+  outcome: null,
+  seat: null,
+  root: null,
+  gates: [],
+  minutes: 60,
+  ...over,
+})
+const issue = (n: number, key: string, over: Partial<PlanGraphNode> = {}): PlanGraphNode =>
+  node(key, { id: `issue_${n}`, issue: n, state: 'queued', ...over })
+const closedIssue = (n: number, key: string, outcome = 'done'): PlanGraphNode =>
+  issue(n, key, { state: 'closed', closed: true, outcome })
+const needs = (from: string, to: string, over: Partial<PlanGraphModel['edges'][number]> = {}) => ({
+  from,
+  to,
+  kind: 'needs' as const,
+  days: null,
+  held: false,
+  satisfied: false,
+  ...over,
+})
+
+const facts = (plan: string, over: Partial<PlanRoadmapFacts> & { nodes: PlanGraphNode[] }): PlanRoadmapFacts => {
+  const { nodes, graph, ...rest } = over
+  return {
+    plan: `app/${plan}`,
+    product: 'app',
+    title: `The ${plan} plan`,
+    status: 'active',
+    graph: graph ?? { at: NOW.toISOString(), plan: `app/${plan}`, nodes, edges: [], chunks: {}, critical: [] },
+    closedAt: new Map(),
+    gates: new Map(),
+    ...rest,
+  }
+}
+const withEdges = (f: PlanRoadmapFacts, edges: PlanGraphModel['edges'], chunks: PlanGraphModel['chunks'] = {}) => ({
+  ...f,
+  graph: { ...f.graph, edges, chunks },
+})
+
+const at = (iso: string) => new Date(iso)
+const ownerGate = (when: string): GateFact => ({ kind: 'owner', ref: 'Ship it?', at: at(when), default: 'yes' })
+
+describe('planRoadmapOf: four plans of 9 December', () => {
+  const building = withEdges(
+    facts('build', {
+      nodes: [
+        closedIssue(1, 'b-v1-one'),
+        closedIssue(2, 'b-v1-two'),
+        closedIssue(3, 'b-v1-old'),
+        issue(4, 'b-cutover-go', { state: 'working' }),
+        node('b-docs-write', { minutes: 120, root: { class: 'work', why: 'running' } }),
+        closedIssue(5, 'b-docs-dropped', 'dropped'),
+      ],
+      closedAt: new Map([
+        ['issue_1', at('2026-12-09T08:00:00Z')],
+        ['issue_2', at('2026-12-08T22:00:00Z')],
+        ['issue_3', at('2026-11-20T10:00:00Z')],
+      ]),
+    }),
+    [needs('issue_4', 'row:app:b-docs-write')],
+    { Launch: ['v1', 'cutover'] },
+  )
+  const gated = withEdges(
+    facts('gated', {
+      nodes: [
+        node('g-one-ask', { gates: ['owner'], root: { class: 'gate', why: 'owner gate' } }),
+        node('g-one-after', { root: { class: 'gate', why: 'waits for g-one-ask' } }),
+      ],
+      gates: new Map([['row:app:g-one-ask', [ownerGate('2026-12-12T00:00:00Z')]]]),
+    }),
+    [needs('row:app:g-one-ask', 'row:app:g-one-after')],
+  )
+  const dated = withEdges(
+    facts('dated', {
+      nodes: [
+        node('d-read-a', { gates: ['date'], root: { class: 'gate', why: 'not before 2027-03-02' } }),
+        node('d-read-b', { root: { class: 'gate', why: 'waits for d-read-a' } }),
+      ],
+      gates: new Map([
+        ['row:app:d-read-a', [{ kind: 'date', ref: '2027-03-02', at: at('2027-03-02T00:00:00Z'), default: null }]],
+      ]),
+    }),
+    [needs('row:app:d-read-a', 'row:app:d-read-b')],
+  )
+  const shelved = facts('shelved', {
+    status: 'shelved',
+    nodes: [node('s-one-x', { root: { class: 'stranded', why: 'a shelved plan' } }), closedIssue(9, 's-one-done')],
+  })
+
+  const model = planRoadmapOf({ now: NOW, plans: [building, gated, dated, shelved] })
+  const by = new Map(model.entries.map((entry) => [entry.plan, entry]))
+
+  test('the date-only plan is folded, not an entry; the rest keep their order', () => {
+    expect(model.entries.map((entry) => entry.plan)).toEqual(['app/build', 'app/gated', 'app/shelved'])
+    expect(model.folded).toEqual({ count: 1, next: '2027-03-02T00:00:00.000Z', plans: ['app/dated'] })
+    expect(PlanRoadmapModel.parse(model)).toEqual(model)
+  })
+
+  test('a building plan: rows by class, chunks by plan.md name then segment, closes per day, the path', () => {
+    const entry = by.get('app/build')
+    expect(entry).toMatchObject({
+      title: 'The build plan',
+      shelved: false,
+      state: 'building',
+      rows: { done: 3, inWork: 1, waiting: 1, held: 0, total: 5 },
+      chunks: [
+        { name: 'Launch', done: 3, total: 4 },
+        { name: 'docs', done: 0, total: 1 },
+      ],
+      // the running row and the one behind it: (60 + 120) minutes of a day
+      estimateDays: 0.1,
+      marks: [],
+    })
+    expect(entry?.closed).toHaveLength(14)
+    expect(entry?.closed[0]).toEqual({ day: '2026-11-26', rows: 0 })
+    expect(entry?.closed.at(-1)).toEqual({ day: '2026-12-09', rows: 1 })
+    expect(entry?.closed.at(-2)).toEqual({ day: '2026-12-08', rows: 1 })
+    expect(entry?.closed.reduce((sum, day) => sum + day.rows, 0)).toBe(2)
+  })
+
+  test('a plan that waits on the owner names the gate with its default date; the path runs from that date', () => {
+    expect(by.get('app/gated')).toMatchObject({
+      state: 'waits_on_you',
+      rows: { done: 0, inWork: 0, waiting: 2, held: 0, total: 2 },
+      marks: [
+        {
+          kind: 'owner',
+          row: 'g-one-ask',
+          at: '2026-12-12T00:00:00.000Z',
+          days: null,
+          ref: 'Ship it?',
+          default: 'yes',
+        },
+      ],
+      // the default is taken 2.5 days from now, then the two rows of an hour each
+      estimateDays: 2.6,
+    })
+  })
+
+  test('a shelved plan is flagged and paused; its path is unknown', () => {
+    expect(by.get('app/shelved')).toMatchObject({
+      shelved: true,
+      state: 'paused',
+      rows: { done: 1, inWork: 0, waiting: 0, held: 1, total: 2 },
+      estimateDays: null,
+    })
+  })
+})
+
+describe('planRoadmapOf: state words', () => {
+  const only = (f: PlanRoadmapFacts) => planRoadmapOf({ now: NOW, plans: [f] })
+  const state = (f: PlanRoadmapFacts) => only(f).entries[0]?.state
+
+  test('next: a ready row, or a row behind work that runs', () => {
+    expect(state(facts('p', { nodes: [issue(1, 'a-b-c')] }))).toBe('next')
+    expect(state(facts('p', { nodes: [node('a-b-c', { root: { class: 'work', why: 'running' } })] }))).toBe('next')
+  })
+
+  test('paused: a paused plan, whatever its rows do', () => {
+    expect(state(facts('p', { status: 'paused', nodes: [issue(1, 'a-b-c', { state: 'working' })] }))).toBe('paused')
+    expect(only(facts('p', { status: 'paused', nodes: [issue(1, 'a-b-c')] })).entries[0]?.shelved).toBe(false)
+  })
+
+  test('runs_dry: open rows and nothing moves them', () => {
+    expect(state(facts('p', { nodes: [issue(1, 'a-b-c', { root: { class: 'held', why: 'blocked' } })] }))).toBe(
+      'runs_dry',
+    )
+  })
+
+  test('waiting_for_date: a dated row beside a row that waits on something else, no folding', () => {
+    const f = facts('p', {
+      nodes: [
+        node('a-b-date', { gates: ['date'], root: { class: 'gate', why: 'date' } }),
+        node('a-b-release', { gates: ['release'], root: { class: 'gate', why: 'release' } }),
+      ],
+      gates: new Map([
+        [
+          'row:app:a-b-date',
+          [{ kind: 'date', ref: '2027-01-01', at: at('2027-01-01T00:00:00Z'), default: null } as GateFact],
+        ],
+        ['row:app:a-b-release', [{ kind: 'release', ref: 'ui 4', at: null, default: null } as GateFact]],
+      ]),
+    })
+    const model = only(f)
+    expect(model.entries[0]?.state).toBe('waiting_for_date')
+    expect(model.entries[0]?.marks.map((mark) => [mark.kind, mark.at])).toEqual([
+      ['date', '2027-01-01T00:00:00.000Z'],
+      ['release', null],
+    ])
+    expect(model.folded.count).toBe(0)
+  })
+
+  test('a days wait: dated when its blocker closed, the days only while it is open', () => {
+    const closedBlocker = withEdges(
+      facts('p', {
+        nodes: [
+          closedIssue(1, 'a-b-first'),
+          node('a-b-read', { gates: ['date'], root: { class: 'gate', why: 'days' } }),
+        ],
+        closedAt: new Map([['issue_1', at('2026-12-07T12:00:00Z')]]),
+      }),
+      [needs('issue_1', 'row:app:a-b-read', { kind: 'after', days: 14 })],
+    )
+    // only a dated read is left: folded, with the date it waits for
+    expect(only(closedBlocker).folded).toEqual({ count: 1, next: '2026-12-21T12:00:00.000Z', plans: ['app/p'] })
+    const openBlocker = withEdges(
+      facts('p', {
+        nodes: [
+          issue(1, 'a-b-first', { state: 'working' }),
+          node('a-b-read', { gates: ['date'], root: { class: 'work', why: 'running' } }),
+        ],
+      }),
+      [needs('issue_1', 'row:app:a-b-read', { kind: 'after', days: 14 })],
+    )
+    const entry = only(openBlocker).entries[0]
+    expect(entry?.marks).toEqual([
+      { kind: 'date', row: 'a-b-read', title: 'title of a-b-read', at: null, days: 14, ref: null, default: null },
+    ])
+    // an hour of work, then the fourteen days after it
+    expect(entry?.estimateDays).toBe(14.1)
+  })
+
+  test('a plan with no open row is no entry and not folded', () => {
+    const model = only(facts('p', { nodes: [closedIssue(1, 'a-b-c'), closedIssue(2, 'a-b-d', 'cancelled')] }))
+    expect(model.entries).toEqual([])
+    expect(model.folded.count).toBe(0)
+  })
+
+  test('a legacy plan counts its Issues and has no chunks', () => {
+    const legacy = facts('plan.yaml', {
+      nodes: [
+        { ...closedIssue(1, 'x'), key: null },
+        { ...issue(2, 'y', { state: 'working' }), key: null },
+      ],
+      title: 'app',
+    })
+    expect(only(legacy).entries[0]).toMatchObject({
+      plan: 'app/plan.yaml',
+      title: 'app',
+      state: 'building',
+      rows: { done: 1, inWork: 1, waiting: 0, held: 0, total: 2 },
+      chunks: [],
+    })
+  })
+})
+
+describe('GET /v1/plan-roadmap', () => {
+  let db: TestCluster
+  let app: ReturnType<typeof createApp>
+  const TOKENS = { owner: 'owner-token-0123456789', read: 'read-token-0123456789' }
+
+  beforeAll(async () => {
+    db = await startMigratedCluster()
+    const { sql } = db
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('app', '/src/app', 'file', '{}'::jsonb)`
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('secret', '/src/secret', 'file', '{"work": true}'::jsonb)`
+    await sql`INSERT INTO factory.plans (id, project, plan, product, title, chunks, blob, commit, synced_at) VALUES
+      ('app/tables', 'app', 'tables', 'app', 'The tables', '{"Core": ["one"]}'::jsonb, 'b', 'c', ${NOW}),
+      ('secret/hidden', 'secret', 'hidden', 'secret', 'Hidden', NULL, 'b', 'c', ${NOW})`
+    for (const [project, plan, key] of [
+      ['app', 'tables', 'tb-one-first'],
+      ['app', 'tables', 'tb-two-second'],
+      ['secret', 'hidden', 'hd-one-x'],
+    ] as const)
+      await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
+        (${project}, ${key}, ${plan}, ${`docs/plan/${plan}/${key}.yaml`}, true, 'b', 'c',
+          ${JSON.stringify({ title: key, ...(key === 'tb-two-second' ? { needs: ['tb-one-first'] } : {}) })}::text::jsonb, '{}'::jsonb, ${NOW})`
+    app = createApp({
+      tokens: TOKENS,
+      health: { read: () => Promise.reject(new Error('unused')) },
+      log: () => {},
+      readModels: { sql, now: () => NOW },
+    })
+  }, 120_000)
+
+  afterAll(async () => {
+    await db?.stop()
+  })
+
+  const get = (token: string) =>
+    app.handle(new Request('http://localhost/v1/plan-roadmap', { headers: { authorization: `Bearer ${token}` } }))
+
+  test('a plan with open rows is an entry with its title, chunks and rows; a work repo’s plan is on none', async () => {
+    for (const token of [TOKENS.owner, TOKENS.read]) {
+      const response = await get(token)
+      expect(response.status).toBe(200)
+      const model = PlanRoadmapModel.parse(await response.json())
+      expect(model.entries.map((entry) => entry.plan)).toEqual(['app/tables'])
+      expect(model.entries[0]).toMatchObject({
+        title: 'The tables',
+        product: 'app',
+        state: 'next',
+        rows: { done: 0, inWork: 0, waiting: 2, held: 0, total: 2 },
+        chunks: [
+          { name: 'Core', done: 0, total: 1 },
+          { name: 'two', done: 0, total: 1 },
+        ],
+      })
+      expect(JSON.stringify(model)).not.toMatch(/secret|hidden/)
+    }
+  })
+})

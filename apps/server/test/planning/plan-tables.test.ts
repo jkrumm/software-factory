@@ -25,6 +25,7 @@ const plan: PlanRecord = {
   project: 'sample',
   plan: 'change',
   product: 'a product',
+  title: 'A change',
   appetite: { weeks: 2 },
   decided: ['rank lives in events'],
   chunks: { Launch: ['v1', 'cutover'] },
@@ -252,7 +253,14 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     expect(await sync()).toMatchObject({ broken: [], errors: [] })
     expect(blobsRead).toBe(4)
     expect(await store.plans('app')).toMatchObject([
-      { id: 'app/change', product: 'a product', appetite: null, chunks: { Launch: ['one', 'two'] }, parseError: null },
+      {
+        id: 'app/change',
+        product: 'a product',
+        title: 'The change',
+        appetite: null,
+        chunks: { Launch: ['one', 'two'] },
+        parseError: null,
+      },
     ])
     expect([...(await rows()).values()].map((found) => [found.key, found.plan, found.open, found.paths])).toEqual([
       ['one', 'change', true, ['a.ts']],
@@ -283,7 +291,9 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     expect(found.get('three')?.parseError).toContain('title')
     expect(found.get('nul')?.parseError).toContain('NUL')
     expect(found.get('loop')).toMatchObject({ head: null, facts: null })
-    expect(await store.plans('app')).toMatchObject([{ product: 'a product', chunks: { Launch: ['one', 'two'] } }])
+    expect(await store.plans('app')).toMatchObject([
+      { product: 'a product', title: 'The change', chunks: { Launch: ['one', 'two'] } },
+    ])
     expect((await store.plans('app'))[0]?.parseError).toContain('frontmatter')
     // only the broken files are read again: one, three, nul, loop and plan.md
     blobsRead = 0
