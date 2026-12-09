@@ -1,0 +1,21 @@
+title: "Give the factory's own plans readable titles and chunks"
+seat:
+  role: light
+  moveUp: true
+after:
+  - cs-plan-chunks
+issue: 6089
+outcome: done
+facts:
+  why: |-
+    The roadmap row is a plan, and a plan.md title today is its folder name (ag, ch, pg, wv): the owner cannot read a roadmap of slugs. Concept decision: every plan gets a readable title.
+  what: |-
+    docs/plan/ag/plan.md, ch, cli, fx, lead, pg, pl, ren, tm, wv and console-simplify (each plan.md frontmatter only).
+  change: |-
+    Set `title` in each plan.md to a short human name of the endeavour (two to five words, what the plan achieves: ag: Effect telemetry entry; ch: Plan folders and the chain; pg: Away mode; wv: Console views, and so on, read each plan's rows to name it). Where a plan has two or more row-key segments that are one piece of work, add `chunks`. No body text changes.
+  acceptance: |-
+    `factory plan check docs/plan` exits 0 and no plan.md title equals its folder name or is one word. `make check-fast` passes.
+  decided: |-
+    Readable titles for plans in the factory's repo only: this plan's; other repos have their own rows.
+  not: |-
+    Any row file. Other repos' plans.
