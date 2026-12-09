@@ -237,6 +237,23 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       })
     })
 
+    test('the load gate’s estimate is the median load wait of the mini’s recent grants that waited for load', async () => {
+      const wait = (minutesAgo: number, load: number | null, host: string | null) =>
+        world.db.sql`
+          INSERT INTO factory.slot_waits (at, name, outcome, wait_ms, split, host)
+          VALUES (${new Date(AT.getTime() - minutesAgo * 60_000)}, 'p unit', 'granted', ${load ?? 0},
+                  ${JSON.stringify(load === null ? {} : { load })}::text::jsonb, ${host})`
+      for (const load of [10_000, 20_000, 60_000]) await wait(2, load, 'mini')
+      await wait(2, null, 'mini') // no load wait: not counted
+      await wait(2, 500_000, 'vps') // another host: not counted
+      await wait(30, 500_000, 'mini') // too old: not counted
+      const since = new Date(AT.getTime() - 10 * 60_000)
+      const median = async (from: Date) =>
+        value(await world.deps.uow.run(async ({ capacity }) => ok(await capacity.miniLoadWaitMs(from))))
+      expect(await median(since)).toBe(20_000)
+      expect(await median(AT)).toBe(0)
+    })
+
     test('the VPS without room keeps the faster-there step on the free mini, placed as no_room', async () => {
       await learn(400_000, 190_000)
       probed = answer({ at: new Date(AT.getTime() - 5 * 60_000) })

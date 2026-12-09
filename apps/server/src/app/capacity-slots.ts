@@ -410,7 +410,8 @@ export async function touchSlot(
       base: Math.min(deps.slots, aimed),
       tripped: trip?.tripped === true,
       loadOk,
-      load: loadNow,
+      // the reading `decide` compares: rounded to a tenth
+      load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
       ceiling: deps.loadCeiling,
       fresh: freshOnMini,
     })
