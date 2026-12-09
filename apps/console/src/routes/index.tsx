@@ -7,6 +7,7 @@ import { Board } from '@/components/pulse/board'
 import { DoneCard } from '@/components/pulse/done'
 import { EngineCard } from '@/components/pulse/engine'
 import { Headline } from '@/components/pulse/head'
+import { Roadmap } from '@/components/pulse/roadmap'
 import { NextForYou } from '@/components/pulse/next'
 import { OpenForYou } from '@/components/pulse/open-for-you'
 import { ToPlan } from '@/components/pulse/to-plan'
@@ -78,6 +79,7 @@ function Pulse() {
         {header}
         <div className="flex flex-col gap-3">
           <NextForYou now={now} />
+          <Roadmap now={now} />
           <Board />
         </div>
       </Page>
@@ -89,6 +91,7 @@ function Pulse() {
       {/* the lists run beside the board and the footer band, so their height costs the page nothing */}
       <div className="grid grid-cols-7 items-start gap-3">
         <div data-testid="pulse-main" className="col-span-5 flex min-w-0 flex-col gap-3">
+          <Roadmap now={now} />
           <Board />
           {desk ? (
             <div className="grid grid-cols-5 gap-3">

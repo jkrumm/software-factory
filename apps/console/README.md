@@ -49,6 +49,7 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 `src/lib/done-page.ts`); `GET /v1/open-for-you` (`useOpenForYou` in `src/queries/needs.ts`); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with the Factory page, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
+The Roadmap card tops the left column (`components/pulse/roadmap.tsx`, screen plan `docs/design/roadmap.md`): one row per plan with an open row from `GET /v1/plan-roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/plan-roadmap.ts`.
 The Products card above Done is the roadmap (`components/pulse/board.tsx`, screen plan `docs/design/board.md`): one row
 per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/roadmap-page.ts`; at 1200 px and
 up a row opens in place to the open rows of its plans (`product-plan.tsx`, kept in `?open=`), on a tablet the same click

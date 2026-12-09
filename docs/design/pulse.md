@@ -4,7 +4,7 @@ The owner opens the home screen to see what is done, where each product stands a
 condensed view he keeps open on a landscape tablet, and the desk screen at 1800 by 1200.
 
 - Surface: `/`, the Console's home. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
-- Row: one product on the board (`board.md`); one act or hold in "Next for you"; one shipped plan row in Done.
+- Row: one plan on the roadmap (`roadmap.md`); one product on the board (`board.md`); one act or hold in "Next for you"; one shipped plan row in Done.
 - Measures: the headline's four figures (shipped in 24 h and the planned part, what waits on him, days of planned supply,
   the limit); per product the plan strip, the horizon and the week's ships; the engine's pace, limit, host and logins.
 - Reference: the horizon target, the plan total, the median hour.
@@ -12,6 +12,7 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
+| Roadmap | top of the left column, the axis in full | the same, every other axis label | under Next for you, no axis |
 | Board | six columns, the wait in two lines; a row opens in place | five columns, the wait under them, the next row where nothing waits; a row opens a peek | names and health words; a row opens Work |
 | Next for you | right column | right column | under the headline |
 | To plan, Open for you | right column | right column | left out |
