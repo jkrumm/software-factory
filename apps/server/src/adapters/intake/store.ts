@@ -299,6 +299,12 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       return rows.map((row) => text(row.issue_id) as IssueId)
     },
 
+    async watchedIn(repo) {
+      const rows: Row[] =
+        await tx`SELECT id FROM factory.issues WHERE repo = ${repo} AND state = 'watching' ORDER BY id`
+      return rows.map((row) => text(row.id) as IssueId)
+    },
+
     async latestSubjects(source, prefix) {
       const rows: Row[] = await tx`
         SELECT DISTINCT ON (subject) * FROM factory.intake_subjects

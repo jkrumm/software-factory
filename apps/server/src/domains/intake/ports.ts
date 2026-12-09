@@ -166,6 +166,8 @@ export interface IntakeStore {
   firings(source: string, subject: string, now: Date, limit: number): Promise<Firings>
   /** the Issues this subject opened (not merely joined) since `since` */
   openedBy(source: string, subject: string, since: Date): Promise<IssueId[]>
+  /** the Issues of the repo whose state is `watching`, oldest first: read in the transaction that files a new alert */
+  watchedIn(repo: string): Promise<IssueId[]>
   /** the newest row of every subject of the source whose name starts with `prefix` */
   latestSubjects(source: string, prefix: string): Promise<SubjectRow[]>
   insertSubject(row: Omit<SubjectRow, 'id' | 'notedAt'>): Promise<void>
