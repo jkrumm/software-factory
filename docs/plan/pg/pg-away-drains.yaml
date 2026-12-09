@@ -4,8 +4,6 @@ seat:
   moveUp: true
 after:
   - pg-away-switch
-gates:
-  - date: 2027-01-05
 facts:
   why: "Colleagues' reviews wait 5 to 10 days with nobody to nudge them, and a core change landing while he is away has nobody to read the first bad night. Work repos park and the core freezes (this plan's). The factory already has the mechanism: a project drain stops new leads, running leads finish, an incident passes it (domains/capacity/queue-state.ts). What it lacks is a drain that knows who set it and ends with the window: weatherorb's drain has held 25 Issues since 2026-11-22 with no setter."
   what: "apps/server/src/app/away.ts (reconcile), apps/server/src/app/checkpoints-pages.ts (runCheckpointPass: reconcile as its first step), apps/server/src/app/capacity-queue.ts (setQueueState, getQueueStates: reused, not changed), apps/server/src/read/work.ts (isWorkRepo, loadOpenProjects), apps/server/src/domains/capacity/away.ts, apps/server/test/away-drains.test.ts (new), docs/operations.md."
