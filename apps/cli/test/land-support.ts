@@ -42,6 +42,13 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
   return out.trim()
 }
 
+/** Writes a file and commits it on the work tree with the given subject. */
+export async function commitFile(name: string, subject: string): Promise<void> {
+  await writeFile(join(work, name), `${subject}\n`)
+  await git(work, 'add', '.')
+  await git(work, 'commit', '--quiet', '-m', subject)
+}
+
 const FAKE_GH = `#!/bin/sh
 S="$LAND_STATE"
 echo "gh $*" >> "$S/calls"
@@ -107,6 +114,7 @@ esac
 const FAKE_FACTORY = `#!/bin/sh
 echo "factory $*" >> "$LAND_STATE/calls"
 case "$*" in "plan show"*) [ -f "$LAND_STATE/plan-show" ] && cat "$LAND_STATE/plan-show" ;; esac
+case "$*" in "issue show"*) [ -f "$LAND_STATE/issue-show" ] && cat "$LAND_STATE/issue-show" ;; esac
 case "$*" in "plan check"*) [ -f "$LAND_STATE/plan-check-fails" ] && { echo "$3:3:1: the row has no id" >&2; exit 1; } ;; esac
 case "$*" in "slot run"*) while [ "$1" != "--" ]; do shift; done; shift; exec "$@" ;; esac
 [ -f "$LAND_STATE/defer-fails" ] && { echo "factory: no such Issue" >&2; exit 1; }

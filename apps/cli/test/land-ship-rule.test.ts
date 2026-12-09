@@ -93,7 +93,9 @@ describe('factory land with no stated ship rule', () => {
     const rejected = await land().done
     expect(rejected.code).toBe(1)
     expect(rejected.err).toContain('land: push: refused')
-    expect(rejected.err).toContain(`gh pr create --fill --base master --head ${BRANCH}, then factory land --pr <n>`)
+    expect(rejected.err).toContain(
+      `gh pr create --title <title> --base master --head ${BRANCH}, then factory land --pr <n>`,
+    )
     expect(await masterOf()).toBe(before)
     const landed = await land(['--pr', '7']).done
     expect(landed.code).toBe(0)

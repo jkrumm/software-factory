@@ -916,7 +916,7 @@ class Lander {
     await this.guard(true)
   }
 
-  /** `gh pr create` for the pushed branch, titled by `pullRequestText` (`--fill` unless one authored commit sits beside the regenerate commit), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
+  /** `gh pr create` for the pushed branch, titled by `pullRequestText` (the Issue's title for several commits, see `pullRequestText`; a single commit keeps `--fill`), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
   private async openPullRequest(): Promise<PullRequest> {
     const text = await this.pullRequestText()
     const ran = await this.sh.run(['gh', 'pr', 'create', ...text, '--base', this.repo.base, '--head', this.repo.branch])
@@ -942,8 +942,10 @@ class Lander {
   }
 
   /**
-   * The title and body of the pull request. gh's `--fill` names a branch of several commits by the branch and lists their subjects,
-   * so when the one authored commit has only land's regenerate commit beside it, that commit's title and body are given instead.
+   * The title and body of the pull request. One authored commit beside land's regenerate or row-move commits gives that commit's
+   * title and body. A branch of several commits is never named by the branch: its title is the Issue's filed title, else the first
+   * feat or fix subject, else the first subject, and its body lists the authored subjects. A single commit keeps gh's `--fill`,
+   * which names the pull request by that commit.
    */
   private async pullRequestText(): Promise<string[]> {
     const listed = await this.sh.read(['git', 'log', '--reverse', '--format=%s%x1f%b%x1e', `${this.origin}..HEAD`])
@@ -957,8 +959,22 @@ class Lander {
       })
     const authored = commits.filter((commit) => commit.subject !== REGENERATE_SUBJECT && !isRowMove(commit.subject))
     const only = authored.length === 1 && commits.length > authored.length ? authored[0] : undefined
-    if (!only) return ['--fill']
-    return ['--title', only.subject, '--body', only.body]
+    if (only) return ['--title', only.subject, '--body', only.body]
+    if (commits.length <= 1) return ['--fill']
+    const listing = authored.length > 0 ? authored : commits
+    const feature = listing.find((commit) => /^(feat|fix)[(:!]/.test(commit.subject)) ?? listing[0]
+    const title = (await this.filedTitle()) ?? feature?.subject ?? ''
+    return ['--title', title, '--body', listing.map((commit) => `- ${commit.subject}`).join('\n')]
+  }
+
+  /** The Issue's title as it was filed, read through `factory issue show`; undefined when the branch names no Issue or the read fails. */
+  private async filedTitle(): Promise<string | undefined> {
+    const issue = issueOfBranch(this.repo.branch)
+    if (!issue) return undefined
+    const ran = await this.sh.run(['factory', 'issue', 'show', issue, '--format', 'json'])
+    const shown = ran.code === 0 ? json<{ filedTitle?: unknown }>(ran.out) : null
+    const title = shown?.filedTitle
+    return typeof title === 'string' && title.trim() !== '' ? title.trim() : undefined
   }
 
   /** What the window report says about this land, read after the body ended. */
@@ -1507,14 +1523,14 @@ class Lander {
     const { shipFile: file, shipOnBase } = this.repo
     if (this.repo.planOnly) {
       const { base, branch } = this.repo
-      const open = `git push -u origin HEAD && gh pr create --fill --base ${base} --head ${branch}, then factory land --pr <n>`
+      const open = `git push -u origin HEAD && gh pr create --title <title> --base ${base} --head ${branch}, then factory land --pr <n>`
       return `${base} refuses a direct push of this plan-only change: ${branch === base ? `git switch -c <branch> && ${open}` : open}`
     }
     if (file && shipOnBase)
       return `the branch takes pull requests only, and ${file} states ship: [{ via: push }]: a change to ship: lands on ${this.repo.base} first, then factory land again`
     if (file)
       return `the branch takes pull requests only, and ${file} is the owner's host file: raise an Errand for ship: [{ via: pr }] in it (factory errand raise --help), then factory land again`
-    return `the branch takes pull requests only: git push -u origin HEAD && gh pr create --fill --base ${this.repo.base} --head ${this.repo.branch}, then factory land --pr <n>`
+    return `the branch takes pull requests only: git push -u origin HEAD && gh pr create --title <title> --base ${this.repo.base} --head ${this.repo.branch}, then factory land --pr <n>`
   }
 
   /**
