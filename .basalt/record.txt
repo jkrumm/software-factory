@@ -25,7 +25,6 @@ waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console 
 waiver basalt/app-spacing apps/console/src/components/issue/checkpoints.tsx -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading
 waiver basalt/control-home apps/console/src/components/artifact-panes.tsx -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch
 waiver basalt/control-home apps/console/src/components/artifact-view.tsx -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it
-waiver basalt/control-home apps/console/src/components/kit/segments.tsx -- an adapter: the value and its place are the caller's (the Projects toolbar's own state), neither a form field nor a URL filter
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar
 waiver basalt/page-root apps/console/src/components/project/chrome.tsx -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.

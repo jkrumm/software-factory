@@ -30,7 +30,11 @@ function hygieneTitle(line: ProjectLine): string {
     line.standingMs === null
       ? ''
       : ` The longest-standing finding has stood ${Math.floor(line.standingMs / 86_400_000)} days.`
-  return `${line.gaps} of ${line.probes} probes of the newest full pass did not end clean.${since}`
+  const probes =
+    line.gaps === 0
+      ? `Every probe of the newest full pass ended clean; the judgment of the repo's files found ${line.findings}.`
+      : `${line.gaps} of ${line.probes} probes of the newest full pass did not end clean.`
+  return `${probes}${since}`
 }
 
 /** A figure with nothing to say (a dash, or a quiet status) stands in the grid and is left out on a narrow line. */
@@ -110,7 +114,7 @@ export function ProjectsSection({ now }: { now: number }) {
   return (
     <Section
       title="Projects"
-      info="A line for each project that has Issues left, a hygiene probe that did not end clean or a production status. Hygiene counts the probes of the newest full pass that did not end clean and, after the comma, how long the longest-standing finding has stood. Exceptions come first: an incident open, then a regression whose Issue is still open, then a finding standing for over 7 days. Hover a figure for how it is counted."
+      info="A line for each project that has Issues left, a hygiene probe that did not end clean or a production status. Hygiene counts the probes of the newest full pass that did not end clean (with every probe clean, the findings of the judgment of the repo's files) and, after the comma, how long the longest-standing finding has stood. Exceptions come first: an incident open, then a regression whose Issue is still open, then a finding standing for over 7 days. Hover a figure for how it is counted."
       {...(model ? { summary: `${lines.length} of ${model.projects.length}` } : {})}
     >
       <div className="grid min-w-0 gap-3 @container">

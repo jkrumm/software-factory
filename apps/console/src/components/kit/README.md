@@ -5,7 +5,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 `index.ts` is the barrel. The anatomy and the rules are `DESIGN.md`.
 
 - **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
-  `EmptyState` (`page`), `InfoHint` (`ui/info-hint`), `Segments` (`ui/segmented`), `SegmentBar` (`ui/meter`) and `SinceRow`'s
+  `EmptyState` (`page`), `InfoHint` (`ui/info-hint`), `SegmentBar` (`ui/meter`) and `SinceRow`'s
   popover (`ui/popover`): each keeps only the Console's rule. `Section`, the peek and `SinceRow`'s own row stay
   the Console's own: the shipped parts do not carry their anatomy (`DESIGN.md`).
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
@@ -27,13 +27,13 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   ink-muted): a series keeps its colour whatever else is shown. `no-raw-colour.test.ts` lets that one file hold literals.
 - **In a table row** a chart is basalt-ui's `Sparkline` with no `axisLabels` (an image, no Tab stop) and **`SegmentBar`**,
   one thin horizontal bar of parts in their states' tones (`LOZENGE_TONES`) on a shared `scale`, so rows compare (the
-  parts form of `Meter`, with a hover tooltip); its accessible name lists every part. **`Segments`** is the segmented
-  control (pressed buttons, never links; one Tab stop, the arrow keys move the choice) the Projects toolbar uses.
+  parts form of `Meter`, with a hover tooltip); its accessible name lists every part.
 - **`StatCard`** (`stat-card.tsx`) feeds basalt-ui's card with the Console's figures: `hint` and `about` become its ⓘ,
   `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and its title is basalt-ui's `h3`.
   `value: null` is a figure nobody counted: a dash, no delta pill, `valueNote` as the sub line and in the ⓘ. A footer pair
   takes `value: null` with a `note`, or a `hint`; both words go to the ⓘ. A zero is only ever a counted zero.
-- **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick` (the Pulse's Shipped).- **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
+- **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick` (the Pulse's Shipped).
+- **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
 - **SeatBadge** is the lead's seat as letters (`SH` is Sonnet at high effort; `XX` is max), solid when started, dashed and
   muted when planned, its words in the tooltip. It takes `seat` (a `LeadSeat`), and each
   screen places it itself.

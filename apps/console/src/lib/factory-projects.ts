@@ -122,9 +122,9 @@ export function hygieneWords(line: ProjectLine): string {
   if (line.gaps === null) return '\u2013'
   const stood = line.standingMs === null ? '' : `, ${ageShort(line.standingMs)}`
   if (line.gaps > 0) return `${line.gaps} of ${line.probes} probes not clean${stood}`
-  // every probe ended clean, but the document judgment raised findings
+  // every probe ended clean, but the judgment of the repo's files raised findings
   return line.findings > 0
-    ? `${line.findings} document ${line.findings === 1 ? 'finding' : 'findings'}${stood}`
+    ? `${line.findings} judgment ${line.findings === 1 ? 'finding' : 'findings'}${stood}`
     : 'Clean'
 }
 
