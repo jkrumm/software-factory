@@ -81,6 +81,26 @@ export const FRESH_STEP_MS = 60_000
  */
 const FRESH_STEP_LOAD = 8
 
+/**
+ * Whether the mini's load gate would hold a step that asks now: the tripwire holds even a base slot; a slot beyond the base
+ * waits while the load is not ok, or the load now with the fresh grants (`FRESH_STEP_LOAD` each) is over the ceiling. The
+ * same two tests `decide` makes, for the placement to weigh before the step is refused.
+ */
+export function loadGateOver(input: {
+  holders: number
+  base: number
+  tripped: boolean
+  loadOk: boolean
+  load: number | null
+  ceiling: number
+  fresh: number
+}): boolean {
+  if (input.tripped) return true
+  if (input.holders < input.base) return false
+  if (!input.loadOk) return true
+  return input.load !== null && input.load + input.fresh * FRESH_STEP_LOAD > input.ceiling
+}
+
 /** What the memory rule is given: the learned peak of the caller's step, the host's free memory, and the base the extras are measured from. */
 /** Where a step's size comes from: its own learned runs, else a prior from the steps of its project. */
 export type PeakFrom = 'learned' | 'kind' | 'project' | 'default'

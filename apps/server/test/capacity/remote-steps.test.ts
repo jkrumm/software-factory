@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { ok } from '../../src/kernel/result.ts'
 import { giveSlotBack, recordStepCost, type SignalFiler, touchSlot } from '../../src/app/capacity-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
@@ -192,6 +193,48 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       await queued('load')
       expect(value(await step('p unit')).host).toBe('mini')
       expect(await placed()).toEqual(['mini:free'])
+    })
+
+    describe('the mini’s load gate holds a step beyond its base slot', () => {
+      beforeEach(async () => {
+        // one base slot, three allowed: the second step is the one the load gate decides
+        await world.db.sql`UPDATE factory.slot_aim SET target = 3 WHERE id = 1`
+        await fillMini()
+      })
+      const whyOf = async () =>
+        (await world.db.sql`SELECT why FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`).map(
+          (r: { why: string | null }) => r.why,
+        )
+
+      test('a declared step 1.9 times slower on the VPS goes there, and the placement says why', async () => {
+        await learn(100_000, 190_000, 5)
+        world.host.loadValue = ok(40)
+        expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'vps' })
+        expect(await placed()).toEqual(['vps:vps'])
+        expect((await whyOf())[0]).toContain("the mini's load gate holds a step")
+      })
+
+      test('a step more than three times slower on the VPS stays for the mini', async () => {
+        await learn(100_000, 350_000, 5)
+        world.host.loadValue = ok(40)
+        expect(value(await step('p unit'))).toMatchObject({ granted: false, host: 'mini' })
+      })
+
+      test('with the load under the gate the mini keeps the step it has a slot for', async () => {
+        await learn(100_000, 190_000, 5)
+        world.host.loadValue = ok(10)
+        // its own id: a refusal remembered for `c` by the test above would be the placement's words
+        expect(value(await step('p unit', { id: 'free' }))).toMatchObject({ granted: true, host: 'mini', remote: null })
+        expect(await placed()).toEqual(['mini:free'])
+      })
+
+      test('steps just started count against the gate before the load shows them', async () => {
+        await learn(100_000, 190_000, 5)
+        // 30 now plus 8 for the step granted a few seconds ago is over 36
+        world.host.loadValue = ok(30)
+        await world.db.sql`UPDATE factory.capacity_slots SET granted_at = ${AT} WHERE id = 'held'`
+        expect(value(await step('p unit')).host).toBe('vps')
+      })
     })
 
     test('the VPS without room keeps the faster-there step on the free mini, placed as no_room', async () => {

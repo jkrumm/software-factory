@@ -75,6 +75,8 @@ import {
   type PeakFrom,
   type StepHost,
   exclusiveStepOf,
+  FRESH_STEP_MS,
+  loadGateOver,
   touchSlots,
   type Waited,
   WAITER_TTL_MS,
@@ -174,6 +176,8 @@ const sampledAt = new WeakMap<object, number>()
 
 /** The baseline a host's pressure lines come from, read at most this often (it is a day of samples). */
 const BASELINE_REREAD_MS = 5 * 60_000
+/** The load waits of the last ten minutes are the load gate's current estimate. */
+const LOAD_WAIT_WINDOW_MS = 10 * 60_000
 const baselines = new WeakMap<object, { at: number; value: PressureBaseline | null }>()
 
 /** The slowdown each host learned from its runs, read at most as often. Keyed on the first host: one read serves all. */
@@ -197,7 +201,8 @@ const away = (row: SlotRow): boolean => isStepHost(row.host)
  * run off the mini (`remote`), whose project a host admits and whose step the project declares remote, is granted a slot on
  * the host that ends it soonest among those with room now (`decideRemote`), when the move is worth it (`rankHosts`): the
  * mini would make it wait, its learned run there is shorter than on the mini even with a mini slot free (issue 2668),
- * queued Issues wait for the mini's load, memory or lead aim and the host is not much slower (issue 3608), or the step is
+ * queued Issues wait for the mini's load, memory or lead aim, or its load gate would hold the step now, and the host is not
+ * much slower (issues 3608 and 6186; the gate's recent load waits count as the mini's wait), or the step is
  * declared remote (or proven off the mini) and its own runs of the week do not show the host more than a fifth slower
  * (3 times while queued Issues wait for the mini; issues 6128 and 6162: the mini's slots go to the leads).
  * A caller a host failed (`notOn`) goes back to the line at its old place, and any other host may take it.
@@ -393,6 +398,27 @@ export async function touchSlot(
     // the instant against the ceiling. A slot beyond the base reads the instant too, with the fresh grants (`slots.ts`).
     const trip = loadTrip(hostSamples, deps.loadCeiling, now, loadNow)
     const aimed = Math.max(1, (await capacity.slotAim())?.target ?? deps.slots)
+    // The mini's load gate as a step asking now would meet it. A free slot whose load gate holds the step is not free: the
+    // placement counts the mini short and its wait as the gate's current estimate (the load waits of the last minutes).
+    const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
+    const miniHolders = holders.filter((row) => row.id !== input.id)
+    const freshOnMini = miniHolders.filter(
+      (row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < FRESH_STEP_MS,
+    ).length
+    const loadGated = loadGateOver({
+      holders: miniHolders.length,
+      base: Math.min(deps.slots, aimed),
+      tripped: trip?.tripped === true,
+      loadOk,
+      load: loadNow,
+      ceiling: deps.loadCeiling,
+      fresh: freshOnMini,
+    })
+    const loadGateWhy = !loadGated
+      ? null
+      : trip?.tripped
+        ? `the mini's load gate holds a step: ${describeTrip(trip, deps.loadCeiling)}`
+        : `the mini's load gate holds a step: the load now ${loadNow === null ? 'is unread' : Math.round(loadNow * 10) / 10}${freshOnMini === 0 ? '' : ` plus ${freshOnMini} steps started in the last minute`} is over ${deps.loadCeiling}`
     const owner = ownerIn(projects, input.cwd)
     // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
     // `trial`: the project did not declare the step remote and it has not yet shown two green runs off the mini
@@ -501,7 +527,7 @@ export async function touchSlot(
               freeMib,
               growthMib: growth,
               max: aimed,
-              loadOk: trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped,
+              loadOk,
               ...(trip?.tripped ? { loadTripped: true, loadWhy: describeTrip(trip, deps.loadCeiling) } : {}),
               // the pressure level is the margin: the fit refuses a step only when its peak and the growth of the running ones exceed the free memory
               headroomMib: 0,
@@ -596,7 +622,8 @@ export async function touchSlot(
       const waitedMs = waitedFor(
         touched?.rows.find((row) => row.id === input.id) ?? all.find((row) => row.id === input.id),
       )
-      const miniShort = (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind))
+      const miniShort = loadGated || (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind))
+      const loadWaitMs = loadGated ? await capacity.miniLoadWaitMs(new Date(now.getTime() - LOAD_WAIT_WINDOW_MS)) : 0
       const ranked = rankHosts({
         miniRunMs: mine.runMs,
         hosts: looked.map((l) => {
@@ -617,14 +644,18 @@ export async function touchSlot(
           }
         }),
         miniShort,
-        expectedWaitMs: touched?.view.granted
-          ? 0
-          : expectedMiniWaitMs({
-              remainingMs: remaining,
-              ahead: touched?.view.ahead ?? 0,
-              medianRunMs: median,
-              waitedMs,
-            }),
+        // the line's estimate and the load gate's are waits for the same slot: the longer one counts
+        expectedWaitMs: Math.max(
+          touched?.view.granted
+            ? 0
+            : expectedMiniWaitMs({
+                remainingMs: remaining,
+                ahead: touched?.view.ahead ?? 0,
+                medianRunMs: median,
+                waitedMs,
+              }),
+          loadWaitMs,
+        ),
       })
       // A step on trial goes only while the mini makes it wait, to a host with nothing running, and never while a proven step
       // waits in the mini's line (that one would want the host).
@@ -756,7 +787,13 @@ export async function touchSlot(
     }
     await capacity.saveSlots([...miniRows.filter((row) => row.id !== input.id), ...keep, granted], now)
     await record(prior ? { ms: waitedFor(base), split: base.waitSplit } : undefined, taker.name)
-    await capacity.recordPlacement({ at: now, name: mine.key, host: taker.name, reason: taker.name })
+    await capacity.recordPlacement({
+      at: now,
+      name: mine.key,
+      host: taker.name,
+      reason: taker.name,
+      ...(loadGateWhy === null ? {} : { why: loadGateWhy }),
+    })
     refusedAway.delete(input.id)
     return ok({
       ...grantView(granted, runMs),
