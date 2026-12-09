@@ -81,7 +81,7 @@ not live. No figure of the host or the accounts is in the frame: they are the Fa
   the commands. It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
   command's keys stand in the reference column.
 - **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
-  (`o a n c f`, and `p` for Projects); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
+  (`o a n c f`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; Escape closes the peek or a popup first, then goes back from a page of one thing; `j` and `k` move through the
   rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Factory page's targets). A key that runs an action is a command; the row and window keys (`useHotkey` from
   `basalt-ui/shell`) are not in the list. None fires inside a text field.

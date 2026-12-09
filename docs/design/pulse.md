@@ -16,7 +16,7 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 | Next for you | right column | right column | under the headline |
 | To plan, Open for you | right column | right column | left out |
 | Done | under the board, one column | under the board, two columns | left out |
-| Engine | beside Done | left out: the header's flow line keeps the pace | left out |
+| Engine | beside Done | left out | left out |
 | Planned ships by day | last in the right column | left out | left out |
 
 The week grid is where the week went, not an answer: it stands last, and with many products its lower rows are under the
