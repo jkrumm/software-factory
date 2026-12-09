@@ -58,7 +58,8 @@ const FETCH_EVERY_MS = 10 * 60_000
 
 export interface PlanningComposition {
   planning: PlanningApi
-  capacity: CapacityApi
+  /** the capacity API; the away letter's preview is added where the checkpoints are composed (`main.ts`) */
+  capacity: Omit<CapacityApi, 'awayLetter'>
   /** capacity's side of the leads' ports: the account, the repo claim, the window */
   leads: ReturnType<typeof capacityForLeads>
   /** the host loop's port: the claims, the queue and the load ceiling of this minute */

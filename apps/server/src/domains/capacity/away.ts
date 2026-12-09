@@ -239,12 +239,16 @@ export function creditHold(
 }
 
 /** What an away drain's reason starts with: the reason a drain of the away carries, and how a lift knows it. */
-const AWAY_REASON_PREFIX = 'away until '
+export const AWAY_REASON_PREFIX = 'away until '
 const AWAY_REASON = /^away until \d{4}-\d{2}-\d{2}$/
 
 /** The date `until` falls on in the record's own zone, as `2027-03-01`. */
-const dateIn = (at: Date, zone: string): string =>
+export const dateIn = (at: Date, zone: string): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+
+/** The hour of the day (0 to 23) `at` falls in, in `zone`. */
+export const hourIn = (at: Date, zone: string): number =>
+  Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(at))
 
 /** The reason the record's drains carry: `away until 2027-03-01`. */
 export const awayReason = (away: Away): string => `${AWAY_REASON_PREFIX}${dateIn(away.until, away.letterTz)}`

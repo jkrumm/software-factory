@@ -27,6 +27,7 @@ import { MakeAndProbes } from './adapters/quality/proof.ts'
 import type { loadEpoch } from './adapters/throughput-epoch.ts'
 import { slotAimPass } from './app/capacity-aim.ts'
 import { tellCheckBroken } from './app/checkpoints.ts'
+import { activeAway } from './app/checkpoints-away.ts'
 import { endRequest } from './app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './app/checkpoints-loop.ts'
 import type { checkpointUses } from './app/checkpoints-uses.ts'
@@ -515,6 +516,8 @@ export function composeLoops(ctx: LoopContext) {
       headline: ctx.letter.headline,
       queuePauses: (now) => readQueuePauses(sql, now),
       commentAsks: () => readCommentAsks(sql),
+      // while he is away the page queue sends the away letter instead
+      awayActive: async () => (await activeAway(checkpointDeps)) !== null,
     }),
   ]
 

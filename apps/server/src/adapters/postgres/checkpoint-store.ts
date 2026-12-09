@@ -142,9 +142,10 @@ const VerdictRow = z.object({
 
 const PageRow = z.object({
   key: z.string(),
-  kind: z.enum(['decision', 'review', 'errand']),
+  kind: z.enum(['decision', 'review', 'errand', 'letter']),
   checkpoint: z.string(),
-  issue_id: z.string(),
+  /** null on the away letter, which belongs to no Issue */
+  issue_id: z.string().nullable(),
   title: z.string(),
   body: z.string(),
   link: z.string(),
@@ -306,6 +307,22 @@ const RecheckRow = z.object({
 
 const pageStatus = (row: z.infer<typeof PageRow>): PageRecord['status'] =>
   row.sent_at ? 'sent' : row.cancelled_at ? 'cancelled' : row.error !== null ? 'failing' : 'pending'
+
+const pageRecord = (row: z.infer<typeof PageRow>): PageRecord => ({
+  key: row.key as Key,
+  kind: row.kind,
+  checkpoint: row.checkpoint,
+  issueId: row.issue_id ?? '',
+  title: row.title,
+  body: row.body,
+  link: row.link,
+  actions: row.actions ?? [],
+  plannedAt: row.planned_at,
+  attempts: row.attempts,
+  sentAt: row.sent_at,
+  error: row.error,
+  status: pageStatus(row),
+})
 
 const ReplanPlan = z.object({ project: z.string(), rows: z.unknown() })
 const LegacyGate = z.array(z.object({ key: z.string(), checkpoint: z.unknown().optional() }))
@@ -847,7 +864,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async planPage(page: Page, at) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.checkpoint_pages (key, kind, checkpoint, issue_id, title, body, link, actions, planned_at)
-        VALUES (${page.key}, ${page.kind}, ${page.checkpoint}, ${page.issueId}, ${page.title}, ${page.body}, ${page.link},
+        VALUES (${page.key}, ${page.kind}, ${page.checkpoint}, ${page.issueId === '' ? null : page.issueId}, ${page.title}, ${page.body}, ${page.link},
                 ${page.actions}, ${at})
         ON CONFLICT (key) DO UPDATE SET
           title = ${page.title}, body = ${page.body}, link = ${page.link}, actions = ${page.actions}, planned_at = ${at},
@@ -883,7 +900,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           WHERE sent_at IS NULL AND cancelled_at IS NULL
             AND (not_before IS NULL OR not_before <= ${now})
             AND (claimed_until IS NULL OR claimed_until <= ${now})
-            AND (NOT ${incidentsOnly}::boolean OR (
+            AND (NOT ${incidentsOnly}::boolean OR kind = 'letter' OR (
               SELECT e.payload->>'kind' FROM factory.issue_events e
               WHERE e.issue_id = checkpoint_pages.issue_id AND e.kind IN ('filed', 'settled') AND e.result = 'applied'
                 AND e.payload->>'kind' IS NOT NULL
@@ -902,7 +919,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           key: row.key as Key,
           kind: row.kind,
           checkpoint: row.checkpoint,
-          issueId: row.issue_id,
+          issueId: row.issue_id ?? '',
           title: row.title,
           body: row.body,
           link: row.link,
@@ -934,24 +951,12 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async pages(limit) {
       const rows: unknown[] =
         await tx`SELECT * FROM factory.checkpoint_pages ORDER BY planned_at DESC, key DESC LIMIT ${limit}`
-      return rows.map((raw): PageRecord => {
-        const row = PageRow.parse(raw)
-        return {
-          key: row.key as Key,
-          kind: row.kind,
-          checkpoint: row.checkpoint,
-          issueId: row.issue_id,
-          title: row.title,
-          body: row.body,
-          link: row.link,
-          actions: row.actions ?? [],
-          plannedAt: row.planned_at,
-          attempts: row.attempts,
-          sentAt: row.sent_at,
-          error: row.error,
-          status: pageStatus(row),
-        }
-      })
+      return rows.map((raw) => pageRecord(PageRow.parse(raw)))
+    },
+
+    async pageOf(key) {
+      const [raw]: unknown[] = await tx`SELECT * FROM factory.checkpoint_pages WHERE key = ${key}`
+      return raw === undefined ? null : pageRecord(PageRow.parse(raw))
     },
   }
 }
