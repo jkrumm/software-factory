@@ -1,6 +1,8 @@
 ---
 product: software-factory
 title: Console simplification
+chunks:
+  Pulse: [pulse, roadmap]
 concept: artifact_01a2569e-461d-7272-b0d2-9226827b41bc
 decided:
   - date: 2026-12-09

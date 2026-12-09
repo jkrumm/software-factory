@@ -1,6 +1,6 @@
 ---
 product: software-factory
-title: wv
+title: Console views and endeavour removal
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a

@@ -1,6 +1,8 @@
 ---
 product: software-factory
-title: tm
+title: Basalt Maintainer and Queue Manager
+chunks:
+  Queue Manager: [qm, supervision]
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a
