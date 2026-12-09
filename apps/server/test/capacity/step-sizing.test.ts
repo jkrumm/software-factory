@@ -20,6 +20,14 @@ describe('the name a step is learned under', () => {
     expect(stepNameOf('factory-1-1 unit', undefined, 'p')).toBe('factory-1-1 unit')
   })
 
+  test('a bare name the project declares becomes <project> <step>, its quick run too; an undeclared one stays', () => {
+    const declared = ['check-fast']
+    expect(stepNameOf('check-fast', WORKTREE, 'p', declared)).toBe('p check-fast')
+    expect(stepNameOf('check-fast quick', WORKTREE, 'p', declared)).toBe('p check-fast quick')
+    expect(stepNameOf('red', WORKTREE, 'p', declared)).toBe('red')
+    expect(stepNameOf('check-fast', '/src/p', 'p')).toBe('check-fast')
+  })
+
   test('a step with nothing learned is sized by its kind, then its project, then the default', () => {
     const steps = new Map<string, number | null>([
       ['p unit', 6000],

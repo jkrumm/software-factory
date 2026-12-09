@@ -315,7 +315,7 @@ export async function touchSlot(
     const projectSteps = new Map<string, Map<string, number | null>>()
     const sizeOf = async (name: string, cwd: string | null | undefined) => {
       const owner = ownerIn(projects, cwd ?? undefined)
-      const key = stepNameOf(name, cwd, owner?.name)
+      const key = stepNameOf(name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
       const cacheKey = `${owner?.repo ?? ''}\n${key}`
       const cached = sized.get(cacheKey)
       if (cached) return cached
@@ -1105,7 +1105,7 @@ export async function recordStepCost(
   const repo = owner?.repo ?? null
   const stored = await deps.uow.run(async ({ capacity }) => {
     // a worktree's step is stored under its project's name, so every lead's run teaches the same step
-    const name = stepNameOf(cost.name, cwd, owner?.name)
+    const name = stepNameOf(cost.name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
     const at = deps.clock.now()
     await capacity.recordStepCost({ ...cost, name, at, repo, cwd: cwd ?? null })
     // a quick run asks for no slot, so its placement row is written with its cost

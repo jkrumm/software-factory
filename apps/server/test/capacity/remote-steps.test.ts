@@ -431,6 +431,18 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     ])
   })
 
+  test('a bare name the project declares is placed as <project> <step>; an undeclared one stays home', async () => {
+    expect(value(await step('red', { id: 'red' })).host).toBe('mini')
+    await giveSlotBack(world.deps, 'red')
+    await fillMini()
+    expect(value(await step('unit', { id: 'bare' })).host).toBe('vps')
+    await giveSlotBack(world.deps, 'bare')
+    expect(await why()).toMatchObject([
+      { name: 'red', host: 'mini', reason: 'stays', why: 'p\'s step "red" is not named `<project> <step>`' },
+      { name: 'p unit', host: 'vps', reason: 'vps' },
+    ])
+  })
+
   test('a run its caller keeps home, or one with a need only the mini has, says which', async () => {
     await step('p unit', { id: 'a', remote: undefined, stays: 'the command names /opt/x, outside the worktree' })
     await giveSlotBack(world.deps, 'a')
