@@ -6,6 +6,7 @@ repo: agent-workflows
 prio: -10
 needs:
   - ag-eff-entry-telemetry
+  - brain:bs-release-helpers
   - ag-eff-agw-ffmpeg
   - ag-eff-agw-poll
 facts:
