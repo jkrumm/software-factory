@@ -83,7 +83,7 @@ export const LANGUAGE = {
   event:
     'A fact recorded on an Issue, stored with who sent it and what it did. State is derived from events, never the other way',
   filed:
-    "An Issue that came into being: the owner's request, an agent's, or a signal triage turned into one. The band's New Issues counts them once each and names where they came from",
+    "An Issue that came into being: the owner's request, an agent's, or a signal triage turned into one. Work counts them once each and names where they came from",
   finder:
     "A kind of finding a loop files Issues for: the loop plus the finding's first key segment (a probe, a kind of judgment, a friction pattern group; the plan-tidy finding, which comes back by design, is its whole key and is never gated; stored as loop_findings.class). Mostly dropped, cancelled or flat (the figure did not move 10 %) Issues mute it for 14 days; a finder with no closed Issue, or one just unmuted, is on probation, one Issue at a time; two Issues for one key in one repo within a week hold that subject (GET /v1/finders, Improve)",
   'first verification pass':
@@ -243,7 +243,7 @@ export const LANGUAGE = {
   steward:
     'The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision',
   'still-needed look':
-    'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are the "Errands closed without you" band of the next since read',
+    'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are counted as closed without the owner',
   'strong seat':
     "The role table's strong row (opus, high): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
   subscription:
