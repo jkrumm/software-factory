@@ -1,0 +1,22 @@
+title: "Remove the Pulse blocks the roadmap and lists replaced"
+seat:
+  role: light
+  moveUp: true
+after:
+  - cs-pulse-lists
+  - cs-factory-page
+issue: 6167
+outcome: done
+facts:
+  why: |-
+    The Products board, Done, To plan, the week grid, Engine and Team are replaced by the roadmap, the lists and Factory (Concept). Dead code is dead weight.
+  what: |-
+    apps/console/src/components/pulse/ (board.tsx, board-row.tsx, done.tsx, engine.tsx, team.tsx, to-plan.tsx, week-grid.tsx, product-plan.tsx and what only they use), apps/console/src/lib, apps/console/src/queries, apps/console/tests, docs/design/board.md, pulse-engine.md, next-for-you.md and pulse.md.
+  change: |-
+    Delete the components, queries, tests and design pages that only the removed Pulse blocks used. Keep every server read and CLI verb. Update docs/design/pulse.md to the new Pulse and delete the pages of removed blocks. Run /analyze scoped to apps/console for what the removal orphans.
+  acceptance: |-
+    `rg` finds no import of a deleted file; `make check-fast` passes; `make e2e E2E_FILES="<the Pulse's file> phone-fit"` passes; the Console's bundle has no dead export from the removed folders (the /analyze finding list is empty for them).
+  decided: |-
+    Delete only what the replacement covers: this plan's.
+  not: |-
+    Server reads and the CLI.
