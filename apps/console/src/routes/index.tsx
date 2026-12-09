@@ -5,6 +5,7 @@ import { Page, PageHeader } from '@/components/page'
 import { Headline } from '@/components/pulse/head'
 import { Counts } from '@/components/pulse/counts'
 import { Roadmap } from '@/components/pulse/roadmap'
+import { Runway } from '@/components/pulse/runway'
 import { ToRead } from '@/components/pulse/to-read'
 import { WaitsOnYou } from '@/components/pulse/waits-on-you'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
@@ -25,9 +26,10 @@ export const Route = createFileRoute('/')({
 })
 
 /**
- * The home screen: where each plan stands, what waits on him and what is new to read. The window class picks the
- * composition (`docs/design/pulse.md`): the desk puts the roadmap left of his two lists; the tablet and the phone put
- * Waits on you and To read above the roadmap. Every block reads and refreshes on its own; the page writes nothing and
+ * The home screen: how long the queued work lasts, where each plan stands, what waits on him and what is new to read. The
+ * window class picks the composition (`docs/design/pulse.md`): the desk puts the roadmap left of the runway and his two
+ * lists, the runway on top of them; the tablet puts the lists above the roadmap and the runway under it, so every plan's
+ * state stays above the fold; the phone puts the runway under the lists. Every block reads and refreshes on its own; the page writes nothing and
  * reads no marker.
  */
 function Pulse() {
@@ -61,6 +63,7 @@ function Pulse() {
         <div className="flex flex-col gap-3">
           <WaitsOnYou now={now} />
           <ToRead now={now} />
+          <Runway now={now} />
           <Roadmap now={now} />
         </div>
       </Page>
@@ -70,11 +73,12 @@ function Pulse() {
     <Page fluid>
       {header}
       {desk ? (
-        <div className="grid grid-cols-7 items-start gap-3">
-          <div data-testid="pulse-main" className="col-span-5 min-w-0">
+        <div className="grid grid-cols-11 items-start gap-3">
+          <div data-testid="pulse-main" className="col-span-6 min-w-0">
             <Roadmap now={now} />
           </div>
-          <div data-testid="pulse-lists" className="col-span-2 flex min-w-0 flex-col gap-3">
+          <div data-testid="pulse-lists" className="col-span-5 flex min-w-0 flex-col gap-3">
+            <Runway now={now} />
             <WaitsOnYou now={now} />
             <ToRead now={now} />
           </div>
@@ -86,6 +90,7 @@ function Pulse() {
             <ToRead now={now} />
           </div>
           <Roadmap now={now} />
+          <Runway now={now} />
         </div>
       )}
     </Page>

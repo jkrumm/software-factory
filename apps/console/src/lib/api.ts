@@ -22,6 +22,7 @@ import {
   JudgmentsModel,
   FrictionModel,
   PlanRoadmapModel,
+  RunwayModel,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectPageModel,
@@ -140,6 +141,8 @@ export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsMo
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
 /** Each standing team member and the line of its last shift. */
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
+/** How long the queued work lasts, per project and in all. */
+export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', RunwayModel, signal)
 /** One entry per plan with an open row: its rows, chunks, shipped days and the gates and dates ahead. */
 export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-roadmap', PlanRoadmapModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */

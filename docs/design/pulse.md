@@ -1,29 +1,49 @@
 # Pulse
 
-The owner opens the home screen to see where each plan stands, what waits on him and what is new to read. It is a
+The owner opens the home screen to see how long the queued work lasts, where each plan stands, what waits on him and what is
+new to read. It is a
 condensed view he keeps open on a landscape tablet, and the desk screen at 1800 by 1200.
 
 - Surface: `/`, the Console's home. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
   The team's lines are on the Factory page, not here.
 - Row: one plan on the roadmap (`roadmap.md`); one act or hold in "Waits on you" (`next-for-you.md`); one Report or
   collection in "To read".
-- Measures: the headline's four figures (shipped in 24 h and the planned part, what waits on him, days of planned supply,
-  the limit); the counts line (`next-for-you.md`).
-- Reference: the horizon target, the plan total.
+- Measures: the headline's four figures (shipped in 24 h and the planned part, what waits on him, how long the queued work
+  lasts, the limit); the counts line (`next-for-you.md`); the runway (below).
+- Reference: one day of queued work, under which a project is the one to plan next; the plan total.
 
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
 | Counts | one line under the headline | one line | wraps |
-| Roadmap | left column, the axis in full | full width, under Waits on you and To read, every other axis label | full width, under To read, no axis |
-| Waits on you, To read | right column, beside the roadmap | above the roadmap, side by side | above the roadmap, stacked |
+| Roadmap | left column (6 of 11), the axis in full | full width, under Waits on you and To read, every other axis label | full width, under the runway, no axis |
+| Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
+| Waits on you, To read | right column, under the runway | above the roadmap, side by side | on top, stacked |
+
+## Runway
+
+The one question: when does the factory run dry on the work actually queued, and which project is planned next? One card over
+`GET /v1/runway`:
+
+- **Total.** All together as a range with the day it runs out (a lamp while it is under a day), leads running, Issues shipped
+  in 24 h and in 7 days, and 14 daily shipped bars with their peak. The total is every lead's pace together, so one project can
+  last longer than all; the card's info says so.
+- **Projects with no work left** are one closed line, shorter than every project below; it names the four that shipped most in 7
+  days. Opened, each has its `/plan` line and what it shipped.
+- **One row per project with work**, shortest first: name, leads running, ready, blocked, shipped in 7 days, a bar against one
+  day (against the longest runway once one is past it) and the range. A project under a day reads as the line that plans it
+  (`/plan <project>`, the name a link, a copy button).
+- **Under the rows**, one line: what is not before a date (with the next) and what is on him. Neither is in any figure.
+
+On a phone a row is its name or plan line, its range and one line of the counts that are not zero. The card reads at most
+once a minute and writes nothing.
 
 The desk shows every answer without scrolling. The Products board, Done, the Engine card, To plan and the week grid are
-gone from this screen: the roadmap holds each plan's open rows, and the Factory page holds the machines, the accounts and
+gone from this screen: the roadmap holds each plan's open rows, the runway how long they last, and the Factory page holds the machines, the accounts and
 the team.
 
 Refresh: "Waits on you" follows the live stream and "To read" the artifact lists, as does the headline with the pulse
-query; the roadmap follows the plan-roadmap query (read at most once a minute); the shipped count is read when the screen
+query; the roadmap and the runway follow their own queries (each read at most once a minute); the shipped count is read when the screen
 opens and on focus. The shell's stale line names a block whose data is older than its interval. The page writes nothing,
 posts no visit mark and reads no marker but the shipped count of `GET /v1/since`, which moves none.
 

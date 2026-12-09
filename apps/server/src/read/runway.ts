@@ -113,10 +113,12 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
   }
   const roots = new Map<string, Root>()
   const lead = (await options.seatTable?.lead().catch(() => null))?.tier ?? null
-  const [{ chain, dated, standsOf }, minutesOf, split, delivered] = await Promise.all([
+  const [{ chain, dated, standsOf }, minutesOf, split, dayAgo, delivered] = await Promise.all([
     readStanding(sql, options, (id, root) => roots.set(id, root)),
     readProjectTierMinutes(sql, now, lead, loaded),
     readShipSplit(sql, { now, days: RUNWAY_SHIPPED_DAYS, projects: open }),
+    // every project, work repos too: the headline's own count, which names nothing of theirs
+    readShipSplit(sql, { now, days: 1, projects: loaded }),
     Promise.all(RUNWAY_PACE_DAYS.map((days) => deliveredIn(sql, now, days))),
   ])
 
@@ -166,6 +168,10 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
   return {
     at: now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
+    shipped24h: dayAgo.projects.reduce(
+      (sum, p) => sum + p.planned + Object.values(p.upkeep).reduce((a, b) => a + b, 0),
+      0,
+    ),
     all: figureOf({ now, queued, delivered: minutesBy(null), shipped: shippedOf(split, names) }),
     projects: [...names].sort().map((project) => ({
       project,

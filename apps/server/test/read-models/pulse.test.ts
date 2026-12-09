@@ -329,13 +329,14 @@ describe('stale', () => {
 })
 
 describe('the headline', () => {
-  const december: HeadlineFacts = { shipped24: 133, planned24: 11, yours: 3, supplyDays: 0.9, limit: null }
+  const queued = { running: 9, ready: 17, blocked: 3, days: { low: 0.08, high: 0.125 } }
+  const december: HeadlineFacts = { shipped24: 133, planned24: 11, yours: 3, runway: queued, limit: null }
   const limit = (reason: string) => ({ reasons: [reason], issues: 2, ready: 3, evidence: [] })
 
   test('the figures of 6 December make exactly its sentence, each segment with its link', () => {
     const headline = headlineOf(december)
     expect(headline.line).toBe(
-      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · planned supply lasts 0.9 days · nothing limits the engine',
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · the work lasts 2–3 h · nothing limits the engine',
     )
     expect(headline.parts.map((part) => part.target)).toEqual(['board', 'needs', 'board', 'capacity'])
   })
@@ -344,19 +345,27 @@ describe('the headline', () => {
     const last = (facts: Partial<HeadlineFacts>) => headlineOf({ ...december, ...facts }).parts.at(-1)?.text
     expect(last({ limit: limit('tests') })).toBe('the engine is limited by the test line')
     expect(last({ limit: limit('window') })).toBe('the engine is limited by an account whose window is closed')
-    expect(headlineOf({ ...december, supplyDays: null }).parts[2]?.text).toBe('no plan is open')
+    const words = (runway: HeadlineFacts['runway']) => headlineOf({ ...december, runway }).parts[2]?.text
+    expect(words({ running: 0, ready: 0, blocked: 0, days: { low: 0, high: 0 } })).toBe('no work is left')
+    expect(words({ ...queued, days: null })).toBe('the runway is unknown')
   })
 
   test('a figure that was not read says so, never that there is none', () => {
-    expect(headlineOf({ ...december, supplyDays: 'unread', limit: 'unread' }).line).toBe(
-      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · planned supply is unread · what limits the engine is unread',
+    expect(headlineOf({ ...december, runway: 'unread', limit: 'unread' }).line).toBe(
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · the runway is unread · what limits the engine is unread',
     )
   })
 
   test('none and one read as words', () => {
-    expect(headlineOf({ shipped24: 0, planned24: 0, yours: 0, supplyDays: 1, limit: null }).line).toBe(
-      'nothing shipped in 24 h · nothing waits on you · planned supply lasts 1 day · nothing limits the engine',
-    )
+    expect(
+      headlineOf({
+        shipped24: 0,
+        planned24: 0,
+        yours: 0,
+        runway: { ...queued, days: { low: 1, high: 1 } },
+        limit: null,
+      }).line,
+    ).toBe('nothing shipped in 24 h · nothing waits on you · the work lasts 1 day · nothing limits the engine')
     expect(headlineOf({ ...december, yours: 1 }).parts[1]?.text).toBe('1 thing waits on you')
   })
 })
@@ -440,7 +449,7 @@ describe('over the database', () => {
     )
     const model = PulseModel.parse(await response.json())
     expect(model.headline.line).toBe(
-      '1 shipped in 24 h, 1 of them planned · nothing waits on you · no plan is open · nothing limits the engine',
+      '1 shipped in 24 h, 1 of them planned · nothing waits on you · no work is left · nothing limits the engine',
     )
     expect(pulsePlain(model).split('\n')[0]).toBe(model.headline.line)
 
@@ -451,8 +460,7 @@ describe('over the database', () => {
       readModels: {
         sql,
         now: () => NOW,
-        queueReasons: async () => new Map(),
-        roadmapPlans: () => Promise.reject(new Error('down')),
+        queueReasons: () => Promise.reject(new Error('down')),
       },
     })
     const without = PulseModel.parse(
@@ -462,7 +470,7 @@ describe('over the database', () => {
         )
       ).json(),
     )
-    expect(without.headline.line).toContain('planned supply is unread · nothing limits the engine')
+    expect(without.headline.line).toContain('the runway is unread · what limits the engine is unread')
   })
 
   test('open Issues, an old drain and a ship are read', async () => {
