@@ -10,6 +10,8 @@ import { directoryThere } from './adapters/git/directory-there.ts'
 import { claudeCode } from './adapters/programs/claude-code.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
+import { readSpend } from './adapters/leads/spend.ts'
+import { awayCappedAgw } from './app/away-cap.ts'
 import { casedAgw } from './app/case-agw.ts'
 import { endeavourPlans } from './app/endeavour-plans.ts'
 import { roadmapPlans } from './app/roadmap-plans.ts'
@@ -312,12 +314,20 @@ async function serve(booted: Booted): Promise<void> {
       return read.ok ? read.value : null
     },
   })
-  const agw = casedAgw(agwPort({ bin: settings.agwBin }), {
-    read: (subject) => readCaseFile(sql, subject, undefined, undefined, leadSettings.archiveDir),
-    agents: gitAgentsHead({ timeoutMs: CASE_GIT_TIMEOUT_MS }),
-    directoryThere,
-    lastWords: (transcript, max) => tails.lastWords(transcript, max),
-  })
+  // While an away record with a credit cap is active, a call that would spend past the cap is refused before it starts (`app/away-cap.ts`).
+  const agw = awayCappedAgw(
+    casedAgw(agwPort({ bin: settings.agwBin }), {
+      read: (subject) => readCaseFile(sql, subject, undefined, undefined, leadSettings.archiveDir),
+      agents: gitAgentsHead({ timeoutMs: CASE_GIT_TIMEOUT_MS }),
+      directoryThere,
+      lastWords: (transcript, max) => tails.lastWords(transcript, max),
+    }),
+    {
+      away: () => uow.run(async ({ capacity }) => ok(await capacity.away())),
+      spend: (now) => readSpend(now),
+      now: () => clock.now(),
+    },
+  )
   // The living summaries of the endeavours view: written in the background from the figures a read has (`app/endeavour-words.ts`)
   const endeavourWordsWriter = endeavourWords({
     agw,

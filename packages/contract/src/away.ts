@@ -16,8 +16,9 @@ const AwayActor = z.enum(['owner', 'orchestrator', 'owner:hermes'])
 
 /**
  * The owner's one record of being away: the span, who may reach him, what work repos do, which projects freeze. One record at
- * a time; a new set replaces it and the log keeps both. `creditCapUsd` and `signed` stay null and empty until the rows that
- * read them land. `endedAt` is the end mark of `factory away end`: null while none was set.
+ * a time; a new set replaces it and the log keeps both. `creditCapUsd` is the metered API credit the factory may spend over the
+ * whole window and `creditBaselineUsd` the key's rolling 30-day spend when it was set (both null with no cap); `signed` stays
+ * empty until the row that reads it lands. `endedAt` is the end mark of `factory away end`: null while none was set.
  */
 export const AwayRecord = z
   .object({
@@ -27,6 +28,7 @@ export const AwayRecord = z
     workRepos: z.enum(AWAY_WORK),
     freeze: z.array(z.string()),
     creditCapUsd: z.number().nullable(),
+    creditBaselineUsd: z.number().nullable().default(null),
     signed: z.array(z.string()),
     letterTz: z.string(),
     setBy: AwayActor,
@@ -49,11 +51,26 @@ export const AwayLogEntry = z
   .meta({ id: 'AwayLogEntry' })
 export type AwayLogEntry = z.infer<typeof AwayLogEntry>
 
-/** The record and its state now; both null before anyone set one. `log` is there when it was asked for, newest first. */
+/**
+ * The credit cap against the spend now: `spentUsd` is the rise of the key's rolling 30-day figure over the baseline (null when
+ * the snapshot is stale or missing, which refuses every call while the cap is active), `held` whether the cap refuses now.
+ */
+export const AwayCredit = z
+  .object({
+    capUsd: z.number(),
+    baselineUsd: z.number(),
+    spentUsd: z.number().nullable(),
+    held: z.boolean(),
+  })
+  .meta({ id: 'AwayCredit' })
+export type AwayCredit = z.infer<typeof AwayCredit>
+
+/** The record and its state now; both null before anyone set one. `credit` is there while a cap is set. `log` is there when it was asked for, newest first. */
 export const AwayView = z
   .object({
     state: z.enum(AWAY_STATES).nullable(),
     record: AwayRecord.nullable(),
+    credit: AwayCredit.nullable().optional(),
     log: z.array(AwayLogEntry).optional(),
   })
   .meta({ id: 'AwayView' })
@@ -76,6 +93,8 @@ export const AwaySetBody = z
       .default([...AWAY_FREEZE_DEFAULT]),
     /** an IANA time zone name the letter is cut in; absent: the host's */
     letterTz: z.string().max(64).nullable().default(null),
+    /** the most metered API credit, in dollars, the factory may spend from `from` to `until`; absent: no cap */
+    creditCapUsd: z.number().positive().max(100_000).nullable().default(null),
     reason: z.string().max(AWAY_REASON_MAX).nullable().default(null),
   })
   .meta({ id: 'AwaySetBody' })

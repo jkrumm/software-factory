@@ -1710,7 +1710,8 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['away', 'get'],
     method: 'GET',
     path: '/v1/away',
-    summary: "the owner's away record and whether it is scheduled, active or ended now; --log adds the history",
+    summary:
+      "the owner's away record and whether it is scheduled, active or ended now, the credit cap against the spend when one is set; --log adds the history",
     pathParams: [],
     queryParams: ['log'],
     body: false,
@@ -1726,7 +1727,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'PUT',
     path: '/v1/away',
     summary:
-      'set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze; replaces the record and logs both',
+      'set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze, and a cap on the metered API credit (dollars) for the whole window; replaces the record and logs both',
     pathParams: [],
     queryParams: [],
     body: true,
@@ -1738,6 +1739,14 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'workRepos', flag: 'work-repos', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'freeze', flag: 'freeze', kind: 'string', repeatable: true, required: false, untyped: false },
       { name: 'letterTz', flag: 'letter-tz', kind: 'string', repeatable: false, required: false, untyped: false },
+      {
+        name: 'creditCapUsd',
+        flag: 'credit-cap-usd',
+        kind: 'number',
+        repeatable: false,
+        required: false,
+        untyped: false,
+      },
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],

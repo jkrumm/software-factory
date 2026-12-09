@@ -15,8 +15,9 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'away set': {
     task: 'steer',
-    line: 'set the owner away until a date, replacing the record',
-    example: 'factory away set --from 2027-02-11T00:00:00Z --until 2027-03-01T00:00:00Z --reason "holiday"',
+    line: 'set the owner away until a date, with a credit cap',
+    example:
+      'factory away set --from 2027-02-11T00:00:00Z --until 2027-03-01T00:00:00Z --credit-cap-usd 150 --reason "holiday"',
     index: ['owner', 'orchestrator'],
   },
   'away end': {

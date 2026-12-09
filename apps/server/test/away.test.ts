@@ -23,13 +23,15 @@ afterAll(async () => {
   await world.stop()
 })
 
+const awayDeps = () => ({ ...world.deps, spend: async () => null })
+
 beforeEach(async () => {
   await world.reset()
   world.clock.set(TODAY)
   const capacity = {
-    away: (input: Parameters<CapacityApi['away']>[0]) => getAway(world.deps, input),
-    setAway: (input: Parameters<CapacityApi['setAway']>[0]) => setAway(world.deps, input),
-    endAway: (input: Parameters<CapacityApi['endAway']>[0]) => endAway(world.deps, input),
+    away: (input: Parameters<CapacityApi['away']>[0]) => getAway(awayDeps(), input),
+    setAway: (input: Parameters<CapacityApi['setAway']>[0]) => setAway(awayDeps(), input),
+    endAway: (input: Parameters<CapacityApi['endAway']>[0]) => endAway(awayDeps(), input),
   } as unknown as CapacityApi
   app = createApp({
     tokens: { owner: OWNER, orchestrator: ORCHESTRATOR, agent: AGENT, read: READ },
@@ -74,6 +76,7 @@ describe('the away record', () => {
       workRepos: 'park',
       freeze: ['software-factory'],
       creditCapUsd: null,
+      creditBaselineUsd: null,
       signed: [],
       setBy: 'owner',
       setAt: iso(TODAY),

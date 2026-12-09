@@ -20,7 +20,8 @@ import {
   readMachine,
 } from './app/capacity-admit.ts'
 import { capacityForLeads } from './app/capacity-leads.ts'
-import { endAway, getAway, setAway } from './app/away.ts'
+import { readSpend } from './adapters/leads/spend.ts'
+import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
 import { getQueueStates, setProjectPrio, setQueueState, switchesFor } from './app/capacity-queue.ts'
 import { giveSlotBack, recordMergeWindow, recordStepCost, type SignalFiler, touchSlot } from './app/capacity-slots.ts'
 import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-view.ts'
@@ -95,6 +96,8 @@ export function composePlanning(input: {
   signals?: { file?: SignalFiler }
 }): PlanningComposition {
   const { writes, roles, settings, release, doctor, gates } = input
+  // The away verbs also read the metered key's spend: the baseline of a cap, and the cap against it.
+  const awayDeps: AwayDeps = { ...writes, spend: (now) => readSpend(now) }
   const sync = {
     ...writes,
     roles,
@@ -228,9 +231,9 @@ export function composePlanning(input: {
       setAccountMode: (account, body) => setAccountMode(capacity, account, body),
       clearAccountMode: (account) => clearAccountMode(capacity, account),
       admit: () => admissionPass(capacity),
-      away: (request) => getAway(writes, request),
-      setAway: (request) => setAway(writes, request),
-      endAway: (request) => endAway(writes, request),
+      away: (request) => getAway(awayDeps, request),
+      setAway: (request) => setAway(awayDeps, request),
+      endAway: (request) => endAway(awayDeps, request),
       queue: () => queueView(capacity),
       queueStates: async (project) => {
         const states = await getQueueStates(writes)
