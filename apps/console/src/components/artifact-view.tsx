@@ -34,7 +34,8 @@ import { useScreen } from '@/lib/screen'
 import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
 import { queryClient } from '@/queries/client'
-import { useArtifact, useIssue } from '@/queries/detail'
+import { useArtifact, useArtifactView, useIssue } from '@/queries/detail'
+import { ViewDocument } from '@/components/view/document'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
 
@@ -129,6 +130,10 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       .catch(() => undefined)
   }, [id, shown])
   const other = useArtifact(id, compare, compare !== undefined)
+  // a view is drawn from the factory's reads of its latest revision; an older revision, or one set beside another, shows its spec
+  const latest = Math.max(0, ...(primary.data?.artifact.revisions.map((r) => r.n) ?? []))
+  const drawn = primary.data?.artifact.format === 'view' && compare === undefined && primary.data.revision === latest
+  const resolved = useArtifactView(id, drawn)
   const now = useNow(30_000)
   // words still being written (a general comment, an edit, a verdict note) outlive the pane switch below, which builds its panes anew
   const [drafts] = useState(createDrafts)
@@ -248,7 +253,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   // an HTML artifact's frame scrolls itself and fills its pane; Markdown scrolls in the document's own scroll area
   const fills = paned && artifact.format === 'html'
   const column = cn(part, paned && 'flex-1', pad)
-  const primaryContent = (
+  const specContent = (
     <ArtifactContent
       key={detail.revision}
       format={artifact.format}
@@ -267,6 +272,20 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       stacked={stacked}
       reading={reading}
     />
+  )
+  const primaryContent = drawn ? (
+    resolved.data ? (
+      <ViewDocument view={resolved.data} />
+    ) : resolved.isError ? (
+      <EmptyState
+        title="This view could not be read"
+        cause="The factory could not read the figures it is bound to. Reload the page to try again."
+      />
+    ) : (
+      <Skeleton height={320} />
+    )
+  ) : (
+    specContent
   )
   // a revision side by side with another is a titled Section; the grid of one row stretches it to the pane for a frame
   const documents = comparing ? (

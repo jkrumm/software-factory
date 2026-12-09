@@ -1,8 +1,8 @@
 # Artifact views
 
 The spec behind the artifact format **view**: a page whose every number is read from the factory when it is opened, so no
-figure is typed by a model. This row defines the spec and checks it offline; resolving its bindings is `wv-view-resolver` (the section "Opening a view"),
-drawing it is `wv-view-render`.
+figure is typed by a model. `wv-view-schema` defines the spec and checks it offline; resolving its bindings is `wv-view-resolver` (the section "Opening a view"),
+drawing it is `wv-view-render` (the section "Drawing a view").
 
 ## Why
 
@@ -62,10 +62,33 @@ or `read_failed`. A block with a binding that is not `ok` is `degraded`: it carr
 fields, so a failed read shows as a gap and never as a number. The other blocks are unaffected. A list block leaves out a row whose value
 is no number. The same artifact revision and caller share one reading for 60 seconds.
 
+## Drawing a view
+
+The Reading place opens an artifact of the format `view` through `GET /v1/artifacts/<id>/view` and draws each resolved block with the
+part the Console already uses (`apps/console/src/components/view/`, one file per block):
+
+| Block | Drawn as |
+|-|-|
+| Headline | one sentence, the server's filled template |
+| Text | prose, a blank line starting a paragraph |
+| StatRow | basalt-ui `StatGroup` of `StatCell` tiles: figures with no base |
+| BarList | basalt-ui `BarList`, in the order the read gave the rows |
+| Lines | `ChartCard` over basalt-ui `Lines`, one colour per series from the Console's series file; day texts are UTC dates |
+| Heatmap | `ChartCard` over basalt-ui `Heatmap`, columns and rows in the order they first appear |
+| DataTable | basalt-ui `DataTable`; a column whose every value is a figure sorts as figures, one with a gap is text |
+| ChainView | the Work page's own chain graph over the whole answer of `read.chain` |
+
+A block that did not resolve (`degraded`) is drawn as the plain table the server sent, under its title, with one line per binding that
+failed and why; nothing is drawn from what did not resolve. A block of status `ok` that arrives without its own fields is treated the same way.
+The page keeps the header, the revision links and the comments pane of every artifact. Only the latest revision is a view: an older
+revision, or one set beside another, shows its spec as JSON. The figures are read again every 15 seconds the page is open; the
+server serves one reading for 60 seconds.
+
 ## Decided
 
 
 - A closed catalogue and a closed list of reads: its limit is a feature (plan E5).
 - A view takes any session with the CLI as its writer for now; an `agw` workflow for it is a later row of the agw track.
 - The reading is cached for 60 seconds per artifact revision and caller: this plan's. Redaction follows the caller, as every read does.
-- Until `wv-view-render` lands, the Console shows a view as its JSON.
+- The Console draws only the latest revision of a view; an older revision and a comparison show the JSON spec.
+- No promotion list yet (a view opened on three days becoming a fixed panel): later, after the first real use: this plan's.

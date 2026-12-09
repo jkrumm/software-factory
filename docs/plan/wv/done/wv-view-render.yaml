@@ -5,6 +5,8 @@ seat:
 prio: -10
 needs:
   - wv-view-resolver
+issue: 6216
+outcome: done
 facts:
   why: "The last step: a Report of format view opens in Reading as a live view built from the Console's own parts, and one real question proves it end to end."
   what: "apps/console/src/components/artifact-view.tsx, apps/console/src/components/view/ (new folder: one file per block), apps/console/src/lib/api.ts (fetchArtifactView), apps/console/src/routes/_reading.artifacts.$id.tsx, apps/console/test/view-render.test.ts (new), docs/design/artifact-views.md."

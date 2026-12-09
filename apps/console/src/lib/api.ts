@@ -28,6 +28,7 @@ import {
   ProjectPlanModel,
   ProjectSetupModel,
   KpiModel,
+  ResolvedView,
   SeatsModel,
   MachineModel,
   MachinesModel,
@@ -214,6 +215,9 @@ export const fetchArtifact = (id: string, revision?: number, signal?: AbortSigna
     ArtifactDetail,
     signal,
   )
+/** The latest revision of a view-format artifact with its figures read from the factory just now (the server shares one reading for 60 seconds). */
+export const fetchArtifactView = (id: string, signal?: AbortSignal) =>
+  getJson(`/v1/artifacts/${encodeURIComponent(id)}/view`, ResolvedView, signal)
 /** One Issue with its history, by number (`12`); a 404 is an `ApiError`. */
 export const fetchIssue = (id: string, signal?: AbortSignal) =>
   getJson(`/v1/issues/${encodeURIComponent(id)}`, ReadIssueDetail, signal)
