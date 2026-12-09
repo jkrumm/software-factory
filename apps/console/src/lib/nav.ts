@@ -14,7 +14,12 @@ const ICON = {
 /** The screens of `screens.ts` with their icons, in their order. */
 export const SCREEN_LIST = SCREENS.map((screen) => ({ ...screen, icon: ICON[screen.to] }))
 
-const label = (to: ScreenTarget): string => SCREENS.find((screen) => screen.to === to)?.label ?? to
+/** The label of a place of the rail; a screen that `screens.ts` does not flag `nav` is no place, and asking for it fails at load. */
+const label = (to: ScreenTarget): string => {
+  const screen = SCREENS.find((candidate) => candidate.to === to)
+  if (!screen?.nav) throw new Error(`${to} is no place of the rail`)
+  return screen.label
+}
 
 /**
  * The five places in two sections with no heading of their own, so the rail sets Work and Factory off from the three the
