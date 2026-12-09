@@ -101,7 +101,7 @@ beforeEach(async () => {
         return Promise.resolve(ok(undefined))
       },
     },
-    away: async () => record,
+    awayRead: async () => record,
   }
 })
 

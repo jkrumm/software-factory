@@ -8,11 +8,11 @@ import type { CheckpointDeps, CheckpointError } from './checkpoints.ts'
 import { approveErrand, type ErrandApproved } from './checkpoints-approve.ts'
 
 /** What the owner's away record is, whatever its state; null when none was set or this process reads none. */
-export const awayRecord = async (deps: Pick<CheckpointDeps, 'away'>): Promise<Away | null> =>
-  deps.away ? deps.away() : null
+export const awayRecord = async (deps: Pick<CheckpointDeps, 'awayRead'>): Promise<Away | null> =>
+  deps.awayRead ? deps.awayRead() : null
 
 /** The record while it is active now: between its `from` and its `until` and not ended. Null at every other time. */
-export async function activeAway(deps: Pick<CheckpointDeps, 'away' | 'clock'>): Promise<Away | null> {
+export async function activeAway(deps: Pick<CheckpointDeps, 'awayRead' | 'clock'>): Promise<Away | null> {
   const record = await awayRecord(deps)
   return record !== null && awayStateAt(record, deps.clock.now()) === 'active' ? record : null
 }

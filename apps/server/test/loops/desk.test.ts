@@ -665,7 +665,7 @@ describe('the desk pass', () => {
       cmd: 'make keys',
       host: 'macbook',
     })
-    deps.away = async () => ({
+    deps.awayRead = async () => ({
       from: new Date(clock.now().getTime() - HOUR),
       until: new Date(clock.now().getTime() + 14 * 24 * HOUR),
       reach: 'letter',

@@ -420,7 +420,7 @@ async function serve(booted: Booted): Promise<void> {
     macbookSsh: loopSettings.askHumanHost,
     recheckAfterMs: loopSettings.recheckAfterMs,
     // the owner's away record: no page but an incident's, look defaults after a day, signed Errands run
-    away: () => postgresCapacityStore(sql).away(),
+    awayRead: () => postgresCapacityStore(sql).away(),
   }
   const checkpoints = checkpointUses(checkpointDeps)
   // One outbox runs every effect: the leads' tick, with quality's port for the Watch.

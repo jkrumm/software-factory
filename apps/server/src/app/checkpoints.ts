@@ -119,7 +119,7 @@ export interface CheckpointDeps extends WriteDeps {
   /** the MacBook's ssh alias, which refuses an Errand for a command the mini runs there itself; absent, none is refused */
   macbookSsh?: string | null
   /** the owner's away record, whatever its state (`app/checkpoints-away.ts` reads it against the clock); absent, he is never away */
-  away?: () => Promise<Away | null>
+  awayRead?: () => Promise<Away | null>
 }
 
 export type CheckpointError =
