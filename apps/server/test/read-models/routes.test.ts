@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { ChainModel, FlowModel, MachineModel, NeedsModel, SeatsModel } from '@software-factory/contract'
+import { ChainModel, FlowModel, MachineModel, NeedsModel, SeatsModel, ShipSplitModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
@@ -58,6 +58,22 @@ test('every model answers the owner, the agent and the read token; nothing witho
       expect((await get(app, path, token)).status).toBe(200)
     expect((await get(app, path, TOKENS.machine)).status).toBe(403)
   }
+})
+
+test('ship-split: a window of 1 to 31 days, per product and UTC day, and no work repo', async () => {
+  const read = async (query: string) =>
+    ShipSplitModel.parse(await (await get(app, `/v1/ship-split${query}`, TOKENS.read)).json())
+  const week = await read('')
+  const fortnight = await read('?days=14')
+  expect(week.days.length).toBeGreaterThanOrEqual(7)
+  expect(week.days.length).toBeLessThanOrEqual(8)
+  expect(fortnight.days.length).toBeGreaterThanOrEqual(14)
+  expect(fortnight.days.length).toBeLessThanOrEqual(15)
+  expect(fortnight.projects.map((p) => p.project)).toEqual(['open-app'])
+  expect(fortnight.projects[0]?.days.map((d) => d.day)).toEqual(fortnight.days)
+  for (const bad of ['0', '32', 'x'])
+    expect([400, 422]).toContain((await get(app, `/v1/ship-split?days=${bad}`, TOKENS.owner)).status)
+  expect((await get(app, '/v1/ship-split')).status).toBe(401)
 })
 
 test('needs: the owner reads the words of a work repo, the read token does not', async () => {

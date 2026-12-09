@@ -542,6 +542,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read seats --days 7 --format plain',
     index: ['read', 'hermes'],
   },
+  'read ship-split': {
+    task: 'read',
+    line: 'planned and upkeep ships per project and day',
+    example: 'factory read ship-split --days 14 --format plain',
+    index: ['read', 'hermes'],
+  },
   'read session': {
     task: 'read',
     line: 'one lead session',

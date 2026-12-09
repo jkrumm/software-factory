@@ -50,15 +50,31 @@ export const ShipSplitProject = z.strictObject({
 })
 export type ShipSplitProject = z.infer<typeof ShipSplitProject>
 
-export const ShipSplitModel = z.strictObject({
-  /** the window: the last `days` times 24 hours before `to` */
-  from: z.string(),
-  to: z.string(),
-  /** the UTC days the window touches, oldest first; each project carries one entry per day */
-  days: z.array(z.string()),
-  projects: z.array(ShipSplitProject),
-})
+export const ShipSplitModel = z
+  .strictObject({
+    /** the window: the last `days` times 24 hours before `to` */
+    from: z.string(),
+    to: z.string(),
+    /** the UTC days the window touches, oldest first; each project carries one entry per day */
+    days: z.array(z.string()),
+    projects: z.array(ShipSplitProject),
+  })
+  .meta({ id: 'ShipSplitModel' })
 export type ShipSplitModel = z.infer<typeof ShipSplitModel>
+
+/** The longest window `GET /v1/ship-split` reads, as long as `read done` reaches back. */
+export const SHIP_SPLIT_MAX_DAYS = 31
+export const SHIP_SPLIT_DEFAULT_DAYS = 7
+
+/** `?days=14`: a whole number of days, 1 to 31 (a query is text, so the number is read by the route). */
+export const ShipSplitQuery = z.object({
+  days: z
+    .string()
+    .regex(/^[0-9]{1,2}$/, 'a whole number of days, 1 to 31')
+    .refine((text) => Number(text) >= 1 && Number(text) <= SHIP_SPLIT_MAX_DAYS, 'a whole number of days, 1 to 31')
+    .optional(),
+})
+export type ShipSplitQuery = z.infer<typeof ShipSplitQuery>
 
 /** A count of zero for every class. */
 export const emptyUpkeep = (): UpkeepCounts => Object.fromEntries(UPKEEP_CLASSES.map((c) => [c, 0])) as UpkeepCounts

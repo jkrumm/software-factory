@@ -35,6 +35,7 @@ import {
   ThroughputModel,
 } from './read-models.ts'
 import { RoadmapModel } from './roadmap.ts'
+import { ShipSplitModel, ShipSplitQuery } from './ship-split.ts'
 
 /**
  * A view: a spec from the Console's own catalogue whose every number is bound to a factory read, so no figure is typed by a
@@ -94,6 +95,7 @@ export const VIEW_READS = {
   'read.retro': { params: [], query: DaysQuery, answer: RetroModel },
   'read.roadmap': { params: [], query: NONE, answer: RoadmapModel },
   'read.seats': { params: [], query: DaysQuery, answer: SeatsModel },
+  'read.ship-split': { params: [], query: ShipSplitQuery, answer: ShipSplitModel },
   'read.test-failures': { params: [], query: TestFailuresQuery, answer: TestFailuresModel },
   'read.throughput': { params: [], query: HoursQuery, answer: ThroughputModel },
 } as const satisfies Record<string, ViewRead>
