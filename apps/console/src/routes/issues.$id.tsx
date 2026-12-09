@@ -7,7 +7,7 @@ import { warm } from '@/queries/client'
 import { prefetchDetail } from '@/queries/detail'
 
 export const Route = createFileRoute('/issues/$id')({
-  /** `?tab=activity|evidence|checkpoints`; the overview is the bare address. */
+  /** `?tab=activity|evidence|checkpoints` (History, Evidence, Asks); the overview is the bare address. */
   validateSearch: (search: Record<string, unknown>): { tab?: TabKey } => {
     const tab = tabOf(search.tab)
     return tab === 'overview' ? {} : { tab }

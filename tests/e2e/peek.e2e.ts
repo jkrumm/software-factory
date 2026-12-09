@@ -74,11 +74,11 @@ test('the peek address reloads into the same state, and back closes it', async (
 
   // a tab picked inside the panel is in the address too
   await panel(page)
-    .getByRole('tab', { name: /^Activity/ })
+    .getByRole('tab', { name: /^History/ })
     .click()
   await expect(page).toHaveURL(/peekTab=activity/)
   await page.reload()
-  await expect(panel(page).getByRole('tab', { name: /^Activity/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(panel(page).getByRole('tab', { name: /^History/ })).toHaveAttribute('aria-selected', 'true')
 
   await page.goBack()
   await expect(panel(page)).toBeHidden()
@@ -128,7 +128,7 @@ test('on the Issue page itself a link goes to the page, no peek opens', async ({
   const working = await firstWorking(apiUrl)
   await page.goto(`/issues/${numberOf(working.id)}`)
   await expect(page.getByRole('heading', { level: 1, name: working.title })).toBeVisible()
-  await page.getByRole('link', { name: 'See it in Work' }).click()
+  await page.getByRole('link', { name: 'Open Work' }).click()
   await expect(page).toHaveURL(/\/work\?as=chain$/)
   await expect(panel(page)).toBeHidden()
 })

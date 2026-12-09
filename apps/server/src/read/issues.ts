@@ -17,6 +17,7 @@ import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
+import { loadAtOwner } from './at-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
 import { aboutOf, cut, firstSentence, plainText } from './plain.ts'
@@ -559,6 +560,7 @@ export async function issueDetail(
     errands: await loadErrands(sql, row.id, deps.clock.now()),
     sessions,
     edges: await loadEdges(sql, row.id),
+    atOwner: await loadAtOwner(sql, row.id),
     ...(ownerGates.length > 0 ? { ownerGates } : {}),
   }
 }

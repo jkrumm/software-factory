@@ -1,7 +1,7 @@
 import { ArrowsCounterClockwiseIcon, DatabaseIcon, TextAlignLeftIcon, TimerIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { externalHref } from 'basalt-ui'
-import { EventList } from 'basalt-ui/cards'
+import { EventList, RowList, type RowListProps } from 'basalt-ui/cards'
 import { Facts } from 'basalt-ui/page'
 import type { ComponentProps } from 'react'
 import { InfoHint } from '@/components/kit/info-hint'
@@ -14,6 +14,9 @@ import { agoWords, countWords, originWords, SESSION_STATE_WORDS, triageKindWords
 import {
   attemptSeries,
   cacheShare,
+  descriptions,
+  type Milestone,
+  milestones,
   SESSION_TONES,
   SUBAGENTS_NOT_COUNTED,
   TOKENS_NOT_COUNTED,
@@ -23,7 +26,7 @@ import {
   triageAt,
 } from '@/lib/issue-page'
 import { spanWords } from '@/lib/needs'
-import { aboutLine, signalParts, sourceLabel } from '@/lib/plain'
+import { signalParts, sourceLabel } from '@/lib/plain'
 import { Ago } from './ago'
 import { isOutsideLink } from './source-link'
 
@@ -211,11 +214,38 @@ function Triage({ issue, now }: { issue: Issue; now: number }) {
   )
 }
 
-export function Overview({ issue, now }: { issue: Issue; now: number }) {
-  // the summary is in the header; an `about` that repeats the title or is a cut fragment says nothing
-  const about = aboutLine(issue.about, issue.title, issue.filedTitle)
+const MARKS: Record<NonNullable<Milestone['mark']>, Partial<RowListProps['items'][number]>> = {
+  you: { status: { tone: 'warn', label: 'waits for you' } },
+  next: { value: 'next' },
+  later: { value: 'later' },
+}
+
+/** The milestones, the next one marked. */
+function Standing({ issue, now }: { issue: Issue; now: number }) {
+  const rows = milestones(issue)
   return (
-    <div className="flex flex-col gap-8">
+    <RowList
+      title="Where it stands"
+      headingLevel={2}
+      separator="hairline"
+      bodyRows={rows.length}
+      items={rows.map((row): RowListProps['items'][number] => ({
+        key: row.key,
+        label: row.label,
+        labelLines: 2,
+        ...(row.at ? { value: agoWords(row.at, now) } : {}),
+        ...(row.mark ? MARKS[row.mark] : {}),
+      }))}
+    />
+  )
+}
+
+export function Overview({ issue, now }: { issue: Issue; now: number }) {
+  // what the header did not say; an `about` that repeats the title or is a cut fragment says nothing
+  const about = descriptions(issue).overview
+  return (
+    <div className="flex flex-col gap-8 pt-2">
+      <Standing issue={issue} now={now} />
       {about ? (
         <Section title="What it is">
           <p className="max-w-xl text-sm">{about}</p>

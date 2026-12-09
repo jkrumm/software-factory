@@ -10,9 +10,10 @@ import {
 import type { LozengeState } from '@/components/kit/lozenge'
 import type { Tone } from '@/components/kit/tone'
 import type { Step } from '@/components/kit/step-rail'
-import { attemptOf } from './issue.ts'
+import { attemptOf, originWords } from './issue.ts'
 import { standingState } from './standing.ts'
-import { plainLine } from './plain.ts'
+import { aboutLine, plainLine } from './plain.ts'
+import { ageWords } from './age.ts'
 
 /** The pure data of the Issue page's tabs and charts: shapes the API's detail for the screen, adds no figure of its own. */
 
@@ -23,9 +24,9 @@ export type TabKey = (typeof TAB_KEYS)[number]
 
 export const TAB_LABEL: Record<TabKey, string> = {
   overview: 'Overview',
-  activity: 'Activity',
+  activity: 'History',
   evidence: 'Evidence',
-  checkpoints: 'Checkpoints',
+  checkpoints: 'Asks',
 }
 
 /** The tab a URL value names; anything unknown or missing is the overview. */
@@ -172,7 +173,7 @@ export function regressionCount(issue: Pick<ReadIssueDetail, 'shipping' | 'timel
   return Math.max(lines, ships)
 }
 
-/** The Checkpoints tab's counts: Decisions, artifacts, notes and what still waits on the owner. */
+/** The Asks tab's counts: Decisions, artifacts, notes and what still waits on the owner. */
 export function checkpointTally(issue: Pick<ReadIssueDetail, 'asks' | 'artifacts' | 'notes'>): {
   decisions: number
   openDecisions: number
@@ -262,16 +263,157 @@ export const ASK_TONES: Record<ReadIssueDetail['asks'][number]['status'], Tone> 
   withdrawn: 'neutral',
 }
 
-/** The pages the owner's next move is on: the first open Decision on Needs you, the first artifact without a verdict. */
-export function nextActions(issue: Pick<ReadIssueDetail, 'asks' | 'artifacts'>): {
-  decisionId: string | null
-  artifactId: string | null
-} {
+const artifactNoun = (kind: string): string => `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`
+
+/** What the Issue waits on the owner for: the strip under the title. */
+export interface Waiting {
+  kind: 'decision' | 'artifact'
+  /** the Decision's or the artifact's id */
+  id: string
+  /** what to do, one sentence */
+  what: string
+  /** the button's words */
+  action: string
+  /** since when it waits (ISO) */
+  since: string
+}
+
+/**
+ * The first open Decision that is with the owner, else the artifact a review holds for him; null for a closed Issue. What
+ * is with him is the server's word (`atOwner`, the rules of Needs you), never guessed from the state or the artifacts.
+ */
+export function waitingOnYou(issue: Pick<ReadIssueDetail, 'state' | 'asks' | 'atOwner'>): Waiting | null {
+  if (issue.state === 'closed') return null
+  const { decisions, review } = issue.atOwner
+  const ask = issue.asks.find((one) => decisions.includes(one.id))
+  if (ask)
+    return { kind: 'decision', id: ask.id, what: ask.question, action: 'Answer on Needs you', since: ask.askedAt }
+  if (!review) return null
+  const noun = artifactNoun(review.kind)
   return {
-    decisionId: issue.asks.find((ask) => ask.status === 'open')?.id ?? null,
-    artifactId: issue.artifacts.find((artifact) => !artifact.linked && artifact.verdict === null)?.id ?? null,
+    kind: 'artifact',
+    id: review.artifactId,
+    what: `Give your verdict on the ${noun}.`,
+    action: `Open the ${noun}`,
+    since: review.since,
   }
 }
+
+const SIZE_LETTERS: Record<string, string> = { small: 'S', medium: 'M', large: 'L' }
+
+/** Triage's size as its letter; a size this does not know stays as it is. */
+export const sizeLetter = (size: string): string => SIZE_LETTERS[size] ?? size
+
+export interface Milestone {
+  key: 'filed' | 'settled' | 'started' | 'redo' | 'asked' | 'submitted' | 'shipped' | 'closed'
+  label: string
+  /** when it happened (ISO); null while it has not */
+  at: string | null
+  /** `you`: it waits on the owner; `next`: the first one still to come, `later`: what follows it */
+  mark: 'you' | 'next' | 'later' | null
+}
+
+const filedBy = (origin: string | undefined): string => {
+  if (!origin) return 'Filed'
+  const words = originWords(origin)
+  return `Filed by ${words === 'GitHub' ? words : words.charAt(0).toLowerCase() + words.slice(1)}`
+}
+
+/** The latest reopen or regression: a timeline line, or the last ship's watch that came back regressed. */
+function redoOf(issue: Pick<ReadIssueDetail, 'timeline' | 'shipping'>): { label: string; at: string } | null {
+  const line = issue.timeline.findLast((one) => one.kind === 'reopened' || one.kind === 'regressed')
+  const watch = issue.shipping.findLast((ship) => ship.result === 'accepted')?.watch
+  const watched = watch?.answer === 'regressed' ? watch.answeredAt : null
+  if (watched && (!line || watched > line.at)) return { label: 'Regressed', at: watched }
+  return line ? { label: line.kind === 'regressed' ? 'Regressed' : 'Reopened', at: line.at } : null
+}
+
+/**
+ * Where the Issue stands: filed, triaged, started, submitted and shipped, in that order. A step passed over (a later one
+ * happened without it) is left out, as is a submit nothing asks for (only a gate Issue is certain to submit). A closed
+ * Issue has nothing to come, and one closed without a ship ends in how it closed. A reopen or a regression is a row of
+ * its own, and the submit and ship before it no longer count. What waits on the owner is marked as his; nothing is then
+ * `next`.
+ */
+export function milestones(
+  issue: Pick<
+    ReadIssueDetail,
+    'state' | 'outcome' | 'gate' | 'createdAt' | 'closedAt' | 'timeline' | 'shipping' | 'triage' | 'asks' | 'atOwner'
+  >,
+): Milestone[] {
+  const { timeline } = issue
+  const redo = redoOf(issue)
+  const closed = issue.state === 'closed'
+  const waiting = waitingOnYou(issue)
+  const review = waiting?.kind === 'artifact' ? issue.atOwner.review : null
+  const first = (kind: string) => timeline.find((line) => line.kind === kind)?.at
+  const latest = (kind: string) => timeline.findLast((line) => line.kind === kind && (!redo || line.at > redo.at))?.at
+  const steps = [
+    { key: 'filed', done: filedBy(issue.triage[0]?.origin), todo: 'It is filed', at: issue.createdAt },
+    { key: 'settled', done: 'Triaged', todo: 'It is triaged', at: first('settled') },
+    { key: 'started', done: 'Lead started', todo: 'A lead starts', at: first('lead_started') },
+    {
+      key: 'submitted',
+      done: review ? `${artifactNoun(review.kind)} submitted` : 'Submitted for review',
+      todo: 'It is submitted for review',
+      at: latest('submitted'),
+    },
+    { key: 'shipped', done: 'Shipped', todo: 'It ships', at: latest('shipped') },
+  ] as const
+  const reached = steps.findLastIndex((step) => step.at !== undefined)
+  const done: Milestone[] = []
+  const ahead: Milestone[] = []
+  steps.forEach((step, index) => {
+    if (step.at !== undefined) {
+      const you = step.key === 'submitted' && review !== null
+      done.push({ key: step.key, label: step.done, at: step.at, mark: you ? 'you' : null })
+    } else if (!closed && index > reached && (step.key !== 'submitted' || issue.gate)) {
+      ahead.push({ key: step.key, label: step.todo, at: null, mark: 'later' })
+    }
+  })
+  if (redo) {
+    const after = done.findIndex(
+      (one) => (one.key === 'submitted' || one.key === 'shipped') && one.at !== null && one.at > redo.at,
+    )
+    done.splice(after === -1 ? done.length : after, 0, { key: 'redo', label: redo.label, at: redo.at, mark: null })
+  }
+  if (waiting?.kind === 'decision') done.push({ key: 'asked', label: 'Decision asked', at: waiting.since, mark: 'you' })
+  if (closed && !done.some((row) => row.key === 'shipped'))
+    done.push({
+      key: 'closed',
+      label: `Closed: ${issue.outcome?.replaceAll('_', ' ') ?? 'no outcome'}`,
+      at: issue.closedAt,
+      mark: null,
+    })
+  const upcoming = ahead[0]
+  if (upcoming && !waiting) upcoming.mark = 'next'
+  return [...done, ...ahead]
+}
+
+/** The state sentences that only repeat the state chip. */
+const SAYS_NOTHING = new Set(['Running: a lead is on it.'])
+
+/** The summary under the title; null where the chips or the strip already say it. */
+export function headerSummary(issue: Pick<ReadIssueDetail, 'summary' | 'state' | 'asks' | 'atOwner'>): string | null {
+  if (!issue.summary || SAYS_NOTHING.has(issue.summary) || waitingOnYou(issue)) return null
+  return issue.summary
+}
+
+/**
+ * The two lines that say what the Issue is, each said once: the header takes the state's summary, else what it is; the
+ * overview's "What it is" takes what the header did not.
+ */
+export function descriptions(
+  issue: Parameters<typeof headerSummary>[0] & Pick<ReadIssueDetail, 'about' | 'title' | 'filedTitle'>,
+): { header: string | null; overview: string | null } {
+  const summary = headerSummary(issue)
+  const about = aboutLine(issue.about, issue.title, issue.filedTitle)
+  if (summary === null) return { header: about, overview: null }
+  return { header: summary, overview: about }
+}
+
+/** How long it has waited, in the ages' own units: "2 h", "4 min". */
+export const waitedWords = (ms: number): string => (ms < 60_000 ? 'under 1 min' : ageWords(ms).replace(/ ago$/, ''))
 
 export type OptionChip = 'Recommended' | 'Default' | 'Answer'
 

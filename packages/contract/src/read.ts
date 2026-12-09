@@ -415,6 +415,13 @@ export const ReadIssueDetail = ReadIssueCard.extend({
   sessions: z.array(ReadSessionCard),
   /** what this Issue waits on (`after`) and the open Issues that wait on it (`before`): the stored edges and the dependency waits, so a blocker is never only a count */
   edges: z.object({ after: z.array(ReadEdgeLine), before: z.array(ReadEdgeLine) }),
+  /** what is with the owner now, by the same rules as Needs you: the ids of his open Decisions and the artifact a review wait holds for him (a Spec only once its path passed it to him) */
+  atOwner: z
+    .object({
+      decisions: z.array(z.string()),
+      review: z.object({ artifactId: z.string(), kind: z.string(), since: iso }).nullable(),
+    })
+    .default({ decisions: [], review: null }),
 }).meta({ id: 'ReadIssueDetail' })
 export type ReadIssueDetail = z.infer<typeof ReadIssueDetail>
 

@@ -23,9 +23,9 @@ const TABS = ['overview', 'activity', 'evidence', 'checkpoints'] as const
 type Tab = (typeof TABS)[number]
 const TAB_NAME: Record<Tab, string> = {
   overview: 'Overview',
-  activity: 'Activity',
+  activity: 'History',
   evidence: 'Evidence',
-  checkpoints: 'Checkpoints',
+  checkpoints: 'Asks',
 }
 const SESSION_WORD: Record<string, string> = {
   starting: 'Starting',
@@ -51,7 +51,6 @@ const fact = (scope: Locator | Page, label: string): Locator =>
     .locator('dt', { hasText: new RegExp(`^${label}$`) })
     .first()
     .locator('xpath=following-sibling::dd[1]')
-const figure = async (locator: Locator) => Number((await locator.innerText()).replaceAll(',', ''))
 const count = (n: number) => n.toLocaleString('en-US')
 const stat = (page: Page, title: string): Locator =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
@@ -95,10 +94,49 @@ test('the header shows title, kind, state, project, regressions and the facts', 
   )
   expect(regressions).toBeGreaterThan(0)
   await expect(page.getByText(`Regressed ${regressions}×`)).toBeVisible()
-  expect(await figure(fact(page, 'Attempts'))).toBe(issue.insights.attempts)
-  await expect(fact(page, 'Size')).toBeVisible()
-  await expect(fact(page, 'Seat')).toBeVisible()
+  await expect(header.getByText(/^Filed /)).toBeVisible()
+  await expect(header.getByText(/^(closed|updated) /)).toBeVisible()
+  await expect(header.locator('dt')).toHaveCount(0)
+  await expect(fact(aside(page), 'Seat')).toBeVisible()
   await noIds(page, idsOf(issue))
+})
+
+test('the strip says what waits on you and leads there; a closed Issue has none', async ({ page, apiUrl }) => {
+  const { issues } = await api<{ issues: { ref: string; title: string }[] }>(apiUrl, '/v1/issues?state=open')
+  const asking = issues.find((card) => card.title === 'Pick a database')
+  if (!asking) throw new Error('the seeded Issue with the open Decision is gone')
+  const issue = await detailOf(apiUrl, asking.ref)
+  const ask = issue.asks.find((one) => one.status === 'open')
+  if (!ask) throw new Error('its Decision is not open')
+  await open(page, asking.ref)
+  const strip = section(page, 'Waits on you')
+  await expect(strip).toContainText(ask.question)
+  await expect(page.locator('main header').first()).toContainText(/waiting (under 1 min|\d+ (min|h|d))/)
+  await expect(tabOf(page, 'checkpoints')).toHaveAccessibleName(/^Asks.*Open: 1/)
+  await strip.getByRole('link', { name: 'Answer on Needs you' }).click()
+  await expect(page).toHaveURL(new RegExp(`/needs-you\\?item=${ask.id}`))
+
+  const waiting = await api<{ issues: { ref: string; title: string }[] }>(apiUrl, '/v1/issues?state=open')
+  const spec = waiting.issues.find((card) => card.title === 'Write the cache spec')
+  if (!spec) throw new Error('the seeded gate Issue is gone')
+  await open(page, spec.ref)
+  await expect(section(page, 'Waits on you').getByRole('link', { name: 'Open the Spec' })).toBeVisible()
+
+  const { done } = chained()
+  await open(page, done)
+  expect((await detailOf(apiUrl, done)).state).toBe('closed')
+  await expect(section(page, 'Waits on you')).toHaveCount(0)
+})
+
+test('the overview opens with the milestones, the next one marked', async ({ page }) => {
+  const { working } = seeded()
+  await open(page, working)
+  const standing = page
+    .locator('[data-slot="row-list"]')
+    .filter({ has: page.getByRole('heading', { level: 2, name: 'Where it stands' }) })
+  const rows = standing.getByRole('listitem')
+  await expect(rows.first()).toContainText('Filed')
+  await expect(rows.last()).toContainText(/It ships\s*next/)
 })
 
 test('a Gone attempt carries an InfoHint with the generated text', async ({ page }) => {
@@ -151,7 +189,7 @@ test('the tabs are reachable by click and by link, keep the tab on reload and co
   await expect(tabOf(page, 'overview')).toHaveAttribute('aria-selected', 'true')
   for (const tab of TABS) {
     const n = counts[tab]
-    if (n !== null) await expect(tabOf(page, tab)).toHaveAccessibleName(new RegExp(`^${TAB_NAME[tab]}\\s*${n}`))
+    if (n) await expect(tabOf(page, tab)).toHaveAccessibleName(new RegExp(`^${TAB_NAME[tab]}\\s*${n}`))
   }
 
   for (const tab of TABS.slice(1)) {
@@ -173,7 +211,7 @@ test('the tabs are reachable by click and by link, keep the tab on reload and co
   }
   await page.goto(`/issues/${numberOf(rich)}?tab=x`)
   await expect(tabOf(page, 'overview')).toHaveAttribute('aria-selected', 'true')
-  await expect(section(page, 'What it is')).toBeVisible()
+  await expect(section(page, 'Attempts')).toBeVisible()
 })
 
 test('the arrow keys move between the tabs', async ({ page }) => {
@@ -424,7 +462,7 @@ const scrolls = async (page: Page) =>
 test('the page uses the width of a large screen', async ({ page }) => {
   const { rich } = seeded()
   await open(page, rich)
-  await expect(section(page, 'What it is')).toBeVisible()
+  await expect(section(page, 'Attempts')).toBeVisible()
   const main = await page.locator('[data-slot="tabs"]').boundingBox()
   const side = await aside(page).boundingBox()
   if (!main || !side) throw new Error('no layout')
