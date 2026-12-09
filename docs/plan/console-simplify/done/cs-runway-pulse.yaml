@@ -4,6 +4,8 @@ seat:
   moveUp: true
 after:
   - cs-runway-read
+issue: 6254
+outcome: done
 facts:
   why: |-
     Owner's comment on the Concept, 2026-12-09: a global overview of how many agents work, how much shipped in the past and when the factory runs dry on the work actually queued, per project, with how many run and how much shipped. He asked to iterate heavily on it and to keep the human's use first.
