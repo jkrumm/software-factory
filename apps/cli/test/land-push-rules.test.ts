@@ -279,6 +279,21 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  test('a red run without its workflow name still refuses the push: an unattributable run counts', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await workflowOnMaster('ci')
+    const env = await onGitHubOrigin()
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://ci/unnamed"}]',
+    )
+    const before = await masterOf()
+    const refused = await land([], env).done
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('last finished CI run is failure (https://ci/unnamed)')
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a red run of a workflow still on the default branch refuses the push, whatever the newer deleted workflow ran', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await workflowOnMaster('ci')
