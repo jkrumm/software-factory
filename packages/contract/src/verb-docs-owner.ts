@@ -18,7 +18,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'the artifacts addressed to the owner that are open',
     example: 'factory read open-for-you --format plain',
-    index: ['owner', 'orchestrator', 'hermes'],
+    index: ['owner', 'orchestrator', 'hermes', 'read'],
   },
   'read packet': {
     task: 'read',
@@ -36,7 +36,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'each team member: figure, last line, referrals, wakes',
     example: 'factory read team --format plain',
-    index: ['owner', 'orchestrator', 'hermes', 'member'],
+    index: ['owner', 'orchestrator', 'hermes', 'member', 'read'],
   },
   'capacity admit': {
     task: 'steer',

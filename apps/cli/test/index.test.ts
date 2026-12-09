@@ -27,6 +27,19 @@ const LEAD = { FACTORY_SESSION: 'lead-1-1' }
 const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member') =>
   listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
 
+/** One noun's line in a noun index, its wrapped continuation lines included. */
+const nounEntry = (help: string, noun: string): string => {
+  const lines = help.split('\n')
+  const start = lines.findIndex((line) => line.startsWith(`  ${noun} `))
+  if (start < 0) return ''
+  const block = [lines[start]]
+  for (const line of lines.slice(start + 1)) {
+    if (!/^ {3,}\S/.test(line)) break
+    block.push(line)
+  }
+  return block.join('\n')
+}
+
 const callsIn = (help: string): string[] => help.split('\n').filter((line) => /^ {2}\S.* {2}# /.test(line))
 
 describe('factory --help', () => {
@@ -83,6 +96,21 @@ describe('factory --help', () => {
 
   test('an index with no one-word verb has no empty row for them', async () => {
     expect((await cli(['--help'], { FACTORY_CALLER: 'member' })).out).not.toMatch(/^ {2}also/m)
+  })
+
+  test("the read caller's index lists the read verbs it may call, in at most 4,000 bytes", async () => {
+    const { out } = await cli(['--help'], { FACTORY_CALLER: 'read' })
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    expect(nounEntry(out, 'read')).toMatch(/\boverview\b/)
+    expect(nounEntry(out, 'read')).toMatch(/\bneeds\b/)
+  })
+
+  test('the hermes index lists the verbs Hermes may call, in at most 4,000 bytes', async () => {
+    const { out } = await cli(['--help'], { FACTORY_CALLER: 'hermes' })
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    expect(nounEntry(out, 'decision')).toMatch(/\banswer\b/)
+    expect(nounEntry(out, 'read')).toMatch(/\boverview\b/)
+    expect(nounEntry(out, 'artifact')).not.toContain('verdict')
   })
 
   test('--all lists every verb, in a session too', async () => {
