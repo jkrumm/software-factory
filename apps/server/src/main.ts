@@ -760,6 +760,7 @@ async function serve(booted: Booted): Promise<void> {
       show: (issueId) => showQuality({ uow }, issueId),
     },
     checkpoints,
+    openProjects: () => loadOpenProjects(sql),
     leads: leads.routes,
     loops: Object.assign(runner, { pushDesk }),
     read: composeRead({

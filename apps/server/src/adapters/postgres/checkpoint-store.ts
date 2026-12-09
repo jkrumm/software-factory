@@ -450,7 +450,9 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     },
 
     async artifact(id) {
-      const [row] = await tx`SELECT * FROM factory.artifacts WHERE id = ${id}`
+      const [row] = await tx`
+        SELECT artifacts.*, (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo
+        FROM factory.artifacts WHERE id = ${id}`
       return row ? artifactOf(row) : null
     },
 

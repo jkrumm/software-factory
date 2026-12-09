@@ -78,7 +78,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'an artifact, its annotations and verdicts',
     example: 'factory artifact show artifact_01a2 --format plain',
-    index: ['agent', 'hermes'],
+    index: ['agent', 'hermes', 'read'],
   },
   'artifact submit': {
     task: 'file',

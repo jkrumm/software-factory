@@ -52,6 +52,10 @@ import type { PortError } from '../kernel/result.ts'
 import { callerOf, collabActorOf, delegateActorOf, ownerActorOf } from './auth.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
+import { isWorkRepo, type OpenProject } from '../read/work.ts'
+
+/** The projects that are not work, read when a request needs to tell a work repo from another (the read token's by-id reads). */
+export type OpenProjects = () => Promise<readonly OpenProject[]>
 
 const iso = (at: Date): string => at.toISOString()
 
@@ -267,7 +271,7 @@ const unknownId = (what: string, id: string): Response => failure(404, `no ${wha
  * The checkpoints routes. The lead's verbs (`issue ask`, `artifact submit`, `errand raise`) and the owner's (`decision
  * answer`, `artifact verdict`, `errand done`) share the contract; `policy.ts` says who may call which.
  */
-export const checkpointRoutes = (uses: CheckpointUses) =>
+export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjects) =>
   new Elysia({ prefix: '/v1' })
     // -- Decisions ---------------------------------------------------------------------------------------------------
     .post(
@@ -455,25 +459,35 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
     )
     .get(
       '/artifacts/:id',
-      async ({ params, query }) => {
+      async ({ params, query, request }) => {
         const id = idOf('artifact', params.id) ?? idOf('decision', params.id)
         if (!id) return unknownId('artifact', params.id)
         const result = await uses.artifact({ artifactId: id as string as ArtifactId, revision: query.revision ?? null })
         if (!result.ok) return failed(result.error)
         const detail = result.value
+        // the read token reads the content of a Report outside the work repos and nothing else: a work repo's artifact, a Decision
+        // and an artifact with no repo answer as an unknown id does, and the owner's own words (annotations, verdicts) are blanked
+        const redact = callerOf(request) === 'read'
+        if (redact) {
+          const repo = detail.artifact.repo ?? detail.artifact.issueRepo ?? null
+          const open = openProjects ? await openProjects() : []
+          if (detail.artifact.kind === 'decision' || repo === null || isWorkRepo(repo, open)) {
+            return unknownId('artifact', params.id)
+          }
+        }
         return Response.json(
           ArtifactDetail.parse({
             artifact: summaryOf(detail.artifact, detail.revisions, detail.links),
             revision: detail.revision,
             content: detail.content,
             imageHosts: detail.imageHosts,
-            annotations: detail.annotations
-              .filter((a) => a.anchor === 'anchored')
-              .map((a) => annotationView(a.annotation)),
-            unanchored: detail.annotations
-              .filter((a) => a.anchor === 'unanchored')
-              .map((a) => annotationView(a.annotation)),
-            verdicts: detail.verdicts.map(verdictView),
+            annotations: redact
+              ? []
+              : detail.annotations.filter((a) => a.anchor === 'anchored').map((a) => annotationView(a.annotation)),
+            unanchored: redact
+              ? []
+              : detail.annotations.filter((a) => a.anchor === 'unanchored').map((a) => annotationView(a.annotation)),
+            verdicts: redact ? [] : detail.verdicts.map(verdictView),
           }),
         )
       },
@@ -483,7 +497,8 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
         response: RESPONSES(ArtifactDetail, 400, 404, 422, 503),
         detail: {
           operationId: 'artifact.show',
-          summary: 'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts',
+          summary:
+            'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of a Report outside the work repos, with those three empty, and 404 for any other',
         },
       },
     )

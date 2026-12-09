@@ -6,7 +6,7 @@ import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import type { Tokens } from '../settings.ts'
 import { auth, Refusal, resolveCaller } from './auth.ts'
 import { type CapacityApi, capacityRoutes } from './capacity.ts'
-import { checkpointRoutes, documentOnlyUses } from './checkpoints.ts'
+import { checkpointRoutes, documentOnlyUses, type OpenProjects } from './checkpoints.ts'
 import { type HealthSource, healthRoutes } from './health.ts'
 import { type QualityWrites, qualityRoutes, unwiredQuality } from './quality.ts'
 import { type IntakeApi, intakeRoutes, unwiredIntake } from './intake.ts'
@@ -39,6 +39,8 @@ export interface ApiDeps {
   refusals?: RefusalSink
   /** the checkpoints use cases; absent (the CLI generator reads the document only), the routes exist and answer nothing */
   checkpoints?: CheckpointUses
+  /** the projects that are not work, for the read token's by-id artifact read; absent, that token reads no artifact */
+  openProjects?: OpenProjects
   /** the quality use cases (ship, reopen, what was recorded); absent, they answer unavailable */
   quality?: QualityWrites
   /** the lead's verbs and its session read (package 4); absent, the routes answer 503 */
@@ -159,7 +161,7 @@ export function createApp(deps: ApiDeps) {
     })
     .use(healthRoutes(deps.health))
     .use(qualityRoutes(deps.quality ?? unwiredQuality))
-    .use(checkpointRoutes(deps.checkpoints ?? documentOnlyUses))
+    .use(checkpointRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects))
     .use(leadRoutes(deps.leads))
     .use(issueRoutes(deps.issues))
     .use(collectionRoutes(deps.issues))

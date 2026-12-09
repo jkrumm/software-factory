@@ -78,8 +78,9 @@ export interface ArtifactRecord {
   retiredAt?: Date | null
   /** the collection it belongs to (at most one); null while it stands alone */
   collectionId?: CollectionId | null
-  /** read by `artifacts()` only: whether the owning Issue is closed, and its repo; null for a standalone artifact, absent from every other read */
+  /** read by `artifacts()` only: whether the owning Issue is closed; null for a standalone artifact, absent from every other read */
   issueClosed?: boolean | null
+  /** the owning Issue's repo, read by `artifacts()` and `artifact()`; null for a standalone artifact */
   issueRepo?: string | null
 }
 

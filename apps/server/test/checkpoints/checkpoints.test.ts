@@ -643,6 +643,62 @@ describe('settling, in turn', () => {
 })
 
 describe('artifacts', () => {
+  test('the read token reads the content of a Report outside the work repos by id; a work repo’s, a Decision and an unbound server answer as an unknown id', async () => {
+    const TOKENS = { owner: 'owner-token-0123456789', read: 'read-token-0123456789' }
+    const appOf = (openProjects?: () => Promise<{ name: string; repo: string }[]>) =>
+      createApp({
+        tokens: TOKENS,
+        health: {
+          read: async () => healthOf({ version: 'test', databaseFailure: null, tickAt: null, queueMovedAt: null }),
+        },
+        checkpoints: checkpointUses(deps),
+        ...(openProjects ? { openProjects } : {}),
+        log: () => {},
+      })
+    const app = appOf(async () => [{ name: 'example', repo: 'example' }])
+    const call = (server: ReturnType<typeof appOf>, id: string, token: string) =>
+      server.handle(
+        new Request(`http://localhost/v1/artifacts/${id}`, { headers: { authorization: `Bearer ${token}` } }),
+      )
+    const open = await workingIssue('example')
+    const hidden = await workingIssue('hidden')
+    const report = (issueId: IssueId, title: string) =>
+      submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'report', title, content: `# ${title}` } })
+    const shown = value(await report(open, 'Open report')).artifact
+    const secret = value(await report(hidden, 'Hidden report')).artifact
+    const { decision } = await ask(open)
+    value(
+      await annotateArtifact(deps, {
+        artifactId: shown.id,
+        revision: null,
+        author: 'owner',
+        raw: { quote: 'Open report', comment: 'why?' },
+      }),
+    )
+
+    const read = await call(app, shown.id, TOKENS.read)
+    expect(read.status).toBe(200)
+    expect(await read.json()).toMatchObject({
+      content: '# Open report',
+      annotations: [],
+      unanchored: [],
+      verdicts: [],
+    })
+    const owner = (await (await call(app, shown.id, TOKENS.owner)).json()) as { annotations: unknown[] }
+    expect(owner.annotations).toHaveLength(1)
+
+    const refused = await call(app, secret.id, TOKENS.read)
+    const none = 'artifact_00000000-0000-7000-8000-000000000000'
+    const unknown = await call(app, none, TOKENS.read)
+    expect(refused.status).toBe(404)
+    // the same answer an unknown id gets, the id aside
+    expect(await refused.json()).toEqual({ code: 'not_found', error: `no artifact ${secret.id}` })
+    expect(await unknown.json()).toEqual({ code: 'not_found', error: `no artifact ${none}` })
+    expect((await call(app, secret.id, TOKENS.owner)).status).toBe(200)
+    expect((await call(app, decision.id, TOKENS.read)).status).toBe(404)
+    expect((await call(appOf(), shown.id, TOKENS.read)).status).toBe(404)
+  })
+
   test('the list carries revisions, open comments, the seen mark and who it is for; a collection carries them over its pages', async () => {
     const issueId = await workingIssue()
     const evidence = (title: string) =>
