@@ -169,7 +169,7 @@ The host-wide test slots, their grants, fit, order, aim and results are in [capa
 
 ### Steps off the mini
 
-The step hosts, placement, the MacBook host, the pressure line, runs, results and the bench are in [docs/operations.md](operations.md#steps-off-the-mini), "Steps off the mini".
+The step hosts, placement, the MacBook host, the pressure line, runs, results and the bench are in [docs/operations.md](operations.md#steps-off-the-mini), "Steps off the mini". A declared-remote step takes a free step host unless the host's 7-day median is more than 1.2 times the mini's, or more than 3 times while queued Issues wait on the mini.
 
 ## Quality
 

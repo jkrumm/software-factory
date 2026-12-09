@@ -180,8 +180,15 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       expect(await placed()).toEqual(['mini:free'])
     })
 
-    test('while an Issue is queued for load, a step far slower on the VPS still stays on the free mini', async () => {
+    test('while an Issue is queued for load, a declared step 1.9 times slower on the VPS goes there', async () => {
       await learn(100_000, 190_000, 5)
+      await queued('load')
+      expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'vps' })
+      expect(await placed()).toEqual(['vps:vps'])
+    })
+
+    test('while an Issue is queued for load, a step more than three times slower on the VPS stays on the free mini', async () => {
+      await learn(100_000, 350_000, 5)
       await queued('load')
       expect(value(await step('p unit')).host).toBe('mini')
       expect(await placed()).toEqual(['mini:free'])

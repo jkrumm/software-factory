@@ -596,6 +596,7 @@ export async function touchSlot(
       const waitedMs = waitedFor(
         touched?.rows.find((row) => row.id === input.id) ?? all.find((row) => row.id === input.id),
       )
+      const miniShort = (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind))
       const ranked = rankHosts({
         miniRunMs: mine.runMs,
         hosts: looked.map((l) => {
@@ -605,15 +606,17 @@ export async function touchSlot(
             runMs: mine.awayRunMs.get(l.name) ?? null,
             slowdown: l.slowdown,
             // a step declared remote, or proven off the mini, goes to a free host unless its own runs show the host slower
+            // (by a wider margin while the mini is short)
             prefer: !l.trial,
             slower: slowerThanMini({
               hostRuns: week?.runs ?? 0,
               hostRunMs: week?.runMs ?? null,
               miniRunMs: mine.week.miniRunMs,
+              miniShort,
             }),
           }
         }),
-        miniShort: (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind)),
+        miniShort,
         expectedWaitMs: touched?.view.granted
           ? 0
           : expectedMiniWaitMs({
