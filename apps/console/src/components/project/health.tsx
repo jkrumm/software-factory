@@ -219,7 +219,8 @@ function FindingRow({ finding, now }: { finding: ProjectHygieneModel['findings']
   const standing = finding.issueStanding ? standingWords(finding.issueStanding) : null
   const closed = finding.issueState && finding.issueState !== 'open' ? ISSUE_STATE_WORDS[finding.issueState] : null
   // an Issue that closed is on nothing: where the sweep then filed no other, that is the answer
-  const nobody = finding.issue && !closed ? undefined : NOBODY_WORDS[finding.status]
+  const nobody =
+    finding.issue && !closed ? undefined : (NOBODY_WORDS[finding.status] ?? (finding.issue ? undefined : 'No Issue'))
   return (
     <Row issue={finding.issue}>
       <span className="flex min-w-0 items-baseline gap-2">
