@@ -107,13 +107,14 @@ function gatePlan(facts: DoThisFacts): Plan {
       : [
           facts.defaultAnswer !== null
             ? `Choose an answer below, or keep the default "${facts.defaultAnswer}".`
-            : 'Choose an answer below; each has its command.',
-          'Run it in a terminal on the mini: the Console cannot answer a gate.',
+            : 'Choose an answer below.',
+          'Copy its command and run it in a terminal on the mini: the Console cannot answer a gate.',
         ]
   return {
     steps,
     machine: 'mini',
-    command: gateCommand(facts.id, facts.defaultAnswer),
+    // each answer carries its own command (`NeedItem.gate.answers`), so the block gives one only where there are none
+    command: answers.length === 0 ? gateCommand(facts.id, facts.defaultAnswer) : null,
     ends:
       facts.defaultAnswer !== null && facts.defaultAt
         ? `The default "${facts.defaultAnswer}" is taken ${takenAt(facts.defaultAt, facts.now)}.`

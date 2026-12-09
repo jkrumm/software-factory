@@ -59,7 +59,7 @@ test('a comment ask says nothing waits and when its author may take its defaults
   )
 })
 
-test('an owner gate gives the command of its default, or the command to fill in, from the mini', () => {
+test('an owner gate with answers leaves each answer its command; one with none gives the command to fill in, from the mini', () => {
   const withDefault = parsed(
     doThisOf(
       facts({
@@ -73,7 +73,7 @@ test('an owner gate gives the command of its default, or the command to fill in,
   )
   expect(withDefault).toMatchObject({
     machine: 'mini',
-    command: "factory gate answer gate_12 --answer 'the second arena'",
+    command: null,
     ends: 'The default "the second arena" is taken on 2026-12-09 18:00 UTC.',
   })
   const none = parsed(doThisOf(facts({ kind: 'gate', id: 'gate_13' })))
@@ -89,9 +89,11 @@ test('the place is worded once: the header and the steps come from one table, an
   })
   expect(doThisOf(facts({ kind: 'review', id: 'artifact_1' })).where).toBe('In the Console')
   expect(gateCommand('gate_12', "it's the grid")).toBe("factory gate answer gate_12 --answer 'it'\\''s the grid'")
-  expect(doThisOf(facts({ kind: 'gate', id: 'gate_12', defaultAnswer: 'a', answers: [{ answer: 'a' }] })).command).toBe(
-    gateCommand('gate_12', 'a'),
-  )
+  // with answers each carries its own command; the block gives one only for a gate with none
+  expect(
+    doThisOf(facts({ kind: 'gate', id: 'gate_12', defaultAnswer: 'a', answers: [{ answer: 'a' }] })).command,
+  ).toBeNull()
+  expect(doThisOf(facts({ kind: 'gate', id: 'gate_12', defaultAnswer: 'a' })).command).toBe(gateCommand('gate_12', 'a'))
 })
 
 test('an Errand names the machine its words name, and an approval is the Console button', () => {
