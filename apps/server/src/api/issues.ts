@@ -42,7 +42,7 @@ import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type ArtifactId, type CollectionId, commentsAnswer } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
 import type { Cascade, SupersedeRefused } from '../app/planning-chain.ts'
-import { callerOf, collabActorOf, memberOf, ownerActorOf } from './auth.ts'
+import { callerOf, collabActorOf, delegateActorOf, memberOf, ownerActorOf } from './auth.ts'
 import { failureOf as planningFailure } from './planning.ts'
 import { callerFilerOf } from './filer.ts'
 import { decisionView, failed as checkpointFailure, summaryOf } from './checkpoints.ts'
@@ -406,7 +406,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
       async ({ params, body, request }) => {
         const artifactId = idOf('artifact', params.id)
         if (!artifactId) return Response.json(failure(`no artifact ${params.id}`, 'not_found'), { status: 404 })
-        const relayedBy = ownerActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
+        const relayedBy = delegateActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
         return standaloneResponse(await api.readArtifact({ artifactId, revision: body.revision, relayedBy }))
       },
       {

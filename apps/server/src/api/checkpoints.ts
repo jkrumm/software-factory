@@ -826,7 +826,7 @@ export const checkpointRoutes = (uses: CheckpointUses) =>
       async ({ params, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
-        const relayedBy = ownerActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
+        const relayedBy = delegateActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
         const result = await uses.approveErrand({ errandId: id, relayedBy })
         if (!result.ok) return failed(result.error)
         // answers at once: the command runs on and records what it came to

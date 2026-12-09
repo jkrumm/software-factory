@@ -11,7 +11,7 @@ const SwitchRow = z.object({
   project: z.string(),
   state: z.literal('drain'),
   set_at: z.date(),
-  set_by: z.enum(['owner', 'orchestrator']).nullable(),
+  set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   until: z.date().nullable(),
 })
