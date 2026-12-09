@@ -118,13 +118,6 @@ export const HIDDEN_WORDS: Record<Hidden, string> = {
   superseded: 'Replaced by a newer copy',
 }
 
-/** The rows the page lists: every one with Show all, else those the default view keeps. */
-export const listedRows = (rows: readonly ArtifactRow[], all: boolean): ArtifactRow[] => {
-  if (all) return [...rows]
-  const hidden = hiddenRows(rows)
-  return rows.filter((row) => !hidden.has(row.artifact.id))
-}
-
 /** A collection with its pages as rows, oldest first; a page the list does not hold (retired) is left out. */
 export interface CollectionEntry {
   collection: Collection

@@ -1,6 +1,8 @@
 # Every waived rule and every seam use in this app, one line each.
 # Written by `basalt-ui lint --stats`: commit it, never edit it by hand.
 seam cell apps/console/src/components/capacity/subscriptions.tsx
+seam cell apps/console/src/components/reading/table.tsx
+seam cell apps/console/src/components/reading/table.tsx
 seam cell apps/console/src/lib/work-table.tsx
 seam cell apps/console/src/lib/work-table.tsx
 seam control-kind apps/console/src/lib/pick-control.tsx
@@ -59,6 +61,7 @@ waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console'
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
 waiver basalt/tw-off-law apps/console/src/components/needs/desk.tsx -- what the last try said, in red as part of the errand; Alert would announce it as an alert at every load and Status takes one verdict word
+waiver basalt/tw-off-law apps/console/src/components/reading/table.tsx -- the unread dot beside a title, whose own bold and "Unread" words carry the state: a Status would add a second word
 waiver basalt/untrusted-markdown apps/console/src/components/needs/exhibit.tsx -- an SVG, not text: Pele escapes the lead's labels and `drawn` refuses one that holds anything that runs
 waiver declaration-property-value-allowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
 waiver declaration-property-value-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
