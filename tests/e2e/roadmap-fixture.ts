@@ -1,0 +1,96 @@
+import type { Page } from '@playwright/test'
+
+const DAY = 86_400_000
+
+/** The UTC day `back` days before `now`, as the read writes it. */
+const dayOf = (now: number, back: number): string => new Date(now - back * DAY).toISOString().slice(0, 10)
+
+const closes = (now: number, byBack: Record<number, number>): { day: string; rows: number }[] =>
+  Array.from({ length: 14 }, (_, at) => ({ day: dayOf(now, 13 - at), rows: byBack[13 - at] ?? 0 }))
+
+const plan = (over: Record<string, unknown>) => ({
+  shelved: false,
+  chunks: [],
+  closed: [],
+  estimateDays: null,
+  marks: [],
+  ...over,
+})
+
+/**
+ * The read of `GET /v1/plan-roadmap` as the live factory answers it, fixed: the seeded world has no plan folder (the chain
+ * fixtures of other files count every plan row), so the roadmap's shapes come from here. Four plans in two products: one
+ * building with two chunks and the days it shipped on, one that waits on an owner gate and a dated read, one paused, one
+ * with a title as long as a sentence; two more plans folded.
+ */
+export const roadmapOf = (now: number) => ({
+  at: new Date(now).toISOString(),
+  entries: [
+    plan({
+      plan: 'alpha/launch',
+      product: 'alpha',
+      title: 'Launch the export',
+      state: 'building',
+      rows: { done: 5, inWork: 1, waiting: 2, held: 0, total: 8 },
+      chunks: [
+        { name: 'Schema', done: 3, total: 3 },
+        { name: 'Rollout', done: 2, total: 5 },
+      ],
+      closed: closes(now, { 0: 2, 1: 1, 3: 3, 6: 1 }),
+      estimateDays: 4.5,
+    }),
+    plan({
+      plan: 'alpha/billing',
+      product: 'alpha',
+      title: 'Billing on the new ledger',
+      state: 'waits_on_you',
+      rows: { done: 1, inWork: 0, waiting: 3, held: 0, total: 4 },
+      chunks: [{ name: 'Ledger', done: 1, total: 4 }],
+      estimateDays: 6,
+      marks: [
+        {
+          kind: 'date',
+          row: 'bill-ledger-read',
+          title: 'Read the ledger after a week',
+          at: new Date(now + 3 * DAY).toISOString(),
+          days: null,
+          ref: null,
+          default: null,
+        },
+        {
+          kind: 'owner',
+          row: 'bill-ledger-go',
+          title: 'Switch billing to the ledger',
+          at: new Date(now + 8 * DAY).toISOString(),
+          days: null,
+          ref: 'Switch billing to the ledger now?',
+          default: 'switch',
+        },
+      ],
+    }),
+    plan({
+      plan: 'beta/migrate',
+      product: 'beta',
+      title: 'Move the queue to the new broker',
+      shelved: true,
+      state: 'paused',
+      rows: { done: 0, inWork: 0, waiting: 2, held: 0, total: 2 },
+    }),
+    plan({
+      plan: 'beta/long',
+      product: 'beta',
+      title: `A plan whose title is as long as a sentence, ${'unbreakable_'.repeat(6)}`,
+      state: 'runs_dry',
+      rows: { done: 0, inWork: 0, waiting: 1, held: 0, total: 1 },
+    }),
+  ],
+  folded: {
+    count: 2,
+    next: new Date(now + 5 * DAY).toISOString(),
+    plans: ['alpha/burn-in', 'beta/reports'],
+  },
+})
+
+/** Serves the fixed roadmap to the page. */
+export const routePlans = (page: Page) =>
+  page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: roadmapOf(Date.now()) }))

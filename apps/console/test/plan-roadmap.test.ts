@@ -1,0 +1,142 @@
+import { expect, test } from 'bun:test'
+import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contract'
+import {
+  AXIS_DAYS,
+  axisOf,
+  busiestClose,
+  estimateBar,
+  foldedLine,
+  groupByProduct,
+  markWords,
+  marksOnAxis,
+  percentOf,
+  shippedDays,
+  shippedValues,
+  stateTone,
+} from '../src/lib/plan-roadmap.ts'
+
+const NOW = Date.parse('2026-12-09T12:00:00Z')
+const axis = axisOf(NOW)
+
+const entry = (over: Partial<PlanRoadmapEntry> = {}): PlanRoadmapEntry => ({
+  plan: 'app/launch',
+  product: 'app',
+  title: 'Launch',
+  shelved: false,
+  state: 'building',
+  rows: { done: 2, inWork: 1, waiting: 1, held: 0, total: 4 },
+  chunks: [],
+  closed: Array.from({ length: 14 }, (_, back) => ({
+    day: new Date(Date.parse('2026-11-26T00:00:00Z') + back * 86_400_000).toISOString().slice(0, 10),
+    rows: back === 13 ? 3 : 0,
+  })),
+  estimateDays: null,
+  marks: [],
+  ...over,
+})
+
+test('the axis runs 9 days back to 13 days ahead, 23 day columns, and today stands inside it', () => {
+  expect((axis.end - axis.start) / 86_400_000).toBe(AXIS_DAYS)
+  expect(AXIS_DAYS).toBe(23)
+  expect(percentOf(axis, axis.start)).toBe(0)
+  expect(percentOf(axis, axis.end)).toBe(100)
+  expect(percentOf(axis, NOW)).toBeCloseTo(((9 + 0.5) / 23) * 100, 5)
+})
+
+test('the shipped days are the ten up to today, today last', () => {
+  const days = shippedDays(entry(), axis)
+  expect(days).toHaveLength(10)
+  expect(days.at(-1)).toEqual({ day: '2026-12-09', rows: 3 })
+  expect(days[0]?.day).toBe('2026-11-30')
+})
+
+test('a lone close is drawn at least 15 percent of the busiest day, a zero stays zero', () => {
+  expect(shippedValues([{ rows: 0 }, { rows: 1 }, { rows: 8 }], 8)).toEqual([0, 1.2, 8])
+  const model = {
+    at: '',
+    entries: [entry(), entry({ closed: [{ day: '2026-12-09', rows: 6 }] })],
+    folded: { count: 0, next: null, plans: [] },
+  }
+  expect(busiestClose(model, axis)).toBe(6)
+  // a busy day before the axis starts sets no scale
+  const early = {
+    ...model,
+    entries: [
+      entry({
+        closed: [
+          { day: '2026-11-26', rows: 9 },
+          { day: '2026-12-09', rows: 1 },
+        ],
+      }),
+    ],
+  }
+  expect(busiestClose(early, axis)).toBe(1)
+})
+
+test('the estimate starts now and is cut at the last day', () => {
+  expect(estimateBar(entry(), axis)).toBeNull()
+  const near = estimateBar(entry({ estimateDays: 3 }), axis)
+  expect(near?.cut).toBe(false)
+  expect(near?.span).toBeCloseTo((3 / 23) * 100, 5)
+  const far = estimateBar(entry({ estimateDays: 40 }), axis)
+  expect(far?.cut).toBe(true)
+  expect((far?.from ?? 0) + (far?.span ?? 0)).toBeCloseTo(100, 5)
+})
+
+test('marks inside the axis are drawn, those without a date or beyond it are counted', () => {
+  const mark = (at: string | null, kind: 'owner' | 'date' = 'owner') => ({
+    kind,
+    row: 'a-b-c',
+    title: 'Ship it',
+    at,
+    days: null,
+    ref: null,
+    default: null,
+  })
+  const { shown, off } = marksOnAxis(
+    entry({
+      marks: [
+        mark('2026-12-14T09:00:00Z'),
+        mark(null),
+        mark('2027-02-01T00:00:00Z', 'date'),
+        mark('2026-12-01T00:00:00Z', 'date'),
+      ],
+    }),
+    axis,
+  )
+  expect(shown.map((one) => one.mark.at)).toEqual(['2026-12-14T09:00:00Z', '2026-12-01T00:00:00Z'])
+  expect(off).toHaveLength(2)
+})
+
+test('a mark names its row, what it is and its date', () => {
+  const base = { row: 'a-b-c', title: 'Publish', days: null, ref: null, default: 'yes' }
+  expect(markWords({ ...base, kind: 'owner', at: '2026-12-14T09:00:00Z' })).toContain('Publish: waits on you until')
+  expect(markWords({ ...base, kind: 'owner', at: '2026-12-14T09:00:00Z' })).toContain('default "yes"')
+  expect(markWords({ ...base, kind: 'date', at: null, days: 7 })).toBe('Publish: 7 days after its blocker closes')
+})
+
+test('products group in the order of their first plan, and only paused and waits on you are warn', () => {
+  const groups = groupByProduct([
+    entry({ plan: 'a/x', product: 'a' }),
+    entry({ plan: 'b/y', product: 'b' }),
+    entry({ plan: 'a/z', product: 'a' }),
+  ])
+  expect(groups.map((g) => [g.product, g.entries.length])).toEqual([
+    ['a', 2],
+    ['b', 1],
+  ])
+  expect(['building', 'next', 'runs_dry', 'waiting_for_date', 'done'].map((s) => stateTone(s as never))).toEqual(
+    Array(5).fill('neutral'),
+  )
+  expect(stateTone('paused')).toBe('warn')
+  expect(stateTone('waits_on_you')).toBe('warn')
+})
+
+test('the folded line names the count and the next read, or is absent', () => {
+  const none: PlanRoadmapModel['folded'] = { count: 0, next: null, plans: [] }
+  expect(foldedLine(none)).toBeNull()
+  expect(foldedLine({ count: 2, next: '2026-12-14T09:00:00Z', plans: ['a/x', 'b/y'] })).toMatch(
+    /^2 plans wait for a date, the next read is on /,
+  )
+  expect(foldedLine({ count: 1, next: null, plans: ['a/x'] })).toBe('1 plan waits for a date')
+})

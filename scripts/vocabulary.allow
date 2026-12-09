@@ -2,6 +2,7 @@
 apps/console/src/lib/accounts.ts paused  # an account's mode, not a count of Issues
 apps/console/src/lib/issue.ts paused  # a session's state ("Paused" for a waiting session), not a count of Issues
 apps/console/src/lib/needs.ts paused  # "Paused 2 days ago": the owner's own pause of an Issue, shown as set by him, not a count
+apps/console/src/lib/plan-roadmap.ts paused  # the state word of a plan (read plan-roadmap: the owner paused or shelved it), not a count of Issues
 apps/console/src/lib/pulse-page.ts waiting  # the Pulse's four states (Running, Waiting, Ready, Held), the words of the concept the owner read (docs/language.md "Where work stands")
 apps/console/src/lib/pulse-page.ts ready  # the Pulse's four states (Running, Waiting, Ready, Held), the words of the concept the owner read (docs/language.md "Where work stands")
 apps/console/src/lib/pulse-page.ts held  # the Pulse's four states (Running, Waiting, Ready, Held), the words of the concept the owner read (docs/language.md "Where work stands")

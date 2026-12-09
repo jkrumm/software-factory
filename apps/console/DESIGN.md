@@ -201,7 +201,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 | Factory | What holds the factory back, and is it getting better against its targets? |
 
 - **Pulse** (home, `/`; `/flow` redirects here with its filters; screen plan `docs/design/pulse.md`): the headline
-  sentence under the title, each part a link (the board, Needs you, the Factory page); the Products board, one row per product
+  sentence under the title, each part a link (the board, Needs you, the Factory page); the Roadmap card (`docs/design/roadmap.md`): one row per plan with an open row under its product, a caret that opens the plan's chunks, the rows done as a bar with its count, a time axis from 9 days back to 13 days ahead with today marked (shipped days as bars scaled by the day's closes, the estimate as a dashed line, owner gates as amber diamonds, dated reads as open circles, each with a tooltip of its row and date) and the state word, paused and waits on you in warn; the plans whose open rows all wait on a date are one line under the card; below 840 px a row is its name, bar and state; the Products board, one row per product
   with its health, plan strip, horizon, 7 days of ships and what holds it (`docs/design/board.md`); beside it three short
   lists, Next for you, To plan and Open for you (`docs/design/next-for-you.md`); under the board the footer band: Done
   since 07:00 yesterday and the Engine card (pace, limit, host, logins); the team's lines are on the Factory page. From 1200 px

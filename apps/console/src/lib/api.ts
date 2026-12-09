@@ -22,6 +22,7 @@ import {
   FindersModel,
   JudgmentsModel,
   FrictionModel,
+  PlanRoadmapModel,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectPageModel,
@@ -143,6 +144,8 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** One row per product with its plan strip, horizon and health. */
 export const fetchRoadmap = (signal?: AbortSignal) => getJson('/v1/roadmap', RoadmapModel, signal)
+/** One entry per plan with an open row: its rows, chunks, shipped days and the gates and dates ahead. */
+export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-roadmap', PlanRoadmapModel, signal)
 /** The Reports and collections addressed to the owner that are open for him; moves no marker. */
 export const fetchOpenForYou = (signal?: AbortSignal) => getJson('/v1/open-for-you', OpenForYouModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */

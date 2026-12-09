@@ -11,7 +11,7 @@ import { createLive } from '@/lib/live'
 import { markRecovered } from '@/lib/restart'
 import { needsQuery } from '@/queries/needs'
 import { pulseQuery } from '@/queries/pulse'
-import { roadmapQuery } from '@/queries/roadmap'
+import { planRoadmapQuery, roadmapQuery } from '@/queries/roadmap'
 import { persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/queries/client'
 import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
@@ -48,6 +48,7 @@ void queryClient.query(needsQuery).catch(() => undefined)
 if (location.pathname === '/' || location.pathname === '/flow') {
   void queryClient.query(pulseQuery).catch(() => undefined)
   void queryClient.query(roadmapQuery).catch(() => undefined)
+  void queryClient.query(planRoadmapQuery).catch(() => undefined)
 }
 
 // Work's code and data wait until the page is idle, so a `g c` or a tap finds them loaded

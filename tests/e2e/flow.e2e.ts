@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
+import { routePlans } from './roadmap-fixture.ts'
 import { api } from './seed.ts'
 
 /**
@@ -30,7 +31,11 @@ test('the headline stands under the title, each part a link to what it counts', 
 })
 
 test('at the desk the board stands left of the lists, with Done and the engine under it', async ({ page }) => {
+  await routePlans(page)
   await page.goto('/')
+  // the roadmap stands above the board: its read settles first, so no block moves under a box that was measured
+  await expect(page.getByTestId('roadmap-row').first()).toBeVisible()
+  await networkQuiet(page)
   const box = async (id: string) => {
     await expect(page.getByTestId(id)).toBeVisible()
     const found = await page.getByTestId(id).boundingBox()
@@ -47,6 +52,45 @@ test('at the desk the board stands left of the lists, with Done and the engine u
   expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-open')).y)
   // the old blocks are gone
   for (const id of ['pulse-work', 'flow-trend', 'pulse-needs']) await expect(page.getByTestId(id)).toHaveCount(0)
+})
+
+test('the roadmap draws a row for each plan with an open row: its chunks open, a gate is a diamond, the date-only plans are one line', async ({
+  page,
+}) => {
+  await routePlans(page)
+  await page.goto('/')
+  const rows = page.getByTestId('roadmap-row')
+  await expect(rows).toHaveCount(4)
+  const launch = rows.filter({ has: page.getByRole('link', { name: 'Launch the export', exact: true }) })
+  await expect(launch.getByTestId('roadmap-chunk')).toHaveCount(0)
+  await launch.getByRole('button', { name: 'Chunks of Launch the export' }).click()
+  await expect(launch.getByTestId('roadmap-chunk')).toHaveCount(2)
+  // paused and waits on you are the warn states; the others are neutral words
+  await expect(rows.nth(1)).toContainText('Waits on you')
+  await expect(rows.nth(2)).toContainText('Paused')
+  const billing = rows.nth(1)
+  await expect(billing.getByTestId('roadmap-gate')).toBeVisible()
+  await expect(billing.getByTestId('roadmap-read')).toBeVisible()
+  await expect(billing.getByTestId('roadmap-estimate')).toBeVisible()
+  await expect(page.getByTestId('roadmap-folded')).toContainText('2 plans wait for a date, the next read is on')
+  // the gate has its row's title and its date in a tooltip
+  // the chunks above are still opening: the pointer is put on the gate again until the tooltip shows
+  const tip = page
+    .locator('[data-slot="tooltip"]')
+    .filter({ hasText: 'Switch billing to the ledger: waits on you until' })
+  await expect(async () => {
+    await billing.getByTestId('roadmap-gate').hover()
+    await expect(tip).toBeVisible({ timeout: 1500 })
+  }).toPass()
+  await launch.getByRole('link', { name: 'Launch the export', exact: true }).click()
+  await expect(page).toHaveURL(/\/projects\/alpha\/plan$/)
+})
+
+test('the roadmap reads the seeded world: a row for each plan of the live read', async ({ page, apiUrl }) => {
+  const roadmap = await api<{ entries: unknown[]; folded: { count: number } }>(apiUrl, '/v1/plan-roadmap')
+  await page.goto('/')
+  await expect(page.getByTestId('pulse-roadmap')).toBeVisible()
+  await expect(page.getByTestId('roadmap-row')).toHaveCount(roadmap.entries.length)
 })
 
 const productsOf = async (apiUrl: string) => {
@@ -129,21 +173,21 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 1800,
     height: 1200,
-    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-week'],
+    ids: ['pulse-roadmap', 'pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-week'],
     absent: [],
     viewports: 1,
   },
   {
     width: 1180,
     height: 820,
-    ids: ['pulse-board', ...LISTS, 'pulse-done'],
+    ids: ['pulse-roadmap', 'pulse-board', ...LISTS, 'pulse-done'],
     absent: ['pulse-engine', 'pulse-team', 'pulse-week'],
     viewports: 1.25,
   },
   {
     width: 390,
     height: 844,
-    ids: ['pulse-board', 'pulse-next'],
+    ids: ['pulse-roadmap', 'pulse-board', 'pulse-next'],
     absent: ['pulse-engine', 'pulse-done', 'pulse-team', 'pulse-to-plan', 'pulse-open', 'pulse-week'],
   },
 ] as const) {
@@ -151,10 +195,15 @@ for (const { width, height, ids, absent, viewports } of [
     test.use({ viewport: { width, height } })
 
     test('shows the regions of its window class, and nothing scrolls sideways', async ({ page }) => {
+      await routePlans(page)
       await page.goto('/')
       await expect(page.getByTestId('pulse-head')).toBeVisible()
       for (const id of ids) await expect(page.getByTestId(id)).toBeVisible()
       for (const id of absent) await expect(page.getByTestId(id)).toHaveCount(0)
+      // the phone's roadmap rows are name, bar and state: the axis is left out
+      const tracks = page.getByTestId('roadmap-track')
+      if (width < 840) await expect(tracks.first()).toBeHidden()
+      else await expect(tracks.first()).toBeVisible()
       await networkQuiet(page)
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)

@@ -17,6 +17,7 @@ seam hand-frame apps/console/src/components/pulse/board.tsx
 seam hand-frame apps/console/src/components/pulse/done.tsx
 seam hand-frame apps/console/src/components/pulse/engine.tsx
 seam hand-frame apps/console/src/components/pulse/list-card.tsx
+seam hand-frame apps/console/src/components/pulse/roadmap.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
