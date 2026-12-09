@@ -199,7 +199,7 @@ const away = (row: SlotRow): boolean => isStepHost(row.host)
  * mini would make it wait, its learned run there is shorter than on the mini even with a mini slot free (issue 2668),
  * queued Issues wait for the mini's load, memory or lead aim and the host is not much slower (issue 3608), or the step is
  * declared remote (or proven off the mini) and its own runs of the week do not show the host more than a fifth slower
- * (issue 6128: the mini's slots go to the leads).
+ * (3 times while queued Issues wait for the mini; issues 6128 and 6162: the mini's slots go to the leads).
  * A caller a host failed (`notOn`) goes back to the line at its old place, and any other host may take it.
  */
 export async function touchSlot(
