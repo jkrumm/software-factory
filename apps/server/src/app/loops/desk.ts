@@ -209,8 +209,9 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   }
 
   // while his away record is active no dialog is pushed: nobody is at the MacBook, and a dialog that waits there is answered
-  // late or never. The Errands stay open, listed by `awayParked`; a signed one runs by itself (`runSignedErrands`).
-  const away = await activeAway(checkpoints)
+  // late or never. The Errands stay open, listed by `awayParked`; a signed one runs by itself (`runSignedErrands`). His button
+  // is the exception: he is at the desk.
+  const away = force ? null : await activeAway(checkpoints)
   const queue =
     away === null ? pushQueue(stillOpen, checkpoints.clock.now(), pass.returned, { includePlace: force }) : []
   for (const next of queue) {

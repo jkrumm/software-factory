@@ -43,6 +43,8 @@ export async function runSignedErrands(
       errand.approvedAt !== null ||
       errand.runStatus !== null ||
       errand.command === null ||
+      // a newline is a second command: never matched to a signed one, whose whitespace `normalizeCommand` collapses
+      /[\r\n]/.test(errand.command) ||
       (errand.need ?? needOf(errand)) !== 'approval' ||
       !signed.has(normalizeCommand(errand.command))
     )

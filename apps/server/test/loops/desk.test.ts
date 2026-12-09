@@ -658,6 +658,39 @@ describe('the desk pass', () => {
     expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push })).ran).toBe(false)
   })
 
+  test('while his away record is active no dialog is pushed, unless he pressed the button', async () => {
+    const issueId = await workingIssue('example')
+    const queued = await reached(issueId, {
+      summary: 'Approve the dialog with Touch ID',
+      cmd: 'make keys',
+      host: 'macbook',
+    })
+    deps.away = async () => ({
+      from: new Date(clock.now().getTime() - HOUR),
+      until: new Date(clock.now().getTime() + 14 * 24 * HOUR),
+      reach: 'letter',
+      workRepos: 'park',
+      freeze: [],
+      creditCapUsd: null,
+      signed: [],
+      letterTz: 'UTC',
+      setBy: 'owner',
+      setAt: clock.now(),
+      reason: null,
+      endedAt: null,
+      endedBy: null,
+    })
+    expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))).toMatchObject({
+      ran: true,
+      pushed: [],
+    })
+    expect(pushed).toEqual([])
+    expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))).toMatchObject({
+      ran: true,
+      pushed: [queued],
+    })
+  })
+
   test('a command that ran (exit 0) while its check still says needed is stored, never pushed again, and turned back to its lead once', async () => {
     const issueId = await workingIssue('example')
     const id = await reached(issueId, {

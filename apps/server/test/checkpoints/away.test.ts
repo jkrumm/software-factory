@@ -43,8 +43,8 @@ const DAY = 24 * HOUR
 /** local noon, so the quiet hours never hold a page */
 const NOON = new Date(2026, 2, 2, 12, 0)
 const clock: FixedClock = fixedClock(NOON.toISOString())
-const RELEASE = "ssh mini 'make -C ~/gate deploy-release SHA=78088f16'"
-const OTHER_RELEASE = "ssh mini 'make -C ~/gate deploy-release SHA=deadbeef'"
+const RELEASE = 'make -C ~/gate deploy-release SHA=78088f16'
+const OTHER_RELEASE = 'make -C ~/gate deploy-release SHA=deadbeef'
 
 let deps: CheckpointLoopDeps & PageDeps
 let record: Away | null
@@ -257,6 +257,15 @@ describe('an Errand while he is away', () => {
     // once: another pass runs nothing, and the other one never runs
     expect(value(await runSignedErrands(deps))).toEqual([])
     expect(ran).toHaveLength(1)
+  })
+
+  test('whose command holds a newline is never matched to a signed one', async () => {
+    record = awayFrom(new Date(NOON.getTime() - HOUR), 14, { signed: ['make deploy'] })
+    const second = await raise(await workingIssue(), 'make\ndeploy')
+    value(await screenErrands(deps))
+    expect(value(await runSignedErrands(deps))).toEqual([])
+    expect(ran).toEqual([])
+    expect(await errandRow(second.id)).toMatchObject({ approved_at: null })
   })
 
   test('runs by the checkpoints pass, and not with the record inactive or nothing signed', async () => {
