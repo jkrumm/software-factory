@@ -206,21 +206,36 @@ const noPlanWhy = (ships: { planned: number; shipped: number }): string => {
 }
 
 /**
- * The nodes that wait on a date: dated ahead themselves (`notBefore`), or behind an open edge to one, all the way down the
- * chain.
+ * The nodes that wait on a date, with the earliest date ahead each one waits for: dated ahead themselves (`notBefore`), or
+ * behind an open edge to one, all the way down the chain.
  */
-function datedNodesOf(chain: RoadmapFacts['chain'], now: Date): Set<string> {
-  const dated = new Set(
-    chain.nodes
-      .filter((node) => node.notBefore !== null && Date.parse(node.notBefore) > now.getTime())
-      .map((node) => node.id),
-  )
-  let size = -1
-  while (dated.size !== size) {
-    size = dated.size
-    for (const edge of chain.edges) if (!edge.closed && dated.has(edge.to)) dated.add(edge.from)
+function datedNodesOf(chain: RoadmapFacts['chain'], now: Date): Map<string, string> {
+  const dated = new Map<string, string>()
+  for (const node of chain.nodes)
+    if (node.notBefore !== null && Date.parse(node.notBefore) > now.getTime()) dated.set(node.id, node.notBefore)
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const edge of chain.edges) {
+      const date = edge.closed ? undefined : dated.get(edge.to)
+      if (date === undefined) continue
+      const known = dated.get(edge.from)
+      if (known !== undefined && Date.parse(known) <= Date.parse(date)) continue
+      dated.set(edge.from, date)
+      changed = true
+    }
   }
   return dated
+}
+
+/** The open rows that wait on a date, and the next date ahead among them: not runnable supply, so not in the horizon. */
+function datedOf(rows: readonly OpenRow[], dates: ReadonlyMap<string, string>): { rows: number; next: string | null } {
+  const ahead = rows.flatMap((row) => {
+    const date = dates.get(row.node)
+    return date === undefined ? [] : [date]
+  })
+  ahead.sort((a, b) => Date.parse(a) - Date.parse(b))
+  return { rows: ahead.length, next: ahead[0] ?? null }
 }
 
 /** The roadmap as of `facts.now`: the products with an open row in their group's slate order, the rest folded. */
@@ -296,9 +311,8 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
   const { now, issues, drains, gates } = facts
   const rootsFor = productRootsOf({ now, chain, issues, drains, gates })
-  // a product whose open rows all wait on a date (or run) has no dry supply: its dates are its supply
+  // the open rows that wait on a date, counted apart from the runnable horizon (`dated`)
   const datedNodes = datedNodesOf(chain, now)
-  const waitingOnDates = new Set<string>()
   const drained = (projects: readonly string[]): boolean => ['', ...projects].some((p) => facts.drains.has(p))
 
   for (const tally of tallies.values()) {
@@ -312,7 +326,6 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       placed(label).folded.push(tally)
       continue
     }
-    if (tally.open.every((row) => row.count === 'inWork' || datedNodes.has(row.node))) waitingOnDates.add(tally.name)
     const members = new Set([
       ...tally.open.map((row) => row.node),
       ...chain.nodes
@@ -342,6 +355,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       homeProjects: tally.homes,
       plan: { done, total: done + openRows, label: `${done}/${done + openRows}`, strip },
       horizon: { ...horizon, offScale: horizon.days !== null && horizon.days > HORIZON_SCALE_DAYS },
+      dated: datedOf(tally.open, datedNodes),
       week: week.map((day) => ({
         day,
         planned: ships.own.reduce((sum, p) => sum + (p.days.find((d) => d.day === day)?.planned ?? 0), 0),
@@ -391,9 +405,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     return [
       ...[...entry.products]
         .sort(slate)
-        .flatMap((p) =>
-          p.health === 'runsDry' && !waitingOnDates.has(p.name) ? [toPlanOf(p.name, p.health, dryWhy(p))] : [],
-        ),
+        .flatMap((p) => (p.health === 'runsDry' ? [toPlanOf(p.name, p.health, dryWhy(p))] : [])),
       // a worked-off plan is `no plan`, unless a switch of the owner's covers it
       ...[...entry.folded]
         .sort((a, b) => a.name.localeCompare(b.name, 'en'))

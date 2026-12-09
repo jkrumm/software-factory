@@ -487,7 +487,7 @@ test('to plan lists what runs dry and what has no plan, and not a product on tra
   ])
 })
 
-test('a product whose open rows all wait on a date is not to plan; a dry one with an undated row still is', () => {
+test('a product whose open rows all wait on a date is still dry; its dated rows are counted apart', () => {
   const dated = (key: string) =>
     node(`row:software-factory:${key}`, 'software-factory', { notBefore: '2026-12-11T00:00:00Z' })
   const answer = roadmapOf(
@@ -511,24 +511,20 @@ test('a product whose open rows all wait on a date is not to plan; a dry one wit
           node('row:software-factory:c1', 'software-factory'),
           node('row:argo:w1', 'argo'),
         ],
-        // c1 waits behind the dated d1: a date all the way down
+        // c1 waits behind the dated d1: its wait is the same date
         edges: [{ from: 'row:software-factory:c1', to: 'row:software-factory:d1', closed: false }],
       },
       horizon: horizonFor({}),
       drains: new Map(),
     }),
   )
-  expect(answer.toPlan).toEqual([
-    {
-      product: 'argo',
-      health: 'runsDry',
-      why: '0 days, 0 Issues of supply, none ready or running',
-      start: '/plan argo',
-    },
-  ])
+  expect(only(answer, 'software-factory').health).toBe('runsDry')
+  expect(only(answer, 'software-factory').dated).toEqual({ rows: 3, next: '2026-12-11T00:00:00Z' })
+  expect(only(answer, 'argo').dated).toEqual({ rows: 0, next: null })
+  expect(answer.toPlan.map((entry) => entry.product).sort()).toEqual(['argo', 'software-factory'])
 })
 
-test('the planning line skips a product that only waits on dates, and names one with no open row', () => {
+test('the planning line names runnable days and the dated rows apart, and a product with no open row', () => {
   const dated = (key: string) =>
     node(`row:software-factory:${key}`, 'software-factory', { notBefore: '2026-12-11T00:00:00Z' })
   const plans = [
@@ -540,10 +536,15 @@ test('the planning line skips a product that only waits on dates, and names one 
     { project: 'basalt-ui', pruned: 105, rows: [] },
   ]
   const chain = { nodes: [dated('d1'), dated('d2')], edges: [] }
-  const withBasalt = roadmapOf(facts({ plans, chain, horizon: horizonFor({}), drains: new Map() }))
-  expect(planningOf(withBasalt)).toEqual({ product: 'basalt', words: 'plan basalt, no open row, /plan basalt' })
-  const onlyDated = roadmapOf(facts({ plans: plans.slice(0, 1), chain, horizon: horizonFor({}), drains: new Map() }))
-  expect(planningOf(onlyDated)).toBeNull()
+  const dry = roadmapOf(facts({ plans, chain, horizon: horizonFor({}), drains: new Map() }))
+  expect(planningOf(dry)).toEqual({
+    product: 'software-factory',
+    words: 'plan software-factory, 0 days runnable; 2 rows wait on their dates, next 11 Dec, /plan software-factory',
+  })
+  const worked = roadmapOf(
+    facts({ plans: plans.slice(1), chain: { nodes: [], edges: [] }, horizon: horizonFor({}), drains: new Map() }),
+  )
+  expect(planningOf(worked)).toEqual({ product: 'basalt', words: 'plan basalt, no open row, /plan basalt' })
 })
 
 test('an Issue stored under the path of its checkout keeps its root', () => {

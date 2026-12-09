@@ -271,11 +271,13 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
       .map((node) => {
         const works = node.kind === 'issue' && moves(node.id)
         const date = node.notBefore ? Math.max(0, (Date.parse(node.notBefore) - now.getTime()) / DAY_MS) : 0
+        // a dated wait is not runnable: its date and the work behind it are counted apart on the roadmap, not in the path
+        const dated = behindDate.has(node.id) || date > 0 || (own.notBefore.get(node.id) ?? 0) > 0
         return [
           node.id,
           {
-            days: works ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000) : 0,
-            notBefore: Math.max(date, own.notBefore.get(node.id) ?? 0),
+            days: works && !dated ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000) : 0,
+            notBefore: 0,
             lags: own.lags.get(node.id) ?? new Map(),
             blockers: blockers.get(node.id) ?? [],
           },
