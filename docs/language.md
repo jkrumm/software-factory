@@ -45,7 +45,8 @@ The December design (lens D5, Words) fixes one word per thing. A word in a **Ret
 | **Broken edge** | A `needs` edge whose blocker closed without shipping | |
 | **Mend** | The verbs that repair a broken edge | hold, heal (as edge repairs) |
 | **Rank** | A plan's place on the slate | |
-| **Horizon** | Days of planned supply per product | runway |
+| **Horizon** | Days of planned supply per product | |
+| **Runway** | How long the filed work lasts at the pace the leads deliver, per project and in all; date and owner waits are not in it | |
 | **Product** | The name that groups plans and repos on the board | |
 | **Upkeep plan** | A product's standing plan: a figure's bound, a weekly budget, no-gos | mandate |
 | **Stale waits** | Issues held or waiting 72 hours with no act | stale holds |

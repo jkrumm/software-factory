@@ -29,6 +29,8 @@ import type {
   RoadmapModel,
   HorizonFigure,
   HorizonModel,
+  RunwayFigure,
+  RunwayModel,
   PlanListModel,
   PlanStatsModel,
   ProjectPlanModel,
@@ -439,6 +441,30 @@ export function horizonPlain(data: unknown): string {
     line('all', all),
     ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
     ...products.map((p) => line(p.product, p)),
+  ].join('\n')
+}
+
+/** `read runway --format plain`: all, then one line per project: project, days, dry weekdays, running, ready, blocked, why. */
+export function runwayPlain(data: unknown): string {
+  const { all, projects, later, queueRead } = data as RunwayModel
+  const line = (name: string, f: RunwayFigure): string => {
+    const range = f.days === null ? '-' : `${f.days.low}-${f.days.high ?? '?'}d`
+    const dry = f.paces.map((pace) => pace.weekday ?? '-').join('/')
+    return [
+      name,
+      range,
+      `dry ${dry}`,
+      `running ${f.running}`,
+      `ready ${f.ready}`,
+      `blocked ${f.blocked}`,
+      f.why ?? '-',
+    ].join('\t')
+  }
+  return [
+    line('all', all),
+    ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    ...projects.map((p) => line(p.project, p)),
+    `later\t${later.filter((l) => l.kind === 'date').length} wait for a date, ${later.filter((l) => l.kind === 'owner').length} on the owner (--format json)`,
   ].join('\n')
 }
 

@@ -27,6 +27,7 @@ import {
   planRoadmapPlain,
   roadmapPlain,
   horizonPlain,
+  runwayPlain,
   planListPlain,
   planStatsPlain,
   donePlain,
@@ -274,8 +275,12 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   },
   'read.seats': { plain: seatsPlain },
   'read.horizon': {
-    help: 'The days of planned supply, per product and in all: the ready and work-blocked Issues of the plans over the Issues the product shipped a day in the last 7 days (one in 7 days when it shipped none), floored by the longest remaining chain, each Issue at the median working time of its seat tier and a date wait at its date. It promises no date. --format plain prints all, then one line per product (product, days, supply, shipped in 7 days, critical path, why it reads 0).',
+    help: 'The days of planned supply, per product and in all: the ready and work-blocked Issues of the plans over the Issues the product shipped a day in the last 7 days (one in 7 days when it shipped none), floored by the longest remaining chain, each Issue at the median working time of its seat tier; a date wait adds nothing. It promises no date. --format plain prints all, then one line per product (product, days, supply, shipped in 7 days, critical path, why it reads 0).',
     plain: horizonPlain,
+  },
+  'read.runway': {
+    help: "How long the filed work lasts: the running, ready and work-blocked Issues, each at the median working minutes of its seat tier over 7 days (the project's own, else all projects'), over the working minutes the leads delivered a day in the last 7 and the last 14 days. A date wait or a wait on the owner is no work; --format json lists those under later with their dates, and has the shipped Issues per day. --format plain prints all, then one line per project: project, days (low-high), the weekdays it runs dry, running, ready, blocked, why it reads 0 or no days.",
+    plain: runwayPlain,
   },
   'plan.list': {
     help: "One line per plan in the one rank order, the unranked after them; <project>/plan.yaml is a project's plan file. --format plain prints rank, status, product, plan, days of supply, ready, blocked by root class, held, and the lead dollars of its Issues over appetite.usd of plan.md (reported only: it cuts nothing).",

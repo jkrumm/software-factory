@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { CapacityView } from './capacity.ts'
 import { DoneModel, DoneQuery } from './done.ts'
 import { HorizonModel, PlanListModel, PlanListQuery, PlanStatsModel } from './horizon.ts'
+import { RunwayModel } from './runway.ts'
 import { OpenForYouModel } from './open-for-you.ts'
 import { PlanRoadmapModel } from './plan-roadmap.ts'
 import { ReadHealthList, ReadOverview } from './read.ts'
@@ -94,6 +95,7 @@ export const VIEW_READS = {
   'read.ready': { params: [], query: ReadyQuery, answer: ReadyModel },
   'read.retro': { params: [], query: DaysQuery, answer: RetroModel },
   'read.roadmap': { params: [], query: NONE, answer: RoadmapModel },
+  'read.runway': { params: [], query: NONE, answer: RunwayModel },
   'read.seats': { params: [], query: DaysQuery, answer: SeatsModel },
   'read.ship-split': { params: [], query: ShipSplitQuery, answer: ShipSplitModel },
   'read.test-failures': { params: [], query: TestFailuresQuery, answer: TestFailuresModel },

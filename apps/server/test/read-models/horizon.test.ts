@@ -161,8 +161,8 @@ describe('the horizon', () => {
     expect(await product('dated')).toMatchObject({ supply: 0, why: 'no ready or work-blocked Issue' })
   })
 
-  test("a folder stub's open Issue is supply, and a date gate counts at its date", async () => {
-    // the stub's Issue and the first are ready; the dated one is no supply, and its chain ends ten days out
+  test("a folder stub's open Issue is supply, and a date gated one is not", async () => {
+    // the stub's Issue and the first are ready; the dated one is no supply, and 2 over one a week are 14 days
     const found = await product('stubbed')
     expect(found.supply).toBe(2)
     expect(found.days).toBeGreaterThan(10)
