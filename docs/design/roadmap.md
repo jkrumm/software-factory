@@ -26,8 +26,8 @@ estimate has a tooltip with its row's title and its date; a chunk's tooltip says
 Form: a card frame (`Card`, `CardBand`, `CardPhase`, `Inset`), `Progress` for the bars, `MiniBars` for the shipped
 days, `Collapsible` for the chunks, `Tooltip` on a `Pressable` for every mark. The grid lines and the ticks are
 `chartLabels.axis`; the marks are placed from state through a custom property (`--at`), in the series colours (the
-gates amber, `console.s4`; the reads and the estimate blue, `console.s1`). The waivers in `roadmap-row.tsx` are the
-record.
+gates amber, `console.s4`; the reads and the estimate blue, `console.s1`). The card's hand-built frame (`roadmap.tsx`)
+is its one seam, recorded in `.basalt/record.txt`; the marks need no waiver.
 
 Widths: from the regular container the axis stands in the row (at the tablet with every other label); below it a row is its
 name and state on one line and its bar under them. A plan opens its chunks at every width.
