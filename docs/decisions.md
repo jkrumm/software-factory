@@ -160,7 +160,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   filed again a week after its Issue closed (the intake fingerprint window is 24 hours); `factory read finding-classes` is not
   empty, its fields are `status`, `issues`, `decided`, `noise` and `open` (a query for `state`, `filed` and `dropped` finds
   nothing). So: (1) the catalogue (`packages/contract/src/hygiene-catalogue.ts`) is the one list of probes, with default,
-  cost, cadence, seat and how to silence each; `docs/hygiene.md`, the Console's Hygiene tab, `factory read project-hygiene`,
+  cost, cadence, seat and how to silence each; `docs/hygiene.md`, the Console's Health tab, `factory read project-hygiene`,
   the `hygiene.skip` keys and the light rule's classes are all read from it. (2) A finding is its key and the Issues that key
   filed (`loop_findings`); its state is derived, never stored. A probe that ran with a verdict and does not raise a key closes
   the key's Issue as healed while no lead has started (the machine allows `healed` only then), and tells a lead at work once;
@@ -281,7 +281,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   clears a bar (`HYGIENE_DEFAULTS`): a high or critical advisory with a fixed version; a runtime major (non-dev npm, Cargo,
   Python, Swift, a Docker base image; dev tools and Actions do not file alone); a runtime minor whose latest is 30 days old; or 10
   rows behind in all. Rows inside their cooldown never count. Below the bar nothing is filed and the `deps` run's detail on the
-  Hygiene tab names what is behind. An advisory with no fixed version is never filed (osv too; bun already was, #474): it is in
+  Health tab names what is behind. An advisory with no fixed version is never filed (osv too; bun already was, #474): it is in
   the `advisories` run's detail and read again each pass. Replayed over the 60 readings of 2026-11-08 to 11-18: 60 filings
   (43 `deps*`, 17 `advisories*`) become 22; the count is flat from 8 to 15 rows and from 14 to 60 days. An idle repo (no commit
   on the default branch for 30 days, read from its newest pass) is swept in full monthly (`deps` and the judgment run only
@@ -310,7 +310,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   `basalt-server` names in `versions.json` is taken exactly, a major included, after the same 7 days.) (Since Issue 6142,
   2026-12-09, the script takes patches only: a minor, a major, a `basalt-server` version and every runtime pin are a lead's,
   who reads the release notes first and, for a deployed service, ends the ship in deploy and verify.)
-  Every attempt is on the pass (`hygiene_passes.fixes`) and the Hygiene tab. The field standard, Renovate with grouped
+  Every attempt is on the pass (`hygiene_passes.fixes`) and the Health tab. The field standard, Renovate with grouped
   patch and minor updates and `automergeType: branch`, was not taken: it runs its check as CI on GitHub's side, never in a
   test slot, needs an app and a config per repo and does nothing for branches or worktrees. Not done: repos that ship by pull
   request (6 of them, this one too) keep their Issue until the factory can hold a PR across passes and a merge window itself;

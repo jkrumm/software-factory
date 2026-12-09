@@ -13,6 +13,8 @@ import {
   type ProjectCounts,
   type ProjectHygieneModel,
   type ProjectPageModel,
+  type Standing,
+  standingOf,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { FindingIssue } from '../domains/hygiene/hygiene-lifecycle.ts'
@@ -23,7 +25,7 @@ import { countsOf, DIGEST_WINDOW_MS, groupByProject, shipped, type DigestIssue }
 import { projectOf } from '../kernel/project-of.ts'
 import { queueKindOf, type QueueReasons } from './flow.ts'
 import { loopReads } from './loops.ts'
-import { readIncidents, readOpenRegressions } from './production.ts'
+import { readHealedRegressions, readIncidents, readOpenRegressions } from './production.ts'
 import { readMergeWindows } from './merge-windows.ts'
 import { readProjectQueues } from './project-queue.ts'
 
@@ -49,6 +51,8 @@ const HOURS = 168
 /** The days of merge windows the page reads: a week, the span its shipped bars use. */
 const MERGE_DAYS = 7
 const PASSES = 5
+/** How far back the run of passes that raised a finding is followed. */
+export const FINDING_LOOKBACK_MS = 30 * DAY_MS
 /** Passes read for the probes' last runs and the lifecycle: a fortnight of daily passes and the weekly ones. */
 const RECENT_PASSES = 16
 const LIFECYCLE_ROWS = 20
@@ -261,7 +265,7 @@ const documentKeys = (pass: Pass): Set<string> =>
   )
 
 /** A pass's finding keys: the probes' and the document judgment's. */
-export const findingKeys = (pass: Pass): Set<string> =>
+const findingKeys = (pass: Pass): Set<string> =>
   new Set([...pass.report.findings.map((f) => f.key), ...documentKeys(pass)])
 
 const findingCount = (pass: Pass): number => findingKeys(pass).size
@@ -273,7 +277,7 @@ const findingCount = (pass: Pass): number => findingKeys(pass).size
 const stands = (pass: Pass): boolean => pass.report.scope === 'full' && pass.ref !== NO_REF
 
 /**
- * A project's checks, the one definition the Projects table, the Overview and the Hygiene tab read: what the newest full
+ * A project's checks, the one definition the Projects table, the Overview and the Health tab read: what the newest full
  * pass found. A probe that could not run, whole (`failed`) or in part (`partlyRun`), is counted apart, never as a finding.
  */
 export function checksOf(pass: Pass | undefined): ProjectChecks {
@@ -311,7 +315,17 @@ function statusOf(pass: Pass, key: string, issueState: FindingRowInput): Pick<Hy
  * The findings that stand now: the newest full pass's, the probes' and then the document judgment's (`checksOf` counts the
  * same keys). Each carries its newest Issue and how that stands.
  */
-function findingRows(pass: Pass | undefined, issues: ReadonlyMap<string, FindingIssue>): HygieneFindingRow[] {
+function findingRows({
+  pass,
+  issues,
+  since,
+  standings,
+}: {
+  pass: Pass | undefined
+  issues: ReadonlyMap<string, FindingIssue>
+  since: ReadonlyMap<string, Date>
+  standings: ReadonlyMap<string, Standing>
+}): HygieneFindingRow[] {
   if (!pass) return []
   const issueOf = (key: string) => {
     const entry = issues.get(key)
@@ -328,13 +342,54 @@ function findingRows(pass: Pass | undefined, issues: ReadonlyMap<string, Finding
       count: probed?.count ?? 1,
       ...statusOf(pass, key, link.issueState),
       ...link,
+      issueStanding: link.issue ? (standings.get(link.issue) ?? null) : null,
+      since: iso(since.get(key) ?? pass.at),
     }
   })
 }
 
+/** Where each open Issue of a project stands, by id. */
+const standingsOf = (issues: readonly DigestIssue[]): Map<string, Standing> =>
+  new Map(
+    issues.flatMap((issue) => {
+      const standing = standingOf({ state: issue.state, waitReason: issue.waitReason })
+      return standing ? [[issue.id, standing] as const] : []
+    }),
+  )
+
 /** A run's status on the tab: one that ended clean with a part that could not run did not run, as `checksOf` counts it. */
 const probeStatus = (run: Pass['report']['runs'][number]): HygieneProbeRow['status'] =>
   run.outcome === 'clean' && run.partlyRun ? 'failed' : run.outcome
+
+/**
+ * Since when each finding of the newest pass has stood: the oldest pass of an unbroken run of passes back from the newest
+ * that all raised its key (a pass that did not ends the run).
+ */
+export function findingSince(newest: Pass, earlier: readonly { at: Date; keys: Set<string> }[]): Map<string, Date> {
+  const before = earlier.filter((pass) => pass.at < newest.at).sort((a, b) => b.at.getTime() - a.at.getTime())
+  return new Map(
+    [...findingKeys(newest)].map((key) => {
+      let since = newest.at
+      for (const pass of before) {
+        if (!pass.keys.has(key)) break
+        since = pass.at
+      }
+      return [key, since]
+    }),
+  )
+}
+
+/** The full passes of the project that made a checkout since `since`, as the keys each raised. */
+async function fullPassKeys(sql: SQL, project: Project, since: Date): Promise<{ at: Date; keys: Set<string> }[]> {
+  const rows: unknown[] = await sql`
+    SELECT * FROM factory.hygiene_passes
+    WHERE (repo = ${project.name} OR repo = ${project.repo} OR left(repo, length(${project.repo}::text) + 1) = ${project.repo}::text || '/')
+      AND at >= ${since} AND ref <> ${NO_REF}`
+  return rows
+    .map(passOf)
+    .filter(stands)
+    .map((pass) => ({ at: pass.at, keys: findingKeys(pass) }))
+}
 
 /** The catalogue's rows for this project: each probe with its entry, what the project switched off, and its run in the newest full pass. */
 function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] {
@@ -351,7 +406,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
   }
   const builtIn = BUILT_IN_PROBES.map((name): HygieneProbeRow => {
     const catalogue = entryOf(name)
-    const base = { name, declared: false, target: null, catalogue } as const
+    const base = { name, declared: false, target: null, catalogue, partlyRun: false } as const
     const skip = hygiene.skip.find((s) => s.probe === name)
     if (skip) return { ...base, status: 'skipped', detail: skip.reason, findings: 0, ranAt: null }
     if (name === 'check' && !hygiene.check) {
@@ -361,6 +416,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
     return {
       ...base,
       status: last ? probeStatus(last.run) : 'never',
+      partlyRun: last?.run.partlyRun ?? false,
       detail: last?.run.detail ?? never,
       findings: last ? last.pass.report.findings.filter((f) => f.probe === name).length : 0,
       ranAt: last ? iso(last.pass.at) : null,
@@ -377,6 +433,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
       target: probe.target,
       catalogue: entryOf('probe'),
       status: last ? probeStatus(last.run) : 'never',
+      partlyRun: last?.run.partlyRun ?? false,
       detail: last?.run.detail ?? never,
       findings: last ? last.pass.report.findings.filter((f) => f.key === `probe:${probe.name}`).length : 0,
       ranAt: last ? iso(last.pass.at) : null,
@@ -387,6 +444,7 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
     declared: false,
     target: null,
     catalogue: entryOf('judgment'),
+    partlyRun: false,
     status: !pass
       ? 'never'
       : pass.judgment.outcome === 'failed'
@@ -428,8 +486,10 @@ export async function readProjectHygiene(
   sql: SQL,
   options: { now: Date; name: string; /** the read token: a work project is not found */ redact?: boolean },
 ): Promise<ProjectHygieneModel | null> {
-  const project = projectOf(await loadProjects(sql), options.name)
+  const projects = await loadProjects(sql)
+  const project = projectOf(projects, options.name)
   if (!project || (options.redact && project.work)) return null
+  const own = (await issuesOf(sql, projects, options.now)).get(project.name) ?? []
   const passes = await passesOf(sql, project, RECENT_PASSES)
   const standing = await standingPassOf(sql, project)
   const issues = new Map(
@@ -449,7 +509,17 @@ export async function readProjectHygiene(
       stale: standing?.report.stale.length ?? 0,
       slop: standing?.report.slop.length ?? 0,
     },
-    findings: findingRows(standing, issues),
+    findings: findingRows({
+      pass: standing,
+      issues,
+      since: standing
+        ? findingSince(
+            standing,
+            await fullPassKeys(sql, project, new Date(options.now.getTime() - FINDING_LOOKBACK_MS)),
+          )
+        : new Map(),
+      standings: standingsOf(own),
+    }),
     lifecycle: passes
       .flatMap((pass) => pass.lifecycle)
       .sort((a, b) => b.at.localeCompare(a.at))
@@ -532,6 +602,8 @@ export async function readProjectPage(
   const own = (row: { repo: string }) => projectOf(projects, row.repo)?.name === project.name
   const incidents = (await readIncidents(sql, new Date(now.getTime() - DIGEST_WINDOW_MS))).filter(own)
   const regressions = (await readOpenRegressions(sql)).filter(own)
+  const healed = (await readHealedRegressions(sql, new Date(now.getTime() - DIGEST_WINDOW_MS))).filter(own)
+  const standings = standingsOf(issues)
   const monitors: unknown[] = options.redact
     ? []
     : await sql`
@@ -565,12 +637,21 @@ export async function readProjectPage(
         kind: row.kind ?? 'incident',
         openedAt: iso(row.at),
         open: row.open,
+        standing: standings.get(row.issue_id) ?? null,
       })),
       regressions: regressions.map((row) => ({
         id: row.issue_id,
         title: row.title ?? row.issue_id,
         kind: row.kind ?? 'chore',
         at: iso(row.at),
+        standing: standings.get(row.issue_id) ?? null,
+      })),
+      healed: healed.map((row) => ({
+        id: row.issue_id,
+        title: row.title ?? row.issue_id,
+        kind: row.kind ?? 'chore',
+        at: iso(row.at),
+        closedAt: iso(row.closed_at),
       })),
       monitors: monitors.map((raw) => {
         const row = MonitorRow.parse(raw)

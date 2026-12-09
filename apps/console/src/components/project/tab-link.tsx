@@ -9,7 +9,7 @@ export const SCREEN_WORDS: Record<ProjectScreen, string> = {
   work: 'Work',
   plan: 'Plan',
   shipped: 'Shipped',
-  hygiene: 'Hygiene',
+  health: 'Health',
   setup: 'Setup',
 }
 
@@ -64,9 +64,9 @@ export function ScreenLink({
           {children}
         </Link>
       )
-    case 'hygiene':
+    case 'health':
       return (
-        <Link to="/projects/$name/hygiene" {...shared}>
+        <Link to="/projects/$name/health" {...shared}>
           {children}
         </Link>
       )

@@ -166,6 +166,8 @@ export const LANGUAGE = {
   probe:
     'A test signal a lead marks (probe: true) so it is stored dismissed and never held; its ack is dropped, detail probe',
   product: 'The name that groups plans and repos on the board',
+  production:
+    'What is wrong with the live app now: an open incident (a monitor or you reported it) or a regression (a shipped change that failed its watch), until its Issue is closed',
   program: 'The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles',
   project:
     "A repo the factory knows, described by its project.yaml (every key: docs/project.md). signals: says which automatic sources it listens to; a work repo listens to the owner and to the lead of an Issue, who speaks for him. host: names the host its alerts sit on (a key of config/infra.json's hosts), so its Kuma and HyperDX alerts join that host's incident. doctor: make doctor is the project saying whether this host can run it: a read-only command of seconds that exits non-zero with one line per missing prerequisite and its fix; while it is red the project's Issues stay queued (kind doctor, with those lines; not the Issue self-watch filed to fix it) and hygiene skips its check probe",
@@ -254,6 +256,8 @@ export const LANGUAGE = {
   surface: 'Console, Herdr, Iris, Argo, ntfy',
   'swap used':
     "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on the Factory page to find what writes memory out; a full but steady swap needs nothing",
+  sweep:
+    "The weekly pass that checks the project's default branch: build, dependencies, links, security advisories. What it finds is a finding and gets an Issue. A check that could not run is no finding. A finding's chip says how long it has stood, red over 7 days",
   switch:
     "The owner's setting of the queue or of one project: run or drain (see Queue state). It keeps who set it and when",
   'take the default':

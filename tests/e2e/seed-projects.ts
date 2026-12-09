@@ -54,7 +54,8 @@ export async function seedProjectPage(sql: SQL, now = new Date()): Promise<void>
     {
       ref: 'b'.repeat(40),
       runs: [{ probe: 'check', outcome: 'clean', detail: 'make check, 41s, exit 0' }],
-      findings: [],
+      // the broken links have stood since this pass, so their age chip is the red one
+      findings: [{ probe: 'links', key: 'links:docs/guide.md', title: BROKEN_LINKS, lines: [], count: 3 }],
       stale: [],
       slop: [],
     },
@@ -73,6 +74,7 @@ export async function seedProjectPage(sql: SQL, now = new Date()): Promise<void>
         { probe: 'links', outcome: 'found', detail: '1 file with broken links' },
         { probe: 'deps', outcome: 'clean', detail: 'no outdated package' },
         { probe: 'retired', outcome: 'skipped', detail: 'no retired words listed' },
+        { probe: 'advisories', outcome: 'failed', detail: 'no test slot' },
         { probe: 'probe', outcome: 'found', detail: 'bundle: make bundle-size, 3s, exit 1' },
       ],
       findings: [
@@ -97,4 +99,48 @@ export async function seedProjectPage(sql: SQL, now = new Date()): Promise<void>
     SELECT id, 'projects-e2e', ${new Date(now.getTime() - 72 * HOUR)}, ${new Date(now.getTime() - HOUR)}
     FROM factory.issues WHERE repo = ${RED_PROJECT} AND state <> 'closed' ORDER BY id LIMIT 1
     ON CONFLICT (issue_id) DO NOTHING`
+  await seedHealth(sql, now)
+}
+
+/**
+ * What `argo`'s Health tab shows: an open incident, an open regression, a finding with its Issue, a closed incident of a
+ * healed regression and a script's fix. The two regressed Issues are written straight to the tables, with no row columns
+ * filled, so the world's replay check leaves them alone.
+ */
+async function seedHealth(sql: SQL, now: Date): Promise<void> {
+  const ago = (hours: number) => new Date(now.getTime() - hours * HOUR)
+  const open = (await sql`
+    SELECT id FROM factory.issues WHERE repo = ${PROJECT} AND state <> 'closed' ORDER BY id LIMIT 2`) as {
+    id: string
+  }[]
+  const [incident, finding] = open.map((row) => row.id)
+  if (!incident || !finding) throw new Error(`${PROJECT} has fewer than two open Issues`)
+  const event = (issue: string, version: number, kind: string, at: Date, to: string, title: string) =>
+    sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${`event_health_${issue}_${version}`}, ${issue}, ${`health_${issue}_${version}`}, ${kind},
+        ${JSON.stringify({ repo: PROJECT, title, kind: 'bug', origin: 'factory' })}::text::jsonb, 'factory', ${at}, 'applied', ${version}, ${to})`
+  await sql`INSERT INTO factory.intake_incidents (issue_id, group_key, opened_at, last_alert_at)
+    VALUES (${incident}, 'health-e2e', ${ago(5)}, ${ago(1)}) ON CONFLICT (issue_id) DO NOTHING`
+  await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key)
+    VALUES (${finding}, 'hygiene', ${PROJECT}, 'links', 'links:docs/guide.md')`
+  const regression = 'issue_9600'
+  const healed = 'issue_9601'
+  await sql`INSERT INTO factory.issues (id, repo, state, version, outcome)
+    VALUES (${regression}, ${PROJECT}, 'queued', 2, NULL), (${healed}, ${PROJECT}, 'closed', 3, 'done')`
+  await event(regression, 1, 'filed', ago(200), 'queued', 'Checkout totals off by one')
+  await event(regression, 2, 'regressed', ago(96), 'queued', 'Checkout totals off by one')
+  await event(healed, 1, 'filed', ago(150), 'queued', 'Login button did nothing')
+  await event(healed, 2, 'regressed', ago(72), 'waiting', 'Login button did nothing')
+  await event(healed, 3, 'closed', ago(48), 'closed', 'Login button did nothing')
+  await sql`INSERT INTO factory.intake_incidents (issue_id, group_key, opened_at, last_alert_at)
+    VALUES (${healed}, 'health-e2e-closed', ${ago(120)}, ${ago(100)}) ON CONFLICT (issue_id) DO NOTHING`
+  await sql`UPDATE factory.hygiene_passes SET fixes = ${JSON.stringify([
+    {
+      key: 'links:docs/ops.md',
+      outcome: 'fixed',
+      detail: 'rewrote 2 links to the moved file',
+      output: [],
+      at: ago(20).toISOString(),
+    },
+  ])}::text::jsonb WHERE id = 'hygiene_e2e_new'`
 }

@@ -30,6 +30,7 @@ import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifacts.$id'
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
+import { Route as ProjectsNameHealthRouteImport } from './routes/projects.$name.health'
 import { Route as ProjectsNameHygieneRouteImport } from './routes/projects.$name.hygiene'
 import { Route as ProjectsNamePlanRouteImport } from './routes/projects.$name.plan'
 import { Route as ProjectsNameSetupRouteImport } from './routes/projects.$name.setup'
@@ -141,6 +142,11 @@ const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
+const ProjectsNameHealthRoute = ProjectsNameHealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
 const ProjectsNameHygieneRoute = ProjectsNameHygieneRouteImport.update({
   id: '/hygiene',
   path: '/hygiene',
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/artifacts/': typeof ArtifactsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
+  '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
@@ -220,6 +227,7 @@ export interface FileRoutesByTo {
   '/artifacts': typeof ArtifactsIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
+  '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
@@ -250,6 +258,7 @@ export interface FileRoutesById {
   '/artifacts/': typeof ArtifactsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
+  '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
@@ -280,6 +289,7 @@ export interface FileRouteTypes {
     | '/artifacts/'
     | '/projects/'
     | '/artifacts/$id'
+    | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
@@ -307,6 +317,7 @@ export interface FileRouteTypes {
     | '/artifacts'
     | '/projects'
     | '/artifacts/$id'
+    | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
@@ -336,6 +347,7 @@ export interface FileRouteTypes {
     | '/artifacts/'
     | '/projects/'
     | '/_reading/artifacts/$id'
+    | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
@@ -515,6 +527,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameIndexRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
+    '/projects/$name/health': {
+      id: '/projects/$name/health'
+      path: '/health'
+      fullPath: '/projects/$name/health'
+      preLoaderRoute: typeof ProjectsNameHealthRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
     '/projects/$name/hygiene': {
       id: '/projects/$name/hygiene'
       path: '/hygiene'
@@ -576,6 +595,7 @@ const ReadingRouteWithChildren =
   ReadingRoute._addFileChildren(ReadingRouteChildren)
 
 interface ProjectsNameRouteChildren {
+  ProjectsNameHealthRoute: typeof ProjectsNameHealthRoute
   ProjectsNameHygieneRoute: typeof ProjectsNameHygieneRoute
   ProjectsNamePlanRoute: typeof ProjectsNamePlanRoute
   ProjectsNameSetupRoute: typeof ProjectsNameSetupRoute
@@ -585,6 +605,7 @@ interface ProjectsNameRouteChildren {
 }
 
 const ProjectsNameRouteChildren: ProjectsNameRouteChildren = {
+  ProjectsNameHealthRoute: ProjectsNameHealthRoute,
   ProjectsNameHygieneRoute: ProjectsNameHygieneRoute,
   ProjectsNamePlanRoute: ProjectsNamePlanRoute,
   ProjectsNameSetupRoute: ProjectsNameSetupRoute,

@@ -76,7 +76,7 @@ function ProjectTabs({ name, counts }: { name: string; counts: ProjectPageModel[
     { screen: 'work', count: open },
     { screen: 'plan' },
     { screen: 'shipped', count: counts.done7d },
-    { screen: 'hygiene' },
+    { screen: 'health' },
     { screen: 'setup' },
   ]
   return (

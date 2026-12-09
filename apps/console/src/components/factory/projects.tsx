@@ -75,11 +75,11 @@ function Line({ line }: { line: ProjectLine }) {
       )}
     >
       <Link
-        to="/projects/$name/hygiene"
+        to="/projects/$name/health"
         params={{ name: line.name }}
         data-keynav=""
         className={cn(ROW_LINK, 'min-w-6 truncate font-medium @max-regular:font-semibold')}
-        onPointerEnter={() => prefetchProjectTab(line.name, 'hygiene')}
+        onPointerEnter={() => prefetchProjectTab(line.name, 'health')}
       >
         {line.name}
       </Link>
@@ -107,7 +107,7 @@ function Line({ line }: { line: ProjectLine }) {
 /**
  * The projects that need a look and why: one line each with the Issues left, the hygiene findings and the production
  * sentence, the worst first; a project with none of the three is folded into one line below. A line opens the project's
- * Hygiene tab, its health today. The read is `GET /v1/projects` (`docs/design/projects.md`).
+ * Health tab. The read is `GET /v1/projects` (`docs/design/projects.md`).
  */
 export function ProjectsSection({ now }: { now: number }) {
   const index = shotState(useProjectIndex())
@@ -116,7 +116,7 @@ export function ProjectsSection({ now }: { now: number }) {
   return (
     <Section
       title="Projects"
-      info="Worst first: an open incident, a regression, a finding older than 7 days, then the most Issues left. Held by your switch: you stopped the project's queue. Red dot: an incident or such a finding. Amber: a regression whose fix has not shipped. Grey: its fix is in Watch, shipped and still being checked. Hygiene is what the newest full check of the repo found. Issues left are not started or in work. A line opens the project's Hygiene tab."
+      info="Worst first: an open incident, a regression, a finding older than 7 days, then the most Issues left. Held by your switch: you stopped the project's queue. Red dot: an incident or such a finding. Amber: a regression whose fix has not shipped. Grey: its fix is in Watch, shipped and still being checked. Hygiene is what the newest full check of the repo found. Issues left are not started or in work. A line opens the project's Health tab."
     >
       <div className="grid min-w-0 gap-3 @container">
         {model ? (
