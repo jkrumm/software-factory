@@ -4,8 +4,6 @@ seat:
   moveUp: true
 after:
   - pg-away-switch
-gates:
-  - date: 2027-01-05
 facts:
   why: While he is away a page to his phone or a MacBook dialog reaches nobody, an Errand that needs his secret or hands cannot be answered, and a look Decision (class look in OWNER_CLASSES) blocks a UI chain for three weeks. 10 of 26 look answers took the recommendation with no note (D4, read friction 30 days).
   what: "apps/server/src/app/checkpoints-pages.ts (sendDuePages: incidentsOnly), apps/server/src/app/checkpoints-loop.ts (tryAnswer), apps/server/src/domains/checkpoints/decision.ts (a pure awayLookDue next to defaultDue), apps/server/src/app/checkpoints-errands.ts (reachOwner) with apps/server/src/app/checkpoints-approve.ts (approveErrand), apps/server/src/app/loops/desk.ts (the MacBook dialog push), apps/server/src/domains/errands/match.ts (normalizeCommand), apps/server/test/checkpoints/away.test.ts (new), docs/operations.md."

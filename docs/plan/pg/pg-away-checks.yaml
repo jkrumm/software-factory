@@ -8,8 +8,6 @@ after:
   - pg-away-park
   - pg-away-credit-cap
   - pg-away-letter
-gates:
-  - date: 2027-01-05
 facts:
   why: The T-7 list is only useful if each line closes itself. Errand requests close when their check exits 1 to 125 (errand request --check), so each line needs a command that exits 0 while it is still needed.
   what: "apps/cli/src/away-check.ts (new), apps/cli/src/run.ts (the hand-written verb table and its help line), apps/cli/test/away-check.test.ts (new), docs/operations.md. It calls reads that exist: factory read health, errand list, decision list, read needs, queue get, away get, plan show, read throughput, and the jobrun state file of the weekly drill (~/.local/state/jobs/com.jkrumm.software-factory-drill.json)."

@@ -4,8 +4,6 @@ seat:
   moveUp: true
 after:
   - pg-away-switch
-gates:
-  - date: 2027-01-05
 facts:
   why: The factory's judgments go through agw to the metered key; the gateway's wallet gate refuses only at the key's own ceiling. For three weeks nobody reads the spend, so the cap is the owner's brake (a revision 4 tendency).
   what: "apps/server/src/adapters/agw/port.ts (the AgwPort the loops call), apps/server/src/adapters/leads/spend.ts (readSpend: the key's rolling 30-day dollars from the usage-tracker snapshot, null when stale), apps/server/src/domains/capacity/away.ts, apps/server/src/app/away.ts, apps/server/test/away-cap.test.ts (new), docs/operations.md."
