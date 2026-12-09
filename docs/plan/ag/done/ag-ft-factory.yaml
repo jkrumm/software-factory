@@ -6,6 +6,8 @@ prio: -50
 needs:
   - ag-ft-agw
   - "#5256"
+issue: 6179
+outcome: done
 facts:
   why: The Throughput Engineer's judgment needs a caller. It touches the throughput loop's files, which the core freezes while the owner is away (11 February to 1 March 2027), so it lands before he leaves, not after his return.
   what: apps/server/src/app/loops/throughput.ts, apps/server/src/domains/improve/throughput.ts (the packet builder, no I/O), packages/contract/src/loops.ts and fixtures/loops.json (request and answer copied from the agw workflow's schema), apps/server/src/kernel/workflows.ts, apps/server/test/loops/throughput.test.ts.

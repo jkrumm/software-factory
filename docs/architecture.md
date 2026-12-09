@@ -324,7 +324,7 @@ docs-check` fails when it is stale):
 | `errands` | 1 h | `factory-errand-needed` |
 | `reviews` | 15 min | none |
 | `desk` | 15 min | `factory-errand` |
-| `throughput` | 24 h | none |
+| `throughput` | 24 h | `factory-throughput` |
 | `basalt-drift` | 1 h | none |
 | `telemetry-review` | 24 h | `telemetry-review` |
 | `team` | 45 s | none |
@@ -505,6 +505,15 @@ peak budget for a step), and the query that reads it again.
 **The ledger.** A filing is `open`, then `shipped` or `dropped`. `READ_AFTER_DAYS.throughput` (3) days after the ship the loop reads the figure again (`figureOf`): `moved` when it fell by
 10 % of the before, else `flat` or `worse`, `unmeasured` when the window is empty. A moved finding leaves the ranking until the window has left the days
 before its ship; one that did not is ranked again at once, naming the earlier attempt (`reopens`).
+
+**The Throughput Engineer's review** (`throughputReview`, `domains/improve/throughput-review.ts`). After each nightly pass, and once after a start that follows a
+deploy which changed the lead brief, a program or a hook (`ROLLOUT_PATHS`; the paths come from the git history of the factory's checkout up to `FACTORY_VERSION`),
+the loop builds a packet in code (the ranking, the failed runs, the step peaks over their budget, the improvements the ledger read lately and the deploys since the last
+answer) and asks `agw factory-throughput` (`WORKFLOWS.throughputReview`) for at most five items. A call is claimed in `loop_calls` (loop `throughput-review`, subject
+`nightly:<day>` or `rollout:<commit>`), so a replay asks nothing twice, and at most 12 a day. Each item goes through the finder gate and intake like the pass's own improvements and
+is written to the ledger with its figure and direction (a figure is one of the packet, so the ledger can read it again 3 days after the ship). A `file` or `next-lever` item
+waits while its subject has a finding open; a `revert-ask` or `mute-finder` files an Issue to the repo it names and nothing is reverted or muted. An `owner-report` is not filed.
+The cost cap of one call cannot be sent: the CLI reads the packet from stdin only, and agw's `maxCostUsd` is a top-level property of a run's input.
 
 **A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued. Its lead
 writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.

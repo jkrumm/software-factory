@@ -1,4 +1,4 @@
-export type CallLoop = 'steward' | 'triage' | 'telemetry-review'
+export type CallLoop = 'steward' | 'triage' | 'telemetry-review' | 'throughput-review'
 export type CallOutcome = 'answered' | 'rejected' | 'failed'
 
 /** One ask of an agw workflow about one subject, as stored: the claim, then how it ended. A round is the nth try. */
@@ -6,7 +6,7 @@ export interface CallRow {
   /** the idempotency key of the agw run */
   key: string
   loop: CallLoop
-  /** what the loop asks about: an Issue id (steward, triage) or a project (telemetry-review) */
+  /** what the loop asks about: an Issue id (steward, triage), a project (telemetry-review) or the factory (throughput-review) */
   scope: string
   /** what it is about: `wait:<version>` for a stall, `settle` for an Issue settling */
   subject: string

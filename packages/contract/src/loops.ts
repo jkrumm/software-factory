@@ -269,6 +269,111 @@ export const TelemetryReviewAnswer = z
     path: ['findings'],
   })
 
+// ---- factory-throughput ---------------------------------------------------------------------------------------------------
+
+export const THROUGHPUT_ITEM_KINDS = ['file', 'next-lever', 'revert-ask', 'mute-finder', 'owner-report'] as const
+
+/** A repo, KPI or unit goes into the workflow's prompt and into comparisons: plain characters, no prose rides on it. */
+const PlainName = z
+  .string()
+  .max(80)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._/% -]*$/, 'a plain name')
+const ShortText = z.string().max(300)
+const At = z.string().max(40)
+const Direction = z.enum(['up', 'down'])
+
+/** One measured figure of the packet: the only numbers an item may start from. */
+const PacketFigure = z.object({ kpi: PlainName, value: z.number(), unit: PlainName })
+
+/**
+ * What the factory builds in code from its own reads and hands the Throughput Engineer's workflow (`agw factory-throughput`).
+ * Every list may be left out. Texts are data; `repos` and their checkouts are the factory's routing. The CLI reads this whole
+ * object from stdin as the workflow's one `packet` property.
+ */
+export const ThroughputReviewRequest = z.object({
+  at: At,
+  /** the last run, which `deploys` count from */
+  since: At.optional(),
+  repos: z
+    .array(z.object({ repo: PlainName, checkout: CheckoutPath }))
+    .min(1)
+    .max(40),
+  candidates: z
+    .array(
+      z.object({
+        repo: PlainName,
+        subject: ShortText,
+        figure: PacketFigure,
+        costMinutes: z.number().optional(),
+        detail: z.string().max(2_000).optional(),
+      }),
+    )
+    .max(50)
+    .default([]),
+  failingTests: z
+    .array(z.object({ repo: PlainName, test: ShortText, path: ShortText.optional(), figure: PacketFigure }))
+    .max(50)
+    .default([]),
+  /** the top steps of the capacity read */
+  steps: z
+    .array(z.object({ repo: PlainName, step: ShortText, figure: PacketFigure }))
+    .max(30)
+    .default([]),
+  /** improvement Issues at their read-after day */
+  improvements: z
+    .array(
+      z.object({
+        repo: PlainName,
+        issue: PlainName,
+        title: ShortText,
+        kpi: PlainName,
+        unit: PlainName,
+        direction: Direction,
+        before: z.number(),
+        target: z.number(),
+        after: z.number().nullable(),
+        shippedAt: At,
+      }),
+    )
+    .max(30)
+    .default([]),
+  /** the factory deploys since the last run, with their changed paths */
+  deploys: z
+    .array(z.object({ repo: PlainName, commit: PlainName, at: At, paths: z.array(ShortText).max(50) }))
+    .max(50)
+    .default([]),
+  /** the owner's own idle interactive sessions, for a report to him; the factory sends none yet */
+  owner: z
+    .object({
+      idleSessions: z
+        .array(z.object({ label: ShortText, ageDays: z.number().min(0), footprintMib: z.number().min(0) }))
+        .max(100),
+      leadFootprintMib: z.number().positive(),
+      classMib: z.number().min(0).optional(),
+    })
+    .optional(),
+})
+
+/** One item of the answer: the guard of the workflow kept it, so its figure is one of the packet and each cite holds. */
+export const ThroughputReviewItem = z.object({
+  kind: z.enum(THROUGHPUT_ITEM_KINDS),
+  repo: PlainName,
+  title: z.string().trim().min(1).max(160),
+  facts: z.string().trim().min(1).max(4_000),
+  figure: z.object({ kpi: PlainName, before: z.number(), target: z.number(), unit: PlainName, direction: Direction }),
+  /** each a path of the item's repo checkout (`path` or `path:line`) or a factory read command */
+  cites: z.array(z.string().trim().min(1).max(1_000)).max(50),
+})
+
+/** At most five items, what the guard dropped and why, and one line of reason. */
+export const ThroughputReviewAnswer = z.object({
+  items: z.array(ThroughputReviewItem).max(5),
+  dropped: z.array(
+    z.object({ kind: z.enum(THROUGHPUT_ITEM_KINDS), repo: z.string(), title: z.string(), why: z.string() }),
+  ),
+  reason: z.string(),
+})
+
 // ---- the loops, as the routes show them ----------------------------------------------------------------------------------
 
 export const LOOP_NAMES = [

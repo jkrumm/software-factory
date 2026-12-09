@@ -173,6 +173,7 @@ function requests(repo: string, w: World): Record<Exclude<WorkflowName, 'endeavo
     errandNeeded: { ...fixture.errandNeeded.input, errand: { ...fixture.errandNeeded.input.errand, id: w.errand } },
     hygiene: fixture.hygiene.input,
     telemetryReview: fixture.telemetryReview.input,
+    throughputReview: fixture.throughputReview.input,
   }
 }
 

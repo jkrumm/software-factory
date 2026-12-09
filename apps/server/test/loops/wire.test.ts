@@ -43,6 +43,7 @@ const EXAMPLES = {
   amend: { request: fixture.triage.amendInput, answer: fixture.triage.amendOutput },
   hygiene: { request: fixture.hygiene.input, answer: fixture.hygiene.output },
   telemetryReview: { request: fixture.telemetryReview.input, answer: fixture.telemetryReview.output },
+  throughputReview: { request: fixture.throughputReview.input, answer: fixture.throughputReview.output },
   screen: { request: fixture.screen.input, answer: fixture.screen.output },
   endeavourWords: { request: fixture.endeavourWords.input, answer: fixture.endeavourWords.output },
 } satisfies Record<WorkflowName, { request: unknown; answer: unknown }>
@@ -112,6 +113,7 @@ test('the table sends agw the names it always has, and every key starts with its
     amend: 'factory-triage',
     hygiene: 'factory-hygiene',
     telemetryReview: 'telemetry-review',
+    throughputReview: 'factory-throughput',
     screen: 'factory-screen',
     endeavourWords: 'digest',
   })

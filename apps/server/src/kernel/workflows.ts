@@ -11,6 +11,8 @@ import {
   StewardStall,
   TelemetryReviewAnswer,
   TelemetryReviewRequest,
+  ThroughputReviewAnswer,
+  ThroughputReviewRequest,
   TriageAmendRequest,
   TriageAnswer,
   TriageSettleRequest,
@@ -133,6 +135,18 @@ export const WORKFLOWS = {
     answer: TelemetryReviewAnswer,
     keyed: ['telemetry-review'],
     failsWhenUnavailable: true,
+    retry: { tries: 3, backoffMs: 6 * HOUR },
+  }),
+  /**
+   * the Throughput Engineer's judgment over the packet the throughput loop builds: asked after each nightly pass and after a
+   * rollout of the brief, a program or a hook. A failed call is claimed again after the gap, up to three rounds.
+   */
+  throughputReview: workflow({
+    agw: 'factory-throughput',
+    request: ThroughputReviewRequest,
+    answer: ThroughputReviewAnswer,
+    keyed: ['throughput-review'],
+    failsWhenUnavailable: false,
     retry: { tries: 3, backoffMs: 6 * HOUR },
   }),
   /** the Judge's look at one quarantined signal */
