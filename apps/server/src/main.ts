@@ -600,8 +600,6 @@ async function serve(booted: Booted): Promise<void> {
         queueReasons,
         machine,
         slots,
-        roadmapPlans: plansOfRoadmap,
-        projectGroupsFile: settings.projectGroupsFile,
         productsFile: DEFAULT_PRODUCTS_FILE,
         seatTable,
       },
@@ -655,7 +653,7 @@ async function serve(booted: Booted): Promise<void> {
   })
   const leadsTick = loopSettings.intervalMs.leads
 
-  // a failed planning read throws: the roadmap answers with no open plan, the headline says its supply is unread
+  // a failed planning read throws: the roadmap answers with no open plan
   const plansOfRoadmap = async () => {
     const states = await planning.planning.projects()
     if (!states.ok) throw new Error('the plans were not read')

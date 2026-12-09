@@ -96,6 +96,7 @@ const BY_ROOT: Record<string, RootRule> = {
   chain: listsAffected,
   pulse: listsAffected,
   'plan-roadmap': debouncedRoot,
+  runway: debouncedRoot,
   'project-index': listsAffected,
   'project-page': listsAffected,
   'project-plan': listsAffected,

@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test'
+import { RunwayModel } from '@software-factory/contract'
+import { laterLine, planNext, runwayRows, runwayWords, shippedIn } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { routePlans } from './roadmap-fixture.ts'
@@ -19,7 +21,7 @@ interface Pulse {
   headline: { parts: { text: string; target: 'board' | 'needs' | 'capacity' | null }[] }
 }
 
-const LISTS = ['pulse-waits', 'pulse-read'] as const
+const LISTS = ['pulse-runway', 'pulse-waits', 'pulse-read'] as const
 
 /** The blocks the Pulse no longer draws: the Products board, Done, the Engine card, To plan, the week grid and the old ones. */
 const REMOVED = [
@@ -56,7 +58,8 @@ test('at the desk the roadmap stands left of the lists, which stand beside it', 
   }
   const roadmap = await box('pulse-main')
   for (const id of LISTS) expect((await box(id)).x).toBeGreaterThan(roadmap.x + roadmap.width)
-  // Waits on you stands above To read in the right column
+  // the runway stands on top of the right column, Waits on you above To read
+  expect((await box('pulse-waits')).y).toBeGreaterThan((await box('pulse-runway')).y)
   expect((await box('pulse-read')).y).toBeGreaterThan((await box('pulse-waits')).y)
   for (const id of REMOVED) await expect(page.getByTestId(id)).toHaveCount(0)
 })
@@ -66,6 +69,45 @@ const figure = async (page: Page, id: string): Promise<number> => {
   const text = await page.getByTestId('pulse-counts').locator(`[data-count="${id}"]`).innerText()
   return Number.parseInt(text, 10)
 }
+
+test('the runway shows the total and a row per project of the read, the shortest first', async ({ page }) => {
+  await routePlans(page)
+  // the card reads once a minute: its own answer is the one the screen is held to
+  const read = page.waitForResponse((response) => response.url().endsWith('/v1/runway'))
+  await page.goto('/')
+  const model = RunwayModel.parse(await (await read).json())
+  const card = page.getByTestId('pulse-runway')
+  const total = card.getByTestId('runway-total')
+  const figure = (id: string) => total.locator(`[data-figure="${id}"] span`).first()
+  await expect(figure('runway')).toHaveText(runwayWords(model.all))
+  await expect(figure('running')).toHaveText(String(model.all.running))
+  await expect(figure('shipped24h')).toHaveText(String(model.shipped24h))
+  await expect(figure('shipped7d')).toHaveText(String(shippedIn(model.all, 7)))
+
+  const { dry, queued } = runwayRows(model)
+  expect(queued.length).toBeGreaterThan(0)
+  expect(dry.length).toBeGreaterThan(0)
+  await card.getByTestId('runway-dry').click()
+  const rows = card.getByTestId('runway-row')
+  await expect(rows).toHaveCount(model.projects.length)
+  // nothing queued is the shortest, then the queued by the low end of the range
+  expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-project')))).toEqual(
+    [...dry, ...queued].map((p) => p.project),
+  )
+  const lows = queued.map((p) => p.days?.low ?? Infinity)
+  expect(lows).toEqual([...lows].sort((a, b) => a - b))
+  for (const project of queued) {
+    const row = card.locator(`[data-testid="runway-row"][data-project="${project.project}"]`)
+    await expect(row.getByTestId('runway-range')).toHaveText(runwayWords(project))
+    await expect(row.locator('[data-count="ready"]')).toHaveText(String(project.ready))
+    await expect(row.getByTestId('runway-plan')).toHaveCount(planNext(project) ? 1 : 0)
+  }
+
+  // a row that waits for a date is in the line under the block and in no count: quartz holds dated rows alone
+  expect(model.later.filter((one) => one.kind === 'date' && one.project === 'quartz').length).toBeGreaterThan(0)
+  expect(model.projects.find((p) => p.project === 'quartz')).toMatchObject({ ready: 0, blocked: 0 })
+  await expect(card.getByTestId('runway-later')).toHaveText(laterLine(model.later) ?? '')
+})
 
 test('the counts line equals Needs you, Reading and the shipped read, and the page only reads', async ({
   page,
@@ -209,7 +251,7 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 390,
     height: 844,
-    ids: ['pulse-roadmap', 'pulse-waits', 'pulse-read'],
+    ids: ['pulse-roadmap', ...LISTS],
     absent: REMOVED,
   },
 ] as const) {

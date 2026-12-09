@@ -68,6 +68,29 @@ export function runwayRangeOf(paces: readonly Pick<RunwayPace, 'days'>[]): Runwa
   return { low: Math.min(...known), high: known.length < paces.length ? null : Math.max(...known) }
 }
 
+/** One end of a range: hours under a day, else days with one decimal, whole from ten. */
+function end(days: number): { value: string; unit: string } {
+  if (days < 1) {
+    const hours = Math.round(days * 24)
+    return hours === 0 ? { value: 'under 1', unit: 'h' } : { value: String(hours), unit: 'h' }
+  }
+  const value = String(days < 10 ? Math.round(days * 10) / 10 : Math.round(days))
+  return { value, unit: value === '1' ? 'day' : 'days' }
+}
+
+/** A range of days in words, the unit said once where both ends share it: "2–3 h", "1.2–2 days", "2 h to 18 days". */
+export function runwayRangeWords({ low, high }: RunwayRange): string {
+  const from = end(low)
+  if (high === null) return `at least ${from.value} ${from.unit}`
+  const to = end(high)
+  const sameUnit = low < 1 === high < 1
+  if (from.value === to.value && sameUnit) return `${to.value} ${to.unit}`
+  // "under 1" takes no dash, and two units are said at their own ends
+  return sameUnit && !from.value.startsWith('under')
+    ? `${from.value}–${to.value} ${to.unit}`
+    : `${from.value} ${from.unit} to ${to.value} ${to.unit}`
+}
+
 export const RunwayFigure = z.strictObject({
   /** the working minutes of the running, ready and work-blocked Issues; null: no Issue ran to weigh them by */
   minutes: count.nullable(),
@@ -107,6 +130,8 @@ export const RunwayModel = z
     at: z.iso.datetime(),
     /** false: the queue reasons were not read, so a held Issue may count as ready */
     queueRead: z.boolean(),
+    /** the Issues shipped in the 24 hours before `at`, counted as the headline counts them */
+    shipped24h: count,
     all: RunwayFigure,
     projects: z.array(RunwayProject),
     /** by date, the undated last */

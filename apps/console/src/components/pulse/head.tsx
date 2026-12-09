@@ -9,9 +9,9 @@ import { ageShort } from '@/lib/pulse-page'
 const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
-/** Where a part of the headline is looked at: the roadmap on this page, what waits on him, or Capacity. */
+/** Where a part of the headline is looked at: the runway on this page, what waits on him, or Capacity. */
 const HEADLINE_LINK: Record<HeadlineTarget, { to: '/' | '/needs-you' | '/factory'; hash?: string }> = {
-  board: { to: '/', hash: 'pulse-roadmap' },
+  board: { to: '/', hash: 'pulse-runway' },
   needs: { to: '/needs-you' },
   capacity: { to: '/factory' },
 }
@@ -29,7 +29,9 @@ export function Headline({ pulse, query }: { pulse?: PulseModel; query: QuerySta
   return (
     <p data-testid="pulse-head" className="min-w-0 text-lg font-semibold text-balance">
       {pulse.headline.parts.map((part, at) => {
-        const words = at === 0 ? part.text.charAt(0).toUpperCase() + part.text.slice(1) : part.text
+        const first = at === 0 ? part.text.charAt(0).toUpperCase() + part.text.slice(1) : part.text
+        // a range ("2–3 h") stays on one line: no break beside its dash
+        const words = first.replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2')
         return (
           <Fragment key={part.text}>
             {part.target ? (
