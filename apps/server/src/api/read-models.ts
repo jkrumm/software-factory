@@ -594,7 +594,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           hosts,
         })
         const who = caller(request)
-        if (who === 'owner' || who === 'orchestrator') return Response.json(MachinesModel.parse(model))
+        if (who === 'owner' || who === 'orchestrator' || who === 'hermes')
+          return Response.json(MachinesModel.parse(model))
         return Response.json(MachinesModel.parse(redactMachines(model, await loadOpenProjects(deps.sql))))
       },
       {
@@ -1036,7 +1037,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         })
         // only the owner and the orchestrator hear a work repo's name: for anyone else its queued hours are summed under one
         const who = caller(request)
-        if (who === 'owner' || who === 'orchestrator') return Response.json(CapacityLoopModel.parse(model))
+        if (who === 'owner' || who === 'orchestrator' || who === 'hermes')
+          return Response.json(CapacityLoopModel.parse(model))
         return Response.json(CapacityLoopModel.parse(redactCapacityLoop(model, await loadOpenProjects(deps.sql))))
       },
       {
@@ -1073,7 +1075,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         )
         // a lead's read keeps every figure and loses the names of work repos and tenants
         const who = caller(request)
-        if (who === 'owner' || who === 'orchestrator') return Response.json(model)
+        if (who === 'owner' || who === 'orchestrator' || who === 'hermes') return Response.json(model)
         return Response.json(ThroughputModel.parse(redactThroughput(model, await loadOpenProjects(deps.sql))))
       },
       {

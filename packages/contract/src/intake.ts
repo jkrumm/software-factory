@@ -52,7 +52,7 @@ export const DoorSource = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'not a sour
 
 export const SIGNAL_STATES = ['held', 'filed', 'amended', 'incident', 'promoted', 'dismissed'] as const
 /** Who turned a signal away. `triage` and `screen` are the two judges; `judge` is what both stored before they were told apart (read as unknown). */
-export const DISMISSERS = ['owner', 'orchestrator', 'triage', 'screen', 'judge', 'probe'] as const
+export const DISMISSERS = ['owner', 'orchestrator', 'owner:hermes', 'triage', 'screen', 'judge', 'probe'] as const
 export const SIGNAL_KINDS = ['alert', 'request', 'feedback', 'remark'] as const
 export const SIGNAL_TRUSTS = ['owner', 'machine', 'agent', 'outside'] as const
 

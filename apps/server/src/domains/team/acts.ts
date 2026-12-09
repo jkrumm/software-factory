@@ -9,7 +9,12 @@ interface ActCount {
 
 /** Whose later change undoes a member's act: a person, a lead or another member. The factory's own loops never do. */
 const undoes = (actor: string, own: string): boolean =>
-  actor !== own && (actor === 'owner' || actor === 'orchestrator' || actor === 'lead' || isMemberActor(actor))
+  actor !== own &&
+  (actor === 'owner' ||
+    actor === 'orchestrator' ||
+    actor === 'owner:hermes' ||
+    actor === 'lead' ||
+    isMemberActor(actor))
 
 /** One write of an act's field on an Issue, by anyone: what a member did, or what came after it. */
 export type FieldWrite = { issue: string; actor: string; at: Date; order: number } & (

@@ -133,7 +133,7 @@ export const QueueSwitch = z
   .object({
     state: z.enum(['run', 'drain']),
     setAt: z.string(),
-    setBy: z.enum(['owner', 'orchestrator']).nullable(),
+    setBy: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
     reason: z.string().nullable(),
     until: z.string().nullable().default(null),
     lapsed: z.boolean().default(false),

@@ -127,7 +127,7 @@ const NoAnswerInput = z.object({
 })
 
 const STEPS = ['policy', 'judge', 'default', 'owner'] as const
-const ANSWERERS = [...STEPS, 'orchestrator'] as const
+const ANSWERERS = [...STEPS, 'orchestrator', 'owner:hermes'] as const
 const ARTIFACT_KINDS = ['concept', 'spec', 'decision', 'report'] as const
 export const VERDICTS = ['looks_good', 'with_notes', 'changes', 'no_longer_applies'] as const
 
@@ -694,6 +694,7 @@ export const ErrandView = z
       .enum([
         'owner',
         'orchestrator',
+        'owner:hermes',
         'lead',
         'check',
         'judge',

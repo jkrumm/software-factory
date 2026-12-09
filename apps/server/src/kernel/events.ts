@@ -34,11 +34,10 @@ export type Actor = (typeof ACTORS)[number] | PlanActor
 export const PRODUCTION_ANALYST = 'team:production-analyst' satisfies Actor
 
 /**
- * The two principals the routes resolve a caller to: the owner himself and his delegate agent. `owner:hermes` is an actor the
- * event table accepts, not yet a caller: its class, token and routes are row hw-ses-hermes-caller, which widens this with the
- * stores whose columns take it.
+ * The principals the routes resolve an owner-rights call to: the owner himself, his delegate agent and Hermes (`owner:hermes`,
+ * the `hermes` caller), each under its own name in the log.
  */
-export type OwnerActor = Extract<Actor, 'owner' | 'orchestrator'>
+export type OwnerActor = Extract<Actor, 'owner' | 'orchestrator' | 'owner:hermes'>
 
 /**
  * The members of the teams, by name. Each acts as `team:<name>` and calls the API with a token derived for it

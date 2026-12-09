@@ -156,7 +156,7 @@ export const took = (recorded: Recorded): boolean =>
 export interface NoteInput {
   issueId: IssueId
   text: string
-  /** `owner` or `orchestrator` for their tokens (text unfenced); `factory` for an agent's and a member's actor for a member's, whose text the lead reads fenced as data */
+  /** `owner`, `orchestrator` or `owner:hermes` for their tokens (text unfenced); `factory` for an agent's and a member's actor for a member's, whose text the lead reads fenced as data */
   actor: OwnerActor | MemberActor | 'factory'
   wake?: boolean | undefined
   call?: string | undefined
@@ -197,7 +197,7 @@ export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutc
       event: {
         kind: 'woken',
         payload: { since: noted.value.issue.wait?.since ?? 1, detail: 'the owner woke it with a note' },
-        actor: input.actor === 'orchestrator' ? 'orchestrator' : 'owner',
+        actor: input.actor === 'orchestrator' || input.actor === 'owner:hermes' ? input.actor : 'owner',
       },
     })
     return woken.ok ? ok({ noted: noted.value, woken: woken.value }) : woken

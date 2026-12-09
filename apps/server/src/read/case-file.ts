@@ -93,7 +93,9 @@ async function issuePart(tx: SQL, id: string, title: string) {
   const replaced = new Set(amended?.replaces ?? [])
   const filing = notes.filter((note) => note.version < settledAt && !replaced.has(note.version))
   const owner = notes.filter(
-    (note) => note.version > settledAt && (note.actor === 'owner' || note.actor === 'orchestrator'),
+    (note) =>
+      note.version > settledAt &&
+      (note.actor === 'owner' || note.actor === 'orchestrator' || note.actor === 'owner:hermes'),
   )
   const text = [cut(title, CUT.title), cut(signal?.text, CUT.issueText)].filter(Boolean).join('\n\n')
   const facts = cut(

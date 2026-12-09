@@ -36,6 +36,7 @@ const ErrandRow = z.object({
     .enum([
       'owner',
       'orchestrator',
+      'owner:hermes',
       'lead',
       'check',
       'judge',

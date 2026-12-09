@@ -15,15 +15,15 @@ const TRUST_RANK = { outside: 0, agent: 1, owner: 2 } as const
  * the owner's voice through Hermes and nothing else: its `from` is exactly `owner:hermes` (trust `owner`), any other is refused.
  */
 export function envelopeOfRequest(body: SignalRequest, caller: RequestCaller): Result<Signal, IntakeRefusal> {
-  if (caller === 'signal' && body.from !== SIGNAL_SOURCE) {
-    return refuse('trust_refused', `the signal token may file only as ${SIGNAL_SOURCE}, not as ${body.from}`)
+  if ((caller === 'signal' || caller === 'hermes') && body.from !== SIGNAL_SOURCE) {
+    return refuse('trust_refused', `the ${caller} token may file only as ${SIGNAL_SOURCE}, not as ${body.from}`)
   }
   const [kind, who] = body.from.split(':') as [string, string | undefined]
   const claimed = kind === 'owner' ? 'owner' : kind === 'agent' ? 'agent' : 'outside'
   // The orchestrator files with the owner's ceiling: it is his delegate, and the trust column is not widened for it. A member
   // is an agent: it files with an agent's ceiling.
   const ceiling =
-    caller === 'owner' || caller === 'orchestrator' || caller === 'signal'
+    caller === 'owner' || caller === 'orchestrator' || caller === 'signal' || caller === 'hermes'
       ? 'owner'
       : caller === 'agent' || caller === 'member'
         ? 'agent'

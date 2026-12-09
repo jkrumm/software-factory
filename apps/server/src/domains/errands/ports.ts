@@ -77,10 +77,24 @@ export interface ErrandJoin {
 }
 
 export type ClosedKind = 'done' | 'not_needed' | 'expired' | 'superseded' | 'turned_away' | 'turned_back'
-export type ClosedBy = 'owner' | 'orchestrator' | 'lead' | 'check' | 'judge' | 'loop' | 'request' | MemberActor
+export type ClosedBy =
+  | 'owner'
+  | 'orchestrator'
+  | 'owner:hermes'
+  | 'lead'
+  | 'check'
+  | 'judge'
+  | 'loop'
+  | 'request'
+  | MemberActor
 
 /** Whose turn-back declines a need, so the same need raised again soon is held: the owner, his delegate and the members. */
-export const DECLINERS: readonly ClosedBy[] = ['owner', 'orchestrator', ...MEMBER_NAMES.map(memberActor)]
+export const DECLINERS: readonly ClosedBy[] = [
+  'owner',
+  'orchestrator',
+  'owner:hermes',
+  ...MEMBER_NAMES.map(memberActor),
+]
 
 /**
  * The errands domain's tables, inside one transaction. A database failure throws and aborts the transaction; the unit of

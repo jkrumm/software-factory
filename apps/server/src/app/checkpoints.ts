@@ -85,7 +85,7 @@ import type { IssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
-import { type CollabActor, isMemberActor, type MemberActor } from '../kernel/events.ts'
+import { type CollabActor, isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
@@ -485,7 +485,10 @@ export async function answerIn(
     return ok({ status: 'withdrawn', decision: withdrawn ?? fresh })
   }
 
-  const actor = answering.by === 'owner' || answering.by === 'orchestrator' ? answering.by : 'factory'
+  const actor =
+    answering.by === 'owner' || answering.by === 'orchestrator' || answering.by === 'owner:hermes'
+      ? answering.by
+      : 'factory'
   if (answering.note) {
     const noted = applied(
       await recordIn(work, deps, {
@@ -534,7 +537,7 @@ export interface Answered {
  */
 export function answerDecision(
   deps: CheckpointDeps,
-  input: { decisionId: DecisionId; answer: unknown; note?: string; form?: string; by?: 'owner' | 'orchestrator' },
+  input: { decisionId: DecisionId; answer: unknown; note?: string; form?: string; by?: OwnerActor },
 ): Promise<CheckpointResult<Answered>> {
   const text = typeof input.answer === 'string' ? input.answer.trim() : ''
   const note = input.note?.trim() || null
@@ -1711,7 +1714,7 @@ export interface ErrandRun {
 }
 
 /** Who closes an Errand by a verb: the owner, his delegate, a member (as itself) or a lead. */
-export type ErrandCloser = 'owner' | 'orchestrator' | 'lead' | MemberActor
+export type ErrandCloser = OwnerActor | 'lead' | MemberActor
 
 /** The orchestrator and a member close only on evidence, as `done`, recorded as themselves. */
 const isDelegate = (by: ErrandCloser | undefined): boolean =>

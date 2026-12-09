@@ -122,34 +122,55 @@ describe('the policy table', () => {
   })
 
   test('the throughput read names tenants and repos of work repos: a lead gets it redacted, the read token not at all', () => {
-    expect(allowed('GET', '/v1/throughput')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('GET', '/v1/throughput')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
   })
 
   test('failed test names are a repo’s own words: a lead reads them, the read token does not', () => {
-    expect(allowed('GET', '/v1/test-failures')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('GET', '/v1/test-failures')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
   })
 
   test('the project digests are a read route: owner, orchestrator, agent and the read token (which gets no words of a work repo)', async () => {
-    expect(allowed('GET', '/v1/projects/digests')).toEqual(['owner', 'orchestrator', 'agent', 'read', 'member'])
+    expect(allowed('GET', '/v1/projects/digests')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'read',
+      'member',
+    ])
     // the letter quotes the team's words: its narrow row stands before `GET /v1/*`
-    expect(allowed('GET', '/v1/letter')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('GET', '/v1/letter')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
     expect(ruleFor('GET', '/v1/projects/digests')?.route).toBe('/v1/projects/digests')
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/digests')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
   })
 
   test("a project's plan rows are a read route: a lead reads them, and so is project show", async () => {
-    expect(allowed('GET', '/v1/projects/:name/plan')).toEqual(['owner', 'orchestrator', 'agent', 'read', 'member'])
+    expect(allowed('GET', '/v1/projects/:name/plan')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'read',
+      'member',
+    ])
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/:name/plan')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
   })
 
   test('the planning context packet is a read route: a sitting, a lead and the read token read it', async () => {
-    expect(allowed('GET', '/v1/planning/context')).toEqual(['owner', 'orchestrator', 'agent', 'read', 'member'])
+    expect(allowed('GET', '/v1/planning/context')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'read',
+      'member',
+    ])
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/planning/context')).toBe(
       true,
     )
@@ -175,31 +196,71 @@ describe('the policy table', () => {
     expect(signal).toEqual(['POST /signals'])
   })
 
+  test('the hermes caller takes the owner rows and is off the verdict, the approve, the read mark, the Errand close and the team record', () => {
+    for (const [method, route] of [
+      ['POST', '/v1/decisions/:id/answer'],
+      ['POST', '/issues/:id/pause'],
+      ['PUT', '/queue'],
+      ['POST', '/v1/plans/pause'],
+      ['POST', '/signals'],
+      ['GET', '/v1/errands'],
+    ] as const) {
+      expect(allowed(method, route)).toContain('hermes')
+    }
+    for (const [method, route] of [
+      ['POST', '/v1/artifacts/:id/verdict'],
+      ['POST', '/v1/errands/:id/approve'],
+      ['POST', '/v1/artifacts/:id/read'],
+      ['POST', '/v1/errands/:id/done'],
+      ['POST', '/v1/team/note'],
+      ['POST', '/v1/team/resume'],
+      ['POST', '/issues/:id/ship'],
+      ['POST', '/v1/artifact-collections/:id/read'],
+    ] as const) {
+      expect(allowed(method, route)).not.toContain('hermes')
+    }
+  })
+
+  test('the hermes caller is on no lead-only, door or person row', async () => {
+    const lead: readonly Caller[] = ['owner', 'orchestrator', 'agent']
+    const wrong = (await routes())
+      .filter(({ method, route }) => {
+        const callers = allowed(method, route)
+        if (callers === 'public' || !callers.includes('hermes')) return false
+        return lead.every((c) => callers.includes(c)) && callers.length === lead.length
+      })
+      .map(({ method, route }) => `${method} ${route}`)
+    expect(wrong).toEqual([])
+  })
+
   test('a lead may read the capacity in force, and nothing else of the capacity routes', () => {
-    expect(allowed('GET', '/capacity')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('GET', '/capacity')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
     for (const route of ['/capacity/refresh', '/capacity/admit'] as const) {
-      expect(allowed('POST', route)).toEqual(['owner', 'orchestrator'])
+      expect(allowed('POST', route)).toEqual(['owner', 'orchestrator', 'hermes'])
     }
   })
 
   test("the accounts' status is a read route; a mode override is the owner's and the orchestrator's, never a lead's or the read token's", () => {
-    expect(allowed('GET', '/v1/accounts')).toEqual(['owner', 'orchestrator', 'agent', 'read', 'member'])
+    expect(allowed('GET', '/v1/accounts')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'])
     for (const method of ['POST', 'DELETE'] as const) {
-      expect(allowed(method, '/v1/accounts/:id/mode')).toEqual(['owner', 'orchestrator'])
+      expect(allowed(method, '/v1/accounts/:id/mode')).toEqual(['owner', 'orchestrator', 'hermes'])
     }
+  })
+
+  test('a lead and a member close an Errand; Hermes does not', () => {
+    expect(allowed('POST', '/v1/errands/:id/done')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
   })
 
   test("a lead has the routes it was refused for routine acts; the queue's order and prio stay the owner's", () => {
     for (const [method, route] of [
       ['GET', '/v1/errands'],
       ['GET', '/v1/errands/:id'],
-      ['POST', '/v1/errands/:id/done'],
       ['GET', '/door/routes'],
       ['GET', '/projects'],
       ['GET', '/projects/:name'],
       ['GET', '/queue'],
     ] as const) {
-      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
     }
     for (const [method, route] of [
       ['POST', '/door/routes'],
@@ -219,8 +280,10 @@ describe('the policy table', () => {
   })
 
   test('an agent is not allowed on an owner verb', () => {
-    for (const [method, route] of COLLAB_ROUTES)
-      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'member'])
+    for (const [method, route] of COLLAB_ROUTES) {
+      const hermes: Caller[] = route.startsWith('/v1/team/') ? [] : ['hermes']
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', ...hermes, 'member'])
+    }
     for (const [method, route] of [
       ['POST', '/issues/:id/reopen'],
       ['POST', '/v1/decisions/:id/answer'],
@@ -229,10 +292,14 @@ describe('the policy table', () => {
       ['PUT', '/queue'],
       ['PUT', '/queue/prio'],
       ['POST', '/v1/loops/:name/run'],
+      ...RELEASE_ROUTES,
+    ] as const) {
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'hermes'])
+    }
+    for (const [method, route] of [
       ['POST', '/v1/artifacts/:id/verdict'],
       ['POST', '/v1/team/resume'],
       ...RELAYED_ROUTES,
-      ...RELEASE_ROUTES,
     ] as const) {
       expect(allowed(method, route)).toEqual(['owner', 'orchestrator'])
     }
@@ -263,8 +330,14 @@ describe('the policy table', () => {
   })
 
   test('a lead may call a session note but no owner verb of the Issue', () => {
-    expect(allowed('POST', '/v1/sessions/:session/note')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
-    expect(allowed('POST', '/issues/:id/note')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('POST', '/v1/sessions/:session/note')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'member',
+    ])
+    expect(allowed('POST', '/issues/:id/note')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
     expect(allowed('POST', '/issues/:id/ship')).toEqual(['owner', 'orchestrator', 'agent'])
     expect(allowed('POST', '/v1/decisions/:id/take-default')).toEqual(['owner', 'orchestrator', 'agent'])
     // a lead answers the owner's annotations on its own Issue (the use case gates the attempt); the owner's own annotation verbs stay person-only
@@ -364,12 +437,14 @@ describe('the auth plugin over HTTP', () => {
     const body = async (path: string, token: string) =>
       ((await (await call('POST', path, token)).json()) as { error: string }).error
     expect(await body('/signals/s1/promote', TOKENS.agent)).toBe(
-      'the agent token may not use POST /signals/:id/promote: only the owner, orchestrator tokens may use it',
+      'the agent token may not use POST /signals/:id/promote: only the owner, orchestrator, hermes tokens may use it',
     )
     expect(await body('/v1/since/visit', TOKENS.orchestrator)).toBe(
       'the orchestrator token may not use POST /v1/since/visit: only the owner token may use it',
     )
-    expect(await body('/issues', TOKENS.agent)).toContain('(only the owner, orchestrator, member tokens may use it)')
+    expect(await body('/issues', TOKENS.agent)).toContain(
+      '(only the owner, orchestrator, hermes, member tokens may use it)',
+    )
   })
 
   test('a listed caller passes the plugin (the unwired route answers 503)', async () => {
@@ -532,7 +607,7 @@ describe('the member caller', () => {
         const body = (await response.json()) as { error: string; code: string }
         expect(body.code).toBe('forbidden')
         expect(body.error).toBe(
-          `the member token (${member}) may not use ${method} ${route}: only the owner, orchestrator tokens may use it`,
+          `the member token (${member}) may not use ${method} ${route}: only the owner, orchestrator${route.endsWith('/verdict') ? '' : ', hermes'} tokens may use it`,
         )
       }
     }

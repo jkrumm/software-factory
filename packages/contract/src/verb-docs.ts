@@ -11,7 +11,16 @@ import { VERB_DOCS_OWNER } from './verb-docs-owner.ts'
  */
 
 /** The caller classes of the server's policy table (`apps/server/src/api/policy.ts`, `CALLERS`; a test holds them equal). */
-export const CALLER_CLASSES = ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'] as const
+export const CALLER_CLASSES = [
+  'owner',
+  'orchestrator',
+  'hermes',
+  'agent',
+  'machine',
+  'signal',
+  'read',
+  'member',
+] as const
 export type CallerClass = (typeof CALLER_CLASSES)[number]
 
 /** What a caller reaches for a verb to do: the heads of an index printed by task. */

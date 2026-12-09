@@ -22,7 +22,7 @@ export const STEPS = ['policy', 'judge', 'default', 'owner'] as const
 export type StepName = (typeof STEPS)[number]
 
 /** Who answered a Decision: a step, or the orchestrator answering for the owner (never a step of its own). */
-export const ANSWERERS = [...STEPS, 'orchestrator'] as const
+export const ANSWERERS = [...STEPS, 'orchestrator', 'owner:hermes'] as const
 export type Answerer = (typeof ANSWERERS)[number]
 
 /** What one option leads to and costs, and whether it can be taken back. A default is only ever a reversible option. */

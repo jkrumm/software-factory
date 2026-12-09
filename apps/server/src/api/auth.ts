@@ -91,7 +91,19 @@ export function ownerActorOf(request: Request): OwnerActor {
   const caller = callerOf(request)
   if (caller === 'member')
     throw new Error('a member reached a route that records the owner: give the row a collab actor')
-  return caller === 'orchestrator' ? 'orchestrator' : 'owner'
+  if (caller === 'orchestrator') return 'orchestrator'
+  return caller === 'hermes' ? 'owner:hermes' : 'owner'
+}
+
+/**
+ * Who a call on a relayed or judgment row (a verdict, an approve, the owner's read mark) is recorded as: the owner or his
+ * delegate. Hermes is off those rows (`policy.ts`); one that reaches one is a policy fault, refused here rather than
+ * written as the owner's act.
+ */
+export function delegateActorOf(request: Request): 'owner' | 'orchestrator' {
+  const actor = ownerActorOf(request)
+  if (actor === 'owner:hermes') throw new Error("Hermes reached a route that is the owner's or his delegate's alone")
+  return actor
 }
 
 /** Who a collab verb (`policy.ts`) is recorded as: a member under its own actor, else as `ownerActorOf`. */

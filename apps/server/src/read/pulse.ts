@@ -156,7 +156,7 @@ export function holdOf(
     return {
       ...base,
       since: held.since ?? base.since,
-      setBy: held.by === 'owner' || held.by === 'orchestrator' ? held.by : null,
+      setBy: held.by === 'owner' || held.by === 'orchestrator' || held.by === 'owner:hermes' ? held.by : null,
       release: named ? `factory plan resume ${held.ref} --reason "..."` : null,
     }
   }

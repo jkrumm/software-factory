@@ -160,6 +160,7 @@ export function ladderSpent(history: readonly AppliedRecord[], cause: StallCause
       (record) =>
         record.actor === 'owner' ||
         record.actor === 'orchestrator' ||
+        record.actor === 'owner:hermes' ||
         (record.actor === 'lead' && record.kind !== 'stalled'),
     )
 }
