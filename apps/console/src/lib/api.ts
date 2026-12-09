@@ -137,7 +137,7 @@ async function getJson<T>(path: string, schema: Schema<T>, signal?: AbortSignal)
 }
 
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal)
-/** The factory's pulse (`GET /v1/pulse`): the header's flow line. */
+/** The factory's pulse (`GET /v1/pulse`): pace, limit and the board's lists. */
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
 /** Each standing team member and the line of its last shift. */
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)

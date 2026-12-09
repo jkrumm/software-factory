@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parentOf, stepChoice, stepIndex } from '../src/lib/shortcuts.ts'
+import { NAV as RAIL } from '../src/lib/nav.ts'
 import { SCREENS as NAV } from '../src/lib/screens.ts'
 
 describe('shortcuts', () => {
@@ -8,13 +9,11 @@ describe('shortcuts', () => {
   })
 
   test('the rail has the five places and Projects is no place of it', () => {
-    expect(NAV.filter((item) => item.nav).map((item) => item.label)).toEqual([
-      'Pulse',
-      'Reading',
-      'Needs you',
-      'Work',
-      'Factory',
-    ])
+    const places = ['Pulse', 'Reading', 'Needs you', 'Work', 'Factory']
+    const railLabels: string[] = []
+    for (const section of RAIL.sections) for (const item of section.items) railLabels.push(item.label)
+    expect(railLabels).toEqual(places)
+    expect(NAV.filter((item) => item.nav).map((item): string => item.label)).toEqual(places)
     expect(NAV.find((item) => item.label === 'Projects')?.nav).toBe(false)
   })
 

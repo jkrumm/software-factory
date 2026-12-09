@@ -16,8 +16,6 @@ export interface PolledRead {
 export interface StaleRead {
   label: string
   ageMs: number
-  /** a reading the frame also draws (the flow line, the rail's server facts): named after the screen's own */
-  frame: boolean
 }
 
 /**
@@ -39,13 +37,11 @@ export function refreshingRead(state: {
   return state.fetchStatus === 'fetching' && state.status !== 'error' && state.fetchFailureCount === 0
 }
 
-const FRAME_ROOTS = new Set(['host', 'pulse'])
-
 const LABELS: Record<string, string> = {
   needs: 'Needs you',
   done: 'Done',
   flow: 'Pulse',
-  pulse: 'Flow line',
+  pulse: 'Pulse',
   'flow-trend': 'Issues over time',
   chain: 'Work',
   kpis: 'KPIs',
@@ -58,7 +54,6 @@ const LABELS: Record<string, string> = {
   machines: 'Machines',
   roadmap: 'Roadmap',
   'open-for-you': 'Open for you',
-  host: 'Host history',
   'project-index': 'Projects',
   'project-page': 'Project',
   'project-plan': 'Project plan',
@@ -78,7 +73,6 @@ export function staleReads(reads: readonly PolledRead[], now: number): StaleRead
     .map((read) => ({
       label: labelOf(read.key),
       ageMs: now - read.updatedAt,
-      frame: FRAME_ROOTS.has(String(read.key[0])),
     }))
     .sort((a, b) => b.ageMs - a.ageMs)
     .filter((read, at, all) => all.findIndex((other) => other.label === read.label) === at)

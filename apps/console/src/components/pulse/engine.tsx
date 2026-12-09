@@ -58,7 +58,7 @@ function Host({ host }: { host: EngineHost | null }) {
 
 /**
  * The engine in one card: the pace against the median hour, what limits the ready work, the host's CPU and memory and
- * where each login ends. Desk only; the tablet keeps the pace and the limit in the header's flow line. The detail of
+ * where each login ends. Desk only. The detail of
  * each reading is on Capacity.
  */
 export function EngineCard({

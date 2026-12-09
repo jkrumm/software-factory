@@ -53,8 +53,8 @@ The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the 
 factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
 **Form:** a way (rail or section bar) that only shows the places, a header that is quiet until it has something to say,
 filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filterSlot`, `ConnectionIndicator`; window classes at 840 and
-1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit and the uptime stay on
-`GET /health`); the needs count is absent until it is known and while it is zero; the connection is drawn only when it is
+1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit stays on `GET /health`, the start time on
+`GET /v1/host`); the needs count is absent until it is known and while it is zero; the connection is drawn only when it is
 not live. No figure of the host or the accounts is in the frame: they are the Factory page's.
 
 - **Rail** (two sections with no heading, so the gap between them is the rule, and the breadcrumb starts at the page; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
