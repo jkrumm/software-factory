@@ -43,10 +43,10 @@ const BODIES: Bodies = {
       { name: 'b', plan: null },
     ],
   },
-  '/v1/capacity-loop': { throughput: { total: 140 } },
+  '/v1/capacity-loop': { days: 7, throughput: { total: 140 } },
 }
 
-const DRILL_OK = JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z' })
+const DRILL_OK = JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z', tail: ['GREEN killed server: closed done'] })
 
 function context(over: { bodies?: Bodies; drill?: string | null; leave?: Date; until?: Date } = {}): AwayCheckContext {
   const bodies = { ...BODIES, ...over.bodies }
@@ -122,6 +122,7 @@ describe('factory away check', () => {
     test('a login health not read yet is unreadable, not judged', async () => {
       const result = await one('logins', { bodies: { '/v1/accounts': { health: null } } })
       expect(result.state).toBe('unreadable')
+      expect(result.why).toContain('no login health yet')
     })
     test('takes its until from the away record when no flag is given', async () => {
       const base = context()
@@ -198,6 +199,15 @@ describe('factory away check', () => {
       expect(result.state).toBe('needed')
       expect(result.why).toBe('2 rows not done, 20 shipped per day: 0.1 days of 14')
     })
+    test('divides by the days the server counted, not the days asked', async () => {
+      const result = await one('supply', {
+        bodies: {
+          '/v1/capacity-loop': { days: 2, throughput: { total: 40 } },
+          '/projects': { projects: [{ name: 'a', plan: { rows: [...Array(100)].map(() => ({ state: 'open' })) } }] },
+        },
+      })
+      expect(result).toMatchObject({ state: 'needed', why: '100 rows not done, 20 shipped per day: 5.0 days of 14' })
+    })
     test('done from 14 days: 280 rows at 20 a day', async () => {
       const result = await one('supply', {
         bodies: {
@@ -235,14 +245,20 @@ describe('factory away check', () => {
       expect((await one('drill', { drill: null })).state).toBe('needed')
     })
     test('needed when the last run failed', async () => {
-      expect((await one('drill', { drill: JSON.stringify({ rc: 1, last_ok: '2026-12-19T10:00:00Z' }) })).why).toContain(
-        'rc 1',
-      )
+      expect(
+        (await one('drill', { drill: JSON.stringify({ rc: 1, last_ok: '2026-12-19T10:00:00Z', tail: ['GREEN a'] }) }))
+          .why,
+      ).toContain('rc 1')
     })
     test('needed when the last green is older than 36 hours before leave', async () => {
       const result = await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T19:00:00Z' }) })
       expect(result.state).toBe('needed')
       expect(result.command).toContain('make drill')
+    })
+    test('a state with no tail has no GREEN case on record', async () => {
+      expect((await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z' }) })).state).toBe(
+        'needed',
+      )
     })
     test('needed when the run exited 0 with every case skipped', async () => {
       const drill = JSON.stringify({
@@ -253,9 +269,13 @@ describe('factory away check', () => {
       expect((await one('drill', { drill })).why).toContain('every case was skipped')
     })
     test('done at exactly 36 hours before leave', async () => {
-      expect((await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T20:00:00Z' }) })).state).toBe(
-        'done',
-      )
+      expect(
+        (
+          await one('drill', {
+            drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T20:00:00Z', tail: ['GREEN rollback'] }),
+          })
+        ).state,
+      ).toBe('done')
     })
   })
 

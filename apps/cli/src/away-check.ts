@@ -99,12 +99,13 @@ const ProjectsAnswer = z.object({
     z.object({ name: z.string(), plan: z.object({ rows: z.array(z.object({ state: z.string() })) }).nullable() }),
   ),
 })
-const CapacityLoopAnswer = z.object({ throughput: z.object({ total: z.number() }) })
+/** `days` is the window the server counted: shorter than asked when the counting epoch lies inside it. */
+const CapacityLoopAnswer = z.object({ days: z.number().positive(), throughput: z.object({ total: z.number() }) })
 /** What jobrun writes for a job (`rc`, `last_ok` and the `tail` of its output, as in the weekly drill's own state file). */
 const DrillState = z.object({
   rc: z.number().nullable(),
   last_ok: z.string().nullable(),
-  tail: z.array(z.string()).optional(),
+  tail: z.array(z.string()).default([]),
 })
 
 /** The read `path` parsed by `schema`; a body of another shape is a line that cannot be read, saying which read. */
@@ -235,7 +236,7 @@ async function supply(context: AwayCheckContext): Promise<AwayLineResult> {
     readAs(context, ProjectsAnswer, '/projects'),
     readAs(context, CapacityLoopAnswer, '/v1/capacity-loop', { days: String(SUPPLY_PACE_DAYS) }),
   ])
-  const perDay = loop.throughput.total / SUPPLY_PACE_DAYS
+  const perDay = loop.throughput.total / loop.days
   if (!(perDay > 0)) throw new Error('nothing shipped in the last 7 days: no pace to divide the rows by')
   const rows = projects.reduce((sum, p) => sum + (p.plan?.rows.filter((r) => r.state !== 'done').length ?? 0), 0)
   const cover = rows / perDay
@@ -279,7 +280,7 @@ async function drill(context: AwayCheckContext): Promise<AwayLineResult> {
   if (rc !== 0) return needed('drill', `the last drill run ended rc ${rc ?? 'unknown'}`, command)
   if (!lastOk) return needed('drill', 'the drill has no green run on record', command)
   // a drill during a deploy or an unhealthy factory skips every case and still exits 0: a run counts when a case was GREEN
-  if (tail && !tail.some((line) => line.startsWith('GREEN'))) {
+  if (!tail.some((line) => line.startsWith('GREEN'))) {
     return needed('drill', 'the last run exited 0 with no case GREEN (every case was skipped)', command)
   }
   if (time(lastOk, "the drill's last_ok") < floor) {
