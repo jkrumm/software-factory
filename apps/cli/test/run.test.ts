@@ -9,6 +9,7 @@ import { type BodyField, LONG_OPERATION_TIMEOUT_MS, type Operation, runOperation
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { correctFlags } from '../src/corrections.ts'
 import { run } from '../src/run.ts'
+import { defaultRolesFile } from '../src/roles.ts'
 
 const healthy: Health = {
   status: 'ok',
@@ -108,6 +109,13 @@ describe('hand-written verbs', () => {
     const result = await cli(['role', 'get', 'lead'])
     expect(result.code).toBe(0)
     expect(Object.keys(JSON.parse(result.out))).toEqual(['role', 'tier', 'effort'])
+  })
+
+  test('the default role table: three levels above the source, beside the bin directory in the compiled executable', () => {
+    expect(defaultRolesFile('file:///rel/apps/cli/src/roles.ts', '/usr/bin/bun')).toBe('/rel/config/roles.json')
+    expect(defaultRolesFile('file:///$bunfs/root/factory', '/home/me/.software-factory/releases/abc/bin/factory')).toBe(
+      '/home/me/.software-factory/releases/abc/config/roles.json',
+    )
   })
 
   test('an unknown role is exit 4, an unusable table exit 1', async () => {

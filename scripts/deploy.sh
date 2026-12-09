@@ -55,6 +55,8 @@ PREV_FILE="$DATA_DIR/previous-sha"
 STARTED_FILE="$DATA_DIR/started-at"
 KEEP_RELEASES=3
 CLI_ENTRY="apps/cli/bin/factory.ts"
+# What `~/.local/bin/factory` points at: the release's own bytecode-compiled executable (build_cli), never the source entry.
+CLI_BIN="bin/factory"
 BIN_DIR="$HOME/.local/bin"
 CLI_LINK="$BIN_DIR/factory"
 # The Claude account picker (packages/accounts) is installed beside the live `claude-account`, never over it: `claude-account-next`.
@@ -310,16 +312,37 @@ remove_release() { # $1 sha
 build_release() { # $1 sha
   is_sha "$1" || die "'$1' is not a 40-hex sha"
   local dir="$RELEASES/$1"
-  if [[ -f "$dir/.complete" ]]; then touch "$dir"; return 0; fi
+  if [[ -f "$dir/.complete" ]]; then
+    # a release built before the CLI was compiled has no executable: it gets one here (a failure keeps the release, it may be live)
+    build_cli "$1" || die "compiling the CLI of ${1:0:12} failed; the live release is untouched"
+    touch "$dir"; return 0
+  fi
   if [[ -e "$dir" ]]; then remove_release "$1"; fi
   mkdir -p "$dir"
   git -C "$REPO_DIR" archive --format=tar "$1" | tar -x -C "$dir" || { remove_release "$1"; die "exporting $1 failed"; }
   (cd "$dir" && bun install --frozen-lockfile) || { remove_release "$1"; die "bun install failed; the live release is untouched"; }
   build_console "$1" || { remove_release "$1"; die "the Console build failed; the live release is untouched"; }
+  build_cli "$1" || { remove_release "$1"; die "compiling the CLI failed; the live release is untouched"; }
   # The picker as one file beside the CLI entry: a machine with no checkout (the MacBook) pulls it from the live release (packages/accounts/docs/accounts.md). Not the service: a failure is a warning.
   (cd "$dir" && BUILD_COMMIT="${1:0:12}" bun packages/accounts/scripts/build.ts "$dir/packages/accounts/dist/claude-account" >/dev/null) || log "WARNING: building the single-file claude-account failed; the release has none"
   chmod +x "$dir"/scripts/*.sh "$dir/$CLI_ENTRY" "$dir/$ACCOUNTS_ENTRY"
   touch "$dir/.complete"
+}
+
+# Compiles the CLI of a release into one executable (`$dir/bin/factory`): bytecode, ESM (the entry has a top-level await), minified.
+# A bun script entry transpiles its 289 modules on every call; the executable loads them precompiled. A release that has one is
+# kept; a failed compile leaves nothing behind and returns 1, and nothing falls back to the source entry. The result is run once
+# (`factory version`) and reads the release's role table with it (`factory role list`, the one file it reads from the release), so a binary that cannot start or find its files is never linked.
+build_cli() { # $1 sha
+  local dir="$RELEASES/$1" tmp="$RELEASES/$1/$CLI_BIN.tmp.$$"
+  [[ -x "$dir/$CLI_BIN" ]] && return 0
+  log "compiling the CLI of ${1:0:12}"
+  mkdir -p "$dir/bin"
+  if ! { (cd "$dir" && bun build --compile --bytecode --format=esm --minify "$CLI_ENTRY" --outfile "$tmp" >/dev/null) \
+    && "$tmp" version >/dev/null && "$tmp" role list >/dev/null && mv -f "$tmp" "$dir/$CLI_BIN"; }; then
+    rm -f "$tmp"
+    return 1
+  fi
 }
 
 # Builds the Console (apps/console) inside a release. A release without the app has nothing to build; a build that is there
@@ -637,7 +660,7 @@ take_lock() {
 
 # The release before the live one, back. Refuses (one line, exit 1) without a complete previous release on disk.
 rollback() {
-  local live prev release unload_secs tool started_at
+  local live prev release unload_secs tool started_at cli_rel="$CLI_BIN"
   live=$(read_sha "$SHA_FILE")
   prev=$(read_sha "$PREV_FILE")
   [[ -n "$prev" ]] || die "no previous release recorded ($PREV_FILE is missing or empty); nothing to roll back to"
@@ -652,6 +675,7 @@ rollback() {
   if [[ -n "$DRY_RUN" ]]; then
     log "DRY RUN: nothing is stopped or started. The previous release's migration check runs against the live database (rolled back); its launcher rewrites ~/.software-factory/env.launch.tpl"
     log "the settings file is accepted by ${prev:0:12}'s launcher"
+    [[ -x "$release/$CLI_BIN" ]] || act "compile the CLI of ${prev:0:12} (it predates the executable): bun build --compile --bytecode --format=esm --minify $CLI_ENTRY to $CLI_BIN; one whose own source cannot run as an executable (its role table) is linked as its source entry, with a WARNING"
     log "would roll back ${live:-none} -> ${prev:0:12}, release $release"
     migration_dry_check "$release"
     log "rendered $PLIST (points at the release, not at current):"
@@ -662,7 +686,7 @@ rollback() {
     act "wait up to ${HEALTH_WAIT_SECS}s for $HEALTH_URL = ok, version $prev"
     act "on failure: boot ${live:-none} again, exit 1"
     act ln -sfn "$release" "$CURRENT"
-    act ln -sf "$CURRENT/$CLI_ENTRY" "$CLI_LINK"
+    act ln -sf "$CURRENT/$CLI_BIN" "$CLI_LINK"
     act ln -sf "$CURRENT/$ACCOUNTS_ENTRY" "$ACCOUNTS_LINK"
     act "write $SHA_FILE ($prev), $PREV_FILE (${live:-none}) and $STARTED_FILE (the start of this rollback): the two shas trade places"
     log "rendered $DOOR_PLIST (the door of the previous release):"
@@ -682,6 +706,14 @@ rollback() {
   mkdir -p "$DATA_DIR" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs" "$BIN_DIR"
   take_lock
   wait_calm_host || die "the host is starved (load above $LOAD_MAX); the live service was not touched. Retry when it calms, or set LOAD_MAX"
+  # A release from before the CLI was compiled has no executable: compile it now, while nothing is stopped. Its own source resolves the
+  # role table through import.meta.url, which the executable cannot read, so build_cli refuses it (the role list): the one case that
+  # puts the source entry back, said loudly, because a rollback is the way out and must not be blocked by the CLI.
+  if ! build_cli "$prev"; then
+    [[ -x "$release/$CLI_ENTRY" ]] || die "compiling the CLI of ${prev:0:12} failed and it has no source entry; nothing was changed"
+    log "WARNING: ${prev:0:12} predates the compiled CLI and cannot run as one: $CLI_LINK will run its source entry (the next deploy compiles again)"
+    cli_rel="$CLI_ENTRY"
+  fi
   migration_dry_check "$release"
 
   log "rolling back ${live:-none} -> ${prev:0:12}, stopping the service"
@@ -692,7 +724,7 @@ rollback() {
   if restart_until_healthy "$release" "$prev" "$unload_secs"; then
     mark_up
     ln -sfn "$release" "$CURRENT" || die "updating $CURRENT failed"
-    ln -sf "$CURRENT/$CLI_ENTRY" "$CLI_LINK" || die "linking $CLI_LINK failed"
+    ln -sf "$CURRENT/$cli_rel" "$CLI_LINK" || die "linking $CLI_LINK failed"
     link_accounts
     [[ -z "$live" ]] || write_atomic "$PREV_FILE" "$live"
     write_atomic "$SHA_FILE" "$prev" || die "writing $SHA_FILE failed"
@@ -739,6 +771,7 @@ main() {
     act git -C "$REPO_DIR" fetch --prune origin "$REF"
     act "export $sha to $RELEASES/$sha and bun install --frozen-lockfile there"
     act "build the Console there (bun run --cwd apps/console build); a failed build removes the release and stops the deploy, the live release untouched"
+    act "compile the CLI there (bun build --compile --bytecode --format=esm --minify $CLI_ENTRY to $CLI_BIN, then run it once); a failure removes the release and stops the deploy, the live release untouched, and nothing falls back to the source entry"
     act "build the single-file claude-account there (packages/accounts/scripts/build.ts to packages/accounts/dist/claude-account); a failure is a warning"
     act "check every ref of .env.tpl through secrets-run (those of .env.server.tpl only warn)"
     act "fetch master again once the release is built: a newer commit is built and deployed instead (up to $DEPLOY_ROUNDS releases); a sha that is live and healthy already restarts nothing, unless the settings file changed since it started (FACTORY_DEPLOY_FORCE=1 restarts it)"
@@ -752,7 +785,7 @@ main() {
     act "wait up to ${HEALTH_WAIT_SECS}s for $HEALTH_URL = ok, version $sha"
     act "on failure: print the log tails, boot the previous release again (${old:-none}), exit 1"
     act ln -sfn "$RELEASES/$sha" "$CURRENT"
-    act ln -sf "$CURRENT/$CLI_ENTRY" "$CLI_LINK"
+    act ln -sf "$CURRENT/$CLI_BIN" "$CLI_LINK"
     act ln -sf "$CURRENT/$ACCOUNTS_ENTRY" "$ACCOUNTS_LINK"
     act "write $SHA_FILE ($sha), $PREV_FILE (${old:-none}) and $STARTED_FILE (the start of this switch)"
     log "rendered $DOOR_PLIST (the door, from the same release):"
@@ -813,6 +846,11 @@ main() {
     [[ "$(read_sha "$SHA_FILE")" == "$sha" ]] || remove_release "$sha"
     die "the Console build failed; the live release is untouched"
   fi
+  # Likewise the CLI executable (the copy that built the release may predate it).
+  if ! build_cli "$sha"; then
+    [[ "$(read_sha "$SHA_FILE")" == "$sha" ]] || remove_release "$sha"
+    die "compiling the CLI failed; the live release is untouched"
+  fi
   [[ -f "$(template_of "$release")" ]] || die "$(template_of "$release") missing"
   wait_calm_host || die "the host is starved (load above $LOAD_MAX); the live service was not touched. Retry when it calms, or set LOAD_MAX"
   check_refs "$release"
@@ -855,7 +893,7 @@ main() {
   # --- healthy: current, the CLI, then the marker ("deployed" means the CLI is usable too)
   ln -sfn "$release" "$CURRENT" || die "updating $CURRENT failed"
   if [[ -n "$old" && "$old" != "$sha" ]]; then write_atomic "$PREV_FILE" "$old"; fi
-  ln -sf "$CURRENT/$CLI_ENTRY" "$CLI_LINK" || die "linking $CLI_LINK failed"
+  ln -sf "$CURRENT/$CLI_BIN" "$CLI_LINK" || die "linking $CLI_LINK failed"
   link_accounts
   write_atomic "$SHA_FILE" "$sha" || die "writing $SHA_FILE failed"
   write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
