@@ -57,6 +57,8 @@ export const statusOf = (decision: Pick<DecisionRecord, 'answeredAt' | 'withdraw
 export interface DecisionFilter {
   issueId?: IssueId
   status?: DecisionStatus
+  /** answered at or after this time, by the default step, with a source that starts with `sourcePrefix` (the defaults the away took) */
+  defaultsSince?: { at: Date; sourcePrefix: string }
   limit: number
 }
 

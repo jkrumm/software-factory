@@ -118,7 +118,14 @@ export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParke
     const open = await checkpoints.openDecisions(LIST_LIMIT)
     const reviews = await checkpoints.staleReviews({ before: at, limit: LIST_LIMIT })
     const openErrands = await errands.openErrands(LIST_LIMIT)
-    const answered = away === null ? [] : await checkpoints.decisions({ status: 'answered', limit: LIST_LIMIT })
+    const taken =
+      away === null
+        ? []
+        : await checkpoints.decisions({
+            status: 'answered',
+            defaultsSince: { at: away.from, sourcePrefix: AWAY_SOURCE_PREFIX },
+            limit: LIST_LIMIT,
+          })
     return ok({
       at,
       decisions: open.map((d) => ({
@@ -150,15 +157,8 @@ export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParke
           raisedAt: e.raisedAt,
           ageMinutes: minutesSince(e.raisedAt, at),
         })),
-      defaultsTaken: answered
-        .filter(
-          (d) =>
-            d.settledBy === 'default' &&
-            d.source?.startsWith(AWAY_SOURCE_PREFIX) === true &&
-            d.answeredAt !== null &&
-            away !== null &&
-            d.answeredAt.getTime() >= away.from.getTime(),
-        )
+      defaultsTaken: taken
+        .filter((d) => d.answeredAt !== null)
         .map((d) => ({
           decision: d.id,
           issue: issueNumber(d.issueId),
