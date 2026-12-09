@@ -59,7 +59,9 @@ function rowOf(view: AccountsView, account: AccountRow, lane: string, now: Date,
     login: end === undefined ? '–' : end.days === null ? end.text : `${end.text}, ${end.status}`,
     full: full.sub === null ? full.text : `${full.text}, ${full.sub}`,
     reset: weekly?.resetsAt ? resetWords(weekly.resetsAt, now, 'short') : '–',
-    routing: routing.sub === '' ? routing.text : `${routing.text}, ${routing.sub}`,
+    // an open lane says its place; a closed one says why, which the owner has to act on
+    routing:
+      account.lanes[lane]?.open === false && routing.sub !== '' ? `${routing.text}, ${routing.sub}` : routing.text,
     account,
   }
 }
@@ -69,7 +71,7 @@ function useQuotaFact(): string {
   const kpis = useKpis(7)
   if (!kpis.data) return '–'
   const found = quotaAtReset(kpis.data.kpis)
-  if (found === null) return 'no reset in the last 7 days'
+  if (found === null) return '–'
   if ('unread' in found) return found.unread
   return `${Math.round(found.share * 100)} % over ${found.resets} ${found.resets === 1 ? 'reset' : 'resets'}`
 }
@@ -113,7 +115,13 @@ export function Subscriptions({ query, lane, now }: { query: UseQueryResult<Acco
   return (
     <Section
       title="Accounts"
-      info={[LANGUAGE.subscription, `Quota used at reset: ${LANGUAGE['quota used at reset']}`]}
+      info={[
+        LANGUAGE.subscription,
+        `Quota used at reset: ${LANGUAGE['quota used at reset']}`,
+        ...(off.length === 0
+          ? []
+          : ['Switch an account that is not in service on with claude-account verify --enable.']),
+      ]}
       {...(controls ? { controls } : {})}
     >
       <div className="grid min-w-0 gap-3">
@@ -127,12 +135,9 @@ export function Subscriptions({ query, lane, now }: { query: UseQueryResult<Acco
           </ul>
         )}
         <DataTable table={table} />
-        <Facts rows={[{ label: 'Quota used at reset, last 7 days', value: quota }]} />
+        {quota === '–' ? null : <Facts rows={[{ label: 'Quota used at reset, last 7 days', value: quota }]} />}
         {off.length === 0 ? null : (
-          <p className="text-sm text-muted-foreground">
-            Not in service: {off.map((account) => account.id).join(', ')}. Switch one on with claude-account verify
-            --enable.
-          </p>
+          <p className="text-sm text-muted-foreground">Not in service: {off.map((account) => account.id).join(', ')}</p>
         )}
       </div>
     </Section>

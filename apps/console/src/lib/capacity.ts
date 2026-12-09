@@ -77,12 +77,6 @@ export function resourceReasons(machines: readonly MachineEntry[]): { label: str
 export const limitHeadline = (limit: PulseModel['limit']): string =>
   limit === null ? 'No limit' : limit.reasons.map(limitName).join(' and ')
 
-/** What the limit holds, as one sentence: "3 of 3 ready Issues wait on it". */
-export function limitHolds(limit: PulseModel['limit']): string {
-  if (limit === null) return 'No ready Issue waits on a resource.'
-  return `${limit.issues} of ${plural(limit.ready, 'ready Issue waits', 'ready Issues wait')} on it.`
-}
-
 /** One point of the mini's CPU and memory together, percent. */
 export interface MiniPoint {
   at: number
@@ -129,10 +123,6 @@ export function loginWarning(view: Pick<AccountsView, 'health' | 'machine'>, id:
   const mark = loginMark(loginAlerts(view, id, now))
   return mark === null ? null : `${mark.label.toLowerCase()} warning`
 }
-
-/** What is stuck now: the Issues in work that stand on a wait, and those that cannot start whatever is free. */
-export const stuckWords = (states: PulseModel['states']): string =>
-  `${states.waiting.count} in work on a wait, ${states.held.count} cannot start`
 
 /** The week used of an account as its tone: quiet below 75 %, warn from there, bad from 90 %. */
 export const weekTone = (percent: number): 'neutral' | 'warn' | 'bad' =>

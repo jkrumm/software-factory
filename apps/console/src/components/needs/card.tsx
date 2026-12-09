@@ -2,8 +2,8 @@ import { useFormat } from 'basalt-ui'
 import type { NeedItem } from '@software-factory/contract'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
-import { InfoHint, Lozenge, SeatBadge } from '@/components/kit'
-import { holdsWords, issueNumber, metaParts, projectOf } from '@/lib/needs'
+import { InfoHint, Lozenge } from '@/components/kit'
+import { holdsWords, issueNumber, metaParts, namesProject, projectOf } from '@/lib/needs'
 import { prefetchDetail } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
 import { Card } from 'basalt-ui/ui/card'
@@ -105,9 +105,8 @@ export function NeedCard({
           </Link>
         </h3>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <ProjectChip item={item} />
+          {namesProject(item) ? <ProjectChip item={item} /> : null}
           <span className="relative z-1">
-            {meta.lead}{' '}
             <time
               className="font-mono tabular-nums"
               dateTime={item.since}
@@ -127,7 +126,6 @@ export function NeedCard({
           ) : null}
           {holds.holds ? <span className="relative z-1 font-medium text-foreground">{holds.holds}</span> : null}
           {holds.wentAhead ? <span className="relative z-1">{holds.wentAhead}</span> : null}
-          {item.issue ? <SeatBadge seat={item.seat} /> : null}
           {item.issue ? (
             <Link to="/issues/$id" params={{ id: issueNumber(item.issue) }} className={cn(LINK, 'min-w-0 truncate')}>
               {issueTitle ?? 'Open Issue'}

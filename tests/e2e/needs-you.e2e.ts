@@ -66,7 +66,7 @@ test('the list groups what waits and the open cards show everything the owner de
   for (const heading of ['Decisions', 'Reviews', 'Errands', 'Quarantined signals']) {
     await expect(page.getByRole('heading', { level: 3, name: new RegExp(`^${heading}`) })).toBeVisible()
   }
-  await expect(row(page, 'Which logging library').getByText('Open 2 hours')).toBeVisible()
+  await expect(row(page, 'Which logging library').getByText('2 hours')).toBeVisible()
   const everything = async () => {
     // a command to copy names its id: the one place an id may show
     let text = await page.locator('body').innerText()

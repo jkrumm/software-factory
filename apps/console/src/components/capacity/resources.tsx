@@ -30,20 +30,7 @@ function machineRow(machine: MachineEntry, now: Date): Item {
  */
 export function Resources({ machines, now }: { machines: UseQueryResult<MachinesModel>; now: Date }) {
   const list = machines.data?.machines ?? []
-  const items: Item[] = [
-    ...list.map((machine) => machineRow(machine, now)),
-    ...(machines.data && list.every((machine) => machine.role === 'factory')
-      ? [
-          {
-            key: 'hosts',
-            label: 'Step hosts and MacBook',
-            detail: 'None configured.',
-            status: verdict('off'),
-            value: '–',
-          },
-        ]
-      : []),
-  ]
+  const items: Item[] = list.map((machine) => machineRow(machine, now))
   // a row's second line never wraps, so a reason stands under the card, whole
   const reasons = resourceReasons(list)
   return (

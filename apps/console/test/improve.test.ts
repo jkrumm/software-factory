@@ -296,7 +296,7 @@ test('formatKpi reads a count as a whole number, or one decimal for a rate', () 
   expect(formatKpi(kpi({ unit: 'count', value: 1.3333 }))).toBe('1.3')
 })
 
-test('frictionRanking: most first, the totals left out, the top five apart, the change against the window before', () => {
+test('frictionRanking: most first, the totals left out, the top two apart, the change against the window before', () => {
   const row = (key: string, count: number, previous: number | null) => ({ key, label: key, count, previous })
   const ranking = frictionRanking([
     row('refusal:total', 40, 10),
@@ -308,8 +308,8 @@ test('frictionRanking: most first, the totals left out, the top five apart, the 
     row('f', 2, 2),
     row('g', 0, 3),
   ])
-  expect(ranking.top.map((r) => r.key)).toEqual(['b', 'a', 'd', 'c', 'f'])
-  expect(ranking.tail.map((r) => r.key)).toEqual(['e'])
+  expect(ranking.top.map((r) => r.key)).toEqual(['b', 'a'])
+  expect(ranking.tail.map((r) => r.key)).toEqual(['d', 'c', 'f', 'e'])
   expect(ranking.quiet).toBe(1)
   expect(ranking.compared).toBe(true)
   expect(frictionRanking([row('a', 2, null), row('b', 1, null)]).compared).toBe(false)

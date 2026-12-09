@@ -112,9 +112,9 @@ export function projectLines(model: ProjectIndexModel, now: number): ProjectLine
 
 /** "3 left" with what runs: "3 left, 1 running"; a project under the owner's switch says so; none left is a dash. */
 export function leftWords(line: ProjectLine): string {
-  if (line.left === 0) return line.watching > 0 ? `${line.watching} in Watch` : 'None left'
+  if (line.left === 0) return line.watching > 0 ? `${line.watching} in Watch` : 'None'
   if (line.held) return `${line.left} behind your switch`
-  return line.running > 0 ? `${line.left} left, ${line.running} running` : `${line.left} left`
+  return line.running > 0 ? `${line.left}, ${line.running} running` : String(line.left)
 }
 
 /** "5 of 13 probes not clean, 3 d": how long the oldest finding has stood; a project never swept is a dash. */
@@ -132,7 +132,7 @@ export const PRODUCTION_WORDS = { incident: 'Incident open', regressed: 'Regress
 
 /** "Incident open, 3 h": what the status is and how long it has stood. */
 export function productionWords(line: ProjectLine, now: number): string {
-  if (!line.production) return 'Quiet'
+  if (!line.production) return '\u2013'
   const since = line.productionSince ? `, ${ageShort(now - Date.parse(line.productionSince))}` : ''
   return `${PRODUCTION_WORDS[line.production]}${since}`
 }

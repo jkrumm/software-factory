@@ -38,6 +38,7 @@ import {
   seatLabelOf,
   type FrictionRow,
   MEANING,
+  targetStatus,
   targetTally,
   reviewerCells,
   reviewerTripwireWords,
@@ -48,6 +49,7 @@ import {
   type WindowDays,
   windowWords,
 } from '@/lib/improve'
+import { LANGUAGE } from '@/lib/language.gen'
 import { daysOf, factoryFilters, windowOfDays } from '@/lib/filters'
 import { ImproveSkeleton } from '@/components/skeletons'
 import { useFinders, useFriction, useJudgments, useKpis, useSeats } from '@/queries/figures'
@@ -71,19 +73,31 @@ const KPI_ICON: Record<KpiKey, Icon> = {
 }
 
 /** Every word behind a KPI card's figure, for its ⓘ: what it means, what is counted, its parts and what to read beside it. */
-const aboutKpi = (kpi: Kpi): string =>
+const aboutKpi = (kpi: Kpi, standing: string | null): string =>
   [
     MEANING[kpi.key],
+    standing ?? '',
     `Counted: ${kpi.definition}`,
     countedSentence(kpi) ? `In this window: ${countedSentence(kpi)}.` : '',
     kpi.parts.length > 0 ? `Parts: ${partWords(kpi).join('; ')}.` : '',
     kpi.beside.length > 0 ? `Read beside it: ${besideWords(kpi).join('; ')}.` : '',
+    countedAbout(kpi),
   ]
     .filter(Boolean)
     .join(' ')
 
+/** What the card counted, in the ⓘ since the footer keeps the target alone: the sample, and the word it is counted in where there is one. */
+function countedAbout(kpi: Kpi): string {
+  const [, counted] = kpiFooter(kpi)
+  const hint = counted.hint === undefined ? '' : ` ${LANGUAGE[counted.hint]}`
+  return `${counted.label}: ${counted.value ?? '–'}.${hint}`
+}
+
 function KpiCard({ kpi, className }: { kpi: Kpi; className?: string }) {
   const change = kpiChange(kpi)
+  // a card with no figure or one that meets its target says so in its ⓘ; the line under the figure is for a miss
+  const standing = subWords(kpi)
+  const quiet = !kpi.measured || kpi.value === null || standing === null || targetStatus(kpi) === 'met'
   return (
     <StatCard
       id={`kpi-${kpi.key}`}
@@ -96,9 +110,9 @@ function KpiCard({ kpi, className }: { kpi: Kpi; className?: string }) {
       subtitle=""
       value={formatKpi(kpi)}
       delta={kpi.measured && kpi.value !== null ? { value: change.text, tone: change.tone } : undefined}
-      sub={subWords(kpi) ?? undefined}
-      about={aboutKpi(kpi)}
-      footer={kpiFooter(kpi)}
+      {...(quiet ? {} : { sub: standing })}
+      about={aboutKpi(kpi, quiet ? standing : null)}
+      footer={[kpiFooter(kpi)[0]]}
     />
   )
 }
@@ -139,7 +153,7 @@ function FrictionRowItem({ row, compared }: { row: FrictionRow; compared: boolea
   )
 }
 
-/** The friction kinds ranked by what they counted: the top five in words with their change, the tail folded. */
+/** The friction kinds ranked by what they counted: the top two in words with their change, the tail folded. */
 function FrictionBody({ model }: { model: FrictionModel }) {
   const ranking = frictionRanking(model.counts)
   if (ranking.top.length === 0) {
@@ -157,14 +171,12 @@ function FrictionBody({ model }: { model: FrictionModel }) {
   return (
     <Card>
       <div className="flex flex-col gap-2 p-4 text-sm">
-        <p className="flex justify-end gap-4 text-xs text-muted-foreground">
-          <span className="w-10 text-right">Count</span>
-          {ranking.compared ? (
+        {ranking.compared ? (
+          <p className="flex justify-end gap-4 text-xs text-muted-foreground">
+            <span className="w-10 text-right">Count</span>
             <span className="w-36 text-right">Against the {model.days} days before</span>
-          ) : (
-            <span>Counting began too recently to compare with the {model.days} days before</span>
-          )}
-        </p>
+          </p>
+        ) : null}
         <ul aria-label="Friction, most first" className="flex flex-col gap-2">
           {ranking.top.map((row) => (
             <FrictionRowItem key={row.key} row={row} compared={ranking.compared} />
@@ -179,21 +191,29 @@ function FrictionBody({ model }: { model: FrictionModel }) {
             </ul>
           </Fold>
         ) : null}
-        {ranking.quiet > 0 ? (
-          <p className="text-xs text-muted-foreground">{ranking.quiet} more kinds counted nothing in the window.</p>
-        ) : null}
       </div>
     </Card>
   )
 }
 
+/** What the Friction heading's ⓘ says of the counting: how many Issues were filed and closed, since when, and what could not be compared or counted. */
+function frictionAbout(model: FrictionModel): string {
+  const ranking = frictionRanking(model.counts)
+  return [
+    `${model.issues} Issues filed, ${model.closed} closed in the window${model.since ? `. Counted since ${model.since.slice(0, 10)}` : ''}.`,
+    ranking.top.length > 0 && !ranking.compared
+      ? `Counting began too recently to compare with the ${model.days} days before.`
+      : '',
+    ranking.quiet > 0 ? `${ranking.quiet} more kinds counted nothing in the window.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 function FrictionSection({ model, pending }: { model: FrictionModel | undefined; pending: boolean }) {
-  const aside = model
-    ? `${model.issues} Issues filed, ${model.closed} closed in the window${model.since ? `. Counted since ${model.since.slice(0, 10)}` : ''}`
-    : undefined
   return (
     <div data-shot="improve-friction">
-      <PageSection title="Friction" {...(aside === undefined ? {} : { summary: aside })}>
+      <PageSection title="Friction" {...(model ? { info: frictionAbout(model) } : {})}>
         {model ? (
           <FrictionBody model={model} />
         ) : (
@@ -524,14 +544,10 @@ export function TargetsSection() {
     <PageSection
       title="Targets"
       {...(summary === undefined ? {} : { summary })}
+      {...(model ? { info: `Last ${model.days} days, ${windowWords(model.window)}` } : {})}
       controls={filterSlot([spec(factoryFilters.field.days, 'Window', { as: 'segmented' })])}
     >
       <div className="grid min-w-0 gap-6 @container">
-        {model ? (
-          <p className="text-sm text-muted-foreground">
-            Last {model.days} days, {windowWords(model.window)}
-          </p>
-        ) : null}
         {model ? (
           <fieldset aria-label="Key figures" className="min-w-0">
             <KpiBand model={model} />

@@ -197,7 +197,7 @@ function NeedsYou() {
     <Page fluid>
       <PageHeader
         title="Needs you"
-        note={needsNote(visible.length, data.counts, only !== undefined || project !== undefined)}
+        {...(only !== undefined || project !== undefined ? { note: needsNote(visible.length, data.counts, true) } : {})}
         controls={controls}
       />
       <div className="flex min-w-0 flex-col gap-4">

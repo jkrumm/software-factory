@@ -97,7 +97,7 @@ test("a line shows the API's Issues left and opens its project", async ({ page, 
   await page.goto('/factory')
   await expect(lines(page).first()).toBeVisible()
   const line = lines(page).and(page.locator(`[data-project="${PROJECT}"]`))
-  if (left(argo) > 0) await expect(line).toContainText(`${left(argo)} left`)
+  if (left(argo) > 0) await expect(line).toContainText(String(left(argo)))
   await line.getByRole('link', { name: PROJECT, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}$`))
 })

@@ -52,7 +52,7 @@ test('Issues left are the ones not started or in work; Watch is not left, a held
     NOW,
   )
   expect([busy.left, busy.running, busy.watching]).toEqual([3, 1, 4])
-  expect(leftWords(busy)).toBe('3 left, 1 running')
+  expect(leftWords(busy)).toBe('3, 1 running')
   const watched = lineOf(row('b', { counts: { done7d: 0, work: work({ checking: 4 }) } }), NOW)
   expect(leftWords(watched)).toBe('4 in Watch')
   expect(watched.severity).toBe('clean')
