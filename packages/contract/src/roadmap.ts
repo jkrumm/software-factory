@@ -155,6 +155,14 @@ export const RoadmapHorizon = z.strictObject({
 })
 export type RoadmapHorizon = z.infer<typeof RoadmapHorizon>
 
+/** The open rows that wait on a date, apart from the runnable horizon: how many, and the next date ahead among them. */
+export const RoadmapDated = z.strictObject({
+  rows: z.number().int().min(0),
+  /** an ISO instant, null with none ahead */
+  next: z.string().nullable(),
+})
+export type RoadmapDated = z.infer<typeof RoadmapDated>
+
 export const RoadmapProduct = z.strictObject({
   name: z.string(),
   /** the product's repos, then the repos its plan rows file in */
@@ -170,7 +178,9 @@ export const RoadmapProduct = z.strictObject({
     label: z.string(),
     strip: RoadmapStrip,
   }),
+  /** runnable days only: the supply and the chain of Issues that can run now; the dated rows are `dated` */
   horizon: RoadmapHorizon,
+  dated: RoadmapDated,
   /** the last 7 UTC days, oldest first */
   week: z.array(RoadmapWeekDay),
   /** Issues shipped in the last 7 days, planned and upkeep */

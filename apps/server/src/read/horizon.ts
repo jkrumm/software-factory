@@ -177,6 +177,8 @@ export interface Reading {
   standsOf: (issue: string) => Counted['stands']
   /** the critical path in days of each plan that has one */
   paths: Map<string, number>
+  /** the Issues that wait on a date, directly or through an open blocker: not runnable days */
+  dated: ReadonlySet<string>
   shipped: Map<string, number>
 }
 
@@ -265,22 +267,41 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
   const blockers = new Map<string, string[]>()
   for (const edge of chain.edges)
     if (!edge.closed) blockers.set(edge.from, [...(blockers.get(edge.from) ?? []), edge.to])
+  // a dated wait, and every Issue behind one through an open blocker, is not runnable: its days are counted apart on the
+  // roadmap (`dated`), not in the path
+  const live = chain.nodes.filter((node) => node.state !== 'closed')
+  const dated = new Set(
+    live
+      .filter(
+        (node) =>
+          behindDate.has(node.id) ||
+          (node.notBefore !== null && Date.parse(node.notBefore) > now.getTime()) ||
+          (own.notBefore.get(node.id) ?? 0) > 0,
+      )
+      .map((node) => node.id),
+  )
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [id, ups] of blockers)
+      if (!dated.has(id) && ups.some((up) => dated.has(up))) {
+        dated.add(id)
+        grew = true
+      }
+  }
   const nodes = new Map<string, PathNode>(
-    chain.nodes
-      .filter((node) => node.state !== 'closed')
-      .map((node) => {
-        const works = node.kind === 'issue' && moves(node.id)
-        const date = node.notBefore ? Math.max(0, (Date.parse(node.notBefore) - now.getTime()) / DAY_MS) : 0
-        return [
-          node.id,
-          {
-            days: works ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000) : 0,
-            notBefore: Math.max(date, own.notBefore.get(node.id) ?? 0),
-            lags: own.lags.get(node.id) ?? new Map(),
-            blockers: blockers.get(node.id) ?? [],
-          },
-        ]
-      }),
+    live.map((node) => [
+      node.id,
+      {
+        days:
+          node.kind === 'issue' && moves(node.id) && !dated.has(node.id)
+            ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000)
+            : 0,
+        notBefore: 0,
+        lags: own.lags.get(node.id) ?? new Map(),
+        blockers: blockers.get(node.id) ?? [],
+      },
+    ]),
   )
   const finish = pathDaysOf(nodes)
   const paths = new Map<string, number>()
@@ -293,7 +314,7 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
     const own = project.planned + Object.values(project.upkeep).reduce((sum, n) => sum + n, 0)
     shipped.set(product, (shipped.get(product) ?? 0) + own)
   }
-  return { read, counted, standsOf, paths, shipped }
+  return { read, counted, standsOf, paths, shipped, dated }
 }
 
 export const round = (value: number): number => Math.round(value * 100) / 100
@@ -330,8 +351,16 @@ export const longest = (paths: Reading['paths'], plans: readonly string[]): numb
 
 /** The days of planned supply per product (every product of a project the factory knows) and in all. */
 export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<HorizonModel> {
+  return (await readHorizonDated(sql, options)).model
+}
+
+/** `readHorizon`, and the Issues that wait on a date: the roadmap counts those apart from its runnable days. */
+export async function readHorizonDated(
+  sql: SQL,
+  options: HorizonOptions,
+): Promise<{ model: HorizonModel; dated: ReadonlySet<string> }> {
   const found = await readPlans(sql, options)
-  const { read, counted, paths, shipped } = found
+  const { read, counted, paths, shipped, dated } = found
   const plans = planIds(found)
   const names = [...new Set(read.open.map((p) => read.products.productOf(p.name)))].sort()
   const products = names.map((product) => {
@@ -346,7 +375,7 @@ export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<Ho
       }),
     }
   })
-  return {
+  const model: HorizonModel = {
     at: options.now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
     all: figureOf({
@@ -357,6 +386,7 @@ export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<Ho
     }),
     products,
   }
+  return { model, dated }
 }
 
 /** `appetite.usd` of each plan that states one. */

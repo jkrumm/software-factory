@@ -23,7 +23,7 @@ import {
 import { projectOf } from '../kernel/project-of.ts'
 import { readChain } from './chain.ts'
 import { QueueRow, liveQueueRows, queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
-import { readHorizon } from './horizon.ts'
+import { readHorizonDated } from './horizon.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import type { SeatTable } from './seats.ts'
@@ -85,6 +85,8 @@ export interface RoadmapFacts {
   queueOrder: readonly string[]
   /** the open owner gate of each Issue it holds out of the queue */
   gates: ReadonlyMap<string, OwnerGateWait>
+  /** the Issues the horizon holds as waiting on a date: not runnable days, counted apart */
+  datedIssues?: ReadonlySet<string>
 }
 
 type StripClass = Exclude<keyof RoadmapStrip, 'done'>
@@ -205,6 +207,49 @@ const noPlanWhy = (ships: { planned: number; shipped: number }): string => {
   return `no open row, ${ships.shipped} shipped, ${ships.planned === 0 ? 'all upkeep' : `${ships.planned} planned`}`
 }
 
+/**
+ * The nodes that wait on a date, each with the earliest date ahead it waits for (null: the horizon holds it on a date the
+ * chain does not state): dated ahead themselves (`notBefore`), held by the horizon on a date, or behind an open edge to one.
+ */
+function datedNodesOf(
+  chain: RoadmapFacts['chain'],
+  now: Date,
+  horizonDated: ReadonlySet<string>,
+): Map<string, string | null> {
+  const dated = new Map<string, string | null>()
+  for (const id of horizonDated) dated.set(id, null)
+  for (const node of chain.nodes)
+    if (node.notBefore !== null && Date.parse(node.notBefore) > now.getTime()) dated.set(node.id, node.notBefore)
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const edge of chain.edges) {
+      if (edge.closed || !dated.has(edge.to)) continue
+      const via = dated.get(edge.to) ?? null
+      const known = dated.get(edge.from)
+      const update = known === undefined || (via !== null && (known === null || Date.parse(via) < Date.parse(known)))
+      if (!update) continue
+      dated.set(edge.from, via ?? known ?? null)
+      changed = true
+    }
+  }
+  return dated
+}
+
+/** The open rows that wait on a date, and the next date ahead among them: not runnable supply, so not in the horizon. */
+function datedOf(
+  rows: readonly OpenRow[],
+  dates: ReadonlyMap<string, string | null>,
+): { rows: number; next: string | null } {
+  const waiting = rows.filter((row) => dates.has(row.node))
+  const ahead = waiting.flatMap((row) => {
+    const date = dates.get(row.node)
+    return date ? [date] : []
+  })
+  ahead.sort((a, b) => Date.parse(a) - Date.parse(b))
+  return { rows: waiting.length, next: ahead[0] ?? null }
+}
+
 /** The roadmap as of `facts.now`: the products with an open row in their group's slate order, the rest folded. */
 export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const { products, groups, split } = facts
@@ -278,6 +323,8 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
   const { now, issues, drains, gates } = facts
   const rootsFor = productRootsOf({ now, chain, issues, drains, gates })
+  // the open rows that wait on a date, counted apart from the runnable horizon (`dated`)
+  const datedNodes = datedNodesOf(chain, now, facts.datedIssues ?? new Set())
   const drained = (projects: readonly string[]): boolean => ['', ...projects].some((p) => facts.drains.has(p))
 
   for (const tally of tallies.values()) {
@@ -320,6 +367,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       homeProjects: tally.homes,
       plan: { done, total: done + openRows, label: `${done}/${done + openRows}`, strip },
       horizon: { ...horizon, offScale: horizon.days !== null && horizon.days > HORIZON_SCALE_DAYS },
+      dated: datedOf(tally.open, datedNodes),
       week: week.map((day) => ({
         day,
         planned: ships.own.reduce((sum, p) => sum + (p.days.find((d) => d.day === day)?.planned ?? 0), 0),
@@ -456,20 +504,21 @@ export async function readRoadmap(
   const { now } = options
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
-  const [plans, issues, drains, gates, split, chain, horizon] = await Promise.all([
+  const [plans, issues, drains, gates, split, chain, horizonRead] = await Promise.all([
     options.plans().catch(() => []),
     readOpenIssueRows(sql),
     readDrains(sql, now),
     readOwnerGates(sql),
     readShipSplit(sql, { now, days: WEEK_DAYS, projects: projects.filter((p) => !p.work) }),
     readChain(sql, now, { queue: options.queue ?? undefined }),
-    options.horizon ??
-      readHorizon(sql, {
-        now,
-        queue: options.queue,
-        productsFile: options.productsFile,
-        seatTable: options.seatTable,
-      }),
+    options.horizon
+      ? { model: options.horizon, dated: new Set<string>() }
+      : readHorizonDated(sql, {
+          now,
+          queue: options.queue,
+          productsFile: options.productsFile,
+          seatTable: options.seatTable,
+        }),
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)
   return roadmapOf({
@@ -489,7 +538,8 @@ export async function readRoadmap(
     products: productsOf(options.productsFile, options.groups, projects),
     groups: options.groups,
     split,
-    horizon,
+    horizon: horizonRead.model,
+    datedIssues: horizonRead.dated,
     drains,
     gates,
     chain,

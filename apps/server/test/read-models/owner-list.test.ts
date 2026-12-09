@@ -133,7 +133,7 @@ test('next is ordered by rows plus Issues held, ends with the product to plan, a
     ['planning', 'argo', { rows: 0, issues: 0 }],
   ])
   expect(model.next[2]?.tried).toContain('fix the sudoers.d/colima mode first')
-  expect(model.next[3]?.words).toBe('plan argo, 0 days left, /plan argo')
+  expect(model.next[3]?.words).toBe('plan argo, 0 days runnable, /plan argo')
   expect(model.items.filter((item) => item.kind !== 'held_signal').map((item) => item.kind)).toEqual([
     'decision',
     'errand',

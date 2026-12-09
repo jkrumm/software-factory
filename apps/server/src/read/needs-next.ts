@@ -74,21 +74,32 @@ export async function readSettingHolds(
   )
 }
 
+/** A date as the line says it: `11 Dec`. */
+const dayOf = (iso: string): string =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
 /**
- * The product that runs dry first: of those that run dry, the one with the fewest days of supply; with none, the first
- * one the roadmap says has no open row.
+ * The product that runs dry first, as one line: its runnable days, then the rows that wait on dates, apart, with the next
+ * date. Of those that run dry, the one with the fewest runnable days; with none, the first one the roadmap says has no open row.
  */
 export function planningOf(roadmap: Pick<RoadmapModel, 'groups' | 'toPlan'>): Planning | null {
-  const days = new Map(
-    roadmap.groups.flatMap((group) => group.products.map((p) => [p.name, p.horizon.days ?? 0] as const)),
-  )
+  const products = new Map(roadmap.groups.flatMap((group) => group.products.map((p) => [p.name, p] as const)))
+  const runnableOf = (product: string): number => products.get(product)?.horizon.days ?? 0
   const [driest] = roadmap.toPlan
     .filter((entry) => entry.health === 'runsDry')
-    .sort((a, b) => (days.get(a.product) ?? 0) - (days.get(b.product) ?? 0))
+    .sort((a, b) => runnableOf(a.product) - runnableOf(b.product))
   const entry = driest ?? roadmap.toPlan[0]
   if (!entry) return null
-  const figure = driest ? `${plural(days.get(entry.product) ?? 0, 'day')} left` : 'no open row'
-  return { product: entry.product, words: `plan ${entry.product}, ${figure}, ${entry.start}` }
+  if (!driest) return { product: entry.product, words: `plan ${entry.product}, no open row, ${entry.start}` }
+  const dated = products.get(entry.product)?.dated
+  const waiting =
+    dated && dated.rows > 0 && dated.next !== null
+      ? `; ${dated.rows} ${dated.rows === 1 ? 'row waits' : 'rows wait'} on their dates, next ${dayOf(dated.next)}`
+      : ''
+  return {
+    product: entry.product,
+    words: `plan ${entry.product}, ${plural(runnableOf(entry.product), 'day')} runnable${waiting}, ${entry.start}`,
+  }
 }
 
 const yours: ReadonlySet<string> = new Set(YOURS_KINDS)
