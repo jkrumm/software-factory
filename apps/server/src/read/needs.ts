@@ -10,6 +10,7 @@ import {
   YOURS_KINDS,
 } from '@software-factory/contract'
 import { readChain } from './chain.ts'
+import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { type HeldCounts, nextOf, type Planning, planningOf, readSettingHolds } from './needs-next.ts'
@@ -36,6 +37,9 @@ import { isWorkRepo, loadOpenProjects, type OpenProject, REDACTED_SUMMARY, REDAC
 
 export { isWorkRepo, REDACTED_SUMMARY, REDACTED_TITLE }
 
+/** An owner gate's id as every surface names it. */
+const gateIdOf = (row: number): string => `gate_${row}`
+
 /** Waiting longer than this is stale. */
 const STALE_MS = 24 * 3_600_000
 
@@ -43,7 +47,7 @@ const STALE_MS = 24 * 3_600_000
 export type ScopedNeed = Omit<NeedItem, 'redacted'> & { work: boolean }
 type ScopedDefaulted = Omit<NeedDefaulted, 'redacted'> & { work: boolean }
 
-type Unseated = Omit<ScopedNeed, 'seat' | 'holds'>
+type Unseated = Omit<ScopedNeed, 'seat' | 'holds' | 'doThis'>
 
 export interface ScopedNeeds {
   at: Date
@@ -76,6 +80,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       title: hide ? REDACTED_TITLE : item.title,
       summary: hide ? REDACTED_SUMMARY : item.summary,
       judge: hide ? null : item.judge,
+      doThis: hide ? REDACTED_DO_THIS : item.doThis,
       command: hide ? null : item.command,
       sourceLink: hide ? null : item.sourceLink,
       tried: hide ? null : item.tried,
@@ -455,15 +460,25 @@ export async function readNeeds(
     })),
     ...gates.map((raw): Unseated => {
       const row = GateRow.parse(raw)
+      const gateId = gateIdOf(row.id)
       return {
         ...base(row.created_at),
         kind: 'gate',
-        id: `gate_${row.id}`,
+        id: gateId,
         issue: row.issue_id,
         repo: row.repo,
         title: plain(row.question, 120),
         summary: plain(gateSummary(row.default_answer, row.due), 200),
-        gate: { question: row.question, default: row.default_answer, ...(row.answers && { answers: row.answers }) },
+        gate: {
+          question: row.question,
+          default: row.default_answer,
+          ...(row.answers && {
+            answers: row.answers.map((option) => ({
+              ...option,
+              command: gateCommand(gateId, option.answer),
+            })),
+          }),
+        },
         defaultAt: row.default_answer !== null && row.due !== null ? row.due.toISOString() : null,
         judge: null,
         link: { type: 'issue', id: row.issue_id },
@@ -591,8 +606,29 @@ export async function readNeeds(
     ),
     chain,
   )
+  const defaultAnswers = new Map(
+    decisions.map((raw) => {
+      const row = DecisionRow.parse(raw)
+      return [row.id, row.no_answer.default ?? null] as const
+    }),
+  )
   const items = unseated.map((item): ScopedNeed => ({
     ...item,
+    doThis: doThisOf({
+      kind: item.kind,
+      id: item.id,
+      issue: item.issue,
+      repo: item.repo,
+      defaultAt: item.defaultAt === null ? null : new Date(item.defaultAt),
+      defaultAnswer: item.kind === 'decision' ? (defaultAnswers.get(item.id) ?? null) : (item.gate?.default ?? null),
+      now,
+      answers: item.gate?.answers,
+      command: item.command,
+      host: item.host,
+      need: item.need,
+      unrouted: item.unrouted,
+      wait: item.wait,
+    }),
     holds: (item.kind !== 'comment' && item.issue && holding.get(`${item.issue}@${item.since}`)) || NOTHING_HELD,
     seat: (item.issue && seats.get(item.issue)) || null,
   }))
@@ -604,7 +640,7 @@ export async function readNeeds(
     defaulted: defaultedRows.map((raw): ScopedDefaulted => {
       const row = DefaultedRow.parse(raw)
       return {
-        id: `gate_${row.id}`,
+        id: gateIdOf(row.id),
         issue: row.issue_id,
         repo: row.repo,
         question: plain(row.question, 120),

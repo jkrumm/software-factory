@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
-import type { StoredSignal } from '@software-factory/contract'
+import type { DoThis, StoredSignal } from '@software-factory/contract'
 import type { ScopedSetting } from '../../src/read/set-by-you.ts'
 import { isWorkRepo, needsModel, REDACTED_SUMMARY, REDACTED_TITLE, type ScopedNeed } from '../../src/read/needs.ts'
+import { REDACTED_DO_THIS } from '../../src/read/do-this.ts'
 import { redactSignals } from '../../src/read/signals.ts'
 import { per, percentile, windowOf } from '../../src/read/stats.ts'
 import { plain } from '../../src/read/words.ts'
@@ -47,6 +48,14 @@ test('a work repo is one that no project with its own project.yaml owns; an unkn
   expect(isWorkRepo(null, open)).toBe(false)
 })
 
+const DO_THIS: DoThis = {
+  steps: ['Open it.'],
+  machine: 'console',
+  where: 'In the Console',
+  command: null,
+  ends: null,
+}
+
 const need = (id: string, work: boolean, kind: ScopedNeed['kind'] = 'decision'): ScopedNeed => ({
   kind,
   id,
@@ -75,6 +84,7 @@ const need = (id: string, work: boolean, kind: ScopedNeed['kind'] = 'decision'):
   wait: null,
   holds: { issues: [], rows: 0, wentAhead: { issues: [], rows: 0 } },
   seat: null,
+  doThis: DO_THIS,
   work,
 })
 
@@ -110,6 +120,9 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
     since: '2026-11-07T10:00:00.000Z',
   })
   expect(read.items[0]).not.toHaveProperty('work')
+  // the steps, machine, command and dates of a work-repo item are replaced too, the others stay
+  expect(read.items.map((item) => item.doThis)).toEqual([REDACTED_DO_THIS, DO_THIS, REDACTED_DO_THIS])
+  expect(owner.items.every((item) => item.doThis === DO_THIS)).toBe(true)
   expect(read.counts).toEqual({
     decision: 2,
     review: 0,
@@ -135,6 +148,7 @@ test('needsModel: intake is counted apart, and under the read token a work switc
     summary: `summary of ${id}`,
     since: '2026-11-07T10:00:00.000Z',
     until: null,
+    doThis: DO_THIS,
     work,
   })
   const needs = {
@@ -163,6 +177,7 @@ test('needsModel: intake is counted apart, and under the read token a work switc
     ['issue_2', REDACTED_TITLE, true],
   ])
   expect(read.setByYou[0]).not.toHaveProperty('work')
+  expect(read.setByYou.map((s) => s.doThis)).toEqual([DO_THIS, REDACTED_DO_THIS])
 })
 
 test('redactSignals keeps ids, kinds, times and states and drops every word, the owner’s signals too', () => {

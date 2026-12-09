@@ -591,14 +591,10 @@ function CommentBody({ item, issueTitle }: BodyProps) {
   )
 }
 
-/** `text` as one shell word. */
-const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
-
 /** An owner gate: its question, what each answer does and the command that gives it, and what is taken without him. The Console cannot answer. */
 function GateBody({ item, issueTitle }: BodyProps) {
   const fallback = item.gate?.default ?? null
   const answers = item.gate?.answers ?? []
-  const command = (answer: string) => `factory gate answer ${item.id} --answer ${answer}`
   // the phone's sheet head cuts the title to one line
   const sheet = useSizeClass() === 'compact'
   return (
@@ -619,17 +615,15 @@ function GateBody({ item, issueTitle }: BodyProps) {
           { label: 'Open since', value: <When item={item} /> },
         ]}
       />
-      {answers.length === 0 ? (
-        <Command command={command('"your answer"')} />
-      ) : (
+      {answers.length === 0 ? null : (
         <ul className="grid gap-3">
-          {answers.map(({ answer, does }) => (
+          {answers.map(({ answer, does, command }) => (
             <li key={answer} className="grid gap-1">
               <Prose>
                 <span className="font-medium">{answer}</span>
                 {answer === fallback ? ' (default)' : ''}: {does}
               </Prose>
-              <Command command={command(quoted(answer))} />
+              <Command command={command} />
             </li>
           ))}
         </ul>

@@ -59,7 +59,14 @@
         "rule": null,
         "sizeKnown": true
       },
-      "redacted": false
+      "redacted": false,
+      "doThis": {
+        "steps": ["On the MacBook, run the command.", "Then press Done, or Turn back with a note."],
+        "machine": "macbook",
+        "command": "run-install --host laptop",
+        "ends": null,
+        "where": "On the MacBook"
+      }
     }
   ],
   "counts": {
@@ -84,7 +91,14 @@
       "summary": "Since 2026-11-22, setter not recorded: no reason given. No new lead starts here until you set it to run.",
       "since": "2026-11-22T09:01:48.235Z",
       "until": null,
-      "redacted": false
+      "redacted": false,
+      "doThis": {
+        "steps": ["Run the command on the mini to set it to run."],
+        "machine": "mini",
+        "command": "factory queue set run",
+        "ends": null,
+        "where": "In a terminal on the mini"
+      }
     }
   ],
   "next": [
@@ -92,7 +106,10 @@
       "kind": "errand",
       "ref": "errand_00000000-0000-7000-8000-000000000001",
       "words": "Re-run the install: the first attempt failed and left the host without its grants",
-      "holds": { "rows": 0, "issues": 0 },
+      "holds": {
+        "rows": 0,
+        "issues": 0
+      },
       "since": "2026-12-06T04:00:00.000Z",
       "tried": "tried, failed: sudo: /etc/sudoers.d/colima is world writable"
     },
@@ -100,7 +117,10 @@
       "kind": "planning",
       "ref": "argo",
       "words": "plan argo, 0.4 days left, /plan argo",
-      "holds": { "rows": 0, "issues": 0 },
+      "holds": {
+        "rows": 0,
+        "issues": 0
+      },
       "since": null,
       "tried": null
     }

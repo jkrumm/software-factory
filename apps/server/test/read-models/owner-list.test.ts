@@ -51,6 +51,18 @@ test('a quarantined signal is intake, a 30-hour-old Errand is counted, and what 
   const needs = NeedsModel.parse(needsModel(await readNeeds(sql, NOW), { redact: false }))
   expect(needs.counts).toMatchObject({ yours: 1, intake: 1, errand: 1, held_signal: 1 })
   expect(needs.items.find((item) => item.id === 'errand_1')?.stale).toBe(true)
+  // what to do is the server's: the Errand names a portal, the signal its promote verb, the pause and the switch their lift
+  expect(needs.items.find((item) => item.id === 'errand_1')?.doThis).toMatchObject({
+    machine: 'portal',
+    command: null,
+  })
+  expect(needs.items.find((item) => item.id === 'signal_1')?.doThis.command).toBe(
+    'factory signal promote signal_1 --repo app',
+  )
+  expect(needs.setByYou.map((s) => s.doThis.command)).toEqual([
+    'factory queue set run --project app',
+    "factory issue note 1 'go on' --wake",
+  ])
   expect(needs.setByYou.map((s) => [s.kind, s.id, s.since])).toEqual([
     ['switch', 'switch:app', ago(5).toISOString()],
     ['pause', 'issue_1', ago(40).toISOString()],

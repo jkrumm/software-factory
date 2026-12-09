@@ -117,7 +117,12 @@ describe('a request', () => {
     })
     // the read token never sees a request's words: it may be about a work repo
     const read = needsModel(await readNeeds(db.sql, clock.now()), { redact: true })
-    expect(read.items[0]).toMatchObject({ kind: 'errand', redacted: true, command: null })
+    expect(read.items[0]).toMatchObject({
+      kind: 'errand',
+      redacted: true,
+      command: null,
+      doThis: { machine: null, where: 'Not shown here', command: null, ends: null },
+    })
     expect(read.items[0]?.title).not.toContain('Renew')
     const needs = needsModel(await readNeeds(db.sql, clock.now()), { redact: false })
     expect(needs.items).toEqual([

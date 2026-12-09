@@ -9,6 +9,7 @@ import { cn } from 'basalt-ui/core/cn'
 import { Card } from 'basalt-ui/ui/card'
 import type { needsFilters } from '@/lib/filters'
 import { BodyOf } from './bodies'
+import { DoThisBlock } from './do-this'
 
 const LINK =
   'relative z-1 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -152,6 +153,7 @@ export function NeedDetail({
       <div>
         <ProjectChip item={item} />
       </div>
+      <DoThisBlock doThis={item.doThis} />
       <BodyOf item={item} issueTitle={issueTitle} onSent={onSent} />
     </article>
   )
