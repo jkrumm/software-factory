@@ -81,7 +81,7 @@ describe('a view opened', () => {
     expect(html).toContain('0.48')
   })
 
-  test('a BarList shows its title and a row per element, ranked as the server sent them', () => {
+  test('a BarList shows its title and a row per element, ranked largest first', () => {
     const html = draw([
       {
         block: 'BarList',
@@ -89,12 +89,13 @@ describe('a view opened', () => {
         title: 'Planned ships',
         bindings: [binding('rows')],
         rows: [
-          { label: 'software-factory', value: 210 },
           { label: 'argo', value: 55 },
+          { label: 'software-factory', value: 210 },
         ],
       },
     ])
     expect(html).toContain('Planned ships')
+    // ranked largest first, though the read gave the smaller one first
     expect(html.indexOf('software-factory')).toBeLessThan(html.indexOf('argo'))
     expect(html).toContain('210')
   })
