@@ -113,7 +113,7 @@ describe('factory land of a plan-only range', () => {
     expect(result.code).toBe(1)
     expect(result.err).toContain('land: push: refused')
     expect(result.err).toContain(
-      `land: next: master refuses a direct push of this plan-only change: git push -u origin HEAD && gh pr create --fill --base master --head ${BRANCH}, then factory land --pr <n>`,
+      `land: next: master refuses a direct push of this plan-only change: git push -u origin HEAD && gh pr create --title <title> --base master --head ${BRANCH}, then factory land --pr <n>`,
     )
   })
 

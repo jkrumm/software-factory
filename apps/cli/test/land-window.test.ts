@@ -1,9 +1,11 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { REGENERATE_SUBJECT } from '@software-factory/contract'
 import {
   BRANCH,
   calls,
+  commitFile,
   dir,
   git,
   land,
@@ -167,6 +169,34 @@ exec "$LAND_REAL_GIT" "$@"
     expect(result.err).toContain('land: pr: opened #7')
     expect(await calls()).toContain(
       `gh pr create --title feat: the feature --body The body says why. --base master --head ${BRANCH}`,
+    )
+  })
+
+  test('several authored commits are titled by the Issue, never by the branch, and listed in the body', async () => {
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ filedTitle: 'Land: titled by the Issue' }))
+    await commitFile('second.txt', 'fix: the second')
+    await commitFile('third.txt', 'docs: the third')
+    await commitFile('table.txt', REGENERATE_SUBJECT)
+    await commitFile('plan.txt', 'docs(plan): move row land-title to done')
+    await git(work, 'push', '--quiet', 'origin', BRANCH)
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    const log = await calls()
+    expect(log).toContain(
+      `gh pr create --title Land: titled by the Issue --body - feat: the feature\n- fix: the second\n- docs: the third --base master --head ${BRANCH}`,
+    )
+    expect(log).not.toContain(`--title ${BRANCH}`)
+  })
+
+  test('without the Issue title, several authored commits are titled by the first feat or fix subject', async () => {
+    await commitFile('second.txt', 'refactor: the second')
+    await git(work, 'push', '--quiet', 'origin', BRANCH)
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain(
+      `gh pr create --title feat: the feature --body - feat: the feature\n- refactor: the second --base master --head ${BRANCH}`,
     )
   })
 
