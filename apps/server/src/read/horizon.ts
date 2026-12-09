@@ -265,24 +265,41 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
   const blockers = new Map<string, string[]>()
   for (const edge of chain.edges)
     if (!edge.closed) blockers.set(edge.from, [...(blockers.get(edge.from) ?? []), edge.to])
+  // a dated wait, and every Issue behind one through an open blocker, is not runnable: its days are counted apart on the
+  // roadmap (`dated`), not in the path
+  const live = chain.nodes.filter((node) => node.state !== 'closed')
+  const dated = new Set(
+    live
+      .filter(
+        (node) =>
+          behindDate.has(node.id) ||
+          (node.notBefore !== null && Date.parse(node.notBefore) > now.getTime()) ||
+          (own.notBefore.get(node.id) ?? 0) > 0,
+      )
+      .map((node) => node.id),
+  )
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [id, ups] of blockers)
+      if (!dated.has(id) && ups.some((up) => dated.has(up))) {
+        dated.add(id)
+        grew = true
+      }
+  }
   const nodes = new Map<string, PathNode>(
-    chain.nodes
-      .filter((node) => node.state !== 'closed')
-      .map((node) => {
-        const works = node.kind === 'issue' && moves(node.id)
-        const date = node.notBefore ? Math.max(0, (Date.parse(node.notBefore) - now.getTime()) / DAY_MS) : 0
-        // a dated wait is not runnable: its date and the work behind it are counted apart on the roadmap, not in the path
-        const dated = behindDate.has(node.id) || date > 0 || (own.notBefore.get(node.id) ?? 0) > 0
-        return [
-          node.id,
-          {
-            days: works && !dated ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000) : 0,
-            notBefore: 0,
-            lags: own.lags.get(node.id) ?? new Map(),
-            blockers: blockers.get(node.id) ?? [],
-          },
-        ]
-      }),
+    live.map((node) => [
+      node.id,
+      {
+        days:
+          node.kind === 'issue' && moves(node.id) && !dated.has(node.id)
+            ? (minutesOf(seats.get(node.id)?.tier ?? null) ?? 0) / (DAY_MS / 60_000)
+            : 0,
+        notBefore: 0,
+        lags: own.lags.get(node.id) ?? new Map(),
+        blockers: blockers.get(node.id) ?? [],
+      },
+    ]),
   )
   const finish = pathDaysOf(nodes)
   const paths = new Map<string, number>()
