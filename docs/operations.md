@@ -141,7 +141,7 @@ Makefile's and a bare one: 30 s, stretched with the host's load per core up to 6
 `timeout` in `bunfig.toml`, so bare runs failed on hooks that start Postgres (Issue 3958). A file's `setDefaultTimeout` and a
 test's own timeout still win; `--timeout` does not, `TEST_TIMEOUT_MS=<ms>` does. A run from a subdirectory reads no
 `bunfig.toml` of the root. The rest (`check-fast-steps`) edits
-nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: when the mini's line is long, its learned run there is shorter, or queued Issues wait for the mini's load, memory or lead aim (then up to 1.7 times slower), it runs on the step host over
+nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a free step host takes it first (the mini only when none has room or its own runs show the host more than a fifth slower), it runs on the step host over
 the tree as just formatted (`step_placements`, Capacity's "Steps by host"; the step image carries shellcheck and Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
 
@@ -180,7 +180,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts` `rankHosts`): the hosts with room now are ordered by expected
   finish, a step's learned run there, else the mini's run times the host's slowdown (the median ratio over the steps run on both, once three have
   been; until then the entry's `slowdown`, 1.7 by default). The soonest one takes the step when that is sooner than the expected mini wait (zero when
-  a slot is free) plus the mini run, so it can go there with a free mini slot. While a queued Issue waits for the mini's load, memory or lead aim, a
+  a slot is free) plus the mini run, so it can go there with a free mini slot. A step declared remote (or with two green runs off the mini) is preferred there: a host with room takes it with a free mini slot too, unless the step's own runs of the last 7 days show that host more than a fifth slower than the mini (median run, tree sync included, from at least 5 runs on the host and one on the mini; with fewer runs the host is tried). While a queued Issue waits for the mini's load, memory or lead aim, a
   free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
   that host. `mac`, `apple`,
   `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` never does: its `node_modules` is not returned. A step runs as the first platform of the host entry's `platform` list that

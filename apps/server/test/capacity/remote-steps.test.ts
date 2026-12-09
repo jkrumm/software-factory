@@ -104,17 +104,29 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(value(await step('p e2e')).remote?.network).toBe(true)
   })
 
-  test('the mini free: the step runs on the mini', async () => {
+  test('the mini free: the step still goes to the VPS', async () => {
     const granted = value(await step('p unit'))
-    expect(granted).toMatchObject({ granted: true, host: 'mini', remote: null })
+    expect(granted).toMatchObject({ granted: true, host: 'vps' })
+    expect(granted.remote).not.toBeNull()
+  })
+
+  test('the mini free and no VPS with room: the step runs on the mini', async () => {
+    probed = null
+    expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'mini', remote: null })
   })
 
   describe('a mini slot free now', () => {
-    const learn = (miniMs: number, vpsMs: number) =>
-      world.db.sql`
+    /** one run on the mini and `vpsRuns` on the VPS (five of them make the VPS's figure count against it) */
+    const learn = async (miniMs: number, vpsMs: number, vpsRuns = 1) => {
+      const at = new Date(AT.getTime() - 3_600_000)
+      await world.db.sql`
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
-        VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, ${miniMs}, 0, 0, 'mini'),
-               (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, ${vpsMs}, 0, 0, 'vps')`
+        VALUES (${at}, 'p unit', '/src/p', 900, 1, ${miniMs}, 0, 0, 'mini')`
+      for (let i = 0; i < vpsRuns; i++)
+        await world.db.sql`
+          INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+          VALUES (${at}, 'p unit', '/src/p', 900, 1, ${vpsMs}, 0, 0, 'vps')`
+    }
     const placed = async () =>
       (await world.db.sql`SELECT host, reason FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`).map(
         (r: { host: string; reason: string }) => `${r.host}:${r.reason}`,
@@ -128,10 +140,16 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       expect(await placed()).toEqual(['vps:vps'])
     })
 
-    test('a step learned no faster on the VPS stays on the mini', async () => {
-      await learn(100_000, 190_000)
+    test('a step learned more than a fifth slower on the VPS stays on the mini', async () => {
+      await learn(100_000, 190_000, 5)
       expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'mini', remote: null })
       expect(await placed()).toEqual(['mini:free'])
+    })
+
+    test('a step with fewer than five runs on the VPS is tried there, however slow they were', async () => {
+      await learn(100_000, 190_000, 4)
+      expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'vps' })
+      expect(await placed()).toEqual(['vps:vps'])
     })
 
     /** an admission look's wait of one queued Issue, open or already ended */
@@ -155,7 +173,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     )
 
     test('a wait that is not for the mini, and one that has ended, leave the step on the free mini', async () => {
-      await learn(100_000, 150_000)
+      await learn(100_000, 150_000, 5)
       await queued('tests')
       await queued('load', AT)
       expect(value(await step('p unit')).host).toBe('mini')
@@ -163,7 +181,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     })
 
     test('while an Issue is queued for load, a step far slower on the VPS still stays on the free mini', async () => {
-      await learn(100_000, 190_000)
+      await learn(100_000, 190_000, 5)
       await queued('load')
       expect(value(await step('p unit')).host).toBe('mini')
       expect(await placed()).toEqual(['mini:free'])
@@ -177,7 +195,9 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     })
 
     test('a renewal of a step holding the mini stays there', async () => {
+      probed = null
       expect(value(await step('p unit')).host).toBe('mini')
+      probed = answer()
       await learn(400_000, 190_000)
       expect(value(await step('p unit', { holding: true }))).toMatchObject({ granted: true, host: 'mini' })
     })
@@ -286,8 +306,24 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
   })
 
   test('where a declared step ran and why: the VPS, a free slot, no room, not sooner', async () => {
+    // a free slot: the VPS's five runs of the week show it more than a fifth slower
+    const slow = (at: Date, ms: number, count: number) =>
+      Promise.all(
+        Array.from(
+          { length: count },
+          () =>
+            world.db.sql`
+            INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+            VALUES (${at}, 'p unit', '/src/p', 900, 1, ${ms}, 0, 0, 'vps')`,
+        ),
+      )
+    await world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+      VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 60000, 0, 0, 'mini')`
+    await slow(new Date(AT.getTime() - 3_600_000), 600_000, 5)
     expect(value(await step('p unit', { id: 'free' })).host).toBe('mini')
     await giveSlotBack(world.deps, 'free')
+    await world.db.sql`DELETE FROM factory.step_costs`
     await fillMini()
     expect(value(await step('p unit', { id: 'vps' })).host).toBe('vps')
     await giveSlotBack(world.deps, 'vps')
@@ -301,8 +337,8 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     probed = answer()
     await world.db.sql`
       INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
-      VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 60000, 0, 0, 'mini'),
-             (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 6000000, 0, 0, 'vps')`
+      VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 60000, 0, 0, 'mini')`
+    await slow(new Date(AT.getTime() - 3_600_000), 6_000_000, 5)
     await fillMini()
     expect(value(await step('p unit', { id: 'slow' })).granted).toBe(false)
     await giveSlotBack(world.deps, 'held')

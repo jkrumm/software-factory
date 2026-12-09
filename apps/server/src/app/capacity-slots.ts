@@ -36,6 +36,8 @@ import {
   rankHosts,
   refusalWords,
   SLOWDOWN_MIN_STEPS,
+  PREFER_WINDOW_MS,
+  slowerThanMini,
   SLOWDOWN_WINDOW_MS,
 } from '../domains/capacity/remote.ts'
 import { type PressureBaseline, pressureThreshold } from '../kernel/remote-pressure.ts'
@@ -194,8 +196,10 @@ const away = (row: SlotRow): boolean => isStepHost(row.host)
  * The mini and the step hosts (issue 1793): the mini's line is over the rows that are on no step host. A caller that can
  * run off the mini (`remote`), whose project a host admits and whose step the project declares remote, is granted a slot on
  * the host that ends it soonest among those with room now (`decideRemote`), when the move is worth it (`rankHosts`): the
- * mini would make it wait, its learned run there is shorter than on the mini even with a mini slot free (issue 2668), or
- * queued Issues wait for the mini's load, memory or lead aim and the host is not much slower (issue 3608).
+ * mini would make it wait, its learned run there is shorter than on the mini even with a mini slot free (issue 2668),
+ * queued Issues wait for the mini's load, memory or lead aim and the host is not much slower (issue 3608), or the step is
+ * declared remote (or proven off the mini) and its own runs of the week do not show the host more than a fifth slower
+ * (issue 6128: the mini's slots go to the leads).
  * A caller a host failed (`notOn`) goes back to the line at its old place, and any other host may take it.
  */
 export async function touchSlot(
@@ -299,6 +303,8 @@ export async function touchSlot(
       cores: number
       runMs: number | null
       awayRunMs: ReadonlyMap<string, number | null>
+      /** the runs of the last `PREFER_WINDOW_MS`: the mini's median, and each host's count and median */
+      week: { miniRunMs: number | null; away: ReadonlyMap<string, { runs: number; runMs: number | null }> }
     }
     const sized = new Map<string, Size>()
     const projectSteps = new Map<string, Map<string, number | null>>()
@@ -314,7 +320,17 @@ export async function touchSlot(
           : undefined
       const runs = await capacity.recentRuns(key, LEARNED_RUNS, ceiling, legacy)
       const learnedMib = learnedPeakMib(runs.map((run) => run.peakRssMib))
+      const weekRuns = runs.filter((run) => run.at.getTime() >= now.getTime() - PREFER_WINDOW_MS)
       const measured = {
+        week: {
+          miniRunMs: learnedRunMs(weekRuns.filter((run) => run.host === MINI)),
+          away: new Map(
+            hosts.map((host) => {
+              const there = weekRuns.filter((run) => run.host === nameOf(host))
+              return [nameOf(host), { runs: there.length, runMs: learnedRunMs(there) }]
+            }),
+          ),
+        },
         cores: learnedCores(runs) ?? DEFAULT_STEP_CORES,
         runMs: learnedRunMs(runs.filter((run) => run.host === MINI)),
         awayRunMs: new Map(
@@ -582,7 +598,21 @@ export async function touchSlot(
       )
       const ranked = rankHosts({
         miniRunMs: mine.runMs,
-        hosts: looked.map((l) => ({ name: l.name, runMs: mine.awayRunMs.get(l.name) ?? null, slowdown: l.slowdown })),
+        hosts: looked.map((l) => {
+          const week = mine.week.away.get(l.name)
+          return {
+            name: l.name,
+            runMs: mine.awayRunMs.get(l.name) ?? null,
+            slowdown: l.slowdown,
+            // a step declared remote, or proven off the mini, goes to a free host unless its own runs show the host slower
+            prefer: !l.trial,
+            slower: slowerThanMini({
+              hostRuns: week?.runs ?? 0,
+              hostRunMs: week?.runMs ?? null,
+              miniRunMs: mine.week.miniRunMs,
+            }),
+          }
+        }),
         miniShort: (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind)),
         expectedWaitMs: touched?.view.granted
           ? 0

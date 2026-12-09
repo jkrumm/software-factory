@@ -194,6 +194,8 @@ export interface StepRun {
   durationMs: number
   /** where it ran: its run time is learned per host, its peak and cores across hosts */
   host: StepHost
+  /** when it ended */
+  at: Date
 }
 
 /** One row of the cost ledger (`factory.step_costs`). */
