@@ -1,4 +1,4 @@
-import { CaretLineLeftIcon, CaretLineRightIcon, TextAaIcon } from '@phosphor-icons/react'
+import { CaretLineLeftIcon, CaretLineRightIcon } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import type { SectionProps } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
@@ -90,11 +90,10 @@ export function Rail({
 /** The size of the letter that stands for each step, so the three read as small, default and large at a glance. */
 const STEP_LETTER: Record<ReadingSize, string> = { smaller: 'text-xs', default: 'text-sm', larger: 'text-lg' }
 
-/** The reading size as three steps in the header: smaller, default, larger. */
+/** The reading size as three steps, in the Aa menu of the artifact header: smaller, default, larger. */
 export function ReadingSizeControl({ size, onChange }: { size: ReadingSize; onChange: (next: ReadingSize) => void }) {
   return (
     <div className="flex items-center gap-1.5">
-      <TextAaIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
       {/* oxlint-disable-next-line basalt/control-home -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch */}
       <Segmented<ReadingSize> aria-label="Reading size" value={size} onValueChange={onChange}>
         {READING_SIZES.map((step) => (

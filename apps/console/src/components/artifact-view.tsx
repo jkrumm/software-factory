@@ -15,6 +15,8 @@ import { Section } from 'basalt-ui/page'
 import { NativeSelect } from 'basalt-ui/ui/select'
 import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
+import { Button } from 'basalt-ui/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Card } from 'basalt-ui/ui/card'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import {
@@ -28,7 +30,7 @@ import {
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { createDrafts } from '@/lib/drafts'
 import { useWidth } from '@/lib/width'
-import { setReadingSize, useReadingSize } from '@/lib/reading'
+import { type ReadingSize, setReadingSize, useReadingSize } from '@/lib/reading'
 import { useNow } from '@/lib/now'
 import { useScreen } from '@/lib/screen'
 import { issueNumber } from '@/lib/policy'
@@ -39,15 +41,22 @@ import { ViewDocument } from '@/components/view/document'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
 
-/** The project of the Issue that owns the artifact, as the chip that opens it. */
-function IssueProject({ issueId }: { issueId: string }) {
+/** The Issue's project chip, and the artifact's repo chip only where the repo is another project. */
+function IssueProject({ issueId, repo }: { issueId: string; repo: string | null }) {
   const number = issueNumber(issueId)
   const { data: issue } = useIssue(String(number ?? issueId))
-  return issue ? <ProjectChip name={issue.repoName} /> : null
+  const project = issue?.repoName
+  return (
+    <>
+      {project ? <ProjectChip name={project} /> : null}
+      {repo && repo !== project ? <ProjectChip name={repo} /> : null}
+    </>
+  )
 }
 
+// py-1 gives the link a 24 px target
 const LINK_CLASS =
-  'inline-flex min-w-0 items-center gap-1 rounded-md font-mono outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+  'inline-flex min-w-0 items-center gap-1 rounded-md py-1 font-mono outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /**
  * The header's first line: kind, project, who filed it, the revision shown and when the owner read it, then the way back
@@ -64,8 +73,11 @@ function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: numb
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Badge>{KIND_WORDS[artifact.kind]}</Badge>
-      {artifact.issueId ? <IssueProject issueId={artifact.issueId} /> : null}
-      {artifact.repo ? <ProjectChip name={artifact.repo} /> : null}
+      {artifact.issueId ? (
+        <IssueProject issueId={artifact.issueId} repo={artifact.repo} />
+      ) : artifact.repo ? (
+        <ProjectChip name={artifact.repo} />
+      ) : null}
       <span>by {artifact.author === 'lead' ? 'the lead' : 'the factory'}</span>
       <span>· Rev {detail.revision}</span>
       <span>
@@ -85,6 +97,58 @@ function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: numb
         </Link>
       ))}
     </div>
+  )
+}
+
+/**
+ * The header's Aa menu: the reading size, and beside another revision the one it is compared with. Its trigger is the one
+ * word Aa; the size is kept per browser.
+ */
+function ReadingMenu({
+  size,
+  others,
+  compare,
+  onCompare,
+}: {
+  size: ReadingSize
+  others: number[] | null
+  compare: number | undefined
+  onCompare: (next: number | undefined) => void
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button type="button" variant="ghost" size="sm" aria-label="Reading options" title="Reading options" />}
+      >
+        <span aria-hidden="true" className="font-semibold">
+          Aa
+        </span>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Reading options" align="end" className="w-80">
+        <div className="grid gap-3 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-muted-foreground">Text size</span>
+            <ReadingSizeControl size={size} onChange={setReadingSize} />
+          </div>
+          {others && others.length > 0 ? (
+            <label className="flex items-center justify-between gap-3">
+              <span className="whitespace-nowrap text-muted-foreground">Compare with</span>
+              {/* oxlint-disable-next-line basalt/control-home -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it */}
+              <NativeSelect
+                aria-label="Compare with"
+                size="sm"
+                value={compare === undefined ? '' : String(compare)}
+                onValueChange={(value) => onCompare(value ? Number(value) : undefined)}
+                options={[
+                  { value: '', label: 'None' },
+                  ...others.map((n) => ({ value: String(n), label: `Revision ${n}` })),
+                ]}
+              />
+            </label>
+          ) : null}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -329,7 +393,10 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
 
   const docColumn = (
     <div className={cn('@container flex min-w-0 flex-col', paned && 'h-full min-h-0')}>
-      <header className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}>
+      <header
+        data-shot="artifact-header"
+        className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}
+      >
         <ArtifactMeta detail={detail} now={now} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's */}
@@ -350,31 +417,18 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
                   // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them
                   search={{ revision: n, compare }}
                   aria-current={n === detail.revision ? 'page' : undefined}
-                  className="rounded-md px-2 py-0.5 tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                  className="min-w-6 rounded-md px-2 py-0.5 text-center tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
                 >
                   {n}
                 </Link>
               ))}
-              {revisions.length > 1 && !peek ? (
-                <label className="flex items-center gap-2">
-                  Compare with
-                  {/* oxlint-disable-next-line basalt/control-home -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it */}
-                  <NativeSelect
-                    aria-label="Compare with"
-                    size="sm"
-                    value={compare === undefined ? '' : String(compare)}
-                    onValueChange={(value) => pick({ compare: value ? Number(value) : undefined })}
-                    options={[
-                      { value: '', label: 'None' },
-                      ...revisions
-                        .filter((n) => n !== detail.revision)
-                        .map((n) => ({ value: String(n), label: `Revision ${n}` })),
-                    ]}
-                  />
-                </label>
-              ) : null}
             </nav>
-            <ReadingSizeControl size={reading} onChange={setReadingSize} />
+            <ReadingMenu
+              size={reading}
+              others={revisions.length > 1 && !peek ? revisions.filter((n) => n !== detail.revision) : null}
+              compare={compare}
+              onCompare={(next) => pick({ compare: next })}
+            />
             {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
           </div>
         </div>

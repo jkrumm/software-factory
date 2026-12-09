@@ -5,8 +5,9 @@ import type { SeededArtifacts } from './seed-artifacts.ts'
 
 /**
  * The artifact page's panes (Issue 1716): the document, Contents and Comments are three panes with drag handles whose sizes
- * a browser remembers, each folds to a rail; the reading size is a control, 18 px by default, in Markdown and in an HTML
- * artifact's frame; Contents entries never break inside a word; a table sits in the text column and the document is centred.
+ * a browser remembers, each folds to a rail; the reading size is in the header's Aa menu, 18 px by default, in Markdown and in
+ * an HTML artifact's frame; the menu also compares another revision; Contents entries never break inside a word; a table sits
+ * in the text column and the document is centred.
  */
 const seeded = (): SeededArtifacts => JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
 const OUT = join(import.meta.dir, 'out', 'screenshots')
@@ -14,6 +15,11 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 const comments = (page: Page) => page.getByRole('complementary', { name: 'Comments' })
 const contents = (page: Page) => page.getByRole('navigation', { name: 'Contents' })
 const handle = (page: Page, name: 'Resize Contents' | 'Resize Comments') => page.getByRole('separator', { name })
+const readingGroup = async (page: Page) => {
+  const group = page.getByRole('group', { name: 'Reading size' })
+  if (!(await group.isVisible())) await page.getByRole('button', { name: 'Reading options' }).click()
+  return group
+}
 const widthOf = async (target: ReturnType<Page['locator']>) => (await target.boundingBox())?.width ?? 0
 
 const frameOf = (page: Page): Frame => {
@@ -234,30 +240,41 @@ test('the size control changes the reading size in Markdown and in an HTML artif
   page,
 }) => {
   const { review, links } = seeded()
-  const group = page.getByRole('group', { name: 'Reading size' })
   const prose = page.locator('.artifact-prose')
   await page.goto(`/artifacts/${review}`)
   await expect(prose).toBeVisible()
   await expect(prose).toHaveCSS('font-size', '18px')
-  await group.getByRole('button', { name: 'Larger text' }).click()
+  await (await readingGroup(page)).getByRole('button', { name: 'Larger text' }).click()
   await expect(prose).toHaveCSS('font-size', '20px')
-  await group.getByRole('button', { name: 'Smaller text' }).click()
+  await (await readingGroup(page)).getByRole('button', { name: 'Smaller text' }).click()
   await expect(prose).toHaveCSS('font-size', '16px')
-  await group.getByRole('button', { name: 'Larger text' }).click()
+  await (await readingGroup(page)).getByRole('button', { name: 'Larger text' }).click()
 
   // the same choice reaches an HTML artifact, on first paint and live
   await page.goto(`/artifacts/${links}`)
   await readyFrame(page)
   await expect.poll(() => frameOf(page).evaluate('getComputedStyle(document.body).fontSize')).toBe('20px')
-  await page.getByRole('group', { name: 'Reading size' }).getByRole('button', { name: 'Default text size' }).click()
+  await (await readingGroup(page)).getByRole('button', { name: 'Default text size' }).click()
   await expect.poll(() => frameOf(page).evaluate('getComputedStyle(document.body).fontSize')).toBe('18px')
-  await page.getByRole('group', { name: 'Reading size' }).getByRole('button', { name: 'Smaller text' }).click()
+  await (await readingGroup(page)).getByRole('button', { name: 'Smaller text' }).click()
   await expect.poll(() => frameOf(page).evaluate('getComputedStyle(document.body).fontSize')).toBe('16px')
 
   await page.reload()
   await readyFrame(page)
   await expect.poll(() => frameOf(page).evaluate('getComputedStyle(document.body).fontSize')).toBe('16px')
-  await expect(
-    page.getByRole('group', { name: 'Reading size' }).getByRole('button', { name: 'Smaller text' }),
-  ).toHaveAttribute('aria-pressed', 'true')
+  await expect((await readingGroup(page)).getByRole('button', { name: 'Smaller text' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
+test('the Aa menu holds the compare choice beside the size, and the revisions stay as links', async ({ page }) => {
+  const { revised } = seeded()
+  await page.goto(`/artifacts/${revised}`)
+  const revisions = page.getByRole('navigation', { name: 'Revisions' })
+  await expect(revisions.getByRole('link')).toHaveCount(2)
+  await expect(revisions.getByRole('combobox', { name: 'Compare with' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Reading options' }).click()
+  await expect(page.getByRole('combobox', { name: 'Compare with' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Reading size' })).toBeVisible()
 })
