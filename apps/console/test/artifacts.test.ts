@@ -30,6 +30,12 @@ const artifact = (id: string, issueId: string | null, kind: Artifact['kind'], cr
   format: 'html',
   author: 'lead',
   createdAt,
+  revisionCount: 0,
+  latestRevisionAt: null,
+  openComments: 0,
+  readAt: null,
+  readRevision: null,
+  forOwner: false,
   revisions: [],
 })
 
@@ -172,6 +178,10 @@ describe('collections', () => {
       memberCount: 2,
       lastChange: null,
       openComments: 0,
+      revisionCount: 0,
+      latestRevisionAt: null,
+      readAt: null,
+      forOwner: false,
       changedSinceSeen: { seenAt: null, changes: [] },
     }
     expect(entriesOf([collection], rows)[0]?.members.map((r) => r.artifact.id)).toEqual(['m1'])

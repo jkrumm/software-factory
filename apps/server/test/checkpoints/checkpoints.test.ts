@@ -8,6 +8,9 @@ import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
 import { healthOf } from '../../src/read/health.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
+import { postgresCollectionStore } from '../../src/adapters/postgres/collection-store.ts'
+import { summaryOf } from '../../src/api/checkpoints.ts'
+import { collectionView } from '../../src/api/collections.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
@@ -22,6 +25,7 @@ import {
   finishErrand,
   turnBackErrand,
   giveVerdict,
+  listArtifacts,
   listPages,
   raiseErrand,
   reviseArtifact,
@@ -639,6 +643,129 @@ describe('settling, in turn', () => {
 })
 
 describe('artifacts', () => {
+  test('the list carries revisions, open comments, the seen mark and who it is for; a collection carries them over its pages', async () => {
+    const issueId = await workingIssue()
+    const evidence = (title: string) =>
+      submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'report', title, content: `# ${title}` } })
+    const owned = value(await evidence('Evidence')).artifact
+    const ownedToo = value(await evidence('More evidence')).artifact
+
+    const stores = postgresUnitOfWork(db.sql, (tx) => ({
+      checkpoints: postgresCheckpointStore(tx),
+      collections: postgresCollectionStore(tx),
+    }))
+    const report = deps.ids.next('artifact')
+    const filedAt = deps.clock.now()
+    await stores.run(async ({ checkpoints }) => {
+      await checkpoints.insertArtifact({
+        id: report,
+        key: key('artifact-new', 'standalone'),
+        issueId: null,
+        repo: 'example',
+        kind: 'report',
+        title: 'Findings',
+        format: 'markdown',
+        author: 'lead',
+        createdAt: filedAt,
+      })
+      await checkpoints.insertRevision({
+        artifactId: report,
+        n: 1,
+        key: key('revision', report, 1),
+        blob: 'blob-1',
+        sha256: 'sha-1',
+        bytes: 1,
+        note: null,
+        createdAt: filedAt,
+      })
+      return ok(undefined)
+    })
+    // he looks at revision 1; later revision 2 arrives, and he comments on it without an answer
+    const seenAt = new Date('2026-03-01T13:00:00Z')
+    value(await stores.run(async ({ checkpoints }) => ok(await checkpoints.markArtifactSeen(report, null, seenAt))))
+    clock.set(new Date('2026-03-01T14:00:00Z'))
+    value(await reviseArtifact(deps, { artifactId: report, attempt: null, content: '# Findings\n\nBody', note: 'two' }))
+    value(
+      await annotateArtifact(deps, {
+        artifactId: report,
+        revision: null,
+        author: 'owner',
+        raw: { quote: 'Body', comment: 'why?' },
+      }),
+    )
+
+    const listed = value(await listArtifacts(deps, { limit: 50 }))
+    const view = (id: string) => {
+      const entry = listed.find((e) => e.artifact.id === id)
+      if (!entry) throw new Error(`${id} is not listed`)
+      return summaryOf(entry.artifact, [], entry.links, entry.changed, entry)
+    }
+    expect(view(report)).toMatchObject({
+      revisionCount: 2,
+      latestRevisionAt: '2026-03-01T14:00:00.000Z',
+      openComments: 1,
+      readAt: seenAt.toISOString(),
+      readRevision: 1,
+      forOwner: true,
+    })
+    expect(view(owned.id)).toMatchObject({
+      revisionCount: 1,
+      latestRevisionAt: '2026-03-01T12:00:00.000Z',
+      openComments: 0,
+      readAt: null,
+      readRevision: null,
+      forOwner: false,
+    })
+
+    // a collection over a Report and an Issue's evidence, and one over evidence alone
+    const [mixed, evidenceOnly] = [deps.ids.next('collection'), deps.ids.next('collection')]
+    const readAt = new Date('2026-03-01T15:00:00Z')
+    const shown = await stores.run(async ({ collections }) => {
+      for (const [id, members] of [
+        [mixed, [report, owned.id]],
+        [evidenceOnly, [ownedToo.id]],
+      ] as const) {
+        await collections.insertCollection({
+          id,
+          key: key('collection', id),
+          title: id,
+          repo: 'example',
+          leadArtifactId: null,
+          pinnedAt: null,
+          createdAt: filedAt,
+        })
+        for (const member of members) await collections.setArtifactCollection(member, id, null)
+      }
+      await collections.markCollectionSeen(mixed, readAt)
+      const stats = await collections.collectionStats([mixed, evidenceOnly])
+      return ok(
+        await Promise.all(
+          [mixed, evidenceOnly].map(async (id) => {
+            const collection = await collections.collection(id)
+            const entry = stats.get(id)
+            if (!collection || !entry) throw new Error(`${id} vanished`)
+            return collectionView(collection, entry)
+          }),
+        ),
+      )
+    })
+    expect(value(shown)[0]).toMatchObject({
+      memberCount: 2,
+      revisionCount: 3,
+      latestRevisionAt: '2026-03-01T14:00:00.000Z',
+      openComments: 1,
+      readAt: readAt.toISOString(),
+      forOwner: true,
+    })
+    expect(value(shown)[1]).toMatchObject({
+      memberCount: 1,
+      revisionCount: 1,
+      openComments: 0,
+      readAt: null,
+      forOwner: false,
+    })
+  })
+
   const SPEC = {
     kind: 'spec',
     title: 'The queue spec',

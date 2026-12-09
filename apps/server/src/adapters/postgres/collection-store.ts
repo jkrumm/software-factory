@@ -15,6 +15,17 @@ const CollectionRow = z.object({
   created_at: z.date(),
 })
 
+const emptyStats = (): CollectionStats => ({
+  members: [],
+  lastChange: null,
+  openComments: 0,
+  revisionCount: 0,
+  latestRevisionAt: null,
+  addresses: [],
+  seen: null,
+  changes: [],
+})
+
 const collectionOf = (raw: unknown): CollectionRecord => {
   const row = CollectionRow.parse(raw)
   return {
@@ -139,12 +150,21 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
     },
 
     async collectionStats(ids) {
-      const stats = new Map<CollectionId, CollectionStats>(
-        ids.map((id) => [id, { members: [], lastChange: null, openComments: 0, seen: null, changes: [] }]),
-      )
+      const stats = new Map<CollectionId, CollectionStats>(ids.map((id) => [id, emptyStats()]))
       if (ids.length === 0) return stats
-      const rows: { collection_id: string; artifact_id: string; last_at: Date; open_comments: number }[] = await tx`
-        SELECT a.collection_id, a.id AS artifact_id,
+      const rows: {
+        collection_id: string
+        artifact_id: string
+        issue_id: string | null
+        kind: string
+        last_at: Date
+        open_comments: number
+        revision_count: number
+        latest_revision_at: Date | null
+      }[] = await tx`
+        SELECT a.collection_id, a.id AS artifact_id, a.issue_id, a.kind,
+          (SELECT count(*)::int FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) AS revision_count,
+          (SELECT max(r.created_at) FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) AS latest_revision_at,
           GREATEST(a.created_at,
             COALESCE((SELECT max(r.created_at) FROM factory.artifact_revisions r WHERE r.artifact_id = a.id), a.created_at),
             COALESCE((SELECT max(n.at) FROM factory.annotations n WHERE n.artifact_id = a.id), a.created_at),
@@ -159,6 +179,11 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
         if (!entry) continue
         entry.members.push(row.artifact_id as ArtifactId)
         entry.openComments += row.open_comments
+        entry.revisionCount += row.revision_count
+        entry.addresses.push({ issueId: row.issue_id, kind: row.kind, retiredAt: null })
+        if (row.latest_revision_at && (!entry.latestRevisionAt || row.latest_revision_at > entry.latestRevisionAt)) {
+          entry.latestRevisionAt = row.latest_revision_at
+        }
         if (!entry.lastChange || row.last_at > entry.lastChange) entry.lastChange = row.last_at
       }
       await addSeen(tx, stats, ids)

@@ -297,6 +297,18 @@ const ArtifactSummary = z.object({
   issueRepo: z.string().nullable().default(null),
   /** what changed since the owner last looked; only the list reads it, null on a single read */
   changedSinceSeen: ChangedSinceSeen.nullable().default(null),
+  /** how many revisions it has; the list counts them, a single read counts the `revisions` it carries */
+  revisionCount: z.number().int().default(0),
+  /** when its newest revision was made; null with none */
+  latestRevisionAt: iso.nullable().default(null),
+  /** the owner's comments on it that the lead has not answered; only the list reads it, 0 on a single read */
+  openComments: z.number().int().default(0),
+  /** when the owner last looked (his seen mark); null while he has not */
+  readAt: iso.nullable().default(null),
+  /** the revision he had seen at that mark; null while he has not looked. Only the list reads it */
+  readRevision: z.number().int().nullable().default(null),
+  /** whether it is addressed to him (`addressedToOwner`): a Report no Issue owns, not retired */
+  forOwner: z.boolean().default(false),
   revisions: z.array(RevisionView),
 })
 
@@ -478,6 +490,13 @@ export const CollectionView = z
     lastChange: iso.nullable(),
     /** the owner's comments on its members that the lead has not answered yet */
     openComments: z.number().int(),
+    /** the revisions of all its pages together, and when the newest was made; null with none */
+    revisionCount: z.number().int().default(0),
+    latestRevisionAt: iso.nullable().default(null),
+    /** when the owner last looked at the collection (its seen mark); null while he has not */
+    readAt: iso.nullable().default(null),
+    /** whether one of its pages is addressed to him (`addressedToOwner`) */
+    forOwner: z.boolean().default(false),
     /** what changed since the owner last looked: pages added, pages revised, replies to his comments */
     changedSinceSeen: ChangedSinceSeen,
   })
