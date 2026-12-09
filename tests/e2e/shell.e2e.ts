@@ -1,16 +1,14 @@
 import { expect, test } from './fixtures.ts'
-import { badge, chip, nav } from './shell-support.ts'
+import { badge, chip, expectLive, nav } from './shell-support.ts'
 import { askHands, needsCount } from './seed.ts'
 
-const SCREENS = [
+const PLACES = [
   { label: 'Pulse', path: '/', key: 'O' },
+  { label: 'Reading', path: '/reading', key: 'A' },
   { label: 'Needs you', path: '/needs-you', key: 'N' },
   { label: 'Work', path: '/work', key: 'C' },
-  { label: 'Reading', path: '/reading', key: 'A' },
   { label: 'Factory', path: '/factory', key: 'F' },
 ] as const
-
-const KEYS = SCREENS
 
 test('the root is the Pulse, the badge is the API count and no id leaks onto the page', async ({ page, apiUrl }) => {
   const count = await needsCount(apiUrl)
@@ -42,20 +40,39 @@ test('every address a screen had before the five places leads to the place that 
   }
 })
 
-test('the five places open from the rail, and from G then O, N, C, A and F', async ({ page }) => {
+test('the five places open from the rail, and from G then O, A, N, C and F', async ({ page }) => {
   await page.goto('/needs-you')
-  for (const { label, path } of SCREENS) {
+  for (const { label, path } of PLACES) {
     await nav(page)
       .getByRole('link', { name: new RegExp(`^${label}`) })
       .click()
     await expect(page).toHaveURL(new RegExp(`${path}$`))
   }
   await page.locator('main').click()
-  for (const { path, key } of [...KEYS].reverse()) {
+  for (const { path, key } of [...PLACES].reverse()) {
     await page.keyboard.press('g')
     await page.keyboard.press(key.toLowerCase())
     await expect(page).toHaveURL(new RegExp(`${path}$`))
   }
+})
+
+test.describe('with nothing waiting on the owner', () => {
+  // page.route does not see requests a service worker answers
+  test.use({ serviceWorkers: 'block' })
+
+  test('the header has no count', async ({ page }) => {
+    await page.route('**/v1/needs*', async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as { counts: { yours: number } }
+      body.counts.yours = 0
+      await route.fulfill({ response, json: body })
+    })
+    await page.goto('/work')
+    await expectLive(page)
+    await expect(nav(page)).toBeVisible()
+    await expect(page.getByTestId('header-needs')).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
 })
 
 test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape and gives focus back', async ({
@@ -101,12 +118,12 @@ test('a new thing that waits on the owner moves the badge without a reload, and 
   await page.goto('/needs-you')
   const before = await needsCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before))
-  await expect(chip(page)).toHaveText(/Live/)
+  await expectLive(page)
   await page.evaluate('window.__kept = true')
 
   await askHands(apiUrl, 'Live update')
   await expect(badge(page)).toHaveText(String(before + 1))
-  await expect(chip(page)).toHaveText(/Live/)
+  await expectLive(page)
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
@@ -132,7 +149,7 @@ test('offline after one load: the shell comes from the service worker and the he
   context,
 }) => {
   await page.goto('/needs-you')
-  await expect(chip(page)).toHaveText(/Live/)
+  await expectLive(page)
   await page.evaluate('navigator.serviceWorker.ready.then(() => true)')
   // the snapshot is written to storage a moment after the data arrives
   await expect.poll(() => page.evaluate("localStorage.getItem('console-snapshot')?.includes('counts')")).toBe(true)

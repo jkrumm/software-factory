@@ -115,16 +115,10 @@ export function ReadingList({
   const byPeriod = new Map<Period, Dated[]>(PERIODS.map((period) => [period, []]))
   for (const item of dated) byPeriod.get(periodOf(item.at, now))?.push(item)
 
-  const purpose = (
-    <p data-testid="page-purpose" className="px-1 text-sm text-foreground/75">
-      What changed since you looked, and what is there to read?
-    </p>
-  )
   // the filters hide everything: one statement, not the same cause in every card
   if (onClearFilters && !loading && changed.length + shelves.length + dated.length === 0)
     return (
       <div className="flex flex-col gap-3">
-        {purpose}
         <EmptyState
           tier="section"
           cause={`Nothing passes the filters: ${filtersWords}.`}
@@ -135,7 +129,6 @@ export function ReadingList({
 
   return (
     <div className="flex flex-col gap-3">
-      {purpose}
       <div className="flex flex-col gap-1">
         <RowList
           title="Changed since you looked"

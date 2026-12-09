@@ -51,21 +51,20 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 
 The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the basalt-design order. **Question:** is the
 factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
-**Form:** a way (rail or section bar) that only shows the places, one line of flow in the header, filters that belong to
-their page. **Parts:** `AppShell`, `PageBar` with `filterSlot`, `ConnectionIndicator`, `Facts`; window classes at 840 and
-1200 px. **States and copy:** the flow line is the server's (`GET /v1/pulse`), says "Stale: the last reading is from
-14:02" on an old reading and its pace alone on a phone ("At recent pace"), and holds its width with a skeleton while it
-loads; the needs count is absent until it is known. No figure of the host or the accounts is in the frame: they are
-the Factory page's.
+**Form:** a way (rail or section bar) that only shows the places, a header that is quiet until it has something to say,
+filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filterSlot`, `ConnectionIndicator`; window classes at 840 and
+1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit and the uptime stay on
+`GET /health`); the needs count is absent until it is known and while it is zero; the connection is drawn only when it is
+not live. No figure of the host or the accounts is in the frame: they are the Factory page's.
 
-- **Rail** (one section, "Console", which also roots the breadcrumb; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
-  "Factory" (on the open rail), the search row (the palette), then the five places: Pulse, Needs you (its count), Work, Reading,
-  Factory. A project has no place of its own: its page is reached from the Factory page's Projects section, the roadmap and the palette. Under them, ruled off, the build: its age, the server's version and uptime (a button on the icon rail). The accounts have no row of their own: they
+- **Rail** (two sections with no heading, so the gap between them is the rule, and the breadcrumb starts at the page; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
+  "Factory" (on the open rail), the search row (the palette), then the five places: Pulse, Reading, Needs you (its count), a rule, Work,
+  Factory. Nothing stands under them. A project has no place of its own: its page is reached from the Factory page's Projects section, the roadmap and the palette. The accounts have no row of their own: they
   are a part of the Factory page.
-- **Section bar** (below 840 px): Pulse, Needs you (its count), Work, Reading and More; More opens the rail with
+- **Section bar** (below 840 px): Pulse, Reading, Needs you (its count), Work and More; More opens the rail with
   Factory.
-- **Header.** The page's name, then the flow line (a link to the Pulse), "N need you" (not on a phone, where the bar's
-  badge says it) and the connection (Live, Polling, Reconnecting, Offline). Under it, only when true: a stuck update (two
+- **Header.** The page's name, "N need you" only while N is not zero (not on a phone, where the bar's badge says it) and
+  the connection (Polling, Reconnecting, Offline) only while it is not live. Under it, only when true: a stuck update (two
   minutes, one button) and the age of the screen's own data once it is older than its poll interval.
 - **Page bar.** Each page's filters, written to its address so a filtered view is a link: Needs you's kind and project,
   Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show all", the Factory page's windows (machines and targets), in the section that owns each.
@@ -82,7 +81,7 @@ the Factory page's.
   the commands. It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
   command's keys stand in the reference column.
 - **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
-  (`o n c p a f`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
+  (`o a n c f`, and `p` for Projects); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; Escape closes the peek or a popup first, then goes back from a page of one thing; `j` and `k` move through the
   rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Factory page's targets). A key that runs an action is a command; the row and window keys (`useHotkey` from
   `basalt-ui/shell`) are not in the list. None fires inside a text field.
@@ -191,8 +190,7 @@ click, and keeps the working screen where it was.
 
 ## The screens
 
-Each screen of the navigation answers one question, shown under its title (`purpose` in `lib/screens.ts`;
-`test/screens.test.ts` fails when this table and the code differ):
+Each screen answers one question. The question is the design's, and no screen prints it under its title:
 
 | Screen | The question it answers |
 |-|-|
@@ -209,7 +207,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   since 07:00 yesterday and the Engine card (pace, limit, host, logins); the team's lines are on the Factory page. From 1200 px
   a board row opens in place to its plan's open rows (kept in `?open=`; on a tablet the same click opens a peek) and a
   grid of planned ships by product and day stands last beside the board; the answers hold one 1800×1200 screen. From 840 to 1199 px (the tablet he keeps open) the board's rows take two lines (the wait, or the next row where nothing waits),
-  Done sits under it, the lists run beside both and the Engine card is left out (the header's flow line keeps the pace);
+  Done sits under it, the lists run beside both and the Engine card is left out;
   the page stays within 1.25 viewports at 1180×820. Below 840 px: the headline, Next for you and the board as names
   with health words. The page writes nothing and reads no marker. It has no page filters: an old `?show=`, `?state=`,
   `?project=` or `?origin=` link redirects to Work.

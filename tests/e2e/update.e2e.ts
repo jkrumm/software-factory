@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { patient } from '../scenarios/patience.ts'
 import { serveBuild } from './build-swap.ts'
 import { expect, test } from './fixtures.ts'
-import { chip } from './shell-support.ts'
+import { nav } from './shell-support.ts'
 
 /**
  * The Console is current without a hard reload (Issue 1800): a build swapped under an open page takes over by itself, an
@@ -31,7 +31,7 @@ const workerOf = (page: Page): Promise<string> =>
 async function openUnderClock(page: Page, url: string): Promise<string> {
   await page.clock.install()
   await page.goto(`${url}/needs-you`)
-  await expect(chip(page)).toBeVisible()
+  await expect(nav(page)).toBeVisible()
   await page.waitForFunction('navigator.serviceWorker.controller !== null')
   const id = await buildOf(page)
   if (!id) throw new Error('the header names no build')
@@ -73,7 +73,7 @@ test('a build swapped under an open page is the one on screen once its tab is hi
           cause: error,
         })
       })
-    await expect(chip(page)).toBeVisible()
+    await expect(nav(page)).toBeVisible()
     await expect(page.getByTestId('update-notice')).toHaveCount(0)
   } finally {
     await site.stop()
@@ -120,11 +120,11 @@ test('an update that cannot be applied for two minutes says so, and its button l
 test('data older than its poll interval is said to be old, and the notice says which reads', async ({ page }) => {
   await page.clock.install()
   await page.goto('/needs-you')
-  await expect(chip(page)).toBeVisible()
+  await expect(nav(page)).toBeVisible()
   await expect(page.locator('article').first()).toBeVisible()
   await expect(page.getByTestId('stale-notice')).toHaveCount(0)
   await page.route('**/v1/**', (route) => route.abort())
   await page.clock.fastForward(150_000)
   await expect(page.getByTestId('stale-notice')).toContainText('Needs you')
-  await expect(page.getByTestId('build-age')).toContainText('Build')
+  await expect(page.getByTestId('build-age')).toHaveCount(0)
 })

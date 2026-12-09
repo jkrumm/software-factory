@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  buildTime,
   pollInterval,
   refreshingRead,
   STALE_GRACE_MS,
@@ -62,12 +61,5 @@ describe('the update phase', () => {
     expect(updatePhase(null, NOW)).toBe('current')
     expect(updatePhase(NOW - 1_000, NOW)).toBe('updating')
     expect(updatePhase(NOW - UPDATE_STUCK_MS, NOW)).toBe('stuck')
-  })
-})
-
-describe('the build id', () => {
-  test('is the base-36 time of the build', () => {
-    expect(buildTime(NOW.toString(36))).toBe(NOW)
-    expect(buildTime('dev')).toBeNull()
   })
 })

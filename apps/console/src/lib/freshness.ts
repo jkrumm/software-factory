@@ -91,9 +91,3 @@ export function updatePhase(updatingSince: number | null, now: number): UpdatePh
   if (updatingSince === null) return 'current'
   return now - updatingSince >= UPDATE_STUCK_MS ? 'stuck' : 'updating'
 }
-
-/** When a build was made, from its id (the base-36 time `vite.config.ts` bakes in); null for an id that is no such time. */
-export function buildTime(id: string): number | null {
-  const at = Number.parseInt(id, 36)
-  return Number.isFinite(at) && at > 1e12 ? at : null
-}

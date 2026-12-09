@@ -15,7 +15,6 @@ import { openPeek } from '@/lib/peek'
 import { chainQuery, flowQuery, useChain, useFlow } from '@/queries/work'
 import { queryClient } from '@/queries/client'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { purposeOfLabel } from '@/lib/screens'
 import { REASON_KEYS, workRows } from '@/lib/work'
 import { SeatLegend } from '@/components/work/seat-legend'
 import { filterValues, workColumns, workControls } from '@/lib/work-table'
@@ -113,9 +112,6 @@ function Work() {
         controls={views.controls}
         settings={views.settings}
       />
-      <p data-testid="page-purpose" className="text-sm text-foreground/75">
-        {purposeOfLabel('Work')}
-      </p>
       {screen === 'loading' && note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
       <WorkSummary
         rows={open}

@@ -22,7 +22,6 @@ import {
   FindersModel,
   JudgmentsModel,
   FrictionModel,
-  HostHistoryModel,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectPageModel,
@@ -188,8 +187,6 @@ export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', A
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)
 /** Every machine that runs work, the mini first (`GET /v1/machines`). */
 export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
-/** The host over the last 24 hours, its busiest processes, and the server's version and start time. */
-export const fetchHost = (signal?: AbortSignal) => getJson('/v1/host', HostHistoryModel, signal)
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */
 export const fetchIssueCards = (signal?: AbortSignal, scope: 'all' | 'open' = 'all') =>
   getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal)

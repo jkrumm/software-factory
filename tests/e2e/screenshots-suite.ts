@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
+import { shellReady } from './shell-support.ts'
 import { networkQuiet, watchNetwork } from './network.ts'
 import { SPEC_QUOTE } from './seed-artifacts.ts'
 import { api } from './seed.ts'
@@ -78,7 +79,7 @@ export function screenshotSuite(variantName: VariantName) {
         page.screenshot({ path: join(OUT, `${variant.name}-${name}.png`), fullPage: true, animations: 'disabled' })
       for (const { name, path } of [...SCREENS, ...artifactScreens()]) {
         await page.goto(path)
-        await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+        await shellReady(page)
         await networkQuiet(page)
         // the owner is on the edited comment: its card is open with edit and delete, its passage painted in focus
         if (name === 'artifact-report') {
@@ -147,7 +148,7 @@ export function screenshotSuite(variantName: VariantName) {
     test('the artifact page: a Spec with the comment box open on a selection', async ({ page }) => {
       const { shotSpec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { shotSpec: string }
       await page.goto(`/artifacts/${shotSpec}`)
-      await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+      await shellReady(page)
       await networkQuiet(page)
       await page.screenshot({
         path: join(OUT, `${variant.name}-artifact-spec-closed.png`),
@@ -209,7 +210,7 @@ export function screenshotSuite(variantName: VariantName) {
     test('the Issue page: every tab of the rich Issue, the working one and the chained one', async ({ page }) => {
       for (const { name, path } of issueScreens()) {
         await page.goto(path)
-        await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+        await shellReady(page)
         await networkQuiet(page)
         await page.screenshot({
           path: join(OUT, `${variant.name}-${name}.png`),
@@ -231,7 +232,7 @@ export function screenshotSuite(variantName: VariantName) {
       const middle = chained.replace('issue_', '')
       const open = async (path: string) => {
         await page.goto(path)
-        await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+        await shellReady(page)
         await expect(page.getByRole('dialog').and(page.locator('[data-peek-panel]'))).toBeVisible()
         await expect(
           page.getByRole('dialog').and(page.locator('[data-peek-panel]')).getByRole('heading').first(),
@@ -261,15 +262,19 @@ export function screenshotSuite(variantName: VariantName) {
       const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=50')
       const word = issues[0]?.title.split(/\s+/).find((w) => w.length > 3) ?? 'a'
       await page.goto('/')
-      await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+      await shellReady(page)
       await networkQuiet(page)
       await shot('header')
 
-      await page.getByRole('button', { name: /^Live/ }).click()
+      // a live stream draws nothing in the header: the popover is for a connection that is not
+      await page.route('**/v1/stream*', (route) => route.abort())
+      await page.reload()
+      await page.getByRole('button', { name: /^Polling/ }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await shot('header-connection')
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toBeHidden()
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
 
       // the filters: two pills in the bar from the regular container up, one button below it
       await page.goto('/needs-you')

@@ -14,7 +14,6 @@ const card = (page: Page, title: string) => list(page).locator('[data-slot="row-
 test('/artifacts leads to Reading with its filters, and the first item renders beside the list', async ({ page }) => {
   await page.goto('/artifacts?kind=report')
   await expect(page).toHaveURL(/\/reading\?kind=report/)
-  await expect(page.getByTestId('page-purpose')).toBeVisible()
   await expect(documents(page).first()).toBeVisible()
   // beside the list, a document is on screen before the reader picks one
   await expect(page.locator('main article, main iframe, main h1').first()).toBeVisible()

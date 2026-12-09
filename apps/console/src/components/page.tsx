@@ -3,15 +3,14 @@ import { cn } from 'basalt-ui/core/cn'
 import { Page as BasaltPage, PageBar, type PageAction, type PageBarProps, useSizeClass } from 'basalt-ui/page'
 import type { ReactNode } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
-import { purposeOfLabel } from '@/lib/screens'
 
 export { EmptyState } from '@/components/kit/empty-state'
 
 /**
- * A screen's page bar and the line under it. The shell names the screen in its breadcrumb (`title`) and the bar holds the
- * screen's filters; under it a screen of the navigation shows the question it answers (`purpose` in `lib/screens.ts`).
- * `compact` tightens the space under the line (a screen that fills the viewport). `loading` holds the note's line with a
- * skeleton, so the content below does not move when the note arrives.
+ * A screen's page bar and the note under it. The shell names the screen in its breadcrumb (`title`) and the bar holds the
+ * screen's filters; a screen has no sentence of its own under them. `compact` tightens the space under the bar (a screen
+ * that fills the viewport). `loading` holds the note's line with a skeleton, so the content below does not move when
+ * the note arrives.
  */
 export function PageHeader({
   title,
@@ -34,7 +33,7 @@ export function PageHeader({
   /** a screen with filters, still loading: their bar's height is held, so the content does not move when it comes */
   holdBar?: boolean
 }) {
-  const purpose = purposeOfLabel(title)
+  const empty = !loading && !note
   return (
     // oxlint-disable-next-line basalt/page-root -- a page header, not a page: it is drawn inside Page, which holds the bar
     <>
@@ -49,14 +48,10 @@ export function PageHeader({
       <header
         className={cn(
           compact ? 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-3' : 'flex flex-col gap-1 pb-6',
-          (controls || actions || parent || holdBar) && 'pt-4',
+          empty && 'pb-4',
+          (controls || actions || parent || holdBar) && !empty && 'pt-4',
         )}
       >
-        {purpose ? (
-          <p data-testid="page-purpose" className="text-sm text-foreground/75">
-            {purpose}
-          </p>
-        ) : null}
         {loading ? <Skeleton height={20} width={compact ? 160 : 144} /> : null}
         {loading && compact ? (
           <div className="w-full @regular:hidden">

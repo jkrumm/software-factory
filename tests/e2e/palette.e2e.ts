@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { shellReady } from './shell-support.ts'
 import { api } from './seed.ts'
 
 /** The command palette of the Console: what it finds and what it shows on an empty query. */
@@ -32,7 +33,7 @@ async function world(apiUrl: string): Promise<World> {
 test.describe('the palette', () => {
   const dialog = (page: Page) => page.getByRole('dialog')
   const open = async (page: Page, query?: string) => {
-    await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+    await shellReady(page)
     await page.keyboard.press('ControlOrMeta+K')
     await expect(dialog(page)).toBeVisible()
     if (query !== undefined) await dialog(page).getByRole('combobox').fill(query)

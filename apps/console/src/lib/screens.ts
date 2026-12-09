@@ -1,57 +1,21 @@
 /**
- * The screens in the order of the owner's day. `nav` ones are the five places of the sidebar and the phone's section bar
- * (the first four in the bar, the rest under More); the others are reached from their place, the palette and their key.
- * `key` is the second key of the `g` chord; `purpose` is the one question the screen answers, shown under its title
- * (DESIGN.md "The screens" holds the same words). A place's address changes when its own row rebuilds it; the old one redirects. Plain data with no React or icon import, so the tests and the key list read it as it is; `nav.ts` adds the
+ * The screens in the order of the owner's day: the five places of the rail (Pulse, Reading, Needs you, a gap, Work,
+ * Factory). `key` is the second key of the `g` chord. A place's address changes when its own row rebuilds it; the old one
+ * redirects. Plain data with no React or icon import, so the tests and the key list read it as it is; `nav.ts` adds the
  * icons.
  */
 export const SCREENS = [
-  {
-    to: '/',
-    label: 'Pulse',
-    key: 'O',
-    nav: true,
-    purpose: 'What is done, where does each product stand, and what is next for me?',
-  },
-  {
-    to: '/needs-you',
-    label: 'Needs you',
-    key: 'N',
-    nav: true,
-    purpose: 'What wants my answer, my review or my hands?',
-  },
-  {
-    to: '/work',
-    label: 'Work',
-    key: 'C',
-    nav: true,
-    purpose: 'Which Issue needs a move, and what holds it?',
-  },
-  {
-    to: '/reading',
-    label: 'Reading',
-    key: 'A',
-    nav: true,
-    purpose: 'What changed since you looked, and what is there to read?',
-  },
-  {
-    to: '/factory',
-    label: 'Factory',
-    key: 'F',
-    nav: true,
-    purpose: 'What holds the factory back, and is it getting better against its targets?',
-  },
+  { to: '/', label: 'Pulse', key: 'O', nav: true },
+  { to: '/reading', label: 'Reading', key: 'A', nav: true },
+  { to: '/needs-you', label: 'Needs you', key: 'N', nav: true },
+  { to: '/work', label: 'Work', key: 'C', nav: true },
+  { to: '/factory', label: 'Factory', key: 'F', nav: true },
 ] as const satisfies ReadonlyArray<{
   to: string
   label: string
   key: string
   nav: boolean
-  purpose: string
 }>
 
 export type Screen = (typeof SCREENS)[number]
 export type ScreenTarget = Screen['to']
-
-/** The question a screen answers, shown under its title; undefined for a title that is no screen of the navigation. */
-export const purposeOfLabel = (label: string): string | undefined =>
-  SCREENS.find((screen) => screen.label === label)?.purpose

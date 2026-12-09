@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { shellReady } from './shell-support.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { BROKEN_LINKS, PROJECT, RED_PROJECT } from './seed-projects.ts'
@@ -50,7 +51,7 @@ const OPEN = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
 const TABS = ['Work', 'Plan', 'Shipped', 'Hygiene', 'Setup'] as const
 
 const settle = async (page: Page) => {
-  await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+  await shellReady(page)
   await networkQuiet(page)
 }
 

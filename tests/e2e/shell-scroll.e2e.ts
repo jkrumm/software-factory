@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { shellReady } from './shell-support.ts'
 import { networkQuiet } from './network.ts'
 import type { SeededHistory } from './seed-history.ts'
 
@@ -46,7 +47,7 @@ for (const viewport of VIEWPORTS) {
     test('the document is as tall as the viewport on every route, so only main scrolls', async ({ page }) => {
       for (const path of routes()) {
         await page.goto(path)
-        await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+        await shellReady(page)
         await networkQuiet(page)
         const { scrollHeight, innerHeight, scrollWidth, innerWidth } = await documentOverflow(page)
         expect({ path, scrollHeight, scrollWidth }).toEqual({

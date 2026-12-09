@@ -1,16 +1,16 @@
 import type { Page } from '@playwright/test'
-import type { PulseModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { api, needsCount } from './seed.ts'
-import { badge, chip, nav, pickFilter } from './shell-support.ts'
+import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
 
 /**
- * The frame at the four sizes the Console is judged at: the rail or the section bar with its places, the header's flow
- * line, needs count and connection, the filters in each page bar, and nothing scrolling the document.
+ * The frame at the four sizes the Console is judged at: the rail or the section bar with its places, the header's needs
+ * count and connection (each drawn only when it says something), no build fact and no top line, the filters in each page
+ * bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Pulse', 'Needs you', 'Work', 'Reading', 'Factory']
-const BAR = ['Pulse', 'Needs you', 'Work', 'Reading']
+const PLACES = ['Pulse', 'Reading', 'Needs you', 'Work', 'Factory']
+const BAR = ['Pulse', 'Reading', 'Needs you', 'Work']
 const SIZES = [
   { width: 1800, height: 1200 },
   { width: 1280, height: 800 },
@@ -18,7 +18,6 @@ const SIZES = [
   { width: 390, height: 844 },
 ] as const
 
-const flowLine = (page: Page) => page.getByTestId('flow-line')
 const sideways = (page: Page) =>
   page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth')
 const placeNames = (page: Page) =>
@@ -34,22 +33,22 @@ for (const size of SIZES) {
   test.describe(`${size.width}x${size.height}`, () => {
     test.use({ viewport: size })
 
-    test('the header holds the flow line of the Pulse, the connection and what needs the owner; the strip is gone', async ({
+    test('the header names the page, counts what needs the owner and draws the connection only when it is not live', async ({
       page,
       apiUrl,
     }) => {
-      const pulse = await api<PulseModel>(apiUrl, '/v1/pulse')
       const count = await needsCount(apiUrl)
       await page.goto('/work')
-      await expect(chip(page)).toHaveText(/Live/)
-      await expect(flowLine(page)).toHaveAttribute('href', '/')
-      // a stale reading says so in place of the server's line
-      const words = pulse.stale
-        ? 'Stale: the last reading is from'
-        : pulse.flow.line.slice(0, 1).toUpperCase() + pulse.flow.line.slice(1)
-      await expect.poll(() => flowLine(page).getAttribute('title')).toContain(words)
-      await expect(flowLine(page)).not.toBeEmpty()
+      await expect(nav(page)).toBeVisible()
+      await expectLive(page)
       await expect(page.locator('[aria-label="Status"]')).toHaveCount(0)
+      // no top line, no pace and no build fact anywhere in the frame
+      await expect(page.getByTestId('flow-line')).toHaveCount(0)
+      await expect(page.getByTestId('build-age')).toHaveCount(0)
+      const frame = page.locator('body')
+      for (const words of [/recent pace/i, /\bbuild\b.*(ago|just now)/i, /\bUp\b\s+\d/, /Server\s+\S+/])
+        await expect(nav(page)).not.toContainText(words)
+      await expect(frame.getByText(/above recent pace/i)).toHaveCount(0)
       if (phone) {
         await expect(page.getByTestId('header-needs')).toBeHidden()
         await expect(nav(page).getByRole('link', { name: /^Needs you/ })).toContainText(String(count))
@@ -59,11 +58,11 @@ for (const size of SIZES) {
 
     test(
       phone
-        ? 'the section bar holds four places and More holds the rest'
+        ? 'the section bar holds four places and More holds Factory'
         : 'the rail lists the five places and nothing else',
       async ({ page }) => {
         await page.goto('/needs-you')
-        await expect(chip(page)).toBeVisible()
+        await expect(nav(page)).toBeVisible()
         if (phone) {
           const bar = await nav(page).boundingBox()
           expect(bar?.y ?? 0).toBeGreaterThan(size.height / 2)
@@ -82,7 +81,7 @@ for (const size of SIZES) {
 
     test('Work keeps its filters in its table and writes them to the address', async ({ page }) => {
       await page.goto('/work')
-      await expect(chip(page)).toBeVisible()
+      await expect(nav(page)).toBeVisible()
       await page
         .locator('[data-slot="page-bar-controls"]')
         .getByRole('button', { name: /Filter/ })

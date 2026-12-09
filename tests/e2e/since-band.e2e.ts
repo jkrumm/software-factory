@@ -523,7 +523,8 @@ for (const { variant, viewport, colorScheme, shots } of SHOTS) {
         }
         if (name.endsWith('-open') && name !== 'band-open' && name !== 'row-open' && name !== 'row-focus')
           await expect(page.getByTestId('need-detail')).toBeVisible()
-        await expect(page.getByRole('status', { includeHidden: true }).filter({ hasText: 'Live' })).toBeVisible()
+        // an open sheet hides the rail from the accessibility tree
+        await expect(page.getByRole('navigation', { name: 'Primary', includeHidden: true }).first()).toBeAttached()
         await networkQuiet(page)
         await page.screenshot({ path: join(OUT, `${variant}-${name}.png`), fullPage: true, animations: 'disabled' })
       }

@@ -5,9 +5,9 @@ import { SCREENS, type ScreenTarget } from './screens.ts'
 
 const ICON = {
   '/': SquaresFourIcon,
+  '/reading': FileTextIcon,
   '/needs-you': LightningIcon,
   '/work': GraphIcon,
-  '/reading': FileTextIcon,
   '/factory': CpuIcon,
 } as const satisfies Record<ScreenTarget, Icon>
 
@@ -17,34 +17,44 @@ export const SCREEN_LIST = SCREENS.map((screen) => ({ ...screen, icon: ICON[scre
 const label = (to: ScreenTarget): string => SCREENS.find((screen) => screen.to === to)?.label ?? to
 
 /**
- * The five places, one section ("Console", the root of the breadcrumb) so the phone's section bar takes the first four (Pulse,
- * Needs you, Work, Reading) with Factory under More, which stays lit on it. A project's page is reached from the
- * Factory page's Projects section, the roadmap and the palette. The ids are the keys of the shell's badges.
+ * The five places in two sections with no heading of their own, so the rail sets Work and Factory off from the three the
+ * owner reads and answers (Pulse, Reading, Needs you) by the gap between sections, and the breadcrumb starts at the page.
+ * The phone's section bar takes the first four (Pulse, Reading, Needs you, Work: `mobile: 'slot'`) with Factory under More.
+ * A project's page is reached from the Factory page's Projects section, the roadmap and the palette. The ids are the keys
+ * of the shell's badges.
  */
 export const NAV = defineNav({
   sections: [
     {
       id: 'places',
-      label: 'Console',
+      label: '',
       items: [
-        { id: 'pulse', label: label('/'), icon: ICON['/'], link: linkOptions({ to: '/' }) },
-        { id: 'needs', label: label('/needs-you'), icon: ICON['/needs-you'], link: linkOptions({ to: '/needs-you' }) },
-        { id: 'work', label: label('/work'), icon: ICON['/work'], link: linkOptions({ to: '/work' }) },
+        { id: 'pulse', label: label('/'), icon: ICON['/'], mobile: 'slot', link: linkOptions({ to: '/' }) },
         {
           id: 'reading',
           label: label('/reading'),
           icon: ICON['/reading'],
+          mobile: 'slot',
           link: linkOptions({ to: '/reading' }),
           // a document and a collection open inside Reading, at their own addresses
           activeWhen: ({ pathname }: { pathname: string }) =>
             pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
         },
         {
-          id: 'factory',
-          label: label('/factory'),
-          icon: ICON['/factory'],
-          link: linkOptions({ to: '/factory' }),
+          id: 'needs',
+          label: label('/needs-you'),
+          icon: ICON['/needs-you'],
+          mobile: 'slot',
+          link: linkOptions({ to: '/needs-you' }),
         },
+      ],
+    },
+    {
+      id: 'machinery',
+      label: '',
+      items: [
+        { id: 'work', label: label('/work'), icon: ICON['/work'], mobile: 'slot', link: linkOptions({ to: '/work' }) },
+        { id: 'factory', label: label('/factory'), icon: ICON['/factory'], link: linkOptions({ to: '/factory' }) },
       ],
     },
   ],
