@@ -23,6 +23,7 @@ import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type DoneDeps, doneRoutes } from './read-done.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
+import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
 import { requestTelemetry } from './telemetry.ts'
@@ -96,6 +97,8 @@ export function createApp(deps: ApiDeps) {
   const log = deps.log ?? ((message: string) => localLine('error', message))
   /** `<METHOD> <route>` to the operation id, read from the routes once they are registered (below) */
   const operations = new Map<string, string>()
+  /** how a view reaches the reads it binds to, filled once the routes exist (below) */
+  const views: ViewTransport = { paths: new Map() }
   const app = new Elysia()
     .use(
       deps.docs
@@ -175,10 +178,14 @@ export function createApp(deps: ApiDeps) {
     .use(roadmapRoutes(deps.roadmap))
     .use(teamRoutes(deps.team))
     .use(doneRoutes(deps.done))
+    .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId
-    if (typeof id === 'string') operations.set(`${route.method} ${route.path}`, id)
+    if (typeof id !== 'string') continue
+    operations.set(`${route.method} ${route.path}`, id)
+    if (route.method === 'GET') views.paths.set(id, route.path)
   }
+  views.handle = (request) => app.handle(request)
   return app
 }
 

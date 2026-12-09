@@ -480,6 +480,8 @@ The horizon (`read/horizon.ts`; `GET /v1/horizon`, `factory read horizon`; also 
 
 What was done in a fixed window (`GET /v1/done?from=&to=`, `read/done.ts`, its own plugin `api/read-done.ts`) begins at 07:00 yesterday on the host's clock unless the caller names it, ends at now unless it names that, and echoes both. It reads and moves no visit marker, so a tablet, the CLI and a letter get the same answer. Shipped is the ship split's one rule (`shipClassOf`): each Issue closed done or healed counts once, as a plan row's line (product, project, row key, title, Issue, time) or in one upkeep class; dropped and failed are counted apart. The read token gets a work repo's lines without titles.
 
+A view opens through `GET /v1/artifacts/:id/view` (`read.artifact-view`; `read/view-resolve.ts`, its own plugin `api/read-views.ts`): the latest revision of an artifact of the format view is checked as a `ViewSpec`, and each binding runs through the app's own handler of its read, with the caller's own bearer token, so the policy row and the read token's redaction of that read stay. The path is taken from the answer and each binding answers `ok`, `no_such_path` or `read_failed`; a block with a binding that is not `ok` degrades to a plain table of what resolved, never to a figure nobody read. A read that several bindings share runs once, and the same artifact revision for the same caller is served from one reading for 60 seconds. The artifact is as visible to the read token as `GET /v1/artifacts/:id` makes it.
+
 ## The throughput loop
 
 The loop (`app/loops/throughput.ts`, `domains/improve/throughput.ts`, `read/throughput-loop.ts`) ranks once a day, with no model, what cost the host's

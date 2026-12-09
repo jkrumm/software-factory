@@ -5,6 +5,8 @@ seat:
 prio: -10
 needs:
   - wv-view-schema
+issue: 6211
+outcome: done
 facts:
   why: A view stays live and its numbers cannot come from a model only if the server resolves each binding when the view opens (E5).
   what: apps/server/src/read/view-resolve.ts (new), apps/server/src/api/read-views.ts (new plugin) and its mount in apps/server/src/api/app.ts, packages/contract/src/view-spec.ts (the resolved model), apps/server/test/read-models/view-resolve.test.ts (new).

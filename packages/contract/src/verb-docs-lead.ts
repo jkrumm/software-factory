@@ -356,6 +356,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read chain --format plain',
     index: ['agent', 'owner', 'orchestrator', 'hermes', 'read'],
   },
+  'read artifact-view': {
+    task: 'read',
+    line: 'a view with its figures read now',
+    example: 'factory read artifact-view artifact_01a2 --format json',
+    index: ['read', 'hermes'],
+  },
   'read decided': {
     task: 'read',
     line: 'Decided and Idea lines from ships',
