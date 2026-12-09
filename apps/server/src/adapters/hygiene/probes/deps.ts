@@ -15,6 +15,18 @@ import {
 import type { DependencyHold } from '@software-factory/contract/project'
 import { type Outcome, clean, failed, finding, found, skipped, unjudging } from './finding.ts'
 import {
+  type RuntimePin,
+  imagePins,
+  latestRelease,
+  miseToolPins,
+  packageManagerPins,
+  runtimeOfImage,
+  runtimeReleases,
+  toolVersionsPins,
+  versionFilePins,
+  workflowPins,
+} from './runtime-pins.ts'
+import {
   SECTIONS,
   type Workspace,
   asRecord,
@@ -151,7 +163,9 @@ export function severity(current: string, latest: string): Severity {
 
 // ---- the other ecosystems: package files are read here, the registry look-ups are one injectable function ----
 
-export type Ecosystem = 'cargo' | 'python' | 'swift' | 'docker' | 'actions'
+export type Ecosystem = 'cargo' | 'python' | 'swift' | 'docker' | 'actions' | 'runtime'
+/** The ecosystems read from package files one dependency at a time; the `runtime` pins are judged together (`judgeRuntime`). */
+type ListedEcosystem = Exclude<Ecosystem, 'runtime'>
 
 /** One declared dependency. `name` is the registry name, a git url (Swift), `owner/repo` (Actions) or an image; `current` its lower bound. */
 export interface Dependency {
@@ -165,7 +179,7 @@ export interface Dependency {
 export type Lookup = (query: { ecosystem: Ecosystem; name: string; current: string }) => Promise<string | undefined>
 
 /** `dev`: every dependency of the ecosystem is a build tool (a workflow's actions run in CI, never in the product). */
-const ECOSYSTEMS: { ecosystem: Ecosystem; label: string; dev: boolean }[] = [
+const ECOSYSTEMS: { ecosystem: ListedEcosystem; label: string; dev: boolean }[] = [
   { ecosystem: 'cargo', label: 'Cargo', dev: false },
   { ecosystem: 'python', label: 'Python', dev: false },
   { ecosystem: 'swift', label: 'Swift', dev: false },
@@ -302,28 +316,32 @@ function imageReference(reference: string): Dependency | undefined {
   return name && tag && tag !== 'latest' ? { name, current: tag } : undefined
 }
 
-/** The base images of a Dockerfile (`FROM`, stage aliases and `scratch` skipped) or a compose file (`image:`). */
-export function dockerImages(text: string, file = 'Dockerfile'): Dependency[] {
+/** The image references of a Dockerfile (`FROM`, stage aliases and `scratch` skipped) or a compose file (`image:`), as written. */
+function imageReferences(text: string, file = 'Dockerfile'): string[] {
   const isCompose = /\.ya?ml$/.test(file)
   const stages = new Set<string>()
-  const out: Dependency[] = []
+  const out: string[] = []
   for (const line of text.split('\n')) {
     if (isCompose) {
       const image = /^\s*image:\s*["']?([^\s"'#]+)/.exec(line)?.[1]
-      const dependency = image ? imageReference(image) : undefined
-      if (dependency) out.push(dependency)
+      if (image) out.push(image)
       continue
     }
     const from = /^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(line)
     if (!from?.[1]) continue
     const reference = from[1]
-    if (reference.toLowerCase() !== 'scratch' && !stages.has(reference.toLowerCase())) {
-      const dependency = imageReference(reference)
-      if (dependency) out.push(dependency)
-    }
+    if (reference.toLowerCase() !== 'scratch' && !stages.has(reference.toLowerCase())) out.push(reference)
     if (from[2]) stages.add(from[2].toLowerCase())
   }
   return out
+}
+
+/** The base images of a Dockerfile or a compose file with a tag to judge; the Bun and Node images are `runtime` pins, not these. */
+export function dockerImages(text: string, file = 'Dockerfile'): Dependency[] {
+  return imageReferences(text, file).flatMap((reference) => {
+    const dependency = imageReference(reference)
+    return dependency && !runtimeOfImage(dependency.name) ? [dependency] : []
+  })
 }
 
 /** The `uses: owner/repo@vN` references of a workflow whose ref is a version tag; branches, shas, local and docker actions are not judged. */
@@ -463,12 +481,16 @@ export const registryLookup =
         const suffix = IMAGE_TAG.exec(current)?.[3] ?? ''
         return newestSameShape(current, await hubTags(name, suffix))
       }
+      case 'runtime':
+        return name === 'bun' || name === 'node'
+          ? latestRelease(name, current, await runtimeReleases(name))?.version
+          : undefined
     }
   }
 
 /** When a version was published, or undefined / a throw when it cannot be looked up (soft: the plan says the date is unknown). */
 export type Released = (query: {
-  ecosystem: 'npm' | 'cargo' | 'python' | 'docker'
+  ecosystem: 'npm' | 'cargo' | 'python' | 'docker' | 'runtime'
   name: string
   version: string
 }) => Promise<Date | undefined>
@@ -478,11 +500,16 @@ const asDate = (value: unknown): Date | undefined => {
   return date && !Number.isNaN(date.getTime()) ? date : undefined
 }
 
-/** The publish dates the registries state: npm's `time`, crates.io's `created_at`, PyPI's upload time, Docker Hub's tag push time. Swift and Actions have no date look-up. */
+/** The publish dates the registries state: npm's `time`, crates.io's `created_at`, PyPI's upload time, Docker Hub's tag push time, a runtime release's own date. Swift and Actions have no date look-up. */
 export const registryReleased: Released = async ({ ecosystem, name, version }) => {
   switch (ecosystem) {
     case 'docker':
       return hubPushed(name, version)
+    case 'runtime': {
+      if (name !== 'bun' && name !== 'node') return undefined
+      const exact = /^\d+\.\d+\.\d+/.exec(version)?.[0]
+      return (await runtimeReleases(name)).find((release) => release.version === exact)?.releasedAt
+    }
     case 'npm': {
       const read = await npmRegistry().versions(name)
       return read.ok ? read.value.find((listed) => listed.version === version)?.publishedAt : undefined
@@ -509,7 +536,7 @@ export const registryReleased: Released = async ({ ecosystem, name, version }) =
 /** The rows with the day their latest version was published, where the registry says it (the first `MAX_LOOKUPS`). The refresh plans the cooldown from it. */
 async function withReleased(
   rows: DependencyRow[],
-  dated: 'npm' | 'cargo' | 'python' | 'docker' | undefined,
+  dated: 'npm' | 'cargo' | 'python' | 'docker' | 'runtime' | undefined,
   released: Released,
 ): Promise<DependencyRow[]> {
   const known = await pool(rows.slice(0, MAX_LOOKUPS), async (row) => {
@@ -524,12 +551,12 @@ async function withReleased(
 async function ecosystemFinding(
   ecosystem: DependencyEcosystem,
   rows: DependencyRow[],
-  dated: 'npm' | 'cargo' | 'python' | 'docker' | undefined,
+  dated: 'npm' | 'cargo' | 'python' | 'docker' | 'runtime' | undefined,
   released: Released,
 ): Promise<ProbeFinding> {
   const lines = rows.map(
     (row) =>
-      `${row.name} ${row.current} -> ${row.latest} (${row.size})${row.heldBack ? ', held back by the release-age cooldown' : ''}`,
+      `${row.name} ${row.current} -> ${row.latest} (${row.size})${row.at ? `, in ${row.at}` : ''}${row.floating ? ', a tag that moves' : ''}${row.heldBack ? ', held back by the release-age cooldown' : ''}`,
   )
   return {
     ...finding(
@@ -571,11 +598,45 @@ const readTracked = (path: string, file: string): string => {
   }
 }
 
-/** What each ecosystem declares in the tracked files; an empty list is an ecosystem the repo does not use. */
-async function declared(tools: Tools, path: string): Promise<Record<Ecosystem, Dependency[]>> {
-  const tracked = (await gitOut(tools, path, ['ls-files', '-z']).catch(() => ''))
+const WORKFLOW_FILE = /^\.github\/(?:workflows\/[^/]+|actions\/.+\/action)\.ya?ml$/
+
+/** The tracked files of the checkout the probe reads, without vendored directories. */
+async function trackedFiles(tools: Tools, path: string): Promise<string[]> {
+  return (await gitOut(tools, path, ['ls-files', '-z']).catch(() => ''))
     .split('\0')
     .filter((file) => file && !file.split('/').some((part) => SKIPPED_DIRS.has(part)))
+}
+
+/**
+ * Every Bun and Node pin the tracked files hold: `packageManager` of each `package.json`, the version files, `.tool-versions`,
+ * `mise.toml`, the setup-bun and setup-node inputs of the workflows and composite actions, and the image tags of the
+ * Dockerfiles and compose files. The same pin written twice in one place is one.
+ */
+function runtimePins(path: string, tracked: readonly string[]): RuntimePin[] {
+  const base = (file: string): string => file.split('/').at(-1) ?? file
+  const pins = tracked.flatMap((file): RuntimePin[] => {
+    const name = base(file)
+    if (name === 'package.json') return packageManagerPins(readTracked(path, file), file)
+    if (name === '.bun-version' || name === '.nvmrc' || name === '.node-version')
+      return versionFilePins(readTracked(path, file), file)
+    if (name === '.tool-versions') return toolVersionsPins(readTracked(path, file), file)
+    if (name === 'mise.toml' || name === '.mise.toml') return miseToolPins(readTracked(path, file), file)
+    if (WORKFLOW_FILE.test(file)) return workflowPins(readTracked(path, file), file)
+    if (DOCKERFILE.test(file) || COMPOSE.test(file))
+      return imagePins(imageReferences(readTracked(path, file), file), file)
+    return []
+  })
+  const seen = new Set<string>()
+  return pins.filter((found) => {
+    const id = `${found.runtime}|${found.current}|${found.at}`
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+}
+
+/** What each ecosystem declares in the tracked files; an empty list is an ecosystem the repo does not use. */
+function declared(path: string, tracked: readonly string[]): Record<ListedEcosystem, Dependency[]> {
   const of = (match: (file: string) => boolean, parse: (text: string, file: string) => Dependency[]): Dependency[] =>
     tracked.filter(match).flatMap((file) => parse(readTracked(path, file), file))
   const base = (file: string): string => file.split('/').at(-1) ?? file
@@ -615,6 +676,68 @@ interface EcosystemRun {
   findings: ProbeFinding[]
   /** the finding key the run could not judge: its part failed, or some of its look-ups did */
   unjudged?: string[]
+}
+
+/**
+ * The runtime pins judged against the newest release of their runtime (`lookup`): an exact pin behind it is a row, and so is a
+ * floating one (a tag, alias or range names no version, so it is no pin): its `latest` is the exact version to write. All pins of
+ * one runtime are rows of the one `runtime` finding; the refresh plans them as one batch.
+ */
+async function judgeRuntime(pins: RuntimePin[], lookup: Lookup, released: Released): Promise<EcosystemRun> {
+  const asked = new Map<string, Promise<string | undefined>>()
+  const latestOf = (pin: RuntimePin): Promise<string | undefined> => {
+    const id = `${pin.runtime}|${pin.version}`
+    const known = asked.get(id)
+    if (known) return known
+    const answer = lookup({ ecosystem: 'runtime', name: pin.runtime, current: pin.version }).catch(() => undefined)
+    asked.set(id, answer)
+    return answer
+  }
+  const answers = await pool(pins, latestOf)
+  const notLooked = answers.filter((latest) => latest === undefined).length
+  if (answers.every((latest) => latest === undefined)) {
+    return {
+      outcome: 'failed',
+      detail: `Runtime pins: no look-up worked (${notLooked} not looked up)`,
+      findings: [],
+      unjudged: ['deps'],
+    }
+  }
+  const rows = pins.flatMap((pin, index): DependencyRow[] => {
+    const latest = answers[index]
+    if (latest === undefined) return []
+    // a floating pin is a row unless its line is past what is judged (a Node line newer than the newest LTS is no step down)
+    const filled = pin.version.split('.').concat(['0', '0']).slice(0, 3).join('.')
+    const ahead = pin.version !== '' && Bun.semver.order(filled, latest) > 0
+    if (pin.floating ? ahead : Bun.semver.order(pin.version, latest) >= 0) return []
+    const size = pin.floating
+      ? ((pin.version ? gap(pin.version, latest) : undefined) ?? 'patch')
+      : severity(pin.version, latest)
+    return [
+      {
+        name: pin.runtime,
+        current: pin.current,
+        latest: `${latest}${pin.suffix}`,
+        size,
+        ecosystem: 'runtime',
+        dev: false,
+        at: pin.at,
+        ...(pin.floating ? { floating: true } : {}),
+      },
+    ]
+  })
+  const note = notLooked ? `, ${notLooked} not looked up` : ''
+  const unjudged = notLooked ? { unjudged: ['deps'] } : {}
+  if (!rows.length)
+    return { outcome: 'clean', detail: `Runtime pins: nothing behind${note}`, findings: [], ...unjudged }
+  rows.sort((a, b) => a.name.localeCompare(b.name) || (a.at ?? '').localeCompare(b.at ?? ''))
+  const counts = [...Map.groupBy(rows, (row) => row.name)].map(([name, group]) => `${name} x${group.length}`)
+  return {
+    outcome: 'found',
+    detail: `Runtime pins, ${rows.length} behind (${counts.join(', ')})${note}`,
+    findings: [await ecosystemFinding('runtime', rows, 'runtime', released)],
+    ...unjudged,
+  }
 }
 
 async function judgeEcosystem(
@@ -786,9 +909,12 @@ export async function depsProbe(
   lookup: Lookup = registryLookup(tools),
   released: Released = registryReleased,
 ): Promise<Outcome> {
-  const lists = await declared(tools, path)
+  const tracked = await trackedFiles(tools, path)
+  const lists = declared(path, tracked)
+  const pins = runtimePins(path, tracked)
   const runs = [
     await bunRun(tools, path, released),
+    ...(pins.length ? [await judgeRuntime(pins, lookup, released)] : []),
     ...(await Promise.all(
       ECOSYSTEMS.map(async (entry) =>
         lists[entry.ecosystem].length ? judgeEcosystem(entry, lists[entry.ecosystem], lookup, released) : undefined,

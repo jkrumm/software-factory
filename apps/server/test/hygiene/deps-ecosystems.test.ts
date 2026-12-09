@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { HYGIENE_DEFAULTS } from '@software-factory/contract'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { defaultTools } from '../../src/adapters/hygiene/git.ts'
+import { foldDependencies } from '../../src/domains/hygiene/dependency-refresh.ts'
+import type { ProbeRun } from '../../src/domains/hygiene/hygiene-model.ts'
 import {
   actionUses,
   cargoDependencies,
@@ -118,9 +121,9 @@ describe('parsers', () => {
   })
 
   test('docker', () => {
-    const dockerfile = `FROM --platform=linux/amd64 node:20-alpine AS build\nFROM build AS test\nFROM scratch\nFROM alpine\nFROM busybox:latest\nFROM debian@sha256:abc\nFROM ghcr.io/o/i:1.2.3\nFROM base:\${V}\nFROM python:3.12-slim@sha256:abc\n`
+    const dockerfile = `FROM --platform=linux/amd64 postgres:15-alpine AS build\nFROM build AS test\nFROM scratch\nFROM alpine\nFROM busybox:latest\nFROM debian@sha256:abc\nFROM ghcr.io/o/i:1.2.3\nFROM base:\${V}\nFROM python:3.12-slim@sha256:abc\n`
     expect(dockerImages(dockerfile)).toEqual([
-      { name: 'node', current: '20-alpine' },
+      { name: 'postgres', current: '15-alpine' },
       { name: 'ghcr.io/o/i', current: '1.2.3' },
       { name: 'python', current: '3.12-slim' },
     ])
@@ -180,7 +183,7 @@ describe('depsProbe', () => {
       'Cargo.toml': '[dependencies]\nserde = "1.0"\nrand = "0.8"\nlog = "0.4.1"\nfoo = "1.0"\n',
       'pyproject.toml': '[project]\ndependencies = ["requests>=2.0"]\n',
       '.github/workflows/ci.yml': 'jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v3\n',
-      Dockerfile: 'FROM node:20-alpine\n',
+      Dockerfile: 'FROM postgres:15-alpine\n',
     })
     const out = await depsProbe(
       defaultTools(),
@@ -192,7 +195,7 @@ describe('depsProbe', () => {
           'cargo:log': '0.4.9',
           'python:requests': '3.0.0',
           'actions:actions/checkout': '5.0.0',
-          'docker:node': '24-alpine',
+          'docker:postgres': '17-alpine',
         },
         ['foo'],
       ),
@@ -206,7 +209,9 @@ describe('depsProbe', () => {
     expect(out.findings.find((f) => f.key === 'deps:actions')?.rows?.map((row) => row.dev)).toEqual([true])
     expect(out.findings.find((f) => f.key === 'deps:docker')?.rows?.map((row) => row.dev)).toEqual([false])
     expect(out.detail).toContain('1 not looked up')
-    expect(out.findings.find((f) => f.key === 'deps:docker')?.lines).toEqual(['node 20-alpine -> 24-alpine (major)'])
+    expect(out.findings.find((f) => f.key === 'deps:docker')?.lines).toEqual([
+      'postgres 15-alpine -> 17-alpine (major)',
+    ])
   })
 
   test('a row carries the day its latest version was published, for the refresh to plan the cooldown', async () => {
@@ -238,19 +243,19 @@ describe('depsProbe', () => {
   test('a look-up that failed leaves its key unjudged, a green one does not', async () => {
     const dir = repo({
       'Cargo.toml': '[dependencies]\nserde = "1.0"\nrand = "0.8"\n',
-      Dockerfile: 'FROM node:20-alpine\n',
+      Dockerfile: 'FROM postgres:15-alpine\n',
     })
     const partial = await depsProbe(
       defaultTools(),
       dir,
-      lookup({ 'cargo:serde': '1.0.229', 'docker:node': '20-alpine' }, ['rand']),
+      lookup({ 'cargo:serde': '1.0.229', 'docker:postgres': '15-alpine' }, ['rand']),
     )
     expect(partial.outcome).toBe('clean')
     expect(partial.unjudged).toEqual(['deps'])
     const whole = await depsProbe(
       defaultTools(),
       dir,
-      lookup({ 'cargo:serde': '1.0.229', 'cargo:rand': '0.8.5', 'docker:node': '20-alpine' }),
+      lookup({ 'cargo:serde': '1.0.229', 'cargo:rand': '0.8.5', 'docker:postgres': '15-alpine' }),
     )
     expect(whole.outcome).toBe('clean')
     expect(whole.unjudged).toBeUndefined()
@@ -266,5 +271,111 @@ describe('depsProbe', () => {
     const out = await depsProbe(defaultTools(), dir, lookup({}, ['serde', 'rand']))
     expect(out.outcome).toBe('failed')
     expect(out.detail).toContain('2 not looked up')
+  })
+})
+
+describe('runtime pins', () => {
+  const NOW = new Date('2026-12-09T12:00:00Z')
+  const runtimeLookup: Lookup = async ({ ecosystem, name, current }) => {
+    if (ecosystem !== 'runtime') return undefined
+    return name === 'bun'
+      ? '1.4.5'
+      : current.startsWith('20') || current.startsWith('25') || current === ''
+        ? '24.2.0'
+        : '22.12.0'
+  }
+  const released = async ({ ecosystem, version }: { ecosystem: string; version: string }) =>
+    ecosystem === 'runtime' && version.startsWith('1.4.5') ? new Date('2026-11-19') : undefined
+  const probe = (dir: string, lookup: Lookup = runtimeLookup) => probeWithDates(defaultTools(), dir, lookup, released)
+
+  const fixture = () =>
+    repo({
+      'package.json': JSON.stringify({ name: 'x', packageManager: 'bun@1.4.3' }),
+      'bun.lock': '{"lockfileVersion":1,"workspaces":{"":{"name":"x"}},"packages":{}}',
+      '.bun-version': '1.4.2\n',
+      '.github/workflows/ci.yml':
+        'jobs:\n  a:\n    steps:\n      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version: 1.4.2\n',
+      'compose.yaml': 'services:\n  a:\n    image: oven/bun:1.4.4\n',
+      Dockerfile: 'FROM oven/bun:1-alpine\n',
+    })
+
+  test('one finding lists every pin of Bun with its file, the floating tag with the exact pin to use', async () => {
+    const out = await probe(fixture())
+    const runtime = out.findings.find((f) => f.key === 'deps:runtime')
+    expect(out.findings.map((f) => f.key)).toEqual(['deps:runtime'])
+    expect(runtime?.lines).toEqual([
+      'bun 1.4.2 -> 1.4.5 (patch), in .bun-version',
+      'bun 1.4.2 -> 1.4.5 (patch), in .github/workflows/ci.yml: bun-version',
+      'bun 1.4.4 -> 1.4.5 (patch), in compose.yaml: oven/bun',
+      'bun 1-alpine -> 1.4.5-alpine (patch), in Dockerfile: oven/bun, a tag that moves',
+      'bun 1.4.3 -> 1.4.5 (patch), in package.json: packageManager',
+    ])
+    expect(runtime?.rows?.every((row) => row.ecosystem === 'runtime' && !row.dev && row.releasedAt)).toBe(true)
+    expect(out.detail).toContain('Runtime pins, 5 behind (bun x5)')
+  })
+
+  test('the refresh plans all five pins as one batch once the bar is met; the compose image is no Docker row', async () => {
+    const out = await probe(fixture())
+    const bar = { ...HYGIENE_DEFAULTS.deps, behindRows: 5 }
+    const run = { probe: 'deps' as const, outcome: out.outcome, detail: out.detail } as ProbeRun
+    const folded = foldDependencies({ findings: out.findings, runs: [run], thresholds: bar, now: NOW })
+    expect(folded.findings).toHaveLength(1)
+    const [deps] = folded.findings
+    expect(deps?.key).toBe('deps')
+    expect(deps?.count).toBe(5)
+    const plan = (deps?.plan ?? []).join('\n')
+    expect(plan).toContain('## Runtime pins (')
+    expect(plan).toContain('Batch 1 (bun; every pin of the runtime in this repo moves in one commit):')
+    expect(plan.match(/^ {2}bun /gm)).toHaveLength(5)
+    expect(plan).toContain(
+      'bun 1-alpine -> 1.4.5-alpine (patch), in Dockerfile: oven/bun, a tag that moves: pin it exactly at 1.4.5-alpine',
+    )
+    expect(plan).not.toContain('## Docker')
+    // under the default bar five patches are not enough: nothing is filed, the run names the pins
+    const below = foldDependencies({ findings: out.findings, runs: [run], thresholds: HYGIENE_DEFAULTS.deps, now: NOW })
+    expect(below.findings).toEqual([])
+    expect(below.runs[0]?.detail).toContain('below the bar, not filed: 5 of 10 behind (5 runtime)')
+    expect(below.runs[0]?.detail).toContain('bun x5')
+  })
+
+  test('a Node pin behind its own line is a minor; one on an end-of-life line is a major and files alone', async () => {
+    const dir = repo({
+      '.nvmrc': '20.1.0\n',
+      '.github/workflows/ci.yml': 'steps:\n  - uses: actions/setup-node@v4\n    with:\n      node-version: 22.11.0\n',
+    })
+    const out = await probe(dir)
+    expect(out.findings[0]?.lines).toEqual([
+      'node 22.11.0 -> 22.12.0 (minor), in .github/workflows/ci.yml: node-version',
+      'node 20.1.0 -> 24.2.0 (major), in .nvmrc',
+    ])
+    const run = { probe: 'deps' as const, outcome: out.outcome, detail: out.detail } as ProbeRun
+    const folded = foldDependencies({
+      findings: out.findings,
+      runs: [run],
+      thresholds: HYGIENE_DEFAULTS.deps,
+      now: NOW,
+    })
+    expect(folded.findings[0]?.lines[0]).toBe('Why filed: 1 runtime major behind (node)')
+  })
+
+  test('a pin on a line newer than the judged release is no row, floating or exact', async () => {
+    const newer = repo({ '.nvmrc': '25\n', Dockerfile: 'FROM node:25.1.0-slim\nFROM node:25-alpine\n' })
+    expect((await probe(newer)).outcome).toBe('clean')
+  })
+
+  test('pins at the newest version are clean; a floating pin is always a row', async () => {
+    const exact = repo({ '.bun-version': '1.4.5\n' })
+    expect((await probe(exact)).outcome).toBe('clean')
+    const floating = repo({ '.bun-version': '1.4\n' })
+    const out = await probe(floating)
+    expect(out.findings[0]?.rows).toMatchObject([{ name: 'bun', current: '1.4', latest: '1.4.5', floating: true }])
+  })
+
+  test('a look-up that fails is unjudged, not green; one that works for some pins judges those', async () => {
+    const dir = repo({ '.bun-version': '1.4.2\n', '.nvmrc': '22.1.0\n' })
+    const partial = await probe(dir, async ({ name }) => (name === 'bun' ? '1.4.5' : Promise.reject(new Error('down'))))
+    expect(partial.outcome).toBe('found')
+    expect(partial.unjudged).toEqual(['deps'])
+    expect((await probe(dir, async () => undefined)).outcome).toBe('failed')
   })
 })
