@@ -60,6 +60,33 @@ describe('factory artifact check', () => {
   })
 })
 
+describe('the ship split of a chosen window', () => {
+  const lines = (args: Record<string, unknown>, path = 'projects.0.days') =>
+    JSON.stringify({
+      version: 1,
+      title: 'planned against upkeep',
+      blocks: [
+        {
+          block: 'Lines',
+          title: 'Planned ships per day',
+          series: [{ label: 'Planned', points: { read: 'read.ship-split', args, path }, x: 'day', y: 'planned' }],
+        },
+      ],
+    })
+
+  test('a Lines block binds read.ship-split with days 14 and passes', async () => {
+    const result = await cli(['artifact', 'check', '-'], lines({ days: 14 }))
+    expect(result.out).toContain('ok: ')
+    expect(result.code).toBe(0)
+  })
+
+  test('a window past 31 days is refused with its path', async () => {
+    const result = await cli(['artifact', 'check', '-'], lines({ days: 32 }))
+    expect(result.code).toBe(2)
+    expect(result.out).toContain('read.ship-split args: days')
+  })
+})
+
 describe('the list of reads a view may bind to', () => {
   test('every read is a GET of the generated CLI, with its answer and the arguments it takes', () => {
     for (const [id, read] of Object.entries(VIEW_READS)) {

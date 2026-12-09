@@ -26,6 +26,9 @@ import {
   ISSUE_ID_META,
   KpiModel,
   SeatsModel,
+  SHIP_SPLIT_DEFAULT_DAYS,
+  ShipSplitModel,
+  ShipSplitQuery,
   TestFailuresModel,
   TestFailuresQuery,
   MachineModel,
@@ -86,7 +89,7 @@ import { readPlanStats } from '../read/plan-stats.ts'
 import { readProjectDigests } from '../read/digests.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProjectIndex } from '../read/project-index.ts'
-import { readProjectHygiene, readProjectPage } from '../read/project-page.ts'
+import { loadProjects, readProjectHygiene, readProjectPage } from '../read/project-page.ts'
 import { readProjectSetup } from '../read/project-setup.ts'
 import { type QueueReasons, readFlow } from '../read/flow.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
@@ -110,6 +113,7 @@ import { readTeamFacts } from '../read/team.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
 import { loadOpenProjects } from '../read/work.ts'
+import { readShipSplit } from '../read/ship-split.ts'
 import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, readNeeds } from '../read/needs.ts'
@@ -1126,6 +1130,26 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.fix-follow',
           summary:
             "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart",
+        },
+      },
+    )
+    .get(
+      '/ship-split',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        const window = query.days === undefined ? SHIP_SPLIT_DEFAULT_DAYS : Number(query.days)
+        const projects = (await loadProjects(deps.sql)).filter((p) => !p.work)
+        return Response.json(
+          ShipSplitModel.parse(await readShipSplit(deps.sql, { now: now(), days: window, projects })),
+        )
+      },
+      {
+        query: ShipSplitQuery,
+        response: { 200: ShipSplitModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.ship-split',
+          summary:
+            "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once. Work repos are never on it",
         },
       },
     )
