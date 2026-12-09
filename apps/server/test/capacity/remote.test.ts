@@ -9,6 +9,7 @@ import {
   grantedCores,
   memoryCeilingMib,
   type RemoteReading,
+  slowerThanMini,
   worthTheVps,
 } from '../../src/domains/capacity/remote.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
@@ -374,5 +375,32 @@ describe('the probe starts the step host trim', () => {
     await tick(0)
     await tick(TRIM_EVERY_MS)
     expect(calls).not.toContain('trim')
+  })
+})
+
+describe('slowerThanMini', () => {
+  const mini = 57_000
+  const host = (times: number, miniShort: boolean, hostRuns = 8) =>
+    slowerThanMini({ hostRuns, hostRunMs: mini * times, miniRunMs: mini, miniShort })
+
+  test('a host at 2.3 times the mini is chosen while the mini is short and refused while not', () => {
+    expect(host(2.3, true)).toBe(false)
+    expect(host(2.3, false)).toBe(true)
+  })
+
+  test('a host at 3.5 times the mini is refused in both', () => {
+    expect(host(3.5, true)).toBe(true)
+    expect(host(3.5, false)).toBe(true)
+  })
+
+  test('the 1.2 rule stays while the mini is not short', () => {
+    expect(host(1.15, false)).toBe(false)
+    expect(host(1.3, false)).toBe(true)
+  })
+
+  test('a host with too few runs, or a run unlearned, is tried', () => {
+    expect(host(5, true, 4)).toBe(false)
+    expect(slowerThanMini({ hostRuns: 8, hostRunMs: null, miniRunMs: mini, miniShort: true })).toBe(false)
+    expect(slowerThanMini({ hostRuns: 8, hostRunMs: mini * 5, miniRunMs: null, miniShort: true })).toBe(false)
   })
 })

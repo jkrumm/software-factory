@@ -199,7 +199,7 @@ const away = (row: SlotRow): boolean => isStepHost(row.host)
  * mini would make it wait, its learned run there is shorter than on the mini even with a mini slot free (issue 2668),
  * queued Issues wait for the mini's load, memory or lead aim and the host is not much slower (issue 3608), or the step is
  * declared remote (or proven off the mini) and its own runs of the week do not show the host more than a fifth slower
- * (issue 6128: the mini's slots go to the leads).
+ * (3 times while queued Issues wait for the mini; issues 6128 and 6162: the mini's slots go to the leads).
  * A caller a host failed (`notOn`) goes back to the line at its old place, and any other host may take it.
  */
 export async function touchSlot(
@@ -596,6 +596,7 @@ export async function touchSlot(
       const waitedMs = waitedFor(
         touched?.rows.find((row) => row.id === input.id) ?? all.find((row) => row.id === input.id),
       )
+      const miniShort = (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind))
       const ranked = rankHosts({
         miniRunMs: mine.runMs,
         hosts: looked.map((l) => {
@@ -605,15 +606,17 @@ export async function touchSlot(
             runMs: mine.awayRunMs.get(l.name) ?? null,
             slowdown: l.slowdown,
             // a step declared remote, or proven off the mini, goes to a free host unless its own runs show the host slower
+            // (by a wider margin while the mini is short)
             prefer: !l.trial,
             slower: slowerThanMini({
               hostRuns: week?.runs ?? 0,
               hostRunMs: week?.runMs ?? null,
               miniRunMs: mine.week.miniRunMs,
+              miniShort,
             }),
           }
         }),
-        miniShort: (await capacity.openWaits()).some((wait) => MINI_SHORT_WAITS.includes(wait.kind)),
+        miniShort,
         expectedWaitMs: touched?.view.granted
           ? 0
           : expectedMiniWaitMs({

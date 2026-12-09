@@ -101,6 +101,12 @@ export const PREFER_WINDOW_MS = 7 * 86_400_000
 const PREFER_MIN_RUNS = 5
 const PREFER_TOLERANCE = 1.2
 
+/**
+ * While queued Issues wait on the mini, a preferred host stays in use up to this many times the mini's median: a slower
+ * step there frees the mini's memory and CPU, which a waiting lead needs more than the step needs the minutes.
+ */
+const PREFER_SHORT_TOLERANCE = 3
+
 /** The window a host's slowdown is learned over, and the steps run on both it needs before the prior gives way. */
 export const SLOWDOWN_WINDOW_MS = 14 * 86_400_000
 export const SLOWDOWN_MIN_STEPS = 3
@@ -269,15 +275,19 @@ export function worthTheVps(input: {
   return miniShort ? away <= onMini * SHORT_TOLERANCE + 1 : away < onMini
 }
 
-/** Whether a step's own figures show a host slower than the mini by more than a fifth: its medians over the preference window. */
+/**
+ * Whether a step's own figures show a host slower than the mini by more than a fifth (more than `PREFER_SHORT_TOLERANCE`
+ * times while the mini is short): its medians over the preference window.
+ */
 export function slowerThanMini(input: {
   hostRuns: number
   hostRunMs: number | null
   miniRunMs: number | null
+  miniShort: boolean
 }): boolean {
-  const { hostRuns, hostRunMs, miniRunMs } = input
+  const { hostRuns, hostRunMs, miniRunMs, miniShort } = input
   if (hostRuns < PREFER_MIN_RUNS || hostRunMs === null || miniRunMs === null) return false
-  return hostRunMs > miniRunMs * PREFER_TOLERANCE
+  return hostRunMs > miniRunMs * (miniShort ? PREFER_SHORT_TOLERANCE : PREFER_TOLERANCE)
 }
 
 /**
