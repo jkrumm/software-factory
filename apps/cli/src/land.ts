@@ -1767,7 +1767,10 @@ class Lander {
     this.out('guard: contains the default branch, which is not red')
   }
 
-  /** The default branch's last finished CI run is not red, unless `--allow-red`: the one change that fixes it lands with that flag. */
+  /**
+   * The default branch's last finished CI run is not red, unless `--allow-red`: the one change that fixes it lands with that
+   * flag. Only a run of a workflow whose file is on the default branch counts: a deleted workflow's old red run judges nothing.
+   */
   private async defaultBranchNotRed(): Promise<void> {
     if (this.options.allowRed) return
     const ran = await this.sh.run([
@@ -1779,9 +1782,12 @@ class Lander {
       '--limit',
       '10',
       '--json',
-      'status,conclusion,url',
+      'status,conclusion,url,workflowName',
     ])
-    const runs = ran.code === 0 ? json<{ status: string; conclusion: string; url: string }[]>(ran.out) : null
+    const runs =
+      ran.code === 0
+        ? json<{ status: string; conclusion: string; url: string; workflowName?: string }[]>(ran.out)
+        : null
     if (runs === null)
       throw await ghRefused(
         this.sh,
@@ -1789,13 +1795,29 @@ class Lander {
         `${this.repo.base}'s CI runs cannot be read: ${lastLines(ran.err)}`,
         'factory land again',
       )
-    const red = redRun(runs)
+    // a run without its workflow's name cannot be told apart, so it counts
+    const live = await this.workflowNamesOnBase()
+    const red = redRun(runs.filter((run) => run.workflowName === undefined || live.has(run.workflowName)))
     if (red)
       throw new Refused(
         'guard',
         `${this.repo.base}'s last finished CI run is ${red.conclusion} (${red.url})`,
         `fix ${this.repo.base} first; only the change that fixes it lands with factory land --allow-red`,
       )
+  }
+
+  /** The names GitHub gives the workflows whose file is on the default branch: each file's `name:`, else its path. */
+  private async workflowNamesOnBase(): Promise<Set<string>> {
+    const files = await this.sh.read(['git', 'ls-tree', '--name-only', this.origin, '.github/workflows/'])
+    if (files === null)
+      throw new Refused('guard', `${this.repo.base}'s workflow files cannot be read`, 'factory land again')
+    const names = new Set<string>()
+    for (const file of files.split('\n').filter(Boolean)) {
+      const text = await this.sh.read(['git', 'show', `${this.origin}:${file}`])
+      if (text === null) throw new Refused('guard', `${file} on ${this.repo.base} cannot be read`, 'factory land again')
+      names.add(workflowNameOf(file, text))
+    }
+    return names
   }
 
   /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci` or a rebase moved it. */
@@ -2155,6 +2177,16 @@ class Lander {
       if (line) this.sh.io.out(`  ${line}\n`)
     }
     return 0
+  }
+}
+
+/** A workflow's name as GitHub words a run of it: its `name:`, else its path in the repo (also when the file does not parse). */
+function workflowNameOf(file: string, text: string): string {
+  try {
+    const name = (parse(text) as { name?: unknown } | null)?.name
+    return typeof name === 'string' ? name : file
+  } catch {
+    return file
   }
 }
 
