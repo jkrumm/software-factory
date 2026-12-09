@@ -319,6 +319,7 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
     error: state.plan?.error == null ? null : words(state.plan.error),
     warnings: (state.plan?.warnings ?? []).map(words),
     pruned: state.plan?.pruned ?? 0,
+    chunks: state.plan?.chunks ?? {},
     rows: (state.plan?.rows ?? []).map((row) => {
       const served = written.get(row.key)
       const source = served?.row
@@ -461,6 +462,7 @@ export const planningRoutes = (
                   error: null,
                   warnings: [],
                   pruned: 0,
+                  chunks: {},
                   rows: [],
                 })
           },

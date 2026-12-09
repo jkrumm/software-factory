@@ -79,6 +79,8 @@ export const ProjectPlanModel = z
     /** done rows that left the plan file (pruned): they count as done and in the total; their Issue closed `done` */
     pruned: z.number().int().nonnegative(),
     rows: z.array(PlanRowView),
+    /** the `chunks` of each plan.md that writes any, by plan folder: chunk name to row-key segments; a plan without them is absent */
+    chunks: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
   })
   .meta({ id: 'ProjectPlanModel' })
 export type ProjectPlanModel = z.infer<typeof ProjectPlanModel>

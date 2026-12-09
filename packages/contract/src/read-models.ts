@@ -3377,6 +3377,8 @@ export const PlanGraphModel = z
     plan: z.string(),
     nodes: z.array(PlanGraphNode),
     edges: z.array(PlanGraphEdge),
+    /** the plan.md's chunks: chunk name to row-key segments; empty when it names none (a segment no entry names is its own chunk) */
+    chunks: z.record(z.string(), z.array(z.string())),
     /** the longest remaining chain by working minutes, its first node to run first; empty when no open node waits for another */
     critical: z.array(z.string()),
   })

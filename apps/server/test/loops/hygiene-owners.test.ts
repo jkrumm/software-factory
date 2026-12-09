@@ -107,6 +107,7 @@ function world(input: {
             projects: async () => projects,
             filedRows: async () => new Map(),
             planRows: async () => [],
+            plans: async () => [],
             planEvents: async () => [],
           } as never,
           capacity: { queueStates: async () => ({ projects: new Map() }) } as never,

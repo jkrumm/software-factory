@@ -33,6 +33,8 @@ const planMd = (project: string, plan: string): string => `---
 ${stringify({ product: project, title: plan })}# appetite: {usd: <dollars>, days: <days>}
 # decided:
 #   - {date: <yyyy-mm-dd>, words: <what the owner settled, in his words>}
+# chunks:
+#   <chunk name>: [<row-key segment>, <row-key segment>]
 ---
 
 <What this plan is for, and what done looks like.>

@@ -373,6 +373,7 @@ function world(
             projects: async () => projects,
             filedRows: async () => new Map(),
             planRows: async () => extra.folderRows ?? [],
+            plans: async () => [],
             planEvents: async () => [],
           } as never,
           capacity: {

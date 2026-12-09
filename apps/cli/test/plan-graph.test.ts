@@ -175,6 +175,7 @@ const MODEL = PlanGraphModel.parse({
   ],
   edges: [wait('dropped', 'behind', { held: true }), wait('behind', 'later')],
   critical: ['row:app:behind', 'row:app:later'],
+  chunks: {},
 })
 
 describe('factory plan graph on a folder and the live chain', () => {

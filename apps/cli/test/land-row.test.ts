@@ -57,7 +57,7 @@ async function row(over: Partial<PlanRowView> = {}): Promise<void> {
   await git(work, 'checkout', '--quiet', BRANCH)
   await git(work, 'rebase', '--quiet', 'master')
   await git(work, 'push', '--quiet', '--force', 'origin', 'HEAD')
-  const plan = { project: 'app', sha: null, error: null, warnings: [], pruned: 0, rows: [view(over)] }
+  const plan = { project: 'app', sha: null, error: null, warnings: [], pruned: 0, chunks: {}, rows: [view(over)] }
   await writeFile(join(state, 'plan-show'), JSON.stringify(plan))
 }
 

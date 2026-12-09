@@ -109,6 +109,7 @@ const PlanRow = z.object({
   product: z.string().nullable(),
   appetite: z.unknown(),
   decided: z.unknown(),
+  chunks: z.unknown(),
   blob: z.string(),
   commit: z.string(),
   parse_error: z.string().nullable(),
@@ -438,11 +439,11 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
 
     async savePlan(plan) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.plans (id, project, plan, product, appetite, decided, blob, commit, parse_error, synced_at)
+        INSERT INTO factory.plans (id, project, plan, product, appetite, decided, chunks, blob, commit, parse_error, synced_at)
         VALUES (${plan.id}, ${plan.project}, ${plan.plan}, ${plan.product}, ${jsonOf(plan.appetite)}::text::jsonb, ${jsonOf(plan.decided)}::text::jsonb,
-          ${plan.blob}, ${plan.commit}, ${plan.parseError}, ${plan.syncedAt})
+          ${jsonOf(plan.chunks)}::text::jsonb, ${plan.blob}, ${plan.commit}, ${plan.parseError}, ${plan.syncedAt})
         ON CONFLICT (id) DO UPDATE SET
-          product = EXCLUDED.product, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided,
+          product = EXCLUDED.product, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided, chunks = EXCLUDED.chunks,
           blob = EXCLUDED.blob, commit = EXCLUDED.commit, parse_error = EXCLUDED.parse_error, synced_at = EXCLUDED.synced_at
         WHERE (factory.plans.blob, factory.plans.parse_error) IS DISTINCT FROM (EXCLUDED.blob, EXCLUDED.parse_error)
         RETURNING id`
