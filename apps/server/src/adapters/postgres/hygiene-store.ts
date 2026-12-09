@@ -64,19 +64,20 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
     },
 
     async recordHygienePass(pass) {
+      // `::text::jsonb`: a bare `::jsonb` over a text parameter stores a jsonb string, which `report->>'scope'` reads as null
       await tx`
         INSERT INTO factory.hygiene_passes (id, repo, at, ref, report, judgment, filed, over_budget, failed, lifecycle, fixes)
-        VALUES (${pass.id}, ${pass.repo}, ${pass.at}, ${pass.ref}, ${JSON.stringify(pass.report)}::jsonb,
-          ${JSON.stringify(pass.judgment)}::jsonb, ${JSON.stringify(pass.filed)}::jsonb,
-          ${JSON.stringify(pass.overBudget)}::jsonb, ${JSON.stringify(pass.failed)}::jsonb,
-          ${JSON.stringify(pass.lifecycle)}::jsonb, ${JSON.stringify(pass.fixes)}::jsonb)`
+        VALUES (${pass.id}, ${pass.repo}, ${pass.at}, ${pass.ref}, ${JSON.stringify(pass.report)}::text::jsonb,
+          ${JSON.stringify(pass.judgment)}::text::jsonb, ${JSON.stringify(pass.filed)}::text::jsonb,
+          ${JSON.stringify(pass.overBudget)}::text::jsonb, ${JSON.stringify(pass.failed)}::text::jsonb,
+          ${JSON.stringify(pass.lifecycle)}::text::jsonb, ${JSON.stringify(pass.fixes)}::text::jsonb)`
     },
 
     async updateHygieneJudgment(id, next) {
       await tx`
         UPDATE factory.hygiene_passes
-        SET judgment = ${JSON.stringify(next.judgment)}::jsonb, filed = ${JSON.stringify(next.filed)}::jsonb,
-            over_budget = ${JSON.stringify(next.overBudget)}::jsonb, failed = ${JSON.stringify(next.failed)}::jsonb
+        SET judgment = ${JSON.stringify(next.judgment)}::text::jsonb, filed = ${JSON.stringify(next.filed)}::text::jsonb,
+            over_budget = ${JSON.stringify(next.overBudget)}::text::jsonb, failed = ${JSON.stringify(next.failed)}::text::jsonb
         WHERE id = ${id}`
     },
 
