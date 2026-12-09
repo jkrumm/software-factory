@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { listedVerbs, VERB_CALLERS, VERB_DOCS } from '@software-factory/contract'
+import { callersOfVerb, listedVerbs, VERB_CALLERS, VERB_DOCS } from '@software-factory/contract'
 import * as z from 'zod'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { commandList, run } from '../src/run.ts'
@@ -24,8 +24,21 @@ async function cli(argv: string[], env: Record<string, string> = {}) {
 
 const LEAD = { FACTORY_SESSION: 'lead-1-1' }
 
-const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member') =>
+const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member' | 'read' | 'hermes') =>
   listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
+
+/** One noun's line in a noun index, its wrapped continuation lines included. */
+const nounEntry = (help: string, noun: string): string => {
+  const lines = help.split('\n')
+  const start = lines.findIndex((line) => line.startsWith(`  ${noun} `))
+  if (start < 0) return ''
+  const block = [lines[start]]
+  for (const line of lines.slice(start + 1)) {
+    if (!/^ {3,}\S/.test(line)) break
+    block.push(line)
+  }
+  return block.join('\n')
+}
 
 const callsIn = (help: string): string[] => help.split('\n').filter((line) => /^ {2}\S.* {2}# /.test(line))
 
@@ -83,6 +96,29 @@ describe('factory --help', () => {
 
   test('an index with no one-word verb has no empty row for them', async () => {
     expect((await cli(['--help'], { FACTORY_CALLER: 'member' })).out).not.toMatch(/^ {2}also/m)
+  })
+
+  test("the read caller's index lists the read verbs it may call, in at most 4,000 bytes", async () => {
+    const { out } = await cli(['--help'], { FACTORY_CALLER: 'read' })
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    expect(nounEntry(out, 'read')).toMatch(/\boverview\b/)
+    expect(nounEntry(out, 'read')).toMatch(/\bneeds\b/)
+  })
+
+  test('the hermes index lists the verbs Hermes may call, in at most 4,000 bytes', async () => {
+    const { out } = await cli(['--help'], { FACTORY_CALLER: 'hermes' })
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    expect(nounEntry(out, 'decision')).toMatch(/\banswer\b/)
+    expect(nounEntry(out, 'read')).toMatch(/\boverview\b/)
+    expect(commandsFor('hermes')).not.toContain('artifact verdict')
+  })
+
+  test.each(['read', 'hermes'] as const)('the %s index lists every read verb its class may call', (caller) => {
+    const granted = VERB_DOCS.filter(
+      (doc) => doc.task === 'read' && callersOfVerb(doc, VERB_CALLERS).includes(caller),
+    ).map((doc) => doc.command)
+    expect(granted.length).toBeGreaterThan(0)
+    expect(commandsFor(caller)).toEqual(expect.arrayContaining(granted))
   })
 
   test('--all lists every verb, in a session too', async () => {
