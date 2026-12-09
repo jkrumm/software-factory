@@ -13,10 +13,10 @@ import {
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
-import { JUDGMENT_PREFIX } from '../../src/domains/hygiene/hygiene.ts'
+import { JUDGMENT_PREFIX, NO_REF as LOOP_NO_REF } from '../../src/domains/hygiene/hygiene.ts'
 import { PROBES } from '../../src/domains/hygiene/hygiene-model.ts'
 import { NO_LEAD_CAP, oldestFindingAt } from '../../src/read/project-index.ts'
-import { BUILT_IN_PROBES, DOCUMENT_PREFIX, passOf } from '../../src/read/project-page.ts'
+import { BUILT_IN_PROBES, DOCUMENT_PREFIX, NO_REF, passOf } from '../../src/read/project-page.ts'
 import { DEFAULT_LEADS } from '@software-factory/contract/project'
 
 /** `GET /v1/projects`, `/v1/projects/:name` and `/v1/projects/:name/hygiene`: every figure equals the stored facts, and a work project is not found for the read token. */
@@ -180,22 +180,36 @@ beforeAll(async () => {
   )
   // the store writes a pass's columns as a JSON string inside the jsonb (`${JSON.stringify(x)}::jsonb`): two full passes that raise `deps`
   // 5 and 1 days ago, a daily pass newer than both, and a regression whose Issue closed
-  const stored = (id: string, at: Date, scope: string, findings: unknown[]) =>
+  const stored = (id: string, at: Date, scope: string, findings: unknown[], unrun: unknown[] = []) =>
     db.sql`INSERT INTO factory.hygiene_passes (id, repo, at, ref, report, judgment, filed, over_budget, failed)
-      VALUES (${id}, 'coded-app', ${at}, 'abc', ${JSON.stringify({ ref: 'abc', scope, runs: [{ probe: 'deps', outcome: findings.length > 0 ? 'found' : 'clean', detail: '' }], findings })}::jsonb,
+      VALUES (${id}, 'coded-app', ${at}, 'abc', ${JSON.stringify({ ref: 'abc', scope, runs: [{ probe: 'deps', outcome: findings.length > 0 ? 'found' : 'clean', detail: '' }, ...unrun], findings })}::jsonb,
         ${JSON.stringify({ outcome: 'answered', reason: '' })}::jsonb, ${JSON.stringify([])}::jsonb, ${JSON.stringify([])}::jsonb, ${JSON.stringify([])}::jsonb)`
   const deps = [{ probe: 'deps', key: 'deps', title: 'Hygiene: outdated', count: 2 }]
   await stored('hp_c1', ago(24 * 5), 'full', deps)
-  await stored('hp_c2', ago(24), 'full', deps)
+  await stored('hp_c2', ago(24), 'full', deps, [
+    { probe: 'check', outcome: 'failed', detail: 'no test slot' },
+    { probe: 'advisories', outcome: 'clean', detail: 'osv did not run', partlyRun: true },
+  ])
   await stored('hp_c3', ago(2), 'daily', [])
+  // a full pass that made no checkout ran nothing
+  await db.sql`INSERT INTO factory.hygiene_passes (id, repo, at, ref, report, judgment, filed, over_budget, failed)
+    VALUES ('hp_c4', 'coded-app', ${ago(1)}, 'none', '{"ref":"none","scope":"full","runs":[],"findings":[]}'::jsonb,
+      '{"outcome":"skipped","reason":"no checkout"}'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)`
   await issue('issue_11', 'coded-app', 'Healed', 'closed', ago(30), 'done')
   await event('issue_11', 2, 'regressed', ago(20), { to: 'waiting' })
+  // still open: an incident 9 days old, and an Issue that first regressed 12 days ago and again today
+  await issue('issue_12', 'coded-app', 'Old incident', 'working', ago(24 * 9))
+  await db.sql`INSERT INTO factory.intake_incidents (issue_id, group_key, opened_at, last_alert_at) VALUES ('issue_12', 'old', ${ago(24 * 9)}, ${ago(24 * 9)})`
+  await issue('issue_13', 'coded-app', 'Regressed twice', 'waiting', ago(24 * 13))
+  await event('issue_13', 2, 'regressed', ago(24 * 12), { to: 'waiting' })
+  await event('issue_13', 3, 'regressed', ago(2), { to: 'waiting' })
 })
 afterAll(() => db.stop())
 
 test("the built-in probes and the judgment key prefix are the hygiene loop's", () => {
   expect([...BUILT_IN_PROBES]).toEqual(PROBES.filter((probe) => probe !== 'probe'))
   expect(DOCUMENT_PREFIX).toBe(JUDGMENT_PREFIX)
+  expect(NO_REF).toBe(LOOP_NO_REF)
   expect(NO_LEAD_CAP).toBe(DEFAULT_LEADS)
 })
 
@@ -206,13 +220,12 @@ test('the list counts the Issues and names the newest hygiene pass', async () =>
   expect(open?.counts.work).toMatchObject({ running: 1, checking: 1, inWork: 2 })
   expect(openOfCounts(open?.counts.work ?? emptyWorkCounts())).toBe(4)
   expect(open?.work).toBe(false)
-  // three probes ran, one clean; `deps` was already raised by the pass 8 days ago
+  // four findings, no probe failed; `deps` was already raised by the pass 8 days ago
   expect(open?.hygiene).toEqual({
     lastPassAt: ago(24).toISOString(),
     outcome: 'answered',
     findings: 4,
-    clean: 1,
-    run: 3,
+    notRun: 0,
     oldestFindingAt: ago(24 * 8).toISOString(),
   })
   expect(model.projects.find((p) => p.name === 'work-app')?.work).toBe(true)
@@ -222,23 +235,50 @@ test('the list counts the Issues and names the newest hygiene pass', async () =>
     lastPassAt: null,
     outcome: null,
     findings: 0,
-    clean: 0,
-    run: 0,
+    notRun: 0,
     oldestFindingAt: null,
   })
 })
 
-test('a pass the store wrote as a JSON string is read: the weekly pass is the newest, the finding stands since its first pass, a healed regression is no status', async () => {
+const codedRow = async () => {
   const model = ProjectIndexModel.parse(await get('/v1/projects'))
   const row = model.projects.find((p) => p.name === 'coded-app')
-  expect(row?.hygiene).toMatchObject({
-    lastPassAt: ago(24).toISOString(),
-    findings: 1,
-    clean: 0,
-    run: 1,
-    oldestFindingAt: ago(24 * 5).toISOString(),
-  })
-  expect(row?.production.regressionAt).toBeNull()
+  if (!row) throw new Error('no coded-app')
+  return row
+}
+const codedHygiene = async () => ProjectHygieneModel.parse(await get('/v1/projects/coded-app/hygiene'))
+const codedPage = async () => ProjectPageModel.parse(await get('/v1/projects/coded-app'))
+
+test('a pass the store wrote as a JSON string is read, and the finding stands since its first pass', async () => {
+  expect((await codedRow()).hygiene).toMatchObject({ findings: 1, oldestFindingAt: ago(24 * 5).toISOString() })
+})
+
+test('a healed regression is counted nowhere; an open one is dated by its first regression, however old', async () => {
+  expect((await codedPage()).production.regressions.map((r) => [r.id, r.at])).toEqual([
+    ['issue_13', ago(24 * 12).toISOString()],
+  ])
+  expect((await codedRow()).production.regressionAt).toBe(ago(24 * 12).toISOString())
+})
+
+test('a 9 day old open incident shows on the table and on the project page', async () => {
+  expect((await codedPage()).production.incidents.map((i) => [i.id, i.open])).toEqual([['issue_12', true]])
+  expect((await codedRow()).production).toMatchObject({ incidents: 1, incidentAt: ago(24 * 9).toISOString() })
+})
+
+test('a daily pass and a pass with no checkout change no check: the newest full pass stands on all three reads', async () => {
+  const [row, hygiene] = [await codedRow(), await codedHygiene()]
+  expect(row.hygiene).toMatchObject({ lastPassAt: ago(24).toISOString(), outcome: 'answered', findings: 1 })
+  expect(hygiene.checks).toEqual({ lastPassAt: ago(24).toISOString(), outcome: 'answered', findings: 1, notRun: 2 })
+  expect(hygiene.lastPass).toMatchObject({ id: 'hp_c2', findings: 1 })
+  expect(hygiene.findings.map((f) => f.key)).toEqual(['deps'])
+  expect(hygiene.probes.find((p) => p.name === 'deps')).toMatchObject({ status: 'found', findings: 1 })
+  expect(hygiene.passes[0]?.id).toBe('hp_c4')
+  // the half that did not run is not Clean on the tab either
+  expect(hygiene.probes.find((p) => p.name === 'advisories')).toMatchObject({ status: 'failed' })
+})
+
+test('a check that did not run is counted apart, not as a finding', async () => {
+  expect((await codedRow()).hygiene).toMatchObject({ findings: 1, notRun: 2 })
 })
 
 test("the list groups by the owner's Herdr groups and carries what the table draws", async () => {
@@ -393,6 +433,7 @@ test('the hygiene reads each probe, the newest pass and how each finding ended',
   expect(probe('bundle')?.catalogue).toMatchObject({ name: 'probe', enabled: 'opt-in' })
   expect(probe('links')?.ranAt).toBe(ago(24).toISOString())
   expect(model.lastPass).toMatchObject({ id: 'hp_new', ref: 'abc123', findings: 4, filed: 2 })
+  expect(model.checks.findings).toBe(model.findings.length)
   expect(model.documents).toEqual({ stale: 2, slop: 1 })
   const status = (key: string) => model.findings.find((f) => f.key === key)
   expect(status('links:docs/a.md')?.status).toBe('filed')

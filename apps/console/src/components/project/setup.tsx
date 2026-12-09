@@ -213,9 +213,9 @@ export function HygieneSection({ model, now }: { model: ProjectHygieneModel; now
             />
           </div>
         </Fold>
-        <PageSection title="Findings of the newest pass" summary={String(model.findings.length)} headingLevel={3}>
+        <PageSection title="Findings of the newest full pass" summary={String(model.findings.length)} headingLevel={3}>
           {model.findings.length === 0 ? (
-            <None>{lastPass ? 'The newest pass found nothing.' : 'Nothing found yet.'}</None>
+            <None>{lastPass ? 'The newest full pass found nothing.' : 'Nothing found yet.'}</None>
           ) : (
             <Table
               label="Findings"

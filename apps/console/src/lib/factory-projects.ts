@@ -36,11 +36,12 @@ export interface ProjectLine {
   watching: number
   /** a queue switch holds the project: its Issues are held, not waiting for a lead */
   held: boolean
-  /** probes of the newest weekly pass that did not end clean; null: no pass ran (a work repo, or one never swept) */
-  gaps: number | null
-  probes: number
-  /** findings of that pass: the probes' and the document judgment's */
-  findings: number
+  /** findings of the newest full pass; null: no pass ran (a work repo, or one never swept) */
+  findings: number | null
+  /** probes of that pass that could not run: not findings, and not clean */
+  notRun: number
+  /** its document judgment: only `answered` has judged the documents */
+  judgment: ProjectIndexRow['hygiene']['outcome']
   /** how long the longest-standing finding has stood; null: none */
   standingMs: number | null
   /** the production status: an incident open, or a regression whose Issue is still open */
@@ -52,7 +53,8 @@ export interface ProjectLine {
 export function lineOf(row: ProjectIndexRow, now: number): ProjectLine {
   const { queue, hygiene, production } = row
   const left = row.counts.work.notStarted + row.counts.work.inWork
-  const gaps = hygiene.run === 0 ? null : hygiene.run - hygiene.clean
+  const swept = hygiene.lastPassAt !== null
+  const unchecked = swept && (hygiene.notRun > 0 || hygiene.outcome !== 'answered')
   const standingMs = hygiene.oldestFindingAt ? Math.max(0, now - Date.parse(hygiene.oldestFindingAt)) : null
   const status = production.incidents > 0 ? 'incident' : production.regressionAt ? 'regressed' : null
   const severity: Severity =
@@ -62,7 +64,7 @@ export function lineOf(row: ProjectIndexRow, now: number): ProjectLine {
         ? 'regressed'
         : standingMs !== null && standingMs > STANDING_FINDING_MS
           ? 'standing'
-          : left > 0 || (gaps ?? 0) > 0 || hygiene.findings > 0
+          : left > 0 || hygiene.findings > 0 || unchecked
             ? 'open'
             : 'clean'
   return {
@@ -72,9 +74,9 @@ export function lineOf(row: ProjectIndexRow, now: number): ProjectLine {
     running: row.counts.work.running,
     watching: row.counts.work.checking,
     held: queue.state !== 'run',
-    gaps,
-    probes: hygiene.run,
-    findings: hygiene.findings,
+    findings: swept ? hygiene.findings : null,
+    notRun: hygiene.notRun,
+    judgment: hygiene.outcome,
     standingMs,
     production: status,
     productionSince:
@@ -98,7 +100,7 @@ export function projectLines(model: ProjectIndexModel, now: number): ProjectLine
       (a, b) =>
         RANK[b.severity] - RANK[a.severity] ||
         b.left - a.left ||
-        (b.gaps ?? 0) - (a.gaps ?? 0) ||
+        (b.findings ?? 0) - (a.findings ?? 0) ||
         a.name.localeCompare(b.name),
     )
   const clean = all
@@ -117,15 +119,18 @@ export function leftWords(line: ProjectLine): string {
   return line.running > 0 ? `${line.left}, ${line.running} running` : String(line.left)
 }
 
-/** "5 of 13 probes not clean, 3 d": how long the oldest finding has stood; a project never swept is a dash. */
+/** "5 findings, 3 d, 1 check did not run": what the newest full pass found; a project never swept is a dash. */
 export function hygieneWords(line: ProjectLine): string {
-  if (line.gaps === null) return '\u2013'
-  const stood = line.standingMs === null ? '' : `, ${ageShort(line.standingMs)}`
-  if (line.gaps > 0) return `${line.gaps} of ${line.probes} probes not clean${stood}`
-  // every probe ended clean, but the judgment of the repo's files raised findings
-  return line.findings > 0
-    ? `${line.findings} judgment ${line.findings === 1 ? 'finding' : 'findings'}${stood}`
-    : 'Clean'
+  if (line.findings === null) return '\u2013'
+  const parts: string[] = []
+  if (line.findings > 0) {
+    parts.push(`${line.findings} ${line.findings === 1 ? 'finding' : 'findings'}`)
+    if (line.standingMs !== null) parts.push(ageShort(line.standingMs))
+  }
+  if (line.notRun > 0) parts.push(`${line.notRun} ${line.notRun === 1 ? 'check' : 'checks'} did not run`)
+  if (line.judgment !== 'answered') parts.push(line.judgment === 'failed' ? 'judgment failed' : 'files not judged')
+  const words = parts.join(', ')
+  return words ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : 'Clean'
 }
 
 export const PRODUCTION_WORDS = { incident: 'Incident open', regressed: 'Regressed' } as const

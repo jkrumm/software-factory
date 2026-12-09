@@ -133,6 +133,8 @@ export interface ProbeRun {
   covers?: string
   /** exact keys under `covers` the run did not judge (a part of the probe failed or was skipped), or `*` for all of them: neither raised nor green */
   unjudged?: string[]
+  /** a whole part of the probe could not run although the run ended with a verdict: counted with the checks that did not run */
+  partlyRun?: boolean
 }
 
 /** What one sweep of one checkout found; stored as the pass's `report`. */

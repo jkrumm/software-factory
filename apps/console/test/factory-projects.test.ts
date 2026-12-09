@@ -25,7 +25,7 @@ function row(name: string, over: Partial<ProjectIndexRow> = {}): ProjectIndexRow
     branch: 'master',
     group: 'Tooling',
     counts: { done7d: 0, work: work({}) },
-    hygiene: { lastPassAt: ago(2), outcome: 'answered', findings: 0, clean: 8, run: 8, oldestFindingAt: null },
+    hygiene: { lastPassAt: ago(2), outcome: 'answered', findings: 0, notRun: 0, oldestFindingAt: null },
     shipped: { hours: Array<number>(168).fill(0), lastAt: null },
     cycle: { ms: null, n: 0, beforeMs: null, beforeN: 0 },
     queueWait: { ms: null, n: 0, beforeMs: null, beforeN: 0 },
@@ -66,73 +66,39 @@ test('Issues left are the ones not started or in work; Watch is not left, a held
   expect(leftWords(held)).toBe('25 behind your switch')
 })
 
-test('hygiene is the probes that did not end clean, and how long the oldest finding has stood', () => {
-  const stood = lineOf(
-    row('a', {
-      hygiene: {
-        lastPassAt: ago(2),
-        outcome: 'answered',
-        findings: 5,
-        clean: 8,
-        run: 13,
-        oldestFindingAt: ago(24 * 3),
-      },
-    }),
-    NOW,
-  )
-  expect(hygieneWords(stood)).toBe('5 of 13 probes not clean, 3 d')
-  expect(stood.severity).toBe('open')
-  const fresh = lineOf(
-    row('f', {
-      hygiene: { lastPassAt: ago(2), outcome: 'answered', findings: 1, clean: 7, run: 8, oldestFindingAt: ago(20) },
-    }),
-    NOW,
-  )
-  expect(hygieneWords(fresh)).toBe('1 of 8 probes not clean, 20 h')
-  const standing = lineOf(
-    row('b', {
-      hygiene: {
-        lastPassAt: ago(2),
-        outcome: 'answered',
-        findings: 1,
-        clean: 11,
-        run: 12,
-        oldestFindingAt: ago(24 * 9),
-      },
-    }),
-    NOW,
-  )
-  expect(standing.severity).toBe('standing')
-  const never = lineOf(
-    row('w', { hygiene: { lastPassAt: null, outcome: null, findings: 0, clean: 0, run: 0, oldestFindingAt: null } }),
-    NOW,
-  )
-  expect([never.gaps, hygieneWords(never), never.severity]).toEqual([null, '\u2013', 'clean'])
+const checks = (over: Partial<ProjectIndexRow['hygiene']>): ProjectIndexRow['hygiene'] => ({
+  lastPassAt: ago(2),
+  outcome: 'answered',
+  findings: 0,
+  notRun: 0,
+  oldestFindingAt: null,
+  ...over,
+})
+const hygieneOf = (over: Partial<ProjectIndexRow['hygiene']>) => lineOf(row('a', { hygiene: checks(over) }), NOW)
+
+test('hygiene is the findings of the newest full pass, and how long the oldest has stood', () => {
+  const stood = hygieneOf({ findings: 5, oldestFindingAt: ago(24 * 3) })
+  expect([hygieneWords(stood), stood.severity]).toEqual(['5 findings, 3 d', 'open'])
+  expect(hygieneWords(hygieneOf({ findings: 1, oldestFindingAt: ago(20) }))).toBe('1 finding, 20 h')
+  expect(hygieneOf({ findings: 1, oldestFindingAt: ago(24 * 9) }).severity).toBe('standing')
+  const never = hygieneOf({ lastPassAt: null, outcome: null })
+  expect([never.findings, hygieneWords(never), never.severity]).toEqual([null, '\u2013', 'clean'])
+  expect([hygieneWords(hygieneOf({})), hygieneOf({}).severity]).toEqual(['Clean', 'clean'])
 })
 
-test('a finding of the judgment of the files counts when every probe ended clean', () => {
-  const doc = lineOf(
-    row('d', {
-      hygiene: {
-        lastPassAt: ago(2),
-        outcome: 'answered',
-        findings: 2,
-        clean: 8,
-        run: 8,
-        oldestFindingAt: ago(24 * 10),
-      },
-    }),
-    NOW,
+test('a judgment that failed or was skipped is not Clean', () => {
+  const failed = hygieneOf({ outcome: 'failed' })
+  expect([hygieneWords(failed), failed.severity]).toEqual(['Judgment failed', 'open'])
+  const skipped = hygieneOf({ outcome: 'skipped' })
+  expect([hygieneWords(skipped), skipped.severity]).toEqual(['Files not judged', 'open'])
+})
+
+test('a check that did not run is said apart, not as a finding', () => {
+  const unrun = hygieneOf({ notRun: 2 })
+  expect([unrun.findings, hygieneWords(unrun), unrun.severity]).toEqual([0, '2 checks did not run', 'open'])
+  expect(hygieneWords(hygieneOf({ findings: 1, oldestFindingAt: ago(24), notRun: 1 }))).toBe(
+    '1 finding, 1 d, 1 check did not run',
   )
-  expect(hygieneWords(doc)).toBe('2 judgment findings, 10 d')
-  expect(doc.severity).toBe('standing')
-  const young = lineOf(
-    row('y', {
-      hygiene: { lastPassAt: ago(2), outcome: 'answered', findings: 1, clean: 8, run: 8, oldestFindingAt: ago(24) },
-    }),
-    NOW,
-  )
-  expect(young.severity).toBe('open')
 })
 
 test('production is an incident open or a regression waiting for its fix, with how long', () => {
@@ -152,16 +118,7 @@ test('exceptions come first, then the most Issues left; a project with nothing f
       row('open-9', { counts: { done7d: 0, work: work({ notStarted: 9 }) } }),
       row('regressed', { production: { incidents: 0, incidentAt: null, regressionAt: ago(5) } }),
       row('incident', { production: { incidents: 1, incidentAt: ago(1), regressionAt: null } }),
-      row('standing', {
-        hygiene: {
-          lastPassAt: ago(1),
-          outcome: 'answered',
-          findings: 1,
-          clean: 7,
-          run: 8,
-          oldestFindingAt: ago(24 * 10),
-        },
-      }),
+      row('standing', { hygiene: checks({ findings: 1, oldestFindingAt: ago(24 * 10) }) }),
       row('also-quiet'),
     ]),
     NOW,

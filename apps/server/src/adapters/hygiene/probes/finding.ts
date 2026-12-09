@@ -14,6 +14,8 @@ export interface Outcome {
   findings: ProbeFinding[]
   /** exact keys this run did not judge, or `*` for all of them: see `unjudging` */
   unjudged?: string[]
+  /** a whole part of the probe could not run (a tool missing, a command failed) while another part ended with a verdict */
+  partlyRun?: boolean
 }
 
 /**

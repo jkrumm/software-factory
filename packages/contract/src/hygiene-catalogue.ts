@@ -86,7 +86,7 @@ export const HYGIENE_CATALOGUE = [
       'Known security advisories of severity high and up in the lockfiles: `bun audit` for a `bun.lock`, `osv-scanner` for `Cargo.lock`, `uv.lock`, `requirements*.txt` and `Package.resolved`. An advisory with a fixed version files the `deps` refresh; one with none is listed on the tab and read again every pass, never filed.',
     enabled: 'auto',
     detect:
-      'a lockfile of one of those kinds is tracked; the Cargo, Python and Swift ones are skipped on a host without `osv-scanner`',
+      'a lockfile of one of those kinds is tracked; on a host without `osv-scanner` the Cargo, Python and Swift ones count as a check that did not run',
     cost: 'tool',
     cadence: 'weekly',
     skippable: true,
@@ -196,7 +196,7 @@ export const HYGIENE_CATALOGUE = [
     summary:
       'Unused files, exports and dependencies of a JavaScript or TypeScript repo (fallow, the analyzer behind the `analyze` skill); only the top findings.',
     enabled: 'auto',
-    detect: 'the repo has a `package.json` and `fallow` is installed on the host',
+    detect: 'the repo has a `package.json`; on a host without `fallow` it counts as a check that did not run',
     cost: 'tool',
     cadence: 'weekly',
     skippable: true,

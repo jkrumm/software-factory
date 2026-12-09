@@ -925,7 +925,8 @@ export async function depsProbe(
   const findings = runs.flatMap((run) => run.findings)
   const detail = runs.map((run) => run.detail).join('; ')
   const unjudged = runs.flatMap((run) => run.unjudged ?? [])
-  if (findings.length) return unjudging(found(detail, findings), unjudged)
-  if (runs.some((run) => run.outcome === 'clean')) return unjudging(clean(detail), unjudged)
+  const partly = runs.some((run) => run.outcome === 'failed') ? { partlyRun: true } : {}
+  if (findings.length) return { ...unjudging(found(detail, findings), unjudged), ...partly }
+  if (runs.some((run) => run.outcome === 'clean')) return { ...unjudging(clean(detail), unjudged), ...partly }
   return failed(detail)
 }

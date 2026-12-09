@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { dayLabels, hygieneLine, laneWords, nextRows, planSummary } from '../src/lib/project.ts'
+import type { ProjectChecks } from '@software-factory/contract'
+import { dayLabels, healthOf, laneWords, nextRows, planSummary } from '../src/lib/project.ts'
 
 const row = (key: string, state: 'done' | 'open' | 'filable' | 'waiting') => ({ key, state })
 
@@ -28,19 +29,35 @@ test('seven day labels end at the given day', () => {
   expect(new Set(labels).size).toBe(7)
 })
 
-test('the hygiene line says never, clean or the finding count with the age', () => {
-  const age = (ms: number) => `${Math.round(ms / 3_600_000)} h ago`
-  const now = Date.parse('2026-11-16T12:00:00Z')
-  expect(hygieneLine({ lastPassAt: null, outcome: null, findings: 0 }, now, age)).toBe('Never swept')
-  expect(hygieneLine({ lastPassAt: '2026-11-16T10:00:00Z', outcome: 'answered', findings: 0 }, now, age)).toBe(
-    'Clean 2 h ago',
-  )
-  expect(hygieneLine({ lastPassAt: '2026-11-16T10:00:00Z', outcome: 'answered', findings: 1 }, now, age)).toBe(
-    '1 finding, 2 h ago',
-  )
-  expect(hygieneLine({ lastPassAt: '2026-11-16T10:00:00Z', outcome: 'answered', findings: 3 }, now, age)).toBe(
-    '3 findings, 2 h ago',
-  )
+const NOW = Date.parse('2026-11-16T12:00:00Z')
+const checksCell = (checks: Partial<ProjectChecks>) =>
+  healthOf({
+    page: {
+      production: { watching: [], incidents: [], regressions: [], monitors: [] },
+      projectError: null,
+      source: 'file',
+      syncedAt: null,
+    },
+    hygiene: {
+      checks: { lastPassAt: '2026-11-16T10:00:00Z', outcome: 'answered', findings: 0, notRun: 0, ...checks },
+    },
+    plan: undefined,
+    now: NOW,
+  }).find((cell) => cell.key === 'checks')
+
+test('the checks answer counts findings, says what did not run apart, and calls no unjudged pass clean', () => {
+  expect(checksCell({ lastPassAt: null, outcome: null })?.tone).toBe('neutral')
+  expect(checksCell({})).toMatchObject({ tone: 'good', text: expect.stringContaining('No findings, swept') })
+  expect(checksCell({ findings: 3, notRun: 1 })).toMatchObject({
+    tone: 'warn',
+    text: expect.stringContaining('3 findings, 1 check did not run, swept'),
+  })
+  expect(checksCell({ notRun: 2 })?.text).toContain('2 checks did not run')
+  expect(checksCell({ outcome: 'failed' })?.tone).toBe('bad')
+  expect(checksCell({ outcome: 'skipped' })).toMatchObject({
+    tone: 'neutral',
+    text: expect.stringContaining('files not judged'),
+  })
 })
 
 test('lanes read as words', () => {

@@ -25,16 +25,15 @@ const LEFT_TITLE =
   'Issues not started or in work. Issues in Watch are shipped and not counted; a project under your switch shows what it holds back.'
 
 function hygieneTitle(line: ProjectLine): string {
-  if (line.gaps === null) return 'No hygiene pass has run in this project.'
-  const since =
+  if (line.findings === null) return 'No hygiene pass has run in this project.'
+  const stood =
     line.standingMs === null
       ? ''
       : ` The longest-standing finding has stood ${Math.floor(line.standingMs / 86_400_000)} days.`
-  const probes =
-    line.gaps === 0
-      ? `Every probe of the newest full pass ended clean; the judgment of the repo's files found ${line.findings}.`
-      : `${line.gaps} of ${line.probes} probes of the newest full pass did not end clean.`
-  return `${probes}${since}`
+  const found = `The newest full pass has ${line.findings} ${line.findings === 1 ? 'finding' : 'findings'}; ${line.notRun} of its checks did not run.`
+  const verdict = line.judgment === 'failed' ? 'failed' : 'was skipped'
+  const judged = line.judgment === 'answered' ? '' : ` Its judgment of the repo's files ${verdict}.`
+  return `${found}${judged}${stood}`
 }
 
 /** A figure with nothing to say (a dash, or a quiet status) stands in the grid and is left out on a narrow line. */
@@ -112,7 +111,7 @@ export function ProjectsSection({ now }: { now: number }) {
   return (
     <Section
       title="Projects"
-      info="A line for each project that has Issues left, a hygiene probe that did not end clean or a production status. Hygiene counts the probes of the newest full pass that did not end clean (with every probe clean, the findings of the judgment of the repo's files) and, after the comma, how long the longest-standing finding has stood. Exceptions come first: an incident open, then a regression whose Issue is still open, then a finding standing for over 7 days. Hover a figure for how it is counted."
+      info="A line for each project that has Issues left, something in its checks or a production status. Hygiene counts the findings of the newest full pass, then how long the longest-standing one has stood, then the checks that did not run and a judgment of the repo's files that did not answer. Exceptions come first: an incident open, then a regression whose Issue is still open, then a finding standing for over 7 days. Hover a figure for how it is counted."
       {...(model ? { summary: `${lines.length} of ${model.projects.length}` } : {})}
     >
       <div className="grid min-w-0 gap-3 @container">
@@ -122,7 +121,7 @@ export function ProjectsSection({ now }: { now: number }) {
               <p className={cn('text-sm', MUTED)}>
                 {model.projects.length === 0
                   ? 'No project is read yet. One shows here once the factory has read its project.yaml.'
-                  : 'No project needs a look: none has Issues left, a probe that did not end clean or a production status.'}
+                  : 'No project needs a look: none has Issues left, anything in its checks or a production status.'}
               </p>
             ) : (
               <ul aria-label="Projects with something to look at" className={cn('grid min-w-0', TRACKS)}>

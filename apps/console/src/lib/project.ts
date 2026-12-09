@@ -187,19 +187,6 @@ export function dayLabels(at: string): string[] {
   return Array.from({ length: 7 }, (_, i) => format.date(end - (6 - i) * 86_400_000, 'weekday'))
 }
 
-/** One line on a project's hygiene for its card: when it was last swept and what it found. */
-export function hygieneLine(
-  hygiene: Pick<ProjectIndexRow['hygiene'], 'lastPassAt' | 'outcome' | 'findings'>,
-  now: number,
-  ageWords: (ms: number) => string,
-): string {
-  if (hygiene.lastPassAt === null) return 'Never swept'
-  const age = ageWords(now - new Date(hygiene.lastPassAt).getTime())
-  return hygiene.findings === 0
-    ? `Clean ${age}`
-    : `${hygiene.findings} finding${hygiene.findings === 1 ? '' : 's'}, ${age}`
-}
-
 /** The lanes as words: `apple: 1 at once`. */
 export function laneWords(lanes: Record<string, { leads: number }>): string[] {
   return Object.entries(lanes).map(([name, lane]) => `${name}: ${lane.leads} at once`)
@@ -229,8 +216,8 @@ export interface HealthCell {
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
- * Whether the project is healthy, in three answers: production (open incidents, regressions, what is in Watch), the checks
- * (the hygiene probes that found or failed) and the project's files (a `project.yaml` or a plan that does not parse). A
+ * Whether the project is healthy, in three answers: production (open incidents, open regressions, what is in Watch), the
+ * checks (the findings of the newest full hygiene pass, and what of it did not run) and the project's files (a `project.yaml` or a plan that does not parse). A
  * read that has not arrived says so in neutral, never green.
  */
 export function healthOf({
@@ -240,7 +227,7 @@ export function healthOf({
   now,
 }: {
   page: Pick<ProjectPageModel, 'production' | 'projectError' | 'source' | 'syncedAt'>
-  hygiene: Pick<ProjectHygieneModel, 'probes' | 'lastPass'> | undefined
+  hygiene: Pick<ProjectHygieneModel, 'checks'> | undefined
   plan: Pick<ProjectPlanModel, 'error'> | undefined
   now: number
 }): HealthCell[] {
@@ -255,23 +242,25 @@ export function healthOf({
       return {
         ...base,
         tone: 'warn',
-        text: `${plural(production.regressions.length, 'regression')} in 7 days${inWatch}`,
+        text: `${plural(production.regressions.length, 'regression')} open${inWatch}`,
       }
     }
-    return { ...base, tone: 'good', text: `No incident or regression in 7 days${inWatch}` }
+    return { ...base, tone: 'good', text: `No open incident or regression${inWatch}` }
   })()
 
   const checksCell: HealthCell = (() => {
     const base = { key: 'checks', label: 'Checks', tab: 'hygiene' } as const
     if (!hygiene) return { ...base, tone: 'neutral', text: 'The hygiene report did not load. Reload the page.' }
-    if (!hygiene.lastPass) return { ...base, tone: 'neutral', text: 'No hygiene pass has swept this project yet' }
-    const red = hygiene.probes.filter((probe) => probe.status === 'failed')
-    const found = hygiene.probes.filter((probe) => probe.status === 'found')
-    const swept = `swept ${ageWords(Math.max(0, now - Date.parse(hygiene.lastPass.at)))}`
-    if (red.length > 0) return { ...base, tone: 'bad', text: `${plural(red.length, 'probe')} failed to run, ${swept}` }
-    if (found.length > 0)
-      return { ...base, tone: 'warn', text: `${plural(found.length, 'probe')} found something, ${swept}` }
-    return { ...base, tone: 'good', text: `Every probe clean, ${swept}` }
+    const { lastPassAt, outcome, findings, notRun } = hygiene.checks
+    if (!lastPassAt) return { ...base, tone: 'neutral', text: 'No hygiene pass has swept this project yet' }
+    const swept = `swept ${ageWords(Math.max(0, now - Date.parse(lastPassAt)))}`
+    const unrun = notRun === 0 ? '' : `${plural(notRun, 'check')} did not run`
+    const text = (...parts: string[]) => [...parts.filter(Boolean), swept].join(', ')
+    if (findings > 0) return { ...base, tone: 'warn', text: text(plural(findings, 'finding'), unrun) }
+    if (outcome === 'failed') return { ...base, tone: 'bad', text: text('The judgment of the files failed', unrun) }
+    if (notRun > 0) return { ...base, tone: 'warn', text: text(unrun) }
+    if (outcome !== 'answered') return { ...base, tone: 'neutral', text: text('No finding, files not judged') }
+    return { ...base, tone: 'good', text: text('No findings') }
   })()
 
   const filesCell: HealthCell = (() => {
