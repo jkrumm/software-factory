@@ -3,7 +3,7 @@ export const POLL_MS = 15_000
 /** While the stream is open a missed change still shows within this long. */
 export const LIVE_SAFETY_MS = 60_000
 /**
- * The roadmap reads every Issue and plan, so no change refetches it at once: it is read again this long after its last
+ * The plan roadmap reads every Issue and plan, so no change refetches it at once: it is read again this long after its last
  * read, and a burst of changes costs one read.
  */
 export const ROADMAP_DEBOUNCE_MS = 60_000
@@ -95,7 +95,6 @@ const BY_ROOT: Record<string, RootRule> = {
   'issue-cards': (change) => change.kind === 'issue' || !isKnownKind(change.kind),
   chain: listsAffected,
   pulse: listsAffected,
-  roadmap: debouncedRoot,
   'plan-roadmap': debouncedRoot,
   'project-index': listsAffected,
   'project-page': listsAffected,
