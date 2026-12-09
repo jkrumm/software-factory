@@ -13,6 +13,7 @@ const UNTIL = new Date('2027-01-20T09:00:00Z')
 const REASON = 'away until 2027-01-20'
 
 let world: World
+const awayDeps = () => ({ ...world.deps, spend: async () => null })
 
 beforeAll(async () => {
   world = await startWorld()
@@ -38,13 +39,14 @@ beforeEach(async () => {
 })
 
 const away = (workRepos: 'park' | 'run' = 'park') =>
-  setAway(world.deps, {
+  setAway(awayDeps(), {
     from: FROM.toISOString(),
     until: UNTIL.toISOString(),
     reach: 'letter',
     workRepos,
     freeze: ['software-factory'],
     letterTz: 'Europe/Berlin',
+    creditCapUsd: null,
     reason: null,
     by: 'owner',
   })
@@ -56,7 +58,7 @@ const draining = async () =>
     .map(([name]) => name)
     .sort()
 const log = async () =>
-  (value(await getAway(world.deps, { log: true })).log ?? []).filter((l) => l.kind === 'drain' || l.kind === 'lift')
+  (value(await getAway(awayDeps(), { log: true })).log ?? []).filter((l) => l.kind === 'drain' || l.kind === 'lift')
 const goActive = () => world.clock.set(new Date(FROM.getTime() + 60_000))
 
 describe('the away drains', () => {
@@ -83,7 +85,7 @@ describe('the away drains', () => {
     goActive()
     expect((await reconcile()).drained.sort()).toEqual(['software-factory', 'work-repo-1'])
     expect((await states()).switches.get('weatherorb')).toMatchObject({ reason: 'old plan', until: null })
-    value(await endAway(world.deps, { by: 'owner' }))
+    value(await endAway(awayDeps(), { by: 'owner' }))
     expect((await reconcile()).lifted.sort()).toEqual(['software-factory', 'work-repo-1'])
     expect(await draining()).toEqual(['weatherorb'])
   })
@@ -95,7 +97,7 @@ describe('the away drains', () => {
     expect(await reconcile()).toEqual({ drained: [], lifted: [] })
     expect(await log()).toHaveLength(1)
     world.clock.advance(DAY_MS)
-    value(await endAway(world.deps, { by: 'orchestrator' }))
+    value(await endAway(awayDeps(), { by: 'orchestrator' }))
     const lifted = await reconcile()
     expect(lifted.lifted.sort()).toEqual(['software-factory', 'weatherorb', 'work-repo-1'])
     expect(await draining()).toEqual([])
@@ -123,13 +125,14 @@ describe('the away drains', () => {
     goActive()
     await reconcile()
     value(
-      await setAway(world.deps, {
+      await setAway(awayDeps(), {
         from: FROM.toISOString(),
         until: UNTIL.toISOString(),
         reach: 'letter',
         workRepos: 'run',
         freeze: ['software-factory'],
         letterTz: 'Europe/Berlin',
+        creditCapUsd: null,
         reason: null,
         by: 'orchestrator',
       }),
@@ -143,13 +146,14 @@ describe('the away drains', () => {
 
   test('a frozen name that is no project is skipped, so a sync never makes it drain again', async () => {
     value(
-      await setAway(world.deps, {
+      await setAway(awayDeps(), {
         from: FROM.toISOString(),
         until: UNTIL.toISOString(),
         reach: 'letter',
         workRepos: 'run',
         freeze: ['software-factory', 'typo-name'],
         letterTz: 'Europe/Berlin',
+        creditCapUsd: null,
         reason: null,
         by: 'owner',
       }),

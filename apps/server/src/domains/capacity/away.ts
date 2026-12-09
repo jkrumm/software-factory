@@ -234,6 +234,7 @@ export function creditHold(
       ? `the away credit cap holds every call: the spend snapshot is stale or missing; asked again at 07:00`
       : `the away credit cap of ${dollars(standing.capUsd)} is reached (${dollars(standing.spentUsd)} since it was set); asked again at 07:00`
   return { detail, retryAfterMs }
+}
 
 /** What an away drain's reason starts with: the reason a drain of the away carries, and how a lift knows it. */
 const AWAY_REASON_PREFIX = 'away until '
