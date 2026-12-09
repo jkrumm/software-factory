@@ -10,6 +10,7 @@ import {
 import { limitHeadline, STATE_WORDS } from '../../apps/console/src/lib/capacity.ts'
 import { classRows, hoursWords, mibWords, windowName } from '../../apps/console/src/lib/throughput.ts'
 import { expect, test } from './fixtures.ts'
+import { expectAbout } from './hints.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
@@ -109,9 +110,6 @@ test('each resource says available, constrained or off, and the likely limit is 
     await expect(resources).toContainText(STATE_WORDS[machine.state])
   }
   await expect(page.getByRole('main')).toContainText(limitHeadline(pulse.limit))
-  await expect(page.getByRole('main')).toContainText(
-    `${pulse.states.waiting.count} in work on a wait, ${pulse.states.held.count} cannot start`,
-  )
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
@@ -216,12 +214,12 @@ test('the window switch sets the URL; the fortnight is cut by the epoch and says
       }).format(new Date(at)),
     day.epoch.at,
   )
-  await expect(page.getByText(`Counting since ${since}.`, { exact: true })).toBeVisible()
+  await expectAbout(page, 'Machines', `Counting since ${since}.`)
   await controls(page).getByRole('button', { name: '14 days', exact: true }).click()
   await expect(page).toHaveURL(/\/factory\?hours=14d$/)
-  await expect(page.getByText(`the ${windowName(336)} window starts there`, { exact: false })).toBeVisible()
+  await expectAbout(page, 'Machines', `the ${windowName(336)} window starts there`)
   await page.goto('/capacity?hours=5')
-  await expect(page.getByText(`Counting since ${since}.`, { exact: true })).toBeVisible()
+  await expectAbout(page, 'Machines', `Counting since ${since}.`)
 })
 
 test('the old addresses redirect with their filters', async ({ page }) => {

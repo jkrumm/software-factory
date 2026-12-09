@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { LANGUAGE } from '../../apps/console/src/lib/language.gen.ts'
 import { expect } from './fixtures.ts'
 
@@ -7,6 +7,13 @@ type Word = keyof typeof LANGUAGE
 /** The InfoHint button of a domain word: its name is `What <Word> means`, the word capitalised as the popover titles it. */
 export const hintOf = (scope: Locator, word: Word): Locator =>
   scope.getByRole('button', { name: `What ${word.charAt(0).toUpperCase()}${word.slice(1)} means`, exact: true })
+
+/** The ⓘ named `What <label> means` opens, holds `text` and closes: a card's or a section's own, not a domain word's. */
+export async function expectAbout(page: Page, label: string, text: string): Promise<void> {
+  await page.getByRole('button', { name: `What ${label} means`, exact: true }).click()
+  await expect(page.getByRole('group', { name: `What ${label} means`, exact: true })).toContainText(text)
+  await page.keyboard.press('Escape')
+}
 
 /**
  * One hint is in `scope`, and opening it shows the generated definition, never a retyped one. A card's own ⓘ is

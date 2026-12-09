@@ -1,6 +1,6 @@
 import type { Icon } from '@phosphor-icons/react'
 import type { NavTarget } from 'basalt-ui'
-import { type Delta, StatCard as Card, type StatCardProps as CardProps, type Verdict } from 'basalt-ui/cards'
+import { type Delta, type Fact, StatCard as Card, type StatCardProps as CardProps, type Verdict } from 'basalt-ui/cards'
 import { Sparkline } from 'basalt-ui/charts'
 import type { ReactNode } from 'react'
 import { LANGUAGE } from '@/lib/language.gen'
@@ -19,6 +19,8 @@ export interface FooterPair {
   /** A domain word of the label the ⓘ defines. */
   hint?: InfoWord
 }
+
+const fact = (pair: FooterPair): Fact => ({ label: pair.label, value: pair.value ?? '–' })
 
 /** The words a footer pair adds to the card's ⓘ: its word's definition, or why it is a dash. */
 const footerWords = ({ label, value, note, hint }: FooterPair): string => {
@@ -59,7 +61,7 @@ export interface StatCardProps {
   chart?: ReactNode
   /** Start, middle and end under the chart. A `chart` that labels itself leaves them out. */
   xLabels?: [string, string, string]
-  footer?: [FooterPair, FooterPair]
+  footer?: [FooterPair] | [FooterPair, FooterPair]
   /** The whole card opens this route. */
   href?: NavTarget
   /** The whole card is a button (not with `href`). */
@@ -168,11 +170,8 @@ export function StatCard({
         chart={picture === null ? undefined : () => picture}
         axisLabels={own || picture === null ? undefined : xLabels}
         footer={
-          footer && [
-            // basalt-ui's fact takes no missing value: the dash is written here
-            { label: footer[0].label, value: footer[0].value ?? '–' },
-            { label: footer[1].label, value: footer[1].value ?? '–' },
-          ]
+          // basalt-ui's fact takes no missing value: the dash is written here
+          footer && (footer.length === 1 ? [fact(footer[0])] : [fact(footer[0]), fact(footer[1])])
         }
       />
     </article>

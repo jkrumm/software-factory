@@ -38,8 +38,7 @@ function hygieneTitle(line: ProjectLine): string {
 }
 
 /** A figure with nothing to say (a dash, or a quiet status) stands in the grid and is left out on a narrow line. */
-const emptyOnNarrow = (words: string): string =>
-  words === '\u2013' || words === 'Quiet' ? 'hidden @regular:block' : ''
+const emptyOnNarrow = (words: string): string => (words === '\u2013' ? 'hidden @regular:block' : '')
 
 /** The column's name in front of a figure on a narrow line, where the column heads are gone. */
 function Head({ children }: { children: string }) {
@@ -71,7 +70,6 @@ function Line({ line, now }: { line: ProjectLine; now: number }) {
         >
           {line.name}
         </Link>
-        <span className={cn('shrink-0 text-xs', MUTED)}>{line.group}</span>
       </div>
       <span title={LEFT_TITLE} className={cn('tabular-nums', line.left === 0 && MUTED, emptyOnNarrow(left))}>
         {left}

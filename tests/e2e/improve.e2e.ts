@@ -1,4 +1,5 @@
 import {
+  targetStatus,
   formatKpi,
   frictionRanking,
   groupKpis,
@@ -18,7 +19,7 @@ import {
 import type { Kpi, KpiModel, SeatsModel } from '@software-factory/contract'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
-import { expectHint } from './hints.ts'
+import { expectAbout, expectHint } from './hints.ts'
 import { LANGUAGE } from '../../apps/console/src/lib/language.gen.ts'
 import { api } from './seed.ts'
 
@@ -81,23 +82,27 @@ async function expectCards(page: Page, model: KpiModel) {
     const card = cardOf(page, kpi.label)
     await expect(card, kpi.key).toHaveCount(1)
     await expect(card.getByText(formatKpi(kpi), { exact: true }).first()).toBeVisible()
+    // the footer keeps the target; what was counted is in the card's ⓘ
     const [target, counted] = kpiFooter(kpi)
+    await expect(card.locator('dd')).toHaveCount(1)
     await expect(card.locator('dd').nth(0)).toHaveText(target.value)
-    await expect(card.locator('dd').nth(1)).toHaveText(counted.value)
+    await expectAbout(page, kpi.label, `${counted.label}: ${counted.value}`)
 
     const delta = card.locator('[data-slot="delta-badge"]')
     if (!kpi.measured) {
       expect(formatKpi(kpi)).toBe('Not measured')
       expect(kpi.value, `${kpi.key} has no figure, never a zero`).toBeNull()
       expect(kpi.reason).toBeTruthy()
-      await expect(card.getByText(kpi.reason ?? '', { exact: true })).toBeVisible()
+      // the reason is in the ⓘ, not under the figure
+      await expectAbout(page, kpi.label, kpi.reason ?? '')
       await expect(delta).toHaveCount(0)
       continue
     }
     const sub = subWords(kpi)
-    // a target it is judged by says how far; none yet says why (the catalog's target source)
-    if (sub === null) await expect(card.getByText(target.value, { exact: true })).toHaveCount(1)
-    else await expect(card.getByText(sub, { exact: true }).first()).toBeVisible()
+    // a miss says how far under the figure; a target that is met or not set yet says so in the ⓘ only
+    if (sub !== null && targetStatus(kpi) !== 'met')
+      await expect(card.getByText(sub, { exact: true }).first()).toBeVisible()
+    else await expect(card.getByText(target.value, { exact: true })).toHaveCount(1)
     const change = kpiChange(kpi)
     await expect(delta).toContainText(change.text)
     // basalt-ui tints by the arrow's sign: a change in words ("no earlier data") has no arrow and stays neutral
@@ -127,7 +132,7 @@ test('one card per KPI in the order the Console shows, each the figures the API 
   const [kpis, friction] = await read(apiUrl, 7)
   await page.goto('/factory')
   await expect(page.getByRole('heading', { name: 'Factory', level: 1 })).toBeVisible()
-  await expect(page.getByText(`Last 7 days, ${windowWords(kpis.window)}`)).toBeVisible()
+  await expectAbout(page, 'Targets', `Last 7 days, ${windowWords(kpis.window)}`)
 
   const grid = page.getByRole('group', { name: 'Key figures' })
   await openFolds(page)
@@ -144,7 +149,7 @@ test('one card per KPI in the order the Console shows, each the figures the API 
   ])
   await expectCards(page, kpis)
 
-  // the friction view: kinds that counted, most first, the top five in words with their change, the tail folded
+  // the friction view: kinds that counted, most first, the top two in words with their change, the tail folded
   const ranking = frictionRanking(friction.counts)
   const top = page.getByRole('list', { name: 'Friction, most first' })
   await expect(top.getByRole('listitem')).toHaveCount(ranking.top.length)
@@ -212,11 +217,11 @@ test('the window switch sets the URL, the summary and the numbers', async ({ pag
   await controls.getByRole('button', { name: '30 days', exact: true }).click()
   await expect(page).toHaveURL(/\/factory\?days=30d$/)
   await expect(controls.getByRole('button', { name: '30 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText(`Last 30 days, ${windowWords(kpis.window)}`)).toBeVisible()
+  await expectAbout(page, 'Targets', `Last 30 days, ${windowWords(kpis.window)}`)
   await openFolds(page)
   await expectCards(page, kpis)
   await page.goto('/factory?days=12')
-  await expect(page.getByText(/Last 7 days, /)).toBeVisible()
+  await expectAbout(page, 'Targets', 'Last 7 days, ')
 })
 
 test('a KPI the API does not measure says Not measured and why, and no id leaks onto the page', async ({
@@ -230,7 +235,7 @@ test('a KPI the API does not measure says Not measured and why, and no id leaks 
     const card = cardOf(page, kpi.label)
     await expect(card.getByText(formatKpi(kpi), { exact: true }).first()).toBeVisible()
     if (kpi.measured) continue
-    await expect(card.getByText(kpi.reason ?? '', { exact: true })).toBeVisible()
+    await expectAbout(page, kpi.label, kpi.reason ?? '')
   }
   // no card reads a zero for a figure that is not there
   for (const kpi of kpis.kpis.filter((k) => !k.measured))

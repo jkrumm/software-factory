@@ -5,7 +5,7 @@ import { Details } from '@/components/capacity/detail'
 import { MiniChart } from '@/components/capacity/machines'
 import { Resources } from '@/components/capacity/resources'
 import { InfoHint, Skeleton } from '@/components/kit'
-import { limitHeadline, limitHolds, stuckWords } from '@/lib/capacity'
+import { limitHeadline } from '@/lib/capacity'
 import { factoryFilters, hoursOf } from '@/lib/filters'
 import { epochLine, windowName } from '@/lib/throughput'
 import { useCapacityLoop, useMachines, useThroughput } from '@/queries/figures'
@@ -24,10 +24,7 @@ function LimitLine() {
   return (
     <p data-testid="factory-limit" className="min-w-0 text-sm break-words">
       <span className="font-medium">Likely limit: {limitHeadline(model.limit)}.</span>{' '}
-      <InfoHint word="binding reason" />{' '}
-      <span className="text-muted-foreground">
-        {limitHolds(model.limit)} {stuckWords(model.states)}.
-      </span>
+      <InfoHint word="binding reason" />
     </p>
   )
 }
@@ -44,11 +41,12 @@ export function MachinesSection({ now }: { now: Date }) {
   const machines = useMachines()
   const model = throughput.data
   return (
-    <Section title="Machines" controls={filterSlot([spec(factoryFilters.field.hours, 'Window', { as: 'segmented' })])}>
+    <Section
+      title="Machines"
+      {...(model ? { info: epochLine(model) ?? `Over ${windowName(model.hours)}` } : {})}
+      controls={filterSlot([spec(factoryFilters.field.hours, 'Window', { as: 'segmented' })])}
+    >
       <div className="grid min-w-0 gap-4 @container">
-        <p className="text-sm text-muted-foreground">
-          {model ? (epochLine(model) ?? `Over ${windowName(model.hours)}`) : ' '}
-        </p>
         <LimitLine />
         <CardGrid min="regular">
           <Resources machines={machines} now={now} />

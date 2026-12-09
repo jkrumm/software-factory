@@ -725,7 +725,7 @@ export function Details({ model, loop }: { model: Model; loop: CapacityLoopModel
             <QueueChart />
           </Suspense>
         </Detail>
-        <Detail title="Queue and lead time" count={model.answers.queue.byReason.length}>
+        <Detail title="Queue and lead time">
           <Reasons model={model} />
           <LeadTime model={model} />
         </Detail>
@@ -733,10 +733,10 @@ export function Details({ model, loop }: { model: Model; loop: CapacityLoopModel
           <Classes model={model} />
           <Tenants model={model} />
         </Detail>
-        <Detail title="Project scorecard" count={model.project.length}>
+        <Detail title="Project scorecard">
           <Scorecard model={model} />
         </Detail>
-        <Detail title="Steps by host" count={model.tests.byHost.length}>
+        <Detail title="Steps by host">
           <StepsByHost model={model} />
         </Detail>
         {loop ? (
@@ -744,7 +744,7 @@ export function Details({ model, loop }: { model: Model; loop: CapacityLoopModel
             <CapacityLoop model={loop} />
           </Detail>
         ) : null}
-        <Detail title="Improvements ledger" count={model.improvements.length}>
+        <Detail title="Improvements ledger">
           <Improvements model={model} />
         </Detail>
       </div>

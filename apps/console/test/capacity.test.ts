@@ -3,11 +3,9 @@ import type { AccountRow, MachineEntry, PulseModel } from '@software-factory/con
 import {
   fullRange,
   limitHeadline,
-  limitHolds,
   machineFigure,
   machineMeaning,
   resourceReasons,
-  stuckWords,
   weekTone,
   miniSeries,
   routingWords,
@@ -126,14 +124,12 @@ describe('likely full', () => {
 const limit = (reasons: string[]): PulseModel['limit'] => ({ reasons, issues: 3, ready: 4, evidence: [] })
 
 describe('the likely limit', () => {
-  test('is named, says what it holds, and draws its own series', () => {
+  test('is named', () => {
     expect(limitHeadline(limit(['tests']))).toBe('The test line')
     expect(limitHeadline(limit(['aim', 'load']))).toBe('The lead aim and Host load')
-    expect(limitHolds(limit(['aim']))).toBe('3 of 4 ready Issues wait on it.')
   })
-  test('no limit says no ready Issue waits', () => {
+  test('no limit says so', () => {
     expect(limitHeadline(null)).toBe('No limit')
-    expect(limitHolds(null)).toBe('No ready Issue waits on a resource.')
   })
 })
 
@@ -155,10 +151,6 @@ test('the mini series pairs CPU and memory as percents, and a missing reading st
   ])
 })
 
-test('the stuck work reads as counts', () => {
-  const count = (n: number) => ({ count: n, issues: [], reasons: {} })
-  expect(stuckWords({ running: count(1), waiting: count(4), ready: count(3), held: count(26) })).toBe(
-    '4 in work on a wait, 26 cannot start',
-  )
+test('the week used reads as a tone', () => {
   expect([weekTone(20), weekTone(75), weekTone(92)]).toEqual(['neutral', 'warn', 'bad'])
 })

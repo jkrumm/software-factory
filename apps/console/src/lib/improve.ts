@@ -139,7 +139,7 @@ export const besideWords = (kpi: Pick<Kpi, 'beside'>): string[] =>
 const SAMPLE_HINT = { first_verification_passes: 'watch' } as const satisfies Partial<Record<KpiKey, InfoWord>>
 
 /** How many friction rows the ranking names in words; the rest are the folded tail. */
-const FRICTION_TOP = 5
+const FRICTION_TOP = 2
 
 export interface FrictionRow {
   key: string

@@ -5,7 +5,6 @@ import tokens from '@/basalt.tokens'
 import { SERIES } from '@/components/kit/series'
 import { busyPct, miniSeries, pctWords } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
-import { windowName } from '@/lib/throughput'
 
 /** The mini's CPU and memory together over the window, percent of what it has. */
 export function MiniChart({ query }: { query: UseQueryResult<ThroughputModel> }) {
@@ -25,7 +24,7 @@ export function MiniChart({ query }: { query: UseQueryResult<ThroughputModel> })
       figure={{
         value: pctWords(busyPct(now?.cpuBusyPct ?? null)),
         unit: 'CPU busy',
-        period: `memory ${pctWords(memory)} now · last ${model ? windowName(model.hours) : '…'}`,
+        period: `memory ${pctWords(memory)} now`,
       }}
       empty={points.length === 0 ? { cause: 'The host loop recorded no minute in this window.' } : null}
       chart={(box) => (

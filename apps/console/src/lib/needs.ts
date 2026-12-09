@@ -84,6 +84,10 @@ export const originOf = (
   item.repo ??
   (item.unrouted ? 'Monitors' : item.kind === 'errand' && item.source != null ? 'Requests' : 'App feedback')
 
+/** Whether a card names its project: outside text that no repo claims sits in the quarantine group, which says where it is from. */
+export const namesProject = (item: Pick<NeedItem, 'repo' | 'kind'>): boolean =>
+  !(item.repo === null && item.kind === 'held_signal')
+
 /** The project filter's value and the chip's word: the repo, or "App feedback" for an item that names none. */
 export const projectOf = originOf
 
