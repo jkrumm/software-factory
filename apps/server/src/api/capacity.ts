@@ -1,5 +1,8 @@
 import {
   AccountModeAnswer,
+  AwayQuery,
+  AwaySetBody,
+  AwayView,
   AccountModeBody,
   AccountsView,
   AccountView,
@@ -24,6 +27,8 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { CapacityLimits, HostInputs, PassResult, QueueEntry, QueueReasonKind } from '../app/capacity-admit.ts'
+import type { AwayRead } from '../app/away.ts'
+import { awayToRecord } from '../domains/capacity/away.ts'
 import type { AccountState, CapacityState } from '../app/capacity-view.ts'
 import { type QueueState, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
 import type { OwnerActor } from '../kernel/events.ts'
@@ -62,6 +67,21 @@ export interface CapacityApi {
   setAccountMode(account: string, body: AccountModeBody): Promise<Result<AccountMode, PortError>>
   clearAccountMode(account: string): Promise<Result<AccountMode, PortError>>
   admit(): Promise<Result<PassResult, PortError>>
+  /** `GET /v1/away`: the owner's away record and its state now; `log` adds the history */
+  away(input: { log: boolean }): Promise<Result<AwayRead, PortError>>
+  /** `PUT /v1/away`: replaces the record; a bad time or span is `refused`, its text the command that works */
+  setAway(input: {
+    from: string | null
+    until: string
+    reach: AwaySetBody['reach']
+    workRepos: AwaySetBody['workRepos']
+    freeze: string[]
+    letterTz: string | null
+    reason: string | null
+    by: OwnerActor
+  }): Promise<Result<AwayRead, PortError>>
+  /** `POST /v1/away/end`: the end mark; refused with no record or one that ended */
+  endAway(input: { by: OwnerActor }): Promise<Result<AwayRead, PortError>>
   /** the queue in order, and how many woken leads wait for a place ahead of it */
   queue(): Promise<Result<{ queue: QueueEntry[]; notes: string[]; woken: number }, PortError>>
   /** `project` (a name or a path inside a source root) narrows the answer to that project; a path outside the roots is `refused` */
@@ -117,6 +137,23 @@ const outsideRoots = (error: PortError): ErrorBody => failure(error.detail, 'rep
 const refusedSet = (error: PortError): ErrorBody =>
   error.detail.startsWith('until ') ? failure(error.detail, 'invalid_until') : outsideRoots(error)
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
+
+const awayView = ({ record, state, log }: AwayRead): AwayView =>
+  AwayView.parse({
+    state,
+    record: record && awayToRecord(record),
+    ...(log
+      ? {
+          log: log.map((line) => ({
+            at: line.at.toISOString(),
+            kind: line.kind,
+            by: line.by,
+            record: awayToRecord(line.record),
+          })),
+        }
+      : {}),
+  })
+const awayRefused = (error: PortError): ErrorBody => failure(error.detail, 'invalid_away')
 
 const accountView = (a: AccountState): AccountView =>
   AccountView.parse({
@@ -384,6 +421,55 @@ export const capacityRoutes = (api?: CapacityApi) => {
           operationId: 'queue.get',
           summary: 'the queue state per scope: run or drain, with who set it, when and why',
         },
+      },
+    )
+    .get(
+      '/v1/away',
+      async ({ query, status }) => {
+        if (!api) return status(503, unbound)
+        const read = await api.away({ log: query.log === 'true' })
+        return read.ok ? status(200, awayView(read.value)) : status(503, unavailable(read.error))
+      },
+      {
+        query: AwayQuery,
+        response: { 200: AwayView, ...errorResponses(400, 503) },
+        detail: {
+          operationId: 'away.get',
+          summary: "the owner's away record and whether it is scheduled, active or ended now; --log adds the history",
+        },
+      },
+    )
+    .put(
+      '/v1/away',
+      async ({ body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const set = await api.setAway({ ...body, by: ownerActorOf(request) })
+        if (set.ok) return status(200, awayView(set.value))
+        return set.error.kind === 'refused' ? status(422, awayRefused(set.error)) : status(503, unavailable(set.error))
+      },
+      {
+        body: AwaySetBody,
+        response: { 200: AwayView, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'away.set',
+          summary:
+            'set the owner away from now or a date until a date (at most 60 days after it): who may reach him, what work repos do, which projects freeze; replaces the record and logs both',
+        },
+      },
+    )
+    .post(
+      '/v1/away/end',
+      async ({ request, status }) => {
+        if (!api) return status(503, unbound)
+        const ended = await api.endAway({ by: ownerActorOf(request) })
+        if (ended.ok) return status(200, awayView(ended.value))
+        return ended.error.kind === 'refused'
+          ? status(422, awayRefused(ended.error))
+          : status(503, unavailable(ended.error))
+      },
+      {
+        response: { 200: AwayView, ...errorResponses(400, 422, 503) },
+        detail: { operationId: 'away.end', summary: 'end the away record now; the log keeps the end' },
       },
     )
     .put(

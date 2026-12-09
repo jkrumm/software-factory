@@ -1,8 +1,9 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { PLACES_MERGES } from '../../domains/capacity/places.ts'
-import { drainLapsed } from '@software-factory/contract'
+import { AwayRecord, drainLapsed } from '@software-factory/contract'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
+import { type Away, type AwayLog, awayFromRecord, awayToRecord } from '../../domains/capacity/away.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
 import { BASELINE_WINDOW_MS } from '../../kernel/remote-pressure.ts'
 import type { Assignment, CapacityStore, HostSampleFact, WorktreeSizes } from '../../domains/capacity/ports.ts'
@@ -12,6 +13,49 @@ import { type SlotRow, WAIT_KINDS } from '../../domains/capacity/slots.ts'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
 import { LEGACY_HOST, MINI } from '../../kernel/step-hosts.ts'
 import { LOCKS } from './locks.ts'
+
+/** The driver hands jsonb back as text; a parsed value passes. */
+const parsed = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
+
+const OwnerActorWord = z.enum(['owner', 'orchestrator', 'owner:hermes'])
+const AwayRow = z.object({
+  from_at: z.date(),
+  until_at: z.date(),
+  reach: z.enum(['letter', 'none']),
+  work_repos: z.enum(['park', 'run']),
+  frozen: z.unknown(),
+  credit_cap_usd: z.number().nullable(),
+  signed: z.unknown(),
+  letter_tz: z.string(),
+  set_by: OwnerActorWord,
+  set_at: z.date(),
+  reason: z.string().nullable(),
+  ended_at: z.date().nullable(),
+  ended_by: OwnerActorWord.nullable(),
+})
+const AwayLogRow = z.object({
+  at: z.date(),
+  kind: z.enum(['set', 'end']),
+  by: OwnerActorWord,
+  record: z.unknown(),
+})
+const words = z.array(z.string())
+
+const awayOf = (r: z.infer<typeof AwayRow>): Away => ({
+  from: r.from_at,
+  until: r.until_at,
+  reach: r.reach,
+  workRepos: r.work_repos,
+  freeze: words.parse(parsed(r.frozen)),
+  creditCapUsd: r.credit_cap_usd,
+  signed: words.parse(parsed(r.signed)),
+  letterTz: r.letter_tz,
+  setBy: r.set_by,
+  setAt: r.set_at,
+  reason: r.reason,
+  endedAt: r.ended_at,
+  endedBy: r.ended_by,
+})
 
 const idOf = (text: string): IssueId => issueId(Number(text.slice('issue_'.length)))
 
@@ -282,6 +326,42 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         SELECT DISTINCT ON (issue_id) * FROM factory.capacity_assignments
         WHERE issue_id IN ${tx([...issues])} ORDER BY issue_id, attempt DESC`
       return rows.map(assignmentOf)
+    },
+
+    async away() {
+      const [row] = await tx`SELECT * FROM factory.away`
+      return row ? awayOf(AwayRow.parse(row)) : null
+    },
+
+    async replaceAway(away) {
+      await tx`
+        INSERT INTO factory.away (one, from_at, until_at, reach, work_repos, frozen, credit_cap_usd, signed, letter_tz, set_by, set_at, reason, ended_at, ended_by)
+        VALUES (true, ${away.from}, ${away.until}, ${away.reach}, ${away.workRepos}, ${JSON.stringify(away.freeze)}::text::jsonb,
+          ${away.creditCapUsd}, ${JSON.stringify(away.signed)}::text::jsonb, ${away.letterTz}, ${away.setBy}, ${away.setAt}, ${away.reason},
+          ${away.endedAt}, ${away.endedBy})
+        ON CONFLICT (one) DO UPDATE SET from_at = EXCLUDED.from_at, until_at = EXCLUDED.until_at, reach = EXCLUDED.reach,
+          work_repos = EXCLUDED.work_repos, frozen = EXCLUDED.frozen, credit_cap_usd = EXCLUDED.credit_cap_usd,
+          signed = EXCLUDED.signed, letter_tz = EXCLUDED.letter_tz, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at,
+          reason = EXCLUDED.reason, ended_at = EXCLUDED.ended_at, ended_by = EXCLUDED.ended_by`
+    },
+
+    async markAwayEnded(at, by) {
+      const rows: unknown[] = await tx`UPDATE factory.away SET ended_at = ${at}, ended_by = ${by} RETURNING one`
+      return rows.length > 0
+    },
+
+    async appendAwayLog({ at, kind, by, record }) {
+      await tx`
+        INSERT INTO factory.away_log (at, kind, by, record)
+        VALUES (${at}, ${kind}, ${by}, ${JSON.stringify(awayToRecord(record))}::text::jsonb)`
+    },
+
+    async awayLog() {
+      const rows: unknown[] = await tx`SELECT at, kind, by, record FROM factory.away_log ORDER BY at DESC, id DESC`
+      return rows.map((raw): AwayLog => {
+        const r = AwayLogRow.parse(raw)
+        return { at: r.at, kind: r.kind, by: r.by, record: awayFromRecord(AwayRecord.parse(parsed(r.record))) }
+      })
     },
 
     async queueStates(now) {

@@ -104,7 +104,7 @@ fails on any raw colour.
   - `issue replan`: a removed edge asked again answers `unknown_edge`, so an applied removal would read as failed.
   - `team refer`: each call makes a new referral and, unless the receiver is paused, wakes it.
   - The rest name no `call` or `key`, so the server cannot know a repeat: `accounts mode`,
-    `artifact annotate`, `artifact annotation-reply`,
+    `away end`, `away set`, `artifact annotate`, `artifact annotation-reply`,
     `artifact collection-edit`, `artifact collection-pin`, `artifact link`,
     `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
     `capacity refresh`, `decision answer`, `decision take-default`,
@@ -484,6 +484,13 @@ there with the script; its failure message says what to do.
   Needs you with the time from which its defaults may be taken, counted in `counts.yours`, and a line of the morning
   letter, until he opens it (`artifact read`, or its page in the Console) or it is retired. Nothing waits on it and the
   factory takes no default: the author does, after his read mark (`artifact list`, narrowed by `--issue` or `--limit`: `changedSinceSeen.seenAt`) or that time.
+
+## Away
+
+- `factory away set --until <iso time>` records that the owner is away (`--from` defaults to now, `--reach letter|none`, `--work-repos park|run`, `--freeze <project>` repeatable, `--letter-tz <zone>`, `--reason`); a second set replaces the record and the log keeps both. `factory away end` puts the end mark on it. `factory away get [--log]` reads the record and its state: scheduled before `from`, active until `until`, ended after it or the end mark. The state is derived at read time, never stored.
+- The span from `from` to `until` is at most 60 days, so a record for a holiday months ahead can be set today. A past `until`, a `from` at or after `until`, a longer span and an unknown time zone are 422 `invalid_away`, and the message is the command that works.
+- The record is `factory.away` (one row at most) and the append-only `factory.away_log`. `credit_cap_usd` and `signed` are null and empty until the rows that read them land; so does everything that acts on the record (drains, pages, the letter): this row holds the record and its verbs only.
+- `PUT /v1/away` and `POST /v1/away/end` are owner and orchestrator rows (an agent's call is 403, as for the queue switch); `GET /v1/away` is a read row, so a lead and the Pulse can see it.
 
 ## The Queue Manager
 

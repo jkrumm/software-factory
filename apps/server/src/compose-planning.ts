@@ -20,6 +20,7 @@ import {
   readMachine,
 } from './app/capacity-admit.ts'
 import { capacityForLeads } from './app/capacity-leads.ts'
+import { endAway, getAway, setAway } from './app/away.ts'
 import { getQueueStates, setProjectPrio, setQueueState, switchesFor } from './app/capacity-queue.ts'
 import { giveSlotBack, recordMergeWindow, recordStepCost, type SignalFiler, touchSlot } from './app/capacity-slots.ts'
 import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-view.ts'
@@ -227,6 +228,9 @@ export function composePlanning(input: {
       setAccountMode: (account, body) => setAccountMode(capacity, account, body),
       clearAccountMode: (account) => clearAccountMode(capacity, account),
       admit: () => admissionPass(capacity),
+      away: (request) => getAway(writes, request),
+      setAway: (request) => setAway(writes, request),
+      endAway: (request) => endAway(writes, request),
       queue: () => queueView(capacity),
       queueStates: async (project) => {
         const states = await getQueueStates(writes)
