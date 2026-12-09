@@ -4,8 +4,6 @@ seat:
   why: "It makes filing at merge the only path and drops legacy row fields on live tables: irreversible state."
 needs:
   - ch-contract-verbs
-gates:
-  - date: 2027-03-09
 facts:
   why: "With every plan a folder and every row an Issue at merge, the second filing path (waiting and filable rows, stubs, the key-reuse wait derived from the blob) and the legacy fields are dead. The planning code (domains/planning and the planning-*.ts files of app/) is about 3,900 lines and should end smaller than it began: filing at merge deletes the waiting-row path."
   what: packages/contract/src/plan-file.ts, packages/contract/src/plan-folder.ts, packages/contract/src/project-file.ts, apps/server/src/domains/planning/plan.ts, apps/server/src/app/planning-pass.ts, apps/cli/src/plan-split.ts, apps/cli/src/plan.ts; the generated project docs and schema follow the key's removal.

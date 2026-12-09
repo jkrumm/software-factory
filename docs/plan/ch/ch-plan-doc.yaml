@@ -1,8 +1,6 @@
 title: The plan page and the architecture chapter describe plan folders alone, as pictures
 needs:
   - ch-contract-schema
-gates:
-  - date: 2027-03-09
 facts:
   why: "`factory plan schema` prints docs/plan.md to every agent and the legacy layout fills most of it: rows, `after_needs`, pruning, stubs, the merge driver. After the contract the page must say one thing: a plan is a folder."
   what: docs/plan.md, docs/architecture.md, docs/operations.md, docs/AGENTS.md (read first), apps/server/test/planning/plan.test.ts.

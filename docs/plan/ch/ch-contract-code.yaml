@@ -13,8 +13,6 @@ needs:
     days: 7
   - row: ch-read-chain
     days: 7
-gates:
-  - date: 2027-03-09
 facts:
   why: "Both layouts are read so that no day is without a valid plan; once every repo is split the second layout is dead weight: the 53-line merge driver (4 uses a month, none needed with one file per row), pruning that rewrote live edges, and a second way to change an edge (`plan after`, `plan unafter`, `plan settle` against `issue link`)."
   what: apps/server/src/adapters/planning/git-projects.ts, apps/server/src/app/planning-sync.ts, apps/cli/src/plan-merge.ts, apps/cli/src/run.ts, apps/cli/src/land.ts, .gitattributes, apps/cli/test/land.test.ts.

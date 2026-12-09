@@ -7,8 +7,6 @@ needs:
   - pg-away-credit-cap
   - pg-away-drains
   - "#5363"
-gates:
-  - date: 2027-01-05
 facts:
   why: 'While he is away one text a day replaces the pages; "a text an agent writes is one more thing that can fail" (D5), so it is built in code from reads. A base letter for days at home may be built by another row of this plan: read first.'
   what: "apps/server/src/domains/capacity/away-letter.ts (new, pure: facts to at most ten lines), apps/server/src/app/away-letter.ts (new: gathers the facts from existing reads and the park query), apps/server/src/domains/checkpoints/page.ts (a page kind letter) with app/checkpoints-pages.ts (sendDuePages), apps/server/src/adapters/ntfy/ntfy.ts, apps/server/src/api/capacity.ts (GET /v1/away/letter?date=: the preview, no send) and the generated verb factory away letter [--date <d>], docs/operations.md, apps/server/test/away-letter.test.ts (new). Before you start: factory plan show software-factory and rg -n 'letter' apps/server/src docs/language.md; if a base letter exists, extend it and say so."
