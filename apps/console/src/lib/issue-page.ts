@@ -173,24 +173,18 @@ export function regressionCount(issue: Pick<ReadIssueDetail, 'shipping' | 'timel
   return Math.max(lines, ships)
 }
 
-/** The Asks tab's counts: Decisions, artifacts, notes and what still waits on the owner. */
-export function checkpointTally(issue: Pick<ReadIssueDetail, 'asks' | 'artifacts' | 'notes'>): {
+/** The Asks tab's counts: Decisions, artifacts, notes and what waits on the owner (`atOwner`, the word Needs you uses). */
+export function checkpointTally(issue: Pick<ReadIssueDetail, 'asks' | 'artifacts' | 'notes' | 'atOwner'>): {
   decisions: number
-  openDecisions: number
   artifacts: number
-  awaitingVerdict: number
   notes: number
   open: number
 } {
-  const openDecisions = issue.asks.filter((ask) => ask.status === 'open').length
-  const awaitingVerdict = issue.artifacts.filter((artifact) => !artifact.linked && artifact.verdict === null).length
   return {
     decisions: issue.asks.length,
-    openDecisions,
     artifacts: issue.artifacts.length,
-    awaitingVerdict,
     notes: issue.notes.length,
-    open: openDecisions + awaitingVerdict,
+    open: issue.atOwner.decisions.length + (issue.atOwner.review ? 1 : 0),
   }
 }
 
@@ -221,7 +215,7 @@ export function chainAround(input: { chain: Pick<ChainModel, 'nodes' | 'edges'>;
 
 /** The count each tab shows beside its label; null where the tab has none. */
 export function tabCounts(
-  issue: Pick<ReadIssueDetail, 'timeline' | 'shipping' | 'evidence' | 'asks' | 'artifacts' | 'notes'>,
+  issue: Pick<ReadIssueDetail, 'timeline' | 'shipping' | 'evidence' | 'asks' | 'artifacts' | 'notes' | 'atOwner'>,
 ): Record<TabKey, number | null> {
   const tally = checkpointTally(issue)
   return {

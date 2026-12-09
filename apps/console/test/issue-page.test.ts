@@ -225,14 +225,20 @@ test('regressions count the timeline or the watches, whichever is more', () => {
   expect(regressionCount({ timeline: [], shipping: [ship({}, watch('regressed')), ship({}, watch('passed'))] })).toBe(1)
 })
 
-test('the checkpoint tally counts what waits on the owner', () => {
+test('the checkpoint tally counts what waits on the owner, never an evidence Report alone', () => {
+  const evidence = { linked: false, verdict: null } as ReadIssueDetail['artifacts'][number]
   const tally = checkpointTally({
-    asks: [{ status: 'open' }, { status: 'answered' }, { status: 'open' }] as ReadIssueDetail['asks'],
-    artifacts: [{ verdict: null }, { verdict: 'looks_good' }] as ReadIssueDetail['artifacts'],
+    asks: [{ status: 'open' }, { status: 'answered' }] as ReadIssueDetail['asks'],
+    artifacts: [evidence, { linked: true, verdict: 'looks_good' }] as ReadIssueDetail['artifacts'],
     notes: [{}] as ReadIssueDetail['notes'],
+    atOwner: { decisions: ['a1'], review: null },
   })
-  expect(tally).toEqual({ decisions: 3, openDecisions: 2, artifacts: 2, awaitingVerdict: 1, notes: 1, open: 3 })
-  expect(checkpointTally({ asks: [], artifacts: [], notes: [] }).open).toBe(0)
+  expect(tally).toEqual({ decisions: 2, artifacts: 2, notes: 1, open: 1 })
+  expect(
+    checkpointTally({ asks: [], artifacts: [evidence], notes: [], atOwner: { decisions: [], review: null } }).open,
+  ).toBe(0)
+  const held = { artifactId: 'c1', kind: 'concept', since: '2026-11-08T11:00:00.000Z' }
+  expect(checkpointTally({ asks: [], artifacts: [], notes: [], atOwner: { decisions: [], review: held } }).open).toBe(1)
 })
 
 test('a chain around a ref skips unknown nodes and puts open links first', () => {
@@ -264,6 +270,7 @@ test('tab counts: activity lines, evidence with ships, checkpoints without notes
       asks: [{ status: 'open' }] as ReadIssueDetail['asks'],
       artifacts: [{ verdict: null }, { verdict: null }] as ReadIssueDetail['artifacts'],
       notes: [{}, {}, {}] as ReadIssueDetail['notes'],
+      atOwner: { decisions: [], review: null },
     }),
   ).toEqual({ overview: null, activity: 1, evidence: 3, checkpoints: 3 })
 })
