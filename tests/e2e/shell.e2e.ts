@@ -8,8 +8,7 @@ const SCREENS = [
   { label: 'Work', path: '/work', key: 'C' },
   { label: 'Reading', path: '/reading', key: 'A' },
   { label: 'Projects', path: '/projects', key: 'P' },
-  { label: 'Capacity', path: '/capacity', key: 'T' },
-  { label: 'Targets', path: '/targets', key: 'I' },
+  { label: 'Factory', path: '/factory', key: 'F' },
 ] as const
 
 const KEYS = SCREENS
@@ -25,14 +24,16 @@ test('the root is the Pulse, the badge is the API count and no id leaks onto the
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
-test('every address a screen had before the seven places leads to the place that took it', async ({ page }) => {
+test('every address a screen had before the six places leads to the place that took it', async ({ page }) => {
   for (const [from, to] of [
     ['/flow', /\/$/],
     ['/chain', /\/work\?.*as=chain/],
     ['/artifacts', /\/reading$/],
-    ['/accounts', /\/capacity$/],
-    ['/throughput', /\/capacity$/],
-    ['/improve', /\/targets$/],
+    ['/accounts', /\/factory$/],
+    ['/throughput', /\/factory$/],
+    ['/capacity', /\/factory$/],
+    ['/targets', /\/factory$/],
+    ['/improve', /\/factory$/],
     ['/checkpoints/unknown', /\/needs-you\?.*item=unknown/],
     ['/kit', /\/$/],
   ] as const) {
@@ -41,7 +42,7 @@ test('every address a screen had before the seven places leads to the place that
   }
 })
 
-test('the seven places open from the rail, and from G then O, N, C, P, A, T and I', async ({ page }) => {
+test('the six places open from the rail, and from G then O, N, C, P, A and F', async ({ page }) => {
   await page.goto('/needs-you')
   for (const { label, path } of SCREENS) {
     await nav(page)
@@ -69,11 +70,11 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   await expect(dialog).toBeVisible()
   const input = dialog.getByRole('combobox')
   await expect(input).toBeFocused()
-  await input.fill('go to targets')
-  await expect(dialog.getByRole('option', { name: /Go to Targets/ })).toHaveAttribute('data-highlighted', '')
+  await input.fill('go to factory')
+  await expect(dialog.getByRole('option', { name: /Go to Factory/ })).toHaveAttribute('data-highlighted', '')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
-  await expect(page).toHaveURL(/\/targets$/)
+  await expect(page).toHaveURL(/\/factory$/)
 
   await trigger.focus()
   await page.keyboard.press('ControlOrMeta+K')

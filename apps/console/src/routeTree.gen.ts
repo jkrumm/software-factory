@@ -14,6 +14,7 @@ import { Route as ReadingRouteImport } from './routes/_reading'
 import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as CapacityRouteImport } from './routes/capacity'
 import { Route as ChainRouteImport } from './routes/chain'
+import { Route as FactoryRouteImport } from './routes/factory'
 import { Route as FlowRouteImport } from './routes/flow'
 import { Route as ImproveRouteImport } from './routes/improve'
 import { Route as KitRouteImport } from './routes/kit'
@@ -58,6 +59,11 @@ const CapacityRoute = CapacityRouteImport.update({
 const ChainRoute = ChainRouteImport.update({
   id: '/chain',
   path: '/chain',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FactoryRoute = FactoryRouteImport.update({
+  id: '/factory',
+  path: '/factory',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FlowRoute = FlowRouteImport.update({
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/accounts': typeof AccountsRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
+  '/factory': typeof FactoryRoute
   '/flow': typeof FlowRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/accounts': typeof AccountsRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
+  '/factory': typeof FactoryRoute
   '/flow': typeof FlowRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
@@ -227,6 +235,7 @@ export interface FileRoutesById {
   '/accounts': typeof AccountsRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
+  '/factory': typeof FactoryRoute
   '/flow': typeof FlowRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/capacity'
     | '/chain'
+    | '/factory'
     | '/flow'
     | '/improve'
     | '/kit'
@@ -283,6 +293,7 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/capacity'
     | '/chain'
+    | '/factory'
     | '/flow'
     | '/improve'
     | '/kit'
@@ -310,6 +321,7 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/capacity'
     | '/chain'
+    | '/factory'
     | '/flow'
     | '/improve'
     | '/kit'
@@ -339,6 +351,7 @@ export interface RootRouteChildren {
   AccountsRoute: typeof AccountsRoute
   CapacityRoute: typeof CapacityRoute
   ChainRoute: typeof ChainRoute
+  FactoryRoute: typeof FactoryRoute
   FlowRoute: typeof FlowRoute
   ImproveRoute: typeof ImproveRoute
   KitRoute: typeof KitRoute
@@ -388,6 +401,13 @@ declare module '@tanstack/react-router' {
       path: '/chain'
       fullPath: '/chain'
       preLoaderRoute: typeof ChainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/factory': {
+      id: '/factory'
+      path: '/factory'
+      fullPath: '/factory'
+      preLoaderRoute: typeof FactoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/flow': {
@@ -583,6 +603,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountsRoute: AccountsRoute,
   CapacityRoute: CapacityRoute,
   ChainRoute: ChainRoute,
+  FactoryRoute: FactoryRoute,
   FlowRoute: FlowRoute,
   ImproveRoute: ImproveRoute,
   KitRoute: KitRoute,

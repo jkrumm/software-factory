@@ -63,23 +63,16 @@ type DaysWord = ReturnType<typeof daysWord>
 const DAYS_WORDS = WINDOW_DAYS.map(daysWord)
 const HOURS_WORDS = THROUGHPUT_WINDOWS.map(hoursWord)
 
-export const targetsFilters = defineControls({
-  id: 'targets',
+/**
+ * The Factory page's filters: the lane the accounts show, the account whose detail is open, the machines' window
+ * (`hours`), the targets' window (`days`) and the queue-over-time chart's series. The old Capacity and Targets
+ * addresses redirect here with theirs.
+ */
+export const factoryFilters = defineControls({
+  id: 'factory',
   scope: 'page',
   fields: {
-    days: field
-      .enum(DAYS_WORDS, daysWord(DEFAULT_WINDOW), {
-        aliases: Object.fromEntries(WINDOW_DAYS.map((days) => [String(days), daysWord(days)])),
-      })
-      .labels(Object.fromEntries(WINDOW_DAYS.map((days) => [daysWord(days), `${days} days`]))),
-  },
-})
-
-export const capacityFilters = defineControls({
-  id: 'capacity',
-  scope: 'page',
-  fields: {
-    /** the lane whose order the subscriptions show; leads start in `bulk` */
+    /** the lane whose order the accounts show; leads start in `bulk` */
     lane: field.string('bulk'),
     /** the account whose detail is open; empty: none */
     account: field.string(''),
@@ -88,6 +81,11 @@ export const capacityFilters = defineControls({
         aliases: Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [String(hours), hoursWord(hours)])),
       })
       .labels(Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [hoursWord(hours), windowName(hours)]))),
+    days: field
+      .enum(DAYS_WORDS, daysWord(DEFAULT_WINDOW), {
+        aliases: Object.fromEntries(WINDOW_DAYS.map((days) => [String(days), daysWord(days)])),
+      })
+      .labels(Object.fromEntries(WINDOW_DAYS.map((days) => [daysWord(days), `${days} days`]))),
     /** what the queue-over-time chart draws */
     series: field.enum(CHART_SERIES, 'shipped').labels(SERIES_WORD),
   },

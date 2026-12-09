@@ -6,8 +6,9 @@ import { filterSlot, spec } from 'basalt-ui/controls'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { limitsOf, machineNotes, modeLabel, quotaAtReset } from '@/lib/accounts'
 import { fullRange, loginWarning, routingWords, weekTone } from '@/lib/capacity'
-import { capacityFilters } from '@/lib/filters'
+import { factoryFilters } from '@/lib/filters'
 import { LANGUAGE } from '@/lib/language.gen'
+import { type LoginEnd, loginEnds } from '@/lib/login-ends'
 import { useKpis } from '@/queries/figures'
 import { resetWords } from '@/lib/strip'
 import { RowSteer } from './steer'
@@ -16,6 +17,7 @@ interface Row {
   id: string
   note: string
   week: number | null
+  login: string
   full: string
   reset: string
   routing: string
@@ -27,6 +29,7 @@ const c = col<Row>()
 const columns = [
   c.entity('id', { header: 'Account', sub: (row) => row.note, priority: 1 }),
   c.meter('week', { header: 'Week used', max: 100, format: (v) => `${v} %`, tone: weekTone, priority: 2 }),
+  c.text('login', { header: 'Login ends', priority: 2 }),
   c.text('full', { header: 'Likely full', priority: 2 }),
   c.text('reset', { header: 'Reset', priority: 3 }),
   c.text('routing', { header: 'Routing', priority: 3 }),
@@ -41,17 +44,19 @@ const columns = [
 ]
 
 /** One account as its row reads it: the mode in force and a failing login under its name. */
-function rowOf(view: AccountsView, account: AccountRow, lane: string, now: Date): Row {
+function rowOf(view: AccountsView, account: AccountRow, lane: string, now: Date, ends: Map<string, LoginEnd>): Row {
   const weekly = limitsOf(account).find((l) => l.key === 'weekly_all')
   const full = fullRange(account, now)
   const routing = routingWords(account, lane)
   const login = loginWarning(view, account.id, now)
+  const end = ends.get(account.id)
   const mode = account.mode.kind === 'normal' ? null : modeLabel(account.mode)
   const leads = account.leads.length === 0 ? null : `${account.leads.length} running`
   return {
     id: account.id,
     note: [account.plan, mode, leads, login].filter((part) => part !== null).join(' · '),
     week: weekly?.percent ?? null,
+    login: end === undefined ? '–' : end.days === null ? end.text : `${end.text}, ${end.status}`,
     full: full.sub === null ? full.text : `${full.text}, ${full.sub}`,
     reset: weekly?.resetsAt ? resetWords(weekly.resetsAt, now, 'short') : '–',
     routing: routing.sub === '' ? routing.text : `${routing.text}, ${routing.sub}`,
@@ -75,17 +80,18 @@ function useQuotaFact(): string {
  */
 export function Subscriptions({ query, lane, now }: { query: UseQueryResult<AccountsView>; lane: string; now: Date }) {
   const view = query.data
-  const [open, setOpen] = capacityFilters.field.account.useValue()
+  const [open, setOpen] = factoryFilters.field.account.useValue()
   const inService = view?.accounts.filter((a) => a.enabled) ?? []
   const off = view?.accounts.filter((a) => !a.enabled) ?? []
+  const ends = new Map((view ? loginEnds(view, now) : []).map((end) => [end.id, end]))
   const rows = view
     ? inService
         .toSorted((a, b) => (a.lanes[lane]?.position ?? 99) - (b.lanes[lane]?.position ?? 99))
-        .map((account) => rowOf(view, account, lane, now))
+        .map((account) => rowOf(view, account, lane, now, ends))
     : undefined
   const table = useDataTable({
     id: 'accounts',
-    label: 'Subscriptions',
+    label: 'Accounts',
     columns,
     ...(rows ? { data: rows } : {}),
     getRowId: (row) => row.id,
@@ -100,13 +106,13 @@ export function Subscriptions({ query, lane, now }: { query: UseQueryResult<Acco
   const quota = useQuotaFact()
   const controls = view
     ? filterSlot([
-        spec(capacityFilters.field.lane, 'Lane', { options: view.lanes.map((name) => ({ value: name, label: name })) }),
+        spec(factoryFilters.field.lane, 'Lane', { options: view.lanes.map((name) => ({ value: name, label: name })) }),
       ])
     : undefined
   const notes = view ? machineNotes(view) : []
   return (
     <Section
-      title="Subscriptions"
+      title="Accounts"
       info={[LANGUAGE.subscription, `Quota used at reset: ${LANGUAGE['quota used at reset']}`]}
       {...(controls ? { controls } : {})}
     >

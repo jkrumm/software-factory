@@ -1,4 +1,4 @@
-// The team's lines on the Pulse, as pure functions over `GET /v1/team`. Nothing here fetches or draws.
+// The team's lines on the Factory page, as pure functions over `GET /v1/team`. Nothing here fetches or draws.
 import type { TeamMemberView, TeamModel } from '@software-factory/contract'
 import teamConfig from '../../../../config/team.json'
 import { ageShort } from './pulse-page.ts'

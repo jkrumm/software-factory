@@ -18,9 +18,13 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 const read = (apiUrl: string, hours: number) => api<ThroughputModel>(apiUrl, `/v1/throughput?hours=${hours}`)
 const table = (page: Page, name: string) => page.getByRole('table', { name })
 const open = (page: Page, title: RegExp) => page.getByRole('button', { name: title }).click()
-const controls = (page: Page) => page.locator('[data-slot="page-bar-controls"]')
+const controls = (page: Page) =>
+  page
+    .locator('[data-slot="section"]')
+    .filter({ has: page.getByRole('heading', { name: 'Machines', level: 2 }) })
+    .locator('[data-slot="section-controls"]')
 const settled = async (page: Page) => {
-  await expect(page.getByRole('heading', { name: 'Capacity', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Factory', level: 1 })).toBeVisible()
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await networkQuiet(page)
 }
@@ -28,6 +32,7 @@ const OVERHANG = `[...document.querySelectorAll('main *')].filter((el) => !el.cl
 
 for (const viewport of [
   { width: 1800, height: 1200 },
+  { width: 1180, height: 820 },
   { width: 1280, height: 800 },
   { width: 900, height: 1200 },
   { width: 390, height: 844 },
@@ -36,38 +41,14 @@ for (const viewport of [
     test(`the page reads inside ${viewport.width}x${viewport.height}, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.setViewportSize(viewport)
-      await page.goto('/capacity')
+      await page.goto('/factory')
       await settled(page)
-      await expect(page.getByRole('heading', { name: 'Likely limit', level: 3 })).toBeVisible()
+      await expect(page.getByTestId('factory-limit')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'mini: CPU and memory', level: 3 })).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'Subscriptions' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Accounts', level: 2 })).toBeVisible()
       expect(await page.evaluate(OVERHANG)).toEqual([])
       await page.screenshot({
-        path: join(OUT, `capacity-${viewport.width}-${scheme}.png`),
-        fullPage: true,
-        animations: 'disabled',
-      })
-    })
-  }
-}
-
-for (const viewport of [
-  { width: 1800, height: 1200 },
-  { width: 1280, height: 800 },
-  { width: 900, height: 1200 },
-  { width: 390, height: 844 },
-]) {
-  for (const scheme of ['dark', 'light'] as const) {
-    test(`Targets under its new name inside ${viewport.width}x${viewport.height}, ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme })
-      await page.setViewportSize(viewport)
-      await page.goto('/targets')
-      await expect(page.getByRole('heading', { name: 'Targets', level: 1 })).toBeVisible()
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
-      await networkQuiet(page)
-      expect(await page.evaluate(OVERHANG)).toEqual([])
-      await page.screenshot({
-        path: join(OUT, `targets-${viewport.width}-${scheme}.png`),
+        path: join(OUT, `factory-${viewport.width}-${scheme}.png`),
         fullPage: true,
         animations: 'disabled',
       })
@@ -102,14 +83,14 @@ test('busy machines cut no row text on a phone, and say why under the list', asy
     }),
   )
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/capacity')
+  await page.goto('/factory')
   await settled(page)
   await expect(page.getByRole('main')).toContainText(reason)
   const cut = await page.evaluate(
     `[...document.querySelectorAll('[data-slot="row-list-label"], [data-slot="row-list-detail"], [data-slot="row-list-value"]')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)`,
   )
   expect(cut).toEqual([])
-  await page.screenshot({ path: join(OUT, 'capacity-390-busy.png'), animations: 'disabled' })
+  await page.screenshot({ path: join(OUT, 'factory-390-busy.png'), animations: 'disabled' })
 })
 
 test('each resource says available, constrained or off, and the likely limit is the pulse’s', async ({
@@ -118,20 +99,20 @@ test('each resource says available, constrained or off, and the likely limit is 
 }) => {
   const machines = await api<MachinesModel>(apiUrl, '/v1/machines')
   const pulse = await api<PulseModel>(apiUrl, '/v1/pulse')
-  await page.goto('/capacity')
+  await page.goto('/factory')
   await settled(page)
-  const resources = page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name: 'Resources' }) })
+  const resources = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole('heading', { name: 'Availability', level: 3 }) })
   for (const machine of machines.machines) {
     await expect(resources).toContainText(machine.name)
     await expect(resources).toContainText(STATE_WORDS[machine.state])
   }
-  await expect(resources).toContainText('Subscriptions')
   await expect(page.getByRole('main')).toContainText(limitHeadline(pulse.limit))
   await expect(page.getByRole('main')).toContainText(
     `${pulse.states.waiting.count} in work on a wait, ${pulse.states.held.count} cannot start`,
   )
-  await expect(page.getByRole('link', { name: 'Open Work' })).toBeVisible()
-  await expect(page.getByText(/issue_\d+|lead-\d+/)).toHaveCount(0)
+  expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
 test('the host detail holds the five charts and the largest processes, and opens on request', async ({
@@ -139,7 +120,7 @@ test('the host detail holds the five charts and the largest processes, and opens
   apiUrl,
 }) => {
   const model = await read(apiUrl, 24)
-  await page.goto('/capacity')
+  await page.goto('/factory')
   await open(page, /^Host history/)
   for (const name of ['CPU busy', 'Memory used', 'Swap used', 'Memory pressure', 'Load average'])
     await expect(page.getByRole('img', { name: new RegExp(`^${name}.*, last \\d+ h$`) })).toBeVisible()
@@ -149,7 +130,7 @@ test('the host detail holds the five charts and the largest processes, and opens
 
 test('the queue over time is drawn only once opened, with its own series and 30 days', async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1200 })
-  await page.goto('/capacity')
+  await page.goto('/factory')
   await settled(page)
   await expect(page.getByTestId('flow-trend')).toHaveCount(0)
   await open(page, /^Queue over time/)
@@ -162,12 +143,12 @@ test('the queue over time is drawn only once opened, with its own series and 30 
   await expect(chart.getByRole('heading', { name: 'Waiting over time' })).toBeVisible()
   await networkQuiet(page)
   await chart.scrollIntoViewIfNeeded()
-  await page.screenshot({ path: join(OUT, 'capacity-1800-queue-over-time.png'), animations: 'disabled' })
+  await page.screenshot({ path: join(OUT, 'factory-1800-queue-over-time.png'), animations: 'disabled' })
 })
 
 test('the queue detail lists each reason with its hours', async ({ page, apiUrl }) => {
   const model = await read(apiUrl, 24)
-  await page.goto('/capacity')
+  await page.goto('/factory')
   await open(page, /^Queue and lead time/)
   const rows = table(page, 'Hours in the queue by reason').locator('tbody tr')
   await expect(rows).toHaveCount(model.answers.queue.byReason.length)
@@ -184,7 +165,7 @@ test('the cost detail: the seven classes with the API figures, and a project ope
   apiUrl,
 }) => {
   const model = await read(apiUrl, 24)
-  await page.goto('/capacity')
+  await page.goto('/factory')
   await open(page, /^Memory by class and tenant/)
   const classes = table(page, 'Footprint by process class').locator('tbody tr')
   await expect(classes).toHaveCount(7)
@@ -203,7 +184,7 @@ test('the scorecard, the improvements ledger and the capacity loop list what the
 }) => {
   const model = await read(apiUrl, 168)
   const loop = await api<CapacityLoopModel>(apiUrl, '/v1/capacity-loop?days=7')
-  await page.goto('/capacity?hours=168')
+  await page.goto('/factory?hours=168')
   await open(page, /^Project scorecard/)
   await expect(table(page, 'One row per project').locator('tbody tr')).toHaveCount(model.project.length)
   await open(page, /^Improvements ledger/)
@@ -223,7 +204,7 @@ test('the window switch sets the URL; the fortnight is cut by the epoch and says
   const fortnight = await read(apiUrl, 336)
   if (!day.epoch) throw new Error('Expected a counting epoch')
   expect(fortnight.epoch?.cut).toBe(true)
-  await page.goto('/capacity')
+  await page.goto('/factory')
   const since = await page.evaluate(
     (at) =>
       new Intl.DateTimeFormat('en-GB', {
@@ -237,7 +218,7 @@ test('the window switch sets the URL; the fortnight is cut by the epoch and says
   )
   await expect(page.getByText(`Counting since ${since}.`, { exact: true })).toBeVisible()
   await controls(page).getByRole('button', { name: '14 days', exact: true }).click()
-  await expect(page).toHaveURL(/\/capacity\?hours=14d$/)
+  await expect(page).toHaveURL(/\/factory\?hours=14d$/)
   await expect(page.getByText(`the ${windowName(336)} window starts there`, { exact: false })).toBeVisible()
   await page.goto('/capacity?hours=5')
   await expect(page.getByText(`Counting since ${since}.`, { exact: true })).toBeVisible()
@@ -245,13 +226,17 @@ test('the window switch sets the URL; the fortnight is cut by the epoch and says
 
 test('the old addresses redirect with their filters', async ({ page }) => {
   await page.goto('/throughput?hours=168')
-  await expect(page).toHaveURL(/\/capacity\?hours=7d$/)
+  await expect(page).toHaveURL(/\/factory\?hours=7d$/)
   await expect(controls(page).getByRole('button', { name: '7 days', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
   await page.goto('/accounts?lane=interactive')
-  await expect(page).toHaveURL(/\/capacity\?lane=interactive$/)
+  await expect(page).toHaveURL(/\/factory\?lane=interactive$/)
   await page.goto('/improve?days=30')
-  await expect(page).toHaveURL(/\/targets\?days=30d$/)
+  await expect(page).toHaveURL(/\/factory\?days=30d$/)
+  await page.goto('/capacity?hours=336&lane=bulk')
+  await expect(page).toHaveURL(/\/factory\?hours=14d$/)
+  await page.goto('/targets?days=90')
+  await expect(page).toHaveURL(/\/factory\?days=90d$/)
 })

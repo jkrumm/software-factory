@@ -1,18 +1,9 @@
-import type { AccountsView, MachineEntry, MachinesModel } from '@software-factory/contract'
+import type { MachineEntry, MachinesModel } from '@software-factory/contract'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { Facts } from 'basalt-ui/page'
 import { ageWords } from '@/lib/age'
-import {
-  accountsOpen,
-  machineFigure,
-  machineMeaning,
-  resourceReasons,
-  STATE_TONES,
-  STATE_WORDS,
-  subscriptionMeaning,
-  subscriptionState,
-} from '@/lib/capacity'
+import { machineFigure, machineMeaning, resourceReasons, STATE_TONES, STATE_WORDS } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
 
 type Item = RowListProps['items'][number]
@@ -34,22 +25,10 @@ function machineRow(machine: MachineEntry, now: Date): Item {
 }
 
 /**
- * Each resource as available, constrained or off, with what that means for the work: the mini, each step host, the
- * MacBook with its last contact, and the subscriptions. Which read did not answer yet shows as the list's own state.
+ * Each machine as available, constrained or off, with what that means for the work: the mini, each step host and the
+ * MacBook with its last contact. Which read did not answer yet shows as the list's own state.
  */
-export function Resources({
-  machines,
-  accounts,
-  lane,
-  now,
-}: {
-  machines: UseQueryResult<MachinesModel>
-  accounts: UseQueryResult<AccountsView>
-  lane: string
-  now: Date
-}) {
-  const view = accounts.data
-  const open = view ? accountsOpen(view, lane) : null
+export function Resources({ machines, now }: { machines: UseQueryResult<MachinesModel>; now: Date }) {
   const list = machines.data?.machines ?? []
   const items: Item[] = [
     ...list.map((machine) => machineRow(machine, now)),
@@ -64,32 +43,13 @@ export function Resources({
           },
         ]
       : []),
-    ...(view && open
-      ? [
-          {
-            key: 'subscriptions',
-            label: 'Subscriptions',
-            detail: subscriptionMeaning(view, lane),
-            status: verdict(subscriptionState(view, lane)),
-            value: `${open.open} of ${open.total}`,
-            valueDetail: 'accounts open',
-          },
-        ]
-      : [
-          {
-            key: 'subscriptions',
-            label: 'Subscriptions',
-            detail: accounts.isError ? 'Could not be read.' : 'Being read.',
-            value: '–',
-          },
-        ]),
   ]
   // a row's second line never wraps, so a reason stands under the card, whole
-  const reasons = resourceReasons(list, view, lane)
+  const reasons = resourceReasons(list)
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="grid min-w-0 content-start gap-3">
       <RowList
-        title="Resources"
+        title="Availability"
         info={LANGUAGE.resource}
         phase={machines}
         lines={2}

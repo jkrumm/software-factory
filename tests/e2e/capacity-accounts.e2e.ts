@@ -193,7 +193,7 @@ async function mockAccounts(page: Page, apiUrl: string, count: number) {
 
 const OVERHANG = `[...document.querySelectorAll('main *')].filter((el) => !el.closest('.sr-only') && el.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map((el) => el.tagName + '.' + String(el.className).slice(0, 60))`
 
-const subscriptions = (page: Page) => page.getByRole('table', { name: 'Subscriptions' })
+const subscriptions = (page: Page) => page.getByRole('table', { name: 'Accounts' })
 const row = (page: Page, id: string) => subscriptions(page).getByRole('row').filter({ hasText: id })
 const sheet = (page: Page, id: string) => page.getByRole('dialog', { name: id })
 
@@ -203,8 +203,8 @@ for (const count of [1, 3, 8]) {
       test(`one row each at 1800x1200 with its forecast and its two buttons, ${scheme}`, async ({ page, apiUrl }) => {
         await page.emulateMedia({ colorScheme: scheme })
         const accounts = await mockAccounts(page, apiUrl, count)
-        await page.goto('/capacity')
-        await expect(page.getByRole('heading', { level: 1, name: 'Capacity' })).toBeVisible()
+        await page.goto('/factory')
+        await expect(page.getByRole('heading', { level: 1, name: 'Factory' })).toBeVisible()
         for (const account of accounts) {
           const line = row(page, account.id)
           await expect(line).toContainText(
@@ -237,7 +237,7 @@ test.describe('the detail of one account', () => {
     const first = accounts[0]
     const second = accounts[1]
     if (!first || !second) throw new Error('not enough accounts in service')
-    await page.goto('/capacity')
+    await page.goto('/factory')
     await row(page, first.id).getByText(first.id, { exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`account=${first.id}`))
     const detail = sheet(page, first.id)
@@ -251,7 +251,7 @@ test.describe('the detail of one account', () => {
     await expect(detail.getByTestId('forecast')).toContainText('Likely full')
     await page.screenshot({ path: join(OUT, 'capacity-account-detail-dark.png'), animations: 'disabled' })
     // a link opens the account it names
-    await page.goto(`/capacity?account=${second.id}`)
+    await page.goto(`/factory?account=${second.id}`)
     const other = sheet(page, second.id)
     await expect(other.getByRole('list', { name: 'Logins' }).getByRole('listitem')).toHaveCount(2)
     await expect(other).toContainText('1 lead running')
@@ -280,7 +280,7 @@ test.describe('steering', () => {
       expect((await modeOf())?.kind).toBe('normal')
       expect(await reasonOf()).not.toBe('drain')
 
-      await page.goto('/capacity')
+      await page.goto('/factory')
       const line = row(page, id)
       await line.getByRole('button', { name: `Fill first ${id}` }).click()
       await expect(line).toContainText('Fill first')
@@ -302,7 +302,7 @@ test.describe('steering', () => {
     const view = await api<AccountsView>(apiUrl, '/v1/accounts')
     const id = view.accounts.find((a) => a.enabled)?.id
     if (!id) throw new Error('the world has no account in service')
-    await page.goto(`/capacity?account=${id}`)
+    await page.goto(`/factory?account=${id}`)
     const detail = sheet(page, id)
     await detail.getByLabel('Model it is held for').fill('')
     await detail.getByRole('button', { name: `Hold for a model ${id}` }).click()

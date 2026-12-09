@@ -36,7 +36,7 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
-export function formatValue(unit: Kpi['unit'], value: number): string {
+function formatValue(unit: Kpi['unit'], value: number): string {
   switch (unit) {
     case 'per_issue':
       return format.number(value, { digits: 2 })
@@ -317,65 +317,6 @@ export function changeTone(target: Kpi['target'], previous: number, current: num
   if (kind === 'between' && min !== null && max !== null) return toward((v) => Math.max(0, min - v, v - max))
   return 'neutral'
 }
-
-/** The target as the chart draws it: one dashed line, two for a range, none for a trend or an unset target. */
-export function chartTarget(target: Kpi['target']): number | { min: number; max: number } | undefined {
-  const { kind, min, max } = target
-  if (kind === 'at_least' && min !== null) return min
-  if (kind === 'at_most' && max !== null) return max
-  if (kind === 'between' && min !== null && max !== null) return { min, max }
-  return undefined
-}
-
-/** Readings a line needs to be a trend and not a diagonal between two points. */
-const TREND_POINTS = 3
-
-/**
- * Whether the card draws the history. Against a target, any reading is a place on the chart (the dot beside its line);
- * without one the line alone must be a trend, so it takes at least three readings, never one diagonal.
- */
-export function drawsHistory(kpi: Pick<Kpi, 'measured' | 'target' | 'history'>): boolean {
-  if (!kpi.measured) return false
-  const readings = kpi.history.filter((point) => point.value !== null).length
-  return chartTarget(kpi.target) === undefined ? readings >= TREND_POINTS : readings > 0
-}
-
-/** The history's readings for the chart, oldest first; a window with nothing counted stays a gap (`null`). */
-export const historyValues = (kpi: Pick<Kpi, 'history' | 'measured'>): (number | null)[] =>
-  kpi.history.map((point) => point.value)
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** "Nov 9" from an ISO time (UTC, as the API says it). */
-function shortDate(iso: string): string {
-  const month = MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''
-  return `${month} ${Number(iso.slice(8, 10))}`
-}
-
-/** Each history point's tooltip line: the window it covers and what was counted in it. */
-export function historyLabels(
-  kpi: Pick<Kpi, 'key' | 'history'>,
-  windows: readonly { from: string; to: string }[],
-): string[] {
-  return kpi.history.map((point, i) => {
-    const window = windows[i]
-    const range = window ? `${shortDate(window.from)} to ${shortDate(window.to)}` : `Window ${i + 1}`
-    return `${range}, ${sampleWords({ key: kpi.key, n: point.n })}`
-  })
-}
-
-/** The three x labels of the history chart: where it starts, how long a point is, where it ends. */
-export function historyXLabels(
-  days: number,
-  windows: readonly { from: string; to: string }[],
-): [string, string, string] {
-  const first = windows[0]
-  const last = windows.at(-1)
-  return [first ? shortDate(first.from) : '', `${days}-day windows`, last ? shortDate(last.to) : '']
-}
-
-/** The subtitle: names the comparison. */
-export const comparisonWords = (days: number): string => `Last ${days} days against the ${days} before`
 
 /** The footer pairs of a KPI card. */
 export function kpiFooter(

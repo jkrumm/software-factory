@@ -5,7 +5,6 @@ import {
   GraphIcon,
   LightningIcon,
   SquaresFourIcon,
-  TrendUpIcon,
   type Icon,
 } from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
@@ -18,8 +17,7 @@ const ICON = {
   '/work': GraphIcon,
   '/projects': FolderSimpleIcon,
   '/reading': FileTextIcon,
-  '/capacity': CpuIcon,
-  '/targets': TrendUpIcon,
+  '/factory': CpuIcon,
 } as const satisfies Record<ScreenTarget, Icon>
 
 /** The screens of `screens.ts` with their icons, in their order. */
@@ -28,8 +26,8 @@ export const SCREEN_LIST = SCREENS.map((screen) => ({ ...screen, icon: ICON[scre
 const label = (to: ScreenTarget): string => SCREENS.find((screen) => screen.to === to)?.label ?? to
 
 /**
- * The seven places, one section ("Console", the root of the breadcrumb) so the phone's section bar takes the first four (Pulse,
- * Needs you, Work, Reading) with Projects, Capacity and Targets under More, which stays lit on them. Reading stands
+ * The six places, one section ("Console", the root of the breadcrumb) so the phone's section bar takes the first four (Pulse,
+ * Needs you, Work, Reading) with Projects and Factory under More, which stays lit on them. Reading stands
  * before Projects for that: an item kept off the bar with `mobile: false` lights no tab. The ids are the keys of the
  * shell's badges.
  */
@@ -58,12 +56,11 @@ export const NAV = defineNav({
           link: linkOptions({ to: '/projects' }),
         },
         {
-          id: 'capacity',
-          label: label('/capacity'),
-          icon: ICON['/capacity'],
-          link: linkOptions({ to: '/capacity' }),
+          id: 'factory',
+          label: label('/factory'),
+          icon: ICON['/factory'],
+          link: linkOptions({ to: '/factory' }),
         },
-        { id: 'targets', label: label('/targets'), icon: ICON['/targets'], link: linkOptions({ to: '/targets' }) },
       ],
     },
   ],

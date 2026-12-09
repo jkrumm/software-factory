@@ -56,19 +56,19 @@ their page. **Parts:** `AppShell`, `PageBar` with `filterSlot`, `ConnectionIndic
 1200 px. **States and copy:** the flow line is the server's (`GET /v1/pulse`), says "Stale: the last reading is from
 14:02" on an old reading and its pace alone on a phone ("At recent pace"), and holds its width with a skeleton while it
 loads; the needs count is absent until it is known. No figure of the host or the accounts is in the frame: they are
-Capacity's.
+the Factory page's.
 
 - **Rail** (one section, "Console", which also roots the breadcrumb; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
-  "Factory" (on the open rail), the search row (the palette), then the seven places: Pulse, Needs you (its count), Work, Reading, Projects,
-  Capacity, Targets. Under them, ruled off, the build: its age, the server's version and uptime (a button on the icon rail). The subscriptions have no row of their own: they
-  are a part of Capacity.
+  "Factory" (on the open rail), the search row (the palette), then the six places: Pulse, Needs you (its count), Work, Reading, Projects,
+  Factory. Under them, ruled off, the build: its age, the server's version and uptime (a button on the icon rail). The accounts have no row of their own: they
+  are a part of the Factory page.
 - **Section bar** (below 840 px): Pulse, Needs you (its count), Work, Reading and More; More opens the rail with
-  Projects, Capacity and Targets.
+  Projects and Factory.
 - **Header.** The page's name, then the flow line (a link to the Pulse), "N need you" (not on a phone, where the bar's
   badge says it) and the connection (Live, Polling, Reconnecting, Offline). Under it, only when true: a stuck update (two
   minutes, one button) and the age of the screen's own data once it is older than its poll interval.
 - **Page bar.** Each page's filters, written to its address so a filtered view is a link: Needs you's kind and project,
-  Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show all", Targets' and Capacity's window.
+  Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show all", the Factory page's windows (machines and targets), in the section that owns each.
   The shipped bar folds them: a lone control stays in the bar, several share a "Filters" button where the container is
   narrow (Reading's three at every width). An old address (`?days=30`, `?hours=168`) opens
   what it opened. A project or origin list is a select: its choices come from the data.
@@ -82,10 +82,9 @@ Capacity's.
   the commands. It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
   command's keys stand in the reference column.
 - **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
-  (`o n c p a t i`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
+  (`o n c p a f`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; Escape closes the peek or a popup first, then goes back from a page of one thing; `j` and `k` move through the
-  rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (Targets,
-  Capacity). A key that runs an action is a command; the row and window keys (`useHotkey` from
+  rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Factory page's targets). A key that runs an action is a command; the row and window keys (`useHotkey` from
   `basalt-ui/shell`) are not in the list. None fires inside a text field.
 
 ## Buttons
@@ -181,7 +180,7 @@ click, and keeps the working screen where it was.
   `data-scroll-restoration-id`, stored by address before the reload and put back once the data has rendered). A screen that cannot read an answer
   because the server is newer shows its skeleton, not words; only after 20 s without the new bundle does it say so. An answer
   that only adds a field is read as it is.
-- **Every route renders its skeleton at once** (each of the seven places, an Issue, an artifact, an open card's
+- **Every route renders its skeleton at once** (each of the six places, an Issue, an artifact, an open card's
   body), and every link to an Issue or an artifact warms its data and its code on hover and focus (the route's loader, run by
   the router's intent preload; the Needs-you cards do the same for a review's artifact and a Decision), so opening it after a
   hover renders with no skeleton at all.
@@ -202,14 +201,13 @@ Each screen of the navigation answers one question, shown under its title (`purp
 | Work | Which Issue needs a move, and what holds it? |
 | Reading | What changed since you looked, and what is there to read? |
 | Projects | Is each repo healthy, clean and set up, and what runs and ships in it? |
-| Targets | Is the factory getting better against its targets, and where does it fall short? |
-| Capacity | What holds the factory back, and what is left? |
+| Factory | What holds the factory back, and is it getting better against its targets? |
 
 - **Pulse** (home, `/`; `/flow` redirects here with its filters; screen plan `docs/design/pulse.md`): the headline
-  sentence under the title, each part a link (the board, Needs you, Capacity); the Products board, one row per product
+  sentence under the title, each part a link (the board, Needs you, the Factory page); the Products board, one row per product
   with its health, plan strip, horizon, 7 days of ships and what holds it (`docs/design/board.md`); beside it three short
   lists, Next for you, To plan and Open for you (`docs/design/next-for-you.md`); under the board the footer band: Done
-  since 07:00 yesterday and the Engine card (pace, limit, host, logins), the team's lines beside it later. From 1200 px
+  since 07:00 yesterday and the Engine card (pace, limit, host, logins); the team's lines are on the Factory page. From 1200 px
   a board row opens in place to its plan's open rows (kept in `?open=`; on a tablet the same click opens a peek) and a
   grid of planned ships by product and day stands last beside the board; the answers hold one 1800×1200 screen. From 840 to 1199 px (the tablet he keeps open) the board's rows take two lines (the wait, or the next row where nothing waits),
   Done sits under it, the lists run beside both and the Engine card is left out (the header's flow line keeps the pace);
@@ -251,14 +249,7 @@ Each screen of the navigation answers one question, shown under its title (`purp
   gridline and a label per tick from `chartLabels.axis` (a row past 120 days sits in "Later", after a break mark on the axis).
 - **Reading** (`/reading`; `/artifacts` leads there): a split page (`SplitPage`). Left, one column of three lists: Changed since you looked (only what is addressed to the owner, `addressedToOwner`: a Report no Issue owns, or a collection holding one; the change in words, a Mark read button; an unmarked item counts only for 7 days after it was filed, and one opened in this visit stays, marked Read, until the reader leaves), Shelves (the pinned collections with what changed), and All by period (this week, last week, earlier; a collection stands for its pages). Lead evidence (a Report an Issue owns) is read on its Issue and listed here only with Show all. Right, the chosen artifact or collection at its own address (`/artifacts/<id>`, `/artifacts/collections/<id>`); with none chosen the first item, read without a mark. Opening one marks it read. `j` and `k` step the list and open each. Kind, project and "Show all" are the page bar's. Below the wide tier the list shows alone and a chosen item takes the page, with a way back. Nothing here waits for an answer: that is Needs you. Its page plan is `docs/design/reading.md`.
 - **Projects**: one table on TanStack Table (`components/project/table.tsx`, the logic in `lib/project-table.ts`), one row per project in the owner's Herdr groups, busiest first, every figure from the one read `GET /v1/projects`. Each column answers one question with an in-cell visual and its figure right-aligned: Now (a `SegmentBar` of not started, in work and checking on a scale shared by the rows; Checking at half strength beside the part of its tone), Shipped 7 d (an hourly `Sparkline` and the count), Last ship, Cycle and Queue wait (medians with a trend arrow against the 7 days before, lower is good), Production (the lamp: bad for an open incident, warn for a regression in 7 days, accent while Checking, faint when quiet, with the age), Hygiene (probes clean of run, the oldest finding's age), Leads (running, of the project's own cap where it states one). Sort on every header, a name search and quick filters (Red, Hygiene gaps, Moving, Idle), Groups or Flat, Compact (26 px rows: 32 projects in six groups fit 1800x1200) or Comfortable, columns to hide; the choices but not the filter stay per browser. Sticky header and name column; a row is the Tab stop with the arrows, Enter and a click open the project, hover or focus previews its digest. Below 40 rem each row is a card with the same cells. A project's page reads top-down and fills the width. Its header holds the name, a switcher between projects (a popover that keeps the tab that is open; the rail has no project list) and the links to the Pulse, and to Work and Reading with `?project=`, then the tabs. The project's own address is the first screen, which at 1800×1200 answers four questions with no scrolling and tells nothing twice: is it healthy (a band of three lamps with one sentence each: production, the checks, the project's files), what moves now (In work, with how many run and the reasons of the rest, five rows), what is next (Not started with its largest reasons, five rows, and the plan rows no Issue is on yet) and what shipped (a StatCard with the hourly bars of 7 days, then the newest five as SinceRows). A list longer than five ends in a count that opens its tab. The rest is a tab with its own address and its own reads: Work (every open Issue, sortable), Plan (every row with state, reason and progress), Shipped (production, then the last 7 days by day), Hygiene (each probe with its last run, the newest pass's findings and how each ended, earlier passes in a Fold) and Setup (`project.yaml` as a form with each key's meaning from the schema's descriptions and the raw file behind a toggle, then the monitors the door routes to the project).
-- **Capacity** (`/capacity`; `/throughput` and `/accounts` redirect; plan `docs/design/capacity.md`): the likely limit is the answer. First **Resources**, one list over the full width: a row per machine (the mini with its load against the ceiling, a step host with CPU and memory, the MacBook and an off host with its last contact, `GET /v1/machines`) and one for the subscriptions, each Available, Constrained or Off with what that means for the work in a few words (a row never wraps); why a resource is held back stands whole under the list. Then two cards, side by side where each keeps a readable width: the likely limit (`GET /v1/pulse`: its name, the ready Issues it holds and its figure over time: test slot wait, load, memory or running Issues; what is stuck in the footer, its evidence and the resources that are not the limit under the card) and the mini's CPU and memory together over the window. Then **Subscriptions**, the one table that steers: one row per account in the lane's order (week used, likely full as a range between the 24 h pace and the week's average, reset, routing; a failing login under its name), with Fill first and Pause on the row (the button of a mode set by hand reads "Back to normal"; Hold for a model and the other expiries are in the detail). A row opens its detail in a sheet the URL names (`?account=`): the forecast, the logins per machine, each limit and lane, the weekly percent at the last resets and the four intents. Under the table the quota used at reset over 7 days, and what the package says of a whole machine. Every verdict is the package's (`lib/accounts.ts`, `lib/capacity.ts` word them); a refusal shows the API's words under the buttons. Then the details, each a closed fold (`components/capacity/detail.tsx`): the host over time with its largest processes, the queue over time (`time-chart.tsx`: shipped, running, waiting or not started over 24 hours, 7 or 30 days, a window of its own, `?series=` and `?w.trend.window=`), the queue's reasons and where a lead's time goes, the cost (memory by class, tenants, projects; the scorecard; steps by host; the improvements ledger) and the capacity loop. The window (24 hours, 7 days, 14 days) is in the page bar and the header says where counting started (`config/throughput.json`). A detail draws nothing until opened.
-- **Targets** (`/targets`; `/improve` redirects): ordered by what needs attention, not by topic. The KPIs of the catalogue in one band, "N of M targets met" beside the
-  heading, off target first, then those with no target yet (the sub line says why), on target and not measured, all on one
-  4-column lattice of StatCards; Friction, a ranked list (the top five with a bar, the count and the change
-  against the window before, the rest folded); the finders table (figure, verdicts, cost); the muted finders; the seats and the reviewers.
-  Capacity is not here: its cards and tables live on the Capacity page, and no table appears on both screens. Every KPI card's ⓘ holds one plain sentence of
-  what it means and which way is good, then what is counted; a KPI with no figure says "Not measured" and why, never a zero. Each
-  KPI card has its target as a dashed line and the distance to it, the last window against the one before.
+- **Factory** (`/factory`; `/capacity`, `/targets`, `/accounts`, `/throughput` and `/improve` redirect with their filters; plan `docs/design/factory.md`): the agents' side of the factory and the owner's account controls on one page, five sections in this order, each with its own phase. **Accounts**: the one table that steers, one row per account in the lane's order (week used, when its login ends, likely full as a range between the 24 h pace and the week's average, reset, routing; a failing login under its name), with Fill first and Pause on the row (the button of a mode set by hand reads "Back to normal"; Hold for a model and the other expiries are in the detail). A row opens its detail in a sheet the URL names (`?account=`); under the table the quota used at reset over 7 days and what the package says of a whole machine. Every verdict is the package's (`lib/accounts.ts`, `lib/capacity.ts` word them); a refusal shows the API's words under the buttons. **Machines**: the likely limit in one line (`GET /v1/pulse`: its name, the ready Issues it holds, what is stuck), then two cards side by side where each keeps a readable width: a row per machine (the mini with its load against the ceiling, a step host with CPU and memory, the MacBook and an off host with its last contact, `GET /v1/machines`; each Available, Constrained or Off, why it is held back whole under the list) and the mini's CPU and memory together over the window (24 hours, 7 days, 14 days, in the section's head, where the heading says where counting started, `config/throughput.json`). Behind them the details, each a closed fold (`components/capacity/detail.tsx`): the host over time with its largest processes, the queue over time (`time-chart.tsx`, `?series=` and `?w.trend.window=`), the queue's reasons and where a lead's time goes, the cost and the capacity loop. **Targets**: the six KPIs of the catalogue in one band of compact StatCards (figure, change, distance to the target and a footer; no chart), off target first, then those with no target yet (the sub line says why), on target and not measured, "N of M targets met" beside the heading and the window (7, 30 or 90 days, `?days=`) in the section's head; closed under them the seats, the reviewers, the finders and the judges. **Friction**: a ranked list (the top five with a bar, the count and the change against the window before, the rest folded). **Team**: each standing member and the line its last shift ended on. Friction and Team stand side by side from the wide container tier. No figure of pace appears on the page. Every KPI card's ⓘ holds one plain sentence of what it means and which way is good, then what is counted; a KPI with no figure says "Not measured" and why, never a zero. Each KPI card says the distance to its target and the change, the last window against the one before; the window is said once, beside the heading.
 
 **The pages of one thing**, reached from a place, the peek and the palette:
 
@@ -290,8 +281,8 @@ Each screen of the navigation answers one question, shown under its title (`purp
 | `/chain` | `/work?as=chain` |
 | `/artifacts` | `/reading` |
 | `/checkpoints/<key>` | `/needs-you?item=<key>` |
-| `/accounts`, `/throughput` | `/capacity` |
-| `/improve` | `/targets` |
+| `/accounts`, `/throughput`, `/capacity` | `/factory` |
+| `/improve`, `/targets` | `/factory` |
 | `/kit` | `/` |
 
 ## Copy

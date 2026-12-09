@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import type { AccountRow, AccountsView, MachineEntry, PulseModel } from '@software-factory/contract'
+import type { AccountRow, MachineEntry, PulseModel } from '@software-factory/contract'
 import {
-  accountsOpen,
   fullRange,
   limitHeadline,
   limitHolds,
-  limitSeries,
   machineFigure,
   machineMeaning,
   resourceReasons,
@@ -13,8 +11,6 @@ import {
   weekTone,
   miniSeries,
   routingWords,
-  subscriptionMeaning,
-  subscriptionState,
 } from '../src/lib/capacity.ts'
 
 const NOW = new Date('2026-12-04T12:00:00Z')
@@ -80,22 +76,11 @@ test('a machine row ends in two short lines', () => {
 })
 
 describe('the subscriptions as a resource', () => {
-  const view = (...accounts: AccountRow[]): Pick<AccountsView, 'accounts'> => ({ accounts })
-  test('all, some or none take work', () => {
-    expect(subscriptionState(view(account('a', true), account('b', true)), 'bulk')).toBe('available')
-    expect(subscriptionState(view(account('a', true), account('b', false)), 'bulk')).toBe('constrained')
-    expect(subscriptionState(view(account('a', false)), 'bulk')).toBe('off')
-    expect(accountsOpen(view(account('a', true), account('b', false)), 'bulk')).toEqual({ open: 1, total: 2 })
-  })
-  test('names the closed ones with why', () => {
-    expect(subscriptionMeaning(view(account('a', true), account('b', false)), 'bulk')).toBe('Fewer take new leads.')
-    expect(resourceReasons([], view(account('a', true), account('b', false)), 'bulk')).toEqual([
-      { label: 'Closed accounts', value: 'b (weekly window full)' },
+  test('a machine names its reason when it is not available', () => {
+    expect(resourceReasons([machine({ state: 'constrained', reason: 'memory pressure is warning' })])).toEqual([
+      { label: 'vps', value: 'memory pressure is warning' },
     ])
-    expect(
-      resourceReasons([machine({ state: 'constrained', reason: 'memory pressure is warning' })], undefined, 'bulk'),
-    ).toEqual([{ label: 'vps', value: 'memory pressure is warning' }])
-    expect(subscriptionMeaning(view(), 'bulk')).toBe('No account in service.')
+    expect(resourceReasons([machine()])).toEqual([])
   })
   test('routing is the place with its reason, or why it takes none', () => {
     expect(routingWords(account('a', true), 'bulk')).toEqual({ text: 'Place 1', sub: 'fills first' })
@@ -145,15 +130,10 @@ describe('the likely limit', () => {
     expect(limitHeadline(limit(['tests']))).toBe('The test line')
     expect(limitHeadline(limit(['aim', 'load']))).toBe('The lead aim and Host load')
     expect(limitHolds(limit(['aim']))).toBe('3 of 4 ready Issues wait on it.')
-    expect(limitSeries(limit(['aim', 'tests']))).toBe('tests')
-    expect(limitSeries(limit(['load']))).toBe('load')
-    expect(limitSeries(limit(['memory']))).toBe('memory')
-    expect(limitSeries(limit(['drain']))).toBe('running')
   })
   test('no limit says no ready Issue waits', () => {
     expect(limitHeadline(null)).toBe('No limit')
     expect(limitHolds(null)).toBe('No ready Issue waits on a resource.')
-    expect(limitSeries(null)).toBe('running')
   })
 })
 

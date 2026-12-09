@@ -1,5 +1,5 @@
 /**
- * The screens in the order of the owner's day. `nav` ones are the seven places of the sidebar and the phone's section bar
+ * The screens in the order of the owner's day. `nav` ones are the six places of the sidebar and the phone's section bar
  * (the first four in the bar, the rest under More); the others are reached from their place, the palette and their key.
  * `key` is the second key of the `g` chord; `purpose` is the one question the screen answers, shown under its title
  * (DESIGN.md "The screens" holds the same words). A place's address changes when its own row rebuilds it; the old one redirects. Plain data with no React or icon import, so the tests and the key list read it as it is; `nav.ts` adds the
@@ -42,18 +42,11 @@ export const SCREENS = [
     purpose: 'Is each repo healthy, clean and set up, and what runs and ships in it?',
   },
   {
-    to: '/capacity',
-    label: 'Capacity',
-    key: 'T',
+    to: '/factory',
+    label: 'Factory',
+    key: 'F',
     nav: true,
-    purpose: 'What holds the factory back, and what is left?',
-  },
-  {
-    to: '/targets',
-    label: 'Targets',
-    key: 'I',
-    nav: true,
-    purpose: 'Is the factory getting better against its targets, and where does it fall short?',
+    purpose: 'What holds the factory back, and is it getting better against its targets?',
   },
 ] as const satisfies ReadonlyArray<{
   to: string

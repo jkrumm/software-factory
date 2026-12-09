@@ -26,7 +26,7 @@ test('the headline stands under the title, each part a link to what it counts', 
   const head = page.getByTestId('pulse-head')
   await expect(head.getByRole('link')).toHaveCount(headline.parts.filter((part) => part.target).length)
   await head.getByRole('link', { name: /limit/ }).click()
-  await expect(page).toHaveURL(/\/capacity$/)
+  await expect(page).toHaveURL(/\/factory$/)
 })
 
 test('at the desk the board stands left of the lists, with Done and the engine under it', async ({ page }) => {
@@ -43,9 +43,6 @@ test('at the desk the board stands left of the lists, with Done and the engine u
   for (const id of LISTS) expect((await box(id)).x).toBeGreaterThan(board.x + board.width)
   expect(done.y).toBeGreaterThan(board.y + board.height)
   expect(Math.round(engine.y)).toBe(Math.round(done.y))
-  // the team's lines stand under the engine, one per member
-  expect((await box('pulse-team')).y).toBeGreaterThan(engine.y + engine.height)
-  await expect(page.getByTestId('team-line')).toHaveCount(2)
   // the week grid stands last in the right column
   expect((await box('pulse-week')).y).toBeGreaterThan((await box('pulse-open')).y)
   // the old blocks are gone
@@ -132,15 +129,15 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 1800,
     height: 1200,
-    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-team', 'pulse-week'],
+    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-engine', 'pulse-week'],
     absent: [],
     viewports: 1,
   },
   {
     width: 1180,
     height: 820,
-    ids: ['pulse-board', ...LISTS, 'pulse-done', 'pulse-team'],
-    absent: ['pulse-engine', 'pulse-week'],
+    ids: ['pulse-board', ...LISTS, 'pulse-done'],
+    absent: ['pulse-engine', 'pulse-team', 'pulse-week'],
     viewports: 1.25,
   },
   {

@@ -16,10 +16,9 @@ const SCREENS = [
   { name: 'project-argo', path: '/projects/argo' },
   { name: 'project-argo-setup', path: '/projects/argo/setup' },
   { name: 'chain', path: '/work?as=chain' },
-  { name: 'targets', path: '/targets' },
-  { name: 'targets-30', path: '/targets?days=30' },
-  { name: 'capacity', path: '/capacity' },
-  { name: 'capacity-7d', path: '/capacity?hours=168' },
+  { name: 'factory', path: '/factory' },
+  { name: 'factory-30', path: '/factory?days=30' },
+  { name: 'factory-7d', path: '/factory?hours=168' },
 ] as const
 
 /** The artifact page: a Report in the shared HTML template, a Report compared with its first revision. */
@@ -286,7 +285,7 @@ export function screenshotSuite(variantName: VariantName) {
       const more = page.getByRole('button', { name: /^More/ })
       if (variant.viewport.width < 840) {
         await more.click()
-        await expect(page.getByRole('link', { name: 'Capacity' })).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Factory' })).toBeVisible()
         await shot('header-more')
         await page.keyboard.press('Escape')
       }

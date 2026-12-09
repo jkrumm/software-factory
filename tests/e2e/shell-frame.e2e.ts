@@ -9,7 +9,7 @@ import { badge, chip, nav, pickFilter } from './shell-support.ts'
  * line, needs count and connection, the filters in each page bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Pulse', 'Needs you', 'Work', 'Reading', 'Projects', 'Capacity', 'Targets']
+const PLACES = ['Pulse', 'Needs you', 'Work', 'Reading', 'Projects', 'Factory']
 const BAR = ['Pulse', 'Needs you', 'Work', 'Reading']
 const SIZES = [
   { width: 1800, height: 1200 },
@@ -60,7 +60,7 @@ for (const size of SIZES) {
     test(
       phone
         ? 'the section bar holds four places and More holds the rest'
-        : 'the rail lists the seven places and nothing else',
+        : 'the rail lists the six places and nothing else',
       async ({ page }) => {
         await page.goto('/needs-you')
         await expect(chip(page)).toBeVisible()
@@ -69,10 +69,10 @@ for (const size of SIZES) {
           expect(bar?.y ?? 0).toBeGreaterThan(size.height / 2)
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(BAR)
           await page.getByRole('button', { name: /^More/ }).click()
-          for (const place of ['Projects', 'Capacity', 'Targets'])
+          for (const place of ['Projects', 'Factory'])
             await expect(page.getByRole('link', { name: place, exact: true })).toBeVisible()
-          await page.getByRole('link', { name: 'Capacity', exact: true }).click()
-          await expect(page).toHaveURL(/\/capacity$/)
+          await page.getByRole('link', { name: 'Factory', exact: true }).click()
+          await expect(page).toHaveURL(/\/factory$/)
         } else {
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(PLACES)
           const box = await nav(page).boundingBox()
@@ -121,12 +121,12 @@ test('the rail collapses to icons and keeps the choice across a reload', async (
 
 test('the addresses of before keep opening what they opened', async ({ page }) => {
   const pressed = (name: string) =>
-    page.locator('[data-slot="page-bar-controls"]').getByRole('button', { name, exact: true })
+    page.locator('[data-slot="section-controls"]').getByRole('button', { name, exact: true })
   await page.goto('/improve?days=30')
-  await expect(page).toHaveURL(/\/targets\?days=30d$/)
+  await expect(page).toHaveURL(/\/factory\?days=30d$/)
   await expect(pressed('30 days')).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/throughput?hours=336')
-  await expect(page).toHaveURL(/\/capacity\?hours=14d$/)
+  await expect(page).toHaveURL(/\/factory\?hours=14d$/)
   await expect(pressed('14 days')).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/?project=argo&state=inWork')
   await expect(page).toHaveURL(/\/work\?/)

@@ -2,19 +2,18 @@
 
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
-basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Needs you, Work, Reading, Projects, Capacity,
-Targets and the Issue page). `DESIGN.md` "The frame" holds its design.
+basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Needs you, Work, Reading, Projects, Factory
+and the Issue page). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with one section,
-the seven places (Pulse `/`, Needs you, Work `/work`, Reading `/reading`, Projects, Capacity `/capacity`, Targets
-`/targets`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
+the six places (Pulse `/`, Needs you, Work `/work`, Reading `/reading`, Projects, Factory `/factory`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
 icons only up to 1199 px. Below 840 px the section bar holds the first four and More the rest. The header holds the page
 name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt-ui's `ConnectionIndicator`. Host and
-account figures are on Capacity, not in the frame.
+account figures are on the Factory page, not in the frame.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
 `defineControls` and drawn by its `PageBar`: Needs you's kind and project, Work's
-state, reason, project and origin, Reading's kind, project and "Show all", Targets' and Capacity's window. A project or origin choice comes from the
+state, reason, project and origin, Reading's kind, project and "Show all", the Factory page's windows. A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
 **Palette** (`Mod+K`, basalt-ui's `CommandPalette` filled by `components/palette.tsx`, search in `src/lib/palette.ts`, commands in `src/lib/commands.ts`): every navigation target (an Issue by
@@ -25,9 +24,9 @@ over the page under it: copy its link, copy the `factory` command that shows it,
 collection), then the recently active Issues and the commands.
 
 **Keys** (`?` shows basalt-ui's shortcut list: the chords of `src/lib/commands.ts` and the shell's own):
-`g` then `o n c a p t i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
+`g` then `o n c a p f` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
 one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` or a table's rows and Enter opens
-one, `[` and `]` step a chart's window (Targets' days, Capacity's hours). The row and window keys are
+one, `[` and `]` step a chart's window (the Targets' days). The row and window keys are
 `useHotkey` from `basalt-ui/shell`, so they are not in the list; none fires in a text field.
 
 **Peek** (`components/peek/`, kit `Peek`): a plain click on any link to an Issue or an artifact opens it in a right-side
@@ -49,7 +48,7 @@ screen of the navigation shows the question it answers under its title (`purpose
 `DESIGN.md`). The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
 `src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
 `src/lib/done-page.ts`); `GET /v1/open-for-you` (`useOpenForYou` in `src/queries/needs.ts`); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/accounts` and
-`/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with Capacity, whose names for a limit, tone of a machine's
+`/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with the Factory page, whose names for a limit, tone of a machine's
 state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
 The Products card above Done is the roadmap (`components/pulse/board.tsx`, screen plan `docs/design/board.md`): one row
 per product from `GET /v1/roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/roadmap-page.ts`; at 1200 px and
@@ -126,27 +125,24 @@ is pinned at Now as "due"; a row past the horizon is in the "Later" cell at the 
 `tests/e2e/chain.e2e.ts` compares the page with the API on a seeded chain across two projects (`seed-chain.ts`, whose plan dates
 are computed from the seed time).
 
-## Capacity
+## Factory: accounts and machines
 
-`/capacity` (`routes/capacity.tsx`, `components/capacity/`, the words in `lib/capacity.ts` and `lib/accounts.ts`) answers
-what holds the factory back and what is left; `/throughput` and `/accounts` redirect to it. It reads `GET /v1/machines`,
+`/factory` (`routes/factory.tsx`; `/capacity`, `/targets`, `/accounts`, `/throughput` and `/improve` redirect to it with their filters) holds the Accounts and Machines sections (`components/capacity/`, `components/factory/machines.tsx`, the words in `lib/capacity.ts` and `lib/accounts.ts`) beside Targets, Friction and Team. It reads `GET /v1/machines`,
 `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads and holds no rule: every verdict is the server's or
 `packages/accounts`'. The URL holds the window (`?hours=`), the lane (`?lane=`) and the open account (`?account=`). The
 four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
 of the listener's seventeen verbs. The closed fold "Queue over time" (`components/capacity/time-chart.tsx`, a chunk of
 its own) reads `GET /v1/flow` and `/v1/flow/trend`: `?series=shipped|running|waiting|notStarted` and a window of its own,
-`?w.trend.window=24h|7d|30d`. The page's layout is in `DESIGN.md` and its plan in `docs/design/capacity.md`.
+`?w.trend.window=24h|7d|30d`. The page's layout is in `DESIGN.md` and its plan in `docs/design/factory.md`.
 
-## Targets
+## Factory: targets and friction
 
-`/targets` (`routes/targets.tsx`; `/improve` redirects to it) fills the content area (`Page fluid`). The page is ordered by what needs attention: kit `StatCard`s, one per KPI of `docs/product.md` (the `KPI_KEYS` in `packages/contract`, ordered by `KPI_ORDER`), in one band **KPIs** with "N of M targets met" beside it, sorted by `groupKpis`: off target first, then those with no target yet, on target and not measured. A KPI card's header is an icon,
+The Targets and Friction sections of `/factory` (`components/factory/targets.tsx`; the window is `?days=`, the old `/targets` and `/improve` redirect) are ordered by what needs attention: kit `StatCard`s, one per KPI of `docs/product.md` (the `KPI_KEYS` in `packages/contract`, ordered by `KPI_ORDER`), in one band with "N of M targets met" beside the heading, sorted by `groupKpis`: off target first, then those with no target yet, on target and not measured. A KPI card's header is an icon,
 the label, an ⓘ and "Last 7 days against the 7 before"; its figure is `formatKpi`; its pill is the change against
 `history[length - 2]` in the unit's words, toned by the target (higher is better for `at_least`, lower for `at_most`, toward
-the range for `between`, neutral for a trend or no target); its sub line is the distance to the target in words, or for a KPI with no target yet its `targetSource` (why there is none and when one is due); its ⓘ holds the glossary word, one plain sentence (`MEANING`: what the figure is and which way is good), what is counted, the parts of a breakdown and the figures read beside it; its
-chart is the windows of `Kpi.history` (up to six, none before the counting epoch) as a `Sparkline` with the target dashed (two lines for a range), the line broken
-at a window with nothing counted; its footer is Target and Counted (a rate names its absolute count first, "58 / 1263", and the ⓘ says it in words). A KPI
-with no figure (`measured` false: nothing counted in the window, fewer than three samples under a share or a duration, or the source is not there) shows "Not measured", no chart, and
-says why in the sub line (`Kpi.reason`); it is never a zero. The ⓘ words are the KPI's `definition`, one entry per part (`Kpi.parts`: queued time by reason, time by state, regressions by cause) in the KPI's unit, then the figures read beside it (`Kpi.beside`: the asks, the Spec rate, the working share, the dollars per Issue), each in its own unit. Friction is a ranked list of the kinds that counted anything, most first: the top five in words with a bar, the count and the change against the window just before (`FrictionCount.previous`), the rest in a `Fold`. "Finders" follows (a row per finder: its status, the figure it is judged by, the days until the figure is read again, its Issues, how many moved of those measured, flat, worse, unmeasured, and the list dollars of its Issues; `/v1/finders`), then "Judges checked against what happened" (per judge the answers of the window, how many stood, were too early to say or did not stand, the share and the three newest that did not; `/v1/judgments`), then the muted finders (the quiet ones of the same read, with the reason). Capacity (Issues closed, the load ceiling, the test slot wait, the steps by peak memory, the edges) is on Capacity, from `/v1/capacity-loop`. Every other number comes from `/v1/kpis`, `/v1/seats` (By seat, the light seat's delivery, Reviewers); the page only subtracts. The
+the range for `between`, neutral for a trend or no target); its sub line is the distance to the target in words, or for a KPI with no target yet its `targetSource` (why there is none and when one is due); its ⓘ holds the glossary word, one plain sentence (`MEANING`: what the figure is and which way is good), what is counted, the parts of a breakdown and the figures read beside it; it has no chart (the compact band of the Factory page); its footer is Target and Counted (a rate names its absolute count first, "58 / 1263", and the ⓘ says it in words). A KPI
+with no figure (`measured` false: nothing counted in the window, fewer than three samples under a share or a duration, or the source is not there) shows "Not measured" and
+says why in the sub line (`Kpi.reason`); it is never a zero. The ⓘ words are the KPI's `definition`, one entry per part (`Kpi.parts`: queued time by reason, time by state, regressions by cause) in the KPI's unit, then the figures read beside it (`Kpi.beside`: the asks, the Spec rate, the working share, the dollars per Issue), each in its own unit. Friction is a ranked list of the kinds that counted anything, most first: the top five in words with a bar, the count and the change against the window just before (`FrictionCount.previous`), the rest in a `Fold`. "Finders" follows (a row per finder: its status, the figure it is judged by, the days until the figure is read again, its Issues, how many moved of those measured, flat, worse, unmeasured, and the list dollars of its Issues; `/v1/finders`), then "Judges checked against what happened" (per judge the answers of the window, how many stood, were too early to say or did not stand, the share and the three newest that did not; `/v1/judgments`), then the muted finders (the quiet ones of the same read, with the reason). Capacity (Issues closed, the load ceiling, the test slot wait, the steps by peak memory, the edges) is in the Machines section, from `/v1/capacity-loop`. Every other number comes from `/v1/kpis`, `/v1/seats` (By seat, the light seat's delivery, Reviewers); the page only subtracts. The
 words and the arithmetic are `src/lib/improve.ts`, unit-tested in `test/improve.test.ts`; `tests/e2e/improve.e2e.ts` compares
 every card with the API at 7 and 30 days.
 
@@ -217,8 +213,8 @@ the page is idle (`prefetchPalette`) and watched only while the palette is open;
 titles. `tests/e2e/speed.e2e.ts` holds the skeleton, the update and the hover guarantees and shoots every skeleton.
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
-burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/targets`: KPIs, friction, finding
-classes; on Capacity: the queue over time) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
+burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/factory`: KPIs, friction, finding
+classes; on Factory: the queue over time) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
 the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded
 beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route) and the Markdown renderer

@@ -20,12 +20,12 @@ function Member({ row }: { row: TeamRow }) {
 }
 
 /** The standing team, one line each: what its last shift ended on. */
-export function TeamCard({ now }: { now: number }) {
+export function TeamSection({ now }: { now: number }) {
   const query = shotState(useTeam())
   const rows = query.data ? teamRows(query.data, now) : []
   return (
     <ListCard
-      name="pulse-team"
+      name="factory-team"
       title="Team"
       info="Each standing member and the line its last shift ended on. The lamp is lit only while a shift runs, a grey line ended with nothing done, and the week's spend shows past 80 % of its budget."
       query={query}
