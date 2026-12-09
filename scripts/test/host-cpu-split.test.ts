@@ -44,6 +44,11 @@ describe('bucketOf', () => {
       lead: '4649',
     })
   })
+  test('a command under the compiled executable is a test slot too', () => {
+    const compiled = proc(200, 150, '/Users/me/.local/bin/factory slot run --name x check -- make check')
+    expect(bucketOf([proc(300, 200, 'bun test'), compiled, shell, lead])).toMatchObject({ group: 'test slot' })
+    expect(commandLabel('factory slot run --name x check -- make check')).toBe('factory cli')
+  })
   test("a command outside a slot run is the lead's own", () => {
     expect(bucketOf([proc(300, 150, 'bun x/node_modules/.bin/tsc --noEmit'), shell, lead])).toMatchObject({
       group: 'outside slot',

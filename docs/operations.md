@@ -61,6 +61,13 @@ fails on any raw colour.
 ## The CLI
 
 - Help and body validation derive from the contract schemas (`--schema` prints one).
+- On the host `~/.local/bin/factory` is the release's own executable, `<release>/bin/factory`: `scripts/deploy.sh` compiles
+  `apps/cli/bin/factory.ts` with `bun build --compile --bytecode --format=esm --minify` (the entry has a top-level await, so
+  `--format=esm` is required) and runs its `version` once before it links it. A compile failure fails the deploy; nothing
+  falls back to the source entry. A rollback to a release from before the executable compiles it first; one whose own source cannot run compiled (it reads its role table through `import.meta.url`) is linked as its source entry, with a WARNING line, until the next deploy. A call starts in
+  about 55 % of the time the source run takes (289 modules transpiled each time). A file the CLI reads from the release (the role table)
+  is found from the executable's directory (`apps/cli/src/roles.ts`), never from `import.meta.url`, which names `/$bunfs/` in
+  the executable; a new read of a tracked file goes the same way. Its process line is `/…/factory slot run …`, with no `bun` before it.
 - `hook`, `slot`, `deploy-lock`, `merge-lock`, `land`, `follow`, `retro` (the weekly retro bundle: the retro read plus a pass over
   the lead transcripts, with a `cli` table of every `factory` verb they ran: calls, help reads, refusals, notices, retries, result bytes), `role`, `issue schema` (the filing contract, offline), `project schema`, `project check` (`docs/project.md`
   and a line-numbered check of a `project.yaml`, offline), `plan schema`, `plan check` (a line-numbered check of a plan
