@@ -1,0 +1,25 @@
+title: "Measure the words: every place at least 40 percent fewer than before"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-pulse-clean
+  - cs-reading-doc
+  - cs-needs-action
+  - cs-work-tabs
+  - cs-factory-projects
+issue: 6168
+outcome: done
+facts:
+  why: |-
+    Owner's verdict 2026-12-08: 'far too much text'. The Concept answers with tooltips and no page questions; this row proves the result with a count.
+  what: |-
+    apps/console/src (every place), apps/console/scripts/copy.allow, the shot scripts under apps/console/tests/e2e/screenshots.
+  change: |-
+    On the seeded world, count the words in the main area at 1800 by 1200 for Pulse, Reading, Needs you, Work and Factory, before (on the commit before cs-frame, from git) and after, and put the table in the Issue's evidence. Where a place did not drop 40 percent, cut what the layout already says or move a definition into its tooltip. Tooltips take their text from docs/language.md through InfoHint, never retyped.
+  acceptance: |-
+    The evidence table shows each place at or under 60 percent of its before count, or names why not (a list of rows grows with data). `make check-fast` passes with the copy checks.
+  decided: |-
+    The 40 percent target: this plan's, a figure to read the result by.
+  not: |-
+    A new screen.
