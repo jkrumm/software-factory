@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  buildTime,
   pollInterval,
   refreshingRead,
   STALE_GRACE_MS,
@@ -35,7 +34,7 @@ describe('stale reads', () => {
     const read = { key: ['machine'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: refreshingRead(state) }
     expect(staleReads([read], NOW)).toEqual([])
     expect(staleReads([{ ...read, refreshing: refreshingRead({ ...state, fetchFailureCount: 1 }) }], NOW)).toEqual([
-      { label: 'Host load', ageMs: 120_000, frame: false },
+      { label: 'Host load', ageMs: 120_000 },
     ])
     expect(refreshingRead({ ...state, status: 'error' })).toBe(false)
     expect(refreshingRead({ ...state, fetchStatus: 'paused' })).toBe(false)
@@ -46,14 +45,13 @@ describe('stale reads', () => {
   test('a read that never landed is not stale, and the oldest comes first, one line for each name', () => {
     const reads = [
       { key: ['needs'], updatedAt: 0, intervalMs: 15_000, refreshing: false },
-      { key: ['host'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: false },
+      { key: ['machine'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: false },
       { key: ['flow'], updatedAt: NOW - 300_000, intervalMs: 60_000, refreshing: false },
       { key: ['project-page', 'a'], updatedAt: NOW - 200_000, intervalMs: 60_000, refreshing: false },
       { key: ['project-page', 'b'], updatedAt: NOW - 100_000, intervalMs: 60_000, refreshing: false },
     ]
     const stale = staleReads(reads, NOW)
-    expect(stale.map((read) => read.label)).toEqual(['Pulse', 'Project', 'Host history'])
-    expect(stale.map((read) => read.frame)).toEqual([false, false, true])
+    expect(stale.map((read) => read.label)).toEqual(['Pulse', 'Project', 'Host load'])
   })
 })
 
@@ -62,12 +60,5 @@ describe('the update phase', () => {
     expect(updatePhase(null, NOW)).toBe('current')
     expect(updatePhase(NOW - 1_000, NOW)).toBe('updating')
     expect(updatePhase(NOW - UPDATE_STUCK_MS, NOW)).toBe('stuck')
-  })
-})
-
-describe('the build id', () => {
-  test('is the base-36 time of the build', () => {
-    expect(buildTime(NOW.toString(36))).toBe(NOW)
-    expect(buildTime('dev')).toBeNull()
   })
 })

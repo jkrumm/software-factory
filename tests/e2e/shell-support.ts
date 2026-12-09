@@ -5,7 +5,17 @@ import { expect } from './fixtures.ts'
 export const chip = (page: Page) =>
   page.locator('[data-slot="connection-indicator"]').getByRole('status').filter({ hasText: /./ })
 
-/** The count in the header's "needs you" link (the desk; the phone has it on its section bar). */
+/** The stream is live: the header draws its connection only when it is not. */
+export const expectLive = (page: Page, timeout?: number) =>
+  expect(chip(page)).toHaveCount(0, timeout === undefined ? {} : { timeout })
+
+/** The shell is on screen and its stream is live (the header draws a connection only when it is not). */
+export async function shellReady(page: Page): Promise<void> {
+  await expect(nav(page)).toBeVisible()
+  await expectLive(page)
+}
+
+/** The count in the header's "needs you" link (the desk, and only while something waits; the phone has it on its section bar). */
 export const badge = (page: Page) => page.getByTestId('header-needs').locator('span')
 
 /** The rail on the desk, or the section bar on the phone. */

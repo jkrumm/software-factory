@@ -62,10 +62,11 @@ test('the rail lists the five places in the order of screens.ts', async ({ page 
   }
 })
 
-test('every screen shows its purpose under the title', async ({ page }) => {
+test('no screen carries a question line under its title', async ({ page }) => {
   for (const item of NAV) {
     await page.goto(item.to)
-    await expect(page.getByTestId('page-purpose')).toHaveText(item.purpose)
+    await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
+    await expect(page.getByTestId('page-purpose')).toHaveCount(0)
   }
 })
 
@@ -96,7 +97,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // G then a letter: each screen of the navigation
   await page.goto('/needs-you')
-  await expect(page.getByTestId('page-purpose')).toBeVisible()
+  await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
     await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
@@ -120,12 +121,11 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // / focuses the page's first filter in its bar; on a screen with none it opens the palette
   await page.goto('/needs-you')
-  await expect(page.getByTestId('page-purpose')).toBeVisible()
   await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
   await press('/')
   await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
   await page.goto('/')
-  await expect(page.getByTestId('page-purpose')).toBeVisible()
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
   await press('/')
   await expect(palette(page)).toBeVisible()
   await press('Escape')
@@ -133,7 +133,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // [ and ] step the days of the Factory page's targets
   await page.goto('/factory?days=30')
-  await expect(page.getByTestId('page-purpose')).toBeVisible()
+  await expect(page.locator('[data-slot="section-controls"]').first()).toBeVisible()
   await press(']')
   await expect(page).toHaveURL(/days=90d$/)
   await press('[')

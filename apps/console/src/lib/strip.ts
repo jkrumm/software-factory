@@ -120,18 +120,6 @@ export function hostMeters(
 const HOUR_MS = 60 * 60 * 1000
 const MIN_MS = 60 * 1000
 
-/** How long the server has been up: "3 d 4 h", "5 h 12 min", "12 min", "under a minute". */
-export function uptimeWords(startedAt: string, now: Date): string {
-  const ms = Math.max(0, now.getTime() - new Date(startedAt).getTime())
-  const days = Math.floor(ms / DAY_MS)
-  const hours = Math.floor((ms % DAY_MS) / HOUR_MS)
-  const minutes = Math.floor((ms % HOUR_MS) / MIN_MS)
-  if (days > 0) return `${days} d ${hours} h`
-  if (hours > 0) return `${hours} h ${minutes} min`
-  if (minutes > 0) return `${minutes} min`
-  return 'under a minute'
-}
-
 /** The span of a history in words for an axis end: "-24 h", "-5 h", "-40 min". */
 export function spanLabel(ms: number): string {
   if (ms >= HOUR_MS) return `-${Math.round(ms / HOUR_MS)} h`

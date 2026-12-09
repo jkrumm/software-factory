@@ -3,7 +3,7 @@
 The owner opens the Pulse on the desk to see whether the machinery that makes work move is healthy, and looks past it when it is.
 The question: is the engine keeping its pace, what limits it, and does a login need his hands soon.
 
-- Surface: one card, desk only (the tablet keeps the pace and the limit in the header's flow line, the phone leaves it out).
+- Surface: one card, desk only (the tablet and the phone leave it out; no header line carries the pace).
   Detail stays on Capacity: the likely limit with its series, the subscriptions table with logins, the machines.
 - Row: the engine as one reading of four parts.
 - Measures: shipped in the last hour against the median hour of 7 days (a reference, not a sum); the limit's reason and the

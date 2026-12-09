@@ -1,19 +1,19 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { parentOf, stepChoice, stepIndex } from '../src/lib/shortcuts.ts'
+import { NAV as RAIL } from '../src/lib/nav.ts'
 import { SCREENS as NAV } from '../src/lib/screens.ts'
 
-describe('purposes', () => {
-  test("DESIGN.md's table of questions is the one each screen shows", () => {
-    const design = readFileSync(join(import.meta.dir, '..', 'DESIGN.md'), 'utf8')
-    for (const item of NAV) expect(design).toContain(`| ${item.label} | ${item.purpose} |`)
-  })
-})
-
 describe('shortcuts', () => {
-  test('every screen of the navigation has a g chord of its own', () => {
+  test('every screen has a g chord of its own', () => {
     expect(new Set(NAV.map((item) => item.key)).size).toBe(NAV.length)
+  })
+
+  test('the rail has the five places', () => {
+    const places = ['Pulse', 'Reading', 'Needs you', 'Work', 'Factory']
+    const railLabels: string[] = []
+    for (const section of RAIL.sections) for (const item of section.items) railLabels.push(item.label)
+    expect(railLabels).toEqual(places)
+    expect(NAV.filter((item) => item.nav).map((item): string => item.label)).toEqual(places)
   })
 
   test('j and k step through rows and hold at the ends', () => {

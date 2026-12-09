@@ -2,14 +2,15 @@
 
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
-basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Needs you, Work, Reading, Factory
+basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Reading, Needs you, Work, Factory
 and the Issue page; a project's page opens from the Factory page's Projects section). `DESIGN.md` "The frame" holds its design.
 
-**Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with one section,
-the five places (Pulse `/`, Needs you, Work `/work`, Reading `/reading`, Factory `/factory`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
-icons only up to 1199 px. Below 840 px the section bar holds the first four and More the rest. The header holds the page
-name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt-ui's `ConnectionIndicator`. Host and
-account figures are on the Factory page, not in the frame.
+**Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with two sections (no headings; the gap is the rule),
+Pulse `/`, Reading `/reading`, Needs you (with its count), then Work `/work` and Factory `/factory`;
+icons only up to 1199 px. Below 840 px the section bar holds Pulse, Reading, Needs you and Work, and More the rest.
+The header holds the page name, "N need you" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
+stream is not live. No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
+`GET /v1/host`); host and account figures are on the Factory page.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
 `defineControls` and drawn by its `PageBar`: Needs you's kind and project, Work's
@@ -43,9 +44,7 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 ## Pulse
 
-`/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. Each
-screen of the navigation shows the question it answers under its title (`purpose` in `src/lib/screens.ts`, the table in
-`DESIGN.md`). The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
+`/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
 `src/lib/pulse-page.ts`, the reads only this screen makes (`GET /v1/done` in `src/queries/done.ts`, polled every 5 minutes, with its words in
 `src/lib/done-page.ts`); `GET /v1/open-for-you` (`useOpenForYou` in `src/queries/needs.ts`); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/accounts` and
 `/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with the Factory page, whose names for a limit, tone of a machine's
@@ -195,8 +194,7 @@ because of a `ShapeError` is the exception: it shows its skeleton (`useScreen`, 
 worker is in; after 20 s without it the screen says "This Console is older than the server. Reload the page to update it".
 Any other failure says the status.
 
-The rail's build block says what the window runs: the build's age, with `, updating` while a new build is on its way in.
-A build that has not taken for two minutes (`UPDATE_STUCK_MS`, a draft or a focused field held the reload) shows a notice
+The frame shows no build fact; an update that is on its way in is silent. A build that has not taken for two minutes (`UPDATE_STUCK_MS`, a draft or a focused field held the reload) shows a notice
 above the screen with one button, `Update now`, which forgets the worker and its caches and loads the page from the network
 (`updateNow`). A read is stale when its data is older than its poll interval and 15 s (`staleReads`,
 `src/lib/freshness.ts`; the interval is the observer's `refetchInterval`): a notice above the screen says how old it is,

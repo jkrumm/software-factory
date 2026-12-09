@@ -5,14 +5,13 @@ import {
   fetchCapacityLoop,
   fetchFinders,
   fetchFriction,
-  fetchHost,
   fetchJudgments,
   fetchKpis,
   fetchMachines,
   fetchSeats,
   fetchThroughput,
 } from '@/lib/api'
-import { polled, retryUnlessMissing, streamFed } from './client.ts'
+import { polled, streamFed } from './client.ts'
 
 /** The KPIs of the last `days` days. */
 const kpisQuery = (days: number) =>
@@ -102,14 +101,4 @@ const machinesQuery = liveQuery(
 
 export function useMachines() {
   return useQuery(machinesQuery)
-}
-
-/** The host's last 24 hours and busiest processes. Polls every 30 s; a server without the route (404) just has no history. */
-const hostQuery = liveQuery(
-  queryOptions({ queryKey: ['host'], queryFn: ({ signal }) => fetchHost(signal), retry: retryUnlessMissing }),
-  { class: 'ticker', every: 30_000 },
-)
-
-export function useHost() {
-  return useQuery(hostQuery)
 }

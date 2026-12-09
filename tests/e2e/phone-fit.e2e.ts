@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { shellReady } from './shell-support.ts'
 import { networkQuiet } from './network.ts'
 import type { SeededHistory } from './seed-history.ts'
 import { api } from './seed.ts'
@@ -59,7 +60,7 @@ const overhang = (page: Page, root = 'main'): Promise<string[]> =>
   })()`)
 
 const settle = async (page: Page) => {
-  await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible()
+  await shellReady(page)
   await networkQuiet(page)
 }
 

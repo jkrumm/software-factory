@@ -1,11 +1,8 @@
 import { Outlet } from '@tanstack/react-router'
-import { InfoIcon } from '@phosphor-icons/react'
-import { AppShell, type GlobalAction, type RailBlock } from 'basalt-ui/shell'
+import { AppShell, type GlobalAction } from 'basalt-ui/shell'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BuildBlock } from '@/components/header/build-block'
 import { HeaderConnection } from '@/components/header/connection'
-import { FlowLine } from '@/components/header/flow-line'
 import { NeedsCount } from '@/components/header/needs-count'
 import { Logo } from '@/components/logo'
 import { Notices } from '@/components/notices'
@@ -53,16 +50,10 @@ function PeekSurface() {
   )
 }
 
-/** The header: the flow line, what waits on the owner, and the connection. */
+/** The header: the page's name (the shell's breadcrumb), what waits on the owner when anything does, and the connection when it is not live. */
 const HEADER_ACTIONS: readonly GlobalAction[] = [
-  { id: 'flow', label: 'Flow line', kind: 'custom', render: ({ sizeClass }) => <FlowLine sizeClass={sizeClass} /> },
   { id: 'needs', label: 'Needs you', kind: 'custom', mobile: 'hidden', render: () => <NeedsCount /> },
   { id: 'connection', label: 'Connection', kind: 'custom', render: () => <HeaderConnection /> },
-]
-
-// under the places (a custom block takes no foot placement); on the icon rail it is a button that opens it
-const RAIL_BLOCKS: readonly RailBlock[] = [
-  { kind: 'custom', id: 'build', collapsed: { label: 'Build', icon: InfoIcon }, render: () => <BuildBlock /> },
 ]
 
 const BRAND = { name: 'Factory', logo: Logo }
@@ -80,7 +71,6 @@ export function Shell() {
       brand={BRAND}
       storageKey="console-rail"
       badges={count > 0 ? { needs: { count } } : {}}
-      blocks={RAIL_BLOCKS}
       globalActions={HEADER_ACTIONS}
       search={{ onOpen: () => setPaletteOpen(true) }}
       titleCount={count > 0 ? count : undefined}

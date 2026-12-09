@@ -10,7 +10,6 @@ import {
   resetWords,
   spanLabel,
   streamWords,
-  uptimeWords,
   usedPct,
 } from '../src/lib/strip.ts'
 
@@ -125,17 +124,6 @@ test('hostMeters says "-" for a reading it does not have and never tones it', ()
     [null, '-', 'neutral'],
   ])
   expect(hostMeters(undefined, undefined).every((m) => m.fill === null)).toBe(true)
-})
-
-test('uptimeWords: days and hours, hours and minutes, minutes, under a minute', () => {
-  const at = (ms: number) => new Date(now.getTime() - ms)
-  const iso = (ms: number) => at(ms).toISOString()
-  const H = 3_600_000
-  expect(uptimeWords(iso(3 * 24 * H + 4 * H + 5000), now)).toBe('3 d 4 h')
-  expect(uptimeWords(iso(5 * H + 12 * 60_000), now)).toBe('5 h 12 min')
-  expect(uptimeWords(iso(12 * 60_000), now)).toBe('12 min')
-  expect(uptimeWords(iso(1000), now)).toBe('under a minute')
-  expect(uptimeWords(iso(-5000), now)).toBe('under a minute')
 })
 
 test('history: the span of the samples; axis ends in hours or minutes', () => {

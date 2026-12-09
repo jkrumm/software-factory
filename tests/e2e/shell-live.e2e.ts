@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts'
-import { badge, chip } from './shell-support.ts'
+import { badge, chip, expectLive } from './shell-support.ts'
 import { askHands, needsCount } from './seed.ts'
 
 // the first test restarts the server, which comes back on another port
@@ -14,18 +14,18 @@ test('after the server restarts, a new checkpoint appears without a reload and t
   test.setTimeout(90_000)
   const control = process.env.E2E_CONTROL_URL
   await page.goto('/needs-you')
-  await expect(chip(page)).toHaveText(/Live/)
+  await expectLive(page)
   await page.evaluate('window.__kept = true')
 
   const restarting = request.post(`${control}/restart`)
-  await expect(chip(page)).not.toHaveText(/Live/)
+  await expect(chip(page)).toBeVisible()
   const apiUrl = await (await restarting).text()
 
   const before = await needsCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before), { timeout: 30_000 })
   await askHands(apiUrl, 'After the restart')
   await expect(badge(page)).toHaveText(String(before + 1), { timeout: 30_000 })
-  await expect(chip(page)).toHaveText(/Live/, { timeout: 30_000 })
+  await expectLive(page, 30_000)
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
@@ -46,7 +46,7 @@ test('after the stream drops, the count follows by polling and the chip is Live 
     }
   `)
   await page.goto('/needs-you')
-  await expect(chip(page)).toHaveText(/Live/)
+  await expectLive(page)
   await page.evaluate('window.__kept = true')
   const before = await needsCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before))
@@ -58,14 +58,14 @@ test('after the stream drops, the count follows by polling and the chip is Live 
   await expect(badge(page)).toHaveText(String(before + 1), { timeout: 30_000 })
 
   await page.unroute('**/v1/stream*')
-  await expect(chip(page)).toHaveText(/Live/, { timeout: 40_000 })
+  await expectLive(page, 40_000)
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
 test.describe('a persisted snapshot', () => {
   test('never hides what the API says now', async ({ page, apiUrl }) => {
     await page.goto('/needs-you')
-    await expect(chip(page)).toHaveText(/Live/)
+    await expectLive(page)
     await expect.poll(() => page.evaluate("localStorage.getItem('console-snapshot')?.includes('counts')")).toBe(true)
 
     await page.evaluate(() => {
