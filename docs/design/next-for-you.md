@@ -1,6 +1,6 @@
 # Pulse: Waits on you, To read and the counts
 
-The owner, on the home screen: what waits on me, what is new for me to read, and what is new for me to read?
+The owner, on the home screen: what waits on me, what is new for me to read?
 
 - Surface: one line of counts under the headline of `/`, and two short cards, Waits on you and To read. At the desk they stand in the
   right column beside the roadmap; on the tablet and the phone they stand above it (two columns, then stacked) (`pulse.md`).
