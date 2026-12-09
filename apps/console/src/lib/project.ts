@@ -336,7 +336,7 @@ export const aboutWords = (probe: string): string =>
 /** What to read where a finding has no Issue: nobody is on it, and why. */
 export const NOBODY_WORDS: Partial<Record<HygieneFindingRow['status'], string>> = {
   left_out: 'No Issue until the next sweep',
-  refused: 'No Issue: intake refused it',
+  refused: 'No Issue: the factory refused it',
   not_filed: 'No Issue',
 }
 
@@ -385,8 +385,8 @@ export function closedIncidents(production: Production) {
 export function historyWords(production: Production): string {
   const closed = closedIncidents(production).length
   return [
-    closed > 0 ? `${closed} closed` : '',
-    production.healed.length > 0 ? `${production.healed.length} healed` : '',
+    closed > 0 ? plural(closed, 'closed incident') : '',
+    production.healed.length > 0 ? plural(production.healed.length, 'healed regression') : '',
     production.watching.length > 0 ? `${production.watching.length} in Watch` : '',
   ]
     .filter(Boolean)

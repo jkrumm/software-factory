@@ -145,11 +145,11 @@ function Problems({ production, now }: { production: Production; now: number }) 
               <span>
                 {problem.what === 'incident'
                   ? `Incident, open ${standingAge(problem.since, now).text}`
-                  : `Came back ${ageWords(ms)}`}
+                  : `Regressed ${ageWords(ms)}`}
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                #{numberOf(problem.id)}
+                Issue #{numberOf(problem.id)}
                 {standing ? <Stand standing={standing} /> : null}
               </span>
             </span>

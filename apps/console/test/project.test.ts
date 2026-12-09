@@ -102,7 +102,7 @@ test('History names only what it holds', () => {
   expect(historyWords(quiet)).toBe('')
   const healed = { ...issueOf('issue_2'), at: '2026-11-10T12:00:00Z', closedAt: '2026-11-15T12:00:00Z' }
   expect(historyWords({ ...quiet, healed: [healed], watching: [{ ...issueOf('issue_3'), since: healed.at }] })).toBe(
-    '1 healed, 1 in Watch',
+    '1 healed regression, 1 in Watch',
   )
 })
 
