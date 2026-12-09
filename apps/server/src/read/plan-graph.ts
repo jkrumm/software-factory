@@ -92,18 +92,23 @@ async function chunksOf(sql: SQL, id: string): Promise<PlanChunks> {
   return parsed.success ? parsed.data : {}
 }
 
-/** Null: no such plan, or one the caller may not see. */
-export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promise<PlanGraphModel | null> {
-  const { now, id } = options
-  const redact = options.redact === true
-  const [project = '', name = ''] = id.split('/')
-  const openProjects = redact ? await loadOpenProjects(sql) : []
-  const hidden = (repo: string): boolean => redact && isWorkRepo(repo, openProjects)
-  if (hidden(project)) return null
+/** What the graphs of any number of plans read once: the chain, the stored rows, the root of each wait, the median minutes. */
+export interface PlanGraphShared {
+  roots: ReadonlyMap<string, NonNullable<PlanGraphNode['root']>>
+  served: ReadonlySet<string>
+  resolve: (project: string, ref: string) => string | null
+  chain: Awaited<ReturnType<typeof readChain>>
+  folderRows: Awaited<ReturnType<typeof readFolderRows>>
+  openProjects: Awaited<ReturnType<typeof loadOpenProjects>>
+  minutesOf: (tier: string | null) => number
+}
 
+export async function readPlanGraphShared(sql: SQL, options: Omit<PlanGraphOptions, 'id'>): Promise<PlanGraphShared> {
+  const { now } = options
+  const openProjects = options.redact === true ? await loadOpenProjects(sql) : []
   const roots = new Map<string, NonNullable<PlanGraphNode['root']>>()
   let served: ReadonlySet<string> = new Set()
-  let resolve: (project: string, ref: string) => string | null = () => null
+  let resolve: PlanGraphShared['resolve'] = () => null
   const [chain, folderRows] = await Promise.all([
     readChain(sql, now, {
       seatTable: options.seatTable,
@@ -119,6 +124,24 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
       onRoot: (node, root) => roots.set(node, { class: root.class, why: root.why }),
     }),
   ])
+  const lead = options.seatTable ? await options.seatTable.lead().catch(() => null) : null
+  const tierMinutes = await readTierMinutes(sql, now, lead?.tier ?? null)
+  return { roots, served, resolve, chain, folderRows, openProjects, minutesOf: (tier) => tierMinutes(tier) ?? 1 }
+}
+
+/** Null: no such plan, or one the caller may not see. `shared`: what `readPlanGraphShared` read, for a caller that reads many plans. */
+export async function readPlanGraph(
+  sql: SQL,
+  options: PlanGraphOptions & { shared?: PlanGraphShared },
+): Promise<PlanGraphModel | null> {
+  const { now, id } = options
+  const redact = options.redact === true
+  const [project = '', name = ''] = id.split('/')
+  const { roots, served, resolve, chain, folderRows, openProjects, minutesOf } =
+    options.shared ?? (await readPlanGraphShared(sql, options))
+  const hidden = (repo: string): boolean => redact && isWorkRepo(repo, openProjects)
+  if (hidden(project)) return null
+
   // which folder rows exist is the chain's one rule
   const stored = (folderRows.get(project) ?? []).filter(
     (row) => row.plan === name && served.has(`${project}:${row.key}`),
@@ -211,9 +234,6 @@ export async function readPlanGraph(sql: SQL, options: PlanGraphOptions): Promis
       : await sql`
           SELECT i.id FROM factory.issues i WHERE i.id IN ${sql(issueIds)} AND ${sql.unsafe(SPEC_APPROVED_SQL)}`
   const specPassed = new Set(approved.map((row) => row.id))
-  const lead = options.seatTable ? await options.seatTable.lead().catch(() => null) : null
-  const tierMinutes = await readTierMinutes(sql, now, lead?.tier ?? null)
-  const minutesOf = (tier: string | null): number => tierMinutes(tier) ?? 1
 
   const nodes = ids.flatMap((node): PlanGraphNode[] => {
     const row = members.get(node)

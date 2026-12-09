@@ -467,6 +467,11 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'the weekly retro database packet',
     example: 'factory read retro --days 7 --format plain',
   },
+  'read plan-roadmap': {
+    task: 'read',
+    line: 'plans with open rows: state, chunks, closes, gates',
+    example: 'factory read plan-roadmap --format plain',
+  },
   'read roadmap': {
     task: 'read',
     line: 'product plans, health and root waits',

@@ -1,0 +1,98 @@
+import * as z from 'zod'
+import { PLAN_GATE_KINDS } from './read-models.ts'
+
+/**
+ * The roadmap by plan (`GET /v1/plan-roadmap`, `read plan-roadmap`, `readPlanRoadmap` of `apps/server/src/read/plan-roadmap.ts`):
+ * one entry per plan that has an open row, with where it stands, what it holds and what lies ahead. A plan whose open rows
+ * all wait on a date is no entry: it is counted in `folded`. A work repo is on it for no caller.
+ */
+
+/** The days of closes an entry carries, today included. */
+export const PLAN_ROADMAP_DAYS = 14
+
+/**
+ * Where a plan stands, the first that fits: `paused` (the owner paused or shelved it), `building` (a row is in work), `next`
+ * (a row is ready, or waits on work that runs), `waits_on_you` (a row waits on an owner gate, or on a row that does),
+ * `waiting_for_date` (what is left waits on a date), `runs_dry` (open rows, and nothing moves them). `done` is a plan with no
+ * open row; no entry has it while an entry needs an open row.
+ */
+export const PLAN_ROADMAP_STATES = [
+  'building',
+  'next',
+  'waits_on_you',
+  'paused',
+  'runs_dry',
+  'waiting_for_date',
+  'done',
+] as const
+export type PlanRoadmapState = (typeof PLAN_ROADMAP_STATES)[number]
+
+/** What lies ahead of a plan: a gate or a date that holds one of its rows. */
+export const PlanRoadmapMark = z.strictObject({
+  kind: z.enum(PLAN_GATE_KINDS),
+  /** the row's key; null for a row with none */
+  row: z.string().nullable(),
+  title: z.string(),
+  /** when it ends: the date of a date gate or of a days wait whose blocker closed; for an owner gate the day its default is taken; null when not known */
+  at: z.string().nullable().describe('an ISO timestamp'),
+  /** a days wait whose blocker is still open: the days it lasts after the blocker closes; null for any other mark */
+  days: z.number().int().min(1).nullable(),
+  /** the owner's question, the release or the pull request the gate names */
+  ref: z.string().nullable(),
+  /** an owner gate's default answer, taken at `at` when nobody answers */
+  default: z.string().nullable(),
+})
+export type PlanRoadmapMark = z.infer<typeof PlanRoadmapMark>
+
+export const PlanRoadmapChunk = z.strictObject({
+  /** a plan.md chunk name, else the second segment of the row keys */
+  name: z.string(),
+  done: z.number().int().min(0),
+  total: z.number().int().min(0),
+})
+export type PlanRoadmapChunk = z.infer<typeof PlanRoadmapChunk>
+
+export const PlanRoadmapEntry = z.strictObject({
+  /** `<project>/<plan>`; `<project>/plan.yaml` is a project's legacy plan file */
+  plan: z.string(),
+  product: z.string(),
+  /** the plan.md title; a legacy plan file is named by its product, a plan whose title is not stored yet by its folder */
+  title: z.string(),
+  /** the plan is shelved (its state is `paused`) */
+  shelved: z.boolean(),
+  state: z.enum(PLAN_ROADMAP_STATES),
+  /** the rows that count: a row whose Issue closed without shipping is in none of them; a legacy plan counts its Issues */
+  rows: z.strictObject({
+    done: z.number().int().min(0),
+    inWork: z.number().int().min(0),
+    /** not started: ready, or waiting on a row, a date, a gate or the owner */
+    waiting: z.number().int().min(0),
+    held: z.number().int().min(0),
+    total: z.number().int().min(0),
+  }),
+  /** in the order of the first row key of each; none for a legacy plan */
+  chunks: z.array(PlanRoadmapChunk),
+  /** rows closed shipped per UTC day, the last 14 days, oldest first, today last */
+  closed: z.array(z.strictObject({ day: z.string().describe('a UTC day, YYYY-MM-DD'), rows: z.number().int().min(0) })),
+  /** the remaining critical path in days: the longest chain of the open rows by the median working time of each seat, with the dates and days waits on it; null when unknown (paused, a row held, an owner gate with no default date) */
+  estimateDays: z.number().min(0).nullable(),
+  /** the gates and dates ahead, the dated ones first by date */
+  marks: z.array(PlanRoadmapMark),
+})
+export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
+
+export const PlanRoadmapModel = z
+  .strictObject({
+    at: z.string().describe('an ISO timestamp'),
+    /** the plans with an open row, in the owner's order: the ranked plans first, then the rest by name */
+    entries: z.array(PlanRoadmapEntry),
+    /** the plans whose every open row waits on a date, not drawn */
+    folded: z.strictObject({
+      count: z.number().int().min(0),
+      /** the earliest date any of them waits for; null when none is known */
+      next: z.string().nullable().describe('an ISO timestamp'),
+      plans: z.array(z.string()),
+    }),
+  })
+  .meta({ id: 'PlanRoadmapModel' })
+export type PlanRoadmapModel = z.infer<typeof PlanRoadmapModel>

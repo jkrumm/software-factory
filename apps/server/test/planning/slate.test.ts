@@ -35,6 +35,7 @@ beforeEach(async () => {
       project: 'sample',
       plan: id.slice('sample/'.length),
       product: null,
+      title: null,
       appetite: null,
       decided: null,
       chunks: null,

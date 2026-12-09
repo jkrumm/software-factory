@@ -23,6 +23,7 @@ import {
   flowPlain,
   pulsePlain,
   readyPlain,
+  planRoadmapPlain,
   roadmapPlain,
   horizonPlain,
   planListPlain,
@@ -283,6 +284,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'plan.stats': {
     help: "<name> is a plan (<project>/<plan>; <project>/plan.yaml is a project's plan file) or a product. Every row the factory filed or the plan still holds counts in one class, so the classes sum to the rows. Follow-ups are follows edges onto shipped rows. --days limits follow-ups, fix-follow, verification passes and the median to work closed or landed in the window; rows, dollars, path, horizon and appetite are as of now.",
     plain: planStatsPlain,
+  },
+  'read.plan-roadmap': {
+    help: "One entry per plan with an open row, in the owner's order (ranked plans first). --format plain prints one line per plan (plan, title, state word, rows done of the total, in work, waiting, held, the days of the critical path or -, the next mark), then a folded line for the plans that wait on a date alone. --format json has each plan's chunks (done of total), the rows closed per UTC day of the last 14 days (oldest first) and its marks: owner gates with their default date, dated reads, release and pull-request gates, each with its date or the days it waits. A shelved plan is flagged and reads paused. Work repos are never on it.",
+    plain: planRoadmapPlain,
   },
   'read.roadmap': {
     help: "One row per product in the owner's Herdr groups. --format plain prints one line per product (group, product, health, rows done of the plan, horizon in days, planned of shipped in 7 days, the root wait, the next row), one folded line per group for the products with no open row, with their names last, and one to-plan line per product that runs dry or has no plan. --format json has the plan strip (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon and the 7 UTC days of ships. Work repos are never on it.",

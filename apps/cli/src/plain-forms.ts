@@ -24,6 +24,8 @@ import type {
   PulseModel,
   ReadyModel,
   ReadyRoot,
+  PlanRoadmapMark,
+  PlanRoadmapModel,
   RoadmapModel,
   HorizonFigure,
   HorizonModel,
@@ -488,6 +490,36 @@ export function planStatsPlain(data: unknown): string {
     `horizon\t${s.horizonDays}d`,
     `appetite used\t${s.appetite ? `${s.appetite.usedUsd ?? '?'} of ${s.appetite.usd} usd` : '-'}`,
   ].join('\n')
+}
+
+/**
+ * `read plan-roadmap --format plain`: one line per plan, `<plan>\t<title>\t<state>\t<done/total rows>\t<in work>\t<waiting>\t<held>\t<critical path days or ->\t<next mark or ->`
+ * (a shelved plan reads `shelved` for its state); then one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone.
+ */
+export function planRoadmapPlain(data: unknown): string {
+  const { entries, folded } = data as PlanRoadmapModel
+  const markOf = (mark: PlanRoadmapMark): string => {
+    const when = mark.at ? mark.at.slice(0, 10) : mark.days ? `${mark.days}d after its blocker` : '-'
+    return `${mark.kind} ${mark.row ?? '-'} ${when}`
+  }
+  const lines = entries.map((entry) =>
+    [
+      entry.plan,
+      entry.title,
+      entry.shelved ? 'shelved' : entry.state,
+      `${entry.rows.done}/${entry.rows.total}`,
+      entry.rows.inWork,
+      entry.rows.waiting,
+      entry.rows.held,
+      entry.estimateDays === null ? '-' : `${entry.estimateDays}d`,
+      entry.marks[0] ? markOf(entry.marks[0]) : '-',
+    ].join('\t'),
+  )
+  const fold =
+    folded.count === 0
+      ? []
+      : [[`folded ${folded.count}`, folded.next?.slice(0, 10) ?? '-', folded.plans.join(', ')].join('\t')]
+  return [...lines, ...fold].join('\n')
 }
 
 /**

@@ -12,6 +12,7 @@ import { fileIssue } from '../../src/app/issues.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import type { ProjectSource } from '../../src/domains/planning/ports.ts'
 import type { PlanRecord, PlanRowRecord } from '../../src/domains/planning/plan-tables.ts'
+import { knownBlobs } from '../../src/domains/planning/folder.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
@@ -25,6 +26,7 @@ const plan: PlanRecord = {
   project: 'sample',
   plan: 'change',
   product: 'a product',
+  title: 'A change',
   appetite: { weeks: 2 },
   decided: ['rank lives in events'],
   chunks: { Launch: ['v1', 'cutover'] },
@@ -59,6 +61,9 @@ test('each plan table round-trips through the store port and an unchanged blob w
     expect(await store.savePlan({ ...plan, commit: 'commit-2', syncedAt: later })).toBe(false)
     expect(await store.plans()).toEqual([plan])
     expect(await store.plans('other')).toEqual([])
+    // a plan stored before its title was: the same blob, now with the title, is written
+    expect(await store.savePlan({ ...plan, title: null })).toBe(true)
+    expect(await store.savePlan(plan)).toBe(true)
     expect(await store.savePlan({ ...plan, blob: 'blob-2', product: 'another', syncedAt: later })).toBe(true)
     expect(await store.plans('sample')).toMatchObject([{ blob: 'blob-2', product: 'another', syncedAt: later }])
 
@@ -252,7 +257,14 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     expect(await sync()).toMatchObject({ broken: [], errors: [] })
     expect(blobsRead).toBe(4)
     expect(await store.plans('app')).toMatchObject([
-      { id: 'app/change', product: 'a product', appetite: null, chunks: { Launch: ['one', 'two'] }, parseError: null },
+      {
+        id: 'app/change',
+        product: 'a product',
+        title: 'The change',
+        appetite: null,
+        chunks: { Launch: ['one', 'two'] },
+        parseError: null,
+      },
     ])
     expect([...(await rows()).values()].map((found) => [found.key, found.plan, found.open, found.paths])).toEqual([
       ['one', 'change', true, ['a.ts']],
@@ -283,7 +295,9 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     expect(found.get('three')?.parseError).toContain('title')
     expect(found.get('nul')?.parseError).toContain('NUL')
     expect(found.get('loop')).toMatchObject({ head: null, facts: null })
-    expect(await store.plans('app')).toMatchObject([{ product: 'a product', chunks: { Launch: ['one', 'two'] } }])
+    expect(await store.plans('app')).toMatchObject([
+      { product: 'a product', title: 'The change', chunks: { Launch: ['one', 'two'] } },
+    ])
     expect((await store.plans('app'))[0]?.parseError).toContain('frontmatter')
     // only the broken files are read again: one, three, nul, loop and plan.md
     blobsRead = 0
@@ -334,3 +348,8 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     await world.stop()
   }
 }, 60_000)
+
+test('a plan stored without its title is read again once: its blob is not known', () => {
+  expect(knownBlobs([plan], [])).toEqual(new Map([['docs/plan/change/plan.md', 'blob-1']]))
+  expect(knownBlobs([{ ...plan, title: null }], [])).toEqual(new Map())
+})
