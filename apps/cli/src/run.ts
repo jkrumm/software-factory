@@ -23,6 +23,7 @@ import { exampleLine, fullHelp, shortHelp, usageOf } from './help.ts'
 import { followVerb } from './follow.ts'
 import { OPERATIONS } from './generated/operations.ts'
 import { artifactCheckVerb } from './artifact-check.ts'
+import { awayCheckVerb } from './away-check.ts'
 import { planVerb } from './plan.ts'
 import { projectVerb } from './project.ts'
 import { planMergeVerb } from './plan-merge.ts'
@@ -148,6 +149,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'plan merge <base> <ours> <theirs>',
     "a git merge driver for docs/plan.yaml: keeps master's file and appends the branch's added rows (offline)",
+  ],
+  [
+    'away check <logins|signed|gates|drains|supply|switch|drill|all> [--leave <date>] [--until <date>]',
+    'the seven departure lines as read-only checks, one line each: "<line>: needed|done, why, run: the command"; exit 0 while needed, 1 when done (the errand --check convention), 2 when a read fails; the dates are the flags, else the away record, else now and 14 days after it',
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]
@@ -558,6 +563,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'follow') return await followVerb(argv.slice(1), io)
     if (argv[0] === 'retro') return await retroVerb(argv.slice(1), io)
     if (argv[0] === 'issue' && argv[1] === 'schema') return issueSchemaVerb(argv.slice(2), io)
+    if (argv[0] === 'away' && argv[1] === 'check') return await awayCheckVerb(argv.slice(2), io)
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && ['schema', 'new', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)

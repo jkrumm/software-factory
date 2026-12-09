@@ -403,6 +403,13 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],
   },
+  'away check': {
+    task: 'steer',
+    line: 'the seven departure lines, read-only; exit 0 while needed',
+    example: 'factory away check all --leave 2026-12-20 --until 2026-12-27',
+    callers: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator'],
+  },
   'plan tidy': {
     task: 'plan',
     line: "move closed plan rows to their plan's done/",

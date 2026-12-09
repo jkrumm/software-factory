@@ -36,6 +36,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
+| `factory away check <logins\|signed\|gates\|drains\|supply\|switch\|drill\|all> [--leave <date>] [--until <date>]` | the seven departure lines as read-only checks, one line each: "&lt;line>: needed\|done, why, run: the command"; exit 0 while needed, 1 when done (the errand --check convention), 2 when a read fails; the dates are the flags, else the away record, else now and 14 days after it |
 | `factory away end` | end the away record now; the log keeps the end |
 | `factory away get` | the owner's away record and whether it is scheduled, active or ended now, the credit cap against the spend when one is set; --log adds the history |
 | `factory away letter` | the away letter of a date (default today) as the log kept it, how its send stands, or today's built now when none is kept yet; sends nothing |
