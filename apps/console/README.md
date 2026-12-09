@@ -45,20 +45,15 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 ## Pulse
 
 `/` is the home screen and fills the content area (no width cap); `/flow`, its old address, redirects here with its search. The screen plan is `docs/design/pulse.md`. The parts are in `src/components/pulse/`, every word and sum in
-`src/lib/pulse-page.ts`, the reads only this screen makes: `GET /v1/since` (`useSince` in `src/queries/needs.ts`, the shipped count of the counts line, read once a screen and on focus); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/artifacts`, `/v1/accounts` and
-`/v1/machines` (`useMachines` in `src/queries/figures.ts`, shared with the Factory page, whose names for a limit, tone of a machine's
-state and CPU clamp the Pulse reads from `src/lib/capacity.ts`).
-The Roadmap card tops the left column (`components/pulse/roadmap.tsx`, screen plan `docs/design/roadmap.md`): one row per plan with an open row from `GET /v1/plan-roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/plan-roadmap.ts`.
-The Products board, Done, the Engine card, To plan and the week grid are gone (plan `cs-pulse-clean`). `product-plan.tsx` stays: the peek of a plan draws its open rows with it.
-At the desk a heatmap of planned ships by product and day (`week-grid.tsx`) stands last beside the board.
+`src/lib/pulse-page.ts`, the reads only this screen makes: `GET /v1/since` (`useSince` in `src/queries/needs.ts`, the shipped count of the counts line, read once a screen and on focus); the rest is `GET /v1/pulse`, `/v1/needs`, `/v1/artifacts` and `/v1/plan-roadmap`.
+The Roadmap card fills the left column at the desk (`components/pulse/roadmap.tsx`, screen plan `docs/design/roadmap.md`): one row per plan with an open row from `GET /v1/plan-roadmap` (`src/queries/roadmap.ts`), its words and geometry in `src/lib/plan-roadmap.ts`.
+The Products board, Done, the Engine card, To plan and the week grid are gone (plan `cs-pulse-clean`). `product-plan.tsx` stays for the plan peek, which no control opens now: a follow-up removes that path.
 Under the headline stands one line of counts (`counts.tsx`, `pulseCounts` in `src/lib/pulse-page.ts`): what waits on him
 (Needs you's `counts.yours`), what is to read (Reading's unread For you rows, `toReadRows` in `src/lib/reading-list.ts`), what shipped since his last
 visit (`GET /v1/since`, which moves no marker) and the paused endeavours when there are some. Beside the roadmap (desk) or above it
 (tablet and phone) are two short lists, Waits on you (`waits-on-you.tsx`, `needs.next`, words in `src/lib/next-page.ts`) and To read
-(`to-read.tsx`, Reading's rows), and To plan (`to-plan.tsx`, the roadmap's `toPlan`) from the tablet up; screen plan
-`docs/design/next-for-you.md`.
-It lists no Issues but the planned completions of its Done block: an exception opens Work filtered, and an old `?show=`, `?state=`,
-`?project=` or `?origin=` link on `/` redirects there (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
+(`to-read.tsx`, Reading's rows); screen plan `docs/design/next-for-you.md`.
+It lists no Issues: an old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 
 **The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break wraps anywhere. `tests/e2e/flow.e2e.ts` asserts it at the four sizes (1800x1200, 1280x800, 900x1200, 390x844), also with long titles.
 

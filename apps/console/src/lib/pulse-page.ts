@@ -1,5 +1,5 @@
-// The Pulse screen's figures and words, as pure functions over the reads (`GET /v1/pulse`, `/v1/flow`, `/v1/machines`,
-// `/v1/accounts`, `/v1/flow/trend`). Nothing here fetches or draws.
+// The Pulse screen's figures and words, as pure functions over the reads (`GET /v1/pulse`, `/v1/flow`,
+// `/v1/flow/trend`). Nothing here fetches or draws.
 import {
   type FlowModel,
   type FlowTrendSeries,
