@@ -1,4 +1,6 @@
 import {
+  ARTIFACT_FORMATS,
+  checkViewText,
   decodeEntities,
   type Exhibit,
   type ImageAnchor,
@@ -7,6 +9,7 @@ import {
   MAX_IMAGE_LABEL,
   resolveImage,
   srcHash,
+  viewProblemLine,
 } from '@software-factory/contract'
 import type { Id } from '../../kernel/ids.ts'
 import { err, ok, type Result } from '../../kernel/result.ts'
@@ -25,7 +28,7 @@ export type ArtifactKind = (typeof ARTIFACT_KINDS)[number]
 const SUBMITTABLE_KINDS = ['concept', 'spec', 'report'] as const
 export type SubmittableKind = (typeof SUBMITTABLE_KINDS)[number]
 
-export const FORMATS = ['markdown', 'html'] as const
+export const FORMATS = ARTIFACT_FORMATS
 export type Format = (typeof FORMATS)[number]
 
 /** The owner's answer on an artifact (`docs/language.md`, Verdict). The same words as the Issue's `verdict_given`. */
@@ -74,6 +77,13 @@ function refused(fields: string[], what: string): Result<never, MissingFields> {
   return err({ kind: 'missing_field', fields, detail: `${what} needs: ${fields.join(', ')}` })
 }
 
+/** What is wrong with content of the format view, one line per problem with its path (at most 20); none for another format. */
+export function viewRefusals(content: string, format: Format): string[] {
+  if (format !== 'view') return []
+  const checked = checkViewText(content)
+  return checked.ok ? [] : checked.problems.slice(0, 20).map((found) => `view: ${viewProblemLine(found)}`)
+}
+
 /** Reads what a lead hands over; every missing or wrong field is named. */
 export function readSubmission(raw: unknown): Result<Submission, MissingFields> {
   const body = isRecord(raw) ? raw : {}
@@ -89,6 +99,11 @@ export function readSubmission(raw: unknown): Result<Submission, MissingFields> 
   const format =
     body.contentFormat === undefined ? 'markdown' : FORMATS.find((candidate) => candidate === body.contentFormat)
   if (!format) problems.push(`contentFormat (${FORMATS.join(', ')})`)
+  if (format === 'view') {
+    if (kind && kind !== 'report')
+      problems.push('contentFormat (view: only a Report is a view, a Concept or Spec is read and judged as text)')
+    if (content !== '') problems.push(...viewRefusals(content, format).map((line) => `content (${line})`))
+  }
   const commentsWithin = typeof body.commentsWithin === 'number' ? body.commentsWithin : null
   if (commentsWithin !== null && kind && kind !== 'report') {
     problems.push('kind (report: only a Report takes commentsWithin, a Concept or Spec has its verdict)')
@@ -303,6 +318,7 @@ const PICTURE_TAGS = /<(\/?)(figure|figcaption|img|svg)\b[^>]*>/gi
  * A document the frame counts differently still resolves by hash and label; only the place among them is then off.
  */
 export function imageRefs(content: string, format: Format): ImageRef[] {
+  if (format === 'view') return []
   if (format === 'markdown') return markdownImages(content)
   const html = content.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
   const refs: ImageRef[] = []

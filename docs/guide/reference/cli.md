@@ -15,6 +15,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory artifact annotate <id>` | a comment anchored by a quote and a path, or by an image anchor (a picture, and optionally a spot on it); the owner token only, a lead or the orchestrator gets 403 whatever --author says (a lead answers a comment with annotation-reply) |
 | `factory artifact annotation-reply <id> <annotationId>` | the lead answers one of the owner's annotations: applied, deferred or declined, with a note (a standalone artifact has no attempt: whoever filed it answers) |
+| `factory artifact check <file> [--format json\|plain]` | check a view spec (the JSON of an artifact of the format view; - is stdin) offline: its shape, every read against the list of reads, every path against that read's answer, every template against its bindings; each problem with its path, the nearest read for one not on the list; exit 2 on a problem |
 | `factory artifact collection-edit <id>` | retitle a collection, name another lead page, take artifacts in or out; nothing is deleted |
 | `factory artifact collection-list` | the collections of artifacts, pinned first, each with its pages, member count, last change and open comments |
 | `factory artifact collection-new` | a named set of artifacts with one lead page (an artifact belongs to at most one collection); the same key again files nothing |

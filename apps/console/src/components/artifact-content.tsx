@@ -1,4 +1,4 @@
-import { MAX_IMAGE_LABEL, resolveImage, srcHash } from '@software-factory/contract'
+import { type ArtifactFormat, MAX_IMAGE_LABEL, resolveImage, srcHash } from '@software-factory/contract'
 import { useRouter } from '@tanstack/react-router'
 import { PlusIcon } from '@phosphor-icons/react'
 import {
@@ -68,7 +68,7 @@ export interface Selected extends Occurrence {
 }
 
 export interface ContentProps {
-  format: 'markdown' | 'html'
+  format: ArtifactFormat
   content: string
   /** the hosts a Markdown picture may load from, as the page's `img-src` lists them */
   imageHosts: readonly string[]
@@ -683,6 +683,16 @@ function HtmlContent({
   )
 }
 
+/** The spec as one code block: a fence longer than any run of backticks in it, so a template that holds some cannot close it early. */
+function fenced(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+  return `${fence}json\n${text}\n${fence}`
+}
+
 export function ArtifactContent({ format, ...props }: ContentProps) {
-  return format === 'html' ? <HtmlContent {...props} /> : <MarkdownContent {...props} />
+  if (format === 'html') return <HtmlContent {...props} />
+  // a view shows as its spec until the Console draws it (plan row wv-view-render)
+  if (format === 'view') return <MarkdownContent {...props} content={fenced(props.content)} />
+  return <MarkdownContent {...props} />
 }
