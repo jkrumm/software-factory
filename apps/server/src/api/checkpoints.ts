@@ -463,11 +463,12 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         const id = idOf('artifact', params.id) ?? idOf('decision', params.id)
         if (!id) return unknownId('artifact', params.id)
         const result = await uses.artifact({ artifactId: id as string as ArtifactId, revision: query.revision ?? null })
-        if (!result.ok) return failed(result.error)
-        const detail = result.value
-        // the read token reads the content of a Report outside the work repos and nothing else: a work repo's artifact, a Decision
-        // and an artifact with no repo answer as an unknown id does, and the owner's own words (annotations, verdicts) are blanked
         const redact = callerOf(request) === 'read'
+        // a failure (a revision it has not got) must not tell the read token that an artifact exists
+        if (!result.ok) return redact ? unknownId('artifact', params.id) : failed(result.error)
+        const detail = result.value
+        // the read token reads an artifact outside the work repos, a Decision aside: a work repo's artifact, a Decision and an artifact
+        // with no repo answer as an unknown id does, and the owner's own words (annotations, verdicts) are blanked
         if (redact) {
           const repo = detail.artifact.repo ?? detail.artifact.issueRepo ?? null
           const open = openProjects ? await openProjects() : []
@@ -498,7 +499,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         detail: {
           operationId: 'artifact.show',
           summary:
-            'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of a Report outside the work repos, with those three empty, and 404 for any other',
+            'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of an artifact outside the work repos, with those three empty, and 404 for any other or a Decision',
         },
       },
     )

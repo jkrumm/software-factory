@@ -1475,7 +1475,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/artifacts/{id}',
     summary:
-      'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of a Report outside the work repos, with those three empty, and 404 for any other',
+      'an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of an artifact outside the work repos, with those three empty, and 404 for any other or a Decision',
     pathParams: ['id'],
     queryParams: ['revision'],
     body: false,

@@ -695,6 +695,13 @@ describe('artifacts', () => {
     expect(await refused.json()).toEqual({ code: 'not_found', error: `no artifact ${secret.id}` })
     expect(await unknown.json()).toEqual({ code: 'not_found', error: `no artifact ${none}` })
     expect((await call(app, secret.id, TOKENS.owner)).status).toBe(200)
+    // a revision it has not got does not tell the read token that a work repo's artifact exists
+    const noRevision = await app.handle(
+      new Request(`http://localhost/v1/artifacts/${secret.id}?revision=99`, {
+        headers: { authorization: `Bearer ${TOKENS.read}` },
+      }),
+    )
+    expect(noRevision.status).toBe(404)
     expect((await call(app, decision.id, TOKENS.read)).status).toBe(404)
     expect((await call(appOf(), shown.id, TOKENS.read)).status).toBe(404)
   })
