@@ -13,6 +13,7 @@ import {
   ACTION_WORDS,
   aboutWords,
   checksHeadline,
+  closedIncidents,
   COST_WORDS,
   ENABLED_WORDS,
   FINDING_TONES,
@@ -114,6 +115,20 @@ function Rows({ label, children }: { label: string; children: ReactNode }) {
 
 const SECOND = 'flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground'
 
+/** Where the row's Issue stands, after its number: in the warn tone where it is the reader's move. */
+function Stand({ standing }: { standing: ReturnType<typeof standingWords> }) {
+  const text = `${standing.text.charAt(0).toLowerCase()}${standing.text.slice(1)}`
+  return (
+    <>
+      {', '}
+      <span className={cn(standing.tone === 'warn' && TONE_TEXT.warn)}>{text.replace('in watch', 'in Watch')}</span>
+    </>
+  )
+}
+
+/** The catalogue's Markdown code marks, which a table cell would print as they are. */
+const plain = (text: string): string => text.replaceAll('`', '')
+
 /** The open incidents and regressions, each with how long it has been wrong and where its Issue stands. */
 function Problems({ production, now }: { production: Production; now: number }) {
   const problems = productionProblems(production)
@@ -135,9 +150,7 @@ function Problems({ production, now }: { production: Production; now: number }) 
               <span aria-hidden="true">·</span>
               <span>
                 #{numberOf(problem.id)}
-                {standing ? (
-                  <span className={cn('pl-1.5', standing.tone === 'warn' && TONE_TEXT.warn)}>{standing.text}</span>
-                ) : null}
+                {standing ? <Stand standing={standing} /> : null}
               </span>
             </span>
           </Row>
@@ -171,18 +184,16 @@ function History({ production, now }: { production: Production; now: number }) {
         {production.watching.map((issue) => (
           <PastRow key={issue.id} id={issue.id} title={issue.title} what="In Watch since" at={issue.since} now={now} />
         ))}
-        {production.incidents
-          .filter((incident) => !incident.open)
-          .map((incident) => (
-            <PastRow
-              key={incident.id}
-              id={incident.id}
-              title={incident.title}
-              what="Incident closed, opened"
-              at={incident.openedAt}
-              now={now}
-            />
-          ))}
+        {closedIncidents(production).map((incident) => (
+          <PastRow
+            key={incident.id}
+            id={incident.id}
+            title={incident.title}
+            what="Incident closed, opened"
+            at={incident.openedAt}
+            now={now}
+          />
+        ))}
         {production.healed.map((issue) => (
           <PastRow key={issue.id} id={issue.id} title={issue.title} what="Healed" at={issue.closedAt} now={now} />
         ))}
@@ -194,7 +205,7 @@ function History({ production, now }: { production: Production; now: number }) {
 function ProductionCard({ page, now }: { page: ProjectPageModel; now: number }) {
   const { production } = page
   return (
-    <HealthCard title="Production" info={infoOf('watch')} headline={productionHeadline(production)}>
+    <HealthCard title="Production" info={infoOf('production')} headline={productionHeadline(production)}>
       <Problems production={production} now={now} />
       <History production={production} now={now} />
     </HealthCard>
@@ -206,7 +217,6 @@ function FindingRow({ finding, now }: { finding: ProjectHygieneModel['findings']
   const age = standingAge(finding.since, now)
   const standing = finding.issueStanding ? standingWords(finding.issueStanding) : null
   const closed = finding.issueState && finding.issueState !== 'open' ? ISSUE_STATE_WORDS[finding.issueState] : null
-  const state = standing?.text ?? closed
   return (
     <Row issue={finding.issue}>
       <span className="flex min-w-0 items-baseline gap-2">
@@ -221,7 +231,8 @@ function FindingRow({ finding, now }: { finding: ProjectHygieneModel['findings']
         {finding.issue ? (
           <span>
             filed as #{numberOf(finding.issue)}
-            {state ? <span className={cn('pl-1.5', standing?.tone === 'warn' && TONE_TEXT.warn)}>{state}</span> : null}
+            {standing ? <Stand standing={standing} /> : null}
+            {closed ? `, ${closed.toLowerCase()}` : null}
           </span>
         ) : (
           <span title={finding.reason ?? FINDING_WHY[finding.status]}>
@@ -240,11 +251,11 @@ function FindingRow({ finding, now }: { finding: ProjectHygieneModel['findings']
 
 function ChecksCard({ model, now }: { model: ProjectHygieneModel; now: number }) {
   const { lastPass } = model
-  const swept = lastPass ? `Swept ${ageWords(Math.max(0, now - Date.parse(lastPass.at)))}` : 'Not swept yet'
+  const swept = lastPass ? `Swept ${ageWords(Math.max(0, now - Date.parse(lastPass.at)))}` : ''
   return (
     <HealthCard
       title="Checks"
-      info={infoOf('probe')}
+      info={infoOf('sweep')}
       subtitle={[swept, sweptWords(model.probes)].filter(Boolean).join(' · ')}
       headline={checksHeadline(model.checks)}
     >
@@ -396,20 +407,20 @@ function ProbeSettings({ model, now }: { model: ProjectHygieneModel; now: number
         >
           {model.probes.map((probe) => (
             <tr key={`${probe.declared ? 'declared' : 'built-in'}:${probe.name}`}>
-              <td className={cn(TD, 'min-w-56')}>
-                <div className="grid gap-1">
+              <td className={TD}>
+                <div className="grid w-80 gap-1 whitespace-normal">
                   <span className="flex flex-wrap items-baseline gap-2">
                     <Mono>{probe.name}</Mono>
                     {probe.declared ? <span className="text-xs text-muted-foreground">the project's own</span> : null}
                   </span>
-                  <p className="text-xs text-muted-foreground">{probe.catalogue.summary}</p>
+                  <p className="text-xs text-muted-foreground">{plain(probe.catalogue.summary)}</p>
                 </div>
               </td>
               <td className={TD} title={probe.catalogue.detect ?? undefined}>
-                <div className="grid gap-1">
+                <div className="grid w-48 gap-1 whitespace-normal">
                   <span>{ENABLED_WORDS[probe.catalogue.enabled]}</span>
                   {probe.catalogue.detect ? (
-                    <p className="text-xs text-muted-foreground">{probe.catalogue.detect}</p>
+                    <p className="text-xs text-muted-foreground">{plain(probe.catalogue.detect)}</p>
                   ) : null}
                 </div>
               </td>
@@ -429,7 +440,9 @@ function ProbeSettings({ model, now }: { model: ProjectHygieneModel; now: number
                   ) : null}
                 </div>
               </td>
-              <td className={cn(TD, 'text-muted-foreground wrap-anywhere')}>{probe.detail}</td>
+              <td className={cn(TD, 'text-muted-foreground')}>
+                <div className="w-56 whitespace-normal wrap-anywhere">{probe.detail}</div>
+              </td>
               <td className={cn(TD, NUM)}>{probe.findings}</td>
             </tr>
           ))}
@@ -438,11 +451,11 @@ function ProbeSettings({ model, now }: { model: ProjectHygieneModel; now: number
           <Facts
             rows={model.probes
               .filter((probe) => !probe.declared)
-              .map((probe) => ({ label: probe.name, value: probe.catalogue.silence }))}
+              .map((probe) => ({ label: probe.name, value: plain(probe.catalogue.silence) }))}
           />
         </Fold>
         {model.passes.length > 1 ? (
-          <Fold title="Earlier passes" count={model.passes.length - 1}>
+          <Fold title={`Earlier passes (${model.passes.length - 1})`}>
             <Table
               label="Passes"
               head={
@@ -494,7 +507,7 @@ export function HealthTab({
   return (
     <div className="@container min-w-0">
       <div className="grid min-w-0 gap-4">
-        <div className="grid min-w-0 gap-4 @wide:grid-cols-2">
+        <div className="grid min-w-0 items-start gap-4 @wide:grid-cols-2">
           <ProductionCard page={page} now={now} />
           <ChecksCard model={hygiene} now={now} />
         </div>

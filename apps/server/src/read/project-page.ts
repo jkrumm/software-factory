@@ -265,7 +265,7 @@ const documentKeys = (pass: Pass): Set<string> =>
   )
 
 /** A pass's finding keys: the probes' and the document judgment's. */
-export const findingKeys = (pass: Pass): Set<string> =>
+const findingKeys = (pass: Pass): Set<string> =>
   new Set([...pass.report.findings.map((f) => f.key), ...documentKeys(pass)])
 
 const findingCount = (pass: Pass): number => findingKeys(pass).size

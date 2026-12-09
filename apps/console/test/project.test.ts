@@ -86,15 +86,15 @@ const open = (id: string, reason: string) => ({
 })
 
 test('production counts each open Issue once and says what waits on the owner', () => {
-  expect(productionHeadline(quiet)).toEqual({ tone: 'good', text: 'No open incident or regression' })
+  expect(productionHeadline(quiet)).toEqual({ tone: 'good', text: 'Healthy: no open incident or regression' })
   const regression = { ...issueOf('issue_1'), at: '2026-11-14T12:00:00Z', standing: null }
   expect(productionHeadline({ ...quiet, incidents: [open('issue_1', 'on you')], regressions: [regression] })).toEqual({
     tone: 'bad',
-    text: '1 incident open, 1 waits on you',
+    text: 'Not healthy: 1 incident open',
   })
   expect(productionHeadline({ ...quiet, regressions: [regression] })).toEqual({
     tone: 'warn',
-    text: '1 regression open',
+    text: 'Regressed: 1 regression open',
   })
 })
 
@@ -102,7 +102,7 @@ test('History names only what it holds', () => {
   expect(historyWords(quiet)).toBe('')
   const healed = { ...issueOf('issue_2'), at: '2026-11-10T12:00:00Z', closedAt: '2026-11-15T12:00:00Z' }
   expect(historyWords({ ...quiet, healed: [healed], watching: [{ ...issueOf('issue_3'), since: healed.at }] })).toBe(
-    '1 regression healed, 1 in Watch',
+    '1 healed, 1 in Watch',
   )
 })
 

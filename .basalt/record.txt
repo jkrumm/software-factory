@@ -15,6 +15,7 @@ seam frame-region apps/console/src/components/issue/agent.tsx
 seam frame-region apps/console/src/components/issue/agent.tsx
 seam frame-region apps/console/src/components/kit/stat-card.tsx
 seam hand-frame apps/console/src/components/needs/desk.tsx
+seam hand-frame apps/console/src/components/project/health.tsx
 seam hand-frame apps/console/src/components/pulse/list-card.tsx
 seam hand-frame apps/console/src/components/pulse/roadmap.tsx
 seam hand-frame apps/console/src/components/pulse/runway.tsx

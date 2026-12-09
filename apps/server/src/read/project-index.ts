@@ -27,7 +27,6 @@ import {
   DOCUMENT_PREFIX,
   checksOf,
   FINDING_LOOKBACK_MS,
-  findingKeys,
   findingSince,
   iso,
   issuesOf,

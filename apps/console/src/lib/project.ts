@@ -328,15 +328,15 @@ const ABOUT_WORDS: Record<string, string> = {
   runrules: 'Run rules',
   document: 'Docs',
   judgment: 'Docs',
-  probe: "Project's own check",
+  probe: 'Project check',
 }
 export const aboutWords = (probe: string): string =>
   ABOUT_WORDS[probe] ?? probe.charAt(0).toUpperCase() + probe.slice(1)
 
 /** What to read where a finding has no Issue: nobody is on it, and why. */
 export const NOBODY_WORDS: Partial<Record<HygieneFindingRow['status'], string>> = {
-  left_out: 'No Issue yet: the next sweep files it',
-  refused: 'No Issue: it was refused',
+  left_out: 'No Issue until the next sweep',
+  refused: 'No Issue: intake refused it',
   not_filed: 'No Issue',
 }
 
@@ -356,30 +356,37 @@ export function productionProblems(production: Production) {
   const regressions = production.regressions
     .filter((regression) => !named.has(regression.id))
     .map((regression) => ({ ...regression, what: 'regression' as const, since: regression.at }))
-  return [...incidents, ...regressions]
+  // what waits on the owner leads: it is the one he can act on
+  const waits = (problem: { standing: Standing | null }) => (problem.standing?.reason === 'on you' ? 0 : 1)
+  return [...incidents, ...regressions].sort((a, b) => waits(a) - waits(b))
 }
 
-/** Is production healthy: the open incidents and regressions in one sentence, and how many of them wait on the owner. */
+/** Is production healthy: the verdict and the open incidents and regressions in one sentence. */
 export function productionHeadline(production: Production): Headline {
   const problems = productionProblems(production)
-  if (problems.length === 0) return { tone: 'good', text: 'No open incident or regression' }
+  if (problems.length === 0) return { tone: 'good', text: 'Healthy: no open incident or regression' }
   const incidents = problems.filter((problem) => problem.what === 'incident').length
   const regressions = problems.length - incidents
-  const yours = problems.filter((problem) => problem.standing?.reason === 'on you').length
   const counted = [
-    incidents > 0 ? `${plural(incidents, 'incident')} open` : '',
-    regressions > 0 ? `${plural(regressions, 'regression')} open` : '',
-    yours > 0 ? `${yours} ${yours === 1 ? 'waits' : 'wait'} on you` : '',
+    incidents > 0 ? plural(incidents, 'incident') : '',
+    regressions > 0 ? plural(regressions, 'regression') : '',
   ]
-  return { tone: incidents > 0 ? 'bad' : 'warn', text: counted.filter(Boolean).join(', ') }
+  const verdict = incidents > 0 ? 'Not healthy' : 'Regressed'
+  return { tone: incidents > 0 ? 'bad' : 'warn', text: `${verdict}: ${counted.filter(Boolean).join(' and ')} open` }
+}
+
+/** The closed incidents History lists: one whose regression healed shows once, as healed. */
+export function closedIncidents(production: Production) {
+  const healed = new Set(production.healed.map((issue) => issue.id))
+  return production.incidents.filter((incident) => !incident.open && !healed.has(incident.id))
 }
 
 /** What History holds, in words; empty when it holds nothing. */
 export function historyWords(production: Production): string {
-  const closed = production.incidents.filter((incident) => !incident.open).length
+  const closed = closedIncidents(production).length
   return [
-    closed > 0 ? `${plural(closed, 'incident')} closed` : '',
-    production.healed.length > 0 ? `${plural(production.healed.length, 'regression')} healed` : '',
+    closed > 0 ? `${closed} closed` : '',
+    production.healed.length > 0 ? `${production.healed.length} healed` : '',
     production.watching.length > 0 ? `${production.watching.length} in Watch` : '',
   ]
     .filter(Boolean)
