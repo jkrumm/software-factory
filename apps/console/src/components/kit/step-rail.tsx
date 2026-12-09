@@ -47,7 +47,11 @@ export function StepRail({ steps, className, wrap }: StepRailProps) {
           <li key={step.id} className="flex flex-col gap-1 py-2 not-first:border-t">
             <div className={cn('flex items-center gap-3 text-sm', step.failed && TONE_TEXT.bad)}>
               <StepIcon className="size-4 shrink-0" aria-hidden="true" />
-              <span className={cn('min-w-0 flex-1 font-medium', wrap ? 'line-clamp-2 wrap-anywhere' : 'truncate')}>
+              <span
+                // a long step is cut: the whole line is its tooltip
+                title={step.label}
+                className={cn('min-w-0 flex-1 font-medium', wrap ? 'line-clamp-2 wrap-anywhere' : 'truncate')}
+              >
                 {step.label}
               </span>
               {step.durationMs === undefined ? null : (

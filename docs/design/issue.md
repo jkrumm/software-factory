@@ -9,4 +9,8 @@ marked. Dates and size are one line.
 `?tab=` values are unchanged: overview, activity, evidence, checkpoints). Beside them the properties and the chain.
 
 **Form.** `Alert` for the strip, `RowList` for "Where it stands" (`lib/issue-page.ts`: `waitingOnYou`, `milestones`).
-The agents' figures stay on Overview under the milestones.
+The agents' figures are one closed fold at the foot of Overview ("How the agent worked"); its line says attempts, active
+time, turns and cost without opening it. History shows the milestones and hides the agents' steps behind a button.
+Evidence folds the commits, the CI rail and the attempt number of each ship.
+
+**Not shown.** The seat on chain rows; the attempts' state sentences, which only repeat the state.

@@ -91,7 +91,7 @@ export function IssueView({
             <Overview issue={data} now={now} />
           </TabsPanel>
           <TabsPanel value="activity">
-            <Activity issue={data} now={now} narrow={peek} />
+            <Activity issue={data} now={now} />
           </TabsPanel>
           <TabsPanel value="evidence">
             <Evidence issue={data} now={now} />
@@ -101,7 +101,7 @@ export function IssueView({
           </TabsPanel>
         </Tabs>
         <aside aria-label="About this Issue" className={cn('flex min-w-0 flex-col gap-8', !peek && '@wide:w-88')}>
-          <Properties issue={data} now={now} />
+          <Properties issue={data} />
           <ChainAround issue={data} />
         </aside>
       </div>

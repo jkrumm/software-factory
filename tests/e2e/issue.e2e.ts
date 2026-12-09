@@ -46,6 +46,12 @@ const tabOf = (page: Page, tab: Tab): Locator => page.getByRole('tab', { name: n
 const section = (scope: Locator | Page, name: string | RegExp): Locator => scope.getByRole('region', { name })
 const panel = (page: Page): Locator => page.getByRole('tabpanel')
 const aside = (page: Page): Locator => page.getByRole('complementary', { name: 'About this Issue' })
+const workFold = (page: Page): Locator => page.getByRole('button', { name: /^How the agent worked/ })
+const openWork = async (page: Page) => {
+  await workFold(page).click()
+  await expect(workFold(page)).toHaveAttribute('aria-expanded', 'true')
+}
+const showAgentSteps = (page: Page) => page.getByRole('button', { name: 'Show agent steps' }).click()
 const fact = (scope: Locator | Page, label: string): Locator =>
   scope
     .locator('dt', { hasText: new RegExp(`^${label}$`) })
@@ -54,6 +60,8 @@ const fact = (scope: Locator | Page, label: string): Locator =>
 const count = (n: number) => n.toLocaleString('en-US')
 const stat = (page: Page, title: string): Locator =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+
+const AGENT_KINDS = new Set(['admitted', 'lead_started', 'seated', 'noted', 'woken', 'lead_gone'])
 
 const NO_IDS = /issue_\d+|lead-\d+|#\d+|\b(decision|artifact|errand|signal)_[a-z0-9]+/
 
@@ -97,7 +105,8 @@ test('the header shows title, kind, state, project, regressions and the facts', 
   await expect(header.getByText(/^Filed /)).toBeVisible()
   await expect(header.getByText(/^(closed|updated) /)).toBeVisible()
   await expect(header.locator('dt')).toHaveCount(0)
-  await expect(fact(aside(page), 'Seat')).toBeVisible()
+  await expect(fact(aside(page), 'Project')).toBeVisible()
+  await expect(aside(page).getByText('Seat', { exact: true })).toHaveCount(0)
   await noIds(page, idsOf(issue))
 })
 
@@ -149,7 +158,8 @@ test('a Gone attempt carries an InfoHint with the generated text', async ({ page
     await route.fulfill({ response, json: body })
   })
   await open(page, working)
-  const row = section(page, 'Attempts').getByRole('listitem').first()
+  await openWork(page)
+  const row = section(page, 'Attempts').getByRole('row').nth(1)
   await expect(row.getByText('Gone', { exact: true })).toBeVisible()
   await expectHint(row, 'gone')
 })
@@ -161,13 +171,14 @@ test('the working Issue has no regression badge and shows its live attempt', asy
   await open(page, working)
   await expect(page.getByRole('heading', { level: 1, name: issue.title })).toBeVisible()
   await expect(page.getByText(/^Regressed \d+×$/)).toHaveCount(0)
+  await openWork(page)
   const attempts = section(page, 'Attempts')
   const live = issue.sessions.at(-1)
   if (!live) throw new Error('no attempt')
-  const row = attempts.getByRole('listitem').nth(issue.sessions.length - 1)
-  await expect(row).toContainText(`Attempt ${issue.sessions.length}`)
-  await expect(row).toContainText(SESSION_WORD[live.state] ?? '')
-  await expect(row).toContainText(`Turn ${live.turn}`)
+  const cells = attempts.getByRole('row').nth(issue.sessions.length).getByRole('cell')
+  await expect(cells.nth(0)).toHaveText(String(issue.sessions.length))
+  await expect(cells.nth(1)).toContainText(SESSION_WORD[live.state] ?? '')
+  await expect(cells.nth(2)).toHaveText(String(live.turn))
   await expect(page.getByText('On you', { exact: true })).toHaveCount(0)
   await noIds(page, idsOf(issue))
 })
@@ -180,7 +191,7 @@ test('the tabs are reachable by click and by link, keep the tab on reload and co
   const issue = await detailOf(apiUrl, rich)
   const counts: Record<Tab, number | null> = {
     overview: null,
-    activity: issue.timeline.length,
+    activity: issue.timeline.filter((line) => !AGENT_KINDS.has(line.kind)).length,
     evidence: issue.shipping.length + issue.evidence.length,
     checkpoints: issue.asks.length + issue.artifacts.length,
   }
@@ -211,7 +222,7 @@ test('the tabs are reachable by click and by link, keep the tab on reload and co
   }
   await page.goto(`/issues/${numberOf(rich)}?tab=x`)
   await expect(tabOf(page, 'overview')).toHaveAttribute('aria-selected', 'true')
-  await expect(section(page, 'Attempts')).toBeVisible()
+  await expect(workFold(page)).toBeVisible()
 })
 
 test('the arrow keys move between the tabs', async ({ page }) => {
@@ -231,11 +242,19 @@ test('the arrow keys move between the tabs', async ({ page }) => {
   await expect(tabOf(page, 'evidence')).toBeFocused()
 })
 
-test('the overview figures are the totals of the API, with a bar per attempt', async ({ page, apiUrl }) => {
+test('the agent fold is closed on load, opens on a click and holds the totals of the API', async ({ page, apiUrl }) => {
   const { rich } = seeded()
   const issue = await detailOf(apiUrl, rich)
   await open(page, rich)
   const { insights } = issue
+  await expect(workFold(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(workFold(page)).toContainText(`${issue.sessions.length} attempts`)
+  if (insights.turns > 0) await expect(workFold(page)).toContainText(`${count(insights.turns)} turn`)
+  else await expect(workFold(page)).toContainText('not counted')
+  await expect(stat(page, 'Turns')).toBeHidden()
+  await openWork(page)
+  await expect(fact(panel(page), 'Seat')).toBeVisible()
+  await expect(fact(panel(page), 'Account')).toBeVisible()
   await expect(stat(page, 'Turns').locator('span.tabular-nums')).toHaveText(count(insights.turns))
   // no token was counted while the figures are partial, or turns ran and none was: the card reads a dash with its reason, never a 0
   const { input, output, cacheRead, cacheWrite } = insights.tokens
@@ -246,10 +265,12 @@ test('the overview figures are the totals of the API, with a bar per attempt', a
     await expect(stat(page, 'Tokens out')).toContainText(count(input))
   } else {
     await expect(stat(page, 'Tokens out').locator('span.tabular-nums').first()).toHaveText('–')
-    await expect(stat(page, 'Tokens out').locator('[data-slot="stat-sub"]')).toContainText('no tokens')
+    await expect(stat(page, 'Tokens out').locator('[data-slot="stat-sub"]')).toContainText('No tokens')
     await expect(stat(page, 'Cache read share').locator('span.tabular-nums').first()).toHaveText('–')
   }
-  await expect(stat(page, 'Active time').locator('span.tabular-nums')).toHaveText(/^[\d.]+ (ms|s|min)$/)
+  await expect(stat(page, 'Active time').locator('span.tabular-nums').first()).toHaveText(
+    insights.workingMs > 0 ? /^[\d.]+ (ms|s|min)$/ : '–',
+  )
   for (const [title, pick] of [
     ['Turns', (s: ReadIssueDetail['sessions'][number]) => s.insights.turns],
     ...(tokensCounted
@@ -257,6 +278,10 @@ test('the overview figures are the totals of the API, with a bar per attempt', a
       : []),
   ] as const) {
     const chart = stat(page, title).getByRole('group', { name: new RegExp(`^${title}: 2 values`) })
+    if (issue.sessions.every((session) => pick(session) === 0)) {
+      await expect(chart).toHaveCount(0)
+      continue
+    }
     await expect(chart).toBeVisible()
     for (const [i, session] of issue.sessions.entries()) {
       const row = chart.getByRole('row', { name: new RegExp(`^Attempt ${i + 1}`) })
@@ -266,12 +291,15 @@ test('the overview figures are the totals of the API, with a bar per attempt', a
 
   const attempts = section(page, 'Attempts')
   await expect(attempts.getByRole('heading', { level: 2 })).toHaveText('Attempts')
-  await expect(attempts.getByRole('listitem')).toHaveCount(issue.sessions.length)
+  await expect(attempts.getByRole('row')).toHaveCount(issue.sessions.length + 1)
   for (const [i, session] of issue.sessions.entries()) {
-    const row = attempts.getByRole('listitem').nth(i)
-    await expect(row).toContainText(`Attempt ${i + 1}`)
-    await expect(row).toContainText(SESSION_WORD[session.state] ?? '')
-    await expect(row).toContainText(`Turn ${session.turn}`)
+    const cells = attempts
+      .getByRole('row')
+      .nth(i + 1)
+      .getByRole('cell')
+    await expect(cells.nth(0)).toHaveText(String(i + 1))
+    await expect(cells.nth(1)).toContainText(SESSION_WORD[session.state] ?? '')
+    await expect(cells.nth(2)).toHaveText(String(session.turn))
   }
 
   // a titled card, not a named region: its heading names it
@@ -291,10 +319,19 @@ test('the overview figures are the totals of the API, with a bar per attempt', a
   await noIds(page, idsOf(issue))
 })
 
-test('the activity is one row per event, oldest first, under its attempt', async ({ page, apiUrl }) => {
+test('History hides the agent steps until asked, then is one row per event under its attempt', async ({
+  page,
+  apiUrl,
+}) => {
   const { rich } = seeded()
   const issue = await detailOf(apiUrl, rich)
   await open(page, rich, 'activity')
+  const milestones = issue.timeline.filter((line) => !AGENT_KINDS.has(line.kind))
+  expect(milestones.length).toBeLessThan(issue.timeline.length)
+  await expect(panel(page).getByRole('listitem')).toHaveCount(milestones.length)
+  await expect(panel(page).getByRole('heading', { level: 3 })).toHaveCount(0)
+  await showAgentSteps(page)
+  await expect(page.getByRole('button', { name: 'Hide agent steps' })).toBeVisible()
   const rows = panel(page).getByRole('listitem')
   await expect(rows).toHaveCount(issue.timeline.length)
   const texts = await rows.allInnerTexts()
@@ -307,7 +344,6 @@ test('the activity is one row per event, oldest first, under its attempt', async
 
   const headings = await panel(page).getByRole('heading', { level: 3 }).allInnerTexts()
   expect(headings.filter((h) => /^Attempt \d+$/.test(h))).toEqual(['Attempt 1', 'Attempt 2'])
-  await expect(panel(page).getByText(`${issue.timeline.length} events over`)).toBeVisible()
 
   const gone = issue.timeline.find((line) => line.kind === 'lead_gone')
   if (!gone) throw new Error('the rich Issue lost no lead')
@@ -328,9 +364,15 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   expect(passed.attempt).toBe(1)
   expect(regressed.attempt).toBe(2)
 
-  const first = section(page, /attempt 1$/)
+  // the later ship is first in the list
+  const second = section(page, /^Shipped/).nth(0)
+  const first = section(page, /^Shipped/).nth(1)
   await expect(first.getByText('Passed', { exact: true })).toBeVisible()
-  await expect(first.getByText('2 commits')).toBeVisible()
+  await expect(first.getByText('a1b2c3d b2c3d4e')).toBeHidden()
+  const inner = first.getByRole('button', { name: 'Commits and checks' })
+  await expect(inner).toHaveAttribute('aria-expanded', 'false')
+  await inner.click()
+  await expect(first.getByText('Attempt 1 · 2 commits')).toBeVisible()
   await expect(first.getByText('a1b2c3d b2c3d4e')).toBeVisible()
   await expect(first.getByText('Review: present')).toBeVisible()
   await expect(first.getByText(/Watch: Passed .* window of 1 minute/)).toBeVisible()
@@ -340,9 +382,9 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   await expect(first.getByText('no CSV header yet')).toBeVisible()
   await expect(first.getByText('All 2 checks passed.')).toBeVisible()
 
-  const second = section(page, /attempt 2$/)
   await expect(second.getByText('Regressed', { exact: true })).toBeVisible()
-  await expect(second.getByText('1 commit', { exact: true })).toBeVisible()
+  await second.getByRole('button', { name: 'Commits and checks' }).click()
+  await expect(second.getByText('Attempt 2 · 1 commit', { exact: true })).toBeVisible()
   await expect(second.getByText('c3d4e5f')).toBeVisible()
   await expect(second.getByText(/Watch: Regressed .* window of 1 minute/)).toBeVisible()
   await expect(second.getByText('the probe reports free disk space')).toBeVisible()
@@ -350,8 +392,6 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   expect(regressed.checks).toHaveLength(1)
   expect(regressed.checks[0]?.result).toBe('red')
   await expect(second.getByText(regressed.checks[0]?.summary ?? 'missing')).toBeVisible()
-  const order = await panel(page).getByRole('heading', { level: 2 }).allInnerTexts()
-  expect(order.findIndex((h) => h.endsWith('attempt 2'))).toBeLessThan(order.findIndex((h) => h.endsWith('attempt 1')))
 
   expect(issue.evidence.length).toBeGreaterThan(0)
   const fold = page.getByRole('button', { name: /^Recorded evidence/ })
@@ -436,7 +476,7 @@ test('an Issue with no chain says it waits on nothing', async ({ page }) => {
   const { rich } = seeded()
   await open(page, rich)
   await expect(aside(page).getByText('This Issue waits on nothing and nothing waits on it.')).toBeVisible()
-  await expect(section(aside(page), 'Properties')).toBeVisible()
+  await expect(section(aside(page), 'About')).toBeVisible()
 })
 
 test('an unknown Issue says so', async ({ page }) => {
@@ -462,7 +502,7 @@ const scrolls = async (page: Page) =>
 test('the page uses the width of a large screen', async ({ page }) => {
   const { rich } = seeded()
   await open(page, rich)
-  await expect(section(page, 'Attempts')).toBeVisible()
+  await expect(workFold(page)).toBeVisible()
   const main = await page.locator('[data-slot="tabs"]').boundingBox()
   const side = await aside(page).boundingBox()
   if (!main || !side) throw new Error('no layout')
@@ -484,6 +524,10 @@ test.describe('on a phone', () => {
       await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
       const current = page.getByRole('tabpanel', { name: new RegExp(`^${TAB_NAME[tab]}`) })
       await expect(current).toBeVisible()
+      // what each tab keeps behind a click must fit too
+      if (tab === 'overview') await openWork(page)
+      if (tab === 'activity') await showAgentSteps(page)
+      if (tab === 'evidence') await current.getByRole('button', { name: 'Commits and checks' }).first().click()
       await networkQuiet(page)
       const widths = await scrolls(page)
       expect(widths.scroll, `${tab} scrolls sideways`).toBeLessThanOrEqual(widths.client)

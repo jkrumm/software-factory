@@ -54,13 +54,16 @@ const FAILED_KINDS = new Set(['stalled', 'regressed'])
 
 const dayKey = (date: Date): string => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 
+/** "9 Nov 14:02": History's own times, a day and a minute. */
+const dayWords = (date: Date): string =>
+  `${date.getDate()} ${MONTHS[date.getMonth()]} ${format.time(date, { hour12: false, hour: '2-digit', minute: '2-digit' })}`
+
 /** "14:02:11", or "9 Nov 14:02" when the day differs from the previous step's. */
 function clockWords(date: Date, previous: Date | null): string {
   if (previous === null || dayKey(previous) === dayKey(date)) {
     return format.time(date, { second: '2-digit', hour12: false })
   }
-  const time = format.time(date, { hour12: false, hour: '2-digit', minute: '2-digit' })
-  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${time}`
+  return dayWords(date)
 }
 
 /** The part of "Stalled: reason" after the first ": "; undefined for the bare "Stalled.". */
@@ -68,6 +71,55 @@ const detailOf = (text: string): string | undefined => {
   const index = text.indexOf(': ')
   return index === -1 ? undefined : text.slice(index + 2)
 }
+
+/** The event kinds that only move the agents: History leaves them out until asked. */
+const AGENT_KINDS = new Set(['admitted', 'lead_started', 'seated', 'noted', 'woken', 'lead_gone'])
+
+/** The lines a person reads History for: all but the agents' own steps. */
+export const milestoneLines = (timeline: ReadIssueDetail['timeline']): ReadIssueDetail['timeline'] =>
+  timeline.filter((line) => !AGENT_KINDS.has(line.kind))
+
+/** A timeline line as a step, without its duration. */
+function stepOf(line: ReadIssueDetail['timeline'][number], index: number, at: string): ActivityStep {
+  const failed = FAILED_KINDS.has(line.kind)
+  const label = plainLine(line.text)
+  return {
+    id: `${index}-${line.kind}`,
+    kind: line.kind,
+    label,
+    at,
+    failed: failed || undefined,
+    detail: failed ? detailOf(label) : undefined,
+  }
+}
+
+/** History at rest: the milestones, oldest first, with no attempt and no duration. */
+export const milestoneActivity = (timeline: ReadIssueDetail['timeline']): ActivityStep[] =>
+  milestoneLines(timeline).map((line, index) => stepOf(line, index, dayWords(new Date(line.at))))
+
+/** The figures the closed fold "How the agent worked" says: attempts, active time, turns, cost; never a counted zero. */
+export function workedWords(input: {
+  attempts: number
+  /** null while no working time is counted */
+  active: string | null
+  turns: number
+  cost: string | null
+}): string[] {
+  if (input.attempts === 0) return ['no attempt yet']
+  const plural = (n: number, word: string) => `${format.number(n)} ${word}${n === 1 ? '' : 's'}`
+  // an attempt that has only just begun: one phrase, not a row of "not yet"
+  if (input.active === null && input.turns === 0 && input.cost === null)
+    return [plural(input.attempts, 'attempt'), 'figures not counted yet']
+  return [
+    plural(input.attempts, 'attempt'),
+    input.active === null ? 'no active time yet' : `${input.active} active`,
+    input.turns === 0 ? 'no turns yet' : plural(input.turns, 'turn'),
+    input.cost ?? 'cost not counted',
+  ]
+}
+
+/** The reason the cost is a dash. */
+export const COST_NOT_COUNTED = 'The usage data has no cost for this Issue yet.'
 
 /** The timeline as steps grouped by attempt; a line with no known attempt joins the previous line's group. */
 export function activityGroups(input: {
@@ -94,18 +146,10 @@ export function activityGroups(input: {
     const next = input.timeline[index + 1]
     const end = next ? Date.parse(next.at) : input.closed ? null : input.now
     const date = new Date(at)
-    const failed = FAILED_KINDS.has(line.kind)
-    const label = plainLine(line.text)
-    const step: ActivityStep = {
-      id: `${index}-${line.kind}`,
-      kind: line.kind,
-      label,
-      at: clockWords(date, previousDate),
+    groups.at(-1)?.steps.push({
+      ...stepOf(line, index, clockWords(date, previousDate)),
       durationMs: end === null ? undefined : Math.max(0, end - at),
-      failed: failed || undefined,
-      detail: failed ? detailOf(label) : undefined,
-    }
-    groups.at(-1)?.steps.push(step)
+    })
     previousDate = date
   })
   return groups
@@ -135,7 +179,7 @@ export function cacheShare(tokens: ReadIssueDetail['insights']['tokens']): numbe
 type Insights = ReadIssueDetail['insights']
 
 /** The reason a token figure is a dash. */
-export const TOKENS_NOT_COUNTED = 'The usage data has no tokens for this Issue yet.'
+export const TOKENS_NOT_COUNTED = 'No tokens counted yet.'
 /** The reason a tool-call figure is a dash. */
 export const TOOL_CALLS_NOT_COUNTED = 'The usage data does not count tool calls.'
 /** The reason a subagent figure is a dash. */
@@ -220,7 +264,7 @@ export function tabCounts(
   const tally = checkpointTally(issue)
   return {
     overview: null,
-    activity: issue.timeline.length,
+    activity: milestoneLines(issue.timeline).length,
     evidence: issue.shipping.length + issue.evidence.length,
     checkpoints: tally.decisions + tally.artifacts,
   }

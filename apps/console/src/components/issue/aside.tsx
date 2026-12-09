@@ -1,43 +1,18 @@
-import { useFormat } from 'basalt-ui'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { Facts, Section as PageSection } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit/lozenge'
-import { SeatBadge } from '@/components/kit/seat-badge'
-import { MeterBar } from '@/components/kit/meter-bar'
 import { orNone } from '@/components/kit/or-none'
 import { Section } from '@/components/kit/section'
 import { Skeleton } from '@/components/kit/skeleton'
 import { issueNumber, lozengeOf } from '@/lib/chain'
 import { originWords } from '@/lib/issue'
-import { type ChainLink, chainAround, dollars, sizeLetter } from '@/lib/issue-page'
+import { type ChainLink, chainAround, sizeLetter } from '@/lib/issue-page'
 import { useChain } from '@/queries/work'
-import { accountMeter, resetWords } from '@/lib/strip'
 import { ProjectChip } from './project-chip'
 import { LINK_CLASS, SourceLink } from './source-link'
 
 type Issue = ReadIssueDetail
-
-const seatWords = ({ tier, effort, role }: NonNullable<Issue['ranOn']>) =>
-  [tier, effort, role].filter(Boolean).join(' · ')
-
-function WeeklyQuota({ issue, now }: { issue: Issue; now: number }) {
-  if (!issue.quota) return null
-  const meter = accountMeter(issue.quota, new Date(now))
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p className="tabular-nums">
-        {meter.weeklyPct === null ? 'No reading' : `${meter.weeklyPct}%`}
-        <span className="text-muted-foreground">
-          {' '}
-          · resets {resetWords(issue.quota.weeklyResetsAt, new Date(now))}
-          {meter.note ? ` (${meter.note})` : ''}
-        </span>
-      </p>
-      {meter.weeklyPct === null ? null : <MeterBar value={meter.weeklyPct / 100} tone={meter.tone} />}
-    </div>
-  )
-}
 
 function WaitsBehind({ issue }: { issue: Issue }) {
   const chain = useChain()
@@ -50,12 +25,11 @@ function WaitsBehind({ issue }: { issue: Issue }) {
   )
 }
 
-export function Properties({ issue, now }: { issue: Issue; now: number }) {
-  const f = useFormat()
+export function Properties({ issue }: { issue: Issue }) {
   const filed = issue.triage[0]
   const closed = issue.state === 'closed'
   return (
-    <Section title="Properties">
+    <Section title="About">
       <Facts
         rows={[
           { label: 'Project', value: <ProjectChip name={issue.repoName} /> },
@@ -72,20 +46,7 @@ export function Properties({ issue, now }: { issue: Issue; now: number }) {
               ) : null,
             ),
           },
-          { label: 'Seat', value: orNone(issue.ranOn ? seatWords(issue.ranOn) : null) },
-          { label: 'Account', value: orNone(issue.account) },
-          { label: 'Weekly quota', value: orNone(issue.quota ? <WeeklyQuota issue={issue} now={now} /> : null) },
-          { label: 'Models', value: orNone(issue.insights.models.join(', ')) },
-          { label: 'Cost', value: orNone(dollars(issue.insights.cost)) },
-          {
-            label: 'Window points',
-            value: orNone(
-              issue.insights.windowPoints === null
-                ? null
-                : `${f.number(issue.insights.windowPoints, { digits: 1 })} points`,
-            ),
-          },
-          { label: 'Waits behind', value: orNone(issue.heldBy === null ? null : <WaitsBehind issue={issue} />) },
+          ...(issue.heldBy === null ? [] : [{ label: 'Waits behind', value: <WaitsBehind issue={issue} /> }]),
           ...(closed ? [{ label: 'Closed', value: issue.outcome?.replaceAll('_', ' ') ?? 'Closed' }] : []),
         ]}
       />
@@ -110,7 +71,6 @@ function LinkRow({ link }: { link: ChainLink }) {
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {node.repo ? <ProjectChip name={node.repo} /> : null}
-        <SeatBadge seat={node.seat} />
         <Lozenge state={lozengeOf(node).state} />
       </div>
     </li>
@@ -134,7 +94,7 @@ export function ChainAround({ issue }: { issue: Issue }) {
   const chain = useChain()
   const around = chain.data ? chainAround({ chain: chain.data, ref: issue.ref }) : null
   return (
-    <Section title="Chain around this Issue" hint="chain">
+    <Section title="Chain around" hint="chain">
       <div className="flex flex-col gap-4 text-sm">
         {chain.isPending ? (
           <div className="flex flex-col gap-2">

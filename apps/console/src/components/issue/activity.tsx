@@ -24,11 +24,12 @@ import {
   SlidersIcon,
 } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { Button } from 'basalt-ui/ui/button'
+import { useState } from 'react'
 import { EmptyState } from '@/components/kit/empty-state'
 import { Section } from '@/components/kit/section'
-import { StepRail } from '@/components/kit/step-rail'
-import { activityGroups } from '@/lib/issue-page'
-import { spanWords } from '@/lib/needs'
+import { type Step, StepRail } from '@/components/kit/step-rail'
+import { type ActivityStep, activityGroups, milestoneActivity, milestoneLines } from '@/lib/issue-page'
 
 /** The icon of each event kind (`domains/work/events.ts`); a kind not listed is a circle. */
 const KIND_ICON: Record<string, Icon> = {
@@ -58,7 +59,14 @@ const KIND_ICON: Record<string, Icon> = {
   closed: FlagCheckeredIcon,
 }
 
-export function Activity({ issue, now, narrow }: { issue: ReadIssueDetail; now: number; narrow?: boolean }) {
+const iconed = ({ kind, ...step }: ActivityStep): Step => ({
+  ...step,
+  icon: step.failed ? undefined : (KIND_ICON[kind] ?? CircleIcon),
+})
+
+/** The milestones; the agents' own steps, by attempt and with their durations, behind one button. */
+export function Activity({ issue, now }: { issue: ReadIssueDetail; now: number }) {
+  const [agentSteps, setAgentSteps] = useState(false)
   if (issue.timeline.length === 0)
     return (
       <EmptyState
@@ -66,32 +74,30 @@ export function Activity({ issue, now, narrow }: { issue: ReadIssueDetail; now: 
         cause="Its first event shows here when a lead starts or a note arrives."
       />
     )
-  const groups = activityGroups({
-    timeline: issue.timeline,
-    sessions: issue.sessions,
-    now,
-    closed: issue.state === 'closed',
-  })
-  const first = Date.parse(issue.timeline[0]?.at ?? '')
-  const last = Date.parse(issue.timeline.at(-1)?.at ?? '')
-  const count = issue.timeline.length
+  const hidden = issue.timeline.length > milestoneLines(issue.timeline).length
+  const groups = agentSteps
+    ? activityGroups({ timeline: issue.timeline, sessions: issue.sessions, now, closed: issue.state === 'closed' })
+    : []
   return (
-    <div className="flex flex-col gap-8">
-      <p className="text-sm text-muted-foreground">
-        <span className="tabular-nums">{count}</span> {count === 1 ? 'event' : 'events'} over{' '}
-        <span className="tabular-nums">{spanWords(Math.max(0, last - first))}</span>
-      </p>
-      {groups.map((group) => (
-        <Section key={group.key} title={group.title} level={3}>
-          <StepRail
-            wrap={narrow}
-            steps={group.steps.map(({ kind, ...step }) => ({
-              ...step,
-              icon: step.failed ? undefined : (KIND_ICON[kind] ?? CircleIcon),
-            }))}
-          />
-        </Section>
-      ))}
+    <div className="flex flex-col gap-4">
+      {hidden ? (
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" onClick={() => setAgentSteps(!agentSteps)}>
+            {agentSteps ? 'Hide agent steps' : 'Show agent steps'}
+          </Button>
+        </div>
+      ) : null}
+      {agentSteps ? (
+        <div className="flex flex-col gap-8">
+          {groups.map((group) => (
+            <Section key={group.key} title={group.title} level={3}>
+              <StepRail wrap steps={group.steps.map(iconed)} />
+            </Section>
+          ))}
+        </div>
+      ) : (
+        <StepRail wrap steps={milestoneActivity(issue.timeline).map(iconed)} />
+      )}
     </div>
   )
 }
