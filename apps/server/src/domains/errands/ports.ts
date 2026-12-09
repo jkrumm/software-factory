@@ -61,7 +61,7 @@ export interface ErrandRecord {
   /** when the owner pressed Approve: the server ran (or is running) its command on the mini */
   approvedAt: Date | null
   /** set when the orchestrator gave that Approve on his word; absent or null for his own */
-  approvalRelayedBy?: 'orchestrator' | null
+  approvalRelayedBy?: 'orchestrator' | 'away' | null
   /** what makes it the same need as another (`domains/errands/match.ts`); null for an Errand raised before it existed */
   matchKey: string | null
 }
@@ -170,7 +170,7 @@ export interface ErrandStore {
   /** the Issues that joined it, oldest first */
   joinsOf(id: ErrandId): Promise<ErrandJoin[]>
   /** the owner approved: its command is running on the mini now (status `running`, attempts unchanged); false when it is done, or another run is going (one that began within `staleBefore` or later) */
-  startApprovedRun(id: ErrandId, at: Date, staleBefore: Date, relayedBy?: 'orchestrator'): Promise<boolean>
+  startApprovedRun(id: ErrandId, at: Date, staleBefore: Date, relayedBy?: 'orchestrator' | 'away'): Promise<boolean>
   turnAwayErrand(id: ErrandId, away: { at: Date; by: 'rule' | 'judge'; reason: string }): Promise<boolean>
   /** an Errand a rule refused when it was raised or requested: only counted (the part `errands_refused_by_rule_share` of the Errand KPI) */
   insertErrandRefusal(refusal: { at: Date; rule: string; source: string | null }): Promise<void>

@@ -315,6 +315,11 @@ export interface CheckpointStore {
   planPage(page: Page, at: Date): Promise<boolean>
   /** a checkpoint settled: its unsent pages are never sent */
   cancelPages(checkpoint: string, at: Date): Promise<void>
+  /**
+   * The unsent pages planned in [from, to) that are no incident's are never sent: the window an away record held them in has
+   * ended. Answers how many.
+   */
+  cancelPagesPlannedIn(input: { from: Date; to: Date; at: Date }): Promise<number>
   /** takes the due pages for a send; `incidentsOnly` leaves every page of an Issue that is no incident where it is */
   claimPages(input: {
     now: Date

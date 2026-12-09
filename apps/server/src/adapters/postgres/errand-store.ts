@@ -61,7 +61,7 @@ const ErrandRow = z.object({
   screen_wait: z.enum(SCREEN_WAITS).nullable(),
   need: z.enum(NEEDS).nullable(),
   approved_at: z.date().nullable(),
-  approval_relayed_by: z.literal('orchestrator').nullable(),
+  approval_relayed_by: z.enum(['orchestrator', 'away']).nullable(),
   match_key: z.string().nullable(),
 })
 

@@ -386,6 +386,20 @@ export function defaultDue(form: Pick<DecisionForm, 'noAnswer'>, askedAt: Date, 
   return now.getTime() >= askedAt.getTime() + waitMinutes * 60_000 ? label : null
 }
 
+/** While the owner is away, a look Decision nobody answered this long takes its recommendation. */
+const AWAY_LOOK_WAIT_MS = 24 * 60 * 60_000
+
+/**
+ * The recommendation taken while the owner is away: a Decision of class look, with no default of its own, whose recommendation
+ * is a reversible option and which has been open for 24 hours. Null otherwise: every other class parks for him.
+ */
+export function awayLookDue(form: DecisionForm, askedAt: Date, now: Date): string | null {
+  if (form.class !== 'look' || form.noAnswer.default !== null) return null
+  if (now.getTime() < askedAt.getTime() + AWAY_LOOK_WAIT_MS) return null
+  const option = form.options.find((candidate) => candidate.label === form.recommendation)
+  return option?.reversible ? option.label : null
+}
+
 /** When the default is taken; null for a Decision with none. Derived from the fact that it was asked. */
 export function defaultAt(form: Pick<DecisionForm, 'noAnswer'>, askedAt: Date): Date | null {
   const { default: label, waitMinutes } = form.noAnswer

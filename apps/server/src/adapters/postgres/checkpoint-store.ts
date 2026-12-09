@@ -860,6 +860,19 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         WHERE checkpoint = ${checkpoint} AND sent_at IS NULL AND cancelled_at IS NULL`
     },
 
+    async cancelPagesPlannedIn({ from, to, at }) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.checkpoint_pages SET cancelled_at = ${at}
+        WHERE sent_at IS NULL AND cancelled_at IS NULL AND planned_at >= ${from} AND planned_at < ${to}
+          AND COALESCE((
+            SELECT e.payload->>'kind' FROM factory.issue_events e
+            WHERE e.issue_id = checkpoint_pages.issue_id AND e.kind IN ('filed', 'settled') AND e.result = 'applied'
+              AND e.payload->>'kind' IS NOT NULL
+            ORDER BY e.version DESC LIMIT 1), '') <> 'incident'
+        RETURNING key`
+      return rows.length
+    },
+
     async claimPages({ now, until, limit, incidentsOnly }) {
       const rows: unknown[] = await tx`
         WITH due AS (

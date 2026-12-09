@@ -2,6 +2,8 @@ title: "Away: hold the pages, take look defaults after 24 hours, run signed Erra
 seat:
   role: lead
   moveUp: true
+issue: 6203
+outcome: done
 after:
   - pg-away-switch
 facts:

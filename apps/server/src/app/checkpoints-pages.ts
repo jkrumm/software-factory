@@ -1,3 +1,4 @@
+import { awayStateAt } from '../domains/capacity/away.ts'
 import { isQuiet, PAGE_LEASE_MS, pageBackoffMs } from '../domains/checkpoints/page.ts'
 import type { Notifier } from '../domains/checkpoints/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
@@ -5,6 +6,7 @@ import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reconcileAway } from './away.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
+import { awayEndedAt, awayRecord, runSignedErrands } from './checkpoints-away.ts'
 import { screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
 import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
 import { recheckOpen, type Rechecked } from './checkpoints-recheck.ts'
@@ -32,23 +34,28 @@ export interface PagesSent {
  * 5 min, and is tried again for as long as the checkpoint is open (a line that was down or not yet configured still reaches
  * the owner). A sent page is never sent again; after a crash between a send and its record the
  * next boot gives the claim back and the page goes again (at-least-once). In the quiet hours (`isQuiet`) only an incident's pages go; the
- * rest, a retry among them, go at 07:00.
+ * rest, a retry among them, go at 07:00. While the owner's away record is active the same holds all day: the pages planned in
+ * its window are held, and cancelled once it has ended, so no flood arrives on his return.
  */
 export async function sendDuePages(
   deps: PageDeps,
   limit = SEND_BATCH,
 ): Promise<Result<PagesSent, CheckpointError | PortError>> {
   const now = deps.clock.now()
-  const claimed = await deps.uow.run(async ({ checkpoints }) =>
-    ok(
+  const away = await awayRecord(deps)
+  const awayState = away === null ? null : awayStateAt(away, now)
+  const claimed = await deps.uow.run(async ({ checkpoints }) => {
+    if (away !== null && awayState === 'ended')
+      await checkpoints.cancelPagesPlannedIn({ from: away.from, to: awayEndedAt(away), at: now })
+    return ok(
       await checkpoints.claimPages({
         now,
         until: new Date(now.getTime() + PAGE_LEASE_MS),
         limit,
-        incidentsOnly: isQuiet(now),
+        incidentsOnly: isQuiet(now) || awayState === 'active',
       }),
-    ),
-  )
+    )
+  })
   if (!claimed.ok) return claimed
 
   const sends = await Promise.all(claimed.value.map(async (page) => ({ page, result: await deps.notifier.send(page) })))
@@ -78,6 +85,8 @@ export async function sendDuePages(
 export interface PassReport {
   decisions: DecisionOutcome[]
   errands: ErrandScreened[]
+  /** the Errands run by away: the owner's away record signed their command */
+  signed: string[]
   specs: SpecRouted[]
   rechecks: Rechecked[]
   reviews: ReviewLooked[]
@@ -105,6 +114,8 @@ export async function runCheckpointPass(
   if (!decisions.ok) return decisions
   const errands = await screenErrands(deps)
   if (!errands.ok) return errands
+  const signed = await runSignedErrands(deps)
+  if (!signed.ok) return signed
   const specs = await routeSpecs(deps)
   if (!specs.ok) return specs
   const pages = await sendDuePages(deps)
@@ -112,6 +123,7 @@ export async function runCheckpointPass(
   return ok({
     decisions: decisions.value,
     errands: errands.value,
+    signed: signed.value.map((run) => run.errand.id),
     specs: specs.value,
     rechecks: rechecks.value,
     reviews: reviews.value,

@@ -104,6 +104,8 @@ export interface AwaySetInput {
   reach: AwayReach
   workRepos: AwayWork
   freeze: readonly string[]
+  /** the commands he signs for the time away, already normalized by the caller (`normalizeCommand`); blanks and repeats are dropped */
+  sign: readonly string[]
   letterTz: string | null
   /** the cap on the metered credit for the whole window, in dollars; null: none */
   creditCapUsd: number | null
@@ -174,7 +176,7 @@ export function buildAway(
     freeze: [...new Set(input.freeze)],
     creditCapUsd: input.creditCapUsd,
     creditBaselineUsd: input.creditCapUsd === null ? null : spendUsd,
-    signed: [],
+    signed: [...new Set(input.sign.filter((command) => command !== ''))],
     letterTz,
     setBy: input.by,
     setAt: now,

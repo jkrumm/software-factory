@@ -17,6 +17,7 @@ import { exitedNote } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
 import type { DeskStore, ErrandRecord, PushPort, SyncPort } from '../../domains/errands/ports.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { activeAway } from '../checkpoints-away.ts'
 import { closeLeftErrand, rescreenErrand, resolveErrand, retireErrand, turnBackRan } from '../checkpoints-errands.ts'
 import { tellCheckBroken } from '../checkpoints.ts'
 import { runCheck } from './errands.ts'
@@ -207,7 +208,12 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
     stillOpen.push(errand)
   }
 
-  for (const next of pushQueue(stillOpen, checkpoints.clock.now(), pass.returned, { includePlace: force })) {
+  // while his away record is active no dialog is pushed: nobody is at the MacBook, and a dialog that waits there is answered
+  // late or never. The Errands stay open, listed by `awayParked`; a signed one runs by itself (`runSignedErrands`).
+  const away = await activeAway(checkpoints)
+  const queue =
+    away === null ? pushQueue(stillOpen, checkpoints.clock.now(), pass.returned, { includePlace: force }) : []
+  for (const next of queue) {
     await checkpoints.uow.run(async ({ errands }) => ok(await errands.recordPush(next.id, checkpoints.clock.now())))
     const pushed = await deps.push.push(next.id)
     if (!pushed.ok) {

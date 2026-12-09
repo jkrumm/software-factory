@@ -13,6 +13,7 @@ import {
   hostTimeZone,
   planAwayDrains,
 } from '../domains/capacity/away.ts'
+import { normalizeCommand } from '../domains/errands/match.ts'
 import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -102,11 +103,16 @@ export async function getAway(deps: AwayDeps, input: { log: boolean }): Promise<
 /** `factory away set`: replaces the record and logs the set; a cap stores the spend of this moment as its baseline. A refusal names the command that works. */
 export async function setAway(
   deps: AwayDeps,
-  input: Omit<AwaySetInput, 'freeze'> & { freeze?: readonly string[] },
+  input: Omit<AwaySetInput, 'freeze' | 'sign'> & { freeze?: readonly string[]; sign?: readonly string[] },
 ): Promise<Result<AwayRead, PortError>> {
   const now = deps.clock.now()
   const spend = input.creditCapUsd === null ? null : await deps.spend(now)
-  const built = buildAway({ ...input, freeze: input.freeze ?? AWAY_FREEZE_DEFAULT }, now, hostTimeZone(), spend)
+  const built = buildAway(
+    { ...input, freeze: input.freeze ?? AWAY_FREEZE_DEFAULT, sign: (input.sign ?? []).map(normalizeCommand) },
+    now,
+    hostTimeZone(),
+    spend,
+  )
   if (!built.ok) return built
   const stored = await deps.uow.run(async ({ capacity }) => {
     await capacity.lock()

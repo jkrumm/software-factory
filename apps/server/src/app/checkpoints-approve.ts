@@ -32,10 +32,11 @@ const refused = (detail: string): Result<never, CheckpointError> => fail({ kind:
  *
  * Refused when the Errand is closed, never reached the owner, needs something else than his yes, or runs already. The route
  * is the owner's and, on his word, the orchestrator's (`relayedBy`); docs/architecture.md says what that does and does not guard.
+ * While he is away the checkpoints pass runs the Errands whose command he signed in `factory away set --sign`, marked `away`.
  */
 export async function approveErrand(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId; relayedBy?: 'orchestrator' | undefined },
+  input: { errandId: ErrandId; relayedBy?: 'orchestrator' | 'away' | undefined },
 ): Promise<CheckpointResult<ErrandApproved>> {
   const { commands } = deps
   if (!commands) return err(portError('gone', 'this process has no runner for an approved command'))
@@ -73,7 +74,7 @@ async function runApproved(deps: CheckpointDeps, errand: ErrandRecord): Promise<
       errandId: errand.id,
       note:
         status === 'done'
-          ? `approved by the owner${errand.approvalRelayedBy ? ', relayed by the orchestrator' : ''}, ran on the mini (exit 0)${run.output === '' ? '' : `: ${outputNote(run.output).slice(0, NOTE_MAX)}`}`
+          ? `${errand.approvalRelayedBy === 'away' ? "run by away, the command signed in the owner's away record" : `approved by the owner${errand.approvalRelayedBy ? ', relayed by the orchestrator' : ''}`}, ran on the mini (exit 0)${run.output === '' ? '' : `: ${outputNote(run.output).slice(0, NOTE_MAX)}`}`
           : null,
       run: { status, exit: run.exit, output: run.output },
     })
