@@ -1,4 +1,3 @@
-import { useFormat } from 'basalt-ui'
 import { format } from '@/lib/format'
 import { CheckCircleIcon, XCircleIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
@@ -33,16 +32,6 @@ function Facts({ ship, now }: { ship: Ship; now: number }) {
     <div className="flex flex-col gap-2 text-sm">
       {ship.detail ? <p className="max-w-xl whitespace-pre-wrap">{ship.detail}</p> : null}
       <p>
-        <span className="text-muted-foreground">
-          {ship.commits.length} {ship.commits.length === 1 ? 'commit' : 'commits'}
-        </span>
-        {ship.commits.length > 0 ? (
-          <span className="pl-2 font-mono text-xs tabular-nums break-all">
-            {ship.commits.map((sha) => sha.slice(0, 7)).join(' ')}
-          </span>
-        ) : null}
-      </p>
-      <p>
         {ship.review.present ? 'Review: present' : 'No review'}
         {ship.review.note ? <span className="text-muted-foreground"> ({ship.review.note})</span> : null}
       </p>
@@ -51,12 +40,43 @@ function Facts({ ship, now }: { ship: Ship; now: number }) {
   )
 }
 
+/** What only the agents read of a ship: which attempt, its commits and each CI check. */
+function Internals({ ship }: { ship: Ship }) {
+  const failed = ship.checks.filter((check) => !checkPassed(check.result)).length
+  return (
+    <Fold
+      title="Commits and checks"
+      quiet
+      {...(failed > 0
+        ? { summary: <span className={TONE_TEXT.bad}>{`${failed} failed ${failed === 1 ? 'check' : 'checks'}`}</span> }
+        : {})}
+    >
+      <div className="flex flex-col gap-2 text-sm">
+        <p>
+          <span className="inline-block text-muted-foreground">
+            Attempt {ship.attempt} · {ship.commits.length} {ship.commits.length === 1 ? 'commit' : 'commits'}
+          </span>
+          {ship.commits.length > 0 ? (
+            <span className="pl-2 font-mono text-xs tabular-nums">
+              {ship.commits.map((sha) => sha.slice(0, 7)).join(' ')}
+            </span>
+          ) : null}
+        </p>
+        {ship.checks.length > 0 ? <StepRail wrap steps={checkSteps(ship)} /> : null}
+      </div>
+    </Fold>
+  )
+}
+
 function Acceptance({ ship }: { ship: Ship }) {
   if (ship.result !== 'accepted' || !ship.acceptance) return null
   if (ship.acceptance.length === 0)
     return <p className="text-sm text-muted-foreground">No statement against the acceptance.</p>
   return (
-    <ul className="flex flex-col text-sm">
+    <ul aria-label="Acceptance" className="flex flex-col text-sm">
+      <li aria-hidden="true" className="pb-1 text-xs font-medium text-muted-foreground">
+        Acceptance
+      </li>
       {ship.acceptance.map((line, index) => {
         const met = line.status === 'met'
         const StatusIcon = met ? CheckCircleIcon : XCircleIcon
@@ -78,24 +98,13 @@ function Acceptance({ ship }: { ship: Ship }) {
 }
 
 function ShipSection({ ship, now }: { ship: Ship; now: number }) {
-  const f = useFormat()
   const status = shipStatus(ship)
   return (
-    <Section
-      title={`Shipped ${agoWords(ship.at, now)} · attempt ${ship.attempt}`}
-      aside={
-        <span className="flex items-center gap-3">
-          <time dateTime={ship.at} className="font-mono text-xs tabular-nums">
-            {f.dateTime(new Date(ship.at), 'long')}
-          </time>
-          <Lozenge tone={status.tone}>{status.label}</Lozenge>
-        </span>
-      }
-    >
+    <Section title={`Shipped ${agoWords(ship.at, now)}`} aside={<Lozenge tone={status.tone}>{status.label}</Lozenge>}>
       <div className="flex flex-col gap-4">
         <Facts ship={ship} now={now} />
         <Acceptance ship={ship} />
-        {ship.checks.length > 0 ? <StepRail steps={checkSteps(ship)} /> : null}
+        <Internals ship={ship} />
       </div>
     </Section>
   )

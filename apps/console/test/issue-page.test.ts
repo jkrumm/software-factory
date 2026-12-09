@@ -17,6 +17,9 @@ import {
   SESSION_TONES,
   shipStatus,
   sizeLetter,
+  milestoneActivity,
+  milestoneLines,
+  workedWords,
   TAB_KEYS,
   TAB_LABEL,
   tabCounts,
@@ -422,6 +425,54 @@ test('a last ship whose watch regressed is a row, and what it is shows once', ()
   })
   expect(descriptions({ ...issue, summary: 'Cancelled.' })).toEqual({ header: 'Cancelled.', overview: issue.about })
   expect(waitedWords(2 * 3_600_000)).toBe('2 h')
+})
+
+test('History at rest leaves the agents steps out, with day and minute and no durations', () => {
+  const timeline = [
+    line(at(9, 10, 0), 'filed', 'Filed.'),
+    line(at(9, 10, 1), 'admitted', 'A lead was admitted.'),
+    line(at(9, 10, 2), 'lead_started', 'A lead started.'),
+    line(at(9, 10, 3), 'seated', 'Seated.'),
+    line(at(9, 10, 4), 'noted', 'A note.'),
+    line(at(9, 10, 5), 'woken', 'Woken.'),
+    line(at(9, 10, 6), 'lead_gone', 'The lead ended.'),
+    line(at(10, 8, 7), 'stalled', 'Stalled: no output'),
+  ]
+  expect(milestoneLines(timeline).map((one) => one.kind)).toEqual(['filed', 'stalled'])
+  const steps = milestoneActivity(timeline)
+  expect(steps.map((step) => step.at)).toEqual(['9 Nov 10:00', '10 Nov 08:07'])
+  expect(steps.every((step) => step.durationMs === undefined)).toBe(true)
+  expect(steps.at(-1)).toMatchObject({ failed: true, detail: 'no output' })
+  expect(
+    tabCounts({ timeline, shipping: [], evidence: [], asks: [], artifacts: [], notes: [], atOwner: withHim() })
+      .activity,
+  ).toBe(2)
+})
+
+test('the fold says the work in one line, a dash for an uncounted cost', () => {
+  expect(workedWords({ attempts: 1, active: '72 min', turns: 38, cost: '$2.41' })).toEqual([
+    '1 attempt',
+    '72 min active',
+    '38 turns',
+    '$2.41',
+  ])
+  expect(workedWords({ attempts: 2, active: '1 min', turns: 1, cost: null })).toEqual([
+    '2 attempts',
+    '1 min active',
+    '1 turn',
+    'cost not counted',
+  ])
+  expect(workedWords({ attempts: 1, active: null, turns: 0, cost: null })).toEqual([
+    '1 attempt',
+    'figures not counted yet',
+  ])
+  expect(workedWords({ attempts: 1, active: null, turns: 4, cost: null })).toEqual([
+    '1 attempt',
+    'no active time yet',
+    '4 turns',
+    'cost not counted',
+  ])
+  expect(workedWords({ attempts: 0, active: '0 ms', turns: 0, cost: null })).toEqual(['no attempt yet'])
 })
 
 test('the sizes read as their letters', () => {

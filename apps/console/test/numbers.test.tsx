@@ -61,7 +61,7 @@ test('body sets tabular figures once and no source uses proportional-nums', () =
 
 test('working time floors to whole minutes, so every place that shows it reads the same', () => {
   expect(durationWords(23 * 60_000 + 40_000)).toBe('23 min')
-  for (const file of ['src/components/issue/overview.tsx']) {
+  for (const file of ['src/components/issue/agent.tsx']) {
     const source = readFileSync(join(root, file), 'utf8')
     expect(source).toContain('durationWords(')
     expect(source).not.toMatch(/spanWords\([^)]*workingMs/)
