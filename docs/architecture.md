@@ -130,7 +130,7 @@ triage outcome (`docs/language.md`).
   speaks for him; an unknown repo hears no one, a project the automatic sources its `signals:` lists. Outside text, machine sources and an agent signal with no filer Issue are dropped
   (`work_repo`).
 - **Alert subject**: the monitor a door route names, with the HyperDX group as `<monitor> [<group>]` (`alertSubjectOf`).
-- **Incidents**: alerts on one host or dependency inside `FACTORY_INCIDENT_WINDOW_MIN` join one incident and one Issue while one is still down.
+- **Incidents**: alerts on one host or dependency inside `FACTORY_INCIDENT_WINDOW_MIN` join one incident and one Issue while one is still down. A down that files its own Issue while another Issue of its repo is in its watch regresses that Issue (`regressWatched`); a held down or a join regresses nothing.
 - **Quiet** (`domains/intake/quiet.ts`, no model): an alert whose Issue closed without a ship keeps its subject quiet for 24 h from the
   close; firings in that time wait for the day's end, and an `up` ends the quiet. Three Issues with no ship in seven days make the next
   one `Fix or retune the alert: <subject>` in the project the last closing note names. No source sends a severity.
@@ -195,7 +195,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   a subject still `down` when the hold ended changed nothing and the watch passed. Now each subject (`intake_subjects` rows with a stored alert `down`; a loop's
   finding is none) is one check named `alert`, run with the rest: red while one is down (retried, then a regression), held (`blocked`) while every subject is up for less than
   one alert window, green after. The window is the newest `down`'s `facts.window` end minus start (HyperDX's evaluation interval), between a minute and an hour,
-  else 5 minutes (Kuma sends none). The check is never `inherited`: a change that reaches nothing cannot bring a subject back.
+  else 5 minutes (Kuma sends none). A new `down` that files its own incident while another Issue of the repo is watched also regresses that Issue, with the alert's text (`regressWatched`). The check is never `inherited`: a change that reaches nothing cannot bring a subject back.
 - **Unreached reds** (deploy mode `make`): where every accepted ship deploys nothing and holds only inert paths, a still-red target or probe is stored
   `inherited`, not a regression: it reads the live system the change did not reach (`domains/quality/watch.ts`).
 - **Inherited reds**: a `make` target that failed the same way before the ship, or in another Issue's regressed watch in the last day, counts green and

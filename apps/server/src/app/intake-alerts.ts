@@ -46,7 +46,14 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   const { stayQuiet, afterQuiet, retuned, causeOwner } = createQuiet(d)
 
   /** A `down` while the watch runs is the change breaking something: the Issue goes back to a lead. True when recorded. */
-  async function regressIfWatching(s: Stores, r: Received, alert: Alert, issue: Issue, detail: string): Out<boolean> {
+  async function regressIfWatching(
+    s: Stores,
+    r: Received,
+    alert: Alert,
+    issue: Issue,
+    detail: string,
+    keyPart?: string,
+  ): Out<boolean> {
     if (issue.state !== 'watching') return ok(false)
     // A light lead's first watch that breaks moves the Issue up instead of going back to that lead.
     const moved = await moveUpIfDue({ work: s.work }, deps, {
@@ -58,11 +65,27 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     if (moved.value?.result === 'applied') return ok(true)
     const regressed = await recordIn(s.work, deps, {
       issueId: issue.id,
-      key: keyOf('regressed', 'signal', r.signal.source, alert.subject, alert.event),
+      key: keyOf('regressed', 'signal', r.signal.source, alert.subject, alert.event, ...(keyPart ? [keyPart] : [])),
       event: { kind: 'regressed', payload: { watch: issue.watch, detail }, actor: 'factory' },
     })
     if (!regressed.ok) return regressed
     return ok(regressed.value.result === 'applied')
+  }
+
+  /**
+   * A new alert that files its own Issue while other Issues of its repo are watched: the change may have broken it, so each
+   * watched Issue goes back to its lead with the alert's text. The incident Issue is filed as usual.
+   */
+  async function regressWatched(s: Stores, r: Received, alert: Alert): Out<void> {
+    // Two downs of one repo at once would read a watched Issue at one version and the second write would conflict.
+    await s.intake.lock(`repo:${r.signal.repo}`)
+    for (const id of await s.intake.watchedIn(r.signal.repo as string)) {
+      const issue = await loadIssue(s.work, id)
+      if (!issue) continue
+      const recorded = await regressIfWatching(s, r, alert, issue, noteText(r), issue.id)
+      if (!recorded.ok) return recorded
+    }
+    return ok(undefined)
   }
 
   async function amendOpen(s: Stores, r: Received, alert: Alert, issue: Issue, subject: SubjectRow): Out<Triaged> {
@@ -358,6 +381,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
         : withHeal
     const retitled = await retuned(s, stillRed, stillRed.alert as Alert, ctx.causeOwner ?? null)
     const filing = evidenced(retitled, alert.facts, ctx.evidence ?? null, ctx.quietOver ? null : now)
+    const watched = await regressWatched(s, r, alert)
+    if (!watched.ok) return watched
     return fileNew(s, filing, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), {
       // an Issue moved to the cause's repo is no incident of this host
       groupKey: filing.signal.repo === signal.repo ? groupKey : null,

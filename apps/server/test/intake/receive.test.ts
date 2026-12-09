@@ -575,6 +575,74 @@ describe('a stateful source: one episode per subject', () => {
   })
 })
 
+describe('a new alert while another Issue of its repo is watched', () => {
+  const regressed = (id: string) =>
+    db.sql`SELECT kind FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'regressed'`
+  const file = async (subject: string, event: string, repo: string) =>
+    done(await intake.receive(down('kuma', subject, event, repo))).issue as IssueId
+  const ship = async (id: IssueId) => {
+    for (const [name, ev] of [
+      ['settled', { kind: 'settled', payload: {}, actor: 'factory' }],
+      ['admitted', { kind: 'admitted', payload: {}, actor: 'factory' }],
+      ['shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }],
+    ] as const) {
+      await send(id, name, ev)
+    }
+  }
+  const watch = async (subject: string, event: string, repo: string) => ship(await file(subject, event, repo))
+  beforeEach(() => {
+    projects[1] = project('argo')
+  })
+
+  test('a down that files its own Issue sends the watched Issue of the repo back to its lead', async () => {
+    await watch('api', 'e1', 'argo')
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+    const out = done(await intake.receive(down('kuma', 'cache', 'e2', 'argo')))
+    expect(out).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    expect((await issues()).map((i: { id: string; state: string }) => [i.id, i.state])).toEqual([
+      ['issue_1', 'working'],
+      ['issue_2', 'settling'],
+    ])
+    expect(await regressed('issue_1')).toHaveLength(1)
+  })
+
+  test('two downs of the repo at once file two Issues and regress the watched one once', async () => {
+    await watch('api', 'e1', 'argo')
+    const outs = await Promise.all([
+      intake.receive(down('kuma', 'cache', 'e2', 'argo')),
+      intake.receive(down('kuma', 'queue', 'e3', 'argo')),
+    ])
+    expect(outs.map((out) => done(out).outcome)).toEqual(['filed', 'filed'])
+    expect((await issues())[0]).toMatchObject({ state: 'working' })
+    expect(await regressed('issue_1')).toHaveLength(1)
+  })
+
+  test('a down in another repo leaves the watch alone', async () => {
+    await watch('api', 'e1', 'argo')
+    const out = done(await intake.receive(down('kuma', 'cache', 'e2', 'vps')))
+    expect(out).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+    expect(await regressed('issue_1')).toHaveLength(0)
+  })
+
+  test('two watched Issues of the repo both go back, with no key refused', async () => {
+    const first = await file('api', 'e1', 'argo')
+    const second = await file('db', 'e2', 'argo')
+    await ship(first)
+    await ship(second)
+    expect((await issues()).map((i: { state: string }) => i.state)).toEqual(['watching', 'watching'])
+    const out = done(await intake.receive(down('kuma', 'cache', 'e3', 'argo')))
+    expect(out).toMatchObject({ outcome: 'filed', issue: 'issue_3' })
+    expect((await issues()).map((i: { id: string; state: string }) => [i.id, i.state])).toEqual([
+      ['issue_1', 'working'],
+      ['issue_2', 'working'],
+      ['issue_3', 'settling'],
+    ])
+    expect(await regressed('issue_1')).toHaveLength(1)
+    expect(await regressed('issue_2')).toHaveLength(1)
+  })
+})
+
 describe('correlation: one incident per host', () => {
   test("a VPS outage's alerts from two HyperDX alerts and Kuma make one incident Issue; their ups heal it", async () => {
     const infra = done(await intake.receive(down('hyperdx', 'Infra memory >= 90%', 'down@1')))
@@ -2617,6 +2685,27 @@ describe("a route's grace and the count of repeats", () => {
     const texts = (await noted('issue_1')).map((n) => n.text)
     expect(texts).toHaveLength(2)
     expect(texts[1]).toContain('11 repeats')
+  })
+
+  test('a new down held by the route grace regresses nothing until the heal pass files it', async () => {
+    projects[1] = project('argo')
+    done(await intake.receive(down('kuma', 'api', 'e1', 'argo')))
+    for (const [name, event] of [
+      ['settled', { kind: 'settled', payload: {}, actor: 'factory' }],
+      ['admitted', { kind: 'admitted', payload: {}, actor: 'factory' }],
+      ['shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }],
+    ] as const) {
+      await send('issue_1' as IssueId, name, event)
+    }
+    await route('argo')
+    expect(done(await intake.alert(alert({ event: 'e2' })))).toMatchObject({ outcome: 'held', detail: 'settling' })
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+    clock.advance(11 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect((await issues()).map((i: { id: string; state: string }) => [i.id, i.state])).toEqual([
+      ['issue_1', 'working'],
+      ['issue_2', 'settling'],
+    ])
   })
 
   test('a down during a watch is recorded at once', async () => {
