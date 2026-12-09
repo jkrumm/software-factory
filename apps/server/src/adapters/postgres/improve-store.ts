@@ -78,7 +78,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       await tx`
         INSERT INTO factory.friction_passes (id, at, window_from, window_to, issues, filed, over_budget, failed)
         VALUES (${pass.id}, ${pass.at}, ${pass.windowFrom}, ${pass.windowTo}, ${pass.issues},
-          ${JSON.stringify(pass.filed)}::jsonb, ${JSON.stringify(pass.overBudget)}::jsonb, ${JSON.stringify(pass.failed)}::jsonb)`
+          ${JSON.stringify(pass.filed)}::text::jsonb, ${JSON.stringify(pass.overBudget)}::text::jsonb, ${JSON.stringify(pass.failed)}::text::jsonb)`
     },
 
     async recordHostSample(at, sample, leads) {
