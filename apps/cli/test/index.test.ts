@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { listedVerbs, VERB_CALLERS, VERB_DOCS } from '@software-factory/contract'
+import { callersOfVerb, listedVerbs, VERB_CALLERS, VERB_DOCS } from '@software-factory/contract'
 import * as z from 'zod'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { commandList, run } from '../src/run.ts'
@@ -115,8 +115,7 @@ describe('factory --help', () => {
 
   test.each(['read', 'hermes'] as const)('the %s index lists every read verb its class may call', (caller) => {
     const granted = VERB_DOCS.filter(
-      (doc) =>
-        doc.task === 'read' && (doc.callers ?? VERB_CALLERS[doc.callersLike ?? doc.command] ?? []).includes(caller),
+      (doc) => doc.task === 'read' && callersOfVerb(doc, VERB_CALLERS).includes(caller),
     ).map((doc) => doc.command)
     expect(granted.length).toBeGreaterThan(0)
     expect(commandsFor(caller)).toEqual(expect.arrayContaining(granted))
