@@ -45,7 +45,7 @@ procedure once. It is filed only when it clears the bar; versions still inside t
 | It is filed when | Default |
 |-|-|
 | a high or critical advisory has a fixed version | always |
-| a runtime dependency is a major behind (non-dev npm, Cargo, Python, Swift, a Docker base image) | always; dev tools and GitHub Actions do not file alone |
+| a runtime dependency is a major behind (non-dev npm, Cargo, Python, Swift, a Docker base image, a Bun or Node pin) | always; dev tools and GitHub Actions do not file alone |
 | a runtime dependency is a minor or more behind and its latest is at least this old | 30 days |
 | this many dependencies are behind in all, dev tools and patches included | 10 |
 
