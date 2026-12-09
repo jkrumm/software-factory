@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { freshFor } from '../src/kernel/fresh-for.ts'
+import { freshFor, sharedRun } from '../src/kernel/fresh-for.ts'
 
 test('freshFor: concurrent callers share one run, an answer is reused until it is stale', async () => {
   let clock = 0
@@ -31,5 +31,40 @@ test('freshFor: a rejected run is not kept, the next call reads again', async ()
   expect(failed).toBeInstanceOf(Error)
   expect(await read()).toBe(2)
   expect(await read()).toBe(2)
+  expect(runs).toBe(2)
+})
+
+test('sharedRun: callers of one key share the run in flight, another key and a later call read again', async () => {
+  const releases: Array<() => void> = []
+  const started: string[] = []
+  const read = sharedRun(
+    (key: string) =>
+      new Promise<string>((resolve) => {
+        started.push(key)
+        releases.push(() => resolve(`${key}:${started.length}`))
+      }),
+  )
+  const first = [read('a'), read('a')]
+  const other = read('b')
+  expect(started).toEqual(['a', 'b'])
+  for (const release of releases) release()
+  expect(await Promise.all(first)).toEqual(['a:2', 'a:2'])
+  expect(await other).toBe('b:2')
+  const later = read('a')
+  expect(started).toEqual(['a', 'b', 'a'])
+  releases[2]?.()
+  expect(await later).toBe('a:3')
+})
+
+test('sharedRun: a rejected run rejects its waiters and the next call starts again', async () => {
+  let runs = 0
+  const read = sharedRun(async (_key: string) => {
+    runs += 1
+    if (runs === 1) throw new Error('down')
+    return runs
+  })
+  const waiters = await Promise.allSettled([read('a'), read('a')])
+  expect(waiters.map((w) => w.status)).toEqual(['rejected', 'rejected'])
+  expect(await read('a')).toBe(2)
   expect(runs).toBe(2)
 })
