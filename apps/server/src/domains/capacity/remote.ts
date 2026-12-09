@@ -248,7 +248,10 @@ export function expectedMiniWaitMs(input: {
   return Math.max(estimate, input.waitedMs)
 }
 
-/** The queue waits (the interval kinds) that say the mini itself is what queued Issues wait for. */
+/**
+ * The queue waits (the interval kinds) that say the mini itself is what queued Issues wait for. Besides them the mini counts
+ * short while its load gate would hold the step now (`loadGateOver`): the wait is not open yet when the step is placed.
+ */
 export const MINI_SHORT_WAITS: readonly string[] = ['load', 'memory', 'aim']
 
 /**

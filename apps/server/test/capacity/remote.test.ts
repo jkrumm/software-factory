@@ -12,6 +12,7 @@ import {
   slowerThanMini,
   worthTheVps,
 } from '../../src/domains/capacity/remote.ts'
+import { loadGateOver } from '../../src/domains/capacity/slots.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
 
 const AT = new Date('2026-11-17T12:00:00Z')
@@ -402,5 +403,32 @@ describe('slowerThanMini', () => {
     expect(host(5, true, 4)).toBe(false)
     expect(slowerThanMini({ hostRuns: 8, hostRunMs: null, miniRunMs: mini, miniShort: true })).toBe(false)
     expect(slowerThanMini({ hostRuns: 8, hostRunMs: mini * 5, miniRunMs: null, miniShort: true })).toBe(false)
+  })
+})
+
+describe('loadGateOver', () => {
+  const gate = { holders: 1, base: 1, tripped: false, loadOk: true, load: 10, ceiling: 36, fresh: 0 }
+  test.each([
+    { name: 'under the ceiling', over: {}, expected: false },
+    {
+      name: 'a base slot is free and the load is high',
+      over: { holders: 0, load: 50, loadOk: false },
+      expected: false,
+    },
+    { name: 'the load is over the ceiling beyond the base', over: { load: 40, loadOk: false }, expected: true },
+    { name: 'the load is unread beyond the base', over: { load: null, loadOk: false }, expected: true },
+    { name: 'fresh steps not yet in the reading push it over', over: { load: 30, fresh: 1 }, expected: true },
+    {
+      name: 'the tripwire holds even a base slot',
+      over: { holders: 1, base: 2, tripped: true, loadOk: false },
+      expected: true,
+    },
+    {
+      name: 'the first step on an empty mini is granted whatever the tripwire says',
+      over: { holders: 0, tripped: true, loadOk: false },
+      expected: false,
+    },
+  ])('$name', ({ over, expected }) => {
+    expect(loadGateOver({ ...gate, ...over })).toBe(expected)
   })
 })

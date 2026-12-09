@@ -107,6 +107,8 @@ export interface CapacityStore {
    * its median run over the mini's. A host with fewer than `minSteps` such steps is absent.
    */
   hostSlowdowns(since: Date, minSteps: number): Promise<ReadonlyMap<string, number>>
+  /** the median load wait of the steps granted on the mini since `since` that waited for load at all; 0 when none did */
+  miniLoadWaitMs(since: Date): Promise<number>
   /** how many runs of the step (by its stored name) found the named test red off the mini and green on it */
   disagreementsOfTest(name: string, test: string): Promise<number>
   /** the same for a test file, over the runs that named no failing test */

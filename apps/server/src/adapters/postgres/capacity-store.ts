@@ -677,6 +677,16 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       )
     },
 
+    async miniLoadWaitMs(since) {
+      const [raw] = await tx`
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY (split->>'load')::float8)::float8 AS ms
+        FROM factory.slot_waits
+        WHERE at >= ${since} AND outcome = 'granted' AND coalesce(host, ${MINI}) = ${MINI}
+          AND coalesce((split->>'load')::float8, 0) > 0`
+      const ms = z.object({ ms: z.number().nullable() }).parse(raw ?? { ms: null }).ms
+      return ms === null ? 0 : Math.round(ms)
+    },
+
     async disagreementsOfTest(name, test) {
       const [raw] = await tx`
         SELECT count(*) AS n FROM factory.step_costs
