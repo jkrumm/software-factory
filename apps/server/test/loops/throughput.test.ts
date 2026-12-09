@@ -1,10 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import type { ClosedFinding } from '../../src/domains/improve/ledger.ts'
 import { loopReads } from '../../src/read/loops.ts'
-import { throughputPass, throughputSummary } from '../../src/app/loops/throughput.ts'
+import {
+  throughputPass,
+  throughputReview,
+  throughputRun,
+  throughputSummary,
+  type ThroughputDeps,
+} from '../../src/app/loops/throughput.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import type { LoopReads, LoopStore } from '../../src/app/loops/stores.ts'
 import { movedDown } from '../../src/domains/improve/ledger.ts'
@@ -19,7 +26,11 @@ import {
   type WindowFacts,
 } from '../../src/domains/improve/throughput.ts'
 import { budgetsOf, parseProject } from '@software-factory/contract/project'
-import { ok } from '../../src/kernel/result.ts'
+import { gitDeploys } from '../../src/adapters/git/deploys.ts'
+import { deploysSince, reviewsToday, rolloutOf } from '../../src/domains/improve/throughput-review.ts'
+import type { AgwPort } from '../../src/kernel/agw.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
+import type { WorkflowRequest } from '../../src/kernel/workflows.ts'
 import { readBudgetFacts, readIssueFates, readWindowFacts } from '../../src/read/throughput-loop.ts'
 import { readRetro } from '../../src/read/retro.ts'
 
@@ -1110,5 +1121,320 @@ describe('a fast budget measured only on a maintenance branch', () => {
       ],
     })
     expect(fact?.unmeasured).toBe(true)
+  })
+})
+
+describe('the Throughput Engineer review', () => {
+  type Packet = WorkflowRequest<'throughputReview'>
+  const BRIEF = 'apps/server/src/domains/leads/brief.ts'
+  const filedBodies: { title: string; text: string; repo: string }[] = []
+  let counter = 0
+  const file = async (body: { title: string; text: string; repo?: string; from: string }) => {
+    counter++
+    const id = `issue_${1900 + counter}`
+    filedBodies.push({ title: body.title, text: body.text, repo: body.repo ?? '' })
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, ${body.repo ?? ''}, 'queued', 1)`
+    await db.sql`INSERT INTO factory.intake_signals (id, key, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
+      VALUES (${`rsig_${counter}`}, ${`k_rsig_${counter}`}, ${body.from}, 'request', 'factory', 'agent', ${body.repo ?? ''}, ${`rfp_${counter}`}, ${body.title}, ${body.text.replaceAll('\n', ' ')}, ${now}, 'filed', ${id})`
+    return ok({
+      outcome: 'filed' as const,
+      detail: 'filed' as never,
+      issue: id as never,
+      signal: `rsig_${counter}`,
+      reason: null,
+    })
+  }
+
+  /** A fake agw: records every call and answers from `answer` (a failure when it is null). */
+  function fake(answer: ((packet: Packet) => unknown) | null) {
+    const calls: { name: string; packet: Packet; key: string }[] = []
+    const port: AgwPort = {
+      run: async (name, request, key) => {
+        calls.push({ name, packet: request as Packet, key })
+        if (answer === null) return err(portError('gone', 'agw factory-throughput exited 1: no'))
+        return ok(answer(request as Packet) as never)
+      },
+    }
+    return { calls, port }
+  }
+
+  const reviewDeps = (
+    agw: AgwPort,
+    over: { projects?: string[]; deploys?: { commit: string; at: Date; paths: string[] }[] } = {},
+  ): ThroughputDeps => ({
+    uow,
+    clock,
+    tenants: { project: 'dotfiles', budgetMib: 6144 },
+    projects: async () => (over.projects ?? ['rev-a']).map((project) => ({ project, repo: project, peakMib: null })),
+    facts: (window, options) => readWindowFacts(db.sql, { ...window, ...options }),
+    fates: (ids) => readIssueFates(db.sql, ids),
+    file: file as never,
+    review: {
+      agw,
+      checker: {
+        withCheckout: async (repo, _ref, use) =>
+          ok(await use({ path: `/work/${repo}`, ref: 'abc1234', source: `/src/${repo}` })),
+      },
+      factory: 'software-factory',
+      deploys: async () => ok(over.deploys ?? []),
+      retryMs: 6 * HOUR,
+    },
+  })
+
+  /** The answer of a call: one item per list the test names, from the first candidate of the packet. */
+  const answering =
+    (items: (packet: Packet) => unknown[], dropped: unknown[] = []) =>
+    (packet: Packet) => ({ items: items(packet), dropped, reason: 'read the packet' })
+  const itemOf = (packet: Packet, kind: string, repo: string, direction: 'up' | 'down' = 'down') => {
+    const candidate = packet.candidates.find((c) => c.repo === repo)
+    if (!candidate) throw new Error(`no candidate of ${repo}`)
+    const { kpi, value, unit } = candidate.figure
+    return {
+      kind,
+      repo,
+      title: `one path behind ${repo}`,
+      facts: 'Four failed runs name the same step.',
+      figure: { kpi, before: value, target: direction === 'down' ? value / 2 : value * 2, unit, direction },
+      cites: ['factory read capacity-loop --days 7'],
+    }
+  }
+
+  const calls = async (): Promise<{ subject: string; outcome: string | null }[]> =>
+    (
+      await db.sql`SELECT subject, outcome FROM factory.loop_calls WHERE loop = 'throughput-review' ORDER BY claimed_at, round`
+    ).map((r: { subject: string; outcome: string | null }) => ({ subject: r.subject, outcome: r.outcome }))
+
+  beforeAll(async () => {
+    now = T0
+    // rev-a: 4 of 10 runs failed at 20 minutes, 80 slot-minutes in the week
+    for (let i = 0; i < 10; i++)
+      await step({ repo: 'rev-a', at: ago((i + 1) * 10 * HOUR), ms: 20 * 60_000, exit: i < 4 ? 1 : 0 })
+    // rev-b: a full check peaking at 4 GiB, five runs of 10 minutes
+    for (let i = 0; i < 5; i++) await step({ repo: 'rev-b', at: ago((i + 1) * 12 * HOUR), ms: 10 * 60_000, peak: 4096 })
+  })
+
+  test('one call after a nightly pass, with the packet of the ranking, the failed runs and the open checkouts; a second pass the same day asks nothing', async () => {
+    now = T0
+    const agw = fake(answering(() => []))
+    const pass = await throughputRun(reviewDeps(agw.port))
+    expect(pass.ok).toBe(true)
+    expect(agw.calls).toHaveLength(1)
+    const [call] = agw.calls
+    expect(call?.name).toBe('throughputReview')
+    expect(call?.key).toStartWith('throughput-review:nightly%3A2026-11-14:')
+    const packet = call?.packet
+    expect(packet?.repos).toEqual([{ repo: 'rev-a', checkout: '/work/rev-a' }])
+    expect(packet?.candidates.map((c) => [c.repo, c.figure.kpi])).toEqual([['rev-a', 'failed_run_minutes']])
+    expect(packet?.failingTests[0]).toMatchObject({
+      repo: 'rev-a',
+      figure: { kpi: 'failed_run_minutes', unit: 'slot-minutes/day' },
+    })
+    expect(pass.ok && pass.value.review).toMatchObject({ trigger: 'nightly', asked: true, filed: [] })
+    expect(await calls()).toEqual([{ subject: 'nightly:2026-11-14', outcome: 'answered' }])
+
+    const again = await throughputRun(reviewDeps(agw.port))
+    expect(again.ok && again.value.review).toMatchObject({ asked: false })
+    expect(agw.calls).toHaveLength(1)
+  })
+
+  test('a pass without review ports makes no call and has no review', async () => {
+    const { review: _review, ...bare } = reviewDeps(fake(null).port)
+    const pass = await throughputRun(bare)
+    expect(pass.ok && pass.value.review).toBeUndefined()
+  })
+
+  test('a deploy that changes no brief, program or hook makes no call; one that does makes one, once per newest such commit', async () => {
+    now = T0
+    const agw = fake(answering(() => []))
+    const plainPaths = ['README.md', 'apps/server/src/app/loops/steward.ts']
+    const plain = [{ commit: 'aaaa111', at: ago(HOUR), paths: plainPaths }]
+    const followed = ['rev-a', 'software-factory']
+    const quiet = await throughputReview(reviewDeps(agw.port, { deploys: plain, projects: followed }), 'rollout')
+    expect(quiet.ok && quiet.value.asked).toBe(false)
+    expect(agw.calls).toHaveLength(0)
+
+    for (const path of [
+      BRIEF,
+      'apps/server/src/adapters/programs/opencode.ts',
+      'integrations/claude-code/hooks.json',
+    ]) {
+      expect(rolloutOf([{ commit: 'bbbb222', at: ago(HOUR), paths: [path] }])?.commit).toBe('bbbb222')
+    }
+    const changed = [...plain, { commit: 'bbbb222cafe1234', at: ago(2 * HOUR), paths: [BRIEF] }]
+    const first = await throughputReview(reviewDeps(agw.port, { deploys: changed, projects: followed }), 'rollout')
+    expect(first.ok && first.value.asked).toBe(true)
+    expect(agw.calls).toHaveLength(1)
+    expect(agw.calls[0]?.packet.deploys.map((d) => [d.repo, d.commit, d.paths])).toEqual([
+      ['software-factory', 'aaaa111', plainPaths],
+      ['software-factory', 'bbbb222cafe1234', [BRIEF]],
+    ])
+    const replay = await throughputReview(reviewDeps(agw.port, { deploys: changed, projects: followed }), 'rollout')
+    expect(replay.ok && replay.value.asked).toBe(false)
+    expect(agw.calls).toHaveLength(1)
+    expect((await calls()).map((c) => c.subject)).toContain('rollout:bbbb222cafe1')
+  })
+
+  test('an item files with its figure and direction in the ledger; an owner report is never filed', async () => {
+    now = new Date(T0.getTime() + DAY)
+    const before = filedBodies.length
+    const agw = fake(
+      answering((packet) => [
+        itemOf(packet, 'file', 'rev-b'),
+        { ...itemOf(packet, 'owner-report', 'rev-b'), title: 'idle sessions' },
+      ]),
+    )
+    const run = await throughputReview(reviewDeps(agw.port, { projects: ['rev-b'] }), 'nightly')
+    expect(run.ok).toBe(true)
+    if (!run.ok) return
+    expect(agw.calls[0]?.packet.repos).toEqual([{ repo: 'rev-b', checkout: '/work/rev-b' }])
+    expect(run.value.filed.map((f) => [f.project, f.kind, f.kpi])).toEqual([['rev-b', 'file', 'step_peak_mib']])
+    expect(run.value.notes.join(' ')).toContain('owner report not filed')
+    const bodies = filedBodies.slice(before)
+    expect(bodies.map((b) => [b.repo, b.title])).toEqual([['rev-b', 'one path behind rev-b']])
+    expect(bodies[0]?.text).toContain('Figure: step_peak_mib 4096 MiB, to go down to 2048')
+    const rows =
+      await db.sql`SELECT repo, class, figure::float8 AS before, target::float8, direction, unit FROM factory.loop_findings
+      WHERE loop = 'throughput' AND repo = 'rev-b' ORDER BY issue_id`
+    expect(
+      rows.map((r: { class: string; before: number; target: number; direction: string; unit: string }) => [
+        r.class,
+        r.before,
+        r.target,
+        r.direction,
+        r.unit,
+      ]),
+    ).toEqual([['step_peak_mib', 4096, 2048, 'down', 'MiB']])
+    // the ledger reads them again like any improvement: a figure going up is moved when its direction is up
+    expect(movedDown(10, 20, 'up')).toBe('moved')
+    expect(movedDown(10, 20, 'down')).toBe('worse')
+  })
+
+  test('a revert-ask and a mute-finder file an Issue to the repo they name and revert or mute nothing, though the subject has an improvement open', async () => {
+    now = new Date(T0.getTime() + DAY)
+    // the step_peak_mib finder proved itself: its first Issue closed done, so it files freely again
+    const [first] =
+      await db.sql`SELECT issue_id FROM factory.loop_findings WHERE loop = 'throughput' AND repo = 'rev-b' ORDER BY filed_at LIMIT 1`
+    await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', version = 3 WHERE id = ${first.issue_id}`
+    await event(first.issue_id, 'filed', ago(5 * DAY), { version: 1, to: 'queued' })
+    await event(first.issue_id, 'closed', ago(2 * HOUR), { version: 3, to: 'closed', outcome: 'done' })
+    const before = filedBodies.length
+    const agw = fake(
+      answering((packet) => [
+        { ...itemOf(packet, 'revert-ask', 'rev-b'), title: 'the brief change of 2 December' },
+        { ...itemOf(packet, 'mute-finder', 'rev-b'), title: 'the step peak finder' },
+      ]),
+    )
+    const deploys = [{ commit: 'abab777c0de1234', at: ago(HOUR), paths: [BRIEF] }]
+    const run = await throughputReview(
+      reviewDeps(agw.port, { projects: ['rev-b', 'software-factory'], deploys }),
+      'rollout',
+    )
+    expect(run.ok && run.value.filed.map((f) => [f.project, f.kind])).toEqual([
+      ['rev-b', 'revert-ask'],
+      ['rev-b', 'mute-finder'],
+    ])
+    expect(run.ok && run.value.held).toEqual([])
+    const [revert, mute] = filedBodies.slice(before)
+    expect(revert).toMatchObject({ repo: 'rev-b', title: 'Revert? the brief change of 2 December' })
+    expect(revert?.text).toContain('Nothing is reverted on its own')
+    expect(mute).toMatchObject({ repo: 'rev-b', title: 'Mute? the step peak finder' })
+    expect(mute?.text).toContain('Nothing is muted on its own')
+  })
+
+  test('a dropped item files nothing: the guard keeps it out of the answer, and a call that answers no item files none', async () => {
+    now = new Date(T0.getTime() + DAY)
+    const before = filedBodies.length
+    const agw = fake(
+      answering(
+        () => [],
+        [
+          {
+            kind: 'file',
+            repo: 'rev-a',
+            title: 'a cite that is not there',
+            why: 'it cites a file not in the checkout: docs/gone.md',
+          },
+        ],
+      ),
+    )
+    const deploys = [{ commit: 'cccc333dead5678', at: ago(HOUR), paths: [BRIEF] }]
+    const run = await throughputReview(reviewDeps(agw.port, { deploys }), 'rollout')
+    expect(run.ok && [run.value.asked, run.value.dropped, run.value.filed]).toEqual([true, 1, []])
+    expect(filedBodies.length).toBe(before)
+  })
+
+  test('an item for a subject the finder gate or a held subject keeps back files nothing', async () => {
+    now = new Date(T0.getTime() + DAY)
+    const before = filedBodies.length
+    const agw = fake(answering((packet) => [itemOf(packet, 'file', 'rev-b')]))
+    const deploys = [{ commit: 'dddd444beef9012', at: ago(HOUR), paths: [BRIEF] }]
+    const run = await throughputReview(reviewDeps(agw.port, { projects: ['rev-b'], deploys }), 'rollout')
+    // rev-b's step_peak_mib:full was filed by the previous test and is still open: held
+    expect(run.ok && [run.value.filed, run.value.held]).toEqual([[], ['step_peak_mib:full']])
+    expect(filedBodies.length).toBe(before)
+  })
+
+  test('a call that fails files nothing, is a note on the pass and not its failure, and the claim says failed', async () => {
+    now = new Date(T0.getTime() + DAY)
+    const agw = fake(null)
+    const deploys = [{ commit: 'eeee555face3456', at: ago(HOUR), paths: [BRIEF] }]
+    const run = await throughputReview(reviewDeps(agw.port, { deploys }), 'rollout')
+    expect(run.ok && run.value.failed.map((f) => f.reason)).toEqual(['gone: agw factory-throughput exited 1: no'])
+    expect((await calls()).find((c) => c.subject === 'rollout:eeee555face3')).toEqual({
+      subject: 'rollout:eeee555face3',
+      outcome: 'failed',
+    })
+  })
+
+  test('twelve calls claimed today are the most: the thirteenth is not asked', async () => {
+    now = new Date(T0.getTime() + DAY)
+    const [{ n }] =
+      await db.sql`SELECT count(*)::int AS n FROM factory.loop_calls WHERE loop = 'throughput-review' AND claimed_at >= ${now}::date`
+    for (let i = n; i < 12; i++) {
+      await db.sql`INSERT INTO factory.loop_calls (key, loop, repo, subject, round, claimed_at, lease_until, outcome, finished_at)
+        VALUES (${`filler_${i}`}, 'throughput-review', 'factory', ${`filler:${i}`}, 1, ${now}, ${now}, 'failed', ${now})`
+    }
+    const agw = fake(answering(() => []))
+    const deploys = [{ commit: 'ffff666abcd7890', at: ago(HOUR), paths: [BRIEF] }]
+    const run = await throughputReview(reviewDeps(agw.port, { deploys }), 'rollout')
+    expect(run.ok && [run.value.asked, run.value.notes]).toEqual([false, ['12 calls today: none asked']])
+    expect(agw.calls).toHaveLength(0)
+  })
+
+  test('the deploys of a call count from the last answer, the day before for a first call; a day is a UTC day', () => {
+    const at = (iso: string) => new Date(iso)
+    const now0 = at('2026-12-09T10:00:00Z')
+    expect(deploysSince([], now0)).toEqual(at('2026-12-08T10:00:00Z'))
+    expect(
+      deploysSince(
+        [
+          { outcome: 'failed', finishedAt: at('2026-12-09T08:00:00Z') },
+          { outcome: 'answered', finishedAt: at('2026-12-09T03:00:00Z') },
+          { outcome: 'answered', finishedAt: at('2026-12-07T03:00:00Z') },
+        ],
+        now0,
+      ),
+    ).toEqual(at('2026-12-09T03:00:00Z'))
+    expect(
+      reviewsToday([{ claimedAt: at('2026-12-08T23:59:00Z') }, { claimedAt: at('2026-12-09T00:01:00Z') }], now0),
+    ).toBe(1)
+  })
+
+  test('the deploys read lists the commits of a checkout with the paths each changed, newest first', async () => {
+    const root = join(import.meta.dir, '..', '..', '..', '..')
+    const read = await gitDeploys({ locate: async () => ok(root), ref: 'dev', timeoutMs: 30_000 })(
+      new Date('2000-01-01T00:00:00Z'),
+    )
+    expect(read.ok).toBe(true)
+    if (!read.ok) return
+    expect(read.value.length).toBeGreaterThan(0)
+    expect(read.value[0]?.commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(read.value.every((d) => Array.isArray(d.paths) && !Number.isNaN(d.at.getTime()))).toBe(true)
+    const missing = await gitDeploys({
+      locate: async () => err(portError('refused', 'no')),
+      ref: 'dev',
+      timeoutMs: 1000,
+    })(new Date())
+    expect(missing.ok).toBe(false)
   })
 })

@@ -94,6 +94,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <text class="name" data-loop="screen" x="219" y="245" text-anchor="middle">screen</text>
   <text class="name" data-loop="hygiene" x="219" y="262" text-anchor="middle">hygiene</text>
   <text class="name" data-loop="telemetry-review" x="219" y="279" text-anchor="middle">telemetry-review</text>
+  <text class="name" data-loop="throughput" x="219" y="296" text-anchor="middle">throughput</text>
   <text class="name" data-loop="triage" x="349" y="245" text-anchor="middle">triage</text>
   <text class="name" data-loop="steward" x="479" y="245" text-anchor="middle">steward</text>
   <text class="name" data-loop="checkpoints" x="479" y="262" text-anchor="middle">checkpoints</text>
@@ -111,7 +112,6 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <text class="sub" x="50" y="394">files it as work</text>
   <text class="name" data-loop="friction" x="219" y="357" text-anchor="middle">friction</text>
   <text class="name" data-loop="fix-causes" x="219" y="374" text-anchor="middle">fix-causes</text>
-  <text class="name" data-loop="throughput" x="219" y="391" text-anchor="middle">throughput</text>
   <text class="name" data-loop="basalt-drift" x="349" y="357" text-anchor="middle">basalt-drift</text>
   </a>
   </g>

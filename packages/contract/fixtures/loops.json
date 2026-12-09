@@ -48,8 +48,18 @@
         "origin": "you"
       },
       "candidates": [
-        { "id": "issue_12", "title": "Fix the checkout total", "kind": "bug", "state": "working" },
-        { "id": "issue_15", "title": "Add a dark theme", "kind": "feature", "state": "queued" }
+        {
+          "id": "issue_12",
+          "title": "Fix the checkout total",
+          "kind": "bug",
+          "state": "working"
+        },
+        {
+          "id": "issue_15",
+          "title": "Add a dark theme",
+          "kind": "feature",
+          "state": "queued"
+        }
       ],
       "settled": [
         {
@@ -78,8 +88,18 @@
         "origin": "you"
       },
       "candidates": [
-        { "id": "issue_12", "title": "Fix the checkout total", "kind": "bug", "state": "working" },
-        { "id": "issue_15", "title": "Add a dark theme", "kind": "feature", "state": "queued" }
+        {
+          "id": "issue_12",
+          "title": "Fix the checkout total",
+          "kind": "bug",
+          "state": "working"
+        },
+        {
+          "id": "issue_15",
+          "title": "Add a dark theme",
+          "kind": "feature",
+          "state": "queued"
+        }
       ]
     },
     "settleOutput": {
@@ -103,7 +123,12 @@
       "members": ["issue_31", "issue_40", "issue_41", "polish-copy"],
       "prio": 60,
       "facts": "Add a sign-in screen\n\nThe sign-in screen with a test device check.",
-      "notes": [{ "at": "2026-12-01T09:00:00.000Z", "text": "waiting for the test device" }]
+      "notes": [
+        {
+          "at": "2026-12-01T09:00:00.000Z",
+          "text": "waiting for the test device"
+        }
+      ]
     },
     "output": {
       "ops": [
@@ -111,14 +136,22 @@
           "kind": "edge_remove",
           "id": "op_0123456789abcdef",
           "target": "issue_40",
-          "proof": { "path": "apps/web/src/copy.ts", "line": 12, "quote": "export const LABELS = {" },
+          "proof": {
+            "path": "apps/web/src/copy.ts",
+            "line": 12,
+            "quote": "export const LABELS = {"
+          },
           "after": "issue_31"
         },
         {
           "kind": "prio",
           "id": "op_fedcba9876543210",
           "target": "issue_40",
-          "proof": { "path": "", "line": null, "quote": "behind a head of priority 60" },
+          "proof": {
+            "path": "",
+            "line": null,
+            "quote": "behind a head of priority 60"
+          },
           "prio": 60
         }
       ],
@@ -129,43 +162,20 @@
   "hygiene": {
     "input": {
       "repo": "example-app",
-      "cwd": "/srv/checkouts/example-app",
-      "ref": "3f9c2ab41d7e",
-      "stale": [
-        { "path": "docs/architecture.md", "why": "12 commits touch src/ since the document was last edited" },
-        { "path": "docs/deploy.md", "why": "the Makefile changed since the document was last edited" }
-      ],
-      "slop": [{ "path": "README.md", "why": "edited 2 days ago" }],
-      "max": 5
-    },
-    "output": {
-      "findings": [
-        {
-          "kind": "stale",
-          "path": "docs/architecture.md",
-          "title": "The architecture page names a queue module the code no longer has",
-          "evidence": "docs/architecture.md:14 says \"orders go through src/queue.ts\"; src/queue.ts does not exist, src/orders/index.ts:1 holds the handler.",
-          "fix": "Replace src/queue.ts with src/orders/index.ts in the module list."
-        },
-        {
-          "kind": "slop",
-          "path": "README.md",
-          "title": "The README opens with a preamble before the verdict",
-          "evidence": "README.md:3: \"This section aims to give you a brief overview of what the project is about.\"",
-          "fix": "Cut the sentence; open with what the project does."
-        }
-      ],
-      "read": 3,
-      "reason": "two verified defects among three candidates read"
-    }
-  },
-  "hygiene": {
-    "input": {
-      "repo": "example-app",
       "cwd": "/tmp/factory-hygiene/example-app",
       "ref": "3f2a9c1d",
-      "stale": [{ "path": "docs/checkout.md", "why": "last edited 2026-08-02; 61 commits to code since" }],
-      "slop": [{ "path": "README.md", "why": "edited 2 days ago; 140 lines" }],
+      "stale": [
+        {
+          "path": "docs/checkout.md",
+          "why": "last edited 2026-08-02; 61 commits to code since"
+        }
+      ],
+      "slop": [
+        {
+          "path": "README.md",
+          "why": "edited 2 days ago; 140 lines"
+        }
+      ],
       "max": 3
     },
     "output": {
@@ -188,11 +198,19 @@
       "repo": "example-app",
       "cwd": "/tmp/factory-telemetry/example-app",
       "ref": "3f2a9c1d",
-      "window": { "from": "2026-11-29T00:00:00.000Z", "to": "2026-12-06T00:00:00.000Z" },
+      "window": {
+        "from": "2026-11-29T00:00:00.000Z",
+        "to": "2026-12-06T00:00:00.000Z"
+      },
       "trigger": "weekly",
       "ship": null,
       "services": ["example-app-api", "example-app-mailer"],
-      "open": [{ "id": "issue_31", "title": "Checkout button unresponsive on iOS Safari" }],
+      "open": [
+        {
+          "id": "issue_31",
+          "title": "Checkout button unresponsive on iOS Safari"
+        }
+      ],
       "max": 5,
       "maxCostUsd": 2.5,
       "noGos": ["apps/legacy/"]
@@ -220,7 +238,10 @@
             "unit": "rows/day",
             "window": "2026-11-29 to 2026-12-06"
           },
-          "onset": { "at": "2026-12-02T08:10:00.000Z", "commit": "978e0fb" },
+          "onset": {
+            "at": "2026-12-02T08:10:00.000Z",
+            "commit": "978e0fb"
+          },
           "paths": ["src/mailer/pool.ts"],
           "ask": "Reuse one SMTP connection per batch instead of one per message, and back off on a 421 answer.",
           "severity": "error"
@@ -243,7 +264,10 @@
           "severity": "warn"
         }
       ],
-      "read": { "services": ["example-app-api", "example-app-mailer"], "queries": 9 },
+      "read": {
+        "services": ["example-app-api", "example-app-mailer"],
+        "queries": 9
+      },
       "reason": "one fault with an onset and one capture gap among two services read"
     }
   },
@@ -261,7 +285,12 @@
         "receivedAt": "2026-11-08T09:12:00.000Z"
       },
       "openIssues": [
-        { "id": "issue_31", "title": "Checkout button unresponsive on iOS Safari", "kind": "bug", "state": "working" }
+        {
+          "id": "issue_31",
+          "title": "Checkout button unresponsive on iOS Safari",
+          "kind": "bug",
+          "state": "working"
+        }
       ],
       "projects": ["example-app", "example-api"]
     },
@@ -283,10 +312,18 @@
         "host": null,
         "need": "hands"
       },
-      "issue": { "id": "issue_31", "repo": "example-app", "title": "Add a sign-in screen", "kind": "feature" },
+      "issue": {
+        "id": "issue_31",
+        "repo": "example-app",
+        "title": "Add a sign-in screen",
+        "kind": "feature"
+      },
       "checkout": "/srv/src/example-app"
     },
-    "output": { "verdict": "pass", "reason": "A sign-in prompt on a device needs a person's hands" }
+    "output": {
+      "verdict": "pass",
+      "reason": "A sign-in prompt on a device needs a person's hands"
+    }
   },
   "errandNeeded": {
     "input": {
@@ -302,7 +339,10 @@
       },
       "evidence": "e_5 (same source, closed done 2 days ago): Rotate the production API key"
     },
-    "output": { "verdict": "needed", "reason": "the key is still the old one and the portal step is open" }
+    "output": {
+      "verdict": "needed",
+      "reason": "the key is still the old one and the portal step is open"
+    }
   },
   "endeavourWords": {
     "input": [
@@ -321,6 +361,102 @@
         }
       ],
       "model": "claude-haiku-5-5"
+    }
+  },
+  "throughputReview": {
+    "input": {
+      "at": "2026-12-09T03:00:00.000Z",
+      "since": "2026-12-08T03:00:00.000Z",
+      "repos": [
+        {
+          "repo": "example-app",
+          "checkout": "/work/example-app"
+        }
+      ],
+      "candidates": [
+        {
+          "repo": "example-app",
+          "subject": "*",
+          "figure": {
+            "kpi": "failed_run_minutes",
+            "value": 42,
+            "unit": "slot-minutes/day"
+          },
+          "costMinutes": 294,
+          "detail": "failed check runs of the last 7 days"
+        }
+      ],
+      "failingTests": [
+        {
+          "repo": "example-app",
+          "test": "example-app check (4 failed runs, 80 min)",
+          "figure": {
+            "kpi": "failed_run_minutes",
+            "value": 42,
+            "unit": "slot-minutes/day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "repo": "example-app",
+          "step": "full: 4 runs, p90 3000 MiB over a 2048 MiB budget, 40 min over",
+          "figure": {
+            "kpi": "step_peak_mib",
+            "value": 3000,
+            "unit": "MiB"
+          }
+        }
+      ],
+      "improvements": [
+        {
+          "repo": "example-app",
+          "issue": "issue_4596",
+          "title": "step_peak_mib full",
+          "kpi": "step_peak_mib",
+          "unit": "MiB",
+          "direction": "down",
+          "before": 3000,
+          "target": 2048,
+          "after": 3000,
+          "shippedAt": "2026-12-03T10:00:00.000Z"
+        }
+      ],
+      "deploys": [
+        {
+          "repo": "example-app",
+          "commit": "978e0fb1a2b3",
+          "at": "2026-12-08T14:00:00.000Z",
+          "paths": ["apps/server/src/domains/leads/brief.ts"]
+        }
+      ]
+    },
+    "output": {
+      "items": [
+        {
+          "kind": "file",
+          "repo": "example-app",
+          "title": "One CI path behind the failed runs of example-app",
+          "facts": "Four failed check runs of 7 days name the same step; the path is read by every run.",
+          "figure": {
+            "kpi": "failed_run_minutes",
+            "before": 42,
+            "target": 21,
+            "unit": "slot-minutes/day",
+            "direction": "down"
+          },
+          "cites": [".github/workflows/ci.yml:12", "factory read capacity-loop --days 7"]
+        }
+      ],
+      "dropped": [
+        {
+          "kind": "revert-ask",
+          "repo": "example-app",
+          "title": "Revert the brief change",
+          "why": "it cites a file not in the checkout: docs/gone.md"
+        }
+      ],
+      "reason": "one path behind the repeated failures"
     }
   }
 }

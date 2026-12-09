@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import type { agwPort } from './adapters/agw/port.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
+import { gitDeploys } from './adapters/git/deploys.ts'
 import type { rootedRepos } from './adapters/git/repos.ts'
 import { createFixCommitReader } from './adapters/hygiene/fix-commits.ts'
 import { createHygieneChecker } from './adapters/hygiene/index.ts'
@@ -65,7 +66,13 @@ import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { TEAM_LOOP, teamLoop } from './app/loops/team.ts'
 import { gitBlobText } from './adapters/planning/git-projects.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
-import { THROUGHPUT_LOOP, projectBudgets as readProjectBudgets, throughputLoop } from './app/loops/throughput.ts'
+import {
+  THROUGHPUT_LOOP,
+  projectBudgets as readProjectBudgets,
+  type ThroughputDeps,
+  throughputLoop,
+  throughputReview,
+} from './app/loops/throughput.ts'
 import { TRIAGE_LOOP, triageLoop } from './app/loops/triage.ts'
 import type { planningSettings } from './app/planning-settings.ts'
 import type { SeatRoles } from './app/seat.ts'
@@ -186,6 +193,31 @@ export function composeLoops(ctx: LoopContext) {
   const locate = (repo: string) => repos.locate(repo)
   const projectBudgets = () => readProjectBudgets(uow)
   const hygieneChecker = createHygieneChecker({ repos, workDir: ctx.dataDir })
+  const throughputDeps: ThroughputDeps = {
+    ...writes,
+    tenants: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
+    epoch: ctx.epoch,
+    projects: async () =>
+      (await projectBudgets()).map((b) => ({
+        project: b.project,
+        repo: b.repo,
+        peakMib: b.peakMib,
+      })),
+    facts: (window, options) => readWindowFacts(sql, { ...window, ...options, epoch: ctx.epoch }),
+    fates: (ids) => readIssueFates(sql, ids),
+    file,
+    review: {
+      agw: ctx.agw,
+      checker: hygieneChecker,
+      factory: SELFWATCH_REPO,
+      deploys: gitDeploys({
+        locate: () => repos.locate(SELFWATCH_REPO),
+        ref: settings.version,
+        timeoutMs: planningEnv.gitTimeoutMs,
+      }),
+      retryMs: WORKFLOWS.throughputReview.retry.backoffMs,
+    },
+  }
   const passOf = async (run: () => Promise<{ ok: boolean; error?: unknown }>, what: string) => {
     const result = await run()
     return result.ok ? ok(`${what} ran`) : err(portError('refused', JSON.stringify(result.error)))
@@ -376,20 +408,7 @@ export function composeLoops(ctx: LoopContext) {
       jobs: githubCiJobs({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       low: () => ctx.githubMeter.low(),
     }),
-    throughputLoop(wiring(THROUGHPUT_LOOP), {
-      ...writes,
-      tenants: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
-      epoch: ctx.epoch,
-      projects: async () =>
-        (await projectBudgets()).map((b) => ({
-          project: b.project,
-          repo: b.repo,
-          peakMib: b.peakMib,
-        })),
-      facts: (window, options) => readWindowFacts(sql, { ...window, ...options, epoch: ctx.epoch }),
-      fates: (ids) => readIssueFates(sql, ids),
-      file,
-    }),
+    throughputLoop(wiring(THROUGHPUT_LOOP), throughputDeps),
     basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), {
       uow,
       clock: ctx.clock,
@@ -547,5 +566,22 @@ export function composeLoops(ctx: LoopContext) {
   const deskOnReturn = () => {
     if (!deskRunning()) void runner.runNow(DESK_LOOP.name)
   }
-  return { runner, pushDesk, deskOnReturn, hostTop: () => hostSamples.top() }
+  /**
+   * After a start, the one place a rollout shows: a deploy that changed the lead brief, a program or a hook restarts the server, and
+   * the review asks once for the newest such commit. Not a loop of its own: the call is claimed under that commit, so a start
+   * with nothing new asks nothing.
+   */
+  const reviewRollout = async (): Promise<void> => {
+    if (loopSettings.intervalMs.throughput <= 0) return
+    try {
+      const rolled = await throughputReview(throughputDeps, 'rollout')
+      const problems = rolled.ok
+        ? [...rolled.value.notes, ...rolled.value.failed.map((f) => `${f.key}: ${f.reason}`)]
+        : [`${rolled.error.kind}: ${rolled.error.detail}`]
+      said('throughput-rollout', problems)
+    } catch (error) {
+      said('throughput-rollout', [error instanceof Error ? error.message : String(error)])
+    }
+  }
+  return { runner, pushDesk, deskOnReturn, hostTop: () => hostSamples.top(), reviewRollout }
 }

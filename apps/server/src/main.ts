@@ -566,7 +566,7 @@ async function serve(booted: Booted): Promise<void> {
     const capacity = model.capacity?.figures ?? model.build.figures
     return (key: string) => figureOf(key, { kpis: model.kpis, capacity, friction: model.friction })
   }
-  const { runner, pushDesk, deskOnReturn, hostTop } = composeLoops({
+  const { runner, pushDesk, deskOnReturn, hostTop, reviewRollout } = composeLoops({
     team: {
       members: settings.team,
       wakesPerDay,
@@ -935,6 +935,8 @@ async function serve(booted: Booted): Promise<void> {
     })
     // filed at once: a restart before self-watch's next pass would lose it
     if (hungPass && loopSettings.intervalMs.selfwatch > 0) void runner.runNow('selfwatch')
+    // a deploy that changed the lead brief, a program or a hook restarted the server: the throughput review looks once at its rollout
+    void reviewRollout()
   })
 }
 

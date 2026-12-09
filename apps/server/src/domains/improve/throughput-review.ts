@@ -1,0 +1,318 @@
+/**
+ * The Throughput Engineer's review, with no I/O: the packet the throughput loop hands `agw factory-throughput` (the ranked costs,
+ * the failing steps, the step peaks, the improvements at their read-after day and the factory's own deploys), when a deploy is a
+ * rollout of the lead brief, a program or a hook, how many calls a day may be made, and the signal an item of the answer files.
+ * `app/loops/throughput.ts` reads, calls and files.
+ */
+import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
+import {
+  figureOf,
+  type Candidate,
+  type FindingRow,
+  type ThroughputKpi,
+  type WindowFacts,
+  RANK_DAYS,
+} from './throughput.ts'
+
+export type ReviewPacket = WorkflowRequest<'throughputReview'>
+export type ReviewAnswer = WorkflowAnswer<'throughputReview'>
+export type ReviewItem = ReviewAnswer['items'][number]
+export type ReviewTrigger = 'nightly' | 'rollout'
+
+/** The most calls of the review a UTC day holds, nightly and rollout together (the team plan's wake cap, D7). */
+export const REVIEW_CALLS_PER_DAY = 12
+/** The one scope of the review's calls in the call ledger. */
+export const REVIEW_SCOPE = 'factory'
+/** The repos a packet lists: each is a checkout the agent reads, so the most costly ones only. */
+const REVIEW_MAX_REPOS = 8
+/** How far back the deploys of a first call reach. */
+const FIRST_DEPLOYS_DAYS = 1
+
+const DAY_MS = 86_400_000
+
+/** The paths a deploy changes that make it a rollout: what every lead's session is briefed with, the programs it runs in and its hooks. */
+const ROLLOUT_PATHS = {
+  brief: ['apps/server/src/domains/leads/brief.ts'],
+  program: ['apps/server/src/adapters/programs/'],
+  hook: ['integrations/claude-code/', 'integrations/opencode/', 'apps/cli/src/hook.ts'],
+} as const
+type RolloutKind = keyof typeof ROLLOUT_PATHS
+
+const KINDS = Object.keys(ROLLOUT_PATHS) as RolloutKind[]
+
+/** One commit the factory deployed, with the paths it changed. */
+export interface DeployedCommit {
+  commit: string
+  at: Date
+  paths: readonly string[]
+}
+
+/** The kinds of rollout a path belongs to (a path may be none). */
+const rolloutKindsOf = (path: string): RolloutKind[] =>
+  KINDS.filter((kind) => ROLLOUT_PATHS[kind].some((prefix) => path === prefix || path.startsWith(prefix)))
+
+/** The newest deployed commit that changed the brief, a program or a hook, with the kinds the deploys changed; null when none did. */
+export function rolloutOf(deploys: readonly DeployedCommit[]): { commit: string; kinds: RolloutKind[] } | null {
+  const touching = deploys
+    .map((d) => ({ d, kinds: new Set(d.paths.flatMap(rolloutKindsOf)) }))
+    .filter((entry) => entry.kinds.size > 0)
+  const newest = touching.toSorted((a, b) => b.d.at.getTime() - a.d.at.getTime())[0]
+  if (!newest) return null
+  return { commit: newest.d.commit, kinds: KINDS.filter((kind) => touching.some((entry) => entry.kinds.has(kind))) }
+}
+
+/** The calls claimed since the UTC day began. */
+export const reviewsToday = (calls: readonly { claimedAt: Date }[], now: Date): number => {
+  const dayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  return calls.filter((call) => call.claimedAt.getTime() >= dayStart).length
+}
+
+/** When the review last answered: the deploys of the next call count from there (the last day, for a first call). */
+export function deploysSince(calls: readonly { outcome: string | null; finishedAt: Date | null }[], now: Date): Date {
+  const answered = calls.flatMap((call) => (call.outcome === 'answered' && call.finishedAt ? [call.finishedAt] : []))
+  const last = answered.toSorted((a, b) => b.getTime() - a.getTime())[0]
+  return last ?? new Date(now.getTime() - FIRST_DEPLOYS_DAYS * DAY_MS)
+}
+
+/** What a figure of the packet stands for in the ledger: the project, KPI and subject `figureOf` reads again, the unit as filed. */
+export interface FigureSubject {
+  project: string
+  kpi: ThroughputKpi
+  subject: string
+  unit: string
+  costMinutes: number
+}
+
+/** The packet's lists before the repos' checkouts are known, and the ledger subject of each figure in them. */
+export interface ReviewContent {
+  candidates: ReviewPacket['candidates']
+  failingTests: ReviewPacket['failingTests']
+  steps: ReviewPacket['steps']
+  improvements: ReviewPacket['improvements']
+  deploys: ReviewPacket['deploys']
+  /** the projects the lists name, most costly first, at most `REVIEW_MAX_REPOS` */
+  repos: string[]
+  figures: FigureSubject[]
+}
+
+/** A packet's name fields hold plain characters only (the workflow refuses others); anything else becomes a dash. */
+const plain = (text: string, max = 80): string => {
+  const cleaned = text
+    .replace(/[^A-Za-z0-9._/% -]+/g, '-')
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, max)
+    .trim()
+  return cleaned === '' ? 'n-a' : cleaned
+}
+const line = (text: string, max = 300): string => text.replace(/\s+/g, ' ').trim().slice(0, max)
+const round = (value: number): number => Math.round(value * 10) / 10
+
+const MAX = { candidates: 50, failing: 50, steps: 30, improvements: 30, deploys: 50, paths: 50 } as const
+/** An improvement is at its read-after day for this long: the ledger has read it, the review is the one look at it. */
+const MEASURED_WITHIN_DAYS = RANK_DAYS
+
+/**
+ * The lists of the packet from what the pass reads: the ranking (every candidate, filed or not), the runs that failed, the step
+ * tiers over their peak, the ledger rows read again lately and the factory's deploys. A project that is not followed, or whose name is
+ * not a plain name, is left out, so every figure keeps a name the ledger can find again. Every figure is one the ledger reads (`figureOf`).
+ */
+export function reviewContent(input: {
+  now: Date
+  facts: WindowFacts
+  ranked: readonly Candidate[]
+  rows: readonly FindingRow[]
+  deploys: readonly DeployedCommit[]
+  factory: string
+  /** the projects the factory follows: no other has a checkout to read, so no list names one */
+  followed: ReadonlySet<string>
+}): ReviewContent {
+  const { now, facts, ranked, rows } = input
+  const plainProject = (project: string): boolean => input.followed.has(project) && plain(project) === project
+  const figures: FigureSubject[] = []
+  const note = (entry: FigureSubject) => figures.push(entry)
+
+  const candidates = ranked
+    .filter((c) => plainProject(c.project))
+    .slice(0, MAX.candidates)
+    .map((c) => {
+      note({ project: c.project, kpi: c.kpi, subject: c.subject, unit: c.unit, costMinutes: c.costMinutes })
+      return {
+        repo: c.project,
+        subject: line(c.subject),
+        figure: { kpi: c.kpi, value: c.value, unit: plain(c.unit) },
+        costMinutes: c.costMinutes,
+        detail: [c.label, c.query, ...(c.evidence ?? [])].join('\n').slice(0, 2_000),
+      }
+    })
+
+  const days = Math.max(1, facts.days)
+  const failing = facts.runs
+    .filter((r) => plainProject(r.project) && (r.failed?.length ?? 0) > 0)
+    .flatMap((r) => {
+      const value = figureOf(facts, { project: r.project, kpi: 'failed_run_minutes', subject: '*' })
+      if (value === null) return []
+      const byName = new Map<string, { runs: number; minutes: number }>()
+      for (const run of r.failed ?? []) {
+        const seen = byName.get(run.name) ?? { runs: 0, minutes: 0 }
+        byName.set(run.name, { runs: seen.runs + 1, minutes: seen.minutes + run.minutes })
+      }
+      note({
+        project: r.project,
+        kpi: 'failed_run_minutes',
+        subject: '*',
+        unit: 'slot-minutes/day',
+        costMinutes: r.failedMinutes,
+      })
+      return [...byName]
+        .toSorted(([, a], [, b]) => b.minutes - a.minutes)
+        .map(([name, seen]) => ({
+          repo: r.project,
+          test: line(
+            `${name} (${seen.runs} failed run${seen.runs === 1 ? '' : 's'}, ${round(seen.minutes)} min in ${days} days)`,
+          ),
+          figure: { kpi: 'failed_run_minutes', value, unit: 'slot-minutes/day' },
+        }))
+    })
+    .slice(0, MAX.failing)
+
+  const steps = facts.steps
+    .filter((s) => plainProject(s.project) && s.overMinutes > 0)
+    .toSorted((a, b) => b.overMinutes - a.overMinutes)
+    .slice(0, MAX.steps)
+    .map((s) => {
+      note({ project: s.project, kpi: 'step_peak_mib', subject: s.tier, unit: 'MiB', costMinutes: s.overMinutes })
+      return {
+        repo: s.project,
+        step: line(
+          `${s.tier}: ${s.runs} runs, p90 ${s.peakP90Mib} MiB against a budget of ${s.budgetMib} MiB, ${round(s.overMinutes)} min over`,
+        ),
+        figure: { kpi: 'step_peak_mib', value: s.peakP90Mib, unit: 'MiB' },
+      }
+    })
+
+  const since = now.getTime() - MEASURED_WITHIN_DAYS * DAY_MS
+  const improvements = rows
+    .filter(
+      (r) =>
+        plainProject(r.project) &&
+        r.shippedAt !== null &&
+        (r.status === 'moved' || r.status === 'flat' || r.status === 'worse') &&
+        (r.afterAt?.getTime() ?? 0) >= since,
+    )
+    .toSorted((a, b) => (b.afterAt?.getTime() ?? 0) - (a.afterAt?.getTime() ?? 0))
+    .slice(0, MAX.improvements)
+    .map((r) => {
+      note({ project: r.project, kpi: r.kpi, subject: r.subject, unit: r.unit, costMinutes: r.costMinutes })
+      return {
+        repo: r.project,
+        issue: plain(r.issueId),
+        title: line(`${r.kpi} ${r.subject} (${r.status})`),
+        kpi: r.kpi,
+        unit: plain(r.unit),
+        direction: r.direction,
+        before: r.before,
+        target: r.target,
+        after: r.after,
+        shippedAt: (r.shippedAt ?? now).toISOString(),
+      }
+    })
+
+  const deploys = input.deploys.slice(0, MAX.deploys).map((d) => ({
+    repo: input.factory,
+    commit: plain(d.commit),
+    at: d.at.toISOString(),
+    paths: d.paths.slice(0, MAX.paths).map((p) => line(p)),
+  }))
+
+  const repos = [
+    ...new Set([
+      ...candidates.map((c) => c.repo),
+      ...failing.map((f) => f.repo),
+      ...steps.map((s) => s.repo),
+      ...improvements.map((i) => i.repo),
+      ...(deploys.length > 0 && plainProject(input.factory) ? [input.factory] : []),
+    ]),
+  ].slice(0, REVIEW_MAX_REPOS)
+  return { candidates, failingTests: failing, steps, improvements, deploys, repos, figures }
+}
+
+/** The packet for the repos whose checkout is open; null when no list holds anything for them. */
+export function packetOf(input: {
+  content: ReviewContent
+  now: Date
+  since: Date
+  checkouts: ReadonlyMap<string, string>
+}): ReviewPacket | null {
+  const { content, checkouts } = input
+  const listed = (repo: string): boolean => checkouts.has(repo)
+  const packet = {
+    at: input.now.toISOString(),
+    since: input.since.toISOString(),
+    repos: content.repos.flatMap((repo) => {
+      const checkout = checkouts.get(repo)
+      return checkout === undefined ? [] : [{ repo, checkout }]
+    }),
+    candidates: content.candidates.filter((c) => listed(c.repo)),
+    failingTests: content.failingTests.filter((t) => listed(t.repo)),
+    steps: content.steps.filter((s) => listed(s.repo)),
+    improvements: content.improvements.filter((i) => listed(i.repo)),
+    deploys: content.deploys.filter((d) => listed(d.repo)),
+  }
+  const empty =
+    packet.candidates.length +
+      packet.failingTests.length +
+      packet.steps.length +
+      packet.improvements.length +
+      packet.deploys.length ===
+    0
+  return packet.repos.length === 0 || empty ? null : packet
+}
+
+/**
+ * The ledger subject an item's figure stands for. The workflow only checks that the figure is one of the packet, so the repo of
+ * the item may differ from the repo of the figure it matched: the figure is then read for the item's repo, and the ledger says
+ * `unmeasured` when that repo has none.
+ */
+export function subjectOf(content: ReviewContent, item: ReviewItem): FigureSubject | null {
+  const { kpi, unit } = item.figure
+  const same = content.figures.filter((f) => f.kpi === kpi && plain(f.unit) === unit)
+  const entry = same.find((f) => f.project === item.repo) ?? same[0]
+  return entry ? { ...entry, project: item.repo } : null
+}
+
+const LEAD: Record<ReviewItem['kind'], string | null> = {
+  file: null,
+  'next-lever': 'The improvement shipped for this figure did not move it: this is the next lever.',
+  'revert-ask':
+    'This asks whether a change should be reverted. Nothing is reverted on its own: the owner of the change decides.',
+  'mute-finder':
+    'This asks whether a finder should be muted. Nothing is muted on its own: the owner of the finder decides.',
+  'owner-report': null,
+}
+
+/** The title an item is filed under: a question for the two kinds that ask for a decision. */
+export const itemTitle = (item: ReviewItem): string =>
+  (item.kind === 'revert-ask'
+    ? `Revert? ${item.title}`
+    : item.kind === 'mute-finder'
+      ? `Mute? ${item.title}`
+      : item.title
+  ).slice(0, 512)
+
+/** The text of an item's signal: its facts, its figure with the direction, its cites and what it asks. */
+export function itemText(item: ReviewItem, input: { trigger: ReviewTrigger; date: string }): string {
+  const { kpi, before, target, unit, direction } = item.figure
+  return [
+    LEAD[item.kind],
+    item.facts,
+    `Figure: ${kpi} ${before} ${unit}, to go ${direction} to ${target}; the ledger reads it again 3 days after the ship.`,
+    item.cites.length > 0 ? `Cites:\n${item.cites.map((cite) => `- ${cite}`).join('\n')}` : null,
+    `Found by the Throughput Engineer's review (${input.trigger}, ${input.date}).`,
+  ]
+    .filter((part) => part !== null)
+    .join('\n\n')
+}
+
+/** The finding intake keys the signal by: a question about a change or a finder is its own finding, apart from an improvement of the same figure. */
+export const itemSubject = (item: ReviewItem, subject: string): string =>
+  item.kind === 'revert-ask' || item.kind === 'mute-finder' ? `${item.kind}:${subject}` : subject

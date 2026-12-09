@@ -523,7 +523,7 @@ export async function readLedger(
       patch:
         after === null
           ? { status: 'unmeasured', afterAt: now }
-          : { status: movedDown(row.before, after), after, afterAt: now },
+          : { status: movedDown(row.before, after, row.direction), after, afterAt: now },
     })
   }
   return changes

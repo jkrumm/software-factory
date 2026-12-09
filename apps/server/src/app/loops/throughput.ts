@@ -1,7 +1,9 @@
 import type { SignalRequest } from '@software-factory/contract'
+import type { HygieneChecker } from '../../domains/hygiene/hygiene-model.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
+import { claimRound } from './claim.ts'
 import { readGate } from './gate.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { budgetsOf } from '@software-factory/contract/project'
@@ -29,9 +31,30 @@ import {
   subjectKey,
   type WindowFacts,
 } from '../../domains/improve/throughput.ts'
+import {
+  deploysSince,
+  type DeployedCommit,
+  itemSubject,
+  itemText,
+  itemTitle,
+  packetOf,
+  REVIEW_CALLS_PER_DAY,
+  REVIEW_SCOPE,
+  type ReviewAnswer,
+  type ReviewContent,
+  reviewContent,
+  reviewsToday,
+  type ReviewTrigger,
+  rolloutOf,
+  subjectOf,
+} from '../../domains/improve/throughput-review.ts'
+import { AGW_CALL_LEASE_MS, type AgwPort } from '../../kernel/agw.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { key } from '../../kernel/keys.ts'
+import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { scrub } from '../../kernel/scrub.ts'
+import { WORKFLOWS } from '../../kernel/workflows.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
@@ -41,6 +64,19 @@ export interface ThroughputProject {
   project: string
   repo: string
   peakMib: number | null
+}
+
+/** What the Throughput Engineer's review needs besides the pass's own reads; without it the loop makes no call. */
+export interface ThroughputReviewPorts {
+  agw: AgwPort
+  /** a read-only checkout of a repo's default branch, removed when `use` returns */
+  checker: Pick<HygieneChecker, 'withCheckout'>
+  /** the project the factory itself is followed as: its deploys are the packet's `deploys` */
+  factory: string
+  /** the commits the factory deployed after `since`, with the paths each changed (a read of its own checkout) */
+  deploys(since: Date): Promise<Result<DeployedCommit[], PortError>>
+  /** how long after a call that came to nothing the review is asked again */
+  retryMs: number
 }
 
 export interface ThroughputDeps {
@@ -65,9 +101,26 @@ export interface ThroughputDeps {
   fates(ids: readonly string[]): Promise<ReadonlyMap<string, IssueFate>>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
   file(body: SignalRequest, finding: LoopFinding): Promise<Result<Triaged, IntakeError>>
+  review?: ThroughputReviewPorts
+}
+
+/** What one call of the review did: whether it asked, what it filed, what the finder gate held and what the workflow's guard dropped. */
+export interface ThroughputReviewPass {
+  trigger: ReviewTrigger
+  asked: boolean
+  /** items filed (a repeat of an open Issue included) with the Issue they stand as */
+  filed: { project: string; kind: string; kpi: string; subject: string; issue: string | null }[]
+  /** findings the finder gate or a held subject kept back, by key */
+  held: string[]
+  /** items the workflow's guard dropped */
+  dropped: number
+  failed: { key: string; reason: string }[]
+  notes: string[]
 }
 
 export interface ThroughputPass {
+  /** the review that followed the pass (`throughputRun`); absent when the pass ran alone */
+  review?: ThroughputReviewPass | null
   /** rows the ledger moved this pass, by status */
   ledger: { id: string; project: string; kpi: string; status: string; before: number; after: number | null }[]
   /** improvements filed this pass */
@@ -281,6 +334,291 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   return ok(pass)
 }
 
+const errorText = (error: PortError): string => `${error.kind}: ${error.detail}`.slice(0, 300)
+
+/**
+ * Runs `use` with every project's checkout open at once (they close when it returns), as a map of project to path. A project whose
+ * checkout cannot be made is left out; `undefined` when `use` never ran.
+ */
+async function withCheckouts<T>(
+  checker: Pick<HygieneChecker, 'withCheckout'>,
+  projects: readonly ThroughputProject[],
+  use: (paths: ReadonlyMap<string, string>) => Promise<T>,
+): Promise<T | undefined> {
+  const paths = new Map<string, string>()
+  let outcome: { value: T } | undefined
+  const open = async (index: number): Promise<void> => {
+    const next = projects[index]
+    if (!next) {
+      outcome = { value: await use(paths) }
+      return
+    }
+    const got = await checker.withCheckout(next.repo, null, async (checkout) => {
+      paths.set(next.project, checkout.path)
+      await open(index + 1)
+    })
+    // this repo has no checkout: go on without it (a failure after `use` ran is the cleanup's, and changes nothing)
+    if (!got.ok && outcome === undefined) await open(index + 1)
+  }
+  await open(0)
+  return outcome?.value
+}
+
+/**
+ * One call of the Throughput Engineer's review: after each nightly pass, and after a deploy that changed the lead brief, a
+ * program or a hook (a rollout, asked once per newest such commit), at most `REVIEW_CALLS_PER_DAY` a day. The packet is built
+ * from the ranking, the ledger and the factory's deploys since the last answer; the call is claimed under its subject, so a
+ * replayed pass asks nothing twice. Each item of the answer goes through the finder gate and intake like the pass's own
+ * improvements, with its figure and direction in the ledger: a revert-ask and a mute-finder file an Issue to the owner of the
+ * repo it names, and nothing is reverted or muted. The checkouts and the call run outside any transaction.
+ */
+export async function throughputReview(
+  deps: ThroughputDeps,
+  trigger: ReviewTrigger,
+): Promise<Result<ThroughputReviewPass, PortError>> {
+  const pass: ThroughputReviewPass = { trigger, asked: false, filed: [], held: [], dropped: 0, failed: [], notes: [] }
+  const review = deps.review
+  if (!review) return ok(pass)
+  const now = deps.clock.now()
+  const calls = await deps.uow.run(async ({ loops }) => ok(await loops.calls('throughput-review', REVIEW_SCOPE)))
+  if (!calls.ok) return calls
+  if (reviewsToday(calls.value, now) >= REVIEW_CALLS_PER_DAY) {
+    pass.notes.push(`${REVIEW_CALLS_PER_DAY} calls today: none asked`)
+    return ok(pass)
+  }
+  const since = deploysSince(calls.value, now)
+  const deployed = await review.deploys(since)
+  if (!deployed.ok) pass.notes.push(`deploys not read: ${errorText(deployed.error)}`)
+  const deploys = deployed.ok ? deployed.value : []
+  const rollout = rolloutOf(deploys)
+  if (trigger === 'rollout' && rollout === null) return ok(pass)
+  const subject =
+    trigger === 'rollout' && rollout !== null
+      ? `rollout:${rollout.commit.slice(0, 12)}`
+      : `nightly:${now.toISOString().slice(0, 10)}`
+
+  const projects = await deps.projects()
+  const byProject = new Map(projects.map((p) => [p.project, p]))
+  let content: ReviewContent
+  try {
+    const stored = await deps.uow.run(async ({ loops }) => ok(await loops.throughputFindings()))
+    if (!stored.ok) return stored
+    const peakBudgetMib = new Map(
+      projects.filter((p) => p.peakMib !== null).map((p) => [p.project, p.peakMib as number]),
+    )
+    const facts = await deps.facts(
+      { from: new Date(now.getTime() - RANK_DAYS * DAY_MS), to: now },
+      { baseline: true, peakBudgetMib },
+    )
+    if (facts.days < MIN_RANK_DAYS) {
+      pass.notes.push(
+        `not asked: counting since ${deps.epoch?.toISOString() ?? 'the epoch'}, under ${MIN_RANK_DAYS} day so far`,
+      )
+      return ok(pass)
+    }
+    const ranked = await withoutFixedRuns(rankCandidates(facts, deps.tenants), stored.value, now, (from) =>
+      deps.facts({ from, to: now }, { baseline: false, peakBudgetMib }),
+    )
+    content = reviewContent({
+      now,
+      facts,
+      ranked,
+      rows: stored.value,
+      deploys,
+      factory: review.factory,
+      followed: new Set(byProject.keys()),
+    })
+  } catch (error) {
+    pass.notes.push(`costs not read: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300))
+    return ok(pass)
+  }
+  const wanted = content.repos.flatMap((repo) => {
+    const found = byProject.get(repo)
+    return found ? [found] : []
+  })
+  if (wanted.length === 0) {
+    pass.notes.push('nothing to judge: no followed project has a cost, an improvement or a deploy')
+    return ok(pass)
+  }
+
+  const claimed = await deps.uow.run(async (stores) =>
+    ok(
+      await claimRound(stores, {
+        loop: 'throughput-review',
+        scope: REVIEW_SCOPE,
+        subject,
+        now,
+        policy: {
+          maxRounds: WORKFLOWS.throughputReview.retry.tries,
+          retryMs: review.retryMs,
+          leaseMs: AGW_CALL_LEASE_MS,
+        },
+        keyFor: (round) => WORKFLOWS.throughputReview.key(subject, round),
+      }),
+    ),
+  )
+  if (!claimed.ok) return claimed
+  const plan = claimed.value
+  if (plan.kind === 'exhausted') pass.notes.push(`${subject}: no answer after ${plan.rounds} rounds`)
+  // answered, in flight or backing off: this subject's call is not asked again
+  if (plan.kind !== 'claimed') return ok(pass)
+
+  // No call starts after the stop, and at one the pass gives up the wait: the lease lapses and the next boot retakes the call.
+  throwIfStopping()
+  const asked = await unlessStopped(
+    withCheckouts(review.checker, wanted, async (paths) => {
+      const packet = packetOf({ content, now, since, checkouts: paths })
+      return packet === null ? null : review.agw.run('throughputReview', packet, plan.key)
+    }),
+  )
+  pass.asked = asked !== undefined && asked !== null
+  const failure =
+    asked === undefined
+      ? 'no repo of the packet could be checked out'
+      : asked === null
+        ? 'nothing to judge in the repos that could be checked out'
+        : asked.ok
+          ? null
+          : errorText(asked.error)
+  if (failure !== null || !asked?.ok) {
+    pass.failed.push({ key: plan.key, reason: failure ?? 'no answer' })
+    return deps.uow.run(async ({ loops }) => {
+      await loops.finishCall(plan.key, { outcome: 'failed', answer: null, detail: failure, at: deps.clock.now() })
+      return ok(pass)
+    })
+  }
+
+  const answer = asked.value
+  pass.dropped = answer.dropped.length
+  // Filed before the call is finished: a pass that stops in between is retaken under the same key and files the rest, and
+  // intake folds what it filed before into the Issue it opened.
+  const sent = await fileReviewItems(deps, { content, answer, trigger, byProject, pass })
+  if (!sent.ok) return sent
+  return deps.uow.run(async ({ loops }) => {
+    await loops.finishCall(plan.key, {
+      outcome: 'answered',
+      answer,
+      detail: answer.reason.slice(0, 500),
+      at: deps.clock.now(),
+    })
+    return ok(pass)
+  })
+}
+
+async function fileReviewItems(
+  deps: ThroughputDeps,
+  input: {
+    content: ReviewContent
+    answer: ReviewAnswer
+    trigger: ReviewTrigger
+    byProject: ReadonlyMap<string, ThroughputProject>
+    pass: ThroughputReviewPass
+  },
+): Promise<Result<void, PortError>> {
+  const { content, answer, trigger, byProject, pass } = input
+  const now = deps.clock.now()
+  const stored = await deps.uow.run(async ({ loops }) => ok(await loops.throughputFindings()))
+  if (!stored.ok) return stored
+  const held = heldSubjects(stored.value, now)
+  // the one finder gate: a KPI muted, held for the subject, or on probation with an Issue open files nothing
+  const gated = await readGate(deps, { loop: 'throughput', now })
+  if (!gated.ok) return gated
+  const date = now.toISOString().slice(0, 10)
+  const seen = new Set<string>()
+  for (const item of answer.items) {
+    if (item.kind === 'owner-report') {
+      pass.notes.push(`owner report not filed: ${item.title.slice(0, 120)}`)
+      continue
+    }
+    if (pass.filed.length >= MAX_SIGNALS_PER_PASS) {
+      pass.notes.push(`${item.title.slice(0, 120)}: left for a later call, over the pass's signal budget`)
+      continue
+    }
+    const figure = subjectOf(content, item)
+    const target = byProject.get(item.repo)
+    if (!figure || !target) {
+      pass.notes.push(`${item.title.slice(0, 120)}: not filed, its figure or repo is not in the packet`)
+      continue
+    }
+    const findingKey = `${figure.kpi}:${figure.subject}`
+    const once = `${item.kind}|${target.project}|${findingKey}`
+    if (seen.has(once)) continue
+    seen.add(once)
+    // an improvement waits for the one open or just moved on its subject; a question about a change or a finder does not
+    const improves = item.kind === 'file' || item.kind === 'next-lever'
+    const subjectHeld =
+      improves && held.has(subjectKey({ project: target.project, kpi: figure.kpi, subject: figure.subject }))
+    if (subjectHeld || !gated.value.allows(findingKey, target.project)) {
+      pass.held.push(findingKey)
+      continue
+    }
+    const id = key('throughput-review', target.project, item.kind, findingKey, date)
+    const filed = await deps.file(
+      {
+        from: `agent:${target.project}`,
+        kind: 'request',
+        title: itemTitle(item),
+        text: scrub(itemText(item, { trigger, date })),
+        repo: target.repo,
+        probe: false,
+      },
+      { loop: 'throughput', class: figure.kpi, subject: itemSubject(item, figure.subject) },
+    )
+    if (!filed.ok) {
+      pass.failed.push({ key: id, reason: reasonOf(filed.error).slice(0, 300) })
+      continue
+    }
+    const { outcome, detail, issue, signal } = filed.value
+    if (!(outcome === 'filed' || outcome === 'amended' || (outcome === 'dropped' && detail === 'repeat'))) {
+      pass.failed.push({ key: id, reason: `${outcome}: ${detail}`.slice(0, 300) })
+      continue
+    }
+    pass.filed.push({ project: target.project, kind: item.kind, kpi: figure.kpi, subject: figure.subject, issue })
+    // a repeat of an Issue closed lately has no Issue to carry the row
+    if (issue === null) {
+      pass.notes.push(`${id} repeats an Issue closed lately: no row`)
+      continue
+    }
+    const row: FindingRow = {
+      id: issue,
+      project: target.project,
+      kpi: figure.kpi,
+      subject: figure.subject,
+      before: item.figure.before,
+      target: item.figure.target,
+      direction: item.figure.direction,
+      unit: figure.unit,
+      costMinutes: figure.costMinutes,
+      signalId: signal,
+      issueId: issue,
+      filedAt: now,
+      shippedAt: null,
+      after: null,
+      afterAt: null,
+      status: 'open',
+      reopens: null,
+    }
+    const recorded = await deps.uow.run(async ({ loops }) => {
+      await loops.recordThroughputFinding(row)
+      return ok(undefined)
+    })
+    if (!recorded.ok) return recorded
+  }
+  return ok(undefined)
+}
+
+/**
+ * The nightly pass, then the review of what it saw. A review that fails is a note on the pass, never the pass's failure: the
+ * ledger and the ranking stand without it.
+ */
+export async function throughputRun(deps: ThroughputDeps): Promise<Result<ThroughputPass, PortError>> {
+  const pass = await throughputPass(deps)
+  if (!pass.ok || !deps.review) return pass
+  const reviewed = await throughputReview(deps, 'nightly')
+  if (reviewed.ok) return ok({ ...pass.value, review: reviewed.value })
+  return ok({ ...pass.value, review: null, notes: [...pass.value.notes, `review: ${errorText(reviewed.error)}`] })
+}
+
 /**
  * The ranking with every figure a shipped fix of its project and KPI reaches into read again from the runs since that ship
  * (`countedSince`): the runs before it are covered by the fix.
@@ -307,6 +645,20 @@ async function withoutFixedRuns(
   return rankOrder(kept)
 }
 
+const reviewSummary = (review: ThroughputReviewPass): string =>
+  [
+    `review (${review.trigger}): ${review.asked ? 'asked' : 'not asked'}`,
+    review.filed.length > 0
+      ? `filed ${review.filed.length} (${review.filed.map((f) => `${f.project} ${f.kind} ${f.kpi}`).join(', ')})`
+      : null,
+    review.dropped > 0 ? `${review.dropped} dropped by the guard` : null,
+    review.held.length > 0 ? `${review.held.length} held` : null,
+    review.failed.length > 0 ? `${review.failed.length} failed` : null,
+    ...review.notes,
+  ]
+    .filter(Boolean)
+    .join(', ')
+
 export const throughputSummary = (pass: ThroughputPass): string =>
   [
     `ledger moved ${pass.ledger.length}${pass.ledger.length > 0 ? ` (${pass.ledger.map((l) => `${l.project} ${l.kpi} ${l.status}`).join(', ')})` : ''}`,
@@ -314,6 +666,7 @@ export const throughputSummary = (pass: ThroughputPass): string =>
     pass.held.length > 0 ? `${pass.held.length} project(s) with an improvement already open` : null,
     pass.failed.length > 0 ? `${pass.failed.length} failed` : null,
     ...pass.notes,
+    ...(pass.review ? [reviewSummary(pass.review)] : []),
   ]
     .filter(Boolean)
     .join('; ')
@@ -324,11 +677,19 @@ export const THROUGHPUT_LOOP = declareLoop({
   fixedMs: 24 * 3_600_000,
 })
 
-/** Once a day, without a model: the costs of the last 7 days ranked, one improvement signal per project with its measured before, and the ledger reading the after 3 days past a ship (moved, or the finding comes back). */
+/**
+ * Once a day: the costs of the last 7 days ranked without a model, one improvement signal per project with its measured before,
+ * and the ledger reading the after 3 days past a ship (moved, or the finding comes back). Then the Throughput Engineer's review
+ * of the same figures (`throughputReview`), which the server also asks once after a rollout at its start.
+ */
 export const throughputLoop = (wiring: LoopWiring, deps: ThroughputDeps): LoopSpec =>
   passLoop(wiring, {
     loop: THROUGHPUT_LOOP,
-    pass: () => throughputPass(deps),
-    problems: (pass) => [...pass.notes, ...pass.failed.map((f) => `${f.key}: ${f.reason}`)],
+    pass: () => throughputRun(deps),
+    problems: (pass) => [
+      ...pass.notes,
+      ...pass.failed.map((f) => `${f.key}: ${f.reason}`),
+      ...(pass.review?.failed.map((f) => `${f.key}: ${f.reason}`) ?? []),
+    ],
     summary: throughputSummary,
   })
