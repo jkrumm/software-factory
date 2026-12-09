@@ -274,7 +274,7 @@ function ChecksCard({ model, now }: { model: ProjectHygieneModel; now: number })
 
 /** The probes that could not run: they found nothing and cleared nothing. */
 function Unrun({ probes }: { probes: ProjectHygieneModel['probes'] }) {
-  const unrun = probes.filter((probe) => probe.status === 'failed')
+  const unrun = probes.filter((probe) => probe.status === 'failed' || probe.partlyRun)
   if (unrun.length === 0) return null
   return (
     <Fold title={`Checks that did not run (${unrun.length})`}>
@@ -296,7 +296,7 @@ function AgentFixes({ model, now }: { model: ProjectHygieneModel; now: number })
   const count = model.lifecycle.length + model.fixes.length
   if (count === 0) return null
   return (
-    <Fold title={`What agents fixed on their own (${count})`}>
+    <Fold title={`What agents did on their own (${count})`}>
       <div className="grid min-w-0 gap-4">
         {model.fixes.length > 0 ? (
           <Table

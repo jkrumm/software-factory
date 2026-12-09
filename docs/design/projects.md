@@ -36,7 +36,7 @@ The question: is it healthy, what is wrong, and who is on it. The answer is two 
 - Dimensions: incident or regression, and the probe a finding came from; the stand of the Issue ("Waits on you" is the one that takes a tone).
 - Time: how long a problem has been open or a finding has stood; one open finding per key.
 - Reference: 7 days. A finding older than that takes the red chip.
-- Relationship: the cards sit side by side from the `@wide` container; under them, closed, History (closed incidents, healed regressions, ships in Watch), the checks that did not run, what agents fixed on their own and the probe settings.
+- Relationship: the cards sit side by side from the `@wide` container; under them, closed, History (closed incidents, healed regressions, ships in Watch), the checks that did not run, what agents did on their own and the probe settings.
 
 A check that did not run is never a finding: the lamp says it only where nothing was found, and the fold lists it.
 
