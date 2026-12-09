@@ -57,9 +57,9 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   await expect(page.getByRole('heading', { level: 1, name: 'The storage spec' })).toBeVisible()
   const header = page.locator('main header').filter({ hasText: 'Revision' })
   await expect(header).toContainText('Spec')
-  await expect(header).toContainText('Markdown')
+  await expect(header).toContainText('Rev 1')
   await expect(header.getByRole('button', { name: 'Give your verdict' })).toBeVisible()
-  // the Issue it belongs to is a link back, by number and title
+  // the Issue it belongs to is a link back, by number
   await expect(header.getByRole('link', { name: /^Issue \d+/ })).toBeVisible()
   expect(await page.locator('body').innerText()).not.toMatch(/artifact_|issue_\d+|lead-\d+|#\d+/)
 

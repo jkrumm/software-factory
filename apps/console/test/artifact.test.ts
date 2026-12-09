@@ -15,6 +15,7 @@ import {
   quoteOfImage,
   slugOf,
   splitByRevision,
+  tocShown,
 } from '../src/lib/artifact.ts'
 
 /** A script URL the page must never follow, written so the linter does not take it for one. */
@@ -279,5 +280,30 @@ describe('pictureSources', () => {
       'markdown',
     )
     expect([...found.values()]).toEqual(['https://x.test/a.png', 'https://x.test/b.png'])
+  })
+})
+
+describe('tocShown', () => {
+  const items = [
+    { id: 'title', level: 1, text: 'Title' },
+    { id: 'a', level: 2, text: 'A' },
+    { id: 'a1', level: 3, text: 'A1' },
+    { id: 'a1x', level: 4, text: 'A1x' },
+    { id: 'a2', level: 3, text: 'A2' },
+    { id: 'b', level: 2, text: 'B' },
+    { id: 'b1', level: 3, text: 'B1' },
+  ]
+  const ids = (section: string | null) => items.filter((i) => tocShown(items, section).has(i.id)).map((i) => i.id)
+
+  test('hides every level-3 entry while no section is in view', () => {
+    expect(ids(null)).toEqual(['title', 'a', 'b'])
+  })
+  test('shows the entries under the section in view only', () => {
+    expect(ids('a')).toEqual(['title', 'a', 'a1', 'a2', 'b'])
+    expect(ids('b')).toEqual(['title', 'a', 'b', 'b1'])
+  })
+  test('a level-3 section keeps its siblings and shows its own children', () => {
+    expect(ids('a1')).toEqual(['title', 'a', 'a1', 'a1x', 'a2', 'b'])
+    expect(ids('a2')).toEqual(['title', 'a', 'a1', 'a2', 'b'])
   })
 })

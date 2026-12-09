@@ -7,15 +7,16 @@ import { READING_LABEL, READING_SIZES, type ReadingSize } from '@/lib/reading'
 import { cn } from 'basalt-ui/core/cn'
 
 /**
- * The sizes of the artifact page's panes, in px. Contents never narrows below the width where a 12-character word fits
- * unbroken (about 100 px of text at the entries' size, plus the padding); Comments never below a readable comment line;
- * the document never below a column that still holds a table.
+ * The sizes of the artifact page's panes, in px. Contents is a dense list of one-line entries (a long title is cut, the
+ * full text on hover), so it narrows to 160; Comments never below a readable comment line; the document never below a
+ * column that still holds a table.
  */
 export const PANE = {
   document: 420,
-  contentsMin: 176,
-  contentsDefault: 240,
+  contentsMin: 160,
+  contentsDefault: 200,
   commentsMin: 288,
+  commentsDefault: 352,
   rail: 40,
 } as const
 

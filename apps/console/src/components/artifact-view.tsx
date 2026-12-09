@@ -9,7 +9,6 @@ import { TocBar, TocColumn } from '@/components/artifact-toc'
 import { ArtifactContent, type Selected } from '@/components/artifact-content'
 import { Ago } from '@/components/issue/ago'
 import { ProjectChip } from '@/components/issue/project-chip'
-import { Lozenge } from '@/components/kit/lozenge'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
 import { Section } from 'basalt-ui/page'
@@ -26,9 +25,8 @@ import {
   useDefaultLayout,
   usePanelRef,
 } from 'basalt-ui/ui/resizable'
-import { FORMAT_WORDS, GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
+import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { createDrafts } from '@/lib/drafts'
-import { lozengeStateOf } from '@/lib/issue-page'
 import { useWidth } from '@/lib/width'
 import { setReadingSize, useReadingSize } from '@/lib/reading'
 import { useNow } from '@/lib/now'
@@ -40,66 +38,52 @@ import { useArtifact, useIssue } from '@/queries/detail'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
 
-/** The Issue this artifact belongs to: its number and title as a link back, with its state and project. */
-function IssueCrumb({ issueId, peek }: { issueId: string; peek?: boolean }) {
+/** The project of the Issue that owns the artifact, as the chip that opens it. */
+function IssueProject({ issueId }: { issueId: string }) {
   const number = issueNumber(issueId)
   const { data: issue } = useIssue(String(number ?? issueId))
-  if (number === null) return null
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <Link
-        to="/issues/$id"
-        params={{ id: String(number) }}
-        data-peek={peek ? undefined : 'off'}
-        className="inline-flex min-w-0 items-center gap-1.5 rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <ArrowLeftIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        <span className="shrink-0 font-mono text-xs">Issue {number}</span>
-        {issue ? <span className="truncate">{issue.title}</span> : null}
-      </Link>
-      {issue ? (
-        <>
-          <Lozenge state={lozengeStateOf(issue)} />
-          <ProjectChip name={issue.repoName} />
-        </>
-      ) : null}
-    </div>
-  )
+  return issue ? <ProjectChip name={issue.repoName} /> : null
 }
 
-/** Where the artifact hangs: its Issue, or the project of a standalone one, and the Issues it is linked to. */
-function ArtifactCrumb({ artifact, peek }: { artifact: ArtifactDetail['artifact']; peek?: boolean }) {
+const LINK_CLASS =
+  'inline-flex min-w-0 items-center gap-1 rounded-md font-mono outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+
+/**
+ * The header's first line: kind, project, who filed it, the revision shown and when the owner read it, then the way back
+ * to the Issue that owns it and the Issues it concerns.
+ */
+function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: number; peek?: boolean }) {
+  const { artifact } = detail
+  const owner = artifact.issueId ? issueNumber(artifact.issueId) : null
   const linked = artifact.links.flatMap((ref) => {
     const number = issueNumber(ref)
-    return number === null ? [] : [number]
+    return number === null || number === owner ? [] : [number]
   })
+  const issues = [...(owner === null ? [] : [owner]), ...linked]
   return (
-    <>
-      {artifact.issueId ? (
-        <IssueCrumb issueId={artifact.issueId} peek={peek} />
-      ) : (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          <span>No Issue owns this {KIND_WORDS[artifact.kind].toLowerCase()}</span>
-          {artifact.repo ? <ProjectChip name={artifact.repo} /> : null}
-        </div>
-      )}
-      {linked.length > 0 ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          <span>{artifact.issueId ? 'Also concerns' : 'Concerns'}</span>
-          {linked.map((number) => (
-            <Link
-              key={number}
-              to="/issues/$id"
-              params={{ id: String(number) }}
-              data-peek={peek ? undefined : 'off'}
-              className="rounded-md font-mono text-xs outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              Issue {number}
-            </Link>
-          ))}
-        </div>
-      ) : null}
-    </>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <Badge>{KIND_WORDS[artifact.kind]}</Badge>
+      {artifact.issueId ? <IssueProject issueId={artifact.issueId} /> : null}
+      {artifact.repo ? <ProjectChip name={artifact.repo} /> : null}
+      <span>by {artifact.author === 'lead' ? 'the lead' : 'the factory'}</span>
+      <span>· Rev {detail.revision}</span>
+      <span>
+        · {artifact.readAt ? 'read ' : 'not read yet'}
+        {artifact.readAt ? <Ago iso={artifact.readAt} now={now} className="font-mono" /> : null}
+      </span>
+      {issues.map((number) => (
+        <Link
+          key={number}
+          to="/issues/$id"
+          params={{ id: String(number) }}
+          data-peek={peek ? undefined : 'off'}
+          className={LINK_CLASS}
+        >
+          {number === owner ? <ArrowLeftIcon aria-hidden="true" className="size-3 shrink-0" /> : null}
+          Issue {number}
+        </Link>
+      ))}
+    </div>
   )
 }
 
@@ -326,23 +310,16 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
 
   const docColumn = (
     <div className={cn('@container flex min-w-0 flex-col', paned && 'h-full min-h-0')}>
-      <header className={cn('flex flex-col gap-3 border-b px-4 pt-5 pb-4', paned && 'px-8')}>
-        <ArtifactCrumb artifact={artifact} peek={peek} />
+      <header className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}>
+        <ArtifactMeta detail={detail} now={now} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
-            {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's */}
-            <h1 className="font-heading text-xl font-semibold tracking-tight text-balance" title={artifact.title}>
-              {artifact.title}
-            </h1>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <Badge>{KIND_WORDS[artifact.kind]}</Badge>
-              <span>{FORMAT_WORDS[artifact.format]}</span>
-              <span>· by {artifact.author === 'lead' ? 'the lead' : 'the factory'}</span>
-              <span>
-                · <Ago iso={artifact.createdAt} now={now} className="font-mono" />
-              </span>
-            </div>
-          </div>
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's */}
+          <h1
+            className="min-w-0 flex-1 basis-80 font-heading text-xl font-semibold tracking-tight text-balance"
+            title={artifact.title}
+          >
+            {artifact.title}
+          </h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <nav aria-label="Revisions" className="flex items-center gap-2 text-sm whitespace-nowrap">
               <span className="text-muted-foreground">Revision</span>
@@ -471,7 +448,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
           <ResizablePanel
             id="comments"
             panelRef={commentsPane}
-            defaultSize={2 * PANE.contentsMin}
+            defaultSize={PANE.commentsDefault}
             minSize={PANE.commentsMin}
             collapsible
             collapsedSize={PANE.rail}

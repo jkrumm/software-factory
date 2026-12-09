@@ -142,6 +142,14 @@ ${FILLER('the risks')}
 
 ${FILLER('the proof')}
 
+### Fixtures
+
+The cache is seeded.
+
+### Timing
+
+The first read is slow.
+
 ## Rollout
 
 ${FILLER('the rollout')}

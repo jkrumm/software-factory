@@ -207,6 +207,28 @@ for (const size of SIZES) {
   })
 }
 
+test('the open item leaves the list on the left, each row with the time of its last change beside the title', async ({
+  page,
+}) => {
+  const { review } = seeded()
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await page.goto(`/artifacts/${review}`)
+  await expect(list(page)).toBeVisible()
+  const first = list(page)
+    .getByRole('row')
+    .filter({ has: page.getByRole('link') })
+    .first()
+  const link = first.getByRole('link').first()
+  const time = first.locator('time')
+  await expect(time).toBeVisible()
+  // the absolute date on hover
+  await expect(time).toHaveAttribute('title', /\d{4}/)
+  const [at, title] = [await time.boundingBox(), await link.boundingBox()]
+  if (!at || !title) throw new Error('no boxes')
+  expect(at.x).toBeGreaterThan(title.x)
+  expect(Math.abs(at.y - title.y)).toBeLessThan(24)
+})
+
 test.describe('the columns follow the width', () => {
   test('1800: project and comments are columns', async ({ page }) => {
     await page.setViewportSize({ width: 1800, height: 1200 })

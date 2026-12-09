@@ -48,6 +48,13 @@
   writing-mode: vertical-rl;
 }
 
+/* A Contents entry: 13 px on a 22 px line, neither a step of Tailwind's type scale nor of the spacing ladder (docs/design/reading.md). */
+.toc-entry {
+  font-size: 13px;
+  line-height: 22px;
+  height: 22px;
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
 }
