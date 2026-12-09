@@ -461,7 +461,7 @@ const SkippedProbe = z.strictObject({
 })
 
 /** The ecosystems the `deps` probe reads. */
-const DEPENDENCY_ECOSYSTEMS = ['npm', 'cargo', 'python', 'swift', 'docker', 'actions'] as const
+const DEPENDENCY_ECOSYSTEMS = ['npm', 'cargo', 'python', 'swift', 'docker', 'actions', 'runtime'] as const
 export type DependencyEcosystem = (typeof DEPENDENCY_ECOSYSTEMS)[number]
 
 const MAX_HOLDS = 50
@@ -473,7 +473,10 @@ const DependencyHoldEntry = z.strictObject({
     .min(1)
     .max(214)
     .meta(
-      about('the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action', HYGIENE),
+      about(
+        'the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action, `bun` or `node` for a runtime',
+        HYGIENE,
+      ),
     ),
   version: z
     .string()

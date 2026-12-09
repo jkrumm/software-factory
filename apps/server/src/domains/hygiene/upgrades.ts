@@ -23,6 +23,12 @@ export interface UpgradeRow {
   pins?: PeerPin[]
   /** why the row is not taken whatever its age (`applyHolds`) */
   hold?: string
+  /** the ecosystem of a dependency row; a `runtime` row is a pin of `bun` or `node` and moves with every other pin of it */
+  ecosystem?: DependencyHold['ecosystem']
+  /** where a runtime pin is written: `Dockerfile: oven/bun`, `.bun-version` */
+  at?: string
+  /** a runtime pin that moves (`latest`, `1-alpine`): `latest` is the exact pin to write instead */
+  floating?: boolean
 }
 
 /** An installed package `by` (at `byVersion`) that peer-depends on exactly `version` of another. */
@@ -37,8 +43,8 @@ const DAY = 86_400_000
 const MAX_PLAN_ROWS = 40
 
 export interface Batch {
-  kind: 'together' | 'major' | 'rest'
-  /** what the batch is: the group that moves together, the one major, or the patches and minors left */
+  kind: 'runtime' | 'together' | 'major' | 'rest'
+  /** what the batch is: every pin of a runtime, the group that moves together, the one major, or the patches and minors left */
   label: string
   rows: UpgradeRow[]
 }
@@ -118,7 +124,8 @@ export function groupOf(name: string): string {
 const byName = (a: UpgradeRow, b: UpgradeRow): number => a.name.localeCompare(b.name)
 
 /**
- * Held: a row with a `hold`, or one younger than the cooldown. Then each major alone (the majors of one group of packages
+ * Held: a row with a `hold`, or one younger than the cooldown. Every pin of one runtime (Bun, Node) in the repo is one batch,
+ * whatever its size, so no file is left on another version. Then each major alone (the majors of one group of packages
  * that move together are one batch, still apart from every minor); a group of two or more non-majors is a batch; the patches
  * and minors left over are one batch.
  */
@@ -139,7 +146,14 @@ export function planUpgrades(rows: UpgradeRow[], now: Date): UpgradePlan {
   // Only a shared scope proves two majors move together; a shared name stem does not, so those majors stay alone.
   const majorGroup = (name: string): string => (name.startsWith('@') ? groupOf(name) : name)
   const batches: Batch[] = []
-  const majors = ready.filter((row) => row.size === 'major')
+  for (const [runtime, pins] of groupBy(
+    ready.filter((row) => row.ecosystem === 'runtime'),
+    (name) => name,
+  )) {
+    batches.push({ kind: 'runtime', label: runtime, rows: pins })
+  }
+  const packages = ready.filter((row) => row.ecosystem !== 'runtime')
+  const majors = packages.filter((row) => row.size === 'major')
   for (const [group, members] of groupBy(majors, majorGroup)) {
     const sorted = members.sort(byName)
     batches.push({
@@ -148,7 +162,7 @@ export function planUpgrades(rows: UpgradeRow[], now: Date): UpgradePlan {
       rows: sorted,
     })
   }
-  const others = ready.filter((row) => row.size !== 'major')
+  const others = packages.filter((row) => row.size !== 'major')
   const rest: UpgradeRow[] = []
   for (const [group, members] of groupBy(others, groupOf)) {
     if (members.length > 1) batches.push({ kind: 'together', label: group, rows: members.sort(byName) })
@@ -160,7 +174,8 @@ export function planUpgrades(rows: UpgradeRow[], now: Date): UpgradePlan {
   return { batches, held }
 }
 
-const order = (kind: Batch['kind']): number => (kind === 'rest' ? 0 : kind === 'together' ? 1 : 2)
+const order = (kind: Batch['kind']): number =>
+  kind === 'runtime' ? 0 : kind === 'rest' ? 1 : kind === 'together' ? 2 : 3
 
 const day = (date: Date): string => date.toISOString().slice(0, 10)
 
@@ -172,7 +187,7 @@ const pinNote = (row: UpgradeRow): string =>
     .join('')
 
 const rowText = (row: UpgradeRow): string =>
-  `${stepText(row)}${row.candidate ? ', the version basalt-server holds: take exactly it' : ''}${row.releasedAt ? `, released ${day(row.releasedAt)}` : ', release date unknown: check it before editing'}${pinNote(row)}`
+  `${stepText(row)}${row.at ? `, in ${row.at}` : ''}${row.floating ? `, a tag that moves: pin it exactly at ${row.latest}` : ''}${row.candidate ? ', the version basalt-server holds: take exactly it' : ''}${row.releasedAt ? `, released ${day(row.releasedAt)}` : ', release date unknown: check it before editing'}${pinNote(row)}`
 
 /** The plan as text lines, longest lists cut at `MAX_PLAN_ROWS` packages. */
 export function planLines(plan: UpgradePlan, now: Date): string[] {
@@ -199,9 +214,11 @@ export function planLines(plan: UpgradePlan, now: Date): string[] {
         ? batch.rows.length > 1
           ? 'one batch, apart from every other'
           : 'alone'
-        : batch.kind === 'together'
-          ? 'move together'
-          : 'one batch'
+        : batch.kind === 'runtime'
+          ? 'every pin of the runtime in this repo moves in one commit'
+          : batch.kind === 'together'
+            ? 'move together'
+            : 'one batch'
     // past the cap a batch is only counted: its header would stand empty and cost the brief's clip budget
     if (shown < MAX_PLAN_ROWS) lines.push(`Batch ${index + 1} (${batch.label}; ${how}):`)
     for (const row of batch.rows) take(row, '  ')

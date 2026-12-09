@@ -549,7 +549,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 214,
-                "description": "the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action",
+                "description": "the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action, `bun` or `node` for a runtime",
                 "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)"
               },
               "version": {
@@ -567,7 +567,7 @@
               },
               "ecosystem": {
                 "default": "npm",
-                "description": "whose dependency it is (npm, cargo, python, swift, docker, actions; default npm)",
+                "description": "whose dependency it is (npm, cargo, python, swift, docker, actions, runtime; default npm)",
                 "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
                 "type": "string",
                 "enum": [
@@ -576,7 +576,8 @@
                   "python",
                   "swift",
                   "docker",
-                  "actions"
+                  "actions",
+                  "runtime"
                 ]
               }
             },

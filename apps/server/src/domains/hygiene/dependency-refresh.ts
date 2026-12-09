@@ -29,6 +29,7 @@ const LABEL: Record<DependencyEcosystem, string> = {
   swift: 'Swift',
   docker: 'Docker',
   actions: 'GitHub Actions',
+  runtime: 'Runtime pins',
 }
 const COMMAND: Record<DependencyEcosystem, string> = {
   npm: 'bun outdated',
@@ -37,6 +38,8 @@ const COMMAND: Record<DependencyEcosystem, string> = {
   swift: 'the .package versions in Package.swift against the repo tags',
   docker: 'the FROM and image: tags against Docker Hub',
   actions: 'the uses: versions against the action repos tags',
+  runtime:
+    'the Bun and Node pins (packageManager, .bun-version, .nvmrc, .node-version, .tool-versions, mise.toml, setup-bun and setup-node inputs, oven/bun and node image tags) against npm and nodejs.org',
 }
 const ECOSYSTEMS = Object.keys(LABEL) as DependencyEcosystem[]
 const SIZE_ORDER = { major: 0, minor: 1, patch: 2 } as const
@@ -56,6 +59,13 @@ const named = (names: string[]): string =>
     : names.join(', ')
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+
+/** The distinct names of rows; a runtime in several files is one name with its pin count (`bun x5`). */
+const rowNames = (rows: readonly DependencyRow[]): string[] => {
+  const counts = new Map<string, number>()
+  for (const row of rows) counts.set(row.name, (counts.get(row.name) ?? 0) + 1)
+  return [...counts].map(([name, count]) => (count > 1 ? `${name} x${count}` : name))
+}
 
 /** Whether the readings clear the bar, and why. */
 export function judgeRefresh(input: {
@@ -78,9 +88,7 @@ export function judgeRefresh(input: {
   }
   const majors = ready.filter((row) => !row.dev && row.size === 'major')
   if (majors.length)
-    reasons.push(
-      `${plural(majors.length, 'runtime major', 'runtime majors')} behind (${named(majors.map((r) => r.name))})`,
-    )
+    reasons.push(`${plural(majors.length, 'runtime major', 'runtime majors')} behind (${named(rowNames(majors))})`)
   const stale = ready.filter(
     (row) =>
       !row.dev &&
@@ -90,7 +98,7 @@ export function judgeRefresh(input: {
   )
   if (stale.length) {
     reasons.push(
-      `${plural(stale.length, 'runtime dependency', 'runtime dependencies')} a minor behind for ${thresholds.runtimeStaleDays}+ days (${named(stale.map((r) => r.name))})`,
+      `${plural(stale.length, 'runtime dependency', 'runtime dependencies')} a minor behind for ${thresholds.runtimeStaleDays}+ days (${named(rowNames(stale))})`,
     )
   }
   if (ready.length >= thresholds.behindRows) {
@@ -105,7 +113,9 @@ const advisoryLine = (advisory: AdvisoryRow): string =>
   `${advisory.pkg} ${advisory.version}: ${advisory.id} ${advisory.severity} (fixed in ${advisory.fixedIn})`
 
 const rowLine = (row: DependencyRow): string =>
-  `${LABEL[row.ecosystem]}: ${row.name} ${row.current} -> ${row.latest} (${row.size}${row.dev ? ', dev' : ''})`
+  `${LABEL[row.ecosystem]}: ${row.name} ${row.current} -> ${row.latest} (${row.size}${row.dev ? ', dev' : ''})${
+    row.at ? `, in ${row.at}` : ''
+  }${row.floating ? ', a tag that moves' : ''}`
 
 function reproduceOf(advisories: readonly AdvisoryRow[]): string {
   const sources = new Set(advisories.map((advisory) => advisory.source))
@@ -161,10 +171,10 @@ const belowBar = (refresh: Refresh, thresholds: DepsThresholds): string => {
   const pinned = refresh.held.filter((row) => row.hold !== undefined)
   const cooling = refresh.held.length - pinned.length
   const held = `${cooling ? `, ${cooling} still in cooldown` : ''}${
-    pinned.length ? `, ${pinned.length} held by a pin or a recorded hold (${named(pinned.map((row) => row.name))})` : ''
+    pinned.length ? `, ${pinned.length} held by a pin or a recorded hold (${named(rowNames(pinned))})` : ''
   }`
   return `below the bar, not filed: ${refresh.ready.length} of ${thresholds.behindRows} behind (${runtime} runtime)${held}${
-    refresh.ready.length ? `: ${named(refresh.ready.map((row) => row.name))}` : ''
+    refresh.ready.length ? `: ${named(rowNames(refresh.ready))}` : ''
   }`
 }
 
