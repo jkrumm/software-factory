@@ -1,10 +1,12 @@
 import {
   DigestAnswer,
+  IN_WORK_TREND_STATES,
   PROJECT_SHIPPED_HOURS,
   type ProjectIndexModel,
   type ProjectIndexRow,
   type ProjectMedian,
   type ReasonCount,
+  WORK_TREND_STATES,
 } from '@software-factory/contract'
 import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
@@ -95,12 +97,13 @@ function medianOf(samples: readonly { at: Date; ms: number }[], now: Date): Proj
   return { ms: percentile(recent, 0.5), n: recent.length, beforeMs: percentile(before, 0.5), beforeN: before.length }
 }
 
-/** The count the Issue of the oldest regression is in, by its state: its fix is not started, in work or being checked. */
+/** The count of the open regression whose fix is furthest off: not started before in work before checking; null with none. */
 function fixOf(rows: readonly RegressionRow[] | undefined): ReasonCount | null {
-  const oldest = (rows ?? []).reduce<RegressionRow | null>((min, r) => (min === null || r.at < min.at ? r : min), null)
-  if (!oldest || oldest.state === 'closed') return null
-  if (oldest.state === 'watching') return 'checking'
-  return oldest.state === 'working' || oldest.state === 'waiting' ? 'inWork' : 'notStarted'
+  const states: readonly string[] = (rows ?? []).map((r) => r.state)
+  const among = (counted: readonly string[]) => states.some((state) => counted.includes(state))
+  if (among(WORK_TREND_STATES.notStarted)) return 'notStarted'
+  if (among(IN_WORK_TREND_STATES)) return 'inWork'
+  return among(WORK_TREND_STATES.checking) ? 'checking' : null
 }
 
 /** Shipped per hour, oldest first, the last hour ending at `now`. */

@@ -264,6 +264,17 @@ test('a healed regression is counted nowhere; an open one is dated by its first 
   })
 })
 
+test('with several open regressions the fix furthest off is said, however new', async () => {
+  await issue('issue_14', 'coded-app', 'Newer regression', 'queued', ago(24 * 2))
+  await event('issue_14', 2, 'regressed', ago(3), { to: 'waiting' })
+  expect((await codedRow()).production).toMatchObject({
+    regressionAt: ago(24 * 12).toISOString(),
+    regressionFix: 'notStarted',
+  })
+  await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = 'issue_14'`
+  expect((await codedRow()).production.regressionFix).toBe('inWork')
+})
+
 test('a 9 day old open incident shows on the table and on the project page', async () => {
   expect((await codedPage()).production.incidents.map((i) => [i.id, i.open])).toEqual([['issue_12', true]])
   expect((await codedRow()).production).toMatchObject({ incidents: 1, incidentAt: ago(24 * 9).toISOString() })

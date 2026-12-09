@@ -105,7 +105,7 @@ export const ProjectIndexRow = z
       incidentAt: at.nullable(),
       /** the oldest first regression among the Issues still open: a regression healed and closed is history, not a status */
       regressionAt: at.nullable(),
-      /** where that regression's Issue stands, the fix's own count (not started, in work, checking); null with no regression */
+      /** where the fix furthest off stands, over every open regression (not started before in work before checking); null with none */
       regressionFix: z.enum(REASON_COUNTS).nullable(),
     }),
     /** the plan's rows, and those whose Issue closed (`factory project show`'s `done`); 0 of 0 with no plan */

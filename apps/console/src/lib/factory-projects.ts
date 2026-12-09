@@ -48,7 +48,7 @@ export interface ProjectLine {
   /** the production status: an incident open, or a regression whose Issue is still open */
   production: 'incident' | 'regressed' | null
   productionSince: string | null
-  /** where the oldest regression's Issue stands; null with no regression */
+  /** where the open regressions' fix furthest off stands; null with no regression */
   fix: ReasonCount | null
   severity: Severity
 }
