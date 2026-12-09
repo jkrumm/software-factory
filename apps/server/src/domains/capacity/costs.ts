@@ -79,11 +79,19 @@ export const DEFAULT_PRIOR_MIB = 2048
  * after the worktree directory (`factory-1146-1 unit`): every lead's step would be new to the server, so the directory word is
  * replaced by the project's name (`basalt-ui unit`), the way a repo is always stored as its project name. A run the caller
  * left unnamed around `make` arrives as `make <targets>` and takes the project's name in front, so one project's targets are
- * not learned as another's. Any other name stays.
+ * not learned as another's. A bare name the project declares as a step (`check-fast`, or its quick run `check-fast quick`) takes
+ * the project's name too, the name the declared step is stored and placed under. Any other name stays.
  */
-export function stepNameOf(name: string, cwd: string | null | undefined, project: string | null | undefined): string {
+export function stepNameOf(
+  name: string,
+  cwd: string | null | undefined,
+  project: string | null | undefined,
+  declared: readonly string[] = [],
+): string {
   if (!cwd || !project) return name
   if (name.startsWith('make ')) return `${project} ${name}`
+  const bare = name.endsWith(' quick') ? name.slice(0, -' quick'.length) : name
+  if (!bare.includes(' ') && declared.includes(bare)) return `${project} ${name}`
   const space = name.indexOf(' ')
   const first = space === -1 ? name : name.slice(0, space)
   const parts = cwd.split('/')
