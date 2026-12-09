@@ -40,13 +40,18 @@ export const AwayRecord = z
   .meta({ id: 'AwayRecord' })
 export type AwayRecord = z.infer<typeof AwayRecord>
 
-/** One line of the history: a set (with the record as it was set) or an end (with the record as it ended). */
+/**
+ * One line of the history: a set (with the record as it was set), an end (with the record as it ended), a drain (the
+ * projects the away drained, with the record that drained them) or a lift (the projects whose away drain it lifted).
+ * `projects` is empty for a set and an end.
+ */
 export const AwayLogEntry = z
   .object({
     at: z.string(),
-    kind: z.enum(['set', 'end']),
+    kind: z.enum(['set', 'end', 'drain', 'lift']),
     by: AwayActor,
     record: AwayRecord,
+    projects: z.array(z.string()).default([]),
   })
   .meta({ id: 'AwayLogEntry' })
 export type AwayLogEntry = z.infer<typeof AwayLogEntry>

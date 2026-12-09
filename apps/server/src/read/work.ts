@@ -21,6 +21,15 @@ export async function loadOpenProjects(sql: SQL): Promise<OpenProject[]> {
   return rows.map((raw) => Project.parse(raw))
 }
 
+/** `loadOpenProjects` on projects already read: the same rule, a `project.yaml` of its own that does not say `work: true`. */
+export function openProjectsOf(
+  stored: readonly { name: string; repo: string; source: string; project: { work?: boolean | undefined } }[],
+): OpenProject[] {
+  return stored
+    .filter((p) => p.source === 'file' && p.project.work !== true)
+    .map((p) => ({ name: p.name, repo: p.repo }))
+}
+
 /**
  * Whether a repo is a work repo: it belongs to no project with a `project.yaml` of its own (a project with defaults or a host-local file, a
  * project that says `work: true`, or a repo the factory does not know). Fails closed: text of a repo nobody listed is not shown to the read token. This is

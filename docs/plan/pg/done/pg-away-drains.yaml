@@ -2,6 +2,8 @@ title: "Away: drain the work repos and the frozen core while the record is activ
 seat:
   role: lead
   moveUp: true
+issue: 6202
+outcome: done
 after:
   - pg-away-switch
 facts:

@@ -400,6 +400,8 @@ async function serve(booted: Booted): Promise<void> {
   const macbookVerbs = askHumanVerbs({ host: loopSettings.askHumanHost })
   const checkpointDeps = {
     ...writes,
+    // every checkpoints pass first makes the queue's drains follow the away record
+    away: writes,
     blobs: fileBlobStore(checkpointSettings.blobDir),
     consoleUrl: checkpointSettings.line.consoleUrl,
     imageHosts: loadConsoleSettings(env).imageHosts,

@@ -22,7 +22,7 @@ import {
   showDecision,
   submitArtifact,
 } from './checkpoints.ts'
-import { type PageDeps, runCheckpointPass, sendDuePages } from './checkpoints-pages.ts'
+import { type PageDeps, reconcileAwayOf, runCheckpointPass, sendDuePages } from './checkpoints-pages.ts'
 import { approveErrand } from './checkpoints-approve.ts'
 import { checkErrandNow } from './checkpoints-check.ts'
 import { assignNeeds, screenErrands } from './checkpoints-errands.ts'
@@ -60,6 +60,8 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     pass: () => runCheckpointPass(deps),
     /** the two halves of a pass, for timers of their own: a slow screen call never holds the owner's line */
     look: async () => {
+      const away = await reconcileAwayOf(deps)
+      if (!away.ok) return away
       // The second look first: it owns the reason for anything older than the threshold.
       const rechecks = await recheckOpen(deps)
       if (!rechecks.ok) return rechecks
