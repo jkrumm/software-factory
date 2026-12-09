@@ -91,6 +91,16 @@ export const TRIM_EVERY_MS = 3_600_000
 /** While queued Issues wait for the mini, a step host may end a step this many times later than the mini would. */
 const SHORT_TOLERANCE = 1.7
 
+/**
+ * A step that is declared remote (or has shown two green runs off the mini) goes to a free step host first. It stays on the
+ * mini only when its own runs of the last `PREFER_WINDOW_MS` show the host slower by more than `PREFER_TOLERANCE` (the
+ * median run, tree sync included, from at least `PREFER_MIN_RUNS` runs on the host and one on the mini; with fewer on the
+ * host, the host is tried).
+ */
+export const PREFER_WINDOW_MS = 7 * 86_400_000
+const PREFER_MIN_RUNS = 5
+const PREFER_TOLERANCE = 1.2
+
 /** The window a host's slowdown is learned over, and the steps run on both it needs before the prior gives way. */
 export const SLOWDOWN_WINDOW_MS = 14 * 86_400_000
 export const SLOWDOWN_MIN_STEPS = 3
@@ -259,17 +269,35 @@ export function worthTheVps(input: {
   return miniShort ? away <= onMini * SHORT_TOLERANCE + 1 : away < onMini
 }
 
-/** A step host as the ranking weighs it for one step: its learned run there (null: never) and its slowdown. */
+/** Whether a step's own figures show a host slower than the mini by more than a fifth: its medians over the preference window. */
+export function slowerThanMini(input: {
+  hostRuns: number
+  hostRunMs: number | null
+  miniRunMs: number | null
+}): boolean {
+  const { hostRuns, hostRunMs, miniRunMs } = input
+  if (hostRuns < PREFER_MIN_RUNS || hostRunMs === null || miniRunMs === null) return false
+  return hostRunMs > miniRunMs * PREFER_TOLERANCE
+}
+
+/**
+ * A step host as the ranking weighs it for one step: its learned run there (null: never) and its slowdown. `prefer`: the
+ * step is declared remote or proven off the mini, so the host takes it unless it `slower` (`slowerThanMini`).
+ */
 export interface HostRun {
   name: string
   runMs: number | null
   slowdown: number
+  prefer?: boolean
+  slower?: boolean
 }
 
 /**
  * The hosts by expected finish of one step, soonest first, each with whether the move is worth it. A host with room takes
  * a step at once, so its finish is its run: the learned one, else the mini's times its slowdown. With no mini run learned,
  * the mini's is read back from the hosts that learned one. Hosts with nothing to go by order by slowdown, then as listed.
+ * A host that is preferred for the step (`HostRun.prefer`) is worth it too while its own figures do not show it slower than
+ * the mini, even with a mini slot free.
  */
 export function rankHosts(input: {
   miniRunMs: number | null
@@ -289,6 +317,7 @@ export function rankHosts(input: {
         slowdown: host.slowdown,
         // a step with a run unlearned on either side goes while the mini is short, whatever the host's slowdown says
         worth:
+          (host.prefer === true && host.slower !== true) ||
           (miniShort && (input.miniRunMs === null || host.runMs === null)) ||
           worthTheVps({ miniRunMs: mini, vpsRunMs: run, slowdown: host.slowdown, expectedWaitMs, miniShort }),
       }

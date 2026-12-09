@@ -85,6 +85,7 @@ const SlotHoldDbRow = z.object({
 })
 
 const RunRow = z.object({
+  at: z.date(),
   peak_rss_mib: z.number().int().nullable(),
   cpu_seconds: z.number().nullable(),
   duration_ms: z.coerce.number(),
@@ -504,7 +505,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       // `limit` newest runs per host, so the VPS's few runs are not crowded out by the mini's many. The mini's pressure
       // samples say nothing of a run on the VPS, so they filter only the mini's runs.
       const rows: unknown[] = await tx`
-        SELECT peak_rss_mib, cpu_seconds, duration_ms, host FROM (
+        SELECT at, peak_rss_mib, cpu_seconds, duration_ms, host FROM (
           SELECT c.*, row_number() OVER (PARTITION BY coalesce(c.host, 'mini') ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
           WHERE (name = ${name}
@@ -523,6 +524,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           cores: row.cpu_seconds === null || row.duration_ms <= 0 ? null : row.cpu_seconds / (row.duration_ms / 1000),
           durationMs: row.duration_ms,
           host: row.host ?? 'mini',
+          at: row.at,
         }
       })
     },

@@ -73,6 +73,10 @@ describe('a list of step hosts', () => {
       INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
       VALUES (${new Date(AT.getTime() - 3_600_000)}, ${name}, '/src/p', 900, 1, ${ms}, 0, 0, ${host})`
 
+  const runs = async (host: string, ms: number, count: number) => {
+    for (let i = 0; i < count; i++) await ran(host, ms)
+  }
+
   test.each([
     { alpha: 300_000, beta: 150_000, to: 'beta' },
     { alpha: 150_000, beta: 300_000, to: 'alpha' },
@@ -85,6 +89,59 @@ describe('a list of step hosts', () => {
     expect(granted).toMatchObject({ granted: true, host: to, remote: { target: `${to}-host` } })
     const [row] = await world.db.sql`SELECT host, reason FROM factory.step_placements WHERE name <> 'q check'`
     expect(row).toEqual({ host: to, reason: to })
+  })
+
+  describe('a step declared remote prefers a free step host over a free mini slot', () => {
+    test('a free host takes it, with no run learned anywhere', async () => {
+      expect(value(await step())).toMatchObject({ granted: true, host: 'alpha' })
+    })
+
+    test('a free host takes it with fewer than five runs there, however slow they were', async () => {
+      await runs('mini', 100_000, 6)
+      await runs('alpha', 400_000, 4)
+      await runs('beta', 400_000, 4)
+      expect(value(await step()).host).toBe('alpha')
+    })
+
+    test('a host within a fifth of the mini takes it', async () => {
+      await runs('mini', 100_000, 6)
+      await runs('alpha', 119_000, 5)
+      await runs('beta', 119_000, 5)
+      expect(value(await step()).host).toBe('alpha')
+    })
+
+    test('a host measured more than a fifth slower leaves it to the mini', async () => {
+      await runs('mini', 100_000, 6)
+      await runs('alpha', 125_000, 5)
+      await runs('beta', 125_000, 5)
+      expect(value(await step())).toMatchObject({ granted: true, host: 'mini', remote: null })
+    })
+
+    test('only the slow host is passed over', async () => {
+      await runs('mini', 100_000, 6)
+      await runs('alpha', 150_000, 5)
+      await runs('beta', 110_000, 5)
+      expect(value(await step()).host).toBe('beta')
+    })
+
+    test('runs older than a week do not count', async () => {
+      await runs('mini', 100_000, 6)
+      for (const host of ['alpha', 'beta'])
+        for (let i = 0; i < 5; i++)
+          await world.db.sql`
+            INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+            VALUES (${new Date(AT.getTime() - 8 * 86_400_000)}, 'p unit', '/src/p', 900, 1, 400000, 0, 0, ${host})`
+      expect(value(await step()).host).toBe('alpha')
+    })
+
+    test('with no host free it goes to the mini', async () => {
+      probed = { alpha: null, beta: null }
+      expect(value(await step())).toMatchObject({ granted: true, host: 'mini', remote: null })
+    })
+
+    test('a step not declared remote stays on the mini while its slot is free', async () => {
+      expect(value(await step({ name: 'p other' })).host).toBe('mini')
+    })
   })
 
   test('the sooner host without room leaves the step to the other', async () => {
@@ -253,7 +310,7 @@ describe('a list of step hosts', () => {
   test('a run lost on a host is no wait on the mini when the hosts are weighed again', async () => {
     await ran('mini', 100_000)
     await ran('alpha', 100_000)
-    await ran('beta', 400_000)
+    await runs('beta', 400_000, 5)
     await fillMini()
     expect(value(await step()).host).toBe('alpha')
     // forty minutes there, then lost: beta ends it later than the mini's wait plus run, so it stays in the line
