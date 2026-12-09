@@ -144,7 +144,7 @@ test('a red run counts only when its workflow is on the default branch, or it ha
   expect(workflowNameOf('.github/workflows/ci.yml', 'name: build\non: push\n')).toBe('build')
   expect(workflowNameOf('.github/workflows/ci.yml', 'on: push\n')).toBe('.github/workflows/ci.yml')
   expect(workflowNameOf('.github/workflows/x.yml', ': : not yaml [')).toBe('.github/workflows/x.yml')
-  expect(workflowNameOf('.github/workflows/n.yml', 'name: 123\n')).toBe('123')
+  expect(workflowNameOf('.github/workflows/n.yml', 'name: 123\n')).toBe('.github/workflows/n.yml')
   const live = new Set(['build'])
   const run = (conclusion: string, workflowName?: string) => ({ status: 'completed', conclusion, workflowName })
   expect(redRunOnBase([run('failure', 'retired'), run('success', 'build')], live)).toBeUndefined()

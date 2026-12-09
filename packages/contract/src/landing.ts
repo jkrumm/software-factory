@@ -179,7 +179,7 @@ export type NamedRun = BranchRun & { workflowName?: string | undefined }
 export function workflowNameOf(file: string, text: string): string {
   try {
     const name = (parse(text) as { name?: unknown } | null)?.name
-    return typeof name === 'string' || typeof name === 'number' ? String(name) : file
+    return typeof name === 'string' ? name : file
   } catch {
     return file
   }
