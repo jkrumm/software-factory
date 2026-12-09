@@ -418,7 +418,16 @@ describe('loadGateOver', () => {
     { name: 'the load is over the ceiling beyond the base', over: { load: 40, loadOk: false }, expected: true },
     { name: 'the load is unread beyond the base', over: { load: null, loadOk: false }, expected: true },
     { name: 'fresh steps not yet in the reading push it over', over: { load: 30, fresh: 1 }, expected: true },
-    { name: 'the tripwire holds even a base slot', over: { holders: 0, tripped: true, loadOk: false }, expected: true },
+    {
+      name: 'the tripwire holds even a base slot',
+      over: { holders: 1, base: 2, tripped: true, loadOk: false },
+      expected: true,
+    },
+    {
+      name: 'the first step on an empty mini is granted whatever the tripwire says',
+      over: { holders: 0, tripped: true, loadOk: false },
+      expected: false,
+    },
   ])('$name', ({ over, expected }) => {
     expect(loadGateOver({ ...gate, ...over })).toBe(expected)
   })

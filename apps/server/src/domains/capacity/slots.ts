@@ -82,9 +82,10 @@ export const FRESH_STEP_MS = 60_000
 const FRESH_STEP_LOAD = 8
 
 /**
- * Whether the mini's load gate would hold a step that asks now: the tripwire holds even a base slot; a slot beyond the base
- * waits while the load is not ok, or the load now with the fresh grants (`FRESH_STEP_LOAD` each) is over the ceiling. The
- * same two tests `decide` makes, for the placement to weigh before the step is refused.
+ * Whether the mini's load gate would hold a step that asks now. The first step on an empty mini is always granted (`decide`),
+ * whatever the load; then the tripwire holds even a base slot, and a slot beyond the base waits while the load is not ok, or
+ * the load now with the fresh grants (`FRESH_STEP_LOAD` each) is over the ceiling. The same tests `decide` makes, for the
+ * placement to weigh before the step is refused.
  */
 export function loadGateOver(input: {
   holders: number
@@ -95,6 +96,7 @@ export function loadGateOver(input: {
   ceiling: number
   fresh: number
 }): boolean {
+  if (input.holders === 0) return false
   if (input.tripped) return true
   if (input.holders < input.base) return false
   if (!input.loadOk) return true
