@@ -6,7 +6,7 @@ import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
 /**
- * Work against the seeded server: one table over the open Issues, filtered by the address, drawn as list, board or chain.
+ * Work against the seeded server: four counts, then a tab per list (Moving, Held, Done) and the chain, one line per Issue.
  * `GET /v1/flow` is the truth; state and reason are the Pulse's rule over it.
  */
 const STATES = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
@@ -36,13 +36,19 @@ const openOf = async (apiUrl: string) => {
 const OUT = join(import.meta.dir, 'out', 'screenshots')
 const rows = (page: Page) => page.locator('main [data-activatable][tabindex]')
 const summary = (page: Page) => page.getByTestId('work-summary')
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
+const MOVING = ['running', 'waiting', 'ready']
 const peek = (page: Page) => page.locator('[data-peek-panel]')
 const chainNodes = (page: Page) => page.locator('[data-slot="chain-view"] [data-slot="chain-node"]')
 
-test('Work lists every open Issue, and the summary counts them by state', async ({ page, apiUrl }) => {
+test('Moving lists the running, waiting and ready Issues, and the four counts cover every open one', async ({
+  page,
+  apiUrl,
+}) => {
   const open = await openOf(apiUrl)
   await page.goto('/work')
-  await expect(rows(page)).toHaveCount(open.length)
+  await expect(tab(page, 'Moving')).toHaveAttribute('aria-selected', 'true')
+  await expect(rows(page)).toHaveCount(open.filter((item) => MOVING.includes(item.state)).length)
   for (const [state, word] of [
     ['running', 'Running'],
     ['waiting', 'Waiting'],
@@ -55,7 +61,10 @@ test('Work lists every open Issue, and the summary counts them by state', async 
       String(count),
     )
   }
-  await expect(page.getByTestId('work-stuck')).toBeAttached()
+  // a count and its word, nothing of the longest wait or the limit
+  await expect(summary(page)).not.toContainText('longest')
+  await expect(summary(page)).not.toContainText('Limit')
+  await expect(page.getByTestId('work-stuck')).toHaveCount(0)
 })
 
 test('the address filters the list by state and reason, as the Pulse links it', async ({ page, apiUrl }) => {
@@ -70,7 +79,9 @@ test('the address filters the list by state and reason, as the Pulse links it', 
   await expect(page).toHaveURL(new RegExp(`state=waiting&reason=${waiting.reason}`))
 
   await page.goto(`/work?project=${waiting.repo}`)
-  await expect(rows(page)).toHaveCount(open.filter((item) => item.repo === waiting.repo).length)
+  await expect(rows(page)).toHaveCount(
+    open.filter((item) => item.repo === waiting.repo && MOVING.includes(item.state)).length,
+  )
 
   await summary(page)
     .getByRole('link', { name: /Running/ })
@@ -81,42 +92,41 @@ test('the address filters the list by state and reason, as the Pulse links it', 
   )
 })
 
-test('the limit names the reason that holds ready work, with its figures, and opens those rows', async ({
-  page,
-  apiUrl,
-}) => {
-  const ready = (await openOf(apiUrl)).filter((item) => item.state === 'ready')
-  // the pulse names an Issue by its ref
-  const reason = ready[0]?.reason
-  if (!reason) throw new Error('the seed has no ready Issue')
-  await page.route('**/v1/pulse', async (route) => {
-    const response = await route.fetch()
-    const body = (await response.json()) as Record<string, unknown>
-    body.limit = {
-      reasons: [reason],
-      issues: 1,
-      ready: ready.length,
-      evidence: [{ reason, words: '4 of 4 test slots busy, 7 steps waiting', figures: {} }],
-    }
-    body.stale = false
-    body.exceptions = [{ kind: 'stalled', issue: ready[0]?.id, project: null, words: 'the lead has stalled for 3 h' }]
-    await route.fulfill({ response, json: body })
-  })
+test('search and the filters narrow a tab, and a line is one line at 1800', async ({ page, apiUrl }) => {
+  const moving = (await openOf(apiUrl)).filter((item) => MOVING.includes(item.state))
+  const first = moving[0]
+  if (!first) throw new Error('the seed has no moving Issue')
+  await page.setViewportSize({ width: 1800, height: 1200 })
   await page.goto('/work')
-  await expect(summary(page)).toContainText('Limit:')
-  await expect(summary(page)).toContainText('4 of 4 test slots busy, 7 steps waiting')
-  await expect(page.getByTestId('work-stuck')).toContainText('Stuck: #')
-  await expect(page.getByTestId('work-stuck')).toContainText('the lead has stalled for 3 h')
-  await page.screenshot({ path: join(OUT, 'work-e2e-1800-limit.png'), animations: 'disabled' })
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: join(OUT, 'work-e2e-390-limit.png'), animations: 'disabled' })
-  await summary(page).locator('a[href*="reason="]').click()
-  await expect(page).toHaveURL(new RegExp(`state=ready&reason=${reason}`))
+  await expect(rows(page)).toHaveCount(moving.length)
+
+  // every line is as tall as the first, whatever its title or why: one line, no second sentence under it
+  const heights = await rows(page).evaluateAll((all) =>
+    all.map((row) => Math.round(row.getBoundingClientRect().height)),
+  )
+  expect(new Set(heights).size).toBe(1)
+  expect(heights[0]).toBeLessThanOrEqual(48)
+  // origin, seat and the age bar stay off until the column menu turns them on
+  const heads = page.locator('main [role="columnheader"]')
+  for (const word of ['Issue', 'State', 'Why', 'Project', 'Age'])
+    await expect(heads.filter({ hasText: new RegExp(`^${word}`) })).toHaveCount(1)
+  for (const word of ['Origin', 'Seat', 'Age bar']) await expect(heads.filter({ hasText: word })).toHaveCount(0)
+
+  // search finds an Issue by its title
+  const search = page.getByRole('searchbox').first()
+  await search.fill(first.title)
+  await expect(rows(page).filter({ hasText: first.title }).first()).toBeVisible()
+  await expect(rows(page)).toHaveCount(moving.filter((item) => item.title.includes(first.title)).length)
+  await page.screenshot({ path: join(OUT, 'work-e2e-1800-search.png'), animations: 'disabled' })
+
+  // a state filter in the address narrows the tab the same way
+  await page.goto(`/work?state=${first.state}`)
+  await expect(rows(page)).toHaveCount(moving.filter((item) => item.state === first.state).length)
 })
 
 test('a new Issue appears in the list without a reload', async ({ page, apiUrl }) => {
   await page.goto('/work')
-  await expect(rows(page)).toHaveCount((await openOf(apiUrl)).length)
+  await expect(rows(page)).toHaveCount((await openOf(apiUrl)).filter((item) => MOVING.includes(item.state)).length)
   await page.evaluate('window.__kept = true')
   const title = `Live work row ${Date.now()}`
   await api(apiUrl, '/signals', { from: 'owner:hermes', repo: 'argo', title })
@@ -169,7 +179,7 @@ test('loading, failed, empty and filtered-to-nothing each keep the page and say 
     await route.fulfill({ response, json: body })
   })
   await page.goto('/work')
-  await expect(page.getByText('No Issue is open. One shows here when it is filed.')).toBeVisible()
+  await expect(page.getByText('Nothing is moving.')).toBeVisible()
   await expect(page.getByTestId('work-summary')).not.toContainText('Limit')
   await shots('empty')
   await page.unroute('**/v1/flow')
@@ -188,10 +198,32 @@ test('the chain says when it cannot be read', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
 })
 
-test('what closed lately is listed once the state filter asks for it', async ({ page, apiUrl }) => {
+test('Held lists the held Issues and Done what closed in the last day, each with how it ended', async ({
+  page,
+  apiUrl,
+}) => {
+  const open = await openOf(apiUrl)
   const flow = await api<Flow>(apiUrl, '/v1/flow')
-  await page.goto('/work?state=closed')
+  await page.goto('/work')
+  await tab(page, 'Held').click()
+  await expect(page).toHaveURL(/as=held/)
+  await expect(rows(page)).toHaveCount(open.filter((item) => item.state === 'held').length)
+  await tab(page, 'Done').click()
+  await expect(page).toHaveURL(/as=done/)
   await expect(rows(page)).toHaveCount(flow.closedRecently.length)
+  // a closed Issue says in its why column how it ended
+  if (flow.closedRecently.length > 0) await expect(rows(page).first()).toContainText(/Done|Dropped|Healed|Cancelled/)
+  await tab(page, 'Moving').click()
+  await expect(rows(page)).toHaveCount(open.filter((item) => MOVING.includes(item.state)).length)
+})
+
+test('a count opens its list: Held its tab, the others a filter of Moving', async ({ page }) => {
+  await page.goto('/work?as=done')
+  await summary(page).getByRole('link', { name: 'Held', exact: true }).click()
+  await expect(page).toHaveURL(/as=held/)
+  await summary(page).getByRole('link', { name: 'Ready', exact: true }).click()
+  await expect(page).toHaveURL(/state=ready/)
+  expect(new URL(page.url()).searchParams.get('as')).toBeNull()
 })
 
 test('a row opens its Issue in the peek and Escape leaves the list as it was', async ({ page, apiUrl }) => {
@@ -205,18 +237,6 @@ test('a row opens its Issue in the peek and Escape leaves the list as it was', a
   await page.keyboard.press('Escape')
   await expect(peek(page)).toBeHidden()
   await expect(page).toHaveURL(/\/work\?state=running$/)
-})
-
-test('the board draws a column per state with the cards of the filter', async ({ page, apiUrl }) => {
-  const open = await openOf(apiUrl)
-  await page.goto('/work')
-  await page.getByRole('tab', { name: 'Board' }).click()
-  await expect(page).toHaveURL(/as=board/)
-  const board = page.locator('[data-slot="board"]')
-  await expect(board.locator('[data-slot="kanban-card"]')).toHaveCount(open.length)
-  await expect(board.locator('[data-slot="board-column"]')).toHaveCount(4)
-  await board.locator('[data-slot="kanban-target"]').first().click()
-  await expect(peek(page)).toBeVisible()
 })
 
 test('the chain is a view of Work, and the filter narrows it', async ({ page }) => {
@@ -236,12 +256,13 @@ test('/chain and the old Overview list links land on Work with their filters', a
 
   await page.goto('/?state=queued&project=argo')
   await expect(page).toHaveURL(/\/work\?/)
-  expect(new URL(page.url()).searchParams.get('state')).toBe('ready,held')
+  // Held is a tab of its own: what Ready and Held made of an old "not started" link is the Ready Issues
+  expect(new URL(page.url()).searchParams.get('state')).toBe('ready')
   expect(new URL(page.url()).searchParams.get('project')).toBe('argo')
 
   await page.goto('/?show=held&origin=factory')
   await expect(page).toHaveURL(/\/work\?/)
-  expect(new URL(page.url()).searchParams.get('state')).toBe('held')
+  expect(new URL(page.url()).searchParams.get('as')).toBe('held')
   expect(new URL(page.url()).searchParams.get('origin')).toBe('factory')
   await expect(page.getByTestId('pulse-answers')).toHaveCount(0)
 
@@ -250,10 +271,40 @@ test('/chain and the old Overview list links land on Work with their filters', a
   expect(new URL(page.url()).searchParams.get('reason')).toBe('watching')
 })
 
+test('the retired board, list and state addresses lead to the tab that holds them', async ({ page, apiUrl }) => {
+  const open = await openOf(apiUrl)
+  const moving = open.filter((item) => MOVING.includes(item.state)).length
+  const flow = await api<Flow>(apiUrl, '/v1/flow')
+
+  // the board's columns are the tabs: as=board and as=list are Moving
+  for (const old of ['board', 'list']) {
+    await page.goto(`/work?as=${old}`)
+    await expect(page).toHaveURL(/\/work$/)
+    await expect(tab(page, 'Moving')).toHaveAttribute('aria-selected', 'true')
+    await expect(rows(page)).toHaveCount(moving)
+  }
+
+  // a state filter that names only Held or only Closed is that tab
+  await page.goto('/work?state=held')
+  await expect(page).toHaveURL(/\/work\?as=held$/)
+  await expect(rows(page)).toHaveCount(open.filter((item) => item.state === 'held').length)
+  await page.goto('/work?as=board&state=closed&project=argo')
+  await expect(page).toHaveURL(/as=done/)
+  expect(new URL(page.url()).searchParams.get('project')).toBe('argo')
+  expect(new URL(page.url()).searchParams.get('state')).toBeNull()
+  await page.goto('/work?state=closed')
+  await expect(rows(page)).toHaveCount(flow.closedRecently.length)
+
+  // Held beside the moving states narrows Moving to those
+  await page.goto('/?state=queued')
+  await expect(page).toHaveURL(/state=ready$/)
+})
+
 const VIEWS = [
   { name: 'work', path: '/work' },
   { name: 'work-waiting', path: '/work?state=waiting' },
-  { name: 'work-board', path: '/work?as=board' },
+  { name: 'work-held', path: '/work?as=held' },
+  { name: 'work-done', path: '/work?as=done' },
   { name: 'work-chain', path: '/work?as=chain' },
 ] as const
 

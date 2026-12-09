@@ -107,7 +107,7 @@ export function DoneCard({
                     {planned.more > 0 ? (
                       <Link
                         to="/work"
-                        search={{ state: 'closed' } as never}
+                        search={{ as: 'done' } as never}
                         className={`${LINK} inline-flex min-h-6 shrink-0 items-center self-start underline`}
                       >
                         {moreWords(planned.more)}

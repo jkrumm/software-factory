@@ -291,7 +291,7 @@ export const LANGUAGE = {
     'State: shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking',
   window: "An account's 5-hour or weekly reset",
   'window point': "A point of the five-hour Max window that an Issue's sessions used, per Issue",
-  work: "The Console's one place for every Issue (/work), drawn as a list, a board (columns by the Pulse's states; nothing is dragged) or the chain",
+  work: "The Console's one place for every Issue (/work): four counts, then the tabs Moving, Held, Done and the chain",
   'work repo':
     'A repo no project.yaml describes, or whose project.yaml says work: true. The read token never sees its words',
   working: 'State: a lead is running now; shown as In work, Running',

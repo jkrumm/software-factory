@@ -88,13 +88,15 @@ filter; `?item=` stays the deep link, and the deep-linked item shows even when t
 
 ## Work
 
-`/work` (`routes/work.tsx`) is the one place that lists Issues: the open ones from `GET /v1/flow`, as a **list** (basalt-ui's
-`DataTable`), a **board** by state or the **chain**, picked by `as=`. The address holds the filters by column name
+`/work` (`routes/work.tsx`) is the one place that lists Issues: four counts, then a tab per list (**Moving**: running, waiting
+and ready; **Held**; **Done**: what closed in the last day) and the **chain**, picked by `as=`. A list is one line per Issue
+from `GET /v1/flow` (basalt-ui's `DataTable`). The address holds the filters by column name
 (`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
-device. States and reasons are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract, `src/lib/work.ts`); what
-closed in the last day is listed once the state filter asks. Above the views, factory-wide, one cell per state, what holds
-the Ready work and what the Pulse calls stuck (`components/work/summary.tsx`; those two lines are
-left out when no Issue is open). `DESIGN.md` "The screens" holds the design.
+device, and the first visit is a default view that hides the origin, seat and age-bar columns (`src/lib/work-table.tsx`).
+States and reasons are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract, `src/lib/work.ts`). The retired
+`as=list`, `as=board` and `state=held` or `state=closed` addresses redirect to the tab that holds them (`workTabSearch`).
+The counts are `components/work/summary.tsx`; the limit and the stalled leads are the Factory page's. `DESIGN.md`
+"The screens" holds the design.
 
 **Chain** (`as=chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
 `GET /v1/chain` with basalt-ui's `ChainView` (`basalt-ui docs ChainView`; its layout is the kit's own: left to right, a

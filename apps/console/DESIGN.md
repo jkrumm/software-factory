@@ -123,7 +123,7 @@ its anatomy.
 | StatCard | basalt-ui's (`basalt-ui/cards`), fed by `kit/stat-card.tsx`. **Header**: an icon tile, a title, an ⓘ, a subtitle naming the comparison ("against the last 7 days"). **Body**: a large tabular figure, a delta pill (↗ +4, good or bad by `higherIsBetter` or the target) or a verdict (a dot and a word), one sub line that is cut when it does not fit, then a line or bars with three x labels (start, now, end). **Footer**: two key-value pairs. What a card cannot show (a longer sentence, what a figure means, why a value is a dash) is in its ⓘ. The whole card is the link when it has one |
 | Lozenge | A state as basalt-ui's `Badge` (a tinted word chip); the tone comes from an explicit map, never from the words |
 | KindBadge | The Issue's kind (feature, bug, incident, chore, docs) as basalt-ui's neutral `Badge` with its icon; `KindIcon` is the icon alone with the kind as its name and tooltip (cards and rows) |
-| SeatBadge | The seat of an Issue's lead as two or three mono letters (tier H, S, O, then effort L, M, H, X, XX for max: `SH`) beside the Issue on Work's table, a project's Work tab, the Issue page's chain and a Needs card (Work's board shows the two letters as a chip and a Chain node writes them into its line, each for a started seat only); solid for the seat the current attempt started on, dashed and muted for the one it will start on; the words ("Haiku, high effort — lead role", "Will start on …") are its tooltip, never a model id; none when no seat is known |
+| SeatBadge | The seat of an Issue's lead as two or three mono letters (tier H, S, O, then effort L, M, H, X, XX for max: `SH`) beside the Issue on Work's table, a project's Work tab, the Issue page's chain and a Needs card (a Chain node writes them into its line, for a started seat only; Work's table has them as a column the column menu switches on); solid for the seat the current attempt started on, dashed and muted for the one it will start on; the words ("Haiku, high effort — lead role", "Will start on …") are its tooltip, never a model id; none when no seat is known |
 | SinceRow | One thing that happened, as a compact line with no box: an icon tinted by its tone for what happened, the Issue number in mono, the title clamped to one line, the project, the age. It is a button, not a link: hovering or keyboard-focusing it opens a popover to its side (below on a phone, where a tap opens it) with the full title, what happened, the outcome and the links; Escape closes it |
 | Peek | A right-side panel over the page it was opened from, up to 52 rem wide (the whole content area on a phone), on the `popover` surface step with the overlay shadow, never a border or a scrim. Its header is a mono tag ("Issue 12"), "Open full page" and a close button (tooltip "Close (Esc)"); the body scrolls on its own and holds the Issue's or the artifact's own view in its narrow form (the properties under the tabs; the comments under the document). Not modal: the page behind stays live, so another card swaps what the panel shows. Focus moves in on open and back to the link that opened it |
 | Facts | basalt-ui's (`basalt-ui/page`). In an Issue's header and a Needs-you item: stacked, a small label above its value, as many columns as the list's own width holds. In the Issue's side properties: the label beside its value. A missing value reads "None", muted (`kit/or-none.tsx`), in the side properties and a Needs-you item; the header shows a dash for a missing size or seat |
@@ -214,23 +214,21 @@ Each screen answers one question. The question is the design's, and no screen pr
 - **Needs you**: only what waits on the owner. No band of what happened since his last visit and no line of his load: the shipped count is the Pulse's, dropped and turned-away Issues are Work's Done tab, and the acts-per-100 and Errands-per-day figures are the Factory page's Targets. The inbox groups rows by kind and shows project, title and age: the title has the row's full width, and the project's chip leads the line under it, with the age and the seat. With nothing selected the list spans the page; a selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision
   shows its options as cards: the recommendation marked with its reason, cost and consequence per option, free text last.
   An Errand says what it is. A quarantined signal shows where it came from, when, and a link to its source. Two views under the page header: Yours, and Back at desk (`mode=desk`), the open Errands grouped by where the hands must be.
-- **Work** (`/work`; `/chain` redirects to its chain view): designed in the basalt-design order. **Question:** which Issue
-  needs a move, and what holds it. The four tasks: find stuck work, explain the limit, judge whether to plan, pick what
-  to change. **Surface:** on top, factory-wide, one `StatCell` per state (Running, Waiting, Ready,
-  Held: each filters the list; the verdict is the stalled count for Waiting and the
-  longest time in the state for the other three; the board leaves the cells out, its columns count), what holds the most of the Ready work
-  back with its evidence (with no such limit, the Ready work counted by reason), the limit in Capacity's own words (`lib/capacity.ts`)
-  and what the Pulse calls stuck (a stalled lead). Nothing of this is said of work that
-  did not load, and with no Issue open the limit and stuck lines are left out; under it one set of Issues in three forms, picked by tabs (`as=`). **Form:** a table compares Issues, a board shows how many
-  stand in each state, a chain shows who waits on whom. **Parts:** `useDataTable` (one table, its filters, search, sort
-  and saved views in the `PageBar`), `Board` with static `KanbanCard`s (the factory moves an Issue, never a drag),
-  `ChainView`. **Data:** a row is an open Issue (and what closed in the last day, once the state filter asks); state and
-  reason are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract), so its exceptions link here
-  (`?state=ready&reason=tests`); the age is the time in the state, drawn as a bar against the longest listed. **States
-  and copy:** the table holds its rows' height while loading; "No Issue is open. One shows here when it is filed."; a
-  filtered empty offers Clear filters. On a phone the rows are list cards, the board shows one column with a switch and
-  the chain is its nested list. The board names its seat codes beside the tabs, the chain over the graph. Below the regular
-  width the chain's schedule is a list of the same cards.
+- **Work** (`/work`; `/chain` redirects to its chain tab): designed in the basalt-design order, and kept short: the owner's verdict of
+  2026-12-08 was too much text and too many figures. **Question:** which Issue needs a move, and what holds it. **Surface:** four counts
+  on top, factory-wide (Running, Waiting, Ready, Held: a number and its word, no sub-line; Running, Waiting and Ready filter
+  the Moving tab, Held opens its tab). The limit and the stalled leads are the Factory page's, not Work's. Under the counts
+  tabs (`as=`): **Moving** (running, waiting and ready), **Held**, **Done** (what closed in the last day) and **Chain**.
+  **Form:** a list is one line per Issue, a chain shows who waits on whom. A line is a state dot with its word, the title with
+  its number, the project, why it stands there in a few words (the Pulse's reason, or for a closed Issue how it ended) and its
+  age; origin, seat and the age bar are columns the column menu switches on, off on the first visit (a default view of the
+  device holds that). **Parts:** `useDataTable` (one table, its filters, search, sort and saved views in the `PageBar`) and
+  `ChainView`. **Data:** state and reason are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract), so its exceptions
+  link here (`?state=ready&reason=tests`); a tab is the filter on the Issues' state, so a search, a filter or a project
+  narrows the tab that is open. **States and copy:** the table holds its rows' height while loading; each tab says in a line what
+  an empty list means; a filtered empty offers Clear filters. On a phone the rows are list cards (title, state and why under
+  it, age at the right) and the tabs a switch; the chain is its nested list. The chain's seat codes are named over the graph.
+  Below the regular width the chain's schedule is a list of the same cards.
   The chain view is basalt-ui's `ChainView` (the owner's choice over the 320 x 144 cards, Issue 4455):
   a node is the title, a line with an Issue's number, the project and a started seat's letters, and the state as a word; a blocked
   edge is solid warn, a done one dashed, and a legend names them. No local copy or restyle of the part: what a node lacks
@@ -274,6 +272,8 @@ Each screen answers one question. The question is the design's, and no screen pr
 | `/flow` | `/` |
 | `/?show=`, `?state=`, `?project=`, `?origin=` | `/work` |
 | `/chain` | `/work?as=chain` |
+| `/work?as=board`, `?as=list` | `/work` (Moving) |
+| `/work?state=held`, `?state=closed` | `/work?as=held`, `/work?as=done` |
 | `/artifacts` | `/reading` |
 | `/checkpoints/<key>` | `/needs-you?item=<key>` |
 | `/accounts`, `/throughput`, `/capacity` | `/factory` |

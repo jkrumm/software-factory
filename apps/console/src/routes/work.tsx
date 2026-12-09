@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { ViewTabs } from 'basalt-ui/controls'
 import { shotState } from 'basalt-ui/data'
@@ -6,7 +6,6 @@ import { Page, PageBar } from 'basalt-ui/page'
 import { DataTable, useDataTable, useTableViews } from 'basalt-ui/table'
 import { useMemo } from 'react'
 import { usePeekedIssue } from '@/components/peek/use-peeked'
-import { WorkBoard } from '@/components/work/board'
 import { WorkChain } from '@/components/chain/view'
 import { WorkSummary } from '@/components/work/summary'
 import type { ChainFilters } from '@/lib/chain'
@@ -15,14 +14,18 @@ import { openPeek } from '@/lib/peek'
 import { chainQuery, flowQuery, useChain, useFlow } from '@/queries/work'
 import { queryClient } from '@/queries/client'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { REASON_KEYS, workRows } from '@/lib/work'
-import { SeatLegend } from '@/components/work/seat-legend'
+import { inTab, WHY_KEYS, workRows, workTabSearch } from '@/lib/work'
 import { filterValues, workColumns, workControls } from '@/lib/work-table'
 
 export const Route = createFileRoute('/work')({
-  /** `/work?state=ready&reason=tests` is a filtered view anyone can link; `as` picks list, board or chain. */
+  /** `/work?state=ready&reason=tests` is a filtered view anyone can link; `as` picks the tab. */
   validateSearch: workControls.validateSearch,
   search: { middlewares: workControls.middlewares },
+  // the retired `as=list`, `as=board` and `state=held` or `state=closed` forms lead to the tab that holds them
+  beforeLoad: ({ search }) => {
+    const target = workTabSearch(search)
+    if (target) throw redirect({ to: '/work', search: target as never, replace: true })
+  },
   loader: () => {
     // warm the cache ahead of the paint; a failure shows in the component's own query
     void queryClient.query(flowQuery).catch(() => {})
@@ -32,7 +35,14 @@ export const Route = createFileRoute('/work')({
   component: Work,
 })
 
-/** Every Issue in one place: one table over them, drawn as a list, as a board by state or as a chain of who waits on whom. */
+const EMPTY = {
+  moving: 'Nothing is moving. An Issue shows here when it is filed.',
+  held: 'No Issue is held.',
+  done: 'No Issue has closed in the last day.',
+  chain: 'No Issue is open.',
+} as const
+
+/** Every Issue in one place: the count of each state, then a tab per list (Moving, Held, Done) and the chain of who waits on whom. */
 function Work() {
   // `basalt-ui shot` forces the loading, empty and error states through this
   const flow = shotState(useFlow())
@@ -43,20 +53,21 @@ function Work() {
   const chainScreen = useScreen(chain)
   const chainNote = useScreenNote(chainScreen, chain.error)
   const now = useNow(30_000)
-  const [shown] = useControl(workControls.field.as)
+  const [tab] = useControl(workControls.field.as)
   const [state] = useControl(workControls.field.table)
-  const [applied, setApplied] = useControl(workControls.field.view)
-  // what closed in the last day joins the rows only when the state filter asks for it
-  const closed = filterValues(state, 'state').includes('closed')
-  const rows = useMemo(() => (flow.data ? workRows(flow.data, now, closed) : []), [flow.data, now, closed])
+  // what closed in the last day is the Done tab's, and the other tabs list what is open
+  const rows = useMemo(
+    () => (flow.data ? workRows(flow.data, now, tab === 'done').filter((row) => inTab(row, tab)) : []),
+    [flow.data, now, tab],
+  )
   // the reasons the filter offers: those of the rows in view, and what is picked
   const picked = filterValues(state, 'reason').join(',')
   const reasons = useMemo(() => {
     const held = new Set([...rows.flatMap((row) => (row.reason ? [row.reason] : [])), ...picked.split(',')])
-    return REASON_KEYS.filter((key) => held.has(key))
+    return WHY_KEYS.filter((key) => held.has(key))
   }, [rows, picked])
   const columns = useMemo(() => workColumns(reasons), [reasons])
-  // the summary and the chain speak of every open Issue, whatever the list is filtered to
+  // the counts and the chain speak of every open Issue, whatever the list is filtered to
   const open = useMemo(() => (flow.data ? workRows(flow.data, now, false) : undefined), [flow.data, now])
   const states = useMemo(() => new Map((open ?? []).map((row) => [row.id, row.state])), [open])
   const peeked = usePeekedIssue()
@@ -77,16 +88,12 @@ function Work() {
     state: workControls.field.table,
     bodyRows: 12,
     now,
-    empty: { cause: 'No Issue is open. One shows here when it is filed.' },
+    empty: { cause: EMPTY[tab] },
     onRowActivate: (row) => openPeek({ kind: 'issue', id: String(row.number) }),
     ...(peeked ? { activeRowId: `issue_${peeked}` } : {}),
   })
-  const views = useTableViews(t, {
-    view: {
-      id: applied === '' ? undefined : applied,
-      set: (id) => (id === undefined ? workControls.field.view.clear() : setApplied(id)),
-    },
-  })
+  // the applied view stays on the device: the address holds the filters only, so the default view writes nothing to it
+  const views = useTableViews(t)
 
   const matched = t.table.matched
   const filtered = state.request.filters.length > 0 || state.request.q !== ''
@@ -113,22 +120,12 @@ function Work() {
         settings={views.settings}
       />
       {screen === 'loading' && note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-      <WorkSummary
-        rows={open}
-        picked={filterValues(state, 'state')}
-        figures={shown !== 'board'}
-        failed={screen === 'failed'}
-      />
+      <WorkSummary rows={open} tab={tab} picked={filterValues(state, 'state')} failed={screen === 'failed'} />
       <div className="flex flex-wrap items-center gap-3">
         <ViewTabs state={workControls.field.as} label="Shown as" />
         {views.chips}
-        {shown === 'board' ? (
-          <p className="text-sm text-muted-foreground">
-            <SeatLegend rows={matched} />
-          </p>
-        ) : null}
       </div>
-      {shown === 'chain' ? (
+      {tab === 'chain' ? (
         <WorkChain
           // a filter picks the nodes from the list's rows: no graph before they are read
           data={filtered && !flow.data ? undefined : chain.data}
@@ -143,8 +140,6 @@ function Work() {
               : undefined
           }
         />
-      ) : shown === 'board' && flow.data ? (
-        <WorkBoard rows={matched} filtered={filtered} />
       ) : (
         <DataTable table={t} />
       )}

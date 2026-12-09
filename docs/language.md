@@ -264,7 +264,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Surface** | Console, Herdr, Iris, Argo, ntfy | |
 | **Caller** | Who a request comes from, decided by its token: `owner`, `orchestrator` (the owner's delegate agent: the owner's rights bar five routes, its own actor in the log), `agent` (a lead session), `machine` (the alert door), `signal` (Hermes, which files the owner's words), `read` (the surfaces) | |
 | **Flow** | The read model of Issues by state over time (`GET /v1/flow`), read by Work and the projects; **Chain** is its graph | |
-| **Work** | The Console's one place for every Issue (`/work`), drawn as a **list**, a **board** (columns by the Pulse's states; nothing is dragged) or the **chain** | Board, for Flow |
+| **Work** | The Console's one place for every Issue (`/work`): four counts, then the tabs **Moving**, **Held**, **Done** and the **chain** | Board, for Flow |
 | **Pulse** | The Console's home screen (`/`): the headline, one row per product, what is next for the owner, what was done and the engine. It was the Flow screen | |
 | **Change** | One row of the change stream: a kind, ids and states, never words. Its **cursor** (`<txid>.<seq>`) resumes the stream without losing or doubling a change | |
 

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { pulseReasonOf, pulseStateOf } from '@software-factory/contract'
 import { tableCodec } from 'basalt-ui/table'
-import { readyBreakdown, stuckOf, stuckVerdict, workSearchOf } from '../src/lib/work.ts'
+import { inTab, workSearchOf, workTabSearch } from '../src/lib/work.ts'
 import { shortFilterParams } from '../src/lib/work-url.ts'
 
 const codec = shortFilterParams(
@@ -35,34 +35,20 @@ test('one rule gives each open Issue its Pulse state and reason', () => {
   expect(of('settling', null, null)).toEqual(['ready', 'settling'])
 })
 
-test('with no limit the Ready work is counted by reason, and the stuck Issues are the ones the server names', () => {
-  expect(
-    readyBreakdown([
-      { state: 'ready', reason: 'none' },
-      { state: 'ready', reason: 'tests' },
-      { state: 'ready', reason: 'tests' },
-      { state: 'held', reason: 'chain' },
-    ]),
-  ).toBe('2 test slots, 1 next in line')
-  expect(readyBreakdown([])).toBe('')
-  expect(
-    stuckOf([
-      { kind: 'stalled', issue: 'issue_12', project: 'argo', words: 'the lead has stalled for 3 h' },
-      { kind: 'red', issue: null, project: 'argo', words: 'argo has 1 open incident in production' },
-    ]),
-  ).toEqual([{ number: 12, words: 'the lead has stalled for 3 h' }])
-  expect(stuckVerdict('waiting', 1)).toEqual({ tone: 'warn', label: '1 stalled' })
-  // a hold is no exception: the Held cell gets no verdict
-  expect(stuckVerdict('held', 0)).toBeUndefined()
-})
-
-test('what the Pulse can call stuck sits in the state whose cell counts it', () => {
-  // a stall is always the stored state `waiting`
-  expect(pulseStateOf({ state: 'waiting', queueKind: null })).toBe('waiting')
+test('each tab lists its states, and the chain every open Issue', () => {
+  const tabs = (state: 'running' | 'waiting' | 'ready' | 'held' | 'closed') =>
+    (['moving', 'held', 'done', 'chain'] as const).filter((tab) => inTab({ state }, tab))
+  expect(tabs('running')).toEqual(['moving', 'chain'])
+  expect(tabs('waiting')).toEqual(['moving', 'chain'])
+  expect(tabs('ready')).toEqual(['moving', 'chain'])
+  expect(tabs('held')).toEqual(['held', 'chain'])
+  expect(tabs('closed')).toEqual(['done'])
 })
 
 test('an old Pulse address is a view of Work; the bare Pulse is itself', () => {
-  expect(workSearchOf({ show: 'held' })).toEqual({ state: 'held' })
+  expect(workSearchOf({ show: 'held' })).toEqual({ as: 'held' })
+  expect(workSearchOf({ show: 'running' })).toEqual({ state: 'running' })
+  expect(workSearchOf({ state: 'closed' })).toEqual({ as: 'done' })
   expect(workSearchOf({ state: 'checking', project: 'argo', series: 'shipped', peek: 'issue:3' })).toEqual({
     project: 'argo',
     peek: 'issue:3',
@@ -71,4 +57,26 @@ test('an old Pulse address is a view of Work; the bare Pulse is itself', () => {
   })
   expect(workSearchOf({ origin: 'feedback' })).toEqual({ origin: 'feedback' })
   expect(workSearchOf({ show: '', project: '', series: 'running' })).toBeNull()
+})
+
+test('the retired list, board and state forms of an address lead to the tab that holds them', () => {
+  // right as it is: no redirect
+  expect(workTabSearch({})).toBeNull()
+  expect(workTabSearch({ as: 'chain', state: 'held' })).toBeNull()
+  expect(workTabSearch({ as: 'held' })).toBeNull()
+  expect(workTabSearch({ state: 'ready,waiting', project: 'argo' })).toBeNull()
+  // as=list and as=board are the Moving tab, with the filters they carried
+  expect(workTabSearch({ as: 'list', project: 'argo' })).toEqual({ project: 'argo' })
+  expect(workTabSearch({ as: 'board', state: 'waiting' })).toEqual({ state: 'waiting' })
+  // a filter naming only Held, or only Closed, is that tab (a reason of Held stays, none of Done)
+  expect(workTabSearch({ state: 'held', reason: 'chain', peek: 'issues/3' })).toEqual({
+    as: 'held',
+    reason: 'chain',
+    peek: 'issues/3',
+  })
+  expect(workTabSearch({ as: 'board', state: 'closed', reason: 'tests' })).toEqual({ as: 'done' })
+  // Moving lists the other states: Held beside them drops out of the filter
+  expect(workTabSearch({ state: 'ready,held' })).toEqual({ state: 'ready' })
+  // a state no list has is no filter
+  expect(workTabSearch({ state: 'nope' })).toEqual({})
 })
