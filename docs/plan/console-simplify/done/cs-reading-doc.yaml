@@ -1,0 +1,21 @@
+title: "Reading: the document with changed-at on the left, comments kept, a dense Contents"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-reading-table
+issue: 6163
+outcome: done
+facts:
+  why: |-
+    Owner's verdict 2026-12-08: the reading layout is good; Contents is far too loose and should be dense and sharp. Owner's comment on the Concept's document mock-up, 2026-12-09: show the changed time on the left too, and the comment sidebar is missing (the mock-up left it out).
+  what: |-
+    apps/console/src/components/artifact-toc.tsx, artifact-panes.tsx, artifact-panel.tsx, artifact-view.tsx, apps/console/src/components/reading/ (the left list's rows), apps/console/DESIGN.md (the artifact view paragraph: minimums and Contents rules), docs/design/reading.md, the e2e files reading and artifact.
+  change: |-
+    Contents: 13 px entries on 22 px lines, the heading number kept, a level-3 entry shown only under the section in view, no two-line entries (the full title on hover), default width 200 px, minimum 160 px. The Comments pane stays with its rail fold and its count, as DESIGN.md says. The left list's rows show the time of the last change beside the title (the absolute date on hover). The header is two lines: kind, project, author kind, revision, when you read it; then the title. No change to the document column, its measure or the artifacts' rendering.
+  acceptance: |-
+    Playwright: Contents entries are 22 px high and never wrap, a level-3 entry appears only for the current section, the comments pane is present at 1800 and folds to its rail, the list row shows the change time. Shots at the three sizes. `make check-fast` and `make e2e E2E_FILES="reading artifact phone-fit"` pass.
+  decided: |-
+    The reading layout and the artifacts are kept: the owner, 2026-12-08. Contents numbers: this plan's.
+  not: |-
+    The artifacts' own rendering.
