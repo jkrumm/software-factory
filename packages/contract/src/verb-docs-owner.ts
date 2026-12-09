@@ -17,7 +17,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'the away letter of a date, as sent or built now',
     example: 'factory away letter --date 2026-12-10 --format plain',
-    index: ['owner', 'orchestrator', 'hermes', 'read'],
+    index: ['owner', 'orchestrator', 'hermes'],
   },
   'away set': {
     task: 'steer',

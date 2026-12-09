@@ -148,6 +148,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/test-failures', SHARED),
   // the daily letter quotes the members' words and the reasons of pauses and drains
   rule('GET', '/v1/letter', SHARED),
+  // the away letter quotes Errand summaries, drain projects and incident repos, work repos' among them
+  rule('GET', '/v1/away/letter', SHARED),
 
   // -- read ----------------------------------------------------------------------------------------------------------
   rule('GET', '/v1/projects/digests', READ),

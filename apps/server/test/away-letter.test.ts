@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { PageList } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { fakeAgw } from './support/agw.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
@@ -404,6 +405,29 @@ describe('the preview and the log', () => {
     expect(value(await readAwayLetter(deps, { date: '2026-12-09' }))).toBeNull()
     const bad = await readAwayLetter(deps, { date: 'yesterday' })
     expect(bad).toMatchObject({ ok: false, error: { kind: 'refused' } })
+  })
+})
+
+describe('the page list', () => {
+  test('holds a letter page: GET /v1/pages parses it', async () => {
+    clock.set(at('2026-12-10T07:30:00Z'))
+    value(await sendDuePages(deps))
+    const pages = value(await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.pages(50))))
+    const view = pages.map((page) => ({
+      key: page.key,
+      kind: page.kind,
+      checkpoint: page.checkpoint,
+      issueId: page.issueId,
+      title: page.title,
+      body: page.body,
+      link: page.link,
+      plannedAt: page.plannedAt.toISOString(),
+      attempts: page.attempts,
+      sentAt: page.sentAt?.toISOString() ?? null,
+      error: page.error,
+      status: page.status,
+    }))
+    expect(PageList.parse({ pages: view }).pages).toMatchObject([{ kind: 'letter', issueId: '', status: 'sent' }])
   })
 })
 

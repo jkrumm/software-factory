@@ -1826,7 +1826,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'date', maxLength: 10 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
     responses: {
       200: AwayLetterView,
       400: ErrorBody,

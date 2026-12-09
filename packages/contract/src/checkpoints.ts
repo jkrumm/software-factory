@@ -834,8 +834,9 @@ export type ErrandList = z.infer<typeof ErrandList>
 
 const PageView = z.object({
   key: z.string(),
-  kind: z.enum(['decision', 'review', 'errand']),
+  kind: z.enum(['decision', 'review', 'errand', 'letter']),
   checkpoint: z.string(),
+  /** empty on the away letter, which belongs to no Issue */
   issueId: z.string(),
   title: z.string(),
   body: z.string(),
