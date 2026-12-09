@@ -686,6 +686,8 @@ describe('the desk pass', () => {
       pushed: [],
     })
     expect(pushed).toEqual([])
+    // nothing was pushed, so the never-pushed command does not make the next tick a full pass
+    expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push })).ran).toBe(false)
     expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))).toMatchObject({
       ran: true,
       pushed: [queued],
