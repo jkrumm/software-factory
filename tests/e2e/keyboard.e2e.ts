@@ -36,15 +36,15 @@ function keys(page: Page) {
   }
 }
 
-test('the root is the Pulse: the headline, then the board left of what is next', async ({ page }) => {
+test('the root is the Pulse: the headline, then the roadmap left of what waits', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
   const box = async (id: string) => {
     await expect(page.getByTestId(id)).toBeVisible()
     return (await page.getByTestId(id).boundingBox()) ?? { x: -1, y: -1 }
   }
-  expect((await box('pulse-head')).y).toBeLessThan((await box('pulse-board')).y)
-  expect((await box('pulse-board')).x).toBeLessThan((await box('pulse-waits')).x)
+  expect((await box('pulse-head')).y).toBeLessThan((await box('pulse-roadmap')).y)
+  expect((await box('pulse-roadmap')).x).toBeLessThan((await box('pulse-waits')).x)
   // the old address keeps its search
   await page.goto('/flow?state=checking')
   await expect(page).toHaveURL(/\/work\?.*reason=watching/)

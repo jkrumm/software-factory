@@ -52,7 +52,6 @@ const LABELS: Record<string, string> = {
   accounts: 'Subscriptions',
   machine: 'Host load',
   machines: 'Machines',
-  roadmap: 'Roadmap',
   'plan-roadmap': 'Roadmap',
   'project-index': 'Projects',
   'project-page': 'Project',

@@ -9,9 +9,9 @@ import { ageShort } from '@/lib/pulse-page'
 const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
-/** Where a part of the headline is looked at: the board on this page, what waits on him, or Capacity. */
+/** Where a part of the headline is looked at: the roadmap on this page, what waits on him, or Capacity. */
 const HEADLINE_LINK: Record<HeadlineTarget, { to: '/' | '/needs-you' | '/factory'; hash?: string }> = {
-  board: { to: '/', hash: 'pulse-board' },
+  board: { to: '/', hash: 'pulse-roadmap' },
   needs: { to: '/needs-you' },
   capacity: { to: '/factory' },
 }

@@ -6,7 +6,7 @@ const round1 = (value: number): number => Math.round(value * 10) / 10
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
 /** A login that ends within this many days is marked: the owner has to log it in again by hand. */
-export const LOGIN_WARN_DAYS = 14
+const LOGIN_WARN_DAYS = 14
 
 export interface LoginEnd {
   id: string
