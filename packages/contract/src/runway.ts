@@ -85,10 +85,10 @@ export function runwayRangeWords({ low, high }: RunwayRange): string {
   const to = end(high)
   const sameUnit = low < 1 === high < 1
   if (from.value === to.value && sameUnit) return `${to.value} ${to.unit}`
-  // "under 1" takes no dash, and two units are said at their own ends
-  return sameUnit && !from.value.startsWith('under')
-    ? `${from.value}–${to.value} ${to.unit}`
-    : `${from.value} ${from.unit} to ${to.value} ${to.unit}`
+  // "under 1" takes no dash: within one unit the range is "up to" its high end, across two both ends are said
+  if (sameUnit)
+    return from.value.startsWith('under') ? `up to ${to.value} ${to.unit}` : `${from.value}–${to.value} ${to.unit}`
+  return `${from.value} ${from.unit} to ${to.value} ${to.unit}`
 }
 
 export const RunwayFigure = z.strictObject({
