@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { HygieneCatalogueEntry } from './hygiene-catalogue.ts'
 import { IssueRef } from './planning.ts'
 import { REASON_COUNTS } from './reasons.ts'
-import { WorkCounts } from './work-words.ts'
+import { Standing, WorkCounts } from './work-words.ts'
 
 /**
  * The Console's project screens: every project in one list, one project's page, and one project's hygiene. Read models over
@@ -220,10 +220,12 @@ export const ProjectPageModel = z
     production: z.strictObject({
       /** shipped and held for their Watch */
       watching: z.array(PageIssue.extend({ since: at })),
-      /** every open incident however old, and the closed ones opened in the last 7 days */
-      incidents: z.array(PageIssue.extend({ openedAt: at, open: z.boolean() })),
-      /** the Issues that regressed and are not closed, each dated by its first regression */
-      regressions: z.array(PageIssue.extend({ at })),
+      /** every open incident however old, and the closed ones opened in the last 7 days; `standing`: where an open one stands */
+      incidents: z.array(PageIssue.extend({ openedAt: at, open: z.boolean(), standing: Standing.nullable() })),
+      /** the Issues that regressed and are not closed, each dated by its first regression, with where it stands now */
+      regressions: z.array(PageIssue.extend({ at, standing: Standing.nullable() })),
+      /** the regressed Issues closed in the last 7 days, newest first */
+      healed: z.array(PageIssue.extend({ at, closedAt: at })),
       /** empty for the read token */
       monitors: z.array(ProjectMonitor),
     }),
@@ -288,6 +290,10 @@ export const HygieneFindingRow = z
     /** the newest Issue this finding's key filed (`loop_findings`), and how it stands; null with none */
     issue: z.string().nullable(),
     issueState: z.enum(HYGIENE_ISSUE_STATES).nullable(),
+    /** where an open Issue of the finding stands; null with no Issue or a closed one */
+    issueStanding: Standing.nullable(),
+    /** since when it has stood: the oldest of an unbroken run of full passes back from the newest (within 30 days) that raised it */
+    since: at,
   })
   .meta({ id: 'HygieneFindingRow' })
 export type HygieneFindingRow = z.infer<typeof HygieneFindingRow>

@@ -275,6 +275,17 @@ test('with several open regressions the fix furthest off is said, however new', 
   expect((await codedRow()).production.regressionFix).toBe('inWork')
 })
 
+test('the page says where an open problem stands and lists the regression that healed', async () => {
+  const { production } = await codedPage()
+  expect(production.regressions.map((r) => r.standing)).toEqual([{ count: 'inWork', reason: 'on you' }])
+  expect(production.healed.map((r) => [r.id, r.closedAt])).toEqual([['issue_11', ago(30).toISOString()]])
+})
+
+test('each finding says since when it has stood and where its Issue stands', async () => {
+  const [deps] = (await codedHygiene()).findings
+  expect(deps).toMatchObject({ key: 'deps', since: ago(24 * 5).toISOString(), issue: null, issueStanding: null })
+})
+
 test('a 9 day old open incident shows on the table and on the project page', async () => {
   expect((await codedPage()).production.incidents.map((i) => [i.id, i.open])).toEqual([['issue_12', true]])
   expect((await codedRow()).production).toMatchObject({ incidents: 1, incidentAt: ago(24 * 9).toISOString() })
@@ -391,7 +402,14 @@ test('the page shows the shipped bars and the production facts', async () => {
   expect(page.shipped.items.map((i) => i.id)).toEqual(['issue_5', 'issue_6'])
   expect(page.production.watching.map((i) => i.id)).toEqual(['issue_4'])
   expect(page.production.incidents).toEqual([
-    { id: 'issue_3', title: 'Queued one', kind: 'feature', openedAt: ago(4).toISOString(), open: true },
+    {
+      id: 'issue_3',
+      title: 'Queued one',
+      kind: 'feature',
+      openedAt: ago(4).toISOString(),
+      open: true,
+      standing: { count: 'notStarted', reason: 'the accounts' },
+    },
   ])
   expect(page.production.regressions.map((r) => r.id)).toEqual(['issue_4'])
   expect(page.production.monitors).toEqual([

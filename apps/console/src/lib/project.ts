@@ -5,10 +5,12 @@ import type {
   HygieneLifecycleRow,
   HygieneProbeRow,
   PlanRowView,
+  ProjectChecks,
   ProjectHygieneModel,
   ProjectIndexRow,
   ProjectPageModel,
   ProjectPlanModel,
+  Standing,
 } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 import { ageWords } from '@/lib/age'
@@ -210,7 +212,7 @@ export interface HealthCell {
   label: string
   tone: Tone
   text: string
-  tab: 'shipped' | 'hygiene' | 'setup'
+  tab: 'health' | 'setup'
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -235,7 +237,7 @@ export function healthOf({
   const openIncidents = production.incidents.filter((incident) => incident.open).length
   const watching = production.watching.length
   const productionCell: HealthCell = (() => {
-    const base = { key: 'production', label: 'Production', tab: 'shipped' } as const
+    const base = { key: 'production', label: 'Production', tab: 'health' } as const
     const inWatch = watching === 0 ? '' : `, ${watching} checking in its Watch`
     if (openIncidents > 0) return { ...base, tone: 'bad', text: `${plural(openIncidents, 'incident')} open${inWatch}` }
     if (production.regressions.length > 0) {
@@ -249,7 +251,7 @@ export function healthOf({
   })()
 
   const checksCell: HealthCell = (() => {
-    const base = { key: 'checks', label: 'Checks', tab: 'hygiene' } as const
+    const base = { key: 'checks', label: 'Checks', tab: 'health' } as const
     if (!hygiene) return { ...base, tone: 'neutral', text: 'The hygiene report did not load. Reload the page.' }
     const { lastPassAt, outcome, findings, notRun } = hygiene.checks
     if (!lastPassAt) return { ...base, tone: 'neutral', text: 'No hygiene pass has swept this project yet' }
@@ -286,4 +288,119 @@ export function projectSwitchWords(queue: ProjectIndexRow['queue']): string | nu
   const { state, whole, setAt, setBy, reason, until } = queue
   if (state === 'run' || setAt === null) return null
   return `${drainWords(whole ? 'the whole queue' : 'this project')} ${queueSwitchWords({ setAt, setBy, reason, until })}`
+}
+
+const DAY = 24 * 3_600_000
+/** A finding that has stood longer than this is red. */
+const STANDING_MS = 7 * DAY
+
+/** Where an open Issue stands, in the words of the person who may have to act. */
+export function standingWords({ count, reason }: Standing): { text: string; tone: Tone } {
+  if (reason === 'on you') return { text: 'Waits on you', tone: 'warn' }
+  if (reason === 'stalled') return { text: 'Stalled', tone: 'warn' }
+  if (count === 'checking') return { text: 'In Watch', tone: 'neutral' }
+  if (count === 'notStarted') return { text: 'Not started', tone: 'neutral' }
+  return { text: reason === 'running' ? 'In work' : `In work, ${reason}`, tone: 'neutral' }
+}
+
+/** How long a finding has stood, as its chip: red over 7 days. */
+export function standingAge(since: string, now: number): { text: string; tone: Tone } {
+  const ms = Math.max(0, now - Date.parse(since))
+  const text = ms < DAY ? `${Math.floor(ms / 3_600_000)} h` : `${Math.floor(ms / DAY)} d`
+  return { text, tone: ms > STANDING_MS ? 'bad' : 'warn' }
+}
+
+/** A finding's title without the loop's own prefix, which the card says already. */
+export const findingTitle = (title: string): string => {
+  const bare = title.replace(/^Hygiene: /, '')
+  // a path or a command keeps its own case
+  const first = bare.split(' ')[0] ?? ''
+  return /[./]/.test(first) ? bare : bare.charAt(0).toUpperCase() + bare.slice(1)
+}
+
+/** What a finding or a probe is about, in a word a person reads; a name the list does not have stays as it is. */
+const ABOUT_WORDS: Record<string, string> = {
+  check: 'Build',
+  advisories: 'Security',
+  deps: 'Dependencies',
+  links: 'Links',
+  retired: 'Retired words',
+  runrules: 'Run rules',
+  document: 'Docs',
+  judgment: 'Docs',
+  probe: "Project's own check",
+}
+export const aboutWords = (probe: string): string =>
+  ABOUT_WORDS[probe] ?? probe.charAt(0).toUpperCase() + probe.slice(1)
+
+/** What to read where a finding has no Issue: nobody is on it, and why. */
+export const NOBODY_WORDS: Partial<Record<HygieneFindingRow['status'], string>> = {
+  left_out: 'No Issue yet: the next sweep files it',
+  refused: 'No Issue: it was refused',
+  not_filed: 'No Issue',
+}
+
+export interface Headline {
+  tone: Tone
+  text: string
+}
+
+type Production = ProjectPageModel['production']
+
+/** What is wrong in production now, each Issue once, an open incident before the regression of the same Issue. */
+export function productionProblems(production: Production) {
+  const incidents = production.incidents
+    .filter((incident) => incident.open)
+    .map((incident) => ({ ...incident, what: 'incident' as const, since: incident.openedAt }))
+  const named = new Set(incidents.map((incident) => incident.id))
+  const regressions = production.regressions
+    .filter((regression) => !named.has(regression.id))
+    .map((regression) => ({ ...regression, what: 'regression' as const, since: regression.at }))
+  return [...incidents, ...regressions]
+}
+
+/** Is production healthy: the open incidents and regressions in one sentence, and how many of them wait on the owner. */
+export function productionHeadline(production: Production): Headline {
+  const problems = productionProblems(production)
+  if (problems.length === 0) return { tone: 'good', text: 'No open incident or regression' }
+  const incidents = problems.filter((problem) => problem.what === 'incident').length
+  const regressions = problems.length - incidents
+  const yours = problems.filter((problem) => problem.standing?.reason === 'on you').length
+  const counted = [
+    incidents > 0 ? `${plural(incidents, 'incident')} open` : '',
+    regressions > 0 ? `${plural(regressions, 'regression')} open` : '',
+    yours > 0 ? `${yours} ${yours === 1 ? 'waits' : 'wait'} on you` : '',
+  ]
+  return { tone: incidents > 0 ? 'bad' : 'warn', text: counted.filter(Boolean).join(', ') }
+}
+
+/** What History holds, in words; empty when it holds nothing. */
+export function historyWords(production: Production): string {
+  const closed = production.incidents.filter((incident) => !incident.open).length
+  return [
+    closed > 0 ? `${plural(closed, 'incident')} closed` : '',
+    production.healed.length > 0 ? `${plural(production.healed.length, 'regression')} healed` : '',
+    production.watching.length > 0 ? `${production.watching.length} in Watch` : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** Are the checks fine: the newest full sweep in one sentence. What did not run is no finding. */
+export function checksHeadline({ lastPassAt, outcome, findings, notRun }: ProjectChecks): Headline {
+  if (!lastPassAt) return { tone: 'neutral', text: 'No full sweep yet' }
+  if (findings > 0) {
+    return { tone: 'warn', text: `${plural(findings, 'finding')} ${findings === 1 ? 'needs' : 'need'} a look` }
+  }
+  if (outcome === 'failed') return { tone: 'bad', text: 'The judgment of the files failed' }
+  if (notRun > 0) return { tone: 'warn', text: `${plural(notRun, 'check')} did not run` }
+  if (outcome !== 'answered') return { tone: 'neutral', text: 'No finding, files not judged' }
+  return { tone: 'good', text: 'No findings' }
+}
+
+/** How many probes the newest full pass ran, and how many came back clean. */
+export function sweptWords(probes: readonly Pick<HygieneProbeRow, 'status'>[]): string {
+  const ran = probes.filter((probe) => probe.status !== 'never' && probe.status !== 'skipped')
+  const clean = ran.filter((probe) => probe.status === 'clean').length
+  return ran.length === 0 ? '' : `${plural(ran.length, 'check')}, ${clean} clean`
 }

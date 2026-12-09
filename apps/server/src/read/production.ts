@@ -34,6 +34,23 @@ export async function readIncidents(sql: SQL, closedSince: Date | null = null): 
   return rows.map((raw) => IncidentRow.parse(raw))
 }
 
+const HealedRow = RegressionRow.omit({ state: true }).extend({ closed_at: z.date() })
+
+/** The Issues that regressed and have closed since `closedSince`, each once with its first regression; the last closed first. */
+export async function readHealedRegressions(sql: SQL, closedSince: Date): Promise<z.infer<typeof HealedRow>[]> {
+  const rows: unknown[] = await sql`
+    SELECT i.repo, e.issue_id, f.payload->>'title' AS title, f.payload->>'kind' AS kind, min(e.at) AS at, max(c.at) AS closed_at
+    FROM factory.issue_events e
+    JOIN factory.issues i ON i.id = e.issue_id
+    JOIN factory.issue_events c ON c.issue_id = e.issue_id AND c.result = 'applied' AND c.to_state = 'closed'
+    LEFT JOIN factory.issue_events f ON f.issue_id = e.issue_id AND f.kind = 'filed' AND f.version = 1
+    WHERE e.kind = 'regressed' AND e.result = 'applied' AND i.state = 'closed'
+    GROUP BY i.repo, e.issue_id, f.payload
+    HAVING max(c.at) >= ${closedSince}
+    ORDER BY max(c.at) DESC, e.issue_id DESC`
+  return rows.map((raw) => HealedRow.parse(raw))
+}
+
 /** The Issues that regressed and are not closed, each once with its first regression and the state it stands in now; newest first. */
 export async function readOpenRegressions(sql: SQL): Promise<RegressionRow[]> {
   const rows: unknown[] = await sql`

@@ -9,11 +9,11 @@ The question: which projects have something, and what. The answer is a list, the
 - Measures: three figures per line, none of them added across projects.
   - Issues left is a count (not started and in work; Issues in Watch are shipped and are not left).
   - Hygiene is the findings of the newest full pass that made a checkout (the probes' and the document judgment's) with the age of the oldest: "5 findings, oldest 3 d", "Clean", "No findings" with a note, or "Not checked yet". Probes that could not run and a judgment that failed or was skipped ("docs not checked") are a muted note beside it, never a finding and never "Clean". A daily or steady pass changes none of it.
-  - Production is one sentence, the first that holds: "Incident open since 6 Dec" (an incident open, however old), "Regressed, fix not started | fix in work | fix in Watch" (a regression whose Issue is still open; with several, the fix furthest off is the one said), "2 Issues in Watch" (shipped Issues whose check is on), or nothing. The project page, its Overview and its Hygiene tab read the same definitions (`read/project-page.ts` `checksOf`, `read/production.ts`).
+  - Production is one sentence, the first that holds: "Incident open since 6 Dec" (an incident open, however old), "Regressed, fix not started | fix in work | fix in Watch" (a regression whose Issue is still open; with several, the fix furthest off is the one said), "2 Issues in Watch" (shipped Issues whose check is on), or nothing. The project page, its Overview and its Health tab read the same definitions (`read/project-page.ts` `checksOf`, `read/production.ts`).
 - Dimensions: project and Herdr group.
 - Time: current state; the finding's age is measured to now.
 - Reference: none drawn; the age against 7 days decides whether a finding is standing (it takes the bad tone). Amber is spent on a regression waiting for its fix and nothing else: once its fix is in Watch the lamp is neutral.
-- Relationship: a line opens the project's health, today its Hygiene tab; the page keeps its tabs and is reached from here, the roadmap and the palette.
+- Relationship: a line opens the project's Health tab; the page keeps its tabs (work, plan, shipped, health, setup) and is reached from here, the roadmap and the palette.
 
 A line reads Project, Production, Hygiene, Issues left: why it stands high is beside its name. Exceptions come first: an incident, a regression (fix not started before in work before in Watch), a finding standing for over 7 days, then the project with the most Issues left. A project under the owner's switch shows its Issues as behind it. A project with nothing but Issues in Watch stays folded. The index's sparklines, cycle, queue wait, leads and command footer are gone: the factory's figures live on the Factory page, a project's own on its page.
 
@@ -25,6 +25,20 @@ The operator opens one project to investigate. Each tab makes one kind of eviden
 - Measures: open and shipped counts add; medians, ratios and status do not.
 - Time: hourly ships over seven days; current work and health are snapshots.
 - Reference: the prior seven days for medians; the recorded total for progress.
+
+## Health
+
+Who opens it: the owner, to see whether the project is all right.
+The question: is it healthy, what is wrong, and who is on it. The answer is two sentences with a lamp, production's and the checks', each followed by what is wrong.
+
+- Row: an open incident or regression (Production), a finding of the newest full sweep (Checks); a row is its Issue's link.
+- Measures: counts of what is open and of findings, in the lamp sentence; they do not add across the two cards.
+- Dimensions: incident or regression, and the probe a finding came from; the stand of the Issue ("Waits on you" is the one that takes a tone).
+- Time: how long a problem has been open or a finding has stood; one open finding per key.
+- Reference: 7 days. A finding older than that takes the red chip.
+- Relationship: the cards sit side by side from the `@wide` container; under them, closed, History (closed incidents, healed regressions, ships in Watch), the checks that did not run, what agents fixed on their own and the probe settings.
+
+A check that did not run is never a finding: the lamp says it only where nothing was found, and the fold lists it.
 
 ## Remaining lint findings
 

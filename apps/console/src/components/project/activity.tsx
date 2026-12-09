@@ -3,7 +3,6 @@ import { Section as PageSection } from 'basalt-ui/page'
 import { CheckCircleIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import type { FlowModel, PlanRowView, ProjectPageModel } from '@software-factory/contract'
-import { Ago } from '@/components/issue/ago'
 import { EmptyState, Lozenge, Section, SinceRow, type SinceRowProps } from '@/components/kit'
 import { IssueTable } from '@/components/flow/issue-table'
 import { MeterBar } from '@/components/kit/meter-bar'
@@ -250,68 +249,6 @@ export function PlanTable({
             </Table>
           </>
         )}
-      </div>
-    </Section>
-  )
-}
-
-function IssueList({
-  label,
-  items,
-  empty,
-  now,
-}: {
-  label: string
-  items: (Item & { at: string; note?: string })[]
-  empty: string
-  now: number
-}) {
-  return (
-    <PageSection title={label} summary={String(items.length)} headingLevel={3}>
-      {items.length === 0 ? (
-        <None>{empty}</None>
-      ) : (
-        <ul aria-label={label} className="grid gap-1.5">
-          {items.map((item) => (
-            <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-sm">
-              <Link
-                to="/issues/$id"
-                params={{ id: String(numberOf(item.id)) }}
-                className={cn(LINK, 'min-w-0 wrap-anywhere')}
-              >
-                {item.title}
-              </Link>
-              {item.note ? <span className="shrink-0 text-xs text-muted-foreground">{item.note}</span> : null}
-              <Ago iso={item.at} now={now} className="ml-auto shrink-0 text-xs text-muted-foreground" />
-            </li>
-          ))}
-        </ul>
-      )}
-    </PageSection>
-  )
-}
-
-/** Production as the factory knows it: what it watches, what alerted and what regressed. */
-export function ProductionSection({ page, now }: { page: ProjectPageModel; now: number }) {
-  const { production } = page
-  return (
-    <Section title="Production" hint="watch">
-      <div className="@container">
-        <div className="grid gap-6 @wide:grid-cols-3">
-          <IssueList
-            label="Checking in Watch"
-            items={production.watching.map((i) => ({ ...i, at: i.since }))}
-            empty="Nothing is being watched."
-            now={now}
-          />
-          <IssueList
-            label="Incidents, open or last 7 days"
-            items={production.incidents.map((i) => ({ ...i, at: i.openedAt, note: i.open ? 'open' : 'closed' }))}
-            empty="No incident."
-            now={now}
-          />
-          <IssueList label="Open regressions" items={production.regressions} empty="Nothing regressed." now={now} />
-        </div>
       </div>
     </Section>
   )

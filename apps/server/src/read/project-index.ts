@@ -26,7 +26,9 @@ import { admissionWaits } from './queue-time.ts'
 import {
   DOCUMENT_PREFIX,
   checksOf,
+  FINDING_LOOKBACK_MS,
   findingKeys,
+  findingSince,
   iso,
   issuesOf,
   loadProjects,
@@ -45,8 +47,6 @@ import { percentile } from './stats.ts'
 
 const HOUR_MS = 3_600_000
 const WEEK_MS = DIGEST_WINDOW_MS
-/** how far back a finding of the newest pass is looked for in earlier passes */
-const FINDING_LOOKBACK_MS = 30 * 24 * HOUR_MS
 /** `leads:` at or above this is no cap of the project's own (`DEFAULT_LEADS` of `packages/contract/src/project-file.ts`; a test holds them equal) */
 export const NO_LEAD_CAP = 64
 
@@ -119,25 +119,10 @@ function shippedHours(issues: readonly DigestIssue[], now: Date): number[] {
   return hours
 }
 
-/**
- * Since when the longest-standing finding of the newest pass has stood: for each of its keys, the oldest pass of an
- * unbroken run of passes back from the newest that all raised it (a pass that did not ends the run); null when the
- * newest raises none.
- */
+/** Since when the longest-standing finding of the newest pass has stood (`findingSince`); null when the newest raises none. */
 export function oldestFindingAt(newest: Pass, earlier: readonly { at: Date; keys: Set<string> }[]): Date | null {
-  const keys = findingKeys(newest)
-  if (keys.size === 0) return null
-  const before = earlier.filter((pass) => pass.at < newest.at).sort((a, b) => b.at.getTime() - a.at.getTime())
-  let oldest = newest.at
-  for (const key of keys) {
-    let since = newest.at
-    for (const pass of before) {
-      if (!pass.keys.has(key)) break
-      since = pass.at
-    }
-    if (since < oldest) oldest = since
-  }
-  return oldest
+  const since = [...findingSince(newest, earlier).values()]
+  return since.length === 0 ? null : new Date(Math.min(...since.map((at) => at.getTime())))
 }
 
 /** The checks of the newest full pass (`checksOf`), and since when its oldest finding has stood. */

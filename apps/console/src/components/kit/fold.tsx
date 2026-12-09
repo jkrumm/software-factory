@@ -18,6 +18,8 @@ export interface FoldProps {
   defaultOpen?: boolean
   children: ReactNode
   className?: string
+  /** The title wraps onto further lines instead of ending in an ellipsis: set it where the title is a sentence. */
+  wrap?: boolean
 }
 
 /**
@@ -35,6 +37,7 @@ export function Fold({
   defaultOpen = false,
   children,
   className,
+  wrap,
 }: FoldProps) {
   return (
     <Collapsible
@@ -56,7 +59,7 @@ export function Fold({
             className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-90 motion-reduce:transition-none"
           />
           {summary === undefined ? (
-            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <span className={wrap ? 'min-w-0 flex-1 wrap-anywhere' : 'min-w-0 flex-1 truncate'}>{title}</span>
           ) : (
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
               <span>{title}</span>

@@ -136,7 +136,7 @@ const PATHS = [
   '/projects/argo/work',
   '/projects/argo/plan',
   '/projects/argo/shipped',
-  '/projects/argo/hygiene',
+  '/projects/argo/health',
   '/projects/argo/setup',
 ]
 
