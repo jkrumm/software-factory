@@ -307,7 +307,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   from the failure; no test slot in time is `deferred` (nothing is filed this pass, the next asks again); a version with no
   release date, a major, a held version, a workspace package, a tilde or tagged range and every other ecosystem are a lead's.
   (Since Issue 3771, 2026-11-30, workspace packages are the script's too, and an `elysia` or `@elysia/*` version an installed
-  `basalt-server` names in `versions.json` is taken exactly, a major included, after the same 7 days.)
+  `basalt-server` names in `versions.json` is taken exactly, a major included, after the same 7 days.) (Since Issue 6142,
+  2026-12-09, the script takes patches only: a minor, a major, a `basalt-server` version and every runtime pin are a lead's,
+  who reads the release notes first and, for a deployed service, ends the ship in deploy and verify.)
   Every attempt is on the pass (`hygiene_passes.fixes`) and the Hygiene tab. The field standard, Renovate with grouped
   patch and minor updates and `automergeType: branch`, was not taken: it runs its check as CI on GitHub's side, never in a
   test slot, needs an app and a config per repo and does nothing for branches or worktrees. Not done: repos that ship by pull
