@@ -127,13 +127,3 @@ export function ProjectTabSkeleton() {
     </div>
   )
 }
-
-/** The project list: a grid of project cards. */
-export function ProjectIndexSkeleton() {
-  return (
-    <div {...busy('Loading the projects')} className="grid gap-3">
-      <Skeleton height={32} />
-      <Skeleton height={940} />
-    </div>
-  )
-}

@@ -106,7 +106,8 @@ beforeAll(async () => {
   await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan, branch, synced_at) VALUES
     ('open-app', '/src/open-app', 'file', ${JSON.stringify(project)}::text::jsonb, '{"version":1,"rows":[{"key":"a"},{"key":"b","issue":7},{"key":"c"}]}'::jsonb, 'master', ${ago(1)}),
     ('work-app', '/src/work-app', 'file', '{"work":true}'::jsonb, NULL, 'main', ${ago(1)}),
-    ('bare', '/src/bare', 'defaults', '{}'::jsonb, NULL, NULL, NULL)`
+    ('bare', '/src/bare', 'defaults', '{}'::jsonb, NULL, NULL, NULL),
+    ('coded-app', '/src/coded-app', 'file', '{"work":true}'::jsonb, NULL, 'main', ${ago(1)})`
 
   await issue('issue_1', 'open-app', 'Working one', 'working', ago(2))
   await issue('issue_2', 'open-app', 'Waiting one', 'waiting', ago(3))
@@ -177,6 +178,18 @@ beforeAll(async () => {
     [{ key: 'probe:bundle', title: 'Hygiene: project probe bundle is red' }],
     [{ key: 'deps', reason: 'intake refused it' }],
   )
+  // the store writes a pass's columns as a JSON string inside the jsonb (`${JSON.stringify(x)}::jsonb`): two full passes that raise `deps`
+  // 5 and 1 days ago, a daily pass newer than both, and a regression whose Issue closed
+  const stored = (id: string, at: Date, scope: string, findings: unknown[]) =>
+    db.sql`INSERT INTO factory.hygiene_passes (id, repo, at, ref, report, judgment, filed, over_budget, failed)
+      VALUES (${id}, 'coded-app', ${at}, 'abc', ${JSON.stringify({ ref: 'abc', scope, runs: [{ probe: 'deps', outcome: findings.length > 0 ? 'found' : 'clean', detail: '' }], findings })}::jsonb,
+        ${JSON.stringify({ outcome: 'answered', reason: '' })}::jsonb, ${JSON.stringify([])}::jsonb, ${JSON.stringify([])}::jsonb, ${JSON.stringify([])}::jsonb)`
+  const deps = [{ probe: 'deps', key: 'deps', title: 'Hygiene: outdated', count: 2 }]
+  await stored('hp_c1', ago(24 * 5), 'full', deps)
+  await stored('hp_c2', ago(24), 'full', deps)
+  await stored('hp_c3', ago(2), 'daily', [])
+  await issue('issue_11', 'coded-app', 'Healed', 'closed', ago(30), 'done')
+  await event('issue_11', 2, 'regressed', ago(20), { to: 'waiting' })
 })
 afterAll(() => db.stop())
 
@@ -213,6 +226,19 @@ test('the list counts the Issues and names the newest hygiene pass', async () =>
     run: 0,
     oldestFindingAt: null,
   })
+})
+
+test('a pass the store wrote as a JSON string is read: the weekly pass is the newest, the finding stands since its first pass, a healed regression is no status', async () => {
+  const model = ProjectIndexModel.parse(await get('/v1/projects'))
+  const row = model.projects.find((p) => p.name === 'coded-app')
+  expect(row?.hygiene).toMatchObject({
+    lastPassAt: ago(24).toISOString(),
+    findings: 1,
+    clean: 0,
+    run: 1,
+    oldestFindingAt: ago(24 * 5).toISOString(),
+  })
+  expect(row?.production.regressionAt).toBeNull()
 })
 
 test("the list groups by the owner's Herdr groups and carries what the table draws", async () => {

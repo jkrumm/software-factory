@@ -210,9 +210,17 @@ export async function readProjectIndex(
   const twoWeeks = new Date(now.getTime() - 2 * WEEK_MS)
   const weekAgo = new Date(now.getTime() - WEEK_MS)
 
-  // the list shows the weekly (full) passes: a daily pass runs the cheap probes only, so counting it would end every weekly finding's run
+  // the list shows the weekly (full) passes: a daily pass runs the cheap probes only, so counting it would end every weekly finding's run.
+  // The store writes each of these columns as a JSON string inside the jsonb, so `->` and `->>` read nothing until they are decoded.
   const passRows: unknown[] = await sql`
-    SELECT DISTINCT ON (repo) * FROM factory.hygiene_passes WHERE COALESCE(report->>'scope', 'full') = 'full' ORDER BY repo, at DESC`
+    WITH p AS (
+      SELECT id, repo, at, ref, judgment, lifecycle, fixes,
+        CASE WHEN jsonb_typeof(report) = 'string' THEN (report #>> '{}')::jsonb ELSE report END AS report,
+        CASE WHEN jsonb_typeof(filed) = 'string' THEN (filed #>> '{}')::jsonb ELSE filed END AS filed,
+        CASE WHEN jsonb_typeof(over_budget) = 'string' THEN (over_budget #>> '{}')::jsonb ELSE over_budget END AS over_budget,
+        CASE WHEN jsonb_typeof(failed) = 'string' THEN (failed #>> '{}')::jsonb ELSE failed END AS failed
+      FROM factory.hygiene_passes)
+    SELECT DISTINCT ON (repo) * FROM p WHERE COALESCE(report->>'scope', 'full') = 'full' ORDER BY repo, at DESC`
   const newest = new Map<string, Pass>()
   for (const pass of passRows.map(passOf)) {
     const owner = projectOf(projects, pass.repo)
@@ -220,9 +228,16 @@ export async function readProjectIndex(
     if (owner && (!seen || seen.at < pass.at)) newest.set(owner.name, pass)
   }
   const findingRows: unknown[] = await sql`
+    WITH p AS (
+      SELECT repo, at,
+        CASE WHEN jsonb_typeof(report) = 'string' THEN (report #>> '{}')::jsonb ELSE report END AS report,
+        CASE WHEN jsonb_typeof(filed) = 'string' THEN (filed #>> '{}')::jsonb ELSE filed END AS filed,
+        CASE WHEN jsonb_typeof(over_budget) = 'string' THEN (over_budget #>> '{}')::jsonb ELSE over_budget END AS over_budget,
+        CASE WHEN jsonb_typeof(failed) = 'string' THEN (failed #>> '{}')::jsonb ELSE failed END AS failed
+      FROM factory.hygiene_passes
+      WHERE at >= ${new Date(now.getTime() - FINDING_LOOKBACK_MS)})
     SELECT repo, at, report->'findings' AS keys, coalesce(filed, '[]'::jsonb) || coalesce(over_budget, '[]'::jsonb) || coalesce(failed, '[]'::jsonb) AS entries
-    FROM factory.hygiene_passes
-    WHERE at >= ${new Date(now.getTime() - FINDING_LOOKBACK_MS)} AND COALESCE(report->>'scope', 'full') = 'full'`
+    FROM p WHERE COALESCE(report->>'scope', 'full') = 'full'`
   const earlier = byProject(
     projects,
     findingRows.map((raw) => {
@@ -276,7 +291,7 @@ export async function readProjectIndex(
     (
       (await sql`
       SELECT i.repo, max(e.at) AS at FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
-      WHERE e.kind = 'regressed' AND e.result = 'applied' AND e.at >= ${weekAgo}
+      WHERE e.kind = 'regressed' AND e.result = 'applied' AND e.at >= ${weekAgo} AND i.state <> 'closed'
       GROUP BY i.repo`) as unknown[]
     ).map((raw) => RepoAt.parse(raw)),
   )

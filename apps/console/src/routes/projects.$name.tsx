@@ -43,7 +43,7 @@ function ProjectLayout() {
         <EmptyState
           title="No project of that name"
           cause={`The factory has not read a project called ${name}.`}
-          action={{ label: 'All projects', onClick: () => void navigate({ to: '/projects' }) }}
+          action={{ label: 'All projects', onClick: () => void navigate({ to: '/factory', hash: 'projects' }) }}
         />
       </Page>
     )

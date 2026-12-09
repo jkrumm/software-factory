@@ -9,7 +9,7 @@ import { badge, chip, nav, pickFilter } from './shell-support.ts'
  * line, needs count and connection, the filters in each page bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Pulse', 'Needs you', 'Work', 'Reading', 'Projects', 'Factory']
+const PLACES = ['Pulse', 'Needs you', 'Work', 'Reading', 'Factory']
 const BAR = ['Pulse', 'Needs you', 'Work', 'Reading']
 const SIZES = [
   { width: 1800, height: 1200 },
@@ -60,7 +60,7 @@ for (const size of SIZES) {
     test(
       phone
         ? 'the section bar holds four places and More holds the rest'
-        : 'the rail lists the six places and nothing else',
+        : 'the rail lists the five places and nothing else',
       async ({ page }) => {
         await page.goto('/needs-you')
         await expect(chip(page)).toBeVisible()
@@ -69,8 +69,7 @@ for (const size of SIZES) {
           expect(bar?.y ?? 0).toBeGreaterThan(size.height / 2)
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(BAR)
           await page.getByRole('button', { name: /^More/ }).click()
-          for (const place of ['Projects', 'Factory'])
-            await expect(page.getByRole('link', { name: place, exact: true })).toBeVisible()
+          await expect(page.getByRole('link', { name: 'Factory', exact: true })).toBeVisible()
           await page.getByRole('link', { name: 'Factory', exact: true }).click()
           await expect(page).toHaveURL(/\/factory$/)
         } else {

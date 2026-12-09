@@ -130,7 +130,6 @@ const PATHS = [
   '/work?as=board',
   '/work?as=chain',
   '/reading',
-  '/projects',
   '/projects/argo',
   '/projects/argo/work',
   '/projects/argo/plan',

@@ -2,11 +2,11 @@
 
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
-basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Needs you, Work, Reading, Projects, Factory
-and the Issue page). `DESIGN.md` "The frame" holds its design.
+basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Needs you, Work, Reading, Factory
+and the Issue page; a project's page opens from the Factory page's Projects section). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with one section,
-the six places (Pulse `/`, Needs you, Work `/work`, Reading `/reading`, Projects, Factory `/factory`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
+the five places (Pulse `/`, Needs you, Work `/work`, Reading `/reading`, Factory `/factory`) with the needs count, and under them the build, server version and uptime (`components/header/build-block.tsx`);
 icons only up to 1199 px. Below 840 px the section bar holds the first four and More the rest. The header holds the page
 name, the flow line of `GET /v1/pulse` (`lib/pulse.ts`), "N need you" and basalt-ui's `ConnectionIndicator`. Host and
 account figures are on the Factory page, not in the frame.
