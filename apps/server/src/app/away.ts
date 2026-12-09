@@ -4,15 +4,65 @@ import {
   type AwayLog,
   type AwaySetInput,
   type AwayState,
+  awayDrained,
+  awayReason,
   awayStateAt,
   buildAway,
   type CreditStanding,
   creditStanding,
   hostTimeZone,
+  planAwayDrains,
 } from '../domains/capacity/away.ts'
+import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
+
+/** What a reconcile pass did: the projects it drained and the ones whose away drain it ended. */
+export interface AwayReconciled {
+  drained: string[]
+  lifted: string[]
+}
+
+/**
+ * Makes the queue's drains follow the record, in one transaction (no port is called): the projects the active record freezes,
+ * and with `workRepos: park` every work repo, are drained with the reason `away until <date>` and the record's setter,
+ * ending at the record's `until`; the names go to the away log. Ended or scheduled, it lifts exactly the drains it logged and
+ * that are still its own. A drain set by hand is never touched. Idempotent: a second pass changes nothing.
+ */
+export async function reconcileAway(deps: PlanningDeps): Promise<Result<AwayReconciled, PortError>> {
+  const now = deps.clock.now()
+  return deps.uow.run(async ({ capacity, planning }) => {
+    const none: AwayReconciled = { drained: [], lifted: [] }
+    await capacity.lock()
+    const away = await capacity.away()
+    if (away === null) return ok(none)
+    const stored = await planning.projects()
+    const open = openProjectsOf(stored)
+    const projects = stored.map((p) => ({ name: p.name, work: isWorkRepo(p.name, open) }))
+    const log = await capacity.awayLog()
+    const plan = planAwayDrains({
+      away,
+      now,
+      projects,
+      states: await capacity.queueStates(now),
+      drained: awayDrained(log),
+    })
+    if (plan.drain.length + plan.lift.length + plan.lapsed.length === 0) return ok(none)
+    const reason = awayReason(away)
+    for (const name of plan.drain)
+      await capacity.setQueueState(name, 'drain', { setAt: now, setBy: away.setBy, reason, until: away.until })
+    const liftedBy = away.endedBy ?? away.setBy
+    for (const name of plan.lift)
+      await capacity.setQueueState(name, 'run', { setAt: now, setBy: liftedBy, reason: null, until: null })
+    if (plan.drain.length > 0)
+      await capacity.appendAwayLog({ at: now, kind: 'drain', by: away.setBy, record: away, projects: plan.drain })
+    const lifted = [...plan.lift, ...plan.lapsed]
+    if (lifted.length > 0)
+      await capacity.appendAwayLog({ at: now, kind: 'lift', by: liftedBy, record: away, projects: lifted })
+    return ok({ drained: plan.drain, lifted })
+  })
+}
 
 /** The record, its state now, and with `log` the history newest first. Null record: nobody set one. `credit`: the cap against the spend, null with no cap. */
 export interface AwayRead {
@@ -61,7 +111,7 @@ export async function setAway(
   const stored = await deps.uow.run(async ({ capacity }) => {
     await capacity.lock()
     await capacity.replaceAway(built.value)
-    await capacity.appendAwayLog({ at: now, kind: 'set', by: input.by, record: built.value })
+    await capacity.appendAwayLog({ at: now, kind: 'set', by: input.by, record: built.value, projects: [] })
     return ok(built.value)
   })
   return stored.ok ? ok(await readOf(deps, stored.value, now)) : stored
@@ -78,7 +128,7 @@ export async function endAway(deps: AwayDeps, input: { by: OwnerActor }): Promis
       return err(portError('refused', 'the away has ended already: factory away get --log'))
     await capacity.markAwayEnded(now, input.by)
     const ended: Away = { ...current, endedAt: now, endedBy: input.by }
-    await capacity.appendAwayLog({ at: now, kind: 'end', by: input.by, record: ended })
+    await capacity.appendAwayLog({ at: now, kind: 'end', by: input.by, record: ended, projects: [] })
     return ok(ended)
   })
   return ended.ok ? ok(await readOf(deps, ended.value, now)) : ended

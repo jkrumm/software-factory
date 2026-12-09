@@ -151,6 +151,7 @@ const awayView = ({ record, state, credit, log }: AwayRead): AwayView =>
             kind: line.kind,
             by: line.by,
             record: awayToRecord(line.record),
+            projects: [...line.projects],
           })),
         }
       : {}),

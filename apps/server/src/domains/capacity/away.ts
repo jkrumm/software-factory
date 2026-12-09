@@ -1,5 +1,6 @@
 import type { OwnerActor } from '../../kernel/events.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
+import type { QueueStates } from './queue-state.ts'
 import {
   AWAY_MAX_DAYS,
   type AwayLogEntry,
@@ -34,12 +35,16 @@ export interface Away {
   endedBy: OwnerActor | null
 }
 
-/** One line of the history: a set (the record as it was set) or an end (the record as it ended). */
+/**
+ * One line of the history: a set (the record as it was set), an end (as it ended), a drain or a lift (the record in force and
+ * the projects its drain touched). `projects` is empty for a set and an end.
+ */
 export interface AwayLog {
   at: Date
   kind: AwayLogEntry['kind']
   by: OwnerActor
   record: Away
+  projects: readonly string[]
 }
 
 /** A record as the contract and the log keep it: times as ISO text. */
@@ -229,4 +234,81 @@ export function creditHold(
       ? `the away credit cap holds every call: the spend snapshot is stale or missing; asked again at 07:00`
       : `the away credit cap of ${dollars(standing.capUsd)} is reached (${dollars(standing.spentUsd)} since it was set); asked again at 07:00`
   return { detail, retryAfterMs }
+
+/** What an away drain's reason starts with: the reason a drain of the away carries, and how a lift knows it. */
+const AWAY_REASON_PREFIX = 'away until '
+const AWAY_REASON = /^away until \d{4}-\d{2}-\d{2}$/
+
+/** The date `until` falls on in the record's own zone, as `2027-03-01`. */
+const dateIn = (at: Date, zone: string): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+
+/** The reason the record's drains carry: `away until 2027-03-01`. */
+export const awayReason = (away: Away): string => `${AWAY_REASON_PREFIX}${dateIn(away.until, away.letterTz)}`
+
+/** A project the away may drain: its name and whether it is a work repo (`isWorkRepo`). */
+export interface AwayProject {
+  name: string
+  work: boolean
+}
+
+/** The projects an active record drains: the ones it freezes and, when work repos park, every work repo. */
+const awayWanted = (away: Away, projects: readonly AwayProject[]): string[] => [
+  ...new Set([...away.freeze, ...(away.workRepos === 'park' ? projects.filter((p) => p.work).map((p) => p.name) : [])]),
+]
+
+/** The projects the away drained and has not lifted, from its history (newest first). */
+export const awayDrained = (log: readonly AwayLog[]): Set<string> => {
+  const held = new Set<string>()
+  for (const line of [...log].reverse()) {
+    if (line.kind === 'drain') for (const name of line.projects) held.add(name)
+    if (line.kind === 'lift') for (const name of line.projects) held.delete(name)
+  }
+  return held
+}
+
+export interface AwayDrainPlan {
+  /** drain these, with the record's reason and end */
+  drain: string[]
+  /** write `run` for these: their drain is still the away's */
+  lift: string[]
+  /** their away drain ended by itself (its `until` passed): nothing to write, a line to log */
+  lapsed: string[]
+}
+
+/**
+ * What one pass does about the record's drains. Active: drain every wanted project that is not draining (a drain somebody
+ * set by hand stays as it was), refresh an away drain whose reason or end is no longer the record's, and lift what the
+ * away drained and the record no longer wants. Scheduled or ended: lift all it drained. A drain is the away's when its
+ * setter is the record's and its reason reads `away until <date>`; a drain set by hand is neither touched nor lifted.
+ * `drained` is what the history says the away drained and has not lifted.
+ */
+export function planAwayDrains(input: {
+  away: Away
+  now: Date
+  projects: readonly AwayProject[]
+  states: QueueStates
+  drained: ReadonlySet<string>
+}): AwayDrainPlan {
+  const { away, now, states, drained } = input
+  const reason = awayReason(away)
+  const ownsSwitch = (name: string): boolean => {
+    const set = states.switches.get(name)
+    return set !== undefined && set.setBy === away.setBy && set.reason !== null && AWAY_REASON.test(set.reason)
+  }
+  const draining = (name: string): boolean => states.projects.get(name) === 'drain'
+  const wanted = awayStateAt(away, now) === 'active' ? awayWanted(away, input.projects) : []
+  const stale = (name: string): boolean => {
+    const set = states.switches.get(name)
+    return ownsSwitch(name) && (set?.reason !== reason || set.until?.getTime() !== away.until.getTime())
+  }
+  const drain = wanted.filter((name) => !draining(name) || stale(name))
+  const lift: string[] = []
+  const lapsed: string[] = []
+  for (const name of drained) {
+    if (wanted.includes(name)) continue
+    if (draining(name) && ownsSwitch(name)) lift.push(name)
+    else if (states.switches.get(name)?.lapsed && ownsSwitch(name)) lapsed.push(name)
+  }
+  return { drain, lift, lapsed }
 }

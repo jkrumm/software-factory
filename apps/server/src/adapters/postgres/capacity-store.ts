@@ -36,9 +36,10 @@ const AwayRow = z.object({
 })
 const AwayLogRow = z.object({
   at: z.date(),
-  kind: z.enum(['set', 'end']),
+  kind: z.enum(['set', 'end', 'drain', 'lift']),
   by: OwnerActorWord,
   record: z.unknown(),
+  projects: z.unknown(),
 })
 const words = z.array(z.string())
 
@@ -352,17 +353,24 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return rows.length > 0
     },
 
-    async appendAwayLog({ at, kind, by, record }) {
+    async appendAwayLog({ at, kind, by, record, projects }) {
       await tx`
-        INSERT INTO factory.away_log (at, kind, by, record)
-        VALUES (${at}, ${kind}, ${by}, ${JSON.stringify(awayToRecord(record))}::text::jsonb)`
+        INSERT INTO factory.away_log (at, kind, by, record, projects)
+        VALUES (${at}, ${kind}, ${by}, ${JSON.stringify(awayToRecord(record))}::text::jsonb, ${JSON.stringify(projects)}::text::jsonb)`
     },
 
     async awayLog() {
-      const rows: unknown[] = await tx`SELECT at, kind, by, record FROM factory.away_log ORDER BY at DESC, id DESC`
+      const rows: unknown[] =
+        await tx`SELECT at, kind, by, record, projects FROM factory.away_log ORDER BY at DESC, id DESC`
       return rows.map((raw): AwayLog => {
         const r = AwayLogRow.parse(raw)
-        return { at: r.at, kind: r.kind, by: r.by, record: awayFromRecord(AwayRecord.parse(parsed(r.record))) }
+        return {
+          at: r.at,
+          kind: r.kind,
+          by: r.by,
+          record: awayFromRecord(AwayRecord.parse(parsed(r.record))),
+          projects: words.parse(parsed(r.projects)),
+        }
       })
     },
 

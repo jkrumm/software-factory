@@ -2,6 +2,8 @@ import { isQuiet, PAGE_LEASE_MS, pageBackoffMs } from '../domains/checkpoints/pa
 import type { Notifier } from '../domains/checkpoints/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
+import { reconcileAway } from './away.ts'
+import type { PlanningDeps } from './planning-deps.ts'
 import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
 import { screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
 import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
@@ -12,6 +14,8 @@ import { type CheckpointLoopDeps, tryAnswerOpen, type DecisionOutcome } from './
 export interface PageDeps extends CheckpointDeps {
   notifier: Notifier
   clock: Clock
+  /** the stores the away reconcile writes through; absent, a pass leaves the queue's drains alone */
+  away?: PlanningDeps
 }
 
 /** Most pages one pass sends. */
@@ -80,10 +84,19 @@ export interface PassReport {
   pages: PagesSent
 }
 
+/** The away reconcile as a pass's first step; once per pass, a no-op with no record. */
+export async function reconcileAwayOf(deps: PageDeps): Promise<Result<null, PortError>> {
+  if (!deps.away) return ok(null)
+  const reconciled = await reconcileAway(deps.away)
+  return reconciled.ok ? ok(null) : reconciled
+}
+
 /** Look again at what stayed with the owner, answer what can be answered and screen the Errands, then send the pages that settling planned. One call for the loops' tick and the CLI. */
 export async function runCheckpointPass(
   deps: CheckpointLoopDeps & PageDeps,
 ): Promise<Result<PassReport, CheckpointError | PortError>> {
+  const away = await reconcileAwayOf(deps)
+  if (!away.ok) return away
   const rechecks = await recheckOpen(deps)
   if (!rechecks.ok) return rechecks
   const reviews = await recheckReviews(deps)
