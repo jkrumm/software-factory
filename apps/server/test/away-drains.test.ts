@@ -118,6 +118,46 @@ describe('the away drains', () => {
     expect((await log()).map((l) => l.kind)).toEqual(['lift', 'drain'])
   })
 
+  test('a record replaced by another actor still lifts what the earlier one drained', async () => {
+    value(await away())
+    goActive()
+    await reconcile()
+    value(
+      await setAway(world.deps, {
+        from: FROM.toISOString(),
+        until: UNTIL.toISOString(),
+        reach: 'letter',
+        workRepos: 'run',
+        freeze: ['software-factory'],
+        letterTz: 'Europe/Berlin',
+        reason: null,
+        by: 'orchestrator',
+      }),
+    )
+    const second = await reconcile()
+    expect(second.lifted.sort()).toEqual(['weatherorb', 'work-repo-1'])
+    expect(second.drained).toEqual(['software-factory'])
+    expect(await draining()).toEqual(['software-factory'])
+    expect((await states()).switches.get('software-factory')?.setBy).toBe('orchestrator')
+  })
+
+  test('a frozen name that is no project is skipped, so a sync never makes it drain again', async () => {
+    value(
+      await setAway(world.deps, {
+        from: FROM.toISOString(),
+        until: UNTIL.toISOString(),
+        reach: 'letter',
+        workRepos: 'run',
+        freeze: ['software-factory', 'typo-name'],
+        letterTz: 'Europe/Berlin',
+        reason: null,
+        by: 'owner',
+      }),
+    )
+    goActive()
+    expect((await reconcile()).drained).toEqual(['software-factory'])
+  })
+
   test('a work repo that appears after the set is drained at the next pass', async () => {
     value(await away())
     goActive()

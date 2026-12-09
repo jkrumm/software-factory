@@ -253,15 +253,22 @@ export interface AwayProject {
 }
 
 /** The projects an active record drains: the ones it freezes and, when work repos park, every work repo. */
-const awayWanted = (away: Away, projects: readonly AwayProject[]): string[] => [
-  ...new Set([...away.freeze, ...(away.workRepos === 'park' ? projects.filter((p) => p.work).map((p) => p.name) : [])]),
-]
+const awayWanted = (away: Away, projects: readonly AwayProject[]): string[] => {
+  const known = new Set(projects.map((p) => p.name))
+  return [
+    ...new Set([
+      // a name that is no project is skipped: the sync drops a queue row of an unknown project, so it would be drained again every pass
+      ...away.freeze.filter((name) => known.has(name)),
+      ...(away.workRepos === 'park' ? projects.filter((p) => p.work).map((p) => p.name) : []),
+    ]),
+  ]
+}
 
-/** The projects the away drained and has not lifted, from its history (newest first). */
-export const awayDrained = (log: readonly AwayLog[]): Set<string> => {
-  const held = new Set<string>()
+/** The projects the away drained and has not lifted, each with the setter its latest drain line was written under, from the history (newest first). */
+export const awayDrained = (log: readonly AwayLog[]): Map<string, OwnerActor> => {
+  const held = new Map<string, OwnerActor>()
   for (const line of [...log].reverse()) {
-    if (line.kind === 'drain') for (const name of line.projects) held.add(name)
+    if (line.kind === 'drain') for (const name of line.projects) held.set(name, line.by)
     if (line.kind === 'lift') for (const name of line.projects) held.delete(name)
   }
   return held
@@ -279,33 +286,43 @@ export interface AwayDrainPlan {
 /**
  * What one pass does about the record's drains. Active: drain every wanted project that is not draining (a drain somebody
  * set by hand stays as it was), refresh an away drain whose reason or end is no longer the record's, and lift what the
- * away drained and the record no longer wants. Scheduled or ended: lift all it drained. A drain is the away's when its
- * setter is the record's and its reason reads `away until <date>`; a drain set by hand is neither touched nor lifted.
- * `drained` is what the history says the away drained and has not lifted.
+ * away drained and the record no longer wants. Scheduled or ended: lift all it drained. A drain is the away's when it is in
+ * `drained`, its setter is the one its logged drain line names (a record replaced by another actor still owns what the
+ * earlier one drained) and its reason reads `away until <date>`; a drain set by hand is neither touched nor lifted.
+ * `drained`: what the history says the away drained and has not lifted, with the setter it drained under.
  */
 export function planAwayDrains(input: {
   away: Away
   now: Date
   projects: readonly AwayProject[]
   states: QueueStates
-  drained: ReadonlySet<string>
+  drained: ReadonlyMap<string, OwnerActor>
 }): AwayDrainPlan {
   const { away, now, states, drained } = input
   const reason = awayReason(away)
   const ownsSwitch = (name: string): boolean => {
     const set = states.switches.get(name)
-    return set !== undefined && set.setBy === away.setBy && set.reason !== null && AWAY_REASON.test(set.reason)
+    return (
+      set !== undefined &&
+      drained.has(name) &&
+      set.setBy === drained.get(name) &&
+      set.reason !== null &&
+      AWAY_REASON.test(set.reason)
+    )
   }
   const draining = (name: string): boolean => states.projects.get(name) === 'drain'
   const wanted = awayStateAt(away, now) === 'active' ? awayWanted(away, input.projects) : []
   const stale = (name: string): boolean => {
     const set = states.switches.get(name)
-    return ownsSwitch(name) && (set?.reason !== reason || set.until?.getTime() !== away.until.getTime())
+    return (
+      ownsSwitch(name) &&
+      (set?.reason !== reason || set.until?.getTime() !== away.until.getTime() || set.setBy !== away.setBy)
+    )
   }
   const drain = wanted.filter((name) => !draining(name) || stale(name))
   const lift: string[] = []
   const lapsed: string[] = []
-  for (const name of drained) {
+  for (const name of drained.keys()) {
     if (wanted.includes(name)) continue
     if (draining(name) && ownsSwitch(name)) lift.push(name)
     else if (states.switches.get(name)?.lapsed && ownsSwitch(name)) lapsed.push(name)
