@@ -3,8 +3,6 @@ kind: chore
 needs:
   - pg-away-letter
   - pg-away-checks
-gates:
-  - date: 2027-01-25
 facts:
   why: The switch is built in January and used for the first time on 11 February. A two-day run at home shows the letter, the holds and the drains while he can still read them. Only the owner or his orchestrator session can set the switch (a queue switch), so this row prepares it.
   what: "No code. Reads: factory away check all, factory away get, GET /v1/away/letter, factory queue get, factory project list."

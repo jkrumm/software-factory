@@ -4,8 +4,6 @@ seat:
   moveUp: true
 needs:
   - ch-contract-code
-gates:
-  - date: 2027-03-09
 facts:
   why: "`plan after`, `plan unafter` and `plan settle` are a second way to change an edge that knows one kind; `issue link` and the verbs of ch-link-verbs replace them. The hygiene probe's pruning finding asks for a deletion that folders make unnecessary."
   what: apps/server/src/api/planning.ts, apps/server/src/api/policy.ts, packages/contract/src/planning.ts, apps/cli/src/generated/operations.ts (generated), apps/server/src/adapters/hygiene/probes/project.ts, apps/server/test/policy.test.ts.

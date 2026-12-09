@@ -3,8 +3,6 @@ kind: chore
 needs:
   - row: pg-away-trial
     days: 6
-gates:
-  - date: 2027-01-05
 facts:
   why: The trial's claim is "the letter says what is true and nothing waits that should not". It is judged by a count, not by looking.
   what: "No code. Reads: factory away get --log, the letters of the trial's two mornings (factory away letter --date), factory queue get, docs/operations.md (section Away) for the figures' definitions, and read-only SQL on factory.away_log, factory.issue_events, factory.errands, factory.decisions and the checkpoint pages table (SELECT only, five-second statement timeout, LIMIT)."

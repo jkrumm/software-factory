@@ -2,8 +2,6 @@ title: "factory away set, get and end: the record and its verbs"
 seat:
   role: lead
   moveUp: true
-gates:
-  - date: 2027-01-05
 facts:
   why: "He is away from 11 February to 1 March 2027 (the owner's, 2026-12-06). Today nothing says he is away: pages go to his phone, Decisions wait for him, work repos run with colleagues' reviews, and a drain has no end (weatherorb's has held 25 Issues since 2026-11-22 with set_by null, app/capacity-queue.ts). One switch, one record, replaces quiet hours for its span."
   what: 'packages/contract/src/away.ts (new, exported from the contract index); apps/server/migrations/<next free number, 1116 on 2026-12-06>_away.sql (new: a singleton table factory.away and an append-only factory.away_log); apps/server/src/domains/capacity/away.ts (new: the record and its state at a time); apps/server/src/app/away.ts (new: set, get, end); apps/server/src/api/capacity.ts (the routes) and apps/server/src/api/policy.ts (their rows); docs/operations.md (a section "Away") and docs/language.md (the word); apps/server/test/away.test.ts (new).'

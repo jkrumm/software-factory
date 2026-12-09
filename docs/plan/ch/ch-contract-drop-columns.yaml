@@ -5,8 +5,6 @@ seat:
 needs:
   - row: ch-contract-schema
     days: 7
-gates:
-  - date: 2027-03-09
 facts:
   why: "The expand left the stored plan blob in place so every reader could move to `plan_rows` first. With the legacy reader gone, `planning_projects.plan` and `plan_warnings` are written by nothing and read by nothing: one parsed blob per project that one error stops."
   what: apps/server/migrations/<next number>_drop_legacy_plan.sql (new), apps/server/src/adapters/postgres/planning-store.ts, apps/server/src/domains/planning/sync.ts, apps/server/src/adapters/postgres/checkpoint-store.ts, apps/server/src/read/chain.ts, apps/server/src/read/project-index.ts, apps/server/test/planning/plan-tables.test.ts.
