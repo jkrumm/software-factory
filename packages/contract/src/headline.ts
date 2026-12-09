@@ -2,7 +2,7 @@ import * as z from 'zod'
 
 /**
  * The one-sentence headline of the factory (`headlineOf` of `apps/server/src/read/headline.ts`): what shipped, what waits on
- * the owner, how long the planned supply lasts and what limits the engine. Built once, so the CLI, the screen and the push agree.
+ * the owner, how long the queued work lasts and what limits the engine. Built once, so the CLI, the screen and the push agree.
  */
 
 /** Where a segment's link goes: the board, Needs you or Capacity. */

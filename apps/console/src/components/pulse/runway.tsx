@@ -265,6 +265,11 @@ function Body({ model, now }: { model: RunwayModel; now: number }) {
           ))}
         </ul>
       </div>
+      {model.queueRead ? null : (
+        <p data-testid="runway-unread" className="px-2 text-sm text-muted-foreground">
+          The queue was not read: a held Issue may count as ready.
+        </p>
+      )}
       {later ? (
         <p data-testid="runway-later" className="px-2 text-sm text-muted-foreground">
           {later}

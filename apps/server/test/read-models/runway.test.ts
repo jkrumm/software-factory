@@ -154,6 +154,16 @@ test('nothing queued reads 0 with a reason; queued work and no lead gives no day
   expect((await runway()).all).toMatchObject({ minutes: 960, ready: 3, blocked: 1 })
 })
 
+test('what shipped in all counts a work repo, as the headline does; its rows stay off', async () => {
+  const before = await runway()
+  await shipped('secret', 'sonnet', 1, 0.5)
+  const after = await runway()
+  expect(after.shipped24h).toBe(before.shipped24h + 1)
+  const sum = (model: typeof after) => model.all.shipped.reduce((total, day) => total + day.count, 0)
+  expect(sum(after)).toBe(sum(before) + 1)
+  expect(after.projects.map((p) => p.project)).not.toContain('secret')
+})
+
 test("the read token gets no work repo's words", async () => {
   const why = async (token?: string) => {
     const { later } = RunwayModel.parse(await get('runway', token))
