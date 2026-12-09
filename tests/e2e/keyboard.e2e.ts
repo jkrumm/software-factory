@@ -101,12 +101,10 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
     await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
-    // Projects is no place of the rail: its key opens it all the same
-    if (item.nav)
-      await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute(
-        'aria-current',
-        'page',
-      )
+    await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   }
 
   // Mod+K opens the palette, ? opens and closes the overlay, Escape closes the palette

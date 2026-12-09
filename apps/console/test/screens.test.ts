@@ -8,13 +8,12 @@ describe('shortcuts', () => {
     expect(new Set(NAV.map((item) => item.key)).size).toBe(NAV.length)
   })
 
-  test('the rail has the five places and Projects is no place of it', () => {
+  test('the rail has the five places', () => {
     const places = ['Pulse', 'Reading', 'Needs you', 'Work', 'Factory']
     const railLabels: string[] = []
     for (const section of RAIL.sections) for (const item of section.items) railLabels.push(item.label)
     expect(railLabels).toEqual(places)
     expect(NAV.filter((item) => item.nav).map((item): string => item.label)).toEqual(places)
-    expect(NAV.find((item) => item.label === 'Projects')?.nav).toBe(false)
   })
 
   test('j and k step through rows and hold at the ends', () => {
