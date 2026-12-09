@@ -91,7 +91,7 @@ export const ACTION_TONES: Record<HygieneLifecycleRow['action'], Tone> = {
   kept: 'bad',
 }
 
-/** What a scripted fix did, in the words the Hygiene tab shows (no state words of an Issue: `scripts/vocabulary.ts`). */
+/** What a scripted fix did, in the words the Health tab shows (no state words of an Issue: `scripts/vocabulary.ts`). */
 export const FIX_WORDS: Record<HygieneFixRow['outcome'], string> = {
   fixed: 'Fixed by script',
   failed: 'Failed, a lead has it',

@@ -562,7 +562,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 300,
-                "description": "why: the plan and the Hygiene tab show it",
+                "description": "why: the plan and the Health tab show it",
                 "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)"
               },
               "ecosystem": {

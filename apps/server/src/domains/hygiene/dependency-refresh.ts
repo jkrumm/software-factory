@@ -15,7 +15,7 @@ import { applyHolds, isCooling, planLines, planUpgrades, procedureLines } from '
  * most one finding, `deps`, and only when it clears the bar: a high advisory with a fixed version, a runtime major, a runtime
  * dependency a minor behind for long enough, or enough dependencies behind in all. Rows inside their cooldown or held (an
  * exact peer pin, a hold the project records) never count. What does not clear the bar is named in the run's detail (the
- * Hygiene tab shows it) and nothing is filed. Pure.
+ * Health tab shows it) and nothing is filed. Pure.
  */
 
 const DAY_MS = 86_400_000

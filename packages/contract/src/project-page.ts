@@ -26,7 +26,7 @@ export type ProjectCounts = z.infer<typeof ProjectCounts>
 export const HYGIENE_OUTCOMES = ['answered', 'failed', 'skipped'] as const
 
 /**
- * A project's checks, the same on the Projects table, the Overview and the Hygiene tab: what the newest full hygiene pass
+ * A project's checks, the same on the Projects table, the Overview and the Health tab: what the newest full hygiene pass
  * that made a checkout found. A daily or steady pass, or one with no checkout, changes none of it.
  */
 export const ProjectChecks = z

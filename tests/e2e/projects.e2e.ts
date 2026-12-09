@@ -104,7 +104,7 @@ test("a line shows the API's Issues left and opens its project's Health tab", as
   const line = lines(page).and(page.locator(`[data-project="${PROJECT}"]`))
   if (left(argo) > 0) await expect(line).toContainText(String(left(argo)))
   await line.getByRole('link', { name: PROJECT, exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/hygiene$`))
+  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/health$`))
 })
 
 test('a regression whose Issue is closed is no production status', async ({ page, apiUrl }) => {
@@ -144,7 +144,7 @@ test.describe('on a phone', () => {
       .and(page.locator(`[data-project="${PROJECT}"]`))
       .getByRole('link', { name: PROJECT, exact: true })
       .click()
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/hygiene$`))
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/health$`))
   })
 })
 
