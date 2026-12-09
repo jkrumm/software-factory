@@ -1,0 +1,19 @@
+title: "Factory: the Projects section says findings and production in plain words"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-health-read
+facts:
+  why: |-
+    Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09: Health is fixed on the server first, then drawn. The Factory page's Projects section still says 'N of M probes not clean'.
+  what: |-
+    apps/console/src/lib/factory-projects.ts, apps/console/src/components/factory/projects.tsx, apps/console/test/factory-projects.test.ts, apps/console/DESIGN.md, docs/design/projects.md.
+  change: |-
+    Hygiene is a count of findings with the age of the oldest (over 7 days takes the bad tone), checks that did not run are a muted note, never a finding. Production is a sentence: Incident open since <date>, Regressed with the fix Issue's state, Watching N, or nothing. A line opens the project's Health tab. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    factory-projects.test.ts covers each sentence; Playwright (projects file): exceptions first, a line opens the project's Health tab. Shots at the three sizes. `make check-fast` and the touched e2e files pass.
+  decided: |-
+    Wording only; the figures come from cs-health-read: this plan's.
+  not: |-
+    The figures' definition and the project page.

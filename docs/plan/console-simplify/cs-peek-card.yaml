@@ -1,0 +1,19 @@
+title: "Peek: a short card for an Issue, the full page for the rest"
+seat:
+  role: light
+  moveUp: true
+after:
+  - cs-issue-agent-fold
+facts:
+  why: |-
+    Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09, choice 4A: the peek renders the whole Issue page in a narrow column with its tabs and aside.
+  what: |-
+    apps/console/src/components/peek/content.tsx, host.tsx, apps/console/src/components/kit/peek.tsx, apps/console/src/lib/peek.ts, apps/console/test/peek.test.ts, tests/e2e/peek.e2e.ts, apps/console/DESIGN.md.
+  change: |-
+    An Issue in the peek is a card: tag, Open full page, close, title, state, the strip of what waits on him, the three latest milestones and what it blocks or waits behind. No tabs, no aside, no figures. The answer card for a Decision, the plan rows and the artifact in the peek stay as they are. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    peek.e2e.ts: the card shows for an Issue and Open full page leads to the page; phone-fit passes. Shots at the three sizes. `make check-fast` and `make e2e E2E_FILES="peek phone-fit"` pass.
+  decided: |-
+    Three milestones: this plan's.
+  not: |-
+    The artifact in the peek.

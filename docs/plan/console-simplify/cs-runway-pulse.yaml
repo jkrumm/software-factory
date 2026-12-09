@@ -1,0 +1,19 @@
+title: "Pulse: how many leads work, how much shipped, and when each project runs dry"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-runway-read
+facts:
+  why: |-
+    Owner's comment on the Concept, 2026-12-09: a global overview of how many agents work, how much shipped in the past and when the factory runs dry on the work actually queued, per project, with how many run and how much shipped. He asked to iterate heavily on it and to keep the human's use first.
+  what: |-
+    apps/console/src/routes/index.tsx, apps/console/src/components/pulse/ (headline and a new runway.tsx), apps/console/src/queries, apps/console/src/lib (the runway lib), apps/console/DESIGN.md, docs/design/pulse.md, tests/e2e (the Pulse file, phone-fit).
+  change: |-
+    The Pulse shows the runway: a total (leads running now, Issues shipped in 24 h and 7 days, the runway as a range and the weekday it runs dry on) with 14 daily shipped bars, and one row per project, the shortest runway first: leads running, ready, blocked, shipped in 7 days and a runway bar with its range; a project under one day is the one to plan for and says so with its /plan line. The headline's days of planned supply is replaced by the runway. Dated and gated rows are one line under the block, never in the figure. Where the Pulse's 1800 by 1200 screen cannot hold it beside the roadmap, the lead chooses the composition (the right column, a compact roadmap, a tab) and states it in a Decided line. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    Playwright (Pulse file): the total and each project's row show the seeded runway, the order is shortest first, a date-gated row is not in the figure. The headline, every plan's state and what is next for him read without scroll at 1800 by 1200 and 1180 by 820; no element ends past the viewport at 390. Shots at the three sizes. `make check-fast` and the touched e2e files pass.
+  decided: |-
+    Shipped and running figures return on the Pulse as the runway: the owner's comment on the Concept 2026-12-09, which supersedes choice 4A (pace gone) for these figures. Revert: remove runway.tsx and restore the headline's supply part.
+  not: |-
+    The Factory page's account and machine sections, and the roadmap's axis.

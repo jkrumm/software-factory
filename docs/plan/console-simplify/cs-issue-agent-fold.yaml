@@ -1,0 +1,19 @@
+title: "Issue page: the agents' figures in one closed fold, History shows milestones"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-issue-head
+facts:
+  why: |-
+    Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09, choice 3A: active time, turns, tokens, cache share, attempts, seat, account, quota, cost and the CI rail are the agents' and fill the owner's page.
+  what: |-
+    apps/console/src/components/issue/overview.tsx, aside.tsx, header.tsx, activity.tsx, evidence.tsx, apps/console/src/lib/issue-page.ts, apps/console/test/issue-page.test.ts, apps/console/DESIGN.md, tests/e2e/issue.e2e.ts.
+  change: |-
+    One closed fold on Overview, How the agent worked: a line of figures (attempts, active time, turns, cost) and, opened, the cards, the per-attempt table, account, quota, models and window points. The seat badge leaves the chain rows. History lists the milestones and hides the agents' steps (lead started, seated, woken, gone) behind Show agent steps. Evidence keeps the acceptance, review, watch and recorded evidence and folds the commit SHAs, the CI rail and the attempt number. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    Playwright (issue file): the fold is closed on load and opens on a click, History hides agent steps until asked, Evidence's fold holds the CI rail. phone-fit passes. Shots at the three sizes. `make check-fast` and `make e2e E2E_FILES="issue phone-fit"` pass.
+  decided: |-
+    One fold, not a fifth tab: Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09, choice 3A.
+  not: |-
+    The peek (cs-peek-card).

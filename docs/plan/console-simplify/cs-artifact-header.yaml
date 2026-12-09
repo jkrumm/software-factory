@@ -1,0 +1,17 @@
+title: "Artifact header: one Aa menu, the repo chip only when it differs"
+seat:
+  role: light
+  moveUp: true
+facts:
+  why: |-
+    Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09, choice 5A: the artifact header's second line carries the revision chips, a Compare select, the reading-size control and the verdict button.
+  what: |-
+    apps/console/src/components/artifact-view.tsx (header about line 313-362), artifact-panes.tsx (ReadingSizeControl), apps/console/test/artifact.test.ts, tests/e2e/artifact-panes.e2e.ts, apps/console/DESIGN.md.
+  change: |-
+    The Compare with select and the reading-size control become one Aa menu; the repo chip shows only when the repo differs from the project; the rest of the two lines stays (kind, project, who filed it, revision, read time, way back to the Issue, title, revision chips, verdict). Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    artifact-panes.e2e.ts: the menu holds size and compare, the size is kept per browser as before. Shots at the three sizes, in Reading and in the peek. `make check-fast` and the touched e2e files pass.
+  decided: |-
+    Aa as the menu's label: this plan's.
+  not: |-
+    Contents, comments and the document.

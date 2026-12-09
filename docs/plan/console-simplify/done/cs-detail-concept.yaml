@@ -5,6 +5,8 @@ seat:
 after:
   - cs-text-sweep
 checkpoint: gate
+issue: 6196
+outcome: done
 facts:
   why: |-
       Owner's comment on the Concept, 2026-12-09: he is hyped to see how the other detail screens, hygiene and production status, and how projects look, get optimized for humans.

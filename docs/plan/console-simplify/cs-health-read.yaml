@@ -1,0 +1,17 @@
+title: "Hygiene and production: one definition for the Factory page, the Overview and the project page"
+seat:
+  role: lead
+  moveUp: true
+facts:
+  why: |-
+    Owner's suspicion that the hygiene and production figures have bugs; the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80) lists nine, read from the code: the Factory page, the project Overview and the Hygiene tab count the same things differently.
+  what: |-
+    apps/server/src/read/project-page.ts (incidents and regressions about line 536-552, hygiene 296-445), apps/server/src/read/project-index.ts (about 116-144, 223, 281-297), packages/contract/src/project-page.ts, apps/console/src/lib/factory-projects.ts, apps/console/src/lib/project.ts (the unused hygieneLine), the server tests that cover them (find them with rg).
+  change: |-
+    First check findings 5 and 9 of the Concept against the data (`factory read health`, the hygiene tables) and list in the Issue's evidence which of the nine were real. Then one definition, read by both the index and the page: open incidents with no 7-day window; open regressions only (the Issue not closed), dated by the first regression, with no 7-day cut while the Issue is open; hygiene is the findings of the newest FULL pass, never the newest pass of any scope; a judgment that failed or was skipped is not Clean; a check that could not run (no slot, tool missing) is counted apart from a finding; a pass with no checkout keeps the last real findings visible; the findings list is the newest full pass only. Delete the unused hygieneLine. A defect outside these figures is filed with `factory signal file --repo software-factory`.
+  acceptance: |-
+    A unit test per real finding fails before and passes after: a healed regression is not counted, a 9-day incident shows on the project page, a daily pass does not change the checks, a failed judgment is not Clean, a check that did not run is not a finding. For three projects the evidence lists the Factory page, the Overview and the Hygiene data side by side with equal counts. `make check-fast` passes.
+  decided: |-
+    Count findings, not probes, and one definition on all three screens: Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09, choice 2A.
+  not: |-
+    Any screen: rows cs-factory-health, cs-project-health, cs-project-tabs and cs-project-overview draw it.

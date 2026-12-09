@@ -1,0 +1,19 @@
+title: "Project page: four tabs, Work and Shipped go, Setup holds the files and the sync"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-project-health
+facts:
+  why: |-
+    Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09, choice 1A: Work already filters by project and Shipped is Work's Done tab; the plan tab carries the agents' columns.
+  what: |-
+    apps/console/src/routes/projects.$name.tsx and its work, shipped, plan and setup routes, apps/console/src/components/project/chrome.tsx, tab-link.tsx, activity.tsx, setup.tsx, apps/console/src/lib/project.ts, apps/console/src/lib/work-url.ts, apps/console/DESIGN.md, docs/design/projects.md, tests/e2e/projects.e2e.ts.
+  change: |-
+    Tabs: Overview, Plan, Health, Setup; the counts are Plan done of total and Health findings. /projects/<name>/work and /shipped redirect to Work with the project filter (shipped to the Done tab). Plan drops the parser warnings, the pruned note, the key and Waits for columns into a closed fold Plan keys on Setup; the parse failure stays a warn line on Plan. Setup gains the subtitle facts (branch, read age, work project, CI after push), the merge line (windows, held and waited medians) and the fold. Chrome keeps the drain sentence and the Switch menu. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    Playwright (projects file): four tabs, both old addresses redirect, Setup shows the moved facts. phone-fit passes. Shots at the three sizes. `make check-fast` and `make e2e E2E_FILES="projects phone-fit"` pass.
+  decided: |-
+    Where Work and Shipped redirect: this plan's; revert by restoring the two routes.
+  not: |-
+    The Overview's content (cs-project-overview).

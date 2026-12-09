@@ -1,0 +1,20 @@
+title: "Project Overview: three lamps, what moves, what is next, what shipped"
+seat:
+  role: lead
+  moveUp: true
+after:
+  - cs-project-tabs
+  - cs-runway-read
+facts:
+  why: |-
+    Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09: the Overview repeats the tabs (Planned list, hourly bars, project files lamp, merge line) and tells things twice.
+  what: |-
+    apps/console/src/components/project/overview.tsx, parts.tsx, apps/console/src/routes/projects.$name.index.tsx, apps/console/src/lib/project.ts, apps/console/DESIGN.md, docs/design/projects.md, tests/e2e/projects.e2e.ts.
+  change: |-
+    Three lamps: Production, Checks and Plan (done of total, in flight, may file now, and when this project runs dry from the runway read: one clause). Below, Moving now and Next with five rows each and their reasons, and a Shipped card: seven daily bars, the change against the week before, the newest three and 'N more in Work'. The Planned list, the hourly bars, the Project files lamp and the merge line go; the Project files lamp survives as a warn line only when project.yaml does not parse. It fits 1800 by 1200 with room left. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    Playwright (projects file): the three lamps link to their tabs, the lists and the Shipped card show the seeded data, the page fits the viewport at 1800 by 1200 and holds at 1180 and 390. Shots at the three sizes. `make check-fast` and `make e2e E2E_FILES="projects phone-fit"` pass.
+  decided: |-
+    Seven daily bars instead of 168 hourly: Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09 (Concept, Build).
+  not: |-
+    The tab bar and the other tabs.

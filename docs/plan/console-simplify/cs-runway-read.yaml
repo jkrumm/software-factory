@@ -1,0 +1,17 @@
+title: "Runway: when the queued work runs dry, per project and in all, without the dated rows"
+seat:
+  role: lead
+  moveUp: true
+facts:
+  why: |-
+    Owner's comment on the Concept, 2026-12-09: he misses a global overview of how many agents work, how much shipped and when the factory runs dry with the work actually queued, not the issues dated far ahead: roughly how long the queue runs, per project, depending on which lead takes how long, and how many run and ship.
+  what: |-
+    apps/server/src/read/horizon.ts (horizonOf in packages/contract/src/horizon.ts), tier-minutes.ts, ready.ts, a new read and route beside horizon (apps/server/src/api/read-models.ts), packages/contract/src/horizon.ts or a new runway.ts, apps/server/src/api/policy.ts, apps/cli (the verb and its docs in packages/contract/src/verb-docs-*.ts, generated files by `bun apps/cli/scripts/generate.ts`), docs/architecture.md, the tests beside them.
+  change: |-
+    A runway read, `GET /v1/runway` and `factory read runway`, per project and in all. Work is counted at its real weight: the Issues running, ready and blocked only by other work (an after edge), each at the median working minutes of its seat tier over the last 7 days (readTierMinutes; a project with no history takes the all-project median). Rows that wait for a date (not_before, after_days, a dated read) and owner gates are never counted and never lift a floor: they are listed apart with their date. The runway is that work over the working minutes the leads actually deliver per day, given as a range of two paces (the last 7 and the last 14 days), with the weekday it runs dry on, per project and in all. Also per project: leads running now, the Issues ready and blocked, and the Issues shipped per day over 14 days. horizonOf's critical-path floor stops counting date waits, so the Pulse headline and the plan list agree with the runway. No new cap or limit.
+  acceptance: |-
+    Server tests: a date-gated row is not in the runway, a tier's median weighs an Issue, a project with nothing queued reads 0 with a reason, the two paces give the range. `factory read runway --format json` prints the shape; policy.test.ts, verb-docs.test.ts and help.test.ts pass; `make check-fast` passes.
+  decided: |-
+    Runway counts filed and ready work only: the owner's words (comment on the Concept, 2026-12-09: not the issues dated far ahead); a range of two paces rather than one date, as the Factory accounts show it: this plan's.
+  not: |-
+    Drawing it (cs-runway-pulse). Changing how work is scheduled.

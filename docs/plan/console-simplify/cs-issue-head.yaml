@@ -1,0 +1,17 @@
+title: "Issue page: what waits on you first, one line of dates, plainer tabs"
+seat:
+  role: lead
+  moveUp: true
+facts:
+  why: |-
+    Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09: the Issue page opens with badges, a summary and several time and size figures; what the owner must do is a small link.
+  what: |-
+    apps/console/src/components/issue/header.tsx, view.tsx, overview.tsx, apps/console/src/lib/issue-page.ts, apps/console/test/issue-page.test.ts, apps/console/DESIGN.md, tests/e2e/issue.e2e.ts.
+  change: |-
+    A strip under the title when something waits on him (an open Decision or an artifact without a verdict): what to do and one button (Open the Concept, Answer on Needs you). One meta line: filed, updated, size, waiting since. Tabs: Overview, History, Evidence, Asks (the open dot stays on Asks). Overview opens with Where it stands: the milestones (filed, settled, started, submitted, shipped) with the next one marked. The agents' figures stay where they are until cs-issue-agent-fold. Design loop of apps/console/DESIGN.md (the basalt-design procedure, `basalt-ui shot detect`, the reviewer subagent): at least three shot rounds at 1800 by 1200, 1180 by 820 and 390 wide, each scored by `basalt-design-reviewer` and each defect fixed before the next round; the owner asked for heavy iteration until nothing in the shots can be made clearer for a human reader, so a defect left after round three is round four. Open each shot beside the Concept's mock-up (`factory artifact show artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80`) and put the final shots in the Issue's evidence. Copy rules (`bun run --cwd apps/console copy`): a word is cut where the layout says it, an explanation is a tooltip.
+  acceptance: |-
+    issue-page.test.ts covers the strip and the tab names; Playwright (issue file): the strip shows for an Issue with an open Decision and not for a closed one. Shots at the three sizes for an Issue that waits on him and one that does not. `make check-fast` and `make e2e E2E_FILES="issue phone-fit"` pass.
+  decided: |-
+    Tab names History and Asks: Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09 (Concept mock-up); old ?tab= values keep working: this plan's.
+  not: |-
+    Moving the agents' figures (cs-issue-agent-fold) and the peek.
