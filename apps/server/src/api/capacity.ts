@@ -1,5 +1,7 @@
 import {
   AccountModeAnswer,
+  AwayLetterQuery,
+  AwayLetterView,
   AwayQuery,
   AwaySetBody,
   AwayView,
@@ -28,6 +30,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { CapacityLimits, HostInputs, PassResult, QueueEntry, QueueReasonKind } from '../app/capacity-admit.ts'
 import type { AwayRead } from '../app/away.ts'
+import type { AwayLetterRead } from '../app/away-letter.ts'
 import { awayToRecord } from '../domains/capacity/away.ts'
 import type { AccountState, CapacityState } from '../app/capacity-view.ts'
 import { type QueueState, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
@@ -69,6 +72,8 @@ export interface CapacityApi {
   admit(): Promise<Result<PassResult, PortError>>
   /** `GET /v1/away`: the owner's away record and its state now; `log` adds the history */
   away(input: { log: boolean }): Promise<Result<AwayRead, PortError>>
+  /** `GET /v1/away/letter`: the away letter of a date as the log kept it, else today's built now; sends nothing; a bad date is `refused` */
+  awayLetter(input: { date: string | undefined }): Promise<Result<AwayLetterRead | null, PortError>>
   /** `PUT /v1/away`: replaces the record; a bad time or span is `refused`, its text the command that works */
   setAway(input: {
     from: string | null
@@ -157,6 +162,8 @@ const awayView = ({ record, state, credit, log }: AwayRead): AwayView =>
         }
       : {}),
   })
+const awayLetterView = (letter: AwayLetterRead | null): AwayLetterView =>
+  AwayLetterView.parse({ letter: letter && { ...letter, sentAt: iso(letter.sentAt) } })
 const awayRefused = (error: PortError): ErrorBody => failure(error.detail, 'invalid_away')
 
 const accountView = (a: AccountState): AccountView =>
@@ -441,6 +448,26 @@ export const capacityRoutes = (api?: CapacityApi) => {
           operationId: 'away.get',
           summary:
             "the owner's away record and whether it is scheduled, active or ended now, the credit cap against the spend when one is set; --log adds the history",
+        },
+      },
+    )
+    .get(
+      '/v1/away/letter',
+      async ({ query, status }) => {
+        if (!api) return status(503, unbound)
+        const read = await api.awayLetter({ date: query.date })
+        if (read.ok) return status(200, awayLetterView(read.value))
+        return read.error.kind === 'refused'
+          ? status(422, awayRefused(read.error))
+          : status(503, unavailable(read.error))
+      },
+      {
+        query: AwayLetterQuery,
+        response: { 200: AwayLetterView, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'away.letter',
+          summary:
+            "the away letter of a date (default today) as the log kept it, how its send stands, or today's built now when none is kept yet; sends nothing",
         },
       },
     )

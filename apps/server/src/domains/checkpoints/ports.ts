@@ -322,7 +322,7 @@ export interface CheckpointStore {
    * ended. Answers how many.
    */
   cancelPagesPlannedIn(input: { from: Date; to: Date; at: Date }): Promise<number>
-  /** takes the due pages for a send; `incidentsOnly` leaves every page of an Issue that is no incident where it is */
+  /** takes the due pages for a send; `incidentsOnly` leaves every page of an Issue that is no incident where it is, the away letter excepted */
   claimPages(input: {
     now: Date
     until: Date
@@ -336,6 +336,8 @@ export interface CheckpointStore {
    */
   releaseDeadClaims(): Promise<{ pages: number }>
   pages(limit: number): Promise<PageRecord[]>
+  /** the page stored under `key`, whatever its status; null when none */
+  pageOf(key: Key): Promise<PageRecord | null>
 }
 
 /** The collections of artifacts, inside one transaction (`CheckpointStore` holds the artifacts themselves). */

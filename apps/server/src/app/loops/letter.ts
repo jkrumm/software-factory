@@ -20,10 +20,12 @@ export interface LetterDeps {
   queuePauses(now: Date): Promise<QueuePause[]>
   /** the unopened Reports that ask for his comments (`read/comment-asks.ts`) */
   commentAsks(): Promise<LetterAsk[]>
+  /** whether the owner's away record is active now: the away letter is then the only text (`app/away-letter.ts`) */
+  awayActive?(): Promise<boolean>
 }
 
 export type LetterPass =
-  | { outcome: 'not_due' | 'done' }
+  | { outcome: 'not_due' | 'done' | 'away' }
   | { outcome: 'sent'; day: string }
   | { outcome: 'unsent'; day: string; problem: string }
 
@@ -54,6 +56,8 @@ async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter,
 export async function letterPass(deps: LetterDeps): Promise<Result<LetterPass, PortError>> {
   const now = deps.clock.now()
   if (isQuiet(now)) return ok({ outcome: 'not_due' })
+  // while he is away one text replaces this one, and the page queue sends it
+  if (await deps.awayActive?.()) return ok({ outcome: 'away' })
   const letter = await todaysLetter(deps, now)
   if (!letter.ok) return letter
   const { day, text, sentAt } = letter.value
@@ -74,7 +78,11 @@ export async function letterPass(deps: LetterDeps): Promise<Result<LetterPass, P
 /** A tick every five minutes whatever the tick is: the letter goes out within five minutes of 07:00. */
 export const LETTER_LOOP = declareLoop({ name: 'letter', fixedMs: 5 * 60_000 })
 
-const SUMMARIES = { not_due: 'not due: from 07:00 host time', done: "today's letter is sent" } as const
+const SUMMARIES = {
+  not_due: 'not due: from 07:00 host time',
+  done: "today's letter is sent",
+  away: 'he is away: the away letter replaces it',
+} as const
 
 export const letterLoop = (wiring: LoopWiring, deps: LetterDeps): LoopSpec =>
   passLoop(wiring, {

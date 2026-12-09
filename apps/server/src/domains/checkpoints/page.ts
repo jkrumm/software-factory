@@ -3,16 +3,17 @@ import { OWNER_DAY_HOUR } from '../../kernel/clock.ts'
 import type { Host, Need } from '../../kernel/hands.ts'
 import { type Key, key } from '../../kernel/keys.ts'
 
-/** What a page carries: a checkpoint (NL20; the daily letter is the one other message). Work the factory settles never pages. */
-const PAGE_KINDS = ['decision', 'review', 'errand'] as const
+/** What a page carries: a checkpoint (NL20), or the away letter, the one text that replaces the pages while he is away. Work the factory settles never pages. */
+const PAGE_KINDS = ['decision', 'review', 'errand', 'letter'] as const
 export type PageKind = (typeof PAGE_KINDS)[number]
 
 /** A message on the owner's line, finished text: the factory calls no model for it. */
 export interface Page {
   key: Key
   kind: PageKind
-  /** the Decision, artifact or Errand it is about */
+  /** the Decision, artifact or Errand it is about; the letter's date */
   checkpoint: string
+  /** the Issue it is about; empty on the away letter */
   issueId: string
   title: string
   body: string
@@ -23,7 +24,7 @@ export interface Page {
 }
 
 /** What the line itself needs of a message: a page, or the daily letter (`app/loops/letter.ts`). */
-export type Message = Pick<Page, 'title' | 'body' | 'link' | 'actions'> & { kind: PageKind | 'letter' }
+export type Message = Pick<Page, 'title' | 'body' | 'link' | 'actions'> & { kind: PageKind }
 
 /** A button on a message: a JSON `POST` of `body` to `url`. */
 export interface PageAction {
@@ -43,6 +44,8 @@ export const isQuiet = (at: Date): boolean => at.getHours() >= QUIET_FROM || at.
 
 /** A Decision pages once, however often its steps replay. */
 export const decisionPageKey = (decision: string): Key => key('page', 'decision', decision)
+/** The away letter of a date goes once: the key is the date, in the record's time zone. */
+export const letterPageKey = (day: string): Key => key('page', 'letter', day)
 /** A revision pages once; a revised artifact is a new revision and pages again. */
 export const reviewPageKey = (artifact: string, revision: number): Key => key('page', 'review', artifact, revision)
 const errandPageKey = (errand: string): Key => key('page', 'errand', errand)

@@ -28,6 +28,9 @@ import { fileBlobStore } from './adapters/blobs/filesystem.ts'
 import { makeNotifier } from './adapters/ntfy/ntfy.ts'
 import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
 import { readPulseModel } from './read/pulse-headline.ts'
+import { letterCredit, loginEnds, readLetterIncidents, readLetterShipped } from './read/away-letter.ts'
+import { readQueuePauses } from './read/letter.ts'
+import { awayDrains, readAwayLetter } from './app/away-letter.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
 import { issueRowsLine, passIssueRows } from './adapters/postgres/issue-rows.ts'
@@ -421,6 +424,24 @@ async function serve(booted: Booted): Promise<void> {
     recheckAfterMs: loopSettings.recheckAfterMs,
     // the owner's away record: no page but an incident's, look defaults after a day, signed Errands run
     awayRead: () => postgresCapacityStore(sql).away(),
+    // the one text while he is away (`app/away-letter.ts`): each figure is a read the factory has, cut to the letter's line
+    letter: {
+      shipped: (now: Date) =>
+        readLetterShipped(sql, now, async () => {
+          const { states } = await pulseModelAt(now)
+          return { ready: states.ready.count, held: states.held.count }
+        }),
+      logins: async () => {
+        const view = await planning.capacity.accounts()
+        return view.ok ? loginEnds(view.value) : []
+      },
+      incidents: (input: { since: Date; now: Date }) => readLetterIncidents(sql, input),
+      credit: async () => {
+        const read = await planning.capacity.away({ log: false })
+        return read.ok ? letterCredit(read.value.credit) : null
+      },
+      drains: async (now: Date) => awayDrains(await readQueuePauses(sql, now)),
+    },
   }
   const checkpoints = checkpointUses(checkpointDeps)
   // One outbox runs every effect: the leads' tick, with quality's port for the Watch.
@@ -571,6 +592,21 @@ async function serve(booted: Booted): Promise<void> {
     const capacity = model.capacity?.figures ?? model.build.figures
     return (key: string) => figureOf(key, { kpis: model.kpis, capacity, friction: model.friction })
   }
+  // The whole Pulse as of `now`: the daily letter reads its headline, the away letter its counts.
+  const pulseModelAt = (now: Date) =>
+    readPulseModel(
+      {
+        sql,
+        queueReasons,
+        machine,
+        slots,
+        roadmapPlans: plansOfRoadmap,
+        projectGroupsFile: settings.projectGroupsFile,
+        productsFile: DEFAULT_PRODUCTS_FILE,
+        seatTable,
+      },
+      { now, redact: false },
+    )
   const { runner, pushDesk, deskOnReturn, hostTop, reviewRollout } = composeLoops({
     team: {
       members: settings.team,
@@ -581,22 +617,7 @@ async function serve(booted: Booted): Promise<void> {
     retroFigures,
     letter: {
       notifier: makeNotifier(checkpointSettings.line),
-      headline: async (now) =>
-        (
-          await readPulseModel(
-            {
-              sql,
-              queueReasons,
-              machine,
-              slots,
-              roadmapPlans: plansOfRoadmap,
-              projectGroupsFile: settings.projectGroupsFile,
-              productsFile: DEFAULT_PRODUCTS_FILE,
-              seatTable,
-            },
-            { now, redact: false },
-          )
-        ).headline.line,
+      headline: async (now) => (await pulseModelAt(now)).headline.line,
     },
     sql,
     roles,
@@ -768,7 +789,7 @@ async function serve(booted: Booted): Promise<void> {
         return cost ? seatCostLine(tier, cost) : null
       },
     }),
-    capacity: planning.capacity,
+    capacity: { ...planning.capacity, awayLetter: (input) => readAwayLetter(checkpointDeps, input) },
     quality: {
       ship: (input) => shipIssue(shipping, input),
       reopen: (input) => reopenIssue(writes, input),

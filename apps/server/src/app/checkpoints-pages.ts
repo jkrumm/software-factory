@@ -4,6 +4,7 @@ import type { Notifier } from '../domains/checkpoints/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reconcileAway } from './away.ts'
+import { type AwayLetterSources, planAwayLetter } from './away-letter.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
 import { awayEndedAt, awayRecord, runSignedErrands } from './checkpoints-away.ts'
@@ -18,6 +19,8 @@ export interface PageDeps extends CheckpointDeps {
   clock: Clock
   /** the stores the away reconcile writes through; absent, a pass leaves the queue's drains alone */
   away?: PlanningDeps
+  /** what the away letter reads; absent, none is written (`app/away-letter.ts`) */
+  letter?: AwayLetterSources
 }
 
 /** Most pages one pass sends. */
@@ -35,7 +38,9 @@ export interface PagesSent {
  * the owner). A sent page is never sent again; after a crash between a send and its record the
  * next boot gives the claim back and the page goes again (at-least-once). In the quiet hours (`isQuiet`) only an incident's pages go; the
  * rest, a retry among them, go at 07:00. While the owner's away record is active the same holds all day: the pages planned in
- * its window are held, and cancelled once it has ended, so no flood arrives on his return.
+ * its window are held, and cancelled once it has ended, so no flood arrives on his return. The one text that does go is the away
+ * letter, planned here from 07:00 (`planAwayLetter`) and claimed, retried and recorded like any page; a letter that cannot be
+ * built is reported under `failed`, never allowed to hold the pages.
  */
 export async function sendDuePages(
   deps: PageDeps,
@@ -44,6 +49,11 @@ export async function sendDuePages(
   const now = deps.clock.now()
   const away = await awayRecord(deps)
   const awayState = away === null ? null : awayStateAt(away, now)
+  const report: PagesSent = { sent: [], failed: [] }
+  if (deps.letter && away !== null && awayState === 'active') {
+    const planned = await planAwayLetter({ ...deps, letter: deps.letter }, away)
+    if (!planned.ok) report.failed.push({ key: 'letter', error: `${planned.error.kind}: ${planned.error.detail}` })
+  }
   const claimed = await deps.uow.run(async ({ checkpoints }) => {
     if (away !== null && awayState === 'ended')
       await checkpoints.cancelPagesPlannedIn({ from: away.from, to: awayEndedAt(away), at: now })
@@ -59,7 +69,6 @@ export async function sendDuePages(
   if (!claimed.ok) return claimed
 
   const sends = await Promise.all(claimed.value.map(async (page) => ({ page, result: await deps.notifier.send(page) })))
-  const report: PagesSent = { sent: [], failed: [] }
   for (const { page, result } of sends) {
     const at = deps.clock.now()
     const recorded = await deps.uow.run(async ({ checkpoints }) => {

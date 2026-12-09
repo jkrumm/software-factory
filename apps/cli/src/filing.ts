@@ -1,5 +1,6 @@
 import {
   FILING,
+  type AwayLetterView,
   type LetterModel,
   PLAN_LIMITS,
   SIGNAL_TEXT_GUIDE,
@@ -312,6 +313,13 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.letter': {
     help: '--day is a host-local day (YYYY-MM-DD); without it, the newest letter. A letter is built once a day from 07:00 host time and sent on the ntfy line (sentAt null: the line has not taken it). --format plain prints the text.',
     plain: (data) => (data as LetterModel).letter?.text ?? 'no letter',
+  },
+  'away.letter': {
+    help: "--date is the letter's date in the away record's time zone (YYYY-MM-DD); without it, today. A kept letter prints as the page queue sent it (status: pending, sent, failing or cancelled); for today with none kept yet, the letter is built now (source preview) and nothing is sent. --format plain prints the text, then one line with its date, source and status.",
+    plain: (data) => {
+      const { letter } = data as AwayLetterView
+      return letter === null ? 'no letter' : `${letter.text}\n\n${letter.day}: ${letter.source}, ${letter.status}`
+    },
   },
   'read.team': {
     help: "One entry per member. state: warm (it has logged a shift, none runs), in_shift, paused, parked (its budget), restarting; null before its first shift. idle: closed shifts of the last 7 days that ended nothing; over half means the wake rule is too loose. acts: its notes, amends, seats and priorities of the last 24 hours, reversed when the owner, the orchestrator, a lead or another member wrote the same field of that Issue again. figure: stale waits for the queue manager; release lag per library and waivers without an upstream id for the basalt maintainer (null before the drift job's first run). listDollars is null until a budget prices shifts. --format plain prints one line per member.",

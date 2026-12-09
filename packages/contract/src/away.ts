@@ -109,3 +109,25 @@ export const AwaySetBody = z
 export type AwaySetBody = z.infer<typeof AwaySetBody>
 
 export const AwayQuery = z.object({ log: z.enum(['true']).optional() })
+
+/** `GET /v1/away/letter`: the date asked for, `YYYY-MM-DD` in the record's zone; absent: today. */
+export const AwayLetterQuery = z.object({ date: z.string().max(10).optional() })
+
+/**
+ * One away letter: `source` `log` is the page the queue kept (its `status` how the send stands), `preview` is today's letter built
+ * now and sent nowhere. `letter` is null when no letter was kept for that date.
+ */
+export const AwayLetterView = z
+  .object({
+    letter: z
+      .object({
+        day: z.string(),
+        text: z.string(),
+        source: z.enum(['log', 'preview']),
+        status: z.enum(['pending', 'sent', 'failing', 'cancelled', 'preview']),
+        sentAt: z.string().nullable(),
+      })
+      .nullable(),
+  })
+  .meta({ id: 'AwayLetterView' })
+export type AwayLetterView = z.infer<typeof AwayLetterView>
