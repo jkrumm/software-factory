@@ -34,7 +34,12 @@ const DAY_MS = 86_400_000
 const ROLLOUT_PATHS = {
   brief: ['apps/server/src/domains/leads/brief.ts'],
   program: ['apps/server/src/adapters/programs/'],
-  hook: ['integrations/claude-code/', 'integrations/opencode/', 'apps/cli/src/hook.ts'],
+  hook: [
+    'integrations/claude-code/hooks.json',
+    'integrations/claude-code/bin/',
+    'integrations/opencode/factory-lead/server.js',
+    'apps/cli/src/hook.ts',
+  ],
 } as const
 type RolloutKind = keyof typeof ROLLOUT_PATHS
 
@@ -80,6 +85,8 @@ export interface FigureSubject {
   kpi: ThroughputKpi
   subject: string
   unit: string
+  /** the packet's number for it: an item's `before` names the figure, since two subjects of one KPI share a unit */
+  value: number
   costMinutes: number
 }
 
@@ -135,7 +142,14 @@ export function reviewContent(input: {
     .filter((c) => plainProject(c.project))
     .slice(0, MAX.candidates)
     .map((c) => {
-      note({ project: c.project, kpi: c.kpi, subject: c.subject, unit: c.unit, costMinutes: c.costMinutes })
+      note({
+        project: c.project,
+        kpi: c.kpi,
+        subject: c.subject,
+        unit: c.unit,
+        value: c.value,
+        costMinutes: c.costMinutes,
+      })
       return {
         repo: c.project,
         subject: line(c.subject),
@@ -161,6 +175,7 @@ export function reviewContent(input: {
         kpi: 'failed_run_minutes',
         subject: '*',
         unit: 'slot-minutes/day',
+        value,
         costMinutes: r.failedMinutes,
       })
       return [...byName]
@@ -180,7 +195,14 @@ export function reviewContent(input: {
     .toSorted((a, b) => b.overMinutes - a.overMinutes)
     .slice(0, MAX.steps)
     .map((s) => {
-      note({ project: s.project, kpi: 'step_peak_mib', subject: s.tier, unit: 'MiB', costMinutes: s.overMinutes })
+      note({
+        project: s.project,
+        kpi: 'step_peak_mib',
+        subject: s.tier,
+        unit: 'MiB',
+        value: s.peakP90Mib,
+        costMinutes: s.overMinutes,
+      })
       return {
         repo: s.project,
         step: line(
@@ -202,7 +224,9 @@ export function reviewContent(input: {
     .toSorted((a, b) => (b.afterAt?.getTime() ?? 0) - (a.afterAt?.getTime() ?? 0))
     .slice(0, MAX.improvements)
     .map((r) => {
-      note({ project: r.project, kpi: r.kpi, subject: r.subject, unit: r.unit, costMinutes: r.costMinutes })
+      for (const value of r.after === null ? [r.before] : [r.before, r.after]) {
+        note({ project: r.project, kpi: r.kpi, subject: r.subject, unit: r.unit, value, costMinutes: r.costMinutes })
+      }
       return {
         repo: r.project,
         issue: plain(r.issueId),
@@ -269,15 +293,17 @@ export function packetOf(input: {
 }
 
 /**
- * The ledger subject an item's figure stands for. The workflow only checks that the figure is one of the packet, so the repo of
- * the item may differ from the repo of the figure it matched: the figure is then read for the item's repo, and the ledger says
- * `unmeasured` when that repo has none.
+ * The ledger subject an item's figure stands for: the figure of the item's own repo with its KPI, unit and `before`. The
+ * workflow only checks that the figure is one of the packet, so an item whose repo holds no such figure (the figure was another
+ * repo's) has no subject the ledger could read again, and is filed as nothing.
  */
 export function subjectOf(content: ReviewContent, item: ReviewItem): FigureSubject | null {
-  const { kpi, unit } = item.figure
-  const same = content.figures.filter((f) => f.kpi === kpi && plain(f.unit) === unit)
-  const entry = same.find((f) => f.project === item.repo) ?? same[0]
-  return entry ? { ...entry, project: item.repo } : null
+  const { kpi, unit, before } = item.figure
+  return (
+    content.figures.find(
+      (f) => f.project === item.repo && f.kpi === kpi && plain(f.unit) === unit && f.value === before,
+    ) ?? null
+  )
 }
 
 const LEAD: Record<ReviewItem['kind'], string | null> = {

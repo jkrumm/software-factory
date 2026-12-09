@@ -27,7 +27,7 @@ import {
 } from '../../src/domains/improve/throughput.ts'
 import { budgetsOf, parseProject } from '@software-factory/contract/project'
 import { gitDeploys } from '../../src/adapters/git/deploys.ts'
-import { deploysSince, reviewsToday, rolloutOf } from '../../src/domains/improve/throughput-review.ts'
+import { deploysSince, reviewsToday, rolloutOf, subjectOf } from '../../src/domains/improve/throughput-review.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import type { WorkflowRequest } from '../../src/kernel/workflows.ts'
@@ -1399,6 +1399,31 @@ describe('the Throughput Engineer review', () => {
     const run = await throughputReview(reviewDeps(agw.port, { deploys }), 'rollout')
     expect(run.ok && [run.value.asked, run.value.notes]).toEqual([false, ['12 calls today: none asked']])
     expect(agw.calls).toHaveLength(0)
+  })
+
+  test('an item names its figure by the before value: two tiers of one KPI resolve to their own subject, another repo’s figure to none', () => {
+    const figure = (subject: string, value: number) => ({
+      project: 'p',
+      kpi: 'step_peak_mib' as const,
+      subject,
+      unit: 'MiB',
+      value,
+      costMinutes: 10,
+    })
+    const content = { figures: [figure('fast', 3000), figure('full', 5000)] } as never
+    const item = (repo: string, before: number) =>
+      ({
+        kind: 'file',
+        repo,
+        title: 't',
+        facts: 'f',
+        figure: { kpi: 'step_peak_mib', before, target: 1, unit: 'MiB', direction: 'down' },
+        cites: [],
+      }) as never
+    expect(subjectOf(content, item('p', 5000))?.subject).toBe('full')
+    expect(subjectOf(content, item('p', 3000))?.subject).toBe('fast')
+    expect(subjectOf(content, item('p', 4000))).toBeNull()
+    expect(subjectOf(content, item('other', 5000))).toBeNull()
   })
 
   test('the deploys of a call count from the last answer, the day before for a first call; a day is a UTC day', () => {
