@@ -271,7 +271,6 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'check a view spec offline',
     example: 'factory artifact check view.json',
     callers: ['agent', 'owner', 'orchestrator'],
-    index: ['agent'],
   },
   'merge-lock': {
     task: 'land',
