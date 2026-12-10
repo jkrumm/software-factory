@@ -167,7 +167,7 @@ function checksSection({ fast, full, ci }: CheckTiers): string {
     : ''
   return `## Checks in this repo
 
-This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${chained}\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked ones under \`factory slot run\` (the repo's Makefile or AGENTS.md names the command).`
+This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${chained}\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked ones under \`factory slot run\` (the repo's Makefile or AGENTS.md names the command).\n\nNever load the host to reproduce a flake (busy loops, stress): it stalls every lead, and \`factory slot run\` waits on that load. Slow the test instead (Playwright's CDP \`Emulation.setCPUThrottlingRate\`, or \`taskpolicy -b\` before the command).`
 }
 
 /** Whether `factory land`'s `make merge-guard` exists in this repo, so the lead does not look for it. */
