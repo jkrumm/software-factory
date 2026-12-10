@@ -394,7 +394,10 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           fetch: doFetch,
           timeoutMs: HTTP_TIMEOUT_MS,
         })
-        if (evidence.log.startsWith('not read:')) log(`github intake: ${repo} job ${ref.job} log ${evidence.log}`)
+        if (evidence.log.startsWith('not read:')) {
+          const say = / github 5\d\d$/.test(evidence.log) ? warn : log
+          say(`github intake: ${repo} job ${ref.job} log ${evidence.log}`)
+        }
       }
       if (!evidence) continue
       kept.set(key, evidence)

@@ -67,10 +67,13 @@ function setup(
     apiUrl?: string | null
     backlog?: boolean
     low?: boolean
+    /** keeps warnings apart in `warned`; without it they land in `logged` */
+    levels?: boolean
   } = {},
 ) {
   const calls: Call[] = []
   const logged: string[] = []
+  const warned: string[] = []
   const received: Received[] = []
   const redBranches: RedBranch[] = []
   const wroteBack: { issueId: string; result: string }[] = []
@@ -142,8 +145,9 @@ function setup(
     fetch: fetchFake,
     run,
     log: (line) => logged.push(line),
+    ...(options.levels ? { warn: (line: string) => warned.push(line) } : {}),
   })
-  return { poller, calls, logged, received, redBranches, wroteBack, world }
+  return { poller, calls, logged, warned, received, redBranches, wroteBack, world }
 }
 
 const subjectsOf = (received: Received[]) => received.map((r) => r.alert?.subject)
@@ -270,24 +274,13 @@ describe('the GitHub label source', () => {
   })
 
   test('an outage of GitHub (5xx) is a warning, a refusal an error', async () => {
-    const errors: string[] = []
-    const warnings: string[] = []
     for (const status of [503, 403]) {
-      const poller = githubPoller({
-        sink: { pendingWritebacks: () => Promise.resolve(ok([])) } as unknown as IntakeSink,
-        projects: { polled: () => Promise.resolve(ok([withGithub({})])) } as unknown as ProjectSignals,
-        sourceRoot: '/src',
-        token: TOKEN,
-        run: () => Promise.resolve({ exit: 0, stdout: 'https://github.com/o/r.git\n', stderr: '' }),
-        fetch: (() => Promise.resolve(new Response('', { status }))) as unknown as typeof fetch,
-        log: (line) => errors.push(line),
-        warn: (line) => warnings.push(line),
-      })
-      await poller.pass()
+      const gh = setup({ levels: true, answer: () => new Response('', { status }) })
+      await gh.poller.pass()
+      const line = `github intake: o/r issues ${status}`
+      expect(status === 503 ? gh.warned : gh.logged).toContain(line)
+      expect(status === 503 ? gh.logged : gh.warned).toEqual([])
     }
-    expect(warnings).toContain('github intake: o/r issues 503')
-    expect(errors).toContain('github intake: o/r issues 403')
-    expect([...errors.filter((l) => l.includes('503')), ...warnings.filter((l) => l.includes('403'))]).toEqual([])
   })
 
   test('a full page of 50 logs one line and hands all of them over', async () => {
@@ -1286,7 +1279,9 @@ describe('what a red Actions job says', () => {
   const REPRODUCE = 'gh run view 46253476699 --job 141316747053 --log-failed --repo o/r'
 
   /** One red check run of the recorded job; the log answers with a redirect to its blob, as GitHub does. */
-  async function redJob(options: { log?: string; logStatus?: number; subjects?: SubjectState[] } = {}) {
+  async function redJob(
+    options: { log?: string; logStatus?: number; subjects?: SubjectState[]; levels?: boolean } = {},
+  ) {
     const { world, answer, run } = checksWorld()
     world.runs = [{ ...run('e2e (1/3)', 'failure'), html_url: PAGE }]
     const job = await recorded('red-job.json')
@@ -1294,6 +1289,7 @@ describe('what a red Actions job says', () => {
     const gh = setup({
       projects: [WITH_CHECKS],
       ...(options.subjects ? { subjects: options.subjects } : {}),
+      ...(options.levels ? { levels: true } : {}),
       answer: (url) => {
         if (url === JOB) return new Response(job)
         if (url === `${API}/repos/o/r/actions/runs/46253476699`) return Response.json({ workflow_id: 5 })
@@ -1340,6 +1336,13 @@ describe('what a red Actions job says', () => {
     await red.gh.poller.pass()
     expect(red.facts()).toMatchObject({ steps: [STEP], log: 'not read: github 404', reproduce: REPRODUCE })
     expect(red.gh.logged).toEqual(['github intake: o/r job 141316747053 log not read: github 404'])
+  })
+
+  test('a log GitHub answers 5xx for is a warning, not an error', async () => {
+    const red = await redJob({ logStatus: 503, levels: true })
+    await red.gh.poller.pass()
+    expect(red.gh.warned).toEqual(['github intake: o/r job 141316747053 log not read: github 503'])
+    expect(red.gh.logged).toEqual([])
   })
 
   test('a secret-shaped string in the log is scrubbed', async () => {
