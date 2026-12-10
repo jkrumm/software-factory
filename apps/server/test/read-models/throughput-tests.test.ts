@@ -130,7 +130,7 @@ async function seed() {
   await run({ at: at('11:30'), repo: null, exit: 0, ms: 60_000, host: 'mini', disagreed: true })
 }
 
-const read = () => readThroughput(sql, { now: NOW, hours: 24 })
+const read = (hours = 24) => readThroughput(sql, { now: NOW, hours })
 
 describe('readThroughput tests', () => {
   test('runs and failed-run minutes per project match step_costs', async () => {
@@ -186,6 +186,16 @@ describe('readThroughput tests', () => {
     // pairs with two runs: (T,c1) flaky, (V,c1) passes, (W,c1) fails, (X,c1) one run only; dirty Z does not count
     expect(app?.flakyTests).toBe(1)
     expect(app?.flakeRate).toBeCloseTo(1 / 3, 3)
+  })
+
+  test('a window over a day counts the flaky pairs and tests and reads no flake rate', async () => {
+    const [day] = (await read()).tests.byProject
+    const [week] = (await read(168)).tests.byProject
+    expect(day?.flakeRate).not.toBeNull()
+    expect(week).toMatchObject({ repo: 'app', flakyTests: 1, flakeRate: null })
+    expect((await read(168)).tests.flaky.map((row) => row.name)).toEqual(
+      (await read()).tests.flaky.map((row) => row.name),
+    )
   })
 
   test('a seeded flaky test is named, with when it first showed both results; a broken one is not', async () => {
