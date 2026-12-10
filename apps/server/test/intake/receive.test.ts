@@ -2770,6 +2770,23 @@ describe('a down whose own window ended before the watch began', () => {
     expect((await issues())[0]).toMatchObject({ state: 'working' })
   })
 
+  test("held by a route's grace, it keeps its window and files without touching the watch", async () => {
+    await watched(down('kuma', 'web', 'e1', 'argo'))
+    await intake.setRoute({ source: 'hyperdx', monitor: 'api errors', repo: 'argo' }, 'owner')
+    const held = await intake.alert({
+      source: 'hyperdx',
+      monitor: 'api errors',
+      event: 'e2',
+      status: 'down',
+      title: 'api errors >= 3',
+      facts: { window: { start: '2026-03-01T11:40:00.000Z', end: '2026-03-01T11:55:00.000Z' } },
+    })
+    expect(done(held)).toMatchObject({ outcome: 'held' })
+    clock.advance(11 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect((await issues()).map((i: { state: string }) => i.state)).toEqual(['watching', 'settling'])
+  })
+
   test('on the watched Issue itself it is a repeat, and the next window is the regression', async () => {
     await watched(over('2026-03-01T11:50:00.000Z'))
     expect(done(await intake.receive(over('2026-03-01T11:55:00.000Z')))).toMatchObject({ detail: 'repeat' })
