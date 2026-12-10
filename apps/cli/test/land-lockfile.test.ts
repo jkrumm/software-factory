@@ -4,7 +4,7 @@ import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dir, land, masterMoves, onMaster, state, useLandWorld } from './land-support.ts'
 
-/** A rebase that moves a lockfile installs the locked dependencies before the check runs on the rebased head (Issue 6680). */
+/** The check on a rebased head installs the locked dependencies first, so a dependency bump is judged at the version it locks (Issue 6680). */
 setDefaultTimeout(60_000)
 useLandWorld()
 
@@ -23,7 +23,7 @@ const installs = async (): Promise<string> => {
 }
 
 describe('factory land of a rebase that moves a lockfile', () => {
-  test('the locked install runs before the check on the rebased head', async () => {
+  test('the locked install runs on the rebased head when the repo has a lockfile', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await fakeBun()
     // the default branch moves its lockfile after the branch was cut, so the land rebases over the bump
@@ -33,7 +33,7 @@ describe('factory land of a rebase that moves a lockfile', () => {
     expect(await installs()).toBe('bun install --frozen-lockfile\n')
   })
 
-  test('a rebase that moves no lockfile runs no install', async () => {
+  test('a repo with no lockfile runs no install', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await fakeBun()
     const result = await land().done

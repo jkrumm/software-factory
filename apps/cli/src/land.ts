@@ -73,7 +73,7 @@ const DEFAULT_POLL_MS = 15_000
 const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
 const RATE_LIMITED = /rate limit|abuse detection|secondary rate/i
-/** The lockfiles of the JS package managers, and the locked install each one's check needs after a rebase moved it. */
+/** The lockfiles of the JS package managers, and the locked install that each one's check needs. */
 const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
   ['bun.lock', ['bun', 'install', '--frozen-lockfile']],
   ['bun.lockb', ['bun', 'install', '--frozen-lockfile']],
@@ -81,7 +81,6 @@ const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
   ['pnpm-lock.yaml', ['pnpm', 'install', '--frozen-lockfile']],
   ['yarn.lock', ['yarn', 'install', '--frozen-lockfile']],
 ]
-const LOCKFILES = LOCKED_INSTALLS.map(([lockfile]) => lockfile)
 
 /** A head with no check this long after its push has no CI coming, and neither has a CI workflow run still missing this long after every check passed (`FACTORY_LAND_NO_RUN_MS`). */
 const DEFAULT_NO_RUN_MS = 3 * 60_000
@@ -796,8 +795,6 @@ class Lander {
   private skippedMerge = false
   /** a rebase of this run moved the head: a push repo has no CI before its push, so the repo's check runs on the moved head */
   private rebaseMoved = false
-  /** a rebase of this run changed a lockfile: the check installs the locked dependencies first */
-  private lockfilesMoved = false
 
   constructor(
     private readonly sh: Shell,
@@ -1103,7 +1100,6 @@ class Lander {
       }
       this.out(`rebase: onto ${this.origin} (${short(base)})`)
       this.rebaseMoved = true
-      this.lockfilesMoved ||= await this.lockfileMovedSince(old)
       const renamedBefore = this.renamed
       await this.renumber(range)
       if (regenerates && from && old) {
@@ -1477,7 +1473,7 @@ class Lander {
   /** `--no-ci`: the repo's full gate on the rebased head, before it is pushed. */
   private async check(why: string): Promise<void> {
     const { fullCheck, root } = this.repo
-    if (this.lockfilesMoved) await this.installLocked()
+    await this.installLocked()
     this.out(`check: ${fullCheck} on the rebased head (${why})`)
     for (const [program = '', ...args] of checkSteps(fullCheck)) {
       const step = [program, ...args].join(' ')
@@ -1494,22 +1490,15 @@ class Lander {
     }
   }
 
-  /** Whether the rebase moved a lockfile: the lockfile of the head before it differs from the rebased head's. */
-  private async lockfileMovedSince(old: string | null): Promise<boolean> {
-    if (old === null) return false
-    const changed = await this.sh.read(['git', 'diff', '--name-only', old, 'HEAD', '--', ...LOCKFILES])
-    return (changed ?? '').trim() !== ''
-  }
-
   /**
-   * The locked dependencies of the rebased head, installed before its check: a check run against the node_modules the
-   * branch had before the rebase judges a dependency bump by its old version (Issue 6680).
+   * The locked dependencies of the head, installed before its check: node_modules left from before a rebase judges a
+   * dependency bump by its old version (Issue 6680). Nothing runs in a repo with no lockfile.
    */
   private async installLocked(): Promise<void> {
     const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
     if (found === undefined) return
     const argv = found[1]
-    this.out(`install: ${argv.join(' ')} (the rebase moved a lockfile)`)
+    this.out(`install: ${argv.join(' ')}`)
     const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} install`, '--']
     const ran = await this.sh.run([...slot, ...argv], { inherit: true })
     if (ran.code !== 0)
