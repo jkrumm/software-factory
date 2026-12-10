@@ -32,6 +32,8 @@ export interface FiledIssue {
   repo: string
   /** `<loop>:<class>` of the finder that filed it; null for an Issue no finder filed */
   finder: string | null
+  /** the plan folder (`<project>/<plan>`) a plan row filed it into; null for an Issue no plan filed */
+  plan: string | null
   at: Date
 }
 
@@ -86,7 +88,8 @@ function isFanOut(issues: readonly FiledIssue[]): boolean {
 /** Bursts by finder first, then by repo over the Issues no finder's burst took. */
 function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], now: Date): WakeCandidate[] {
   const taken = announced(events)
-  const recent = filed.filter((issue) => now.getTime() - issue.at.getTime() <= BURST_MS)
+  // a plan's rows are distinct by construction: they are no burst, and no burst counts them
+  const recent = filed.filter((issue) => issue.plan === null && now.getTime() - issue.at.getTime() <= BURST_MS)
   const wakes: WakeCandidate[] = []
   const by = (
     subjectOf: (issue: FiledIssue) => string | null,
