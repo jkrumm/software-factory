@@ -269,7 +269,9 @@ What it says: the test slots are a twentieth of the CPU, the lead's own commands
 
 **The landed row.** Where the branch's Issue has an open row file in this repo's plan folder, `factory land` moves it to
 `done/` with `issue` and `outcome: done` in a commit of its own (`docs: move row <key> to done`), so a squash
-carries it with the change and no pruning merge follows. It asks for no review (docs only); where a squash is not the
+carries it with the change and no pruning merge follows. A row the branch moved to `done/` by hand gets the two keys the
+same way. Any other plan file of the range is held to `factory plan check` before the push, in every land, because CI skips
+the plan files and a broken one turns every checkout's check red. It asks for no review (docs only); where a squash is not the
 file set a review read, land records the checked range for the ship (`AcceptedReview`). A move that cannot be made (the
 server unreadable, `factory plan check` refusing the folder) is said on a `land: row:` line and never stops the land: a row
 left open, a row of another repo and an Issue closed without a landing are `factory plan tidy`'s.

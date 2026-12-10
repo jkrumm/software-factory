@@ -844,6 +844,7 @@ class Lander {
         'nothing to land: close the pull request, or commit the change',
       )
     await this.review(base)
+    await this.planChecks(head)
     if (this.options.noCi) await this.check('--no-ci')
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
@@ -1445,39 +1446,45 @@ class Lander {
     }
   }
 
-  /** the head whose plan files and Markdown the plan-only checks passed on */
+  /** the head the checks of `planChecks` passed on */
   private planChecked = ''
 
   /**
-   * A plan-only land (the range is plan files and Markdown docs, `isPlanOnly`) skips the pull request and CI, so what CI
-   * would have said of it is asked here, before the push: `factory plan check` on each plan file of the range and
-   * `make docs-check` where the Makefile has it and the range holds Markdown. A problem refuses, naming file and line.
+   * Before the push: `factory plan check` on each plan file of the range, since CI does not run it and a broken one turns
+   * every checkout's check red. A plan-only land (plan files and Markdown docs, `isPlanOnly`) skips the pull request and CI,
+   * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown. A problem refuses, naming
+   * file and line.
    */
   async planChecks(head: string): Promise<void> {
-    if (!this.repo.planOnly || this.planChecked === head) return
+    if (this.planChecked === head) return
+    const { planOnly } = this.repo
+    const step = planOnly ? 'plan-only' : 'plan'
     const paths = await rangePaths(this.sh, this.origin)
-    if (!isPlanOnly(paths))
-      throw new Refused(
-        'plan-only',
-        `the range is no longer plan files and Markdown only (${paths.join(', ')})`,
-        'factory land again (it takes the pull-request route)',
-      )
-    if (this.planChecked === '')
-      this.out(
-        `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
-      )
+    if (planOnly) {
+      if (!isPlanOnly(paths))
+        throw new Refused(
+          step,
+          `the range is no longer plan files and Markdown only (${paths.join(', ')})`,
+          'factory land again (it takes the pull-request route)',
+        )
+      if (this.planChecked === '')
+        this.out(
+          `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
+        )
+    }
     for (const file of planFilesOf(paths)) {
       if (!existsSync(join(this.repo.root, file))) continue
       const ran = await this.sh.run(['factory', 'plan', 'check', file])
       if (ran.code !== 0)
         throw new Refused(
-          'plan-only',
+          step,
           `factory plan check ${file} failed: ${lastLines(ran.out + ran.err)}`,
           'fix the plan file, commit, then factory land again',
         )
     }
     const makefile = makefileIn((name) => existsSync(join(this.repo.root, name)))
     if (
+      planOnly &&
       proseFilesOf(paths).length > 0 &&
       makefile &&
       /^docs-check:/m.test(readFileSync(join(this.repo.root, makefile), 'utf8'))

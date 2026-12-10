@@ -9,7 +9,8 @@ import { doneText } from './plan-tidy.ts'
  * The landed Issue's plan row moves to its plan's `done/` on the branch that lands it, so closing a row adds no merge of
  * its own. The move is a commit of its own, never an amend: it holds files under `docs/` alone, which `agw review covered`
  * asks no review for, while an amended commit would be another change than the one reviewed once the base moved. A squash
- * lands it inside the one commit.
+ * lands it inside the one commit. A row the branch moved to `done/` by hand gets its `issue` and `outcome` the same way:
+ * without them `factory plan check` fails on every checkout that pulls the move.
  */
 const SUBJECT = /^docs(?:\(plan\))?: move row \S+ to done$/
 
@@ -52,15 +53,15 @@ async function rowOfIssue(sh: RowShell, input: RowMove, issue: string) {
       one.issue === `issue_${issue}` &&
       one.target === input.project &&
       one.path.startsWith('docs/plan/') &&
-      rowPlace(one.path.slice('docs/plan/'.length))?.done === false &&
-      existsSync(join(input.root, one.path)),
+      rowPlace(one.path.slice('docs/plan/'.length))?.done === false,
   )
   return { row }
 }
 
 /**
- * Moves the open row file of the branch's Issue to `done/` with `issue` and `outcome: done` and commits it. Says what it
- * did, or why it left the row (null: there is nothing to move). Never stops a land: `factory plan tidy` moves what stays.
+ * Moves the open row file of the branch's Issue to `done/` with `issue` and `outcome: done` and commits it; a file the
+ * branch already moved without them gets them. Says what it did, or why it left the row (null: there is nothing to do).
+ * Never stops a land: `factory plan tidy` moves what stays.
  */
 export async function moveLandedRow(sh: RowShell, input: RowMove): Promise<string | null> {
   const issue = issueOfBranch(input.branch)
@@ -76,24 +77,30 @@ export async function moveLandedRow(sh: RowShell, input: RowMove): Promise<strin
   const from = row.path
   const to = join(dirname(from), 'done', basename(from))
   const left = (why: string) => `the row ${row.key} stays: ${why}`
-  if (existsSync(join(input.root, to))) return left('done/ already holds the key')
-  // the commit holds the move alone, so the index must hold nothing and the file be as committed
+  const open = existsSync(join(input.root, from))
+  const source = open ? from : to
+  if (!open && !existsSync(join(input.root, to))) return null
+  if (open && existsSync(join(input.root, to))) return left('done/ already holds the key')
+  const text = await readFile(join(input.root, source), 'utf8')
+  const done = doneText(text, { ...row, outcome: 'done', closed: null })
+  // a moved file that is no longer an open row is a done row already, or one for the plan check before the push
+  if (!done.ok) return open ? left(done.reason) : null
+  // the commit holds the row alone, so the index must hold nothing and the file be as committed
   const staged = await git('diff', '--cached', '--quiet')
-  const own = await git('status', '--porcelain', '--', from)
+  const own = await git('status', '--porcelain', '--', source)
   if (staged.code !== 0 || own.out.trim() !== '')
     return left('the checkout has uncommitted changes to it or to the index')
-  const text = await readFile(join(input.root, from), 'utf8')
-  const done = doneText(text, { ...row, outcome: 'done', closed: null })
-  if (!done.ok) return left(done.reason)
   const head = await git('rev-parse', 'HEAD')
-  await mkdir(join(input.root, dirname(to)), { recursive: true })
-  const moved = await git('mv', from, to)
-  if (moved.code !== 0) return left(lastLine(moved))
+  if (open) {
+    await mkdir(join(input.root, dirname(to)), { recursive: true })
+    const moved = await git('mv', from, to)
+    if (moved.code !== 0) return left(lastLine(moved))
+  }
   const undo = async (why: string) => {
-    // only the two paths of the move: nothing else of the checkout is touched
+    // only the paths of the move: nothing else of the checkout is touched
     await git('reset', '--quiet', head.out.trim(), '--', from, to)
-    await git('checkout', '--quiet', head.out.trim(), '--', from)
-    await rm(join(input.root, to), { force: true })
+    await git('checkout', '--quiet', head.out.trim(), '--', source)
+    if (open) await rm(join(input.root, to), { force: true })
     return left(why)
   }
   await writeFile(join(input.root, to), done.text)
@@ -103,5 +110,7 @@ export async function moveLandedRow(sh: RowShell, input: RowMove): Promise<strin
   if (checked.code !== 0) return undo(`factory plan check failed on the moved folder: ${lastLine(checked)}`)
   const committed = await git('commit', '--quiet', '-m', `docs: move row ${row.key} to done`)
   if (committed.code !== 0) return undo(`the commit failed: ${lastLine(committed)}`)
-  return `moved ${from} to done/ (issue_${issue}), committed`
+  return open
+    ? `moved ${from} to done/ (issue_${issue}), committed`
+    : `added issue and outcome to ${to} (issue_${issue}), committed`
 }
