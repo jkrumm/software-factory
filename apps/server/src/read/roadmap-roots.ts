@@ -25,7 +25,6 @@ const NOUNS: Partial<Record<ReasonKind, string>> = {
   review: 'review',
   errand: 'errand',
   timer: 'timer',
-  spec: 'spec',
   paused: 'pause',
 }
 

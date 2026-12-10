@@ -245,7 +245,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
     project.name,
   )
 
-  // -- the holds: a drain, a date and a Spec are set (or not) by someone; a chain wait is the root's, not a hold ---------
+  // -- the holds: a drain and a date are set (or not) by someone; a chain wait is the root's, not a hold ---------
   const groups = new Map<string, PulseHold[]>()
   for (const hold of facts.holds) {
     const node = nodes.get(hold.issue)
@@ -269,11 +269,9 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
           : `project ${first.project}`
         : first.kind === 'date'
           ? `not before ${first.until ?? 'a filed date'}`
-          : first.kind === 'gate' && first.release
+          : first.release
             ? 'an owner gate'
-            : first.kind === 'gate'
-              ? `a gate outside the chain, read next at ${first.until ?? 'the next pass'}`
-              : "a Spec's verdict")
+            : `a gate outside the chain, read next at ${first.until ?? 'the next pass'}`)
     const endsBy = heldPlan
       ? first.release
         ? `only a word: ${first.release}`
@@ -286,11 +284,9 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
             : 'only a word'
         : first.kind === 'date'
           ? `the clock at ${first.until ?? 'its date'}`
-          : first.kind === 'gate' && first.release
+          : first.release
             ? `${first.until ? `its default at ${first.until}, or an answer` : 'only an answer'}: ${first.release}`
-            : first.kind === 'gate'
-              ? 'the planning pass reading the gate'
-              : "the owner's verdict on its Spec"
+            : 'the planning pass reading the gate'
     return {
       kind: first.kind,
       subject,

@@ -46,7 +46,7 @@ export const PlanRow = z
     lane: LaneName.optional(),
     /** the queue priority its Issue is filed with, as `factory issue prio` sets it: higher runs first among the queued of one plan rank; default 0 */
     prio: z.number().int().min(-1000).max(1000).optional(),
-    /** `gate`: the row's lead owes a one-page Spec and waits for the owner's verdict; `spec` is read as none */
+    /** `gate`: the row's lead owes a one-page Spec and waits for the owner's verdict. `spec` is retired: read so an old file parses, never evaluated */
     checkpoint: CheckpointName.optional(),
     /** a project name; default: the project whose plan this is */
     repo: z.string().regex(PROJECT_NAME, 'a project name').optional(),
@@ -256,7 +256,9 @@ export function parsePlan(
   const unread = parsed.data.rows.filter((row) => row.checkpoint === 'spec').map((row) => row.key)
   const noCheckpoint =
     unread.length > 0
-      ? [`checkpoint: spec is read as none (rows ${unread.join(', ')}); gate is the one checkpoint`]
+      ? [
+          `checkpoint: spec is retired and ignored (rows ${unread.join(', ')}): delete the key, or write \`checkpoint: gate\` for an owner gate`,
+        ]
       : []
   return {
     ok: true,

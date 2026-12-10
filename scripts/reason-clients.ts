@@ -45,7 +45,8 @@ const ENDER_WORDS: Record<ReasonEnder, string> = {
   person: 'another person',
 }
 
-const storedAs = (kind: ReasonKind): string => (kind === 'none' ? 'no queue reason' : `\`${kind}\``)
+const storedAs = (kind: ReasonKind): string =>
+  kind === 'none' ? 'no queue reason' : `\`${kind}\`${REASONS[kind].history ? ' (history)' : ''}`
 
 /** The skill's table: per count, one row per reason word with the stored kinds that read as it and who ends it. */
 export function renderSkillBlock(): string {

@@ -1,7 +1,7 @@
 import { type Away, awayStateAt } from '../domains/capacity/away.ts'
 import { normalizeCommand } from '../domains/errands/match.ts'
 import { needOf } from '../domains/errands/need.ts'
-import type { DecisionClass } from '@software-factory/contract'
+import type { StoredDecisionClass } from '@software-factory/contract'
 import { issueNumber } from '../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { CheckpointDeps, CheckpointError } from './checkpoints.ts'
@@ -66,7 +66,7 @@ export interface AwayParked {
     decision: string
     issue: number
     repo: string
-    class: DecisionClass | null
+    class: StoredDecisionClass | null
     question: string
     askedAt: Date
     ageMinutes: number

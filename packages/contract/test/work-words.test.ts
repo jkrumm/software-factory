@@ -11,7 +11,7 @@ import {
   WORK_TREND_STATES,
   workTrendOfState,
 } from '../src/work-words.ts'
-import { QUEUE_REASONS } from '../src/capacity.ts'
+import { STORED_QUEUE_KINDS } from '../src/capacity.ts'
 import { type ReasonKind, REASONS, reasonOf } from '../src/reasons.ts'
 import { type WorkInput } from '../src/work-words.ts'
 
@@ -19,7 +19,7 @@ import { type WorkInput } from '../src/work-words.ts'
 function inputOfKind(kind: ReasonKind): WorkInput {
   if (kind === 'settling' || kind === 'working' || kind === 'watching') return { state: kind }
   if (kind === 'none') return { state: 'queued' }
-  if ((QUEUE_REASONS as readonly string[]).includes(kind)) return { state: 'queued', queueKind: kind }
+  if ((STORED_QUEUE_KINDS as readonly string[]).includes(kind)) return { state: 'queued', queueKind: kind }
   return { state: 'waiting', waitReason: kind }
 }
 
@@ -70,7 +70,8 @@ describe('reasonOf', () => {
   })
 
   test('every queue reason lands in Not started, and a closed Issue in none', () => {
-    for (const kind of QUEUE_REASONS) expect(reasonOf({ state: 'queued', queueKind: kind })?.count).toBe('notStarted')
+    for (const kind of STORED_QUEUE_KINDS)
+      expect(reasonOf({ state: 'queued', queueKind: kind })?.count).toBe('notStarted')
     expect(reasonOf({ state: 'closed' })).toBeNull()
   })
 })

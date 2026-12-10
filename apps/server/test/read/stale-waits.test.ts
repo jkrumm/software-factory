@@ -127,17 +127,13 @@ describe('staleWaitsOf', () => {
     expect(model.entries[0]).toMatchObject({ kind: 'drain', root: 'switch weatherorb', setter: 'none', hours: 150 })
   })
 
-  test('a held date, chain and Spec each have a kind; a ready reason is no hold', () => {
+  test('a held date and chain each have a kind; a ready reason is no hold', () => {
     const date = held('date', 100)
     const chain = held('chain', 100)
-    const spec = held('spec', 100)
-    const model = staleWaitsOf(
-      facts([date, chain, spec, held('aim', 100)], { blockers: new Map([[chain.id, 'issue_9']]) }),
-    )
+    const model = staleWaitsOf(facts([date, chain, held('aim', 100)], { blockers: new Map([[chain.id, 'issue_9']]) }))
     expect(Object.fromEntries(model.entries.map((e) => [e.issue, [e.kind, e.root]]))).toEqual({
       [date.id]: ['timer', null],
       [chain.id]: ['dependency', 'issue_9'],
-      [spec.id]: ['gate', 'spec'],
     })
   })
 

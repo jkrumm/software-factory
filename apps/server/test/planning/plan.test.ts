@@ -100,10 +100,10 @@ describe('docs/plan.yaml', () => {
     expect(result.warnings.some((w) => w.includes('stable_days is retired'))).toBe(true)
   })
 
-  test('checkpoint: spec parses and warns once that it is read as none; gate warns nothing', () => {
+  test('the retired checkpoint: spec parses and warns once with the fix; gate warns nothing', () => {
     const result = parsePlan({ version: 1, rows: [row('a', { checkpoint: 'spec' }), row('b', { checkpoint: 'gate' })] })
     expect(result.ok && result.warnings).toEqual([
-      'checkpoint: spec is read as none (rows a); gate is the one checkpoint',
+      'checkpoint: spec is retired and ignored (rows a): delete the key, or write `checkpoint: gate` for an owner gate',
     ])
   })
 

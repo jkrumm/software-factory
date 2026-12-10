@@ -130,7 +130,8 @@ export function holdOf(
   issue: PulseIssue,
   facts: Pick<PulseFacts, 'projectOf' | 'switches' | 'blockers' | 'hidden' | 'nameOf'>,
 ): PulseHold {
-  const kind = (issue.queue?.kind ?? 'spec') as HoldKind
+  // asked only of a held Issue (`pulseStateOf`), which has a queue reason
+  const kind = issue.queue?.kind as HoldKind
   const base: PulseHold = {
     issue: issue.id,
     kind,

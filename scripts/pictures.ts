@@ -31,7 +31,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ADMISSION_ORDER } from '../apps/server/src/domains/capacity/admission.ts'
-import { QUEUE_REASON_MEANS, QUEUE_REASONS } from '../packages/contract/src/capacity.ts'
+import { QUEUE_REASONS } from '../packages/contract/src/capacity.ts'
 import { LOOP_NAMES } from '../packages/contract/src/loops.ts'
 import { REASON_COUNT_WORDS, REASON_COUNTS, REASONS } from '../packages/contract/src/reasons.ts'
 import { ISSUE_OUTCOMES, ISSUE_STATES } from '../packages/contract/src/vocab.ts'
@@ -191,13 +191,10 @@ export function marksOf(source: string): Mark[] {
   return marks
 }
 
-/** The reasons a picture of limits draws: all of the queue's but the ones the contract calls history or retired. */
-const LIVE_REASONS = QUEUE_REASONS.filter((kind) => !/^(history|retired)/.test(QUEUE_REASON_MEANS[kind]))
-
 /** What a picture has to draw of each list (a marker that is not here is only checked, not required). */
 const COVERS: Record<string, Record<string, readonly string[]>> = {
   states: { 'data-state': ISSUE_STATES, 'data-outcome': ISSUE_OUTCOMES, 'data-count': REASON_COUNTS },
-  limits: { 'data-reason': LIVE_REASONS },
+  limits: { 'data-reason': QUEUE_REASONS },
   loops: { 'data-loop': LOOP_NAMES },
 }
 
@@ -240,7 +237,7 @@ export function markerProblems(name: string, source: string): string[] {
           `labels count "${value}" "${text}", not "${REASON_COUNT_WORDS[value as keyof typeof REASON_COUNT_WORDS]}"`,
         )
     }
-    if (marker === 'data-reason' && known(LIVE_REASONS, 'queue reason'))
+    if (marker === 'data-reason' && known(QUEUE_REASONS, 'queue reason'))
       shown(REASONS[value as keyof typeof REASONS].word)
     if (marker === 'data-loop' && known(LOOP_NAMES, 'loop')) {
       shown(value)

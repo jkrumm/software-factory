@@ -373,7 +373,6 @@ const WAIT_WORDS: Record<string, string> = {
   timer: 'timer',
   external: 'a reviewer outside',
   wall: 'usage limit',
-  spec: 'Spec under review',
   decision: 'an open Decision',
   review: 'an artifact under review',
   errand: 'an open Errand',

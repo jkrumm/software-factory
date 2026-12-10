@@ -1,4 +1,4 @@
-import { QUEUE_REASONS } from './capacity.ts'
+import { STORED_QUEUE_KINDS, type StoredQueueKind } from './capacity.ts'
 import { type WaitKind, WAIT_KINDS } from './vocab.ts'
 import type { WorkInput } from './work-words.ts'
 
@@ -24,8 +24,8 @@ export const REASON_COUNT_WORDS: Record<ReasonCount, string> = {
 export const REASON_ENDERS = ['you', 'machine', 'clock', 'person'] as const
 export type ReasonEnder = (typeof REASON_ENDERS)[number]
 
-/** A queue reason: why a queued Issue stays queued. */
-export type QueueKind = (typeof QUEUE_REASONS)[number]
+/** A queue reason as stored: why a queued Issue stays queued, the history kinds included. */
+export type QueueKind = StoredQueueKind
 
 /** Every stored kind: a state with no reason of its own, a queue reason or none (a queued Issue nothing keeps out), a wait. */
 export type ReasonKind = 'settling' | 'working' | 'watching' | QueueKind | 'none' | WaitKind
@@ -74,6 +74,8 @@ export interface ReasonRow {
   word: string
   /** who ends it; `external` is a reviewer's, whatever the poll that wakes it (`WAITS.external.exit`) */
   ends: ReasonEnder
+  /** no admission answers the kind any more (`HISTORY_QUEUE_KINDS`) */
+  history?: true
 }
 
 /** The word a host-held Issue shows: the one the queue counts as waiting on the host (`planContextOf`). */
@@ -104,9 +106,9 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   none: row('notStarted', 'the accounts', 'machine'),
   date: row('notStarted', 'not before a date', 'clock'),
   gate: row('notStarted', 'on a gate', 'machine'),
-  // history: no admission answers these any more, stored intervals and older reads still carry them
-  spec: row('notStarted', 'on you', 'you'),
-  cap: row('notStarted', 'the accounts', 'machine'),
+  // history: stored intervals and older reads still carry these
+  spec: { ...row('notStarted', 'on you', 'you'), history: true },
+  cap: { ...row('notStarted', 'the accounts', 'machine'), history: true },
   // In work
   working: row('inWork', 'running', 'machine'),
   timer: row('inWork', 'on a timer', 'clock'),
@@ -125,7 +127,7 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   watching: row('checking', 'the watch', 'machine'),
 }
 
-export const isQueueKind = (kind: string): kind is QueueKind => (QUEUE_REASONS as readonly string[]).includes(kind)
+export const isQueueKind = (kind: string): kind is QueueKind => (STORED_QUEUE_KINDS as readonly string[]).includes(kind)
 const isWaitKind = (kind: string): kind is WaitKind => (WAIT_KINDS as readonly string[]).includes(kind)
 
 /** The kind an open Issue is stored under; an unknown kind is an error, not a word. */

@@ -26,7 +26,7 @@ import {
   type Step,
   type VerdictRecord,
 } from '../../domains/checkpoints/ports.ts'
-import { DECISION_CLASSES, Exhibit, ImageAnchor, SPEC_SOURCES } from '@software-factory/contract'
+import { STORED_DECISION_CLASSES, Exhibit, ImageAnchor, SPEC_SOURCES } from '@software-factory/contract'
 import type { RecheckCandidate } from '../../domains/checkpoints/recheck.ts'
 import { type IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
@@ -62,7 +62,7 @@ const DecisionRow = z.object({
   asked_at: z.date(),
   asked_by: z.enum(['lead', 'steward']),
   artifact_id: z.string().nullable(),
-  class: z.enum(DECISION_CLASSES).nullable(),
+  class: z.enum(STORED_DECISION_CLASSES).nullable(),
   why_yours: z.string().nullable(),
   exhibit: Exhibit.nullable(),
   spec_id: z.string().nullable(),

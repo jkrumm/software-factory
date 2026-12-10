@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { QUEUE_REASONS } from '../src/capacity.ts'
+import { STORED_QUEUE_KINDS } from '../src/capacity.ts'
 import { reasonOf, REASON_COUNTS, REASON_ENDERS, REASONS, type ReasonKind } from '../src/reasons.ts'
 import { OPEN_ISSUE_STATES, WAIT_KINDS } from '../src/vocab.ts'
 
 describe('the reason table', () => {
   test('every open state, queue reason and wait has a row', () => {
-    const kinds: ReasonKind[] = ['settling', 'working', 'watching', 'none', ...QUEUE_REASONS, ...WAIT_KINDS]
+    const kinds: ReasonKind[] = ['settling', 'working', 'watching', 'none', ...STORED_QUEUE_KINDS, ...WAIT_KINDS]
     for (const kind of kinds) expect(REASONS[kind]).toBeDefined()
     expect(Object.keys(REASONS).toSorted()).toEqual([...new Set(kinds)].toSorted())
     for (const state of OPEN_ISSUE_STATES)
@@ -21,7 +21,8 @@ describe('the reason table', () => {
   })
 
   test('the count follows the stored state', () => {
-    for (const kind of ['settling', ...QUEUE_REASONS, 'none'] as const) expect(REASONS[kind].count).toBe('notStarted')
+    for (const kind of ['settling', ...STORED_QUEUE_KINDS, 'none'] as const)
+      expect(REASONS[kind].count).toBe('notStarted')
     for (const kind of ['working', ...WAIT_KINDS] as const) expect(REASONS[kind].count).toBe('inWork')
     expect(REASONS.watching.count).toBe('checking')
   })

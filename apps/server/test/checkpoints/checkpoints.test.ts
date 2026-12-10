@@ -44,7 +44,7 @@ import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { readNeeds } from '../../src/read/needs.ts'
 import { readSince } from '../../src/read/since.ts'
 import type { ArtifactId } from '../../src/domains/checkpoints/artifact.ts'
-import type { DecisionId } from '../../src/domains/checkpoints/decision.ts'
+import { type DecisionId, yoursSay } from '../../src/domains/checkpoints/decision.ts'
 import { ERRAND_SCREEN_BACKOFF_MS, type ErrandId } from '../../src/domains/errands/errand.ts'
 import type { ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
 import type { Notifier } from '../../src/domains/checkpoints/ports.ts'
@@ -373,7 +373,8 @@ describe('whose question it is', () => {
       const issueId = await workingIssue()
       const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: claimed } }))
       expect(asked).toEqual({ decision: null, yours: true, say: expect.stringContaining('Decided: <choice>') })
-      expect(asked.decision === null && asked.say.includes('factory errand raise')).toBe(claimed === 'owner_fact')
+      // a retired class reads as no class: the same words for all three
+      expect(asked.decision === null && asked.say).toBe(yoursSay({}) as string)
       expect(await rows('decisions')).toBe(0)
       expect(await eventsOf(issueId)).toEqual(['filed', 'settled', 'admitted', 'lead_started'])
     },
