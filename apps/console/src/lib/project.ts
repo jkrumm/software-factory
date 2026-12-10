@@ -17,7 +17,7 @@ import type { Tone } from '@/components/kit/tone'
 import { ageWords } from '@/lib/age'
 import { dryWords, planNext } from '@/lib/runway'
 import { drainWords } from '@/lib/standing'
-import { queueSwitchWords, REASONS } from '@software-factory/contract'
+import { queueSwitchWords } from '@software-factory/contract'
 
 /** The pure logic of the project screens: words, tones and sums. The reads are `lib/api.ts`, the screens `routes/projects.*`. */
 
@@ -382,15 +382,15 @@ function stoodWords(since: string, now: number): string {
 
 export const WAITS_ON_YOU = 'Waits on you'
 
-const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
-const TABLE_WORDS: ReadonlySet<string> = new Set(Object.values(REASONS).map((row) => capital(row.word)))
-
-/** The line under an Issue that waits, as a sentence: the reason table's word is said as one, a queue's own message stays. */
-export function waitWords(reason: string): string {
-  if (!TABLE_WORDS.has(reason)) return reason
-  if (reason.startsWith('On ')) return `Waits o${reason.slice(1)}`
-  if (reason.startsWith('The ')) return `Waits for t${reason.slice(1)}`
-  return reason === 'Your switch' ? 'Held by your switch' : reason
+/**
+ * The line under an Issue that waits: the reason table's word as a sentence. The queue's own message, with its figures, is
+ * the line's tooltip: said under every title it buries the titles.
+ */
+export function waitWords(word: string): string {
+  if (word.startsWith('on ')) return `Waits ${word}`
+  if (word.startsWith('the ')) return `Waits for ${word}`
+  if (word === 'your switch') return 'Held by your switch'
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}`
 }
 
 /** Seven days against the seven before, in words. */

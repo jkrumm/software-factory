@@ -120,12 +120,11 @@ test('the plan lamp says how far the plan is, what moves and when the work runs 
   expect(lamps({ plan: { ...plan, rows: [] } })[2]).toMatchObject({ title: 'No plan', share: null })
 })
 
-test('why an Issue waits is a sentence, and a queue message stays as it is', () => {
-  expect(waitWords('On you')).toBe('Waits on you')
-  expect(waitWords('The accounts')).toBe('Waits for the accounts')
-  expect(waitWords('Your switch')).toBe('Held by your switch')
-  expect(waitWords('Cannot run here')).toBe('Cannot run here')
-  expect(waitWords('plan demo/old is shelved')).toBe('plan demo/old is shelved')
+test("why an Issue waits is the reason table's word, said as a sentence", () => {
+  expect(waitWords('on you')).toBe('Waits on you')
+  expect(waitWords('the accounts')).toBe('Waits for the accounts')
+  expect(waitWords('your switch')).toBe('Held by your switch')
+  expect(waitWords('cannot run here')).toBe('Cannot run here')
 })
 
 test('a week is said against the one before', () => {
