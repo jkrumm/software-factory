@@ -50,24 +50,37 @@ function instant(value: unknown): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString()
 }
 
-/** How long a subject must be up before its alert counts as over, when the payload names no window. */
-export const DEFAULT_ALERT_WINDOW_MS = 5 * 60_000
-const MIN_ALERT_WINDOW_MS = 60_000
-const MAX_ALERT_WINDOW_MS = 60 * 60_000
-
-/**
- * The alert's own interval: the window it was evaluated over, `end` minus `start` of the payload's `window` (HyperDX; a held
- * firing keeps the payload under `details`), between a minute and an hour. A payload with no window (Kuma sends none) gets the
- * default.
- */
-export function alertWindowMs(facts: unknown): number {
+/** The payload's `window` as `[start, end]`; a held firing keeps the payload under `details`. */
+function windowOf(facts: unknown): [string | null, string | null] {
   const own = isRecord(facts) ? facts : {}
   const window = isRecord(own.window)
     ? own.window
     : isRecord(own.details) && isRecord(own.details.window)
       ? own.details.window
       : {}
-  const [start, end] = [instant(window.start), instant(window.end)]
+  return [instant(window.start), instant(window.end)]
+}
+
+/**
+ * Whether the window the alert was evaluated over was over by `since`: it saw nothing that happened after. A payload with
+ * no readable end (Kuma sends none) says nothing of what it saw, so it never counts as ended.
+ */
+export function alertEndedBy(facts: unknown, since: Date): boolean {
+  const [, end] = windowOf(facts)
+  return end !== null && Date.parse(end) <= since.getTime()
+}
+
+/** How long a subject must be up before its alert counts as over, when the payload names no window. */
+export const DEFAULT_ALERT_WINDOW_MS = 5 * 60_000
+const MIN_ALERT_WINDOW_MS = 60_000
+const MAX_ALERT_WINDOW_MS = 60 * 60_000
+
+/**
+ * The alert's own interval: the window it was evaluated over, `end` minus `start` of the payload's `window` (HyperDX),
+ * between a minute and an hour. A payload with no window (Kuma sends none) gets the default.
+ */
+export function alertWindowMs(facts: unknown): number {
+  const [start, end] = windowOf(facts)
   const span = start && end ? Date.parse(end) - Date.parse(start) : Number.NaN
   if (!(span > 0)) return DEFAULT_ALERT_WINDOW_MS
   return Math.min(Math.max(span, MIN_ALERT_WINDOW_MS), MAX_ALERT_WINDOW_MS)

@@ -1,4 +1,4 @@
-import { type Evidence, evidenced } from '../domains/intake/evidence.ts'
+import { alertEndedBy, type Evidence, evidenced } from '../domains/intake/evidence.ts'
 import {
   type Alert,
   type HealRule,
@@ -45,7 +45,11 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   const { note, store } = d.ledger
   const { stayQuiet, afterQuiet, retuned, causeOwner } = createQuiet(d)
 
-  /** A `down` while the watch runs is the change breaking something: the Issue goes back to a lead. True when recorded. */
+  /**
+   * A `down` while the watch runs is the change breaking something: the Issue goes back to a lead. True when recorded. Not
+   * one whose own window ended before the watch began (the ship, which a lead's deploy comes before): a route's grace or a
+   * late delivery brings it in during the watch, and it never saw the change.
+   */
   async function regressIfWatching(
     s: Stores,
     r: Received,
@@ -55,6 +59,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     keyPart?: string,
   ): Out<boolean> {
     if (issue.state !== 'watching') return ok(false)
+    const shipped = (await s.work.history(issue.id))?.findLast((record) => record.kind === 'shipped')?.at
+    if (shipped && alertEndedBy(alert.facts, shipped)) return ok(false)
     // A light lead's first watch that breaks moves the Issue up instead of going back to that lead.
     const moved = await moveUpIfDue({ work: s.work }, deps, {
       issueId: issue.id,
