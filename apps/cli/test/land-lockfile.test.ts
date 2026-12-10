@@ -1,0 +1,43 @@
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { chmod, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { dir, land, masterMoves, onMaster, state, useLandWorld } from './land-support.ts'
+
+/** A rebase that moves a lockfile installs the locked dependencies before the check runs on the rebased head (Issue 6680). */
+setDefaultTimeout(60_000)
+useLandWorld()
+
+/** A stand-in `bun` on PATH: its install is recorded and not run; every other command is the real runtime's. */
+const fakeBun = async (): Promise<void> => {
+  const path = join(dir, 'bin', 'bun')
+  await writeFile(
+    path,
+    `#!/bin/sh\ncase "$1" in install) echo "bun $*" >> "$LAND_STATE/bun-calls" ;; *) exec "${process.execPath}" "$@" ;; esac\n`,
+  )
+  await chmod(path, 0o755)
+}
+const installs = async (): Promise<string> => {
+  const file = join(state, 'bun-calls')
+  return existsSync(file) ? readFile(file, 'utf8') : ''
+}
+
+describe('factory land of a rebase that moves a lockfile', () => {
+  test('the locked install runs before the check on the rebased head', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await fakeBun()
+    // the default branch moves its lockfile after the branch was cut, so the land rebases over the bump
+    await masterMoves('bun.lock', 'basalt-ui 3.21.0\n')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await installs()).toBe('bun install --frozen-lockfile\n')
+  })
+
+  test('a rebase that moves no lockfile runs no install', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await fakeBun()
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await installs()).toBe('')
+  })
+})
