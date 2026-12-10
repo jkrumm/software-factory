@@ -27,6 +27,7 @@ export function TeamSection({ now }: { now: number }) {
     <ListCard
       name="factory-team"
       title="Team"
+      label="the team"
       info="Each standing member and the line its last shift ended on. The lamp is lit only while a shift runs, a grey line ended with nothing done, and the week's spend shows past 80 % of its budget."
       query={query}
       empty={rows.length === 0}

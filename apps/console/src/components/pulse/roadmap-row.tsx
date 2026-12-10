@@ -8,8 +8,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/u
 import { Pressable } from 'basalt-ui/ui/button'
 import { Progress } from 'basalt-ui/ui/progress'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
+import type { SizeClass } from 'basalt-ui/page'
 import {
   chunkSentence,
+  clusterMarks,
   donePercent,
   estimateBar,
   estimateWords,
@@ -31,13 +33,14 @@ import {
  * One grid for the row, its chunks and the header: name, rows done, the axis, the state word. A phone has no axis: the
  * name and the state stand on one line and the bar under them.
  */
-export const GRID = 'grid grid-cols-2 items-center gap-x-3 gap-y-1 @regular:grid-cols-24 @regular:gap-y-0'
+export const GRID =
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @regular:grid-cols-[minmax(0,8fr)_minmax(0,4fr)_minmax(0,9fr)_--spacing(28)] @regular:gap-y-0'
 export const SPAN = {
-  name: 'min-w-0 @regular:col-span-7 @wide:col-span-6',
-  bar: 'col-span-2 row-start-2 min-w-0 @regular:col-span-4 @regular:row-start-auto @wide:col-span-3',
-  axis: 'hidden min-w-0 @regular:col-span-9 @regular:block @wide:col-span-11',
+  name: 'min-w-0',
+  bar: 'col-span-2 row-start-2 min-w-0 @regular:col-span-1 @regular:row-start-auto',
+  axis: 'hidden min-w-0 items-center @regular:flex',
   state:
-    'col-start-2 row-start-1 min-w-0 justify-self-end @regular:col-span-4 @regular:col-start-auto @regular:row-start-auto @regular:justify-self-start',
+    'col-start-2 row-start-1 min-w-0 justify-self-end @regular:col-start-auto @regular:row-start-auto @regular:justify-self-start',
 } as const
 
 export type Axis = ReturnType<typeof chartLabels.axis>
@@ -45,9 +48,8 @@ export type Axis = ReturnType<typeof chartLabels.axis>
 /** The series colours as the variables the pair declares: the gates amber, the estimate blue, one kind one colour. */
 const GATE = 'var(--basalt-console-s4)'
 const ESTIMATE = 'var(--basalt-console-s1)'
-/** Today's rule is the brand, the one accent of the Console. */
-const TODAY = 'var(--basalt-brand)'
-
+/** The ground the marks stand on, so the estimate's line does not run through an open one. */
+const SURFACE = 'var(--basalt-inset)'
 const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
@@ -55,49 +57,59 @@ function DoneBar({ rows, sentence }: { rows: { done: number; total: number }; se
   return (
     <div className="flex items-center gap-2">
       <Progress value={donePercent(rows)} aria-label={sentence} className="min-w-0 flex-1" />
-      <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{rowsLabel(rows)}</span>
+      <span className="w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{rowsLabel(rows)}</span>
     </div>
   )
 }
 
 /** Gates are amber diamonds, dated reads open circles; each a 24 px target with its tooltip. */
 function Marks({ entry, axis }: { entry: PlanRoadmapEntry; axis: RoadmapAxis }) {
-  const { shown, off } = marksOnAxis(entry, axis)
+  const { shown } = marksOnAxis(entry, axis)
   return (
     <>
-      {shown.map(({ mark, at, words }, index) => (
+      {clusterMarks(shown).map(({ kind, at, count, words }) => (
         <span
-          key={`${mark.row ?? ''}-${mark.kind}-${index}`}
-          style={vars({ '--at': `${at}%`, '--tone': mark.kind === 'owner' ? GATE : ESTIMATE })}
+          key={`${kind}-${at}`}
+          style={vars({ '--at': `${at}%`, '--tone': kind === 'owner' ? GATE : ESTIMATE, '--surface': SURFACE })}
           className="absolute top-1/2 left-(--at) z-1 size-6 -translate-x-1/2 -translate-y-1/2"
         >
           <Tooltip label={words}>
-            <Pressable
-              size="fill"
-              aria-label={words}
-              data-testid={mark.kind === 'owner' ? 'roadmap-gate' : 'roadmap-read'}
-            >
+            <Pressable size="fill" aria-label={words} data-testid={kind === 'owner' ? 'roadmap-gate' : 'roadmap-read'}>
               <span className="flex size-full items-center justify-center">
-                {mark.kind === 'owner' ? (
+                {count > 1 ? (
+                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full border border-(--tone) bg-(--surface) text-xs tabular-nums">
+                    {count}
+                  </span>
+                ) : kind === 'owner' ? (
                   <span aria-hidden="true" className="size-2.5 shrink-0 rotate-45 bg-(--tone)" />
                 ) : (
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border-2 border-(--tone)" />
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 shrink-0 rounded-full border-2 border-(--tone) bg-(--surface)"
+                  />
                 )}
               </span>
             </Pressable>
           </Tooltip>
         </span>
       ))}
-      {off.length > 0 ? (
-        <span className="absolute top-1/2 right-0 z-1 h-6 -translate-y-1/2">
-          <Tooltip label={off.map((mark) => mark.title).join('; ')}>
-            <Pressable size="fill" aria-label={`${off.length} more beyond the axis`}>
-              <span className="px-1 text-xs text-muted-foreground tabular-nums">{`+${off.length}`}</span>
-            </Pressable>
-          </Tooltip>
-        </span>
-      ) : null}
     </>
+  )
+}
+
+/** The gates and reads the axis has no day for, as a count in the gutter beside it, so no line of the axis crosses it. */
+function Beyond({ entry, axis }: { entry: PlanRoadmapEntry; axis: RoadmapAxis }) {
+  const { off } = marksOnAxis(entry, axis)
+  return (
+    <span className="flex h-6 w-8 shrink-0 justify-end">
+      {off.length > 0 ? (
+        <Tooltip label={off.map((mark) => mark.title).join('; ')}>
+          <Pressable size="none" aria-label={`${off.length} more beyond the axis`} data-testid="roadmap-beyond">
+            <span className="flex h-6 min-w-6 items-center justify-end px-1 text-xs text-muted-foreground tabular-nums">{`+${off.length}`}</span>
+          </Pressable>
+        </Tooltip>
+      ) : null}
+    </span>
   )
 }
 
@@ -107,33 +119,36 @@ function Track({
   axis,
   ticks,
   most,
+  dense,
 }: {
   entry: PlanRoadmapEntry
   axis: RoadmapAxis
   ticks: Axis
   most: number
+  dense: boolean
 }) {
   const days = shippedDays(entry, axis)
   const estimate = estimateBar(entry, axis)
   return (
-    <div data-testid="roadmap-track" className="relative h-9">
+    <div data-testid="roadmap-track" className={cn('relative min-w-0 flex-1', dense ? 'h-6' : 'h-9')}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         {ticks.ticks.map((tick) => (
           <span key={tick.at} {...tick.line} />
         ))}
+        {/* today is a reference, not a series: the ink, no hue of its own */}
         <span
-          style={vars({ '--at': `${percentOf(axis, axis.now)}%`, '--tone': TODAY })}
-          className="absolute inset-y-0 left-(--at) w-px bg-(--tone)"
+          style={vars({ '--at': `${percentOf(axis, axis.now)}%` })}
+          className="absolute inset-y-0 left-(--at) w-px bg-muted-foreground"
         />
       </div>
       <div
         style={vars({ '--shipped': `${SHIPPED_PERCENT}%` })}
-        className="pointer-events-none absolute bottom-1 left-0 w-(--shipped)"
+        className={cn('pointer-events-none absolute left-0 w-(--shipped)', dense ? 'bottom-0.5' : 'bottom-1')}
       >
         <MiniBars
           points={shippedValues(days, most).map((value) => ({ value: value === 0 ? null : value }))}
           max={most}
-          height={24}
+          height={dense ? 20 : 24}
           sentence={shippedSentence(entry, days)}
           summary=""
         />
@@ -141,12 +156,32 @@ function Track({
       {estimate ? (
         <span
           style={vars({ '--from': `${estimate.from}%`, '--span': `${estimate.span}%`, '--tone': ESTIMATE })}
-          className="absolute top-1/2 left-(--from) h-6 w-(--span) -translate-y-1/2"
+          className="absolute top-1/2 left-(--from) h-6 w-(--span) min-w-6 -translate-y-1/2"
         >
           <Tooltip label={estimateWords(entry)}>
             <Pressable size="fill" aria-label={estimateWords(entry)} data-testid="roadmap-estimate">
-              <span aria-hidden="true" className="flex size-full items-center">
-                <span className="w-full border-t-2 border-dashed border-(--tone)" />
+              <span aria-hidden="true" className="block size-full" />
+            </Pressable>
+          </Tooltip>
+        </span>
+      ) : null}
+      {/* the line is as long as the estimate, 12 px at least so a few hours still show; its target above is 24 px */}
+      {estimate ? (
+        <span
+          aria-hidden="true"
+          style={vars({ '--from': `${estimate.from}%`, '--span': `${estimate.span}%`, '--tone': ESTIMATE })}
+          className="pointer-events-none absolute top-1/2 left-(--from) w-(--span) min-w-3 border-t-2 border-dashed border-(--tone)"
+        />
+      ) : null}
+      {estimate === null ? (
+        <span
+          style={vars({ '--at': `${percentOf(axis, axis.now)}%` })}
+          className="absolute top-1/2 left-(--at) size-6 -translate-y-1/2"
+        >
+          <Tooltip label={estimateWords(entry)}>
+            <Pressable size="fill" aria-label={estimateWords(entry)} data-testid="roadmap-unknown">
+              <span aria-hidden="true" className="flex size-full items-center pl-1 text-xs text-muted-foreground">
+                –
               </span>
             </Pressable>
           </Tooltip>
@@ -183,17 +218,21 @@ export function RoadmapRow({
   axis,
   ticks,
   most,
+  size,
 }: {
   entry: PlanRoadmapEntry
   axis: RoadmapAxis
   ticks: Axis
   most: number
+  /** the tablet's row is one line of 24 px, so every plan's state stands on one screen; the desk has room for a long name */
+  size: SizeClass
 }) {
+  const dense = size === 'medium'
   const sentence = sentenceOf(entry)
   return (
     <li data-testid="roadmap-row" className="flex min-w-0 flex-col">
       <Collapsible>
-        <div className={cn(GRID, 'rounded-md px-2 py-0.5 hover:bg-muted')}>
+        <div className={cn(GRID, 'rounded-md px-2 hover:bg-muted', dense ? 'py-0' : 'py-0.5')}>
           <div className={cn(SPAN.name, 'flex items-center gap-1')}>
             {entry.chunks.length > 0 ? (
               <CollapsibleTrigger
@@ -212,16 +251,19 @@ export function RoadmapRow({
               to="/projects/$name/plan"
               params={{ name: projectOfPlan(entry.plan) }}
               title={entry.title}
-              className={cn(LINK, 'min-h-6 min-w-0 truncate content-center text-sm font-semibold')}
+              className={cn(LINK, 'flex min-h-6 min-w-6 items-center text-sm font-semibold')}
             >
-              {entry.title}
+              <span className={cn('min-w-0', size === 'expanded' ? 'line-clamp-3 wrap-anywhere' : 'truncate')}>
+                {entry.title}
+              </span>
             </Link>
           </div>
           <div className={SPAN.bar}>
             <DoneBar rows={entry.rows} sentence={sentence} />
           </div>
           <div className={SPAN.axis}>
-            <Track entry={entry} axis={axis} ticks={ticks} most={most} />
+            <Track entry={entry} axis={axis} ticks={ticks} most={most} dense={dense} />
+            <Beyond entry={entry} axis={axis} />
           </div>
           <div className={SPAN.state}>
             <Badge tone={stateTone(entry.state)}>{STATE_WORDS[entry.state]}</Badge>

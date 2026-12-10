@@ -3,7 +3,7 @@ import { RunwayModel } from '@software-factory/contract'
 import { laterLine, planNext, runwayRows, runwayWords, shippedIn } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
-import { routePlans } from './roadmap-fixture.ts'
+import { manyPlansOf, routePlans } from './roadmap-fixture.ts'
 import { api } from './seed.ts'
 
 /**
@@ -109,10 +109,7 @@ test('the runway shows the total and a row per project of the read, the shortest
   await expect(card.getByTestId('runway-later')).toHaveText(laterLine(model.later) ?? '')
 })
 
-test('the counts line equals Needs you, Reading and the shipped read, and the page only reads', async ({
-  page,
-  apiUrl,
-}) => {
+test('the counts line equals Reading and the shipped read, and the page only reads', async ({ page, apiUrl }) => {
   // a Report of its own, so To read holds a line whatever other files marked read
   await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: 'Pulse to-read line', content: '# Pulse to-read line\n' })
   const writes: string[] = []
@@ -122,13 +119,12 @@ test('the counts line equals Needs you, Reading and the shipped read, and the pa
   await routePlans(page)
   await page.goto('/')
   const counts = page.getByTestId('pulse-counts')
-  await expect(counts.locator('[data-count="waits"]')).toBeVisible()
   await expect(counts.locator('[data-count="read"]')).toBeVisible()
   await expect(counts.locator('[data-count="shipped"]')).toBeVisible()
   await networkQuiet(page)
-  const needs = await api<{ counts: { yours: number } }>(apiUrl, '/v1/needs')
+  // what waits on him is the headline's and the nav badge's figure, not a third on this line
+  await expect(counts.locator('[data-count="waits"]')).toHaveCount(0)
   const since = await api<{ categories: { shipped: { count: number } } }>(apiUrl, '/v1/since')
-  expect(await figure(page, 'waits')).toBe(needs.counts.yours)
   expect(await figure(page, 'shipped')).toBe(since.categories.shipped.count)
   const toRead = await figure(page, 'read')
   expect(toRead).toBeGreaterThan(0)
@@ -140,15 +136,24 @@ test('the counts line equals Needs you, Reading and the shipped read, and the pa
 
 test('Waits on you and To read show their lines and open the right item', async ({ page, apiUrl }) => {
   await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: 'Pulse opens this one', content: '# Opens\n' })
-  const { next } = await api<{ next: { kind: string; ref: string }[] }>(apiUrl, '/v1/needs')
+  const { next, counts } = await api<{ next: { kind: string; ref: string }[]; counts: { yours: number } }>(
+    apiUrl,
+    '/v1/needs',
+  )
   const act = next.find((line) => ['errand', 'decision', 'review', 'gate', 'comment'].includes(line.kind))
   await routePlans(page)
   await page.goto('/')
   const waits = page.getByTestId('waits-line')
-  await expect(waits).toHaveCount(Math.min(5, next.length))
+  await expect(waits).toHaveCount(Math.min(4, next.length))
+  // the lit lines and the "N more" under them add up to Needs you's own count
+  const lit = next.filter((line) => ['errand', 'decision', 'review', 'gate', 'comment'].includes(line.kind)).length
+  const more = page.getByTestId('pulse-waits').getByRole('link', { name: /more on Needs you/ })
+  const rest = counts.yours - Math.min(4, lit)
+  if (rest > 0) await expect(more).toHaveText(`${rest} more on Needs you`)
+  else await expect(more).toHaveCount(0)
   const reads = page.getByTestId('read-line')
   await expect(reads.first()).toBeVisible()
-  expect(await reads.count()).toBeLessThanOrEqual(5)
+  expect(await reads.count()).toBeLessThanOrEqual(4)
   // no line carries a second line of words: each is one row of its card
   for (const line of [...(await waits.all()), ...(await reads.all())]) {
     expect((await line.boundingBox())?.height ?? 99).toBeLessThan(44)
@@ -207,6 +212,24 @@ test('the roadmap reads the seeded world: a row for each plan of the live read',
   if (roadmap.entries.length === 0 && roadmap.folded.count === 0)
     await expect(card).toContainText('No plan has an open row')
   else await expect(page.getByTestId('roadmap-row')).toHaveCount(roadmap.entries.length)
+})
+
+test.describe('twelve plans on the tablet', () => {
+  test.use({ viewport: { width: 1180, height: 820 } })
+
+  test('every plan state and the lists stand on one screen, and no line crosses a count', async ({ page }) => {
+    await page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: manyPlansOf(Date.now()) }))
+    await page.goto('/')
+    const rows = page.getByTestId('roadmap-row')
+    await expect(rows).toHaveCount(12)
+    await networkQuiet(page)
+    for (const id of ['pulse-waits', 'pulse-read']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 })
+    await expect(rows.last()).toBeInViewport({ ratio: 1 })
+    const line = await rows.first().getByTestId('roadmap-estimate').boundingBox()
+    const count = await rows.first().getByTestId('roadmap-beyond').boundingBox()
+    if (!line || !count) throw new Error('the row draws no estimate or no count')
+    expect(line.x + line.width).toBeLessThanOrEqual(count.x)
+  })
 })
 
 interface Reach {
