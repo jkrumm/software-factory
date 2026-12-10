@@ -8,6 +8,8 @@ needs:
     days: 7
   - row: "#4001"
     days: 7
+issue: 6543
+outcome: done
 facts:
   why: "Three rows empty a word and leave it parsed. After `ren-spec-waits-leave` a plan row's `checkpoint: spec` means nothing. After `ren-judge-leaves` some classes of `factory issue ask` only answer \"decide it yourself\". After `ren-loop-issues-last-caps` no code answers the queue reason `cap`, and no Issue stands under `spec`. A word that parses and does nothing is one more thing a reader of the contract has to rule out (maturity check M1, finding 7)."
   what: "`packages/contract/src/plan-file.ts` (`checkpoint`; the way `stable_days` is retired there: read, warned, never evaluated), `DECISION_CLASSES` and `DECISION_CLASS_WORDS` in `packages/contract/src/checkpoints.ts`, `QUEUE_REASONS` in `packages/contract/src/capacity.ts`, the reason table in `packages/contract/src/work-words.ts`, `docs/plan.md` and `docs/language.md`."
