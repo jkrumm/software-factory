@@ -9,10 +9,7 @@ import { numberOf } from '@/lib/flow'
 import { PLAN_ROW_WORDS, planSummary, planWhy } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { Alert } from 'basalt-ui/ui/alert'
-import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
-
-/** A column that a narrow pane folds under the row's title. */
-const WIDE_CELL = 'hidden @regular:table-cell'
+import { LINK, Mono, None, NUM, Table, TD, TH, WIDE_CELL } from './parts'
 
 const POPOVER_LINK =
   'inline-flex items-center gap-1 rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'

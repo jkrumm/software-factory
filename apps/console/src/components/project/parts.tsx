@@ -7,6 +7,8 @@ import { Table as StaticTable, TableBody, TableHeader, TableRow } from 'basalt-u
 export const TH = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
 export const TD = 'px-3 py-2 align-top'
 export const NUM = 'text-right tabular-nums'
+/** A column that a narrow pane folds under the row's title (the table `wraps`). */
+export const WIDE_CELL = 'hidden @regular:table-cell'
 export const LINK =
   'rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:underline'
 
