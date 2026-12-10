@@ -1,8 +1,10 @@
 import {
   DECISION_LIMITS,
   EXHIBIT_KINDS,
-  OWNER_CLASSES,
+  DECISION_CLASSES,
+  RETIRED_DECISION_CLASSES,
   type DecisionClass,
+  type StoredDecisionClass,
   type Exhibit,
 } from '@software-factory/contract'
 import type { Id } from '../../kernel/ids.ts'
@@ -47,7 +49,7 @@ export interface NoAnswer {
  * (`docs/language.md`, Decision). `class` and `whyYours` are null only on a Decision asked before they existed.
  */
 export interface DecisionForm {
-  class: DecisionClass | null
+  class: StoredDecisionClass | null
   whyYours: string | null
   question: string
   recommendation: string
@@ -68,7 +70,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 
-const classList = OWNER_CLASSES.join(' | ')
+const classList = DECISION_CLASSES.join(' | ')
 
 /** The distinct node ids of a Mermaid figure: what `diagramNodes` limits. Header, style and comment lines name none. */
 export function mermaidNodes(source: string): number {
@@ -222,15 +224,13 @@ function readExhibit(
 }
 
 /**
- * What a lead is told when its ask is not the owner's: no class, or one that does not reach him (`own_surface`,
- * `owner_fact`). Null for any other class, which `readDecisionForm` reads or refuses.
+ * What a lead is told when its ask is not the owner's: no class, or a retired one. Null for any other class, which
+ * `readDecisionForm` reads or refuses.
  */
 export function yoursSay(raw: unknown): string | null {
   const claimed = isRecord(raw) ? text(raw.class) : null
-  if (claimed !== null && claimed !== 'own_surface' && claimed !== 'owner_fact') return null
-  const say =
-    'Decide it yourself: take the option a revert undoes, and write "Decided: <choice>. Revert: <how>" into the pull request description.'
-  return claimed === 'owner_fact' ? `${say} An act of his hands is \`factory errand raise\`.` : say
+  if (claimed !== null && !(RETIRED_DECISION_CLASSES as readonly string[]).includes(claimed)) return null
+  return 'Decide it yourself: take the option a revert undoes, and write "Decided: <choice>. Revert: <how>" into the pull request description. An act of his hands is `factory errand raise`.'
 }
 
 /**
@@ -244,7 +244,7 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
 
   let decisionClass: DecisionClass | null = null
   const rawClass = text(body.class)
-  if (rawClass !== null && (OWNER_CLASSES as readonly string[]).includes(rawClass)) {
+  if (rawClass !== null && (DECISION_CLASSES as readonly string[]).includes(rawClass)) {
     decisionClass = rawClass as DecisionClass
   } else {
     problem(

@@ -49,7 +49,7 @@ test('the skill block says each reason word once per count, with its stored kind
   const block = renderSkillBlock()
   expect(block).toContain('| on you | `decision`, `review`, `errand`, `paused` | you |')
   expect(block).toContain('| the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |')
-  expect(block).toContain('| the accounts | `window`, no queue reason, `cap` | the machine or the clock |')
+  expect(block).toContain('| the accounts | `window`, no queue reason, `cap` (history) | the machine or the clock |')
   expect(block).not.toMatch(/Ready|Held/)
 })
 

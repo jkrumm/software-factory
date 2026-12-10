@@ -2863,8 +2863,8 @@ export type RetroModel = z.infer<typeof RetroModel>
 export const PULSE_STATES = ['running', 'waiting', 'ready', 'held'] as const
 export type PulseState = (typeof PULSE_STATES)[number]
 
-/** Why an Issue is held on purpose: the queue or its project drains, a filed date, a gate outside the chain, another Issue, a Spec, or its plan is paused or shelved. */
-export const HOLD_KINDS = ['drain', 'date', 'gate', 'chain', 'spec', 'plan_paused', 'plan_shelved'] as const
+/** Why an Issue is held on purpose: the queue or its project drains, a filed date, a gate outside the chain, another Issue, or its plan is paused or shelved. */
+export const HOLD_KINDS = ['drain', 'date', 'gate', 'chain', 'plan_paused', 'plan_shelved'] as const
 export type HoldKind = (typeof HOLD_KINDS)[number]
 
 const HELD_KINDS: ReadonlySet<string> = new Set<HoldKind>(HOLD_KINDS)

@@ -1,5 +1,5 @@
 import {
-  type DecisionClass,
+  type StoredDecisionClass,
   INTAKE_KINDS,
   type NeedItem,
   type NeedKind,
@@ -33,7 +33,7 @@ export function defaultWhen(defaultAt: string, now: number): string {
 }
 
 /** The words of a Decision's class on the card: why the choice is the owner's (the field is called class; no screen says it). */
-export const DECISION_CLASS_LABEL: Record<DecisionClass, string> = {
+export const DECISION_CLASS_LABEL: Record<StoredDecisionClass, string> = {
   direction: 'Product direction',
   look: 'A look you have not seen',
   own_surface: 'A surface of your own',

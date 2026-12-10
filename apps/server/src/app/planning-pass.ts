@@ -182,7 +182,7 @@ async function fileFor(
         ...plan,
         ...(seat?.ok ? { seat: seat.value.seat } : {}),
         ...(row.lane ? { lane: row.lane } : {}),
-        ...(row.checkpoint ? { checkpoint: row.checkpoint } : {}),
+        ...(row.checkpoint === 'gate' ? { checkpoint: row.checkpoint } : {}),
       },
       actor: 'factory',
     },

@@ -10,7 +10,6 @@ export const QUEUE_REASONS = [
   'chain',
   'line',
   'finalizing',
-  'spec',
   'date',
   'gate',
   'plan_paused',
@@ -26,12 +25,19 @@ export const QUEUE_REASONS = [
   'lane',
   'claim',
   'window',
-  'cap',
   'aim',
 ] as const
 
-/** What each queue reason means, for the generated table of `docs/language.md`: a `Record` over every reason, so a new one fails `tsc` until it has its line. */
-export const QUEUE_REASON_MEANS: Record<(typeof QUEUE_REASONS)[number], string> = {
+/**
+ * Kinds no admission answers any more. Stored queue intervals and old events carry them: a live list never holds one, and
+ * only a reader of history names one (`test/history-kinds.test.ts`).
+ */
+export const HISTORY_QUEUE_KINDS = ['spec', 'cap'] as const
+export const STORED_QUEUE_KINDS = [...QUEUE_REASONS, ...HISTORY_QUEUE_KINDS] as const
+export type StoredQueueKind = (typeof STORED_QUEUE_KINDS)[number]
+
+/** What each queue reason means, for the generated table of `docs/language.md`: a `Record` over every stored kind, so a new one fails `tsc` until it has its line. */
+export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   chain: 'an Issue it is after has not closed yet',
   line: "the repo's line is stopped by an unsolved incident: only its fix is admitted",
   finalizing: 'the previous attempt is still being finalized',
@@ -51,7 +57,7 @@ export const QUEUE_REASON_MEANS: Record<(typeof QUEUE_REASONS)[number], string> 
   lane: "the repo's lane (a resource in `lanes:`) has its leads running",
   claim: 'the repo has all the places its `leads:` or, below it, its places count allows',
   window: "every account's 5-hour or weekly window is used up until its reset",
-  cap: 'retired: only intervals stored before 2026-12-01 carry it',
+  cap: 'history: only intervals stored before 2026-12-01 carry it',
   aim: 'as many leads run as the lead aim allows by the test line, the load, memory and the test slots, or two just started (its pace)',
 }
 

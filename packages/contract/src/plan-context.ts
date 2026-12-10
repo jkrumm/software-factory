@@ -94,14 +94,14 @@ export type PlanContextOverlap = z.infer<typeof PlanContextOverlap>
 
 export const PlanContextHold = z
   .strictObject({
-    kind: z.enum(['drain', 'date', 'gate', 'chain', 'spec', 'plan_paused', 'plan_shelved']),
-    /** what is held: the project or the whole queue (a drain), the date, the blocking Issue, or the Spec */
+    kind: z.enum(['drain', 'date', 'gate', 'chain', 'plan_paused', 'plan_shelved']),
+    /** what is held: the project or the whole queue (a drain), the date or the blocking Issue */
     subject: z.string(),
     /** a drain's setter; null: nobody is recorded (every other kind is set by nobody) */
     setBy: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
     since: at,
     reason: z.string().nullable(),
-    /** what ends it: a time, an Issue closing, a verdict, or the command that releases a drain */
+    /** what ends it: a time, an Issue closing, an answer, or the command that releases a drain */
     endsBy: z.string(),
     /** a drain's end the setter gave; null: only a word ends it */
     until: at.nullable(),

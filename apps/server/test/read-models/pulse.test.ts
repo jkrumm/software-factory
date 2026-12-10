@@ -61,7 +61,7 @@ describe('the four states', () => {
       queued('drain'),
       queued('date'),
       queued('chain'),
-      queued('spec'),
+      queued('gate'),
     ]
     const model = parse(pulseOf(facts({ issues })))
     const { running, waiting: waits, ready, held } = model.states
@@ -70,7 +70,7 @@ describe('the four states', () => {
     expect(new Set(all).size).toBe(issues.length)
     expect([running.count, waits.count, ready.count, held.count]).toEqual([2, 3, 4, 4])
     expect(ready.reasons).toEqual({ settling: 1, tests: 1, aim: 1, none: 1 })
-    expect(held.reasons).toEqual({ drain: 1, date: 1, chain: 1, spec: 1 })
+    expect(held.reasons).toEqual({ drain: 1, date: 1, chain: 1, gate: 1 })
   })
 
   test('an empty factory answers zeros and no limit', () => {
@@ -141,11 +141,11 @@ describe('holds', () => {
     expect(model.exceptions).toEqual([])
   })
 
-  test('a hold is no exception, however old: a drain with no setter, a chain or a Spec', () => {
+  test('a hold is no exception, however old: a drain with no setter, a chain or a gate', () => {
     const model = parse(
       pulseOf(
         facts({
-          issues: [queued('drain'), queued('chain', { since: ago(24 * 10) }), queued('spec', { since: ago(24 * 10) })],
+          issues: [queued('drain'), queued('chain', { since: ago(24 * 10) }), queued('gate', { since: ago(24 * 10) })],
           switches: {
             queue: {
               state: 'drain',
@@ -165,7 +165,7 @@ describe('holds', () => {
     expect(model.limit).toBeNull()
   })
 
-  test('a date, a chain and a Spec hold say what ends them', () => {
+  test('a date and a chain hold say what ends them', () => {
     const date = queued('date')
     date.queue = { kind: 'date', message: 'm', opensAt: ago(-5).toISOString() }
     const chain = queued('chain', { since: ago(24 * 10) })
@@ -179,7 +179,7 @@ describe('holds', () => {
       waiting('timer', { since: ago(5) }),
       waiting('external', { since: ago(50) }),
       queued('chain', { since: ago(30) }),
-      queued('spec', { since: ago(1) }),
+      queued('gate', { since: ago(1) }),
       issue('working', { since: ago(900) }),
     ]
     const model = parse(pulseOf(facts({ issues })))

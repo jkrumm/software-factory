@@ -16,26 +16,19 @@ const iso = z.iso.datetime({ offset: true })
  * the order "Decide and note it"); the exhibit shows the change where prose would narrate it. The limits are the form's:
  * `apps/server/src/domains/checkpoints/decision.ts` refuses each by name, `factory issue ask --help --full` states them.
  */
-export const DECISION_CLASSES = [
-  'direction',
-  'look',
-  'own_surface',
-  'spend',
-  'security',
-  'people',
-  'irreversible',
-  'owner_fact',
-] as const
+export const DECISION_CLASSES = ['spend', 'direction', 'irreversible', 'people', 'security', 'look'] as const
 export type DecisionClass = (typeof DECISION_CLASSES)[number]
 
 /**
- * The classes an ask reaches the owner with. `own_surface` and `owner_fact` reached him once and stored Decisions still
- * hold them: an ask in one of those, or in none, is the lead's to decide.
+ * Classes that reached the owner once: stored Decisions still hold them, and an ask in one of them, as in none, is the
+ * lead's to decide. Only a reader of stored Decisions takes a `StoredDecisionClass`.
  */
-export const OWNER_CLASSES = ['spend', 'direction', 'irreversible', 'people', 'security', 'look'] as const
+export const RETIRED_DECISION_CLASSES = ['own_surface', 'owner_fact'] as const
+export const STORED_DECISION_CLASSES = [...DECISION_CLASSES, ...RETIRED_DECISION_CLASSES] as const
+export type StoredDecisionClass = (typeof STORED_DECISION_CLASSES)[number]
 
-/** What each class covers, in the words the help, the refusal and the card use. */
-export const DECISION_CLASS_WORDS: Record<DecisionClass, string> = {
+/** What each class covers, in the words the card uses. */
+export const DECISION_CLASS_WORDS: Record<StoredDecisionClass, string> = {
   direction: 'what a product does for its users where no direction is stated',
   look: 'a choice of taste on what he will see, with two built variants or a described pair',
   own_surface: 'a new step or surface for the owner himself',
@@ -164,7 +157,7 @@ export const DecisionView = z
     repo: z.string(),
     attempt: z.number().int(),
     /** why the choice is the owner's; null on a Decision asked before the class existed */
-    class: z.enum(DECISION_CLASSES).nullable(),
+    class: z.enum(STORED_DECISION_CLASSES).nullable(),
     whyYours: z.string().nullable(),
     question: z.string(),
     recommendation: z.string(),
@@ -197,7 +190,7 @@ export type DecisionView = z.infer<typeof DecisionView>
 export const AskBody = z
   .object({
     attempt: z.number().int().min(1),
-    /** why the choice is the owner's: one of `OWNER_CLASSES`; any other ask is the lead's to decide */
+    /** why the choice is the owner's: one of `DECISION_CLASSES`; any other ask is the lead's to decide */
     class: z.string().optional(),
     /** one line: why this is his and not yours */
     whyYours: z.string().optional(),

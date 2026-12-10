@@ -40,12 +40,9 @@ import type { PortError, Result } from '../kernel/result.ts'
 import { ownerActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 
-/** A kind admission answers no more; the contract keeps it, since stored queue intervals carry it. */
-type RetiredReason = 'cap' | 'spec'
-
 /** The contract's list of reasons and the server's are one list: a reason added on one side fails `tsc` until it is on the other. */
-const queueReasonsMatch: [(typeof QUEUE_REASONS)[number]] extends [QueueReasonKind | RetiredReason]
-  ? [QueueReasonKind | RetiredReason] extends [(typeof QUEUE_REASONS)[number]]
+const queueReasonsMatch: [(typeof QUEUE_REASONS)[number]] extends [QueueReasonKind]
+  ? [QueueReasonKind] extends [(typeof QUEUE_REASONS)[number]]
     ? true
     : never
   : never = true

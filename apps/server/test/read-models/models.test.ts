@@ -985,7 +985,8 @@ describe('one definition of running, paused, ready, held and checking', () => {
 describe('the three counts with their reasons', () => {
   test('one Issue per reason lands under its word and its count, and the counts add up to the open Issues', async () => {
     await sql`TRUNCATE factory.issues CASCADE`
-    const kinds = Object.keys(REASONS) as ReasonKind[]
+    // the live queue answers no history kind
+    const kinds = (Object.keys(REASONS) as ReasonKind[]).filter((kind) => !REASONS[kind].history)
     const queue = new Map<string, { kind: (typeof QUEUE_REASONS)[number]; message: string; opensAt: null }>()
     for (const [i, kind] of kinds.entries()) {
       const id = `issue_${i + 1}`

@@ -49,10 +49,10 @@ The table is generated from the factory's contract: say its words, never the sto
 | the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |
 | the test line | `tests` | the machine |
 | the repo | `claim`, `lane` | the machine |
-| the accounts | `window`, no queue reason, `cap` | the machine or the clock |
+| the accounts | `window`, no queue reason, `cap` (history) | the machine or the clock |
 | not before a date | `date` | the clock |
 | on a gate | `gate` | the machine |
-| on you | `spec` | you |
+| on you | `spec` (history) | you |
 
 **In work**
 

@@ -415,7 +415,6 @@ function shippedProjectsOf(closed) {
 
 const NOT_A_FIX_LINE = new Set([
   'chain',
-  'spec',
   'date',
   'gate',
   'finalizing',

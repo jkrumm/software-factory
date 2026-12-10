@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DECISION_CLASSES, type NeedItem } from '@software-factory/contract'
+import { STORED_DECISION_CLASSES, type NeedItem } from '@software-factory/contract'
 import {
   deskGroups,
   decisionParts,
@@ -46,7 +46,7 @@ test('silenceWords marks the option taken with no answer, and says so once it is
 })
 
 test('every class of a Decision has the words the card shows, and none says the field name', () => {
-  for (const decisionClass of DECISION_CLASSES) expect(DECISION_CLASS_LABEL[decisionClass]).toBeTruthy()
+  for (const decisionClass of STORED_DECISION_CLASSES) expect(DECISION_CLASS_LABEL[decisionClass]).toBeTruthy()
   expect(Object.values(DECISION_CLASS_LABEL).some((words) => /class/i.test(words))).toBe(false)
 })
 
