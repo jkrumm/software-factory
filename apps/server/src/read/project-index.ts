@@ -38,7 +38,7 @@ import {
 import { percentile } from './stats.ts'
 
 /**
- * The Projects table's one read: every project with what it has now, what it shipped by the hour, how long its Issues
+ * The Projects table's one read: every project with what it has now, when it last shipped, how long its Issues
  * took and waited, its production lamp, its plan, its hygiene and its newest digest. Read-only SQL; the rules of each
  * figure are the contract's (`ProjectIndexRow`).
  */
