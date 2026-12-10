@@ -60,7 +60,7 @@ describe('factory land of a rebase that moves a lockfile', () => {
     expect(existsSync(await owedPath())).toBe(false)
   })
 
-  test('a rebase that deletes the lockfile clears the install it owed', async () => {
+  test('a repo with no lockfile clears the install a rebase owed', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await fakeBun()
     await masterMoves('more.txt', 'more\n')
