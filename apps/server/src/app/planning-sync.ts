@@ -1,5 +1,6 @@
 import type { CapacityStore } from '../domains/capacity/ports.ts'
-import { knownBlobs, syncedFolder } from '../domains/planning/folder.ts'
+import { isDonePath } from '@software-factory/contract/plan-folder'
+import { knownBlobs, planGone, syncedFolder } from '../domains/planning/folder.ts'
 import type { GatePorts } from '../domains/planning/gates.ts'
 import type { PlanningStore, ProjectSource, RepoRef } from '../domains/planning/ports.ts'
 import {
@@ -72,11 +73,16 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
     const projects = await planning.projects()
     const plans = await planning.plans()
     const blobs = new Map<string, ReadonlyMap<string, string>>()
+    /** the repos whose plan folder the store holds something of */
+    const planned = new Set<string>()
     for (const { name, repo } of projects) {
       const own = plans.filter((plan) => plan.project === name)
-      blobs.set(repo, knownBlobs(own, await planning.planRows(name)))
+      const rows = await planning.planRows(name)
+      blobs.set(repo, knownBlobs(own, rows))
+      // a row that left the folder stays stored, closed, for good: it says nothing about a folder that is there now
+      if (own.length > 0 || rows.some((row) => row.open || isDonePath(row.path))) planned.add(repo)
     }
-    return ok({ projects, blobs, open: await reads.open() })
+    return ok({ projects, blobs, planned, open: await reads.open() })
   })
   if (!known.ok) return known
 
@@ -99,8 +105,13 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
   for (const ref of refs.values()) {
     const blobs = known.value.blobs.get(ref.path)
     const read = await deps.source.read(ref, { ...options, ...(blobs ? { known: blobs } : {}) })
-    if (read.ok) reads.push({ ref, read })
-    else errors.push(`${ref.path}: ${read.error.detail}`)
+    if (!read.ok) errors.push(`${ref.path}: ${read.error.detail}`)
+    // a default branch that lost its whole plan (a push that replaced the tree) is no answer: nothing of it is stored
+    else if (known.value.planned.has(ref.path) && planGone(read.value))
+      errors.push(
+        `${ref.path}: docs/plan is gone from the default branch and there is no docs/plan.yaml: read as a failure, its stored rows are kept (to remove the plan on purpose, commit an empty docs/plan.yaml: \`version: 1\` and \`rows: []\`)`,
+      )
+    else reads.push({ ref, read })
   }
 
   const stored = await deps.uow.run(async (stores) => {

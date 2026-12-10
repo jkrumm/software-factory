@@ -1534,7 +1534,13 @@ class Lander {
     this.planChecked = head
   }
 
+  /**
+   * Pushes the checked sha, never a ref name: a pre-push hook runs after git was started and can commit onto the branch,
+   * and over HTTPS the remote helper resolves a ref name again after the hook. HEAD must be the checked head before the
+   * push and after it, and the remote must hold that sha.
+   */
   private async push(head: string): Promise<void> {
+    await this.headUnmoved(head, 'before the push')
     const target = this.repo.mode === 'pr' ? this.repo.branch : this.repo.base
     const listed = await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${target}`])
     if (listed === null) throw new Refused('push', 'git ls-remote origin failed', 'factory land again')
@@ -1545,8 +1551,8 @@ class Lander {
     }
     const cmd =
       this.repo.mode === 'pr'
-        ? ['git', 'push', `--force-with-lease=refs/heads/${target}:${remote}`, 'origin', `HEAD:refs/heads/${target}`]
-        : ['git', 'push', 'origin', `HEAD:refs/heads/${target}`]
+        ? ['git', 'push', `--force-with-lease=refs/heads/${target}:${remote}`, 'origin', `${head}:refs/heads/${target}`]
+        : ['git', 'push', 'origin', `${head}:refs/heads/${target}`]
     const ran = await this.sh.run(cmd)
     if (ran.code !== 0)
       throw new Refused(
@@ -1555,6 +1561,27 @@ class Lander {
         this.afterRejectedPush(ran),
       )
     this.out(`push: ${short(head)} to origin ${target}`)
+    const pushed = (await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${target}`]))?.split(/\s/)[0]
+    // unreadable says nothing: the push of the sha itself succeeded
+    if (pushed === undefined) this.out(`push: origin ${target} cannot be read back`)
+    else if (pushed !== head)
+      throw new Refused(
+        'push',
+        `origin ${target} is ${pushed ? short(pushed) : 'gone'} after the push of ${short(head)}: something else moved it`,
+        `git fetch origin ${target} && git log ${short(head)}..FETCH_HEAD, settle what it holds, then factory land again`,
+      )
+    await this.headUnmoved(head, 'during the push')
+  }
+
+  /** Refuses a HEAD that is no longer the head the checks passed on: a hook or a check committed onto the branch. */
+  private async headUnmoved(head: string, when: string): Promise<void> {
+    const now = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    if (now === head) return
+    throw new Refused(
+      'push',
+      `HEAD is ${now === null ? 'unreadable' : short(now)}, not the checked ${short(head)}: it moved ${when}, and only the checked head is pushed`,
+      `git log -p ${short(head)}..HEAD, then drop what the hook or check made (git reset --keep ${short(head)}) and fix it, then factory land again`,
+    )
   }
 
   /** The command after a rejected push: pushing again cannot pass a rule that demands a pull request. */
