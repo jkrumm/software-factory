@@ -32,6 +32,8 @@ export async function readRedSteps(
   return z.array(StepRow).parse(found)
 }
 
+const TotalRow = z.object({ step: z.string().nullable(), host: z.string().nullable(), runs: z.coerce.number().int() })
+
 const Row = z.object({
   id: z.coerce.number(),
   at: z.date(),
@@ -41,7 +43,6 @@ const Row = z.object({
   dirty: z.boolean().nullable(),
   branch: z.string().nullable(),
   host: z.string().nullable(),
-  total_runs: z.coerce.number(),
   results: z.coerce.number(),
   bad: z.coerce.number(),
   status: z.enum(['fail', 'flaky']).nullable(),
@@ -51,24 +52,27 @@ const Row = z.object({
   attempts: z.number().nullable(),
 })
 
-/** The red runs and the failed and flaky tests of one repo's slot steps; one statement, so runs and tests agree. */
+/**
+ * The red runs and the failed and flaky tests of one repo's slot steps: the newest runs and their tests in one statement,
+ * so the two agree, then the counts by step and by host over every run of the window. `totalRuns` is their sum; the counts
+ * are read last, so they hold a run recorded between the two statements and never miss a listed one.
+ */
 export async function readTestFailures(
   sql: SQL,
   options: { now: Date; repo: string; hours: number },
 ): Promise<TestFailuresModel> {
   const { now, repo, hours } = options
   const from = new Date(now.getTime() - hours * 3_600_000)
-  const found: unknown[] = await boundedRead(
-    sql,
-    TIMEOUT_MS,
-    (tx) => tx`
+  const [found, counted]: [unknown[], unknown[]] = await boundedRead(sql, TIMEOUT_MS, async (tx) => {
+    // the project's name, not the directory's: a second directory of a name goes by <name>~<hash>
+    const matching = tx`
+      FROM factory.step_costs s
+      JOIN factory.planning_projects p ON p.repo = s.repo AND p.name = ${repo}
+      WHERE s.at >= ${from} AND ${tx.unsafe(BAD_RUN)}`
+    const listed: unknown[] = await tx`
       WITH runs AS (
-        SELECT s.id, s.at, s.name, s.exit_code, s.vcs_ref_head_revision, s.dirty, s.branch, s.host,
-          count(*) OVER () AS total_runs
-        FROM factory.step_costs s
-        -- the project's name, not the directory's: a second directory of a name goes by <name>~<hash>
-        JOIN factory.planning_projects p ON p.repo = s.repo AND p.name = ${repo}
-        WHERE s.at >= ${from} AND ${tx.unsafe(BAD_RUN)}
+        SELECT s.id, s.at, s.name, s.exit_code, s.vcs_ref_head_revision, s.dirty, s.branch, s.host
+        ${matching}
         ORDER BY s.at DESC, s.id DESC LIMIT ${TEST_FAILURE_RUNS})
       SELECT runs.*, n.results, n.bad, t.status, t.test_suite_name, t.test_case_name, t.test_case_file, t.attempts
       FROM runs
@@ -80,8 +84,15 @@ export async function readTestFailures(
         FROM factory.test_results
         WHERE step_cost_id = runs.id AND test_case_result_status IN ('fail', 'flaky')
         ORDER BY test_case_result_status, id LIMIT ${TEST_FAILURE_NAMED}) t ON true
-      ORDER BY runs.at DESC, runs.id DESC, t.status, t.id`,
-  )
+      ORDER BY runs.at DESC, runs.id DESC, t.status, t.id`
+    // a row of one grouping set leaves the other column null
+    const totals: unknown[] = await tx`
+      SELECT s.name AS step, COALESCE(s.host, ${MINI}) AS host, count(*) AS runs
+      ${matching}
+      GROUP BY GROUPING SETS (1, 2)
+      ORDER BY 3 DESC, 1, 2`
+    return [listed, totals]
+  })
   const rows = z.array(Row).parse(found)
   const runs = new Map<number, TestFailuresModel['runs'][number]>()
   for (const row of rows) {
@@ -107,5 +118,9 @@ export async function readTestFailures(
         attempts: row.attempts ?? 1,
       })
   }
-  return { at: now.toISOString(), repo, hours, totalRuns: rows[0]?.total_runs ?? 0, runs: [...runs.values()] }
+  const totals = z.array(TotalRow).parse(counted)
+  const byStep = totals.flatMap(({ step, runs }) => (step === null ? [] : [{ step, runs }]))
+  const byHost = totals.flatMap(({ host, runs }) => (host === null ? [] : [{ host, runs }]))
+  const totalRuns = byStep.reduce((sum, row) => sum + row.runs, 0)
+  return { at: now.toISOString(), repo, hours, totalRuns, byStep, byHost, runs: [...runs.values()] }
 }

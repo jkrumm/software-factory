@@ -677,7 +677,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.test-failures',
           summary:
-            "one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file)",
+            "one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file); the newest runs are listed, and counts by step and by host cover them all",
         },
       },
     )
