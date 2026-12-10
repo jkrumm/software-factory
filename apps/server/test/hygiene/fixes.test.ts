@@ -346,6 +346,25 @@ const released = (daysAgo: number) => async () => new Date(NOW.getTime() - daysA
 const withBun = (table = TABLE, slot = ['env']): Tools => ({ ...defaultTools(), bun: fakeBun(table), slot })
 const MAKE_GREEN = 'check-fast:\n\t@echo green\n'
 
+/** A pre-push hook in the fixture's repo that leaves a marker and commits onto the branch being pushed. */
+function committingPrePush(work: string, n: number): string {
+  const marker = join(base, `pre-push-ran-${n}`)
+  const hook = join(work, '.git', 'hooks', 'pre-push')
+  writeFileSync(hook, `#!/bin/sh\ntouch "${marker}"\ngit commit -q --allow-empty -m notes\n`)
+  chmodSync(hook, 0o755)
+  return marker
+}
+
+/** A git that appends each command line to `log`, then runs the real git: the refspec a push sends is what the test reads. */
+function loggingGit(): { git: string; log: string } {
+  const n = ++counter
+  const log = join(base, `git-${n}.log`)
+  const script = join(base, `git-${n}`)
+  writeFileSync(script, `#!/bin/sh\necho "$*" >> "${log}"\nexec git "$@"\n`)
+  chmodSync(script, 0o755)
+  return { git: script, log }
+}
+
 describe('fixDeps', () => {
   test('bumps the patches past their cooldown, runs the check, pushes to the default branch; a minor is left to a lead', async () => {
     const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
@@ -365,6 +384,24 @@ describe('fixDeps', () => {
     const pkg = JSON.parse(git(f.origin, ['show', 'master:package.json']))
     expect(pkg.dependencies.hono).toBe('4.2.9')
     expect(pkg.devDependencies.typescript).toBe('5.8.0')
+  })
+
+  test('a pre-push hook that commits: the default branch takes the checked sha alone', async () => {
+    const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
+    const marker = committingPrePush(f.work, f.n)
+    const { git: logging, log } = loggingGit()
+    const entries = await fixDeps({ ...withBun(), git: logging }, f.checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+    })
+    expect(entries[0]).toMatchObject({ key: 'deps', outcome: 'fixed' })
+    const bump = git(f.throwaway, ['rev-parse', 'HEAD~1']).trim()
+    expect(existsSync(marker)).toBe(true)
+    expect(readFileSync(log, 'utf8')).toContain(`push -q origin ${bump}:refs/heads/master`)
+    expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(bump)
+    expect(git(f.origin, ['log', '--format=%s', 'master'])).not.toContain('notes')
   })
 
   test('a minor bump is no scripted commit: nothing is pushed and the finding stays for a lead', async () => {
@@ -688,8 +725,38 @@ const prInput = {
 }
 const callsOf = (dir: string): string => readFileSync(join(dir, 'calls.log'), 'utf8')
 
+/** A gh that opens the pull request, reads its checks green and merges nothing, so the bump branch stays on origin to be read. */
+function greenGh(): string {
+  const script = join(base, `gh-${++counter}`)
+  writeFileSync(
+    script,
+    `#!/bin/sh
+case "$1 $2" in
+  "repo view") echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":true,"mergeCommitAllowed":false}' ;;
+  "pr list") echo '[]' ;;
+  "pr create") echo "https://github.com/o/r/pull/7" ;;
+  "pr checks") echo '${GREEN}' ;;
+  "run list") echo '[{"status":"completed","conclusion":"success"}]' ;;
+esac
+`,
+  )
+  chmodSync(script, 0o755)
+  return script
+}
+
 describe('fixDeps for a repo that ships by pull request', () => {
   const files = { 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN }
+
+  test('a pre-push hook that commits: the bump branch takes the checked sha alone', async () => {
+    const f = fixture(files)
+    const marker = committingPrePush(f.work, f.n)
+    const { git: logging, log } = loggingGit()
+    await fixDeps({ ...byPr(greenGh()), git: logging }, f.checkout, prInput)
+    const bump = git(f.throwaway, ['rev-parse', 'HEAD~1']).trim()
+    expect(existsSync(marker)).toBe(true)
+    expect(readFileSync(log, 'utf8')).toContain(`push -q --force origin ${bump}:refs/heads/factory/hygiene-deps`)
+    expect(git(f.origin, ['log', '--format=%s', 'factory/hygiene-deps'])).not.toContain('notes')
+  })
 
   test('opens the pull request on its branch, waits for green CI and merges it by the allowed method', async () => {
     const f = fixture(files)
