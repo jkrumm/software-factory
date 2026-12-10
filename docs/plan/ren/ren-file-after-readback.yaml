@@ -1,0 +1,21 @@
+title: The factory skill files after the owner has answered the read-back, so a new Issue is not rewritten minutes later
+kind: docs
+repo: dotfiles
+seat:
+  role: light
+  moveUp: true
+facts:
+  why: |-
+    Hand-filed Issues reworked read 25 of 126 (19.8 %) in the week to 10 December 2026, against an aim of 10 % (Report artifact_01a26049-16f3-71c5-9537-5674b6a079af). Ten were release-window notes of a session that has since closed and one a relayed verdict. Of the other 14, 13 were amended or cancelled, and 10 of those reasons name something the owner said after the filing.
+  what: |-
+    skills/factory/SKILL.md, the section "Decide before you file", and nothing else.
+  change: |-
+    Extend the first bullet, which already says to read the rows back first, with when to file: on the owner's answer to that read-back, not before it. While the owner is still testing, designing or adding to the ask, the draft stays in the session and is filed once. Keep it to two sentences.
+  decided: |-
+    Advice in the skill only: no verb, field or refusal in front of a filing (this plan's).
+    An Issue the owner asks to file at once is filed at once (this plan's).
+  not: |-
+    config/global.CLAUDE.md, skills/plan, and any change to the factory's code.
+  acceptance: |-
+    skills/factory/SKILL.md says that an Issue is filed after the owner answered the read-back and that a moving ask is held as a draft.
+    make check passes.
