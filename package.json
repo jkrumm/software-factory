@@ -17,7 +17,7 @@
     "@shadcn/lint": "0.2.5",
     "@types/bun": "1.4.5",
     "basalt-config": "1.1.2",
-    "basalt-ui": "3.21.0",
+    "basalt-ui": "3.22.0",
     "fallow": "3.38.1",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
