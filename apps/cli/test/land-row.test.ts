@@ -150,6 +150,34 @@ describe('factory land: the row of the landed Issue', () => {
     expect(await moves('origin/master')).toHaveLength(1)
   })
 
+  /** The lead moves a row file to done/ itself, on its branch, with no key added. */
+  const movedByHand = async () => {
+    await mkdir(join(work, 'docs/plan/demo/done'), { recursive: true })
+    await git(work, 'mv', OPEN, DONE)
+    await git(work, 'commit', '--quiet', '-m', MOVE)
+  }
+
+  test('a row moved to done/ by hand gets its issue and outcome before the push', async () => {
+    await row()
+    await movedByHand()
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain(`land: row: added issue and outcome to ${DONE} (issue_7), committed`)
+    const moved = parse(await git(origin, 'show', `master:${DONE}`)) as Record<string, unknown>
+    expect(moved).toMatchObject({ title: 'A row', issue: 7, outcome: 'done' })
+  })
+
+  test("a hand move of another Issue's row that fails plan check is not pushed", async () => {
+    await row({ issue: 'issue_9' })
+    await movedByHand()
+    await writeFile(join(state, 'plan-check-fails'), '')
+    const before = await git(origin, 'rev-parse', BRANCH)
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain(`land: plan: refused: factory plan check ${DONE} failed`)
+    expect(await git(origin, 'rev-parse', BRANCH)).toBe(before)
+  })
+
   test('a move plan check refuses is undone and the land goes on', async () => {
     await row()
     await writeFile(join(state, 'plan-check-fails'), '')
