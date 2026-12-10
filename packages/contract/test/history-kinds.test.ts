@@ -5,20 +5,26 @@ import { HISTORY_QUEUE_KINDS, QUEUE_REASONS } from '../src/capacity.ts'
 
 const ROOT = join(import.meta.dir, '../../..')
 
-/** A file that handles queue kinds says one of these; elsewhere `spec` is an artifact and `cap` a limit. */
+/**
+ * A file that handles queue kinds says one of these; elsewhere `spec` is the document or the checkpoint. `cap` means
+ * nothing else as a string, so every file is read for it.
+ */
 const HANDLES_QUEUE_KINDS =
-  /\b(QUEUE_REASONS|QueueKind|queueKind|QueueReasons?|ReasonKind|HOLD_KINDS|HoldKind|PulseHold|queue_intervals)\b|queue\??\.kind/
+  /\b(QUEUE_REASONS|QueueKind|queueKind|QueueReasons?|ReasonKind|HOLD_KINDS|HoldKind|PulseHold|queue_intervals|QUEUE_GROUPS|CAPACITY_KINDS|WAIT_SUBJECTS|OWNED_ELSEWHERE_KINDS)\b|queue\??\.kind|interval\.kind/
 
 const KINDS = HISTORY_QUEUE_KINDS.join('|')
 /** A history kind as a value, or as the key of a table over kinds (its value a word or a row). */
 const NAMES_ONE = new RegExp(`(['"])(${KINDS})\\1|^\\s*(${KINDS}):\\s*(['"{]|row\\()`)
-/** A line that lists artifact kinds, where `spec` is the document. */
-const ARTIFACT_KINDS = /'concept'/
+/** A line about artifacts, where `spec` is the document. */
+const ABOUT_ARTIFACTS = /'concept'|factory\.artifacts/
+const NAMES_CAP = /(['"])cap\1/
 
 /** The history readers: each file and how many of its lines name a history kind. A new line elsewhere is a live use. */
 const READERS: Record<string, number> = {
   // the screens' word for a stored kind
   'apps/console/src/lib/work.ts': 2,
+  // the waits the throughput loop counts over stored intervals
+  'apps/server/src/kernel/throughput-limits.ts': 2,
   // folds stored `queue_intervals`
   'apps/server/src/read/queue-time.ts': 1,
   // the list itself and what each meant
@@ -39,8 +45,8 @@ describe('the history queue kinds', () => {
     for (const pattern of ['apps/*/src/**/*.{ts,tsx}', 'packages/*/src/**/*.ts', 'scripts/*.ts']) {
       for await (const path of new Glob(pattern).scan({ cwd: ROOT })) {
         const text = await Bun.file(join(ROOT, path)).text()
-        if (!HANDLES_QUEUE_KINDS.test(text)) continue
-        const lines = text.split('\n').filter((line) => NAMES_ONE.test(line) && !ARTIFACT_KINDS.test(line)).length
+        const names = HANDLES_QUEUE_KINDS.test(text) ? NAMES_ONE : NAMES_CAP
+        const lines = text.split('\n').filter((line) => names.test(line) && !ABOUT_ARTIFACTS.test(line)).length
         if (lines > 0) found[path] = lines
       }
     }
