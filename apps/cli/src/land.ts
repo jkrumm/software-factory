@@ -92,6 +92,10 @@ interface Options {
   log?: string
 }
 
+/** The merge driver every replay of this verb names: an append-only plan file resolves itself. */
+const PLAN_DRIVER = ['-c', 'merge.plan.driver=factory plan merge %O %A %B']
+const KEEP_MERGES = '--rebase-merges'
+
 type LandIo = Io & { logOutput?: boolean }
 
 /** A step that will not go on: which step, why, and the command to run next. */
@@ -1057,16 +1061,11 @@ class Lander {
       const driver = regenerates ? GENERATED_DRIVER : []
       await this.undoRenames()
       const range = await this.rebaseRange()
-      const from = range.length === 1 ? await this.sh.read(['git', 'merge-base', this.origin, 'HEAD']) : range.at(-1)
+      const from = range.includes('--onto')
+        ? range.at(-1)
+        : await this.sh.read(['git', 'merge-base', this.origin, 'HEAD'])
       const old = await this.sh.read(['git', 'rev-parse', 'HEAD'])
-      const ran = await this.sh.run([
-        'git',
-        '-c',
-        'merge.plan.driver=factory plan merge %O %A %B',
-        ...driver,
-        'rebase',
-        ...range,
-      ])
+      const ran = await this.sh.run(['git', ...PLAN_DRIVER, ...driver, 'rebase', ...range])
       if (ran.code !== 0) {
         await this.sh.run(['git', 'rebase', '--abort'])
         throw new Refused(
@@ -1075,6 +1074,8 @@ class Lander {
           `git rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
         )
       }
+      // no merge base reads as a failed comparison: the branch goes back
+      if (range.includes(KEEP_MERGES) && old) await this.keptWhatMergesHeld(from ?? '', base, old, driver)
       if (from && old) this.moved ??= { from, head: old }
       // the report names the head the branch sits at, even when the plan check below refuses
       this.head = (await this.sh.read(['git', 'rev-parse', 'HEAD'])) ?? this.head
@@ -1157,15 +1158,7 @@ class Lander {
     const exec = map
       .map(([from, to]) => `if [ -e ${from} ]; then git mv ${from} ${to} && git commit -q --amend --no-edit; fi`)
       .join('; ')
-    const moved = await this.sh.run([
-      'git',
-      '-c',
-      'merge.plan.driver=factory plan merge %O %A %B',
-      'rebase',
-      '--exec',
-      exec,
-      ...range,
-    ])
+    const moved = await this.sh.run(['git', ...PLAN_DRIVER, 'rebase', '--exec', exec, ...range])
     if (moved.code !== 0) {
       await this.sh.run(['git', 'rebase', '--abort'])
       this.out(
@@ -1239,9 +1232,50 @@ class Lander {
    */
   private async rebaseRange(): Promise<string[]> {
     const merged = this.mergedHead
-    if (merged && (await this.isAncestor(merged, 'HEAD')) && !(await this.isAncestor(merged, this.origin)))
-      return ['--onto', this.origin, merged]
-    return [this.origin]
+    const onto =
+      merged && (await this.isAncestor(merged, 'HEAD')) && !(await this.isAncestor(merged, this.origin))
+        ? ['--onto', this.origin, merged]
+        : [this.origin]
+    return (await this.carriesMerge(onto.at(-1) as string)) ? [KEEP_MERGES, ...onto] : onto
+  }
+
+  /**
+   * Whether the commits to replay hold a merge that brings in history the base lacks (a side branch, an imported
+   * repository): a plain rebase would flatten it. A merge of the base into the branch brings none, so alone it is
+   * dropped; beside one that does, every merge is kept.
+   */
+  private async carriesMerge(upstream: string): Promise<boolean> {
+    const merges = await this.sh.read(['git', 'rev-list', '--merges', '--parents', `${upstream}..HEAD`])
+    if (merges === null)
+      throw new Refused('rebase', 'the commits of the branch cannot be read', 'git status, then factory land again')
+    for (const line of merges.split('\n').filter(Boolean))
+      for (const parent of line.split(' ').slice(2)) if (!(await this.isAncestor(parent, this.origin))) return true
+    return false
+  }
+
+  /**
+   * `git rebase --rebase-merges` makes each merge anew: what the merge commit itself held (a hand resolution, an edit,
+   * files placed under a prefix by `read-tree`) is silently gone. The head must hold the old head's change replayed on
+   * the base, else the branch goes back.
+   */
+  private async keptWhatMergesHeld(from: string, base: string, old: string, driver: readonly string[]): Promise<void> {
+    const expected = await this.sh.read([
+      'git',
+      ...PLAN_DRIVER,
+      ...driver,
+      'merge-tree',
+      '--write-tree',
+      `--merge-base=${from}`,
+      base,
+      old,
+    ])
+    if (expected !== null && expected === (await this.sh.read(['git', 'rev-parse', 'HEAD^{tree}']))) return
+    await this.sh.run(['git', 'reset', '--hard', '--quiet', old])
+    throw new Refused(
+      'rebase',
+      `the rebase onto ${this.origin} made the merge commits anew and the result is not the branch's change, so it was undone: a merge commit holds content of its own`,
+      `git rebase --rebase-merges ${this.origin}, put back what the merge held (git show --remerge-diff <merge>), run the repo's check, /review the range, then factory land again`,
+    )
   }
 
   /**
