@@ -998,7 +998,10 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
 
 /** `slot run [--quick] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
-  return slotRun(slotArgs(words), io)
+  // Called from a git hook, the checks run here would inherit the hook's repo: git sets it for hooks, and it wins over
+  // `git -C` and the working directory, so a test's scratch repo commits into the checkout that is being pushed.
+  const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_INDEX_FILE: _index, ...env } = io.env
+  return slotRun(slotArgs(words), { ...io, env })
 }
 
 /** The flags and command of `slot run`, from the words after `slot`; an unknown one is a usage error. */

@@ -337,7 +337,18 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     await commit(path, { 'docs/plan/change/old.yaml': null })
     expect((await sync()).broken).toEqual([])
 
-    // the folder gone: the plan goes, its rows stay closed
+    // the whole plan gone from the branch (a push that replaced the tree): a read failure, nothing stored changes
+    const before = [await store.plans('app'), await rows(), await store.projects()]
+    await commit(path, { 'project.yaml': null, 'docs/plan.yaml': null })
+    await rm(join(path, 'docs/plan'), { recursive: true })
+    await git(path, 'commit', '-q', '-am', 'tree replaced')
+    const wiped = await sync()
+    expect(wiped.errors).toHaveLength(1)
+    expect(wiped.errors[0]).toContain('docs/plan is gone')
+    expect([await store.plans('app'), await rows(), await store.projects()]).toEqual(before)
+    await git(path, 'revert', '--no-edit', 'HEAD', 'HEAD~1')
+
+    // the folder gone, docs/plan.yaml there: the plan goes, its rows stay closed
     await rm(join(path, 'docs/plan'), { recursive: true })
     await git(path, 'commit', '-q', '-am', 'no folder')
     await sync()
