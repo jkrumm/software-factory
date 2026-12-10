@@ -73,7 +73,10 @@ const DEFAULT_POLL_MS = 15_000
 const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
 const RATE_LIMITED = /rate limit|abuse detection|secondary rate/i
-/** The lockfiles of the JS package managers, and the locked install that each one's check needs. */
+/**
+ * The lockfiles of the JS package managers, and the locked install that each one's check needs. The step host's bun install
+ * (remote-step.ts) is a separate path with its own flags.
+ */
 const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
   ['bun.lock', ['bun', 'install', '--frozen-lockfile']],
   ['bun.lockb', ['bun', 'install', '--frozen-lockfile']],
@@ -1494,14 +1497,11 @@ class Lander {
     }
   }
 
-  /** Whether the rebase moved a lockfile: the lockfiles of the head before it and of the rebased head differ. */
+  /** Whether the rebase moved a lockfile. An unreadable diff counts as moved: the install it may owe is the one that keeps a check off stale node_modules. */
   private async lockfileMovedSince(old: string | null): Promise<boolean> {
-    if (old === null)
-      throw new Refused('rebase', 'the head before the rebase cannot be read', 'git status, then factory land again')
+    if (old === null) return true
     const ran = await this.sh.run(['git', 'diff', '--quiet', old, 'HEAD', '--', ...LOCKFILES])
-    if (ran.code === 0) return false
-    if (ran.code === 1) return true
-    throw new Refused('rebase', `git diff of the lockfiles exited ${ran.code}`, 'git status, then factory land again')
+    return ran.code !== 0
   }
 
   /** The file in the git dir that holds the install the rebase owes the check. */
@@ -1514,6 +1514,11 @@ class Lander {
   /** A rebase that moved a lockfile owes the check its install; a rerun of a land that stopped before the check still owes it. */
   private async oweInstall(): Promise<void> {
     writeFileSync(await this.installOwedPath(), '')
+  }
+
+  /** Whether an earlier run of this land owes the check its install, which a rerun pays on its own check. */
+  private async installOwed(): Promise<boolean> {
+    return existsSync(await this.installOwedPath())
   }
 
   /**
@@ -1959,8 +1964,10 @@ class Lander {
       )
     if (/github\.com[:/]/i.test(url)) await this.defaultBranchNotRed()
     else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
-    if (this.options.noCi || this.rebaseMoved)
-      await this.check(this.options.noCi ? '--no-ci' : 'a rebase moved the head')
+    if (this.options.noCi || this.rebaseMoved || (await this.installOwed()))
+      await this.check(
+        this.options.noCi ? '--no-ci' : this.rebaseMoved ? 'a rebase moved the head' : 'an earlier run owed its check',
+      )
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */

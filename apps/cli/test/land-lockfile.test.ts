@@ -46,13 +46,15 @@ describe('factory land of a rebase that moves a lockfile', () => {
     expect(await installs()).toBe('')
   })
 
-  test('an install a stopped earlier run owed runs on the rerun', async () => {
+  test('an install a stopped earlier run owed runs on the rerun, in push mode', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await fakeBun()
-    await commitFile('bun.lock', 'basalt-ui 3.20.0')
     await masterMoves('more.txt', 'more\n')
+    // the rebase is already done: the rerun finds the branch on origin's master and rebases nothing
+    await git(work, 'pull', '--quiet', '--rebase', 'origin', 'master')
+    await commitFile('bun.lock', 'basalt-ui 3.20.0')
     await writeFile(await owedPath(), '')
-    const result = await land(['--no-ci']).done
+    const result = await land().done
     expect(result.code).toBe(0)
     expect(await installs()).toBe('bun install --frozen-lockfile\n')
     expect(existsSync(await owedPath())).toBe(false)
