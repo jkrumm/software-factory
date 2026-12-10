@@ -11,8 +11,8 @@ const DAY_S = 86_400
 const QUIET_S = 2 * DAY_S
 const GH_TIMEOUT_MS = 30_000
 /**
- * The newest pull requests read per state for their head branches. A head whose pull request is older than these stays unseen:
- * its branch stays a finding for a lead.
+ * The newest merged pull requests read for their head branches. A head whose pull request is older than these stays unseen:
+ * its branch stays a finding for a lead. Closed pull requests are asked per branch (`closedUnmergedAt`), so an old one is seen.
  */
 const MERGED_PRS = '1000'
 
@@ -80,8 +80,8 @@ async function idleSeconds(tools: Tools, worktree: string, now: number): Promise
  * `${branch} ${sha}` for each branch whose pull request is in `state` at that head. A squash or rebase merge leaves no merge
  * in git's history, so `git branch --merged` cannot see it; the pull request records the head it merged at, and a branch still
  * there is merged. A pull request closed unmerged keeps that head under `refs/pull/N/head`, so a branch still at it has its
- * commits there once the branch is gone. `base` narrows the read to pull requests into that branch; the open read takes every
- * base, since an open pull request into any branch that has the head would be closed by the fix. Undefined when gh cannot read
+ * commits there once the branch is gone. `base` narrows the read to pull requests into that branch, `head` to one head branch;
+ * the open read takes every base, since an open pull request into any branch that has the head would be closed by the fix. Undefined when gh cannot read
  * the repo, so a caller knows nothing from gh, not that no pull request exists.
  */
 async function pullRequestHeads(
@@ -89,6 +89,7 @@ async function pullRequestHeads(
   path: string,
   state: 'merged' | 'closed' | 'open',
   base?: string,
+  head?: string,
 ): Promise<Set<string> | undefined> {
   const result = await exec(
     [
@@ -98,6 +99,7 @@ async function pullRequestHeads(
       '--state',
       state,
       ...(base === undefined ? [] : ['--base', base]),
+      ...(head === undefined ? [] : ['--head', head]),
       '--limit',
       MERGED_PRS,
       '--json',
@@ -123,16 +125,27 @@ async function pullRequestHeads(
   }
 }
 
+/**
+ * Whether the remote branch `name` at `tip` is the head of a pull request closed unmerged and of no open one, so the fix may
+ * delete it and lose no commit. Asked for this branch alone: a bulk read of the newest closed pull requests misses an old one,
+ * and its branch would stay a finding forever. Unreadable gh counts as no.
+ */
+export async function closedUnmergedAt(tools: Tools, path: string, name: string, tip: string): Promise<boolean> {
+  const closed = await pullRequestHeads(tools, path, 'closed', undefined, name)
+  if (!closed?.has(`${name} ${tip}`)) return false
+  const open = await pullRequestHeads(tools, path, 'open', undefined, name)
+  return open !== undefined && !open.has(`${name} ${tip}`)
+}
+
 const reason = (merged: boolean, days: number): string | undefined =>
   merged ? 'merged' : days > STALE_DAYS ? `untouched ${days} days` : undefined
 
-/** One remote branch the scan flags, and why. `closedPr`: its tip is the head of a pull request closed unmerged, so the fix
- * may delete it and lose no commit (GitHub keeps that head); a lead's branch never is. */
+/** One remote branch the scan flags, and why; `tip` is the commit its origin ref points at. */
 export interface StaleBranch {
   name: string
+  tip: string
   why: string
   ts: number
-  closedPr: boolean
 }
 export interface StaleWorktree {
   worktree: Worktree
@@ -165,7 +178,7 @@ export async function scanStale(tools: Tools, path: string): Promise<StaleScan |
     .split('\n')
     .map((l) => l.trim().split(' '))
     .flatMap(([name, ts, tip]) =>
-      name?.startsWith('origin/') && name !== 'origin/HEAD' && name !== target && ts
+      name?.startsWith('origin/') && name !== 'origin/HEAD' && name !== target && ts && tip
         ? [{ name: name.slice(7), ts: Number(ts), tip }]
         : [],
     )
@@ -187,19 +200,11 @@ export async function scanStale(tools: Tools, path: string): Promise<StaleScan |
   const squashed = remote.length
     ? ((await pullRequestHeads(tools, path, 'merged', defaultName)) ?? new Set<string>())
     : new Set<string>()
-  // A closed head is deleted only when gh read the closed and the open pull requests: a branch that is also an open pull request's head stays.
-  const closed = remote.length ? await pullRequestHeads(tools, path, 'closed') : undefined
-  const open = closed && remote.length ? await pullRequestHeads(tools, path, 'open') : undefined
   const branches = remote
     .map((b) => ({
       name: b.name,
+      tip: b.tip,
       ts: b.ts,
-      closedPr:
-        closed !== undefined &&
-        open !== undefined &&
-        !leadBranchIssue(b.name) &&
-        closed.has(`${b.name} ${b.tip}`) &&
-        !open.has(`${b.name} ${b.tip}`),
       why: reason(
         (mergedRemote.has(b.name) || squashed.has(`${b.name} ${b.tip}`)) &&
           (b.tip !== defaultTip || now - b.ts >= QUIET_S),

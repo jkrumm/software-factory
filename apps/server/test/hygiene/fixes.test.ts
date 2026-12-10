@@ -91,6 +91,17 @@ function prGh(closed: string, open = '[]'): string {
   return script
 }
 
+/** A gh that answers `pr list --state closed` for one head only, as a bulk read of the newest pull requests would miss an old one. */
+function headGh(head: string, json: string): string {
+  const script = join(base, `gh-${++counter}`)
+  writeFileSync(
+    script,
+    `#!/bin/sh\ncase "$*" in *"--head ${head}"*) case "$*" in *"--state closed"*) printf '%s' '${json}' ;; *) printf '[]' ;; esac ;; *) printf '[]' ;; esac\n`,
+  )
+  chmodSync(script, 0o755)
+  return script
+}
+
 describe('fixStale', () => {
   test('deletes the merged remote branches and nothing else', async () => {
     const f = fixture()
@@ -118,6 +129,60 @@ describe('fixStale', () => {
     )
     expect(entries).toEqual([{ key: 'stale:branches', outcome: 'fixed', detail: 'deleted 1 remote branch' }])
     expect(remoteBranches(f.origin)).toEqual(['master', 'open-one'])
+  })
+
+  test('deletes an untouched branch whose pull request closed unmerged long ago, past the newest pull requests read', async () => {
+    const f = fixture()
+    branch(f.work, 'old-closed-one', 90)
+    git(f.throwaway, ['fetch', '-q', 'origin'])
+    const row = {
+      headRefName: 'old-closed-one',
+      headRefOid: git(f.work, ['rev-parse', 'old-closed-one']).trim(),
+      isCrossRepository: false,
+    }
+    const gh = headGh('old-closed-one', JSON.stringify([row]))
+    const entries = await fixStale({ ...tools, gh }, f.checkout, new Set(['stale:branches']))
+    expect(entries).toEqual([{ key: 'stale:branches', outcome: 'fixed', detail: 'deleted 1 remote branch' }])
+    expect(remoteBranches(f.origin)).toEqual(['master'])
+  })
+
+  test('a branch that moved on origin after the sweep fetched is refused, not deleted with its new commit', async () => {
+    const f = fixture()
+    branch(f.work, 'moved-two', 90)
+    git(f.throwaway, ['fetch', '-q', 'origin'])
+    const row = {
+      headRefName: 'moved-two',
+      headRefOid: git(f.work, ['rev-parse', 'moved-two']).trim(),
+      isCrossRepository: false,
+    }
+    // another clone moves the branch on origin; the sweep's remote-tracking ref (shared with f.work) still holds the old tip
+    const other = join(base, `other-${f.n}`)
+    git(base, ['clone', '-q', f.origin, other])
+    git(other, ['checkout', '-q', 'moved-two'])
+    git(other, ['commit', '-q', '--allow-empty', '-m', 'late'])
+    git(other, ['push', '-q', 'origin', 'moved-two'])
+    const gh = headGh('moved-two', JSON.stringify([row]))
+    const [entry] = await fixStale({ ...tools, gh }, f.checkout, new Set(['stale:branches']))
+    expect(entry).toMatchObject({ key: 'stale:branches', outcome: 'failed', detail: expect.stringContaining('0 of 1') })
+    expect(remoteBranches(f.origin)).toContain('moved-two')
+  })
+
+  test('a branch deleted on origin after the sweep fetched counts as deleted', async () => {
+    const f = fixture()
+    branch(f.work, 'gone-late', 90)
+    git(f.throwaway, ['fetch', '-q', 'origin'])
+    const row = {
+      headRefName: 'gone-late',
+      headRefOid: git(f.work, ['rev-parse', 'gone-late']).trim(),
+      isCrossRepository: false,
+    }
+    const other = join(base, `other-${f.n}`)
+    git(base, ['clone', '-q', f.origin, other])
+    git(other, ['push', '-q', 'origin', '--delete', 'gone-late'])
+    const gh = headGh('gone-late', JSON.stringify([row]))
+    const entries = await fixStale({ ...tools, gh }, f.checkout, new Set(['stale:branches']))
+    expect(entries).toEqual([{ key: 'stale:branches', outcome: 'fixed', detail: 'deleted 1 remote branch' }])
+    expect(remoteBranches(f.origin)).toEqual(['master'])
   })
 
   test('a branch that is also the head of an open pull request keeps its branch', async () => {
