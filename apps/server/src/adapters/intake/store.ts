@@ -305,21 +305,6 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       return rows.map((row) => text(row.id) as IssueId)
     },
 
-    async landedOf(issueId) {
-      const rows: Row[] = await tx`
-        WITH shipped AS (
-          SELECT event_key, reported FROM factory.quality_ships WHERE issue_id = ${issueId} AND result = 'accepted'
-        ), evidence AS (
-          SELECT e.payload FROM factory.quality_evidence e
-          JOIN shipped s ON s.event_key = e.source_key
-          WHERE e.issue_id = ${issueId} AND e.kind = 'commits'
-        )
-        SELECT jsonb_array_elements_text(reported) AS sha FROM shipped
-        UNION SELECT jsonb_array_elements_text(payload->'commits') FROM evidence
-        UNION SELECT payload->>'mergedSha' FROM evidence WHERE payload->>'mergedSha' IS NOT NULL`
-      return rows.map((row) => text(row.sha))
-    },
-
     async latestSubjects(source, prefix) {
       const rows: Row[] = await tx`
         SELECT DISTINCT ON (subject) * FROM factory.intake_subjects

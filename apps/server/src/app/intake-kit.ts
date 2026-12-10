@@ -14,6 +14,7 @@ import {
 } from '../domains/intake/ports.ts'
 import { noteOf } from '../domains/intake/rules.ts'
 import { type PlanningStore } from '../domains/planning/ports.ts'
+import { type QualityStore } from '../domains/quality/store.ts'
 import { type WorkStore } from '../domains/work/ports.ts'
 import { type Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
@@ -23,7 +24,12 @@ import { err, type PortError, type Result } from '../kernel/result.ts'
 import { type IssueWriteError, recordIn, type WriteDeps } from './issues.ts'
 import { type UnitOfWork } from './unit-of-work.ts'
 
-export type Stores = { work: WorkStore; intake: IntakeStore; planning: Pick<PlanningStore, 'addEdge'> }
+export type Stores = {
+  work: WorkStore
+  intake: IntakeStore
+  planning: Pick<PlanningStore, 'addEdge'>
+  quality: Pick<QualityStore, 'landedShas'>
+}
 export type IntakeWrites = UnitOfWork<Stores>
 
 /** What a use case of intake refuses besides a failed write. */

@@ -12,6 +12,7 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { passIssueRows } from '../../src/adapters/postgres/issue-rows.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
+import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresOpenIssues } from '../../src/read/open-issues.ts'
 import { readIssues } from '../../src/read/planning.ts'
@@ -72,6 +73,7 @@ const makeUow = () =>
   postgresUnitOfWork(db.sql, (tx) => ({
     work: postgresWorkStore(tx),
     intake: postgresIntakeStore(tx),
+    quality: postgresQualityStore(tx),
     planning: postgresPlanningStore(tx),
   }))
 

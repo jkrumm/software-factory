@@ -102,5 +102,7 @@ export interface QualityStore {
     checks: CheckRecord[]
   }): Promise<void>
   answerWatch(key: Key, answer: WatchAnswer, at: Date): Promise<void>
+  /** every sha the Issue's accepted ships name or landed (`mergedSha`): what a default-branch run's head is held against */
+  landedShas(issueId: IssueId): Promise<string[]>
   view(issueId: IssueId): Promise<QualityView>
 }

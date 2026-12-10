@@ -168,8 +168,6 @@ export interface IntakeStore {
   openedBy(source: string, subject: string, since: Date): Promise<IssueId[]>
   /** the Issues of the repo whose state is `watching`, in id order: read in the transaction that files a new alert */
   watchedIn(repo: string): Promise<IssueId[]>
-  /** every sha the Issue's accepted ships name or landed (`mergedSha`): what a default-branch run's head is held against */
-  landedOf(issueId: IssueId): Promise<string[]>
   /** the newest row of every subject of the source whose name starts with `prefix` */
   latestSubjects(source: string, prefix: string): Promise<SubjectRow[]>
   insertSubject(row: Omit<SubjectRow, 'id' | 'notedAt'>): Promise<void>

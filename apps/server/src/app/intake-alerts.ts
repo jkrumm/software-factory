@@ -53,7 +53,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     if (r.signal.source !== 'checks') return true
     const sha = (alert.facts as { sha?: unknown } | null)?.sha
     if (typeof sha !== 'string' || !sha) return false
-    const landed = await s.intake.landedOf(issue.id)
+    const landed = await s.quality.landedShas(issue.id)
     return landed.some((commit) => commit !== '' && (commit.startsWith(sha) || sha.startsWith(commit)))
   }
 

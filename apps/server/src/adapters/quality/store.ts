@@ -274,6 +274,20 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       await tx`UPDATE factory.quality_watches SET answer = ${answer}, answered_at = ${at}, claimed_until = NULL WHERE key = ${key}`
     },
 
+    async landedShas(issueId) {
+      const rows = await tx`
+        SELECT s.reported, e.id, e.source_key, e.kind, e.payload
+        FROM factory.quality_ships s
+        LEFT JOIN factory.quality_evidence e ON e.source_key = s.event_key AND e.issue_id = s.issue_id AND e.kind = 'commits'
+        WHERE s.issue_id = ${issueId} AND s.result = 'accepted'`
+      return rows.flatMap((row: unknown) => {
+        const { reported, id } = z.object({ reported: z.array(z.string()), id: z.string().nullable() }).parse(row)
+        if (id === null) return reported
+        const { commits, mergedSha } = evidenceOf(row).payload as CommitsEvidence
+        return [...reported, ...commits, ...(mergedSha ? [mergedSha] : [])]
+      })
+    },
+
     async view(issueId): Promise<QualityView> {
       const ships = await tx`
         SELECT id, attempt, event_key, at, result, detail, reported FROM factory.quality_ships
