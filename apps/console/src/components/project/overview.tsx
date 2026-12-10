@@ -6,7 +6,7 @@ import { navTarget } from 'basalt-ui/router'
 import { Card, CardBand, CardLink } from 'basalt-ui/ui/card'
 import { Swatch } from 'basalt-ui/ui/status'
 import type { ReactNode } from 'react'
-import type { ProjectPageModel } from '@software-factory/contract'
+import { type ProjectPageModel, REASONS } from '@software-factory/contract'
 import { useIsPeeked } from '@/components/peek/use-peeked'
 import { EmptyState, Lozenge, Skeleton } from '@/components/kit'
 import { Age } from '@/components/kit/issue-parts'
@@ -16,17 +16,7 @@ import { SERIES } from '@/components/kit/series'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { cardsOf, type FlowCard, LIST_LABEL, numberOf } from '@/lib/flow'
 import { useNow } from '@/lib/now'
-import {
-  dayLabels,
-  firstRows,
-  type Lamp,
-  lampsOf,
-  ownsCard,
-  CANNOT_RUN,
-  WAITS_ON_YOU,
-  waitWords,
-  weekWords,
-} from '@/lib/project'
+import { dayLabels, firstRows, type Lamp, lampsOf, ownsCard, WAITS_ON_YOU, waitWords, weekWords } from '@/lib/project'
 import { projectWorkSearch } from '@/lib/work-url'
 import { useProjectHygiene, useProjectPage, useProjectPlan } from '@/queries/projects'
 import { useRunway } from '@/queries/runway'
@@ -216,15 +206,21 @@ function OpenList({
   )
 }
 
-/** Seven daily bars, the change against the week before and the newest three; the rest is Work's Done tab. */
+/**
+ * Seven daily bars, the change against the week before and the newest three. The count under them opens Work's Done tab,
+ * so it is of what that tab lists (the last day), not of the week.
+ */
 function Shipped({
   name,
   page,
+  closed,
   now,
   className,
 }: {
   name: string
   page: ProjectPageModel
+  /** the project's Issues on Work's Done tab; null until that read has arrived */
+  closed: readonly FlowCard[] | null
   now: number
   className?: string | undefined
 }) {
@@ -232,6 +228,8 @@ function Shipped({
   const total = days.reduce((sum, n) => sum + n, 0)
   const labels = dayLabels(page.at)
   const newest = items.slice(0, NEWEST_SHIPPED)
+  const named = new Set(newest.map((item) => numberOf(item.id)))
+  const more = (closed ?? []).filter((card) => !named.has(card.number)).length
   return (
     <ListCard
       title="Shipped"
@@ -281,7 +279,7 @@ function Shipped({
           ))}
         </Rows>
       )}
-      <More name={name} count={total - newest.length} tab="done" />
+      <More name={name} count={more} tab="done" />
     </ListCard>
   )
 }
@@ -317,8 +315,8 @@ export function Overview({ name }: { name: string }) {
   const yours = (card: FlowCard) => card.reason !== null && waitWords(card.reason) === WAITS_ON_YOU
   const rank = (card: FlowCard) => (yours(card) ? 0 : running(card) ? 1 : 2)
   const inWork = open ? mine(open.inWork).sort((a, b) => rank(a) - rank(b)) : []
-  // what can start comes first: an Issue that cannot run here is last in line
-  const stuck = (card: FlowCard) => Number(card.reason === CANNOT_RUN)
+  // what can start comes first: an Issue that cannot run here is last in line, whatever its queue message says
+  const stuck = (card: FlowCard) => Number(card.word === REASONS.finalizing.word)
   const notStarted = open ? mine(open.notStarted).sort((a, b) => stuck(a) - stuck(b)) : []
   return (
     <div className="@container grid gap-3">
@@ -328,26 +326,38 @@ export function Overview({ name }: { name: string }) {
         </ScreenLink>
       ) : null}
       <Lamps name={name} lamps={lamps} desk={desk} />
-      {open ? (
-        <div className={cn('grid items-start gap-3', desk ? 'grid-cols-3' : '@regular:grid-cols-2')}>
-          <ListCard
-            title="Moving now"
-            summary={
-              inWork.length > 0 ? `${inWork.length} in work · ${inWork.filter(running).length} running` : '0 in work'
-            }
-          >
-            <OpenList name={name} label={LIST_LABEL.inWork} cards={inWork} kinds now={now} />
-          </ListCard>
-          <ListCard title="Next" summary={`${notStarted.length} not started`}>
-            <OpenList name={name} label={LIST_LABEL.notStarted} cards={notStarted} now={now} />
-          </ListCard>
-          <Shipped name={name} page={model} now={now} className={desk ? undefined : '@regular:col-span-2'} />
-        </div>
-      ) : flow.isError ? (
-        <EmptyState title="The Issues did not load" cause="Reload the page to try again." />
-      ) : (
-        <Skeleton height={420} />
-      )}
+      <div className={cn('grid items-start gap-3', desk ? 'grid-cols-3' : '@regular:grid-cols-2')}>
+        {open ? (
+          <>
+            <ListCard
+              title="Moving now"
+              summary={
+                inWork.length > 0 ? `${inWork.length} in work · ${inWork.filter(running).length} running` : '0 in work'
+              }
+            >
+              <OpenList name={name} label={LIST_LABEL.inWork} cards={inWork} kinds now={now} />
+            </ListCard>
+            <ListCard title="Next" summary={`${notStarted.length} not started`}>
+              <OpenList name={name} label={LIST_LABEL.notStarted} cards={notStarted} now={now} />
+            </ListCard>
+          </>
+        ) : (
+          <div className={cn('min-w-0', desk ? 'col-span-2' : '@regular:col-span-2')}>
+            {flow.isError ? (
+              <EmptyState title="The Issues did not load" cause="Reload the page to try again." />
+            ) : (
+              <Skeleton height={320} />
+            )}
+          </div>
+        )}
+        <Shipped
+          name={name}
+          page={model}
+          closed={open ? mine(open.closed) : null}
+          now={now}
+          className={desk ? undefined : '@regular:col-span-2'}
+        />
+      </div>
     </div>
   )
 }

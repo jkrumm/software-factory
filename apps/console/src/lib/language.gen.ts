@@ -113,8 +113,6 @@ export const LANGUAGE = {
   issue: "One unit of work: one repo, one branch, one ship. Warp's work item",
   'issues closed':
     'How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Not started means something holds them; read Binding reason next.',
-  'issues per hour':
-    'How many Issues of a project shipped in each hour of the last 7 days, against the 7 days before. What to do: a drop while Issues are Not started may mean something holds them; open Work and read the reason on each',
   judge:
     'The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of judge are from when one did',
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",

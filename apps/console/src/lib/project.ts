@@ -381,8 +381,6 @@ function stoodWords(since: string, now: number): string {
 }
 
 export const WAITS_ON_YOU = 'Waits on you'
-/** The table's word for an Issue nothing here can start, as it reads under a title. */
-export const CANNOT_RUN = 'Cannot run here'
 
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 const TABLE_WORDS: ReadonlySet<string> = new Set(Object.values(REASONS).map((row) => capital(row.word)))

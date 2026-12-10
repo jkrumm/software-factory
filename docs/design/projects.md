@@ -40,7 +40,7 @@ each, then three lists; no figure of a tab is told again.
 - Dimensions: the count an Issue stands in, its kind, why it waits.
 - Time: current state; ships are seven days of 24 hours ending now.
 - Reference: the seven days before for ships; the plan's own total for progress; one day of filed work for the runway (under it the plan lamp warns, and says so first in the warn tone).
-- Relationship: each lamp opens its tab, each line its Issue, each "N more in Work" Work filtered to the project.
+- Relationship: each lamp opens its tab, each line its Issue, each "N more in Work" Work filtered to the project (under Shipped, what its Done tab lists beyond the three: the last day).
 
 The lamps, the lists and the card are the whole screen. Moving now and Next show five lines with the reason under a line
 that waits (an empty one is its count alone, "0 not started"); Shipped shows seven daily bars, the change against the week before and the newest three. A `project.yaml` that
