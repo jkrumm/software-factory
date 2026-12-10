@@ -509,7 +509,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.project-index',
           summary:
-            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), shipped per hour over 7 days, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found, and its digest; the read token gets no work project",
+            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found, and its digest; the read token gets no work project",
         },
       },
     )
@@ -533,7 +533,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.project-page',
           summary:
-            "one project's page: its counts, what shipped in 7 days with daily and hourly bars, and its production facts (Issues in Watch, incidents, regressions, the monitors that file alerts in it); the read token gets 404 for a work project and no monitors",
+            "one project's page: its counts, what shipped in 7 days with daily bars, and its production facts (Issues in Watch, incidents, regressions, the monitors that file alerts in it); the read token gets 404 for a work project and no monitors",
         },
       },
     )

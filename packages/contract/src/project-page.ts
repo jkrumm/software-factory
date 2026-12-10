@@ -45,9 +45,6 @@ export type ProjectChecks = z.infer<typeof ProjectChecks>
 
 // -- the list ------------------------------------------------------------------------------------------------------------
 
-/** The hours of the index's shipped series: 7 days by the hour, oldest first. */
-export const PROJECT_SHIPPED_HOURS = 168
-
 /** A duration's median over the last 7 days and over the 7 before, with the samples behind each (`docs/language.md` Cycle, Queue wait). */
 export const ProjectMedian = z
   .strictObject({
@@ -90,11 +87,8 @@ export const ProjectIndexRow = z
     counts: ProjectCounts,
     /** the checks, and since when the longest-standing finding has stood: the oldest of an unbroken run of full passes back from the newest (within 30 days) that raised it; null: none */
     hygiene: ProjectChecks.extend({ oldestFindingAt: at.nullable() }).meta({ id: 'ProjectIndexHygiene' }),
-    /** Issues closed done or healed per hour, `PROJECT_SHIPPED_HOURS` of them, the last hour ending at `at`; the newest ship ever */
-    shipped: z.strictObject({
-      hours: z.array(z.number().int().min(0)).length(PROJECT_SHIPPED_HOURS),
-      lastAt: at.nullable(),
-    }),
+    /** the newest ship ever */
+    shipped: z.strictObject({ lastAt: at.nullable() }),
     /** filed to closed, over the Issues closed done or healed in the window */
     cycle: ProjectMedian,
     /** filed or reopened (no earlier than a filed date) to admitted, over the admissions in the window */
@@ -210,8 +204,6 @@ export const ProjectPageModel = z
     shipped: z.strictObject({
       /** Issues closed done or healed per day, oldest first, the last day ending at `at` */
       days: z.array(z.number().int().min(0)).length(7),
-      /** the same count per hour over the last 7 days, oldest first, the last hour ending at `at` */
-      hours: z.array(z.number().int().min(0)).length(168),
       /** the same count over the 7 days before */
       before: z.number().int().min(0),
       /** the newest 100 of the last 7 days */

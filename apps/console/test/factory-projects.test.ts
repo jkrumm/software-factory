@@ -26,7 +26,7 @@ function row(name: string, over: Partial<ProjectIndexRow> = {}): ProjectIndexRow
     group: 'Tooling',
     counts: { done7d: 0, work: work({}) },
     hygiene: { lastPassAt: ago(2), outcome: 'answered', findings: 0, notRun: 0, oldestFindingAt: null },
-    shipped: { hours: Array<number>(168).fill(0), lastAt: null },
+    shipped: { lastAt: null },
     cycle: { ms: null, n: 0, beforeMs: null, beforeN: 0 },
     queueWait: { ms: null, n: 0, beforeMs: null, beforeN: 0 },
     production: { incidents: 0, incidentAt: null, regressionAt: null, regressionFix: null },

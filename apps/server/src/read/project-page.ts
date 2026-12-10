@@ -46,8 +46,6 @@ export const NO_REF = 'none'
 
 const DAY_MS = 24 * 3_600_000
 const SHIPPED_ITEMS = 100
-const HOUR_MS = 3_600_000
-const HOURS = 168
 /** The days of merge windows the page reads: a week, the span its shipped bars use. */
 const MERGE_DAYS = 7
 const PASSES = 5
@@ -544,7 +542,6 @@ const MonitorRow = z.object({
 
 function shippedOf(issues: readonly DigestIssue[], now: Date): ProjectPageModel['shipped'] {
   const days = [0, 0, 0, 0, 0, 0, 0]
-  const hours = Array.from({ length: HOURS }, () => 0)
   let before = 0
   const items: ProjectPageModel['shipped']['items'] = []
   const closed = issues.filter(shipped).sort((a, b) => b.at.getTime() - a.at.getTime())
@@ -556,8 +553,6 @@ function shippedOf(issues: readonly DigestIssue[], now: Date): ProjectPageModel[
       continue
     }
     days[6 - age] = (days[6 - age] ?? 0) + 1
-    const hour = HOURS - 1 - Math.floor((now.getTime() - issue.at.getTime()) / HOUR_MS)
-    hours[hour] = (hours[hour] ?? 0) + 1
     if (items.length < SHIPPED_ITEMS) {
       items.push({
         id: issue.id,
@@ -568,7 +563,7 @@ function shippedOf(issues: readonly DigestIssue[], now: Date): ProjectPageModel[
       })
     }
   }
-  return { days, hours, before, items }
+  return { days, before, items }
 }
 
 const PlacesRow = z.object({ places: z.coerce.number(), stepped_at: z.date(), reason: z.string() })

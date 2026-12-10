@@ -1,7 +1,6 @@
 import {
   DigestAnswer,
   IN_WORK_TREND_STATES,
-  PROJECT_SHIPPED_HOURS,
   type ProjectIndexModel,
   type ProjectIndexRow,
   type ProjectMedian,
@@ -13,7 +12,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readFiledTexts } from './filed-text.ts'
 import { readFolderRows } from './plan-rows.ts'
-import { countsOf, DIGEST_WINDOW_MS, shipped as isShipped, type DigestIssue } from '../kernel/digest-scope.ts'
+import { countsOf, DIGEST_WINDOW_MS } from '../kernel/digest-scope.ts'
 import { type IssueId, issueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { reusesKey } from '../kernel/row-facts.ts'
@@ -39,12 +38,11 @@ import {
 import { percentile } from './stats.ts'
 
 /**
- * The Projects table's one read: every project with what it has now, what it shipped by the hour, how long its Issues
+ * The Projects table's one read: every project with what it has now, when it last shipped, how long its Issues
  * took and waited, its production lamp, its plan, its hygiene and its newest digest. Read-only SQL; the rules of each
  * figure are the contract's (`ProjectIndexRow`).
  */
 
-const HOUR_MS = 3_600_000
 const WEEK_MS = DIGEST_WINDOW_MS
 /** `leads:` at or above this is no cap of the project's own (`DEFAULT_LEADS` of `packages/contract/src/project-file.ts`; a test holds them equal) */
 export const NO_LEAD_CAP = 64
@@ -103,19 +101,6 @@ function fixOf(rows: readonly RegressionRow[] | undefined): ReasonCount | null {
   if (among(WORK_TREND_STATES.notStarted)) return 'notStarted'
   if (among(IN_WORK_TREND_STATES)) return 'inWork'
   return among(WORK_TREND_STATES.checking) ? 'checking' : null
-}
-
-/** Shipped per hour, oldest first, the last hour ending at `now`. */
-function shippedHours(issues: readonly DigestIssue[], now: Date): number[] {
-  const hours = Array<number>(PROJECT_SHIPPED_HOURS).fill(0)
-  for (const issue of issues) {
-    if (!isShipped(issue)) continue
-    const age = Math.floor((now.getTime() - issue.at.getTime()) / HOUR_MS)
-    if (age < 0 || age >= PROJECT_SHIPPED_HOURS) continue
-    const slot = PROJECT_SHIPPED_HOURS - 1 - age
-    hours[slot] = (hours[slot] ?? 0) + 1
-  }
-  return hours
 }
 
 /** Since when the longest-standing finding of the newest pass has stood (`findingSince`); null when the newest raises none. */
@@ -306,7 +291,7 @@ export async function readProjectIndex(
         group: groups.of(project),
         counts: countsOf(own, now, queueKindOf(options.queue)),
         hygiene: hygieneOf(newest.get(project.name), earlier.get(project.name) ?? []),
-        shipped: { hours: shippedHours(own, now), lastAt: at(latest(lastShips.get(project.name))) },
+        shipped: { lastAt: at(latest(lastShips.get(project.name))) },
         cycle: medianOf(cycles.get(project.name) ?? [], now),
         queueWait: medianOf(waits.get(project.name) ?? [], now),
         production: {

@@ -322,12 +322,7 @@ test("the list groups by the owner's Herdr groups and carries what the table dra
   expect(row('work-app').group).toBe('Work')
   expect(row('bare').group).toBe('Other')
   const open = row('open-app')
-  // shipped 2 h and 80 h ago fall in hours 165 and 87 of 168; the newest ship ever is 2 h ago
-  const hours = open.shipped.hours
-  expect(hours.length).toBe(168)
-  expect(hours.reduce((a, b) => a + b, 0)).toBe(open.counts.done7d)
-  expect(hours[165]).toBe(1)
-  expect(hours[87]).toBe(1)
+  // the newest ship ever is 2 h ago
   expect(open.shipped.lastAt).toBe(ago(2).toISOString())
   // the seeded Issues close in the event that files them: every cycle is 0; two shipped in 7 days (the dropped one is no cycle), one in the 7 before
   expect(open.cycle).toEqual({ ms: 0, n: 2, beforeMs: 0, beforeN: 1 })
@@ -396,11 +391,6 @@ test('the page shows the shipped bars and the production facts', async () => {
   expect(page.branch).toBe('master')
   // 2 h ago and 80 h ago are in the last 7 days; 9 days ago is before; 20 days ago is out of both windows
   expect(page.shipped.days).toEqual([0, 0, 0, 1, 0, 0, 1])
-  // the same by the hour: the last hour ends at the clock, so 2 h ago is the third bar from the end
-  expect(page.shipped.hours).toHaveLength(168)
-  expect(page.shipped.hours.at(-3)).toBe(1)
-  expect(page.shipped.hours.at(-1 - 80)).toBe(1)
-  expect(page.shipped.hours.reduce((a, b) => a + b, 0)).toBe(2)
   expect(page.shipped.before).toBe(1)
   expect(page.shipped.items.map((i) => i.id)).toEqual(['issue_5', 'issue_6'])
   expect(page.production.watching.map((i) => i.id)).toEqual(['issue_4'])

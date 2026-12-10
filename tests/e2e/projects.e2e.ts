@@ -19,7 +19,7 @@ interface Index {
     work: boolean
     group: string
     counts: { done7d: number; work: Work }
-    shipped: { hours: number[]; lastAt: string | null }
+    shipped: { lastAt: string | null }
     production: {
       incidents: number
       incidentAt: string | null
