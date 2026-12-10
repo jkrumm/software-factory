@@ -1,6 +1,7 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 import { EventList, RowList, type RowListProps } from 'basalt-ui/cards'
+import { Heading } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { WaitingStrip } from '@/components/issue/header'
 import { IssueGap } from '@/components/issue/view'
@@ -62,8 +63,9 @@ export function IssueCard({ id }: { id: string }) {
     <div className="flex flex-col gap-6" data-shot="peek-card">
       <header className="flex flex-col items-start gap-3">
         <Lozenge state={lozengeStateOf(issue)} />
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- the Issue's own title in the peek, which has no PageBar; upstream:5967 */}
-        <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
+        <Heading level={1} size="headline">
+          {issue.title}
+        </Heading>
       </header>
       {waiting ? <WaitingStrip waiting={waiting} /> : null}
       {latest.length > 0 ? (

@@ -1,6 +1,7 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
+import { DividedItem, DividedList } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit/lozenge'
 import { Section } from '@/components/kit/section'
 import type { Tone } from '@/components/kit/tone'
@@ -28,7 +29,7 @@ function Labelled({ label, children }: { label: string; children: string }) {
 
 function AskBlock({ ask, now }: { ask: Ask; now: number }) {
   return (
-    <li className="flex flex-col gap-3 py-4 not-first:border-t first:pt-0">
+    <DividedItem className="flex flex-col gap-3">
       <p className="max-w-xl font-medium">{ask.question}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <Lozenge tone={ASK_TONES[ask.status]}>{askStatusWords(ask.status)}</Lozenge>
@@ -42,19 +43,18 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
         ) : null}
       </div>
       {ask.options.length > 0 ? (
-        <ul className="flex flex-col">
+        <DividedList padding="compact">
           {ask.options.map((option) => (
-            // oxlint-disable-next-line basalt/primitive-bypass -- an option's words with its chips, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5967
-            <li key={option} className="flex flex-wrap items-center gap-2 py-1.5 not-first:border-t">
+            <DividedItem key={option} className="flex flex-wrap items-center gap-2">
               <span className="min-w-0">{option}</span>
               {optionChips(option, ask).map((chip) => (
                 <Lozenge key={chip} tone={CHIP_TONES[chip]}>
                   {chip}
                 </Lozenge>
               ))}
-            </li>
+            </DividedItem>
           ))}
-        </ul>
+        </DividedList>
       ) : null}
       {ask.recommendation &&
       !ask.options.some((option) => option.trim().toLowerCase() === ask.recommendation.trim().toLowerCase()) ? (
@@ -66,7 +66,7 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
           Answer it on Needs you
         </Link>
       ) : null}
-    </li>
+    </DividedItem>
   )
 }
 
@@ -77,11 +77,11 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
         {issue.asks.length === 0 ? (
           <p className={EMPTY}>The lead asked nothing.</p>
         ) : (
-          <ul className="flex flex-col">
+          <DividedList>
             {issue.asks.map((ask) => (
               <AskBlock key={ask.id} ask={ask} now={now} />
             ))}
-          </ul>
+          </DividedList>
         )}
       </Section>
       <Section
@@ -92,10 +92,9 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
         {issue.artifacts.length === 0 ? (
           <p className={EMPTY}>No Concept, Spec or Report yet.</p>
         ) : (
-          <ul className="flex flex-col">
+          <DividedList padding="none">
             {issue.artifacts.map((artifact) => (
-              // oxlint-disable-next-line basalt/primitive-bypass -- one link of five columns of text, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5967
-              <li key={artifact.id} className="not-first:border-t">
+              <DividedItem key={artifact.id}>
                 <Link
                   to="/artifacts/$id"
                   params={{ id: artifact.id }}
@@ -119,27 +118,26 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
                   </span>
                   <Ago iso={artifact.at} now={now} className="font-mono text-xs text-muted-foreground" />
                 </Link>
-              </li>
+              </DividedItem>
             ))}
-          </ul>
+          </DividedList>
         )}
       </Section>
       <Section title="Notes you sent" aside={<span className="tabular-nums">{issue.notes.length}</span>}>
         {issue.notes.length === 0 ? (
           <p className={EMPTY}>You sent no note.</p>
         ) : (
-          <ul className="flex flex-col">
+          <DividedList>
             {issue.notes.map((note) => (
-              // oxlint-disable-next-line basalt/primitive-bypass -- a note's whole text over its delivery line, parted by the Console's hairline (DESIGN.md); RowList's rows are labels and figures in a titled card; upstream:5967
-              <li key={`${note.at}|${note.text}`} className="flex flex-col gap-1 py-3 not-first:border-t first:pt-0">
+              <DividedItem key={`${note.at}|${note.text}`} className="flex flex-col gap-1">
                 <p className="max-w-xl whitespace-pre-wrap">{note.text}</p>
                 <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                   <Ago iso={note.at} now={now} className="font-mono" />
                   <span>{deliveryWords(note.delivered)}</span>
                 </p>
-              </li>
+              </DividedItem>
             ))}
-          </ul>
+          </DividedList>
         )}
       </Section>
     </div>

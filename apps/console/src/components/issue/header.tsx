@@ -1,6 +1,7 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
+import { Heading } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { buttonVariants } from 'basalt-ui/ui/button'
 import { InfoHint } from '@/components/kit/info-hint'
@@ -101,8 +102,9 @@ export function Header({ issue, now }: { issue: ReadIssueDetail; now: number }) 
         {regressions > 0 ? <Lozenge tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null}
         <ProjectChip name={issue.repoName} />
       </div>
-      {/* oxlint-disable-next-line basalt/primitive-bypass -- the Issue's own title, under its badges, on the page and in the peek; Section titles parts with h2 and h3, and the peek has no PageBar; upstream:5967 */}
-      <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
+      <Heading level={1} size="headline">
+        {issue.title}
+      </Heading>
       {summary ? <p className="max-w-xl text-sm text-muted-foreground">{summary}</p> : null}
       {waiting ? <WaitingStrip waiting={waiting} /> : null}
       <Meta issue={issue} now={now} since={waiting?.since} />

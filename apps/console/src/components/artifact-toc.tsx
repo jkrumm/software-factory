@@ -4,6 +4,7 @@ import { Fold } from '@/components/kit/fold'
 import { tocShown } from '@/lib/artifact'
 import type { TocItem } from '@/lib/artifact'
 import { Section } from 'basalt-ui/page'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { Pressable } from 'basalt-ui/ui/button'
 import { cn } from 'basalt-ui/core/cn'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -39,23 +40,24 @@ function TocList({
               item.id === section && 'bg-accent',
             )}
           >
-            <Pressable
-              type="button"
-              size="fill"
-              title={item.text}
-              aria-current={item.id === section ? 'location' : undefined}
-              onClick={() => onJump(item.id)}
-              className="group"
-            >
-              <span
-                className={cn(
-                  'toc-entry block truncate px-2 text-left text-muted-foreground transition-colors group-hover:text-foreground',
-                  item.id === section && 'font-semibold text-foreground',
-                )}
+            <Tooltip label={item.text} side="right">
+              <Pressable
+                type="button"
+                size="fill"
+                aria-current={item.id === section ? 'location' : undefined}
+                onClick={() => onJump(item.id)}
+                className="group"
               >
-                {item.text}
-              </span>
-            </Pressable>
+                <span
+                  className={cn(
+                    'toc-entry block truncate px-2 text-left text-muted-foreground transition-colors group-hover:text-foreground',
+                    item.id === section && 'font-semibold text-foreground',
+                  )}
+                >
+                  {item.text}
+                </span>
+              </Pressable>
+            </Tooltip>
           </li>
         ))}
     </ul>
