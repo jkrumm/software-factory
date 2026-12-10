@@ -11,12 +11,13 @@ const FiledRow = z.object({
   at: z.date(),
   loop: z.string().nullable(),
   class: z.string().nullable(),
+  plan: z.string().nullable(),
 })
 
 /** The Issues filed after `since`, oldest first, each with the finder that filed it. */
 export async function readFiledSince(sql: SQL, since: Date): Promise<FiledIssue[]> {
   const rows: unknown[] = await sql`
-    SELECT i.id AS issue, i.repo, e.at, f.loop, f.class
+    SELECT i.id AS issue, i.repo, i.plan, e.at, f.loop, f.class
     FROM factory.issue_events e
     JOIN factory.issues i ON i.id = e.issue_id
     LEFT JOIN factory.loop_findings f ON f.issue_id = i.id
@@ -27,6 +28,7 @@ export async function readFiledSince(sql: SQL, since: Date): Promise<FiledIssue[
     return {
       issue: row.issue,
       repo: row.repo,
+      plan: row.plan,
       at: row.at,
       finder: row.loop === null ? null : `${row.loop}:${row.class}`,
     }

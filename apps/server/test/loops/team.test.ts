@@ -56,6 +56,7 @@ const filedAt = (n: number, at: Date, over: Partial<FiledIssue> = {}): FiledIssu
   issue: `issue_${n}`,
   repo: 'app',
   finder: null,
+  plan: null,
   at,
   ...over,
 })
@@ -244,6 +245,32 @@ describe('events', () => {
     expect(w.wakes()).toEqual([])
   })
 
+  test('the Issues a plan row filed are no burst: nine rows of one plan to one repo queue none', async () => {
+    const w = world()
+    w.facts.filed = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) =>
+      filedAt(n, local(6, 23, 40 + n), { plan: 'free-planning-poker/v9' }),
+    )
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([])
+  })
+
+  test('three Issues without a plan from one finder to one repo still queue one wake', async () => {
+    const w = world()
+    w.facts.filed = [1, 2, 3].map((n) => filedAt(n, local(6, 23, 40 + n), { finder: 'hygiene:probe' }))
+    await w.run(MINUTE)
+    expect(w.wakes().map((wake) => wake.wake)).toEqual(['burst:issue_1,issue_2,issue_3'])
+  })
+
+  test('nine plan rows and two Issues without a plan queue no burst', async () => {
+    const w = world()
+    w.facts.filed = [
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => filedAt(n, local(6, 23, 40), { plan: 'free-planning-poker/v9' })),
+      ...[10, 11].map((n) => filedAt(n, local(6, 23, 41))),
+    ]
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([])
+  })
+
   test('re-finds of one Issue do not make a finder or repo burst', async () => {
     const w = world()
     w.facts.filed = [1, 1, 1].map((n, i) => filedAt(n, local(6, 23, 40 + i), { finder: 'hygiene:probe' }))
@@ -409,7 +436,7 @@ describe('the reads, on the database', () => {
       INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key)
       VALUES ('issue_2', 'hygiene', 'app', 'probe', 'probe:x')`
     expect(await readFiledSince(cluster.sql, local(7, 0))).toEqual([
-      { issue: 'issue_2', repo: 'app', finder: 'hygiene:probe', at: local(7, 1) },
+      { issue: 'issue_2', repo: 'app', finder: 'hygiene:probe', plan: null, at: local(7, 1) },
     ])
   })
 
