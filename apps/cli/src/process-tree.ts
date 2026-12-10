@@ -47,6 +47,18 @@ export function treeOf(rows: readonly PsRow[], root: number): PsRow[] {
   return found
 }
 
+/**
+ * The pids of a command's tree as the last listing that worked had them (the command alone before one did): a host too
+ * busy for `ps` to answer in time is the one whose runaway still has to be read.
+ */
+export function lastTree(root: number) {
+  let pids = [root]
+  return (rows: readonly PsRow[] | null): readonly number[] => {
+    if (rows) pids = treeOf(rows, root).map((row) => row.pid)
+    return pids
+  }
+}
+
 /** Follows one command's process tree across samples: its resident size now and at the peak, and the CPU it used. */
 export function treeMeter(root: number) {
   let peakKib = 0

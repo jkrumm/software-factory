@@ -131,6 +131,11 @@ told the flag. A server that does not answer is waited for like a restart (90 s)
 `FACTORY_SLOTS` (2) host-local slots (lock files in `~/.local/state/factory/local-slots`, `FACTORY_LOCAL_SLOT_DIR`): an
 outage never starts every waiting step at once.
 
+**Memory ceiling.** A step on the mini may hold 16 GiB of footprint (`phys_footprint`, so compressed and swapped pages
+count; `ps rss` misses them) over its whole process tree, read every 3 s (`apps/cli/src/footprint.ts`). Past it the tree
+is killed as at the run limit, stderr names the step, the figure and the ceiling, and the exit code is 137, not 124.
+`FACTORY_SLOT_MEMORY_MIB` sets another ceiling for one call. A step host has its own ceiling.
+
 **Tiers** (`project.yaml` `checks:`, `docs/project.md` "Check tiers"). A lead runs `make check-fast`: everything of `make
 check` that is not a test run, then the unit tests of the files the branch changed (`bun test --changed` against the merge
 base with `origin/master`; `CHECK_FAST_ALL=1` runs all of them; the run stops at the first failing test, `UNIT_BAIL=` lists every failure, and a Playwright run in a slot stops at its first failure, `--max-failures=0` runs all: failed-run slot minutes, Issue 2375).

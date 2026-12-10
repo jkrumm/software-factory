@@ -16,7 +16,8 @@ import { usage } from './exit.ts'
 import { credentialOf } from './credentials.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
-import { cpuOfRun, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
+import { footprintMibOf, footprintReader } from './footprint.ts'
+import { cpuOfRun, lastTree, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
@@ -37,6 +38,14 @@ const DEFAULT_SLOT_WAIT_MS = 45 * 60_000
 export const EX_TEMPFAIL = 75
 /** The exit code of a command killed for running past its limit: as `timeout(1)` reports it. */
 const EX_RUN_LIMIT = 124
+/** The exit code of a command killed at the memory ceiling: 128 + SIGKILL, as a step host reports its own ceiling. */
+const EX_MEMORY_LIMIT = 137
+/**
+ * What one step on this host may hold in footprint (`FACTORY_SLOT_MEMORY_MIB`). In the footprints recorded per step and
+ * minute up to 2026-12-10 (`host_class_samples`, whole gates among them) the heaviest sound one peaked near 10 GiB and
+ * every one past 12 GiB was a `bun` that kept growing, to 107 GiB at most.
+ */
+const DEFAULT_STEP_MEMORY_MIB = 16 * 1024
 /** After SIGTERM a command's process group has this long to end before it gets SIGKILL (`FACTORY_SLOT_KILL_GRACE_MS`). */
 const DEFAULT_KILL_GRACE_MS = 5_000
 /** The run limit of a quick run (`--quick`): what keeps the lane short. `FACTORY_SLOT_RUN_MS` only lowers it. */
@@ -471,6 +480,8 @@ export function unnamedStep(program: string, args: readonly string[]): string {
  * running the command, unless `FACTORY_SLOT_OPEN=1` says to run it anyway. A command that runs past its run limit
  * (`FACTORY_SLOT_RUN_MS`, else the project's `slots.run`, else 30 min; the server resolves it) has its whole process
  * group and every process it started sent SIGTERM, then SIGKILL after `FACTORY_SLOT_KILL_GRACE_MS` (5 s), and the exit code is 124.
+ * On macOS a command whose process tree holds more memory than the ceiling (footprint, so compressed and swapped pages
+ * count; `FACTORY_SLOT_MEMORY_MIB`, 16 GiB) is stopped the same way and exits 137.
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
  */
@@ -497,6 +508,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const path = `/slots/${encodeURIComponent(id)}`
   const envLimit = limitOf(io.env.FACTORY_SLOT_RUN_MS)
   const graceMs = number(io.env.FACTORY_SLOT_KILL_GRACE_MS, DEFAULT_KILL_GRACE_MS)
+  const ceilingMib = number(io.env.FACTORY_SLOT_MEMORY_MIB, DEFAULT_STEP_MEMORY_MIB)
   const cwd = callerCwd()
   // Once the command runs under a slot, its process tree is measured and the renewals carry the sizes.
   let meter: ReturnType<typeof treeMeter> | undefined
@@ -837,18 +849,44 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       return 127
     }
     const startedAt = Date.now()
-    // Measured at once and then every few seconds, so even a short command has a size; a failed `ps` is skipped.
+    const proc = child
+    // Past a limit the whole process tree gets SIGTERM, and SIGKILL if any of it is left after the grace. The first limit
+    // reached is the one the caller is told: the run limit, or the footprint at the memory ceiling.
+    let limited = false
+    let overMib: number | undefined
+    let killing: Promise<void> = Promise.resolve()
+    const kill = (): void => {
+      killing = stopCommand(proc, { graceMs, warn: (line) => io.err(line) }).then((survivors) => {
+        if (survivors.length === 0) return
+        io.err(
+          `factory: ${survivors.length} process(es) of "${name}" survived SIGKILL (pid ${survivors.join(', ')}); the slot is given back anyway\n`,
+        )
+      })
+    }
+    // Measured at once and then every few seconds, so even a short command has a size; a failed `ps` adds no sample,
+    // and the ceiling is then read over the tree as last listed.
+    // Every command is held to the ceiling, one without a server's slot too; only a measured run keeps its sizes.
+    const tree = measured ? treeMeter(proc.pid) : undefined
+    meter = tree
+    const footprint = footprintReader()
+    const pidsOf = lastTree(proc.pid)
     let measuring: Promise<void> = Promise.resolve()
+    const measure = () => {
+      measuring = measuring.then(async () => {
+        const rows = await readProcesses()
+        if (rows) tree?.sample(rows)
+        if (footprint === null || limited || overMib !== undefined) return
+        const mib = footprintMibOf(pidsOf(rows), footprint)
+        if (mib <= ceilingMib) return
+        overMib = mib
+        io.err(
+          `factory: "${name}" holds ${mib} MiB of memory (footprint), past the test-slot ceiling of ${ceilingMib} MiB; killing its process tree\n`,
+        )
+        kill()
+      })
+    }
     let measureTimer: ReturnType<typeof setInterval> | undefined
-    if (measured) {
-      const tree = treeMeter(child.pid)
-      meter = tree
-      const measure = () => {
-        measuring = measuring.then(async () => {
-          const rows = await readProcesses()
-          if (rows) tree.sample(rows)
-        })
-      }
+    if (measured || footprint !== null) {
       measure()
       measureTimer = setInterval(measure, MEASURE_MS)
     }
@@ -876,24 +914,16 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           Math.max(MIN_RENEW_MS, number(io.env.FACTORY_SLOT_RENEW_MS, DEFAULT_RENEW_MS)),
         )
       : undefined
-    // Past its run limit the whole process tree gets SIGTERM, and SIGKILL if any of it is left after the grace.
-    const proc = child
     const limitMs = quickHeld ? quickLimitMs(envLimit) : (grantedRunMs ?? envLimit ?? DEFAULT_SLOT_RUN_MS)
-    let limited = false
-    let killing: Promise<void> = Promise.resolve()
     const limitTimer = setTimeout(() => {
+      if (overMib !== undefined) return
       limited = true
       io.err(
         quickHeld
           ? `factory: the command ran past the quick lane's limit of ${describeLimit(limitMs)}; killed its process tree\n`
           : `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process tree\n`,
       )
-      killing = stopCommand(proc, { graceMs, warn: (line) => io.err(line) }).then((survivors) => {
-        if (survivors.length === 0) return
-        io.err(
-          `factory: ${survivors.length} process(es) of "${name}" survived SIGKILL (pid ${survivors.join(', ')}); the slot is given back anyway\n`,
-        )
-      })
+      kill()
     }, limitMs)
     try {
       await child.exited
@@ -907,13 +937,18 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       await renewing
       await measuring
     }
-    const exitCode = limited ? EX_RUN_LIMIT : exitCodeOf(child)
+    const exitCode = overMib !== undefined ? EX_MEMORY_LIMIT : limited ? EX_RUN_LIMIT : exitCodeOf(child)
     // The kill's own errors ("Browser closed" on the test that was running) end the log; the cause is repeated last.
     if (limited) {
       io.err(
         quickHeld
           ? `factory: slot timeout, not a test failure: "${name}" is not a quick run (stopped after ${describeLimit(limitMs)}, exit 124); run it without --quick\n`
           : `factory: slot timeout, not a test failure: "${name}" was stopped after ${describeLimit(limitMs)} and exits 124; a repo whose gate runs longer sets slots.run in project.yaml (at most 6h)\n`,
+      )
+    }
+    if (overMib !== undefined) {
+      io.err(
+        `factory: slot memory ceiling, not the run limit: "${name}" was stopped at ${overMib} MiB (ceiling ${ceilingMib} MiB) and exits ${EX_MEMORY_LIMIT}; look for what grows in the step, or set FACTORY_SLOT_MEMORY_MIB for one that needs more\n`,
       )
     }
     if (measured && meter) {
