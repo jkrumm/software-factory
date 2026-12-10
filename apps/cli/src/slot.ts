@@ -17,7 +17,7 @@ import { credentialOf } from './credentials.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
 import { footprintMibOf, footprintReader } from './footprint.ts'
-import { cpuOfRun, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
+import { cpuOfRun, lastTree, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
@@ -41,8 +41,9 @@ const EX_RUN_LIMIT = 124
 /** The exit code of a command killed at the memory ceiling: 128 + SIGKILL, as a step host reports its own ceiling. */
 const EX_MEMORY_LIMIT = 137
 /**
- * What one step on this host may hold in footprint (`FACTORY_SLOT_MEMORY_MIB`). Over the recorded steps up to 2026-12-10
- * the heaviest sound one peaked near 10 GiB and every one past 12 GiB was a `bun` that kept growing, to 107 GiB at most.
+ * What one step on this host may hold in footprint (`FACTORY_SLOT_MEMORY_MIB`). In the footprints recorded per step and
+ * minute up to 2026-12-10 (`host_class_samples`, whole gates among them) the heaviest sound one peaked near 10 GiB and
+ * every one past 12 GiB was a `bun` that kept growing, to 107 GiB at most.
  */
 const DEFAULT_STEP_MEMORY_MIB = 16 * 1024
 /** After SIGTERM a command's process group has this long to end before it gets SIGKILL (`FACTORY_SLOT_KILL_GRACE_MS`). */
@@ -862,22 +863,20 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         )
       })
     }
-    // Measured at once and then every few seconds, so even a short command has a size; a failed `ps` is skipped.
+    // Measured at once and then every few seconds, so even a short command has a size; a failed `ps` adds no sample,
+    // and the ceiling is then read over the tree as last listed.
     // Every command is held to the ceiling, one without a server's slot too; only a measured run keeps its sizes.
     const tree = measured ? treeMeter(proc.pid) : undefined
     meter = tree
     const footprint = footprintReader()
+    const pidsOf = lastTree(proc.pid)
     let measuring: Promise<void> = Promise.resolve()
     const measure = () => {
       measuring = measuring.then(async () => {
         const rows = await readProcesses()
-        if (!rows) return
-        tree?.sample(rows)
+        if (rows) tree?.sample(rows)
         if (footprint === null || limited || overMib !== undefined) return
-        const mib = footprintMibOf(
-          processTreeOf(rows, proc.pid).map((row) => row.pid),
-          footprint,
-        )
+        const mib = footprintMibOf(pidsOf(rows), footprint)
         if (mib <= ceilingMib) return
         overMib = mib
         io.err(

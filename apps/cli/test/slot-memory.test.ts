@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { footprintMibOf, footprintReader } from '../src/footprint.ts'
+import { lastTree } from '../src/process-tree.ts'
 import { slotVerb } from '../src/slot.ts'
 
 const darwin = process.platform === 'darwin'
@@ -10,6 +11,14 @@ const darwin = process.platform === 'darwin'
 test('the footprint of a tree is the sum of what can be read', () => {
   const read = (pid: number) => (pid === 3 ? null : pid * 1024 * 1024)
   expect(footprintMibOf([1, 2, 3], read)).toBe(3)
+})
+
+test('a listing that failed leaves the tree as last listed', () => {
+  const row = (pid: number, ppid: number) => ({ pid, ppid, rssKib: 0, cpuSeconds: 0 })
+  const pidsOf = lastTree(10)
+  expect(pidsOf(null)).toEqual([10])
+  expect(pidsOf([row(10, 1), row(11, 10), row(12, 1)])).toEqual([10, 11])
+  expect(pidsOf(null)).toEqual([10, 11])
 })
 
 /** A quick run needs no server: its one place is a lock file. */
