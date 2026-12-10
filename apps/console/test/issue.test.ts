@@ -7,6 +7,7 @@ import {
   answeredByWords,
   verdictWords,
   watchWords,
+  reviewWords,
 } from '../src/lib/issue.ts'
 
 const NOW = Date.parse('2026-01-01T10:00:00Z')
@@ -20,11 +21,14 @@ test('a note says where it stands', () => {
 test('a watch says running, or its answer with the window', () => {
   const started = '2026-01-01T09:00:00Z'
   expect(watchWords({ startedAt: started, windowMs: 60_000, answer: null, answeredAt: null }, NOW)).toBe(
-    'Running, window of 1 minute',
+    'Being watched for 1 minute after the ship',
   )
   expect(
     watchWords({ startedAt: started, windowMs: 120_000, answer: 'passed', answeredAt: '2026-01-01T09:30:00Z' }, NOW),
-  ).toBe('Passed 30 min ago, window of 2 minutes')
+  ).toBe('Watched for 2 minutes after the ship: passed 30 min ago')
+  expect(reviewWords({ present: true, note: 'covered' })).toBe('Code review covered every commit')
+  expect(reviewWords({ present: false, note: 'not required' })).toBe('No code review was needed')
+  expect(reviewWords({ present: false, note: 'agw was down' })).toBe('No code review: agw was down')
 })
 
 test('verdicts, statuses and answerers have plain words, and an unknown one is not lost', () => {

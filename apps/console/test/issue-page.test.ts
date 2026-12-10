@@ -159,7 +159,7 @@ test('lines before any attempt form their own group, then one group per attempt'
   expect(groups.map((g) => g.steps.length)).toEqual([1, 3, 1])
   expect(new Set(groups.flatMap((g) => g.steps.map((s) => s.id))).size).toBe(5)
   expect(new Set(groups.map((g) => g.key)).size).toBe(3)
-  expect(groups[0]?.steps[0]).toMatchObject({ kind: 'filed', label: 'Filed.', at: '10:00:00', durationMs: 60_000 })
+  expect(groups[0]?.steps[0]).toMatchObject({ kind: 'filed', label: 'Filed.', at: '9 Nov 10:00', durationMs: 60_000 })
 })
 
 test('one attempt only: the first line already belongs to it', () => {
@@ -184,7 +184,7 @@ test('the last step runs to now while open, and has no duration once closed', ()
 test('a day change shows the date with the minute', () => {
   const timeline = [line(at(9, 23, 59, 30), 'filed', 'Filed.'), line(at(10, 0, 2, 5), 'admitted', 'Admitted.')]
   const steps = activityGroups({ timeline, sessions: [], now: 0, closed: true })[0]?.steps
-  expect(steps?.map((s) => s.at)).toEqual(['23:59:30', '10 Nov 00:02'])
+  expect(steps?.map((s) => s.at)).toEqual(['9 Nov 23:59', '10 Nov 00:02'])
 })
 
 test('a stall or regression is failed, with the words after the colon as its detail', () => {
@@ -282,6 +282,8 @@ test('a ship reads refused, regressed, passed, watching or shipped', () => {
   expect(shipStatus(ship({ result: 'refused', detail: 'no' }))).toEqual({ label: 'Refused', tone: 'bad' })
   expect(shipStatus(ship({}, watch('regressed')))).toEqual({ label: 'Regressed', tone: 'bad' })
   expect(shipStatus(ship({}, watch('passed')))).toEqual({ label: 'Passed', tone: 'good' })
+  const missed = { acceptance: [{ status: 'not_met' as const, text: 'no header' }] }
+  expect(shipStatus(ship(missed, watch('passed')))).toEqual({ label: 'Passed, 1 not met', tone: 'warn' })
   expect(shipStatus(ship({}, watch(null)))).toEqual({ label: 'Under watch', tone: 'warn' })
   expect(shipStatus(ship({}, watch('ended')))).toEqual({ label: 'Shipped', tone: 'neutral' })
   expect(shipStatus(ship())).toEqual({ label: 'Shipped', tone: 'neutral' })
@@ -380,7 +382,8 @@ test('a held artifact marks the submit as his, and a regression takes the ship b
   expect(asked.find((row) => row.mark === 'you')?.label).toBe('Decision asked')
   expect(asked.map((row) => row.mark)).not.toContain('next')
   const regressed = standing({ timeline: [event(11, 'lead_started'), event(12, 'shipped'), event(13, 'regressed')] })
-  expect(regressed.map((row) => row.label).slice(-2)).toEqual(['Regressed', 'It ships'])
+  expect(regressed.map((row) => row.label).slice(-2)).toEqual(['Regressed', 'It ships again'])
+  expect(regressed.map((row) => row.label)).toContain('Shipped')
   expect(regressed.at(-1)).toMatchObject({ mark: 'next', at: null })
 })
 
@@ -404,13 +407,19 @@ test('the summary is left out where the chips or the strip say it', () => {
 })
 
 test('a last ship whose watch regressed is a row, and what it is shows once', () => {
-  const shipping = [ship({}, watch('regressed'))]
+  // two ships, the later one's watch regressed: both counted, the ship row stands before the regression by date
+  // local hours, as the events' own
+  const clock = (hour: number, minute = 0) => new Date(2026, 10, 8, hour, minute).toISOString()
+  const shipping = [
+    ship({ at: clock(13) }, watch('passed')),
+    ship({ at: clock(14) }, { ...watch('regressed'), answeredAt: clock(14, 5) }),
+  ]
   const timeline = [event(11, 'settled'), event(12, 'lead_started')]
   expect(
     standing({ shipping, timeline })
       .map((row) => row.label)
-      .slice(-3),
-  ).toEqual(['Lead started', 'Regressed', 'It ships'])
+      .slice(-4),
+  ).toEqual(['Lead started', 'Shipped 2×', 'Regressed', 'It ships again'])
   const issue = {
     state: 'working' as const,
     asks: [],

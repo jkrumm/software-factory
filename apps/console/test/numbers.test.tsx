@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { TimerIcon } from '@phosphor-icons/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { StatCard } from '../src/components/kit/stat-card.tsx'
-import { durationWords } from '../src/components/kit/step-rail.tsx'
+import { durationWords, stepSpanWords } from '../src/components/kit/step-rail.tsx'
 
 const root = join(import.meta.dir, '..')
 const REASON = 'The factory has not counted tokens for this Issue yet.'
@@ -61,6 +61,9 @@ test('body sets tabular figures once and no source uses proportional-nums', () =
 
 test('working time floors to whole minutes, so every place that shows it reads the same', () => {
   expect(durationWords(23 * 60_000 + 40_000)).toBe('23 min')
+  expect(stepSpanWords(26 * 3_600_000)).toBe('26 h')
+  expect(stepSpanWords(3 * 86_400_000)).toBe('3 d')
+  expect(stepSpanWords(90 * 60_000)).toBe('90 min')
   for (const file of ['src/components/issue/agent.tsx']) {
     const source = readFileSync(join(root, file), 'utf8')
     expect(source).toContain('durationWords(')

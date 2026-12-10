@@ -79,12 +79,29 @@ export function deliveryWords(delivered: ReadNoteLine['delivered']): string {
   return 'In the next brief'
 }
 
-/** What a watch is doing: "Passed 28 min ago, window of 1 minute", or "Running, window of 1 minute". */
+/** What the watch after a ship found: "Watched for 1 minute after the ship: passed 28 min ago". */
 export function watchWords(watch: ReadWatchLine, now: number): string {
-  const window = `window of ${spanWords(watch.windowMs)}`
-  if (watch.answer === null || watch.answeredAt === null) return `Running, ${window}`
-  const verb = { passed: 'Passed', regressed: 'Regressed', ended: 'Ended' }[watch.answer]
-  return `${verb} ${ageWords(now - Date.parse(watch.answeredAt))}, ${window}`
+  const span = spanWords(watch.windowMs)
+  if (watch.answer === null || watch.answeredAt === null) return `Being watched for ${span} after the ship`
+  const found = { passed: 'passed', regressed: 'found it broken', ended: 'ended with no answer' }[watch.answer]
+  return `Watched for ${span} after the ship: ${found} ${ageWords(now - Date.parse(watch.answeredAt))}`
+}
+
+/** The review statuses the server puts in a note when it has no reason of its own. */
+const REVIEW_WORDS: Record<string, string> = {
+  covered: 'Code review covered every commit',
+  'not required': 'No code review was needed',
+  uncovered: 'Some commits had no code review',
+  unknown: 'Whether the code was reviewed is not known',
+}
+
+/** A ship's review in one sentence. */
+export function reviewWords(review: ReadIssueDetail['shipping'][number]['review']): string {
+  // the note may be free text: only the table's own keys answer
+  const known = review.note !== null && Object.hasOwn(REVIEW_WORDS, review.note) ? REVIEW_WORDS[review.note] : undefined
+  if (known) return known
+  const said = review.present ? 'Code review covered every commit' : 'No code review'
+  return review.note ? `${said}: ${review.note}` : said
 }
 
 /** A time in the owner's words, relative to `now`. */

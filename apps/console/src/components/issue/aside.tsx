@@ -114,7 +114,7 @@ export function ChainAround({ issue }: { issue: Issue }) {
             <Group label="Blocks" links={around.blocks} />
           </>
         ) : null}
-        <Link to="/chain" className={LINK_CLASS}>
+        <Link to="/chain" className={`${LINK_CLASS} inline-flex min-h-6 items-center self-start`}>
           Open Work
         </Link>
       </div>
