@@ -33,6 +33,9 @@ The one question: when does the factory run dry on the work actually queued, and
 - **One row per project with work**, shortest first: name, leads running, ready, blocked, shipped in 7 days, a bar against one
   day (against the longest runway once one is past it) and the range. A project under a day reads as the line that plans it
   (`/plan <project>`, the name a link, a copy button).
+- **At the desk** the card draws the seven shortest of these rows and closes the rest into one line under them (how many last
+  longer, and whose), so the two lists under the card stay on the screen. Eight are drawn as rows: a closed line would be as
+  high as the eighth. The tablet and the phone draw every row.
 - **Under the rows**, one line: what is not before a date (with the next) and what is on him. Neither is in any figure.
 
 On a phone a row is its name or plan line, its range and one line of the counts that are not zero. The card reads at most
