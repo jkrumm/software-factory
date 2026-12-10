@@ -59,4 +59,15 @@ describe('factory land of a rebase that moves a lockfile', () => {
     expect(await installs()).toBe('bun install --frozen-lockfile\n')
     expect(existsSync(await owedPath())).toBe(false)
   })
+
+  test('a rebase that deletes the lockfile clears the install it owed', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await fakeBun()
+    await masterMoves('more.txt', 'more\n')
+    await writeFile(await owedPath(), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await installs()).toBe('')
+    expect(existsSync(await owedPath())).toBe(false)
+  })
 })

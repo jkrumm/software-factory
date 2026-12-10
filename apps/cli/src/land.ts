@@ -1527,9 +1527,12 @@ class Lander {
    * runs nothing.
    */
   private async installLocked(): Promise<void> {
-    const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
-    if (found === undefined) return
     const owed = await this.installOwedPath()
+    const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
+    if (found === undefined) {
+      rmSync(owed, { force: true })
+      return
+    }
     if (!existsSync(owed)) return
     const argv = found[1]
     this.out(`install: ${argv.join(' ')}`)
@@ -1952,7 +1955,7 @@ class Lander {
     return names
   }
 
-  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci` or a rebase moved it. */
+  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci`, a rebase moved it, or an earlier run owed its install. */
   private async gatePush(): Promise<void> {
     // a remote that is a local path has no CI runs to read (setup refuses the other non-GitHub forges)
     const url = await this.sh.read(['git', 'remote', 'get-url', 'origin'])
