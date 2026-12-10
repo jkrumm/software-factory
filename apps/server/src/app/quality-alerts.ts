@@ -26,3 +26,14 @@ export async function alertStatesOf(
     .filter((row) => facts.has(row.subject))
     .map((row) => ({ subject: row.subject, upAt: row.upAt, windowMs: alertWindowMs(facts.get(row.subject)) }))
 }
+
+/**
+ * The Issue's alert subjects that read `down` now (`ShipDeps.alertsDown`). A request's own subject row never reports `up`
+ * and is no alert, so it holds no ship.
+ */
+export async function alertsDownOf(
+  uow: UnitOfWork<{ intake: IntakeStore }>,
+  issueId: IssueId,
+): Promise<readonly string[]> {
+  return (await alertStatesOf(uow, issueId)).filter((alert) => alert.upAt === null).map((alert) => alert.subject)
+}
