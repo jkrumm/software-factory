@@ -741,7 +741,7 @@ test('a detached HEAD has no branch', async () => {
 })
 
 test('a directory that is no repo throws', async () => {
-  expect(readMainCheckout('/tmp/factory-no-such-repo')).rejects.toThrow()
+  await expect(readMainCheckout('/tmp/factory-no-such-repo')).rejects.toThrow()
 })
 
 /** A fix made on a branch of its own and fast-forwarded into origin's v1, a branch that is not the default. */
