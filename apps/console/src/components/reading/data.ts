@@ -1,3 +1,4 @@
+import { shotState } from 'basalt-ui/data'
 import { useMemo } from 'react'
 import { entriesOf, hiddenRows, rowsOf } from '@/lib/artifacts'
 import { readingListed, readingRows, toReadRows } from '@/lib/reading-list'
@@ -5,8 +6,9 @@ import { useArtifactList, useCollectionList, useIssueCards } from '@/queries/pal
 
 /** The artifacts as rows, what the default view hides, and the collections with their pages: Reading's list and its panes. */
 export function useReadingData() {
-  const list = useArtifactList()
-  const collections = useCollectionList()
+  // through shotState, so a design round can draw the empty, loading and error states
+  const list = shotState(useArtifactList())
+  const collections = shotState(useCollectionList())
   const cards = useIssueCards(true)
   const rows = useMemo(
     () => (list.data ? rowsOf(list.data.artifacts, cards.data?.issues ?? []) : []),

@@ -3,20 +3,18 @@ import { Fragment } from 'react'
 import { LINK } from '@/components/pulse/list-card'
 import { useToRead } from '@/components/reading/data'
 import { type PulseCount, pulseCounts } from '@/lib/pulse-page'
-import { useNeeds, useSince } from '@/queries/needs'
+import { useSince } from '@/queries/needs'
 import { usePlanRoadmap } from '@/queries/roadmap'
 
 /**
- * One line of counts above the roadmap: what waits on him, what is new to read, what shipped since his last visit and the
- * endeavours that are paused. Each figure shows once its read is in. It reads and moves no marker, and writes nothing.
+ * One line of counts above the roadmap: what is new to read, what shipped since his last visit and the
+ * plans that are paused. Each figure shows once its read is in. It reads and moves no marker, and writes nothing.
  */
 export function Counts() {
-  const needs = useNeeds()
   const read = useToRead()
   const since = useSince()
   const plans = usePlanRoadmap()
   const counts = pulseCounts({
-    needs: needs.data,
     toRead: read.loading ? undefined : read.toRead,
     since: since.data,
     plans: plans.data,

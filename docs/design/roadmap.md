@@ -13,14 +13,15 @@ ahead, and what waits on him. The roadmap is a Gantt of the plans, one row each,
   second segment of the key). Time step: a day, UTC. Reference: today, and the plan total.
 - Relationship: a gate or a read holds a row, which holds the plan; the state word is the plan's, the first that fits.
 
-Columns at the desk: Plan (caret, the title as a link to the project's Plan tab) · Rows done (a bar and `done/total`) · the
+Columns at the desk: Plan (caret, the title as a link to the project's Plan tab, on up to three lines) · Rows done (a bar and `done/total`) · the
 axis · State (a word; paused and waits on you are warn, the only two that are his).
 
 The axis runs from 9 days before today to 13 days after, a column for each UTC day, today a line. Before today a bar for
 each day on which the plan shipped, scaled by the closes on one scale for the whole card (a lone close is raised to 15
 percent of the busiest day so that it is seen). From today a dashed line as long as the estimate, cut at the last day. An
 amber diamond for an owner gate at the date its default is taken, an open circle for a read that waits for its date. A gate
-or read with no date on the axis is a count at the axis's end (`+2`), whole in its tooltip. Every gate, read and the
+or read with no date on the axis is a count (`+2`) in a gutter right of the axis, so no line crosses it, whole in its
+tooltip. Every gate, read and the
 estimate has a tooltip with its row's title and its date; a chunk's tooltip says its rows done of all.
 
 Form: a card frame (`Card`, `CardBand`, `CardPhase`, `Inset`), `Progress` for the bars, `MiniBars` for the shipped
@@ -29,8 +30,12 @@ days, `Collapsible` for the chunks, `Tooltip` on a `Pressable` for every mark. T
 gates amber, `console.s4`; the reads and the estimate blue, `console.s1`). The card's hand-built frame (`roadmap.tsx`)
 is its one seam, recorded in `.basalt/record.txt`; the marks need no waiver.
 
-Widths: from the regular container the axis stands in the row (at the tablet with every other label); below it a row is its
-name and state on one line and its bar under them. A plan opens its chunks at every width.
+Marks of one kind closer than about a day and a half are one, with their number. A plan with no days ahead to draw (no estimate, or none
+left) has a dash after today, whose tooltip says which; a short estimate keeps 12 px of line. Today is a line in the ink, not a hue. The axis labels the ticks that fit it (`chartLabels.axis` with the track's `share` of the card).
+
+Widths: from the regular container the axis stands in the row and the State column is as wide as its longest word, the rest
+going to the name, the bar and the axis. On the tablet a row is one 24 px line and a long name is cut (whole on hover). Below
+the regular container a row is its name and state on one line and its bar under them. A plan opens its chunks at every width.
 
 States: the frame holds while it reads; a failed read says so with a retry; no plan with an open row and none waiting on a
 date is "No plan has an open row". The card reads no visit marker and writes nothing; it reads again at most once a minute.

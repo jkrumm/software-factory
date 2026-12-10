@@ -4,6 +4,7 @@ import {
   AXIS_DAYS,
   axisOf,
   busiestClose,
+  clusterMarks,
   estimateBar,
   foldedLine,
   groupByProduct,
@@ -106,6 +107,25 @@ test('marks inside the axis are drawn, those without a date or beyond it are cou
   )
   expect(shown.map((one) => one.mark.at)).toEqual(['2026-12-14T09:00:00Z', '2026-12-01T00:00:00Z'])
   expect(off).toHaveLength(2)
+})
+
+test('marks of one kind that would overlap are one with their number', () => {
+  const one = (at: number, kind: 'owner' | 'date', words: string) => ({
+    mark: { kind, row: words, title: words, at: null, days: null, ref: null, default: null },
+    at,
+    words,
+  })
+  const clusters = clusterMarks([
+    one(52, 'date', 'b'),
+    one(50, 'date', 'a'),
+    one(53, 'owner', 'c'),
+    one(80, 'date', 'd'),
+  ])
+  expect(clusters.map((c) => [c.kind, c.at, c.count, c.words])).toEqual([
+    ['date', 50, 2, 'a; b'],
+    ['owner', 53, 1, 'c'],
+    ['date', 80, 1, 'd'],
+  ])
 })
 
 test('a mark names its row, what it is and its date', () => {

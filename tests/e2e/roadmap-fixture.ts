@@ -94,3 +94,19 @@ export const roadmapOf = (now: number) => ({
 /** Serves the fixed roadmap to the page. */
 export const routePlans = (page: Page) =>
   page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: roadmapOf(Date.now()) }))
+
+/** Twelve live plans in six products, as the factory holds them: what the tablet's one screen has to take. */
+export const manyPlansOf = (now: number) => {
+  const model = roadmapOf(now)
+  const products = ['argo', 'brain', 'brain', 'brain', 'poker', 'poker', 'shutter', 'factory', 'factory', 'factory']
+  const entries = [...products, 'factory', 'weather'].map((product, at) => ({
+    ...plan({ state: 'next', rows: { done: 5, inWork: 0, waiting: 3, held: 0, total: 8 } }),
+    plan: `${product}/plan-${at}`,
+    product,
+    title: `Plan ${at + 1}: usage and quota, cheaper judges and one self-healing source`,
+    // work past the last day and a read with no date: the estimate runs to the axis's end beside the count
+    estimateDays: 40,
+    marks: [{ kind: 'date', row: `read-${at}`, title: 'Read it', at: null, days: null, ref: null, default: null }],
+  }))
+  return { ...model, entries }
+}

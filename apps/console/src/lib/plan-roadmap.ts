@@ -119,8 +119,11 @@ export function estimateBar(entry: PlanRoadmapEntry, axis: RoadmapAxis): Estimat
   return { from, span: Math.min(100, to) - from, cut: to > 100 }
 }
 
-export const estimateWords = (entry: PlanRoadmapEntry): string =>
-  entry.estimateDays === null ? 'No estimate' : `About ${entry.estimateDays} days of work left`
+export const estimateWords = (entry: PlanRoadmapEntry): string => {
+  if (entry.estimateDays === null) return 'No estimate: the plan is paused, a row is held or a gate has no date'
+  if (entry.estimateDays <= 0) return 'No days of work lie ahead'
+  return `About ${entry.estimateDays} days of work left`
+}
 
 export interface MarkOnAxis {
   mark: PlanRoadmapMark
@@ -158,6 +161,31 @@ export function marksOnAxis(
     else shown.push({ mark, at: percentOf(axis, at), words: markWords(mark) })
   }
   return { shown, off }
+}
+
+/** Marks of one kind this close, in percent of the axis, would draw over each other: about one and a half of its days. */
+const CLUSTER_PERCENT = 6
+
+export interface MarkCluster {
+  kind: PlanRoadmapMark['kind']
+  /** percent of the axis, the first mark's */
+  at: number
+  /** how many marks it stands for */
+  count: number
+  words: string
+}
+
+/** The marks as the axis draws them: those of one kind that would overlap are one, with their number and all their words. */
+export function clusterMarks(shown: readonly MarkOnAxis[]): MarkCluster[] {
+  const clusters: MarkCluster[] = []
+  for (const { mark, at, words } of [...shown].sort((a, b) => a.at - b.at)) {
+    const near = clusters.findLast((one) => one.kind === mark.kind)
+    if (near && at - near.at <= CLUSTER_PERCENT) {
+      near.count += 1
+      near.words = `${near.words}; ${words}`
+    } else clusters.push({ kind: mark.kind, at, count: 1, words })
+  }
+  return clusters
 }
 
 /** The line under the card for the plans whose open rows all wait on a date; null with none. */

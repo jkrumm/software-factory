@@ -16,9 +16,9 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
 | Counts | one line under the headline | one line | wraps |
-| Roadmap | left column (6 of 11), the axis in full | full width, under Waits on you and To read, every other axis label | full width, under the runway, no axis |
+| Roadmap | left column (6 of 11), a name takes up to three lines | full width, under Waits on you and To read, rows of one 24 px line | full width, under the runway, no axis |
 | Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
-| Waits on you, To read | right column, under the runway | above the roadmap, side by side | on top, stacked |
+| Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
 
 ## Runway
 
@@ -52,4 +52,6 @@ title. The Pulse lists no Issues, and has no page filters: an old `?show=`, `?st
 address on `/` redirects to Work.
 
 Pass criteria: the headline, every plan's state and what is next for him read without hover or scroll at 1800 by 1200
-and at 1180 by 820; no element ends past the viewport at 390, 1180 or 1800.
+and at 1180 by 820; no element ends past the viewport at 390, 1180 or 1800. At 1180 by 820 this holds up to twelve live
+plans in six products; past that the last plans are a scroll away, since the lists stay above them and a row is already as
+low as its touch targets.

@@ -1,4 +1,4 @@
-import { type NeedNext, type NeedsModel } from '@software-factory/contract'
+import { type NeedNext, type NeedsModel, YOURS_KINDS } from '@software-factory/contract'
 
 /** The words of the lists the owner acts on: what waits on him, which product to plan, and what is new to read. */
 
@@ -10,7 +10,7 @@ export const EMPTY_CAUSE = {
 } as const
 
 /** What waits on his act is lit; a hold he set himself is on purpose. */
-const WAITS_ON_HIM: ReadonlySet<NeedNext['kind']> = new Set(['errand', 'decision', 'review', 'gate'])
+const WAITS_ON_HIM: ReadonlySet<string> = new Set(YOURS_KINDS)
 
 /** What a line opens: the item that waits, on Needs you; a paused Issue; the settings on Needs you; nothing for planning. */
 export type WaitsTarget = { type: 'need'; id: string } | { type: 'issue'; id: string } | { type: 'switches' } | null
@@ -47,4 +47,19 @@ export function waitsLines({ next, items }: Pick<NeedsModel, 'next' | 'items'>):
     since: line.since,
     target: targetOf(line),
   }))
+}
+
+/**
+ * The lines a card with room for `room` shows, in the read's order, and how many of what waits on him are not among them.
+ * A short card gives up the holds and the planning line before an act of his. `yours` is Needs you's own count, so the
+ * lit lines and `more` add up to the figure the headline says.
+ */
+export function waitsShown(
+  lines: readonly WaitsLine[],
+  yours: number,
+  room: number,
+): { shown: WaitsLine[]; more: number } {
+  const kept = new Set([...lines].sort((a, b) => Number(b.acts) - Number(a.acts)).slice(0, room))
+  const shown = lines.filter((line) => kept.has(line))
+  return { shown, more: Math.max(0, yours - shown.filter((line) => line.acts).length) }
 }
