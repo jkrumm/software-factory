@@ -4,6 +4,8 @@ seat:
   moveUp: true
 after:
   - cs-project-health
+issue: 6344
+outcome: done
 facts:
   why: |-
     Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09, choice 1A: Work already filters by project and Shipped is Work's Done tab; the plan tab carries the agents' columns.
