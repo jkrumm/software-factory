@@ -53,6 +53,7 @@ import { join } from 'node:path'
 import { APPROVED_RUN_HANG_GUARD_MS } from './app/checkpoints-approve.ts'
 import { MAX_RUN_TRIES } from './app/checkpoints-errands.ts'
 import { checkpointUses } from './app/checkpoints-uses.ts'
+import { alertsDownOf } from './app/quality-alerts.ts'
 import { projectFileProjects } from './app/quality-projects.ts'
 import { loadLoopSettings } from './app/loops/settings.ts'
 import { reaperProcesses } from './adapters/planning/reaper-processes.ts'
@@ -538,11 +539,8 @@ async function serve(booted: Booted): Promise<void> {
     reviewerRows,
     proof: new MakeAndProbes({ ci }),
     signal: draining.signal,
-    alertsDown: async (issueId: IssueId) => {
-      const read = await uow.run(async ({ intake }) => ok(await intake.subjectsOfIssue(issueId)))
-      // an alert that cannot be read is not down: the gate never refuses on it
-      return read.ok ? read.value.filter((row) => row.upAt === null).map((row) => row.subject) : []
-    },
+    // an alert that cannot be read is not down: the gate never refuses on it
+    alertsDown: (issueId: IssueId) => alertsDownOf(uow, issueId),
   }
 
   const dataDir = factoryDataDir(env, { home: leadSettings.home })

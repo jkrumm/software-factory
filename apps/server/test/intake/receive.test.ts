@@ -28,7 +28,7 @@ import type {
   TriageWorkflow,
 } from '../../src/domains/intake/ports.ts'
 import { createEvidence } from '../../src/app/intake-evidence.ts'
-import { alertStatesOf } from '../../src/app/quality-alerts.ts'
+import { alertsDownOf, alertStatesOf } from '../../src/app/quality-alerts.ts'
 import { alertWindowMs, DEFAULT_ALERT_WINDOW_MS, evidenced } from '../../src/domains/intake/evidence.ts'
 import { signalLines } from '../../src/domains/leads/brief.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
@@ -1078,6 +1078,7 @@ describe("what an alert's Issue starts with", () => {
       { subject: 'api', upAt: null, windowMs: DEFAULT_ALERT_WINDOW_MS },
     ])
     expect(await alertStatesOf(uow, 'issue_9' as IssueId)).toEqual([])
+    expect(await alertsDownOf(uow, 'issue_1' as IssueId)).toEqual(['api'])
   })
 
   test('an alert id that could leave the quotes of a command builds none', async () => {
@@ -2498,6 +2499,18 @@ describe("a loop's finding is matched by its key alone", () => {
     expect(await notes()).toHaveLength(1)
     const amended = await db.sql`SELECT id FROM factory.intake_signals WHERE state = 'amended'`
     expect(amended).toHaveLength(1)
+  })
+
+  test("a request's own subject never reports up and is no alert: no ship waits on it", async () => {
+    done(
+      await intake.file(
+        { from: 'agent:argo', kind: 'request', title: 'Add a rollback', text: 'why', repo: 'argo', probe: false },
+        'agent',
+      ),
+    )
+    const rows = await db.sql`SELECT up_at FROM factory.intake_subjects WHERE issue_id = 'issue_1'`
+    expect(rows.map((row: { up_at: unknown }) => row.up_at)).toEqual([null])
+    expect(await alertsDownOf(uow, 'issue_1' as IssueId)).toEqual([])
   })
 
   test("a loop's finding has a subject row and no alert: its Issue has no alert to wait for", async () => {
