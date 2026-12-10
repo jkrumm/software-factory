@@ -167,7 +167,7 @@ describe('factory land: the row of the landed Issue', () => {
     expect(moved).toMatchObject({ title: 'A row', issue: 7, outcome: 'done' })
   })
 
-  test('a row move plan check fails on is not pushed', async () => {
+  test("a hand move of another Issue's row that fails plan check is not pushed", async () => {
     await row({ issue: 'issue_9' })
     await movedByHand()
     await writeFile(join(state, 'plan-check-fails'), '')

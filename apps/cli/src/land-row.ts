@@ -36,7 +36,7 @@ export interface RowMove {
 
 const lastLine = (ran: Ran): string => (ran.err || ran.out).trim().split('\n').at(-1) || `exit ${ran.code}`
 
-/** The open row file of the Issue in this checkout, as the server's plan names it; undefined where there is none. */
+/** The Issue's open row, as the server's plan names it; whether this checkout still holds its file is the caller's. */
 async function rowOfIssue(sh: RowShell, input: RowMove, issue: string) {
   const ran = await sh.run(['factory', 'plan', 'show', input.project, '--format', 'json'])
   if (ran.code !== 0) return { failed: `factory plan show ${input.project}: ${lastLine(ran)}` }
