@@ -94,7 +94,8 @@ export function PlanTable({
     .join(', ')
   const ordered = planOrder(rows)
   const f = useFormat()
-  const day = (at: Date) => f.date(at, 'day', { year: 'numeric' })
+  // a plan's dates are UTC days: the reader's zone must not move one
+  const day = (at: Date) => f.date(at, 'day', { year: 'numeric', timeZone: 'UTC' })
   return (
     <Section
       title="Plan rows"
