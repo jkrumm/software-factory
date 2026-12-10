@@ -136,6 +136,12 @@ function remoteOf(input: {
 const TOP_KEYS = 20
 const TOP_PROCESSES = 15
 const TOP_FLAKY = 20
+/**
+ * The longest window a flake rate is read over. Its denominator is every (test, commit) pair of the window, a group over
+ * all of its `test_results` rows: about a million a day, so a week of them ran past the statement timeout and the whole
+ * read answered 500. The flaky pairs and tests come from the few failed or retried rows and cover any window.
+ */
+const PAIR_RATE_MAX_HOURS = 24
 const TOP_FINDINGS = 50
 const CLASSES = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other'] as const
 
@@ -398,6 +404,8 @@ export async function readThroughput(
     // Runs are `step_costs` rows by their end (`at`). A test (file, suite, name) per run is one result: failed when any of
     // its results failed, else retried when one is `flaky` (passed after a failed attempt). A (test, commit) pair is flaky
     // when a clean-tree run of that commit retried it, or its runs have both a pass and a fail; a retried run is no pass.
+    // So only a pair with a failed or retried row (`hit`, the partial index `test_results_hit`) can be flaky, and only its
+    // rows are read back, by `test_results_case` under each path the project ran from (`raw`).
     const runRows: unknown[] = await tx`
       WITH runs AS (
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_runs,
@@ -407,31 +415,52 @@ export async function readThroughput(
       results AS (
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS results FROM factory.test_results
         WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1),
-      per_run AS (
-        SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, test_case_file AS file, test_suite_name AS suite, test_case_name AS name,
-          vcs_ref_head_revision AS rev, step_cost_id, bool_or(test_case_result_status = 'fail') AS failed,
-          bool_or(test_case_result_status = 'flaky') AS retried,
-          bool_or(test_case_result_status = 'flaky' OR attempts > 1) AS again
+      hit AS MATERIALIZED (
+        SELECT DISTINCT ${tx.unsafe(REPO_OF_STEP)} AS project, test_case_file AS file, test_suite_name AS suite,
+          test_case_name AS name, vcs_ref_head_revision AS rev
         FROM factory.test_results
-        WHERE repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL AND dirty = false
-          AND test_case_result_status IN ('pass', 'fail', 'flaky') AND at >= ${from} AND at < ${to}
-        GROUP BY 1, file, suite, name, rev, step_cost_id),
+        WHERE (test_case_result_status IN ('fail', 'flaky') OR attempts > 1) AND repo IS NOT NULL
+          AND vcs_ref_head_revision IS NOT NULL AND dirty = false AND at >= ${from} AND at < ${to}),
+      raw AS (
+        SELECT DISTINCT repo AS path, ${tx.unsafe(REPO_OF_STEP)} AS project FROM factory.step_costs
+        WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}),
+      per_run AS (
+        SELECT h.project AS repo, h.file, h.suite, h.name, h.rev, t.step_cost_id,
+          bool_or(t.status = 'fail') AS failed,
+          bool_or(t.status = 'flaky') AS retried,
+          bool_or(t.status = 'flaky' OR t.attempts > 1) AS again
+        FROM hit h JOIN raw USING (project)
+        CROSS JOIN LATERAL (
+          SELECT x.step_cost_id, x.test_case_result_status AS status, x.attempts FROM factory.test_results x
+          WHERE x.repo = raw.path AND x.test_suite_name = h.suite AND x.test_case_name = h.name
+            AND x.vcs_ref_head_revision = h.rev AND x.test_case_file IS NOT DISTINCT FROM h.file AND x.dirty = false
+            AND x.test_case_result_status IN ('pass', 'fail', 'flaky') AND x.at >= ${from} AND x.at < ${to}
+          OFFSET 0) t
+        GROUP BY h.project, h.file, h.suite, h.name, h.rev, t.step_cost_id),
       per_pair AS (
-        SELECT repo, file, suite, name, rev, count(*) AS runs, bool_or(again) AS again,
+        SELECT repo, file, suite, name, rev, bool_or(again) AS again,
           bool_or(retried) OR (bool_or(failed) AND bool_or(NOT failed AND NOT retried)) AS flaky
         FROM per_run GROUP BY repo, file, suite, name, rev),
-      -- a repo whose runner retried anything in the window shows a flake from one run, so each of its pairs counts, flaky
-      -- or not: the denominator must not depend on a pair's own outcome
-      pairs AS (
-        SELECT repo, count(*) FILTER (WHERE runs >= 2 OR retries) AS pairs,
-          count(*) FILTER (WHERE flaky) AS flaky_pairs,
+      flakes AS (
+        SELECT repo, bool_or(again) AS retries, count(*) FILTER (WHERE flaky) AS flaky_pairs,
           count(DISTINCT (file, suite, name)) FILTER (WHERE flaky) AS flaky_tests
-        FROM (SELECT per_pair.*, bool_or(again) OVER (PARTITION BY repo) AS retries FROM per_pair) seen
+        FROM per_pair GROUP BY repo),
+      -- the denominator, over every pair of the window, so a short window only (PAIR_RATE_MAX_HOURS): a repo whose runner
+      -- retried anything shows a flake from one run, so each of its pairs counts, flaky or not, else those of two or more runs
+      seen AS (
+        SELECT repo, count(*) AS every, count(*) FILTER (WHERE twice) AS repeated
+        FROM (
+          SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, min(step_cost_id) <> max(step_cost_id) AS twice
+          FROM factory.test_results
+          WHERE ${hours <= PAIR_RATE_MAX_HOURS}::boolean AND repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL
+            AND dirty = false AND test_case_result_status IN ('pass', 'fail', 'flaky') AND at >= ${from} AND at < ${to}
+          GROUP BY 1, test_case_file, test_suite_name, test_case_name, vcs_ref_head_revision) pair
         GROUP BY repo)
       SELECT runs.repo, runs.runs, runs.failed_runs, runs.run_ms, runs.failed_ms,
-        coalesce(results.results, 0) AS results, coalesce(pairs.flaky_tests, 0) AS flaky_tests,
-        coalesce(pairs.pairs, 0) AS pairs, coalesce(pairs.flaky_pairs, 0) AS flaky_pairs
-      FROM runs LEFT JOIN results USING (repo) LEFT JOIN pairs USING (repo)
+        coalesce(results.results, 0) AS results, coalesce(flakes.flaky_tests, 0) AS flaky_tests,
+        coalesce(CASE WHEN flakes.retries THEN seen.every ELSE seen.repeated END, 0) AS pairs,
+        coalesce(flakes.flaky_pairs, 0) AS flaky_pairs
+      FROM runs LEFT JOIN results USING (repo) LEFT JOIN flakes USING (repo) LEFT JOIN seen USING (repo)
       ORDER BY runs.repo`
     const hostRows: unknown[] = await tx`
       SELECT coalesce(host, 'mini') AS host, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed,
@@ -475,15 +504,26 @@ export async function readThroughput(
       WHERE host = ${options.stepHosts?.[0] ?? LEGACY_HOST}
         AND steps_running = 0 AND memory_pressure IS NOT NULL AND io_pressure IS NOT NULL
         AND at >= ${new Date(to.getTime() - BASELINE_WINDOW_MS)} AND at < ${to}`
+    // the same candidates as above, here by the path itself: a listed pair has both signs under one path
     const flakyRows: unknown[] = await tx`
-      WITH per_run AS (
-        SELECT repo, test_case_file AS file, test_suite_name AS suite, test_case_name AS name, vcs_ref_head_revision AS rev,
-          step_cost_id, min(at) AS at, bool_or(test_case_result_status = 'fail') AS failed,
-          bool_or(test_case_result_status = 'flaky') AS retried
+      WITH hit AS MATERIALIZED (
+        SELECT DISTINCT repo, test_case_file AS file, test_suite_name AS suite, test_case_name AS name,
+          vcs_ref_head_revision AS rev
         FROM factory.test_results
-        WHERE repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL AND dirty = false
-          AND test_case_result_status IN ('pass', 'fail', 'flaky') AND at >= ${from} AND at < ${to}
-        GROUP BY repo, file, suite, name, rev, step_cost_id),
+        WHERE (test_case_result_status IN ('fail', 'flaky') OR attempts > 1) AND repo IS NOT NULL
+          AND vcs_ref_head_revision IS NOT NULL AND dirty = false AND at >= ${from} AND at < ${to}),
+      per_run AS (
+        SELECT h.repo, h.file, h.suite, h.name, h.rev, t.step_cost_id, min(t.at) AS at,
+          bool_or(t.status = 'fail') AS failed,
+          bool_or(t.status = 'flaky') AS retried
+        FROM hit h
+        CROSS JOIN LATERAL (
+          SELECT x.step_cost_id, x.at, x.test_case_result_status AS status FROM factory.test_results x
+          WHERE x.repo = h.repo AND x.test_suite_name = h.suite AND x.test_case_name = h.name
+            AND x.vcs_ref_head_revision = h.rev AND x.test_case_file IS NOT DISTINCT FROM h.file AND x.dirty = false
+            AND x.test_case_result_status IN ('pass', 'fail', 'flaky') AND x.at >= ${from} AND x.at < ${to}
+          OFFSET 0) t
+        GROUP BY h.repo, h.file, h.suite, h.name, h.rev, t.step_cost_id),
       per_pair AS (
         SELECT repo, file, suite, name, rev, count(*) AS runs, count(*) FILTER (WHERE failed OR retried) AS failures,
           -- least skips a NULL: either sign alone dates the flake
