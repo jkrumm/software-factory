@@ -435,8 +435,9 @@ export async function shipIssue(
       if (input.acceptance.statements.length > 0) await quality.stateAcceptance(eventKey, input.acceptance)
       const ship = (await quality.view(input.issueId)).ships.find((one) => one.eventKey === eventKey)
       const evidence = ship?.evidence ?? []
+      const stored = storedLines(evidence)
       const acceptanceKept =
-        input.acceptance.statements.length > 0 && !sameLines(storedLines(evidence), input.acceptance.statements)
+        stored.length > 0 && input.acceptance.statements.length > 0 && !sameLines(stored, input.acceptance.statements)
       return ok({
         result: resultOf(recorded.value),
         detail: recorded.value.event.detail,
