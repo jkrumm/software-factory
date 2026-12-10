@@ -134,6 +134,12 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       }
     },
 
+    async stateAcceptance(eventKey, acceptance) {
+      await tx`
+        UPDATE factory.quality_evidence SET payload = ${acceptance}
+        WHERE source_key = ${eventKey} AND kind = 'acceptance' AND jsonb_array_length(payload->'statements') = 0`
+    },
+
     async refusedShips(issueId, attempt) {
       const [row] = await tx`
         SELECT count(*) AS n FROM factory.quality_ships
