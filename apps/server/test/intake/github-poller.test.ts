@@ -269,6 +269,27 @@ describe('the GitHub label source', () => {
     expect(gh.logged).toContain('github intake: o/r issues 500')
   })
 
+  test('an outage of GitHub (5xx) is a warning, a refusal an error', async () => {
+    const errors: string[] = []
+    const warnings: string[] = []
+    for (const status of [503, 403]) {
+      const poller = githubPoller({
+        sink: { pendingWritebacks: () => Promise.resolve(ok([])) } as unknown as IntakeSink,
+        projects: { polled: () => Promise.resolve(ok([withGithub({})])) } as unknown as ProjectSignals,
+        sourceRoot: '/src',
+        token: TOKEN,
+        run: () => Promise.resolve({ exit: 0, stdout: 'https://github.com/o/r.git\n', stderr: '' }),
+        fetch: (() => Promise.resolve(new Response('', { status }))) as unknown as typeof fetch,
+        log: (line) => errors.push(line),
+        warn: (line) => warnings.push(line),
+      })
+      await poller.pass()
+    }
+    expect(warnings).toContain('github intake: o/r issues 503')
+    expect(errors).toContain('github intake: o/r issues 403')
+    expect([...errors.filter((l) => l.includes('503')), ...warnings.filter((l) => l.includes('403'))]).toEqual([])
+  })
+
   test('a full page of 50 logs one line and hands all of them over', async () => {
     const gh = setup()
     const word = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + (n % 26))
