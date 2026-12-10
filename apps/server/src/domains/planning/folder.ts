@@ -29,14 +29,14 @@ export interface PlanFolderRead {
   files: PlanFolderFile[]
 }
 
-/**
- * The blob stored for each path of the folder: what the next read may skip. A file with a `parseError` is read again every
- * time: a newer release may take what this one refused, and a key in two files is no fault of either blob.
- */
 /** The branch holds neither a file below `docs/plan/` nor `docs/plan.yaml`: for a repo that had a folder, its tree was replaced. */
 export const planGone = (read: { folder?: PlanFolderRead; plan: { state: string } }): boolean =>
   read.folder?.files.length === 0 && read.plan.state === 'absent'
 
+/**
+ * The blob stored for each path of the folder: what the next read may skip. A file with a `parseError` is read again every
+ * time: a newer release may take what this one refused, and a key in two files is no fault of either blob.
+ */
 export function knownBlobs(plans: readonly PlanRecord[], rows: readonly PlanRowRecord[]): Map<string, string> {
   return new Map([
     // a plan stored before its title was is read again once
