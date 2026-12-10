@@ -52,19 +52,9 @@ export interface ActivityGroup {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const FAILED_KINDS = new Set(['stalled', 'regressed'])
 
-const dayKey = (date: Date): string => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
-
 /** "9 Nov 14:02": History's own times, a day and a minute. */
 const dayWords = (date: Date): string =>
   `${date.getDate()} ${MONTHS[date.getMonth()]} ${format.time(date, { hour12: false, hour: '2-digit', minute: '2-digit' })}`
-
-/** "14:02:11", or "9 Nov 14:02" when the day differs from the previous step's. */
-function clockWords(date: Date, previous: Date | null): string {
-  if (previous === null || dayKey(previous) === dayKey(date)) {
-    return format.time(date, { second: '2-digit', hour12: false })
-  }
-  return dayWords(date)
-}
 
 /** The part of "Stalled: reason" after the first ": "; undefined for the bare "Stalled.". */
 const detailOf = (text: string): string | undefined => {
@@ -130,7 +120,6 @@ export function activityGroups(input: {
 }): ActivityGroup[] {
   const groups: ActivityGroup[] = []
   let current: number | null | undefined
-  let previousDate: Date | null = null
   input.timeline.forEach((line, index) => {
     const attempt = attemptOf(input.sessions, line.session)
     const last = groups.at(-1)
@@ -145,12 +134,10 @@ export function activityGroups(input: {
     const at = Date.parse(line.at)
     const next = input.timeline[index + 1]
     const end = next ? Date.parse(next.at) : input.closed ? null : input.now
-    const date = new Date(at)
     groups.at(-1)?.steps.push({
-      ...stepOf(line, index, clockWords(date, previousDate)),
+      ...stepOf(line, index, dayWords(new Date(at))),
       durationMs: end === null ? undefined : Math.max(0, end - at),
     })
-    previousDate = date
   })
   return groups
 }
@@ -270,12 +257,15 @@ export function tabCounts(
   }
 }
 
-/** A ship's standing as one word and the tone it is painted in (the kit's `Tone` members). */
+/** A ship's standing in a few words and the tone it is painted in (the kit's `Tone` members); never green over a statement not met. */
 export function shipStatus(ship: Ship): { label: string; tone: 'good' | 'bad' | 'neutral' | 'warn' } {
   if (ship.result === 'refused') return { label: 'Refused', tone: 'bad' }
   const answer = ship.watch?.answer
   if (answer === 'regressed') return { label: 'Regressed', tone: 'bad' }
-  if (answer === 'passed') return { label: 'Passed', tone: 'good' }
+  if (answer === 'passed') {
+    const notMet = ship.acceptance?.filter((line) => line.status !== 'met').length ?? 0
+    return notMet > 0 ? { label: `Passed, ${notMet} not met`, tone: 'warn' } : { label: 'Passed', tone: 'good' }
+  }
   if (ship.watch !== null && answer === null) return { label: 'Under watch', tone: 'warn' }
   return { label: 'Shipped', tone: 'neutral' }
 }
@@ -367,11 +357,11 @@ function redoOf(issue: Pick<ReadIssueDetail, 'timeline' | 'shipping'>): { label:
 }
 
 /**
- * Where the Issue stands: filed, triaged, started, submitted and shipped, in that order. A step passed over (a later one
- * happened without it) is left out, as is a submit nothing asks for (only a gate Issue is certain to submit). A closed
- * Issue has nothing to come, and one closed without a ship ends in how it closed. A reopen or a regression is a row of
- * its own, and the submit and ship before it no longer count. What waits on the owner is marked as his; nothing is then
- * `next`.
+ * Where the Issue stands: what happened, by its date, then what is still to come (filed, triaged, started, submitted,
+ * shipped). A step passed over (a later one happened without it) is left out, as is a submit nothing asks for (only a gate
+ * Issue is certain to submit). A closed Issue has nothing to come, and one closed without a ship ends in how it closed. A
+ * reopen or a regression is a row of its own: the submit and the ship before it stay as history, and are to come again.
+ * What waits on the owner is marked as his; nothing is then `next`.
  */
 export function milestones(
   issue: Pick<
@@ -384,8 +374,16 @@ export function milestones(
   const closed = issue.state === 'closed'
   const waiting = waitingOnYou(issue)
   const review = waiting?.kind === 'artifact' ? issue.atOwner.review : null
+  const since = (at: string | undefined): boolean => at !== undefined && (!redo || Date.parse(at) > Date.parse(redo.at))
   const first = (kind: string) => timeline.find((line) => line.kind === kind)?.at
-  const latest = (kind: string) => timeline.findLast((line) => line.kind === kind && (!redo || line.at > redo.at))?.at
+  const latest = (kind: string) => timeline.findLast((line) => line.kind === kind)?.at
+  // a ship is a timeline line, a row of the Issue's ships, or both
+  const ships = issue.shipping.filter((ship) => ship.result === 'accepted')
+  const shippedAt = [latest('shipped'), ...ships.map((ship) => ship.at)]
+    .filter((at) => at !== undefined)
+    .sort((a, b) => Date.parse(a) - Date.parse(b))
+    .at(-1)
+  const times = Math.max(ships.length, timeline.filter((line) => line.kind === 'shipped').length)
   const steps = [
     { key: 'filed', done: filedBy(issue.triage[0]?.origin), todo: 'It is filed', at: issue.createdAt },
     { key: 'settled', done: 'Triaged', todo: 'It is triaged', at: first('settled') },
@@ -396,33 +394,39 @@ export function milestones(
       todo: 'It is submitted for review',
       at: latest('submitted'),
     },
-    { key: 'shipped', done: 'Shipped', todo: 'It ships', at: latest('shipped') },
+    {
+      key: 'shipped',
+      done: times > 1 ? `Shipped ${times}×` : 'Shipped',
+      todo: shippedAt === undefined ? 'It ships' : 'It ships again',
+      at: shippedAt,
+    },
   ] as const
-  const reached = steps.findLastIndex((step) => step.at !== undefined)
+  // what a reopen or a regression undid is to come again
+  const stands = steps.map((step) =>
+    step.key === 'submitted' || step.key === 'shipped' ? since(step.at) : step.at !== undefined,
+  )
+  const reached = stands.lastIndexOf(true)
   const done: Milestone[] = []
   const ahead: Milestone[] = []
   steps.forEach((step, index) => {
     if (step.at !== undefined) {
       const you = step.key === 'submitted' && review !== null
       done.push({ key: step.key, label: step.done, at: step.at, mark: you ? 'you' : null })
-    } else if (!closed && index > reached && (step.key !== 'submitted' || issue.gate)) {
+    }
+    if (!stands[index] && !closed && index > reached && (step.key !== 'submitted' || issue.gate)) {
       ahead.push({ key: step.key, label: step.todo, at: null, mark: 'later' })
     }
   })
-  if (redo) {
-    const after = done.findIndex(
-      (one) => (one.key === 'submitted' || one.key === 'shipped') && one.at !== null && one.at > redo.at,
-    )
-    done.splice(after === -1 ? done.length : after, 0, { key: 'redo', label: redo.label, at: redo.at, mark: null })
-  }
+  if (redo) done.push({ key: 'redo', label: redo.label, at: redo.at, mark: null })
   if (waiting?.kind === 'decision') done.push({ key: 'asked', label: 'Decision asked', at: waiting.since, mark: 'you' })
-  if (closed && !done.some((row) => row.key === 'shipped'))
+  if (closed && !since(shippedAt))
     done.push({
       key: 'closed',
       label: `Closed: ${issue.outcome?.replaceAll('_', ' ') ?? 'no outcome'}`,
       at: issue.closedAt,
       mark: null,
     })
+  done.sort((a, b) => Date.parse(a.at ?? '') - Date.parse(b.at ?? ''))
   const upcoming = ahead[0]
   if (upcoming && !waiting) upcoming.mark = 'next'
   return [...done, ...ahead]

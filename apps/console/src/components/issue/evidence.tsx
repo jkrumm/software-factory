@@ -8,7 +8,7 @@ import { Lozenge } from '@/components/kit/lozenge'
 import { Section } from '@/components/kit/section'
 import { type Step, StepRail } from '@/components/kit/step-rail'
 import { TONE_TEXT } from '@/components/kit/tone'
-import { agoWords, watchWords } from '@/lib/issue'
+import { agoWords, reviewWords, watchWords } from '@/lib/issue'
 import { checkPassed, shipStatus } from '@/lib/issue-page'
 import { Ago } from './ago'
 import { SourceLink } from './source-link'
@@ -31,11 +31,8 @@ function Facts({ ship, now }: { ship: Ship; now: number }) {
   return (
     <div className="flex flex-col gap-2 text-sm">
       {ship.detail ? <p className="max-w-xl whitespace-pre-wrap">{ship.detail}</p> : null}
-      <p>
-        {ship.review.present ? 'Review: present' : 'No review'}
-        {ship.review.note ? <span className="text-muted-foreground"> ({ship.review.note})</span> : null}
-      </p>
-      {ship.watch ? <p>Watch: {watchWords(ship.watch, now)}</p> : null}
+      <p>{reviewWords(ship.review)}</p>
+      {ship.watch ? <p>{watchWords(ship.watch, now)}</p> : null}
     </div>
   )
 }

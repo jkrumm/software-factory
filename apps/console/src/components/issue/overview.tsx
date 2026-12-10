@@ -18,13 +18,22 @@ const signalWords = (value: string, now: number): string =>
     .map((part) => (part.kind === 'time' ? agoWords(part.iso, now) : part.text))
     .join('')
 
-/** How the Issue came to be: each signal whole, newest amendment last. */
+/**
+ * How the Issue came to be: each signal whole, newest amendment last. A signal titled as the Issue is does not say the
+ * title again, and of intake's trust only what a person must know is said: text from outside.
+ */
 function Triage({ issue, now }: { issue: Issue; now: number }) {
   const items = issue.triage.map((line, index): SignalEntry => {
-    const kind = [`${triageKindWords(line.kind)}, ${trustWords(line.trust)}`, sourceLabel(line.source)]
+    const what = triageKindWords(line.kind)
+    const kind = [
+      what.charAt(0).toUpperCase() + what.slice(1),
+      sourceLabel(line.source),
+      line.trust === 'outside' ? trustWords(line.trust) : null,
+    ]
       .filter(Boolean)
       .join(' · ')
-    const title = signalWords(line.title, now)
+    const repeats = line.title === issue.title || line.title === issue.filedTitle
+    const title = repeats ? '' : signalWords(line.title, now)
     const text = signalWords(line.text, now)
     const body = [title ? kind : '', text].filter(Boolean).join('\n')
     const item = {
@@ -55,7 +64,7 @@ function Standing({ issue, now }: { issue: Issue; now: number }) {
       separator="hairline"
       bodyRows={rows.length}
       items={rows.map((row): RowListProps['items'][number] => ({
-        key: row.key,
+        key: row.at ? row.key : `${row.key}-ahead`,
         label: row.label,
         labelLines: 2,
         ...(row.at ? { value: agoWords(row.at, now) } : {}),

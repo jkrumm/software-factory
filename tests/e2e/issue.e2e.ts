@@ -148,6 +148,23 @@ test('the overview opens with the milestones, the next one marked', async ({ pag
   await expect(rows.last()).toContainText(/It ships\s*next/)
 })
 
+test('the project chip and Open Work are at least 24 px high, on a phone too', async ({ page }) => {
+  const { working } = seeded()
+  for (const viewport of [
+    { width: 1800, height: 1200 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await open(page, working)
+    const links = page.getByRole('link', { name: /^(pearl|Open Work)$/ })
+    // the header's chip, the one under About and Open Work
+    await expect(page.getByRole('link', { name: 'Open Work' })).toBeVisible()
+    for (const link of await links.all()) {
+      expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24)
+    }
+  }
+})
+
 test('a Gone attempt carries an InfoHint with the generated text', async ({ page }) => {
   const { working } = seeded()
   // no seeded session has ended: the answer is read through with the live attempt marked dead
@@ -367,15 +384,15 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   // the later ship is first in the list
   const second = section(page, /^Shipped/).nth(0)
   const first = section(page, /^Shipped/).nth(1)
-  await expect(first.getByText('Passed', { exact: true })).toBeVisible()
+  await expect(first.getByText('Passed, 1 not met', { exact: true })).toBeVisible()
   await expect(first.getByText('a1b2c3d b2c3d4e')).toBeHidden()
   const inner = first.getByRole('button', { name: 'Commits and checks' })
   await expect(inner).toHaveAttribute('aria-expanded', 'false')
   await inner.click()
   await expect(first.getByText('Attempt 1 · 2 commits')).toBeVisible()
   await expect(first.getByText('a1b2c3d b2c3d4e')).toBeVisible()
-  await expect(first.getByText('Review: present')).toBeVisible()
-  await expect(first.getByText(/Watch: Passed .* window of 1 minute/)).toBeVisible()
+  await expect(first.getByText('Code review covered every commit')).toBeVisible()
+  await expect(first.getByText(/^Watched for 1 minute after the ship: passed /)).toBeVisible()
   await expect(first.getByText('Met', { exact: true })).toBeVisible()
   await expect(first.getByText('the export downloads')).toBeVisible()
   await expect(first.getByText('Not met', { exact: true })).toBeVisible()
@@ -386,7 +403,7 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   await second.getByRole('button', { name: 'Commits and checks' }).click()
   await expect(second.getByText('Attempt 2 · 1 commit', { exact: true })).toBeVisible()
   await expect(second.getByText('c3d4e5f')).toBeVisible()
-  await expect(second.getByText(/Watch: Regressed .* window of 1 minute/)).toBeVisible()
+  await expect(second.getByText(/^Watched for 1 minute after the ship: found it broken /)).toBeVisible()
   await expect(second.getByText('the probe reports free disk space')).toBeVisible()
   await expect(second.getByText('the probe fails the job on a full disk')).toBeVisible()
   expect(regressed.checks).toHaveLength(1)

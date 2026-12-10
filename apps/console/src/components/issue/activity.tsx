@@ -28,7 +28,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { useState } from 'react'
 import { EmptyState } from '@/components/kit/empty-state'
 import { Section } from '@/components/kit/section'
-import { type Step, StepRail } from '@/components/kit/step-rail'
+import { type Step, StepRail, stepSpanWords } from '@/components/kit/step-rail'
 import { type ActivityStep, activityGroups, milestoneActivity, milestoneLines } from '@/lib/issue-page'
 
 /** The icon of each event kind (`domains/work/events.ts`); a kind not listed is a circle. */
@@ -78,10 +78,18 @@ export function Activity({ issue, now }: { issue: ReadIssueDetail; now: number }
   const groups = agentSteps
     ? activityGroups({ timeline: issue.timeline, sessions: issue.sessions, now, closed: issue.state === 'closed' })
     : []
+  // one scale for every attempt, said in the caption over them
+  const longestMs = Math.max(0, ...groups.flatMap((group) => group.steps.map((step) => step.durationMs ?? 0)))
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       {hidden ? (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-3">
+          {agentSteps && longestMs > 0 ? (
+            // the bars show only where there is room for them, and so does what they mean
+            <p className="mr-auto hidden text-xs text-muted-foreground @regular:block">
+              Bar: time until the next step. A full bar is {stepSpanWords(longestMs)}.
+            </p>
+          ) : null}
           <Button variant="ghost" size="sm" onClick={() => setAgentSteps(!agentSteps)}>
             {agentSteps ? 'Hide agent steps' : 'Show agent steps'}
           </Button>
@@ -91,7 +99,7 @@ export function Activity({ issue, now }: { issue: ReadIssueDetail; now: number }
         <div className="flex flex-col gap-8">
           {groups.map((group) => (
             <Section key={group.key} title={group.title} level={3}>
-              <StepRail wrap steps={group.steps.map(iconed)} />
+              <StepRail wrap longestMs={longestMs} steps={group.steps.map(iconed)} />
             </Section>
           ))}
         </div>
