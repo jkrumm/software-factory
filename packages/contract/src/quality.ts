@@ -153,6 +153,8 @@ export const ShipAnswer = z
     result: z.enum(['applied', 'replayed']),
     issue: QualityIssue,
     evidence: z.array(QualityEvidence),
+    /** a repeat of the call that states other lines than the first ship stored: the stored lines stand, a stated line is never replaced */
+    acceptanceKept: z.boolean().optional(),
   })
   .meta({ id: 'ShipAnswer' })
 export type ShipAnswer = z.infer<typeof ShipAnswer>

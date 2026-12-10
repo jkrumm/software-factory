@@ -734,10 +734,15 @@ const stateWords = (row: Pick<PlanRowView, 'state' | 'outcome'>): string =>
  * the review does not cover are recorded, never refused, so the answer is the only place the lead hears it. One line per range: the command that reviews it. A review agw could not read is named with its reason.
  */
 export function shipNotice(data: unknown): string {
-  const { evidence } = data as ShipAnswer
+  const { evidence, acceptanceKept } = data as ShipAnswer
   const acceptance = evidence.find((line) => line.kind === 'acceptance')
   const unstated = acceptance?.unstated ?? []
   return [
+    ...(acceptanceKept
+      ? [
+          'acceptance: this repeat of the call states other lines than the first ship stored: the stored lines stand, a stated line is never replaced',
+        ]
+      : []),
     ...(acceptance?.statements.length === 0
       ? [
           'acceptance: this ship states no line. Run issue ship again with the same --call and one --met "<what shows it>" or --not-met "<why>" per acceptance line, all in one command: they are added to it',

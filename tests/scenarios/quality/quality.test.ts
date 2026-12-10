@@ -86,6 +86,32 @@ describe('ship: the gate', () => {
     })
   })
 
+  test('a repeat of the call with other lines keeps the stored lines and says so', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'repeat-lines')
+    const sha = await commit(it.lw, 'src/repeat.ts', 'export const repeat = 1\n', 'feat: repeat')
+    await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha], acceptance: ['met: first'] })
+
+    const corrected = await ship(it.lw.world, it.lw.server, id, {
+      call: 'ship-1',
+      commits: [sha],
+      acceptance: ['not met: corrected'],
+    })
+    expect(corrected.code).toBe(0)
+    expect(corrected.json.result).toBe('replayed')
+    expect(corrected.json.acceptanceKept).toBe(true)
+    expect(corrected.json.evidence[2]).toMatchObject({ statements: [{ status: 'met', text: 'first' }] })
+    expect(corrected.err).toContain('the stored lines stand')
+
+    const same = await ship(it.lw.world, it.lw.server, id, {
+      call: 'ship-1',
+      commits: [sha],
+      acceptance: ['met: first'],
+    })
+    expect(same.json.acceptanceKept).toBeUndefined()
+    expect(same.err).not.toContain('the stored lines stand')
+  })
+
   test('--met, --not-met and --acceptance state lines in the order given; a line with neither status is stored as not met, never refused', async () => {
     await scriptReview(it.lw.world, 'covered')
     const id = await workingIssue(it.lw, 'met-flags')
