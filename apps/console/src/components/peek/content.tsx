@@ -1,16 +1,16 @@
 import { ArtifactView } from '@/components/artifact-view'
-import { IssueView } from '@/components/issue/view'
 import { NeedPeek } from '@/components/needs/peek'
 import { ProductPlan } from '@/components/pulse/product-plan'
 import type { Peek } from '@/lib/peek'
+import { IssueCard } from './issue-card'
 
-/** What the peek panel shows: the Issue's or the artifact's own view, or the item that waits, in its narrow form. Its own chunk, fetched when the first peek opens. */
+/** What the peek panel shows: an Issue's card, the artifact's own view, or the item that waits, in its narrow form. Its own chunk, fetched when the first peek opens. */
 export default function PeekContent({
   peek,
   onChange,
 }: {
   peek: Peek
-  /** The tab or revision the owner picked inside the panel (the address keeps it, so a reload shows the same). */
+  /** The revision the owner picked inside the panel (the address keeps it, so a reload shows the same). */
   onChange: (next: Peek) => void
 }) {
   if (peek.kind === 'need') return <NeedPeek id={peek.id} />
@@ -24,12 +24,7 @@ export default function PeekContent({
   if (peek.kind === 'issue') {
     return (
       <div className="px-4 pt-2 pb-8">
-        <IssueView
-          id={peek.id}
-          tab={peek.tab}
-          peek
-          onTab={(tab) => onChange({ kind: 'issue', id: peek.id, ...(tab === 'overview' ? {} : { tab }) })}
-        />
+        <IssueCard id={peek.id} />
       </div>
     )
   }

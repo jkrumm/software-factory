@@ -1,0 +1,90 @@
+import type { ReadIssueDetail } from '@software-factory/contract'
+import { linkOptions } from '@tanstack/react-router'
+import { EventList, RowList, type RowListProps } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
+import { WaitingStrip } from '@/components/issue/header'
+import { IssueGap } from '@/components/issue/view'
+import { Lozenge } from '@/components/kit/lozenge'
+import { issueNumber } from '@/lib/chain'
+import { type ChainLink, chainAround, lozengeStateOf, type Milestone, milestones, waitingOnYou } from '@/lib/issue-page'
+import { useNow } from '@/lib/now'
+import { useIssue } from '@/queries/detail'
+import { useChain } from '@/queries/work'
+
+type Happened = Milestone & { at: string }
+
+/** The last three milestones that have happened, in the order they came. */
+const latestOf = (issue: ReadIssueDetail): Happened[] =>
+  milestones(issue)
+    .filter((row): row is Happened => row.at !== null)
+    .slice(-3)
+
+function ChainGroup({ title, links }: { title: string; links: ChainLink[] }) {
+  if (links.length === 0) return null
+  return (
+    <RowList
+      title={title}
+      headingLevel={2}
+      separator="hairline"
+      bodyRows={links.length}
+      items={links.map((link): RowListProps['items'][number] => {
+        const key = link.node.id
+        const label = link.node.title
+        const value = link.closed ? 'Done' : 'Open'
+        const number = issueNumber(link.node)
+        if (!number) return { key, label, labelLines: 2, value }
+        return {
+          key,
+          label,
+          labelLines: 2,
+          value,
+          href: navTarget(linkOptions({ to: '/issues/$id', params: { id: number } })),
+        }
+      })}
+    />
+  )
+}
+
+/**
+ * An Issue in the peek: its title and state, what waits on the owner, its three latest milestones, and what it waits on
+ * and blocks. No tabs and no figures; "Open full page" in the panel's header keeps the rest.
+ */
+export function IssueCard({ id }: { id: string }) {
+  const now = useNow(30_000)
+  const { data: issue } = useIssue(id)
+  const chain = useChain()
+  if (!issue) return <IssueGap id={id} narrow />
+  const waiting = waitingOnYou(issue)
+  const latest = latestOf(issue)
+  const around = chain.data ? chainAround({ chain: chain.data, ref: issue.ref }) : null
+  const nothingAround = around?.blockedBy.length === 0 && around.blocks.length === 0
+  return (
+    <div className="flex flex-col gap-6" data-shot="peek-card">
+      <header className="flex flex-col items-start gap-3">
+        <Lozenge state={lozengeStateOf(issue)} />
+        {/* oxlint-disable-next-line basalt/primitive-bypass -- the Issue's own title in the peek, which has no PageBar; upstream:5967 */}
+        <h1 className="font-heading text-xl font-semibold tracking-tight">{issue.title}</h1>
+      </header>
+      {waiting ? <WaitingStrip waiting={waiting} /> : null}
+      {latest.length > 0 ? (
+        <EventList
+          title="Latest milestones"
+          headingLevel={2}
+          text="whole"
+          bodyRows="fit"
+          now={now}
+          items={latest.map((row) => ({ id: row.key, at: new Date(row.at), title: row.label }))}
+        />
+      ) : null}
+      {nothingAround ? (
+        <p className="text-sm text-muted-foreground">Waits on nothing, and nothing waits on it.</p>
+      ) : null}
+      {around ? (
+        <>
+          <ChainGroup title="Waits on" links={around.blockedBy} />
+          <ChainGroup title="Blocks" links={around.blocks} />
+        </>
+      ) : null}
+    </div>
+  )
+}

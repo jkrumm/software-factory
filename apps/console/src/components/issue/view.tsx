@@ -16,7 +16,7 @@ import { useIssue } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
 
 /** What the Issue shows while it loads or when it cannot be shown. `narrow`: the column is a panel's, not the page's. */
-function IssueGap({ id, narrow }: { id: string; narrow?: boolean }) {
+export function IssueGap({ id, narrow }: { id: string; narrow?: boolean }) {
   const issue = useIssue(id)
   const { error } = issue
   const screen = useScreen(issue)
