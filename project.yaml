@@ -21,7 +21,7 @@ checks: { fast: make check-fast, full: make check, ci: true } # leads run fast l
 # the changed files' unit tests) edits nothing and, with Postgres and shellcheck in the image, may run off the mini. unit runs the unit
 # tests, which start their own Postgres from the image's server binaries (docs/architecture.md "Steps off the mini")
 steps:
-  docs-check: { make: docs-check, remote: true, bun: 1.4.2 } # the mini's bun: package.json names no packageManager
-  unit: { make: test-unit, remote: true, bun: 1.4.2 } # make test-unit directly (inside check-fast it is the lead's own slot and stays home)
-  check-fast: { make: check-fast-steps, remote: true, bun: 1.4.2 } # `make check-fast` formats and quick-checks at home, then runs this step
+  docs-check: { make: docs-check, remote: true } # the step image's bun is package.json's packageManager: the mini's
+  unit: { make: test-unit, remote: true } # make test-unit directly (inside check-fast it is the lead's own slot and stays home)
+  check-fast: { make: check-fast-steps, remote: true } # `make check-fast` formats and quick-checks at home, then runs this step
 hygiene: { probes: [{ name: readme, target: docs-check }] } # the README's shape and result numbers (scripts/readme-check.ts)
