@@ -7,6 +7,7 @@ import { fingerprintOf, workflowSubject } from '../../domains/intake/rules.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
+import { reportLine } from '../../kernel/telemetry.ts'
 import { githubGet, GithubHttpError, githubHeaders } from '../github/checks.ts'
 import { type CheckRunItem, commitChecks } from '../github/commit-checks.ts'
 import { type JobEvidence, jobRef, readJobEvidence, runRef } from './github-job.ts'
@@ -39,6 +40,8 @@ export interface GithubPollerDeps {
   run?: RunProcess
   fetch?: typeof fetch
   log?: (line: string) => void
+  /** where a read or write GitHub answered 5xx is written; `log` when only that is injected */
+  warn?: (line: string) => void
   /** not read here; accepted so the three pollers share one shape */
   clock?: Clock
   /** `FACTORY_GITHUB_BACKLOG`: the first pass after a start also files every older open issue (once per process) */
@@ -209,6 +212,13 @@ function issueReceived(
  */
 export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass(): Promise<void> } {
   const log = deps.log ?? ((line: string) => console.error(line))
+  const warn = deps.warn ?? deps.log ?? ((line: string) => reportLine('warn', line, 'github.upstream_fault'))
+  /** GitHub's own 5xx is a warning: the next pass reads again and nothing here can fix it. */
+  const failed = (error: unknown, line: string): void => {
+    const status = statusOf(error)
+    if (typeof status === 'number' && status >= 500) warn(line)
+    else log(line)
+  }
   const enabled = Boolean(deps.token)
   if (!enabled) log('github intake is off: FACTORY_GITHUB_TOKEN not set')
   const api = (deps.apiUrl ?? GITHUB_API).replace(/\/+$/, '')
@@ -252,7 +262,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       if (open.length >= PULLS_PAGE_SIZE) log(`github intake: ${repo} a full page of pull requests, more may be unseen`)
       pulls = open.map((pull) => pull.head.ref)
     } catch (error) {
-      log(`github intake: ${repo} pull requests ${statusOf(error)}, the leads are not told`)
+      failed(error, `github intake: ${repo} pull requests ${statusOf(error)}, the leads are not told`)
       return
     }
     if (pulls.length === 0) return
@@ -287,7 +297,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       if (fullPage && issues.length >= PAGE_SIZE) log(`github intake: ${repo} ${fullPage}`)
       return issues
     } catch (error) {
-      log(`github intake: ${repo} issues ${statusOf(error)}`)
+      failed(error, `github intake: ${repo} issues ${statusOf(error)}`)
       return []
     }
   }
@@ -384,7 +394,10 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           fetch: doFetch,
           timeoutMs: HTTP_TIMEOUT_MS,
         })
-        if (evidence.log.startsWith('not read:')) log(`github intake: ${repo} job ${ref.job} log ${evidence.log}`)
+        if (evidence.log.startsWith('not read:')) {
+          const say = / github 5\d\d$/.test(evidence.log) ? warn : log
+          say(`github intake: ${repo} job ${ref.job} log ${evidence.log}`)
+        }
       }
       if (!evidence) continue
       kept.set(key, evidence)
@@ -415,7 +428,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         try {
           workflow = String((await read(`${api}/repos/${repo}/actions/runs/${run}`, WorkflowRun)).workflow_id)
         } catch (error) {
-          log(`github intake: ${repo} run ${run} workflow ${statusOf(error)}`)
+          failed(error, `github intake: ${repo} run ${run} workflow ${statusOf(error)}`)
           workflow = `run-${run}`
         }
       }
@@ -458,7 +471,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     try {
       jobs = await commitReads.branchJobsOf(repo, branch, absent, checkName)
     } catch (error) {
-      log(`github intake: ${repo} branch-runs ${statusOf(error)}`)
+      failed(error, `github intake: ${repo} branch-runs ${statusOf(error)}`)
       return
     }
     if (!jobs) return
@@ -500,7 +513,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     try {
       commits = await commitReads.recentCommitsOf(repo, branch)
     } catch (error) {
-      log(`github intake: ${repo} branch-commits ${statusOf(error)}`)
+      failed(error, `github intake: ${repo} branch-commits ${statusOf(error)}`)
       return
     }
     for (const sha of commits) {
@@ -508,7 +521,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const runs = await commitReads.runsOf(repo, sha).then(
         (read) => read.runs,
         (error: unknown) => {
-          log(`github intake: ${repo} branch-checks ${statusOf(error)}`)
+          failed(error, `github intake: ${repo} branch-checks ${statusOf(error)}`)
           return null
         },
       )
@@ -518,7 +531,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const statuses = await commitReads.statusesOf(repo, sha).then(
         (read) => read.statuses,
         (error: unknown) => {
-          log(`github intake: ${repo} branch-statuses ${statusOf(error)}`)
+          failed(error, `github intake: ${repo} branch-statuses ${statusOf(error)}`)
           return null
         },
       )
@@ -613,7 +626,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const workflows = await workflowsOf(repo, sent)
       return sent.map((check) => checkReceived(project, repo, branch, check, evidence.get(check), workflows.get(check)))
     } catch (error) {
-      log(`github intake: ${repo} ${step} ${statusOf(error)}`)
+      failed(error, `github intake: ${repo} ${step} ${statusOf(error)}`)
       return []
     }
   }
@@ -642,7 +655,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           Issues,
         )
       } catch (error) {
-        log(`github backlog: ${repo} page ${page} ${statusOf(error)}, incomplete`)
+        failed(error, `github backlog: ${repo} page ${page} ${statusOf(error)}, incomplete`)
         return { issues: all, complete: false }
       }
       all.push(...issues.filter((issue) => issue.pull_request === undefined))
@@ -773,7 +786,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       try {
         result = await writeOne(back, repo, number)
       } catch (error) {
-        log(`github intake: write-back to ${repo} failed (${statusOf(error)})`)
+        failed(error, `github intake: write-back to ${repo} failed (${statusOf(error)})`)
         continue
       }
       if (result.startsWith('refused')) log(`github intake: write-back to ${repo} ${result}`)
