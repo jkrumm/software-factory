@@ -109,6 +109,39 @@ test('the runway shows the total and a row per project of the read, the shortest
   await expect(card.getByTestId('runway-later')).toHaveText(laterLine(model.later) ?? '')
 })
 
+test('with 15 projects with work, both lists under the runway end on the desk screen', async ({ page, apiUrl }) => {
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  // both lists full and holding more than they show, so each card is as high as it gets
+  for (const n of [1, 2, 3, 4, 5])
+    await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: `Pulse fold ${n}`, content: '# Fold\n' })
+  const { next } = await api<{ next: unknown[] }>(apiUrl, '/v1/needs')
+  await page.route('**/v1/runway', async (route) => {
+    const response = await route.fetch()
+    const model = RunwayModel.parse(await response.json())
+    const { dry, queued } = runwayRows(model)
+    const one = queued[0]
+    if (!one) throw new Error('the seeded runway has no project with work')
+    const many = Array.from({ length: 15 }, (_, i) => ({ ...one, project: `project-${String(i).padStart(2, '0')}` }))
+    await route.fulfill({ response, json: { ...model, queueRead: false, projects: [...dry, ...many] } })
+  })
+  await routePlans(page)
+  await page.goto('/')
+  const card = page.getByTestId('pulse-runway')
+  const rows = card.getByTestId('runway-row')
+  await expect(rows).toHaveCount(7)
+  await expect(page.getByTestId('waits-line')).toHaveCount(Math.min(4, next.length))
+  await expect(page.getByTestId('read-line')).toHaveCount(4)
+  await networkQuiet(page)
+  for (const id of ['pulse-waits', 'pulse-read']) {
+    const box = await page.getByTestId(id).boundingBox()
+    expect(box ? box.y + box.height : Infinity, id).toBeLessThanOrEqual(1200)
+  }
+  // the folded rows are all there on a click, and the line says how many
+  await expect(card.getByTestId('runway-rest')).toContainText('8 more last longer')
+  await card.getByTestId('runway-rest').click()
+  await expect(rows).toHaveCount(15)
+})
+
 test('the counts line equals Reading and the shipped read, and the page only reads', async ({ page, apiUrl }) => {
   // a Report of its own, so To read holds a line whatever other files marked read
   await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: 'Pulse to-read line', content: '# Pulse to-read line\n' })

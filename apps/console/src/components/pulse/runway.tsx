@@ -9,6 +9,7 @@ import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { CopyButton } from 'basalt-ui/ui/copy-button'
 import { Status } from 'basalt-ui/ui/status'
+import type { ReactNode } from 'react'
 import { LINK } from '@/components/pulse/list-card'
 import { format } from '@/lib/format'
 import { LANGUAGE } from '@/lib/language.gen'
@@ -212,8 +213,21 @@ function Header({ track }: { track: number }) {
 /** How many of the dry projects the closed line names. */
 const DRY_NAMED = 4
 
-/** The projects with nothing queued, closed to one line: they are shorter than every project below. */
-function Dry({ projects }: { projects: readonly RunwayProject[] }) {
+/** A closed line over some of the rows: how many they are and whose; opened, the rows. */
+function Fold({
+  id,
+  title,
+  label,
+  projects,
+  children,
+}: {
+  id: string
+  title: string
+  /** what the opened list is called */
+  label: string
+  projects: readonly RunwayProject[]
+  children: ReactNode
+}) {
   const named = projects
     .slice(0, DRY_NAMED)
     .map((p) => p.project)
@@ -223,15 +237,13 @@ function Dry({ projects }: { projects: readonly RunwayProject[] }) {
   const shortNames = projects.length > 1 ? `${first} +${projects.length - 1}` : first
   return (
     <Collapsible>
-      <CollapsibleTrigger data-testid="runway-dry" className="group flex w-full min-w-0">
+      <CollapsibleTrigger data-testid={id} className="group flex w-full min-w-0">
         <span className="flex min-h-8 min-w-0 grow items-center gap-2 rounded-md px-2 text-left text-sm group-hover:bg-muted">
           <CaretRightIcon
             aria-hidden="true"
             className="size-3 shrink-0 text-muted-foreground group-aria-expanded:rotate-90"
           />
-          <span className="shrink-0 font-semibold">
-            {projects.length === 1 ? '1 project has no work' : `${projects.length} projects have no work`}
-          </span>
+          <span className="shrink-0 font-semibold">{title}</span>
           <span className="min-w-0 truncate text-muted-foreground @regular:hidden">{shortNames}</span>
           <span className="hidden min-w-0 truncate text-muted-foreground @regular:block">
             {more > 0 ? `${named} and ${more} more` : named}
@@ -239,20 +251,48 @@ function Dry({ projects }: { projects: readonly RunwayProject[] }) {
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <ul aria-label="Projects with no work left" className="flex flex-col border-b border-border pb-1">
-          {projects.map((project) => (
-            <DryRow key={project.project} project={project} />
-          ))}
+        <ul aria-label={label} className="flex flex-col border-b border-border pb-1">
+          {children}
         </ul>
       </CollapsibleContent>
     </Collapsible>
   )
 }
 
+/** The projects with nothing queued: they are shorter than every project below. */
+function Dry({ projects }: { projects: readonly RunwayProject[] }) {
+  return (
+    <Fold
+      id="runway-dry"
+      title={projects.length === 1 ? '1 project has no work' : `${projects.length} projects have no work`}
+      label="Projects with no work left"
+      projects={projects}
+    >
+      {projects.map((project) => (
+        <DryRow key={project.project} project={project} />
+      ))}
+    </Fold>
+  )
+}
+
+/**
+ * The rows the desk draws with work: past these the lists under the card would end below the screen. The shortest come
+ * first, so what folds is what lasts longest.
+ */
+const DESK_ROWS = 7
+
+function Rows({ projects, track }: { projects: readonly RunwayProject[]; track: number }) {
+  return projects.map((project) => <Row key={project.project} project={project} track={track} />)
+}
+
 function Body({ model, now }: { model: RunwayModel; now: number }) {
   const { dry, queued } = runwayRows(model)
   const track = trackDays(queued)
   const later = laterLine(model.later)
+  const desk = useSizeClass() === 'expanded'
+  // one project over is drawn: its closed line would stand as high as its row
+  const shown = desk && DESK_ROWS + 1 < queued.length ? queued.slice(0, DESK_ROWS) : queued
+  const rest = queued.slice(shown.length)
   return (
     <div className="@container flex flex-col gap-2 py-2 pr-1">
       <Total model={model} now={now} />
@@ -260,10 +300,18 @@ function Body({ model, now }: { model: RunwayModel; now: number }) {
         {queued.length > 0 ? <Header track={track} /> : null}
         {dry.length > 0 ? <Dry projects={dry} /> : null}
         <ul aria-label="Runway by project" className="flex flex-col">
-          {queued.map((project) => (
-            <Row key={project.project} project={project} track={track} />
-          ))}
+          <Rows projects={shown} track={track} />
         </ul>
+        {rest.length > 0 ? (
+          <Fold
+            id="runway-rest"
+            title={`${rest.length} more last longer`}
+            label="Projects with the longest runway"
+            projects={rest}
+          >
+            <Rows projects={rest} track={track} />
+          </Fold>
+        ) : null}
       </div>
       {model.queueRead ? null : (
         <p data-testid="runway-unread" className="px-2 text-sm text-muted-foreground">
