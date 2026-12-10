@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
-import { TEST_FAILURE_NAMED, TestFailuresModel } from '@software-factory/contract'
+import { TEST_FAILURE_NAMED, TEST_FAILURE_RUNS, TestFailuresModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { readTestFailures } from '../../src/read/test-failures.ts'
@@ -17,6 +17,7 @@ beforeAll(async () => {
     ['app~1a2b3c4d', '/elsewhere/app'],
     ['other', '/src/other'],
     ['big', '/src/big'],
+    ['many', '/src/many'],
   ] as const)
     await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES (${name}, ${repo}, 'defaults', '{}')`
   const results = (n: number, status: string) =>
@@ -74,12 +75,36 @@ describe('readTestFailures', () => {
     expect(model.runs[0]?.omitted).toBe(3)
   })
 
+  test('counts every run of the window by step and by host, past the listed ones', async () => {
+    await sql`
+      INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, host)
+      SELECT ${new Date('2026-11-07T11:40:00Z')}, CASE WHEN i <= 2 THEN 'app lint' ELSE 'app unit' END, '/src/many', 1000, 0, 1,
+        CASE WHEN i <= 3 THEN 'vps' END
+      FROM generate_series(1, ${TEST_FAILURE_RUNS + 5}::int) i`
+    const model = TestFailuresModel.parse(await readTestFailures(sql, { now: NOW, repo: 'many', hours: 24 }))
+    expect(model.runs).toHaveLength(TEST_FAILURE_RUNS)
+    expect(model.totalRuns).toBe(TEST_FAILURE_RUNS + 5)
+    expect(model.byStep).toEqual([
+      { step: 'app unit', runs: TEST_FAILURE_RUNS + 3 },
+      { step: 'app lint', runs: 2 },
+    ])
+    expect(model.byHost).toEqual([
+      { host: 'mini', runs: TEST_FAILURE_RUNS + 2 },
+      { host: 'vps', runs: 3 },
+    ])
+  })
+
   test('a second directory of a name is read by its own project name', async () => {
     const model = await readTestFailures(sql, { now: NOW, repo: 'app~1a2b3c4d', hours: 24 })
     expect(model.runs.map((r) => r.tests.map((t) => t.name))).toEqual([['second']])
   })
 
   test('an unknown repo has no run', async () => {
-    expect(await readTestFailures(sql, { now: NOW, repo: 'nope', hours: 24 })).toMatchObject({ totalRuns: 0, runs: [] })
+    expect(await readTestFailures(sql, { now: NOW, repo: 'nope', hours: 24 })).toMatchObject({
+      totalRuns: 0,
+      byStep: [],
+      byHost: [],
+      runs: [],
+    })
   })
 })

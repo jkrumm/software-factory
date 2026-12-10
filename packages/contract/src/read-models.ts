@@ -906,7 +906,10 @@ export const DEFAULT_HOURS = 24
 
 // -- test failures -------------------------------------------------------------------------------------------------------
 
-/** The most runs one read lists, and the most tests it names per run; `totalRuns` and `omitted` count the rest. */
+/**
+ * The most runs one read lists, and the most tests it names per run; `totalRuns`, `byStep`, `byHost` and `omitted`
+ * count the rest.
+ */
 export const TEST_FAILURE_RUNS = 50
 export const TEST_FAILURE_NAMED = 20
 
@@ -919,7 +922,8 @@ export type TestFailuresQuery = z.infer<typeof TestFailuresQuery>
 
 /**
  * The `factory slot run` steps of one repo that went red (an exit code other than 0) or recorded a failed or flaky test,
- * newest first, from `step_costs` and `test_results`. Dirty runs are included.
+ * newest first, from `step_costs` and `test_results`. Dirty runs are included. `byStep` and `byHost` count every such
+ * run of the window, most first, and each sums to `totalRuns`.
  */
 export const TestFailuresModel = z
   .strictObject({
@@ -928,6 +932,8 @@ export const TestFailuresModel = z
     hours: z.number().int(),
     /** matching runs in the window; `runs` holds the newest of them */
     totalRuns: z.number().int(),
+    byStep: z.array(z.strictObject({ step: z.string(), runs: z.number().int() })),
+    byHost: z.array(z.strictObject({ host: z.string(), runs: z.number().int() })),
     runs: z.array(
       z.strictObject({
         /** when the run ended */
