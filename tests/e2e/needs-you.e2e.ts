@@ -472,7 +472,8 @@ test('the page holds only what waits on him: no band, no load line, and a select
   try {
     await page.goto('/needs-you')
     await expect(page.getByTestId('needs-list')).toBeVisible()
-    await expect(page.getByRole('region', { name: /^Set by you/ })).toBeVisible()
+    // the card and, since basalt-ui 3.21, its list's scroll region carry the card's name
+    await expect(page.getByRole('region', { name: /^Set by you/ }).first()).toBeVisible()
     for (const gone of ['Since you were here', /acts per 100/, /Errands per day/]) {
       await expect(page.getByText(gone)).toHaveCount(0)
     }

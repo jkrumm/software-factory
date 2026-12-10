@@ -3,11 +3,12 @@ import { DECISION_CLASS_WORDS } from '@software-factory/contract'
 import { type ReactNode, useState } from 'react'
 import { Fold, InfoHint, Lozenge } from '@/components/kit'
 import { ControlHome } from 'basalt-ui/controls'
-import { CardGrid } from 'basalt-ui/page'
+import { CardGrid, Heading } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
 import { Textarea } from 'basalt-ui/ui/textarea'
+import { RichTooltip } from 'basalt-ui/ui/tooltip'
 import { DECISION_CLASS_LABEL, optionIndex, silenceWords } from '@/lib/needs'
 import { cn } from 'basalt-ui/core/cn'
 import { ExhibitFigure } from './exhibit'
@@ -47,8 +48,9 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
     <div className="grid gap-5" data-decision-case>
       <div data-above-folds className="grid gap-5">
         <div className="grid gap-2">
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the question is the case's headline, larger than a card title and never cut; Section and CardBand draw a title-size heading; upstream:5967 */}
-          <h3 className="font-heading text-xl font-semibold tracking-tight wrap-anywhere">{data.question}</h3>
+          <Heading level={3} size="headline" className="wrap-anywhere">
+            {data.question}
+          </Heading>
           {data.class ? (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <span title={DECISION_CLASS_WORDS[data.class]} className="inline-flex items-center gap-1">
@@ -85,15 +87,16 @@ export function DecisionCase({ data, open, disabled, error, now, spec, behind, o
                   <p className="text-base font-semibold wrap-anywhere">{option.label}</p>
                   <p className="grow text-sm wrap-anywhere text-muted-foreground">{option.leadsTo ?? option.cost}</p>
                   {open ? (
-                    <Button
-                      variant={isRecommended ? 'primary' : 'secondary'}
-                      disabled={disabled}
-                      aria-label={`Choose this: ${option.label}`}
-                      title={`Changing it later: ${option.cost}`}
-                      onClick={() => onAnswer(option.label, note.trim())}
-                    >
-                      Choose this
-                    </Button>
+                    <RichTooltip title="Changing it later" description={option.cost}>
+                      <Button
+                        variant={isRecommended ? 'primary' : 'secondary'}
+                        disabled={disabled}
+                        aria-label={`Choose this: ${option.label}`}
+                        onClick={() => onAnswer(option.label, note.trim())}
+                      >
+                        Choose this
+                      </Button>
+                    </RichTooltip>
                   ) : null}
                 </li>
               )

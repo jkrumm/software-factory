@@ -18,6 +18,7 @@ import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Card } from 'basalt-ui/ui/card'
+import { RichTooltip } from 'basalt-ui/ui/tooltip'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import {
   type PanelSize,
@@ -117,13 +118,13 @@ function ReadingMenu({
 }) {
   return (
     <Popover>
-      <PopoverTrigger
-        render={<Button type="button" variant="ghost" size="sm" aria-label="Reading options" title="Reading options" />}
-      >
-        <span aria-hidden="true" className="font-semibold">
-          Aa
-        </span>
-      </PopoverTrigger>
+      <RichTooltip title="Reading options">
+        <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" aria-label="Reading options" />}>
+          <span aria-hidden="true" className="font-semibold">
+            Aa
+          </span>
+        </PopoverTrigger>
+      </RichTooltip>
       <PopoverContent aria-label="Reading options" align="end" className="w-80">
         <div className="grid gap-3 text-sm">
           <div className="flex items-center justify-between gap-3">

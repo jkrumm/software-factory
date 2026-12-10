@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { SectionProps } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Segmented, SegmentedItem } from 'basalt-ui/ui/segmented'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { READING_LABEL, READING_SIZES, type ReadingSize } from '@/lib/reading'
 import { cn } from 'basalt-ui/core/cn'
 
@@ -39,18 +40,19 @@ export function CollapseButton({
 }) {
   const Icon = side === 'left' ? CaretLineLeftIcon : CaretLineRightIcon
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      shape="icon"
-      size="sm"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="shrink-0"
-    >
-      <Icon aria-hidden="true" />
-    </Button>
+    <Tooltip label={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        shape="icon"
+        size="sm"
+        aria-label={label}
+        onClick={onClick}
+        className="shrink-0"
+      >
+        <Icon aria-hidden="true" />
+      </Button>
+    </Tooltip>
   )
 }
 
@@ -68,21 +70,17 @@ export function Rail({
 }) {
   return (
     <div className="grid min-h-0 flex-1">
-      <Pressable
-        type="button"
-        aria-label={`Show ${label}`}
-        title={`Show ${label}`}
-        onClick={onExpand}
-        className="group w-full"
-      >
-        <span className="flex h-full flex-col items-center gap-3 py-4 text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">
-          {icon}
-          <span className="pane-rail-label flex items-center gap-2 font-heading text-sm font-semibold tracking-tight">
-            {label}
-            {count === undefined ? null : <span className="font-normal tabular-nums">{count}</span>}
+      <Tooltip label={`Show ${label}`}>
+        <Pressable type="button" aria-label={`Show ${label}`} onClick={onExpand} className="group w-full">
+          <span className="flex h-full flex-col items-center gap-3 py-4 text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">
+            {icon}
+            <span className="pane-rail-label flex items-center gap-2 font-heading text-sm font-semibold tracking-tight">
+              {label}
+              {count === undefined ? null : <span className="font-normal tabular-nums">{count}</span>}
+            </span>
           </span>
-        </span>
-      </Pressable>
+        </Pressable>
+      </Tooltip>
     </div>
   )
 }
@@ -97,11 +95,13 @@ export function ReadingSizeControl({ size, onChange }: { size: ReadingSize; onCh
       {/* oxlint-disable-next-line basalt/control-home -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch */}
       <Segmented<ReadingSize> aria-label="Reading size" value={size} onValueChange={onChange}>
         {READING_SIZES.map((step) => (
-          <SegmentedItem key={step} value={step} aria-label={READING_LABEL[step]} title={READING_LABEL[step]}>
-            <span aria-hidden="true" className={cn('font-semibold leading-none', STEP_LETTER[step])}>
-              A
-            </span>
-          </SegmentedItem>
+          <Tooltip key={step} label={READING_LABEL[step]}>
+            <SegmentedItem value={step} aria-label={READING_LABEL[step]}>
+              <span aria-hidden="true" className={cn('font-semibold leading-none', STEP_LETTER[step])}>
+                A
+              </span>
+            </SegmentedItem>
+          </Tooltip>
         ))}
       </Segmented>
     </div>

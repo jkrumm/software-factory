@@ -6,6 +6,7 @@ import { InfoHint, Lozenge } from '@/components/kit'
 import { holdsWords, issueNumber, metaParts, namesProject, projectOf } from '@/lib/needs'
 import { prefetchDetail } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
+import { Heading } from 'basalt-ui/page'
 import { Card } from 'basalt-ui/ui/card'
 import type { needsFilters } from '@/lib/filters'
 import { BodyOf } from './bodies'
@@ -87,8 +88,7 @@ export function NeedCard({
       <div
         className={cn('grid gap-1.5 px-4 py-3 transition-colors', open ? 'bg-accent' : 'has-[h3>a:hover]:bg-accent')}
       >
-        {/* oxlint-disable-next-line basalt/primitive-bypass -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string; upstream:5967 */}
-        <h3 className="min-w-0 text-md leading-normal font-medium wrap-anywhere">
+        <Heading level={3} className="min-w-0 wrap-anywhere">
           <Link
             ref={header}
             data-keynav=""
@@ -103,7 +103,7 @@ export function NeedCard({
           >
             {item.title}
           </Link>
-        </h3>
+        </Heading>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {namesProject(item) ? <ProjectChip item={item} /> : null}
           <span className="relative z-1">
