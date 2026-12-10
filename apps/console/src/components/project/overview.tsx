@@ -99,15 +99,18 @@ function Row({
   number,
   title,
   aside,
-  below,
+  why,
+  detail,
 }: {
   number: number
   title: string
   aside: ReactNode
-  below?: string | null
+  /** why it waits, in a few words */
+  why?: string | null
+  /** the whole reason, on the line's tooltip */
+  detail?: string | null
 }) {
   const selected = useIsPeeked(number)
-  const why = below ? waitWords(below) : null
   return (
     <li
       aria-current={selected ? 'true' : undefined}
@@ -128,7 +131,7 @@ function Row({
         {why ? (
           <span
             className={cn('text-xs', why === WAITS_ON_YOU ? TONE_TEXT.warn : 'text-muted-foreground')}
-            title={below ?? undefined}
+            title={detail ?? undefined}
           >
             {why}
           </span>
@@ -186,7 +189,8 @@ function OpenList({
             key={card.key}
             number={card.number}
             title={card.title}
-            below={card.reason}
+            why={card.reason && card.word ? waitWords(card.word) : null}
+            detail={card.reason}
             aside={
               <>
                 {/* a phone gives the width to the title */}
@@ -312,7 +316,7 @@ export function Overview({ name }: { name: string }) {
   const mine = (cards: FlowCard[]) => cards.filter((card) => ownsCard(model, card.repo))
   const running = (card: FlowCard) => card.state === 'running'
   // what waits on him leads the list, then what a lead works on now
-  const yours = (card: FlowCard) => card.reason !== null && waitWords(card.reason) === WAITS_ON_YOU
+  const yours = (card: FlowCard) => card.reason !== null && card.word !== null && waitWords(card.word) === WAITS_ON_YOU
   const rank = (card: FlowCard) => (yours(card) ? 0 : running(card) ? 1 : 2)
   const inWork = open ? mine(open.inWork).sort((a, b) => rank(a) - rank(b)) : []
   // what can start comes first: an Issue that cannot run here is last in line, whatever its queue message says

@@ -43,7 +43,7 @@ each, then three lists; no figure of a tab is told again.
 - Relationship: each lamp opens its tab, each line its Issue, each "N more in Work" Work filtered to the project (under Shipped, what its Done tab lists beyond the three: the last day).
 
 The lamps, the lists and the card are the whole screen. Moving now and Next show five lines with the reason under a line
-that waits (an empty one is its count alone, "0 not started"); Shipped shows seven daily bars, the change against the week before and the newest three. A `project.yaml` that
+that waits, in the reason table's few words (a queue's whole message is the line's tooltip) (an empty one is its count alone, "0 not started"); Shipped shows seven daily bars, the change against the week before and the newest three. A `project.yaml` that
 does not parse is a warn line above the lamps; there is no other line about the files. Three columns on the desk; below it
 two, with the plan lamp and Shipped across both; one on a phone.
 
