@@ -15,6 +15,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { Alert } from 'basalt-ui/ui/alert'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table as StaticTable, TableBody, TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
+import { cn } from 'basalt-ui/core/cn'
 import { planOrder } from './activity'
 import { LINK, Mono, None, Table, TD, TH } from './parts'
 
@@ -83,6 +84,7 @@ function PlanKeyRows({ name }: { name: string }) {
         <None>This project has no plan rows.</None>
       ) : (
         <Table
+          wraps
           label="Plan keys"
           head={
             <>
@@ -97,7 +99,7 @@ function PlanKeyRows({ name }: { name: string }) {
               <td className={TD}>
                 <Mono>{row.key}</Mono>
               </td>
-              <td className={TD}>
+              <td className={cn(TD, 'whitespace-normal')}>
                 {row.issue ? (
                   <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
                     {row.title ?? row.key}
@@ -107,7 +109,8 @@ function PlanKeyRows({ name }: { name: string }) {
                 )}
               </td>
               <td className={TD}>
-                <Mono className="text-muted-foreground">{row.after.join(', ')}</Mono>
+                {/* a key stays one word: Mono would let the column shrink to a letter */}
+                <span className="font-mono text-xs break-words text-muted-foreground">{row.after.join(', ')}</span>
               </td>
             </tr>
           ))}

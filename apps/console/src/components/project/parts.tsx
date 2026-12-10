@@ -10,15 +10,30 @@ export const NUM = 'text-right tabular-nums'
 export const LINK =
   'rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:underline'
 
-export function Table({ label, head, children }: { label: string; head: ReactNode; children: ReactNode }) {
+/** `wraps`: its words break to the pane's width instead of scrolling sideways, for a table that folds on a phone. */
+export function Table({
+  label,
+  head,
+  children,
+  wraps = false,
+}: {
+  label: string
+  head: ReactNode
+  children: ReactNode
+  wraps?: boolean
+}) {
+  const table = (
+    <StaticTable aria-label={label} size="sm">
+      <TableHeader>
+        <TableRow>{head}</TableRow>
+      </TableHeader>
+      <TableBody>{children}</TableBody>
+    </StaticTable>
+  )
+  if (wraps) return table
   return (
     <ScrollArea orientation="horizontal" aria-label={`${label} scroll area`}>
-      <StaticTable aria-label={label} size="sm">
-        <TableHeader>
-          <TableRow>{head}</TableRow>
-        </TableHeader>
-        <TableBody>{children}</TableBody>
-      </StaticTable>
+      {table}
     </ScrollArea>
   )
 }
