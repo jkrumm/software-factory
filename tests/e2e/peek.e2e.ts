@@ -44,6 +44,17 @@ test('from Work, a row opens the Issue in the peek and Escape leaves the list wh
 
   await expect(panel(page)).toBeVisible()
   await expect(panel(page).getByRole('heading', { level: 1, name: working.title })).toBeVisible()
+  await expect(panel(page).getByRole('tablist')).toHaveCount(0)
+  // what it waits on or blocks: its lists, or the one line that says there are none
+  await expect(
+    panel(page)
+      .getByText('Waits on nothing, and nothing waits on it.')
+      .or(
+        panel(page)
+          .getByRole('heading', { level: 2, name: /^(Waits on|Blocks)$/ })
+          .first(),
+      ),
+  ).toBeVisible()
   expect(new URL(page.url()).searchParams.get('peek')).toBe(`issues/${numberOf(working.id)}`)
   expect(new URL(page.url()).searchParams.get('project')).toBe(working.repo)
   // the row that is open is marked
@@ -72,13 +83,9 @@ test('the peek address reloads into the same state, and back closes it', async (
   await expect(panel(page).getByRole('heading', { level: 1, name: working.title })).toBeVisible()
   expect(page.url()).toBe(opened)
 
-  // a tab picked inside the panel is in the address too
-  await panel(page)
-    .getByRole('tab', { name: /^History/ })
-    .click()
-  await expect(page).toHaveURL(/peekTab=activity/)
-  await page.reload()
-  await expect(panel(page).getByRole('tab', { name: /^History/ })).toHaveAttribute('aria-selected', 'true')
+  // the card has no tabs: its milestones and what it waits on are in the panel itself
+  await expect(panel(page).getByRole('tablist')).toHaveCount(0)
+  await expect(panel(page).getByRole('heading', { level: 2, name: 'Latest milestones' })).toBeVisible()
 
   await page.goBack()
   await expect(panel(page)).toBeHidden()

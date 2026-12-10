@@ -125,7 +125,7 @@ its anatomy.
 | KindBadge | The Issue's kind (feature, bug, incident, chore, docs) as basalt-ui's neutral `Badge` with its icon; `KindIcon` is the icon alone with the kind as its name and tooltip (cards and rows) |
 | SeatBadge | The seat of an Issue's lead as two or three mono letters (tier H, S, O, then effort L, M, H, X, XX for max: `SH`) beside the Issue on Work's table, a project's Work tab and a Needs card (never on the Issue page's chain: the seat is the agents') (a Chain node writes them into its line, for a started seat only; Work's table has them as a column the column menu switches on); solid for the seat the current attempt started on, dashed and muted for the one it will start on; the words ("Haiku, high effort — lead role", "Will start on …") are its tooltip, never a model id; none when no seat is known |
 | SinceRow | One thing that happened, as a compact line with no box: an icon tinted by its tone for what happened, the Issue number in mono, the title clamped to one line, the project, the age. It is a button, not a link: hovering or keyboard-focusing it opens a popover to its side (below on a phone, where a tap opens it) with the full title, what happened, the outcome and the links; Escape closes it |
-| Peek | A right-side panel over the page it was opened from, up to 52 rem wide (the whole content area on a phone), on the `popover` surface step with the overlay shadow, never a border or a scrim. Its header is a mono tag ("Issue 12"), "Open full page" and a close button (tooltip "Close (Esc)"); the body scrolls on its own and holds the Issue's or the artifact's own view in its narrow form (the properties under the tabs; the comments under the document). Not modal: the page behind stays live, so another card swaps what the panel shows. Focus moves in on open and back to the link that opened it |
+| Peek | A right-side panel over the page it was opened from, up to 52 rem wide (the whole content area on a phone), on the `popover` surface step with the overlay shadow, never a border or a scrim. Its header is a mono tag ("Issue 12"), "Open full page" and a close button (tooltip "Close (Esc)"); the body scrolls on its own and holds an Issue's card (its title and state, what waits on the owner, the three latest milestones, what it waits on or blocks: no tabs, no figures, no properties) or the artifact's own view in its narrow form (the comments under the document). Not modal: the page behind stays live, so another card swaps what the panel shows. Focus moves in on open and back to the link that opened it |
 | Facts | basalt-ui's (`basalt-ui/page`). In a Needs-you item: stacked, a small label above its value, as many columns as the list's own width holds. In the Issue's side properties: the label beside its value. A missing value reads "None", muted (`kit/or-none.tsx`), in the side properties and a Needs-you item |
 | Section / Fold | A section is a heading, a rule and space, never a box; a Fold is basalt-ui's `ui/collapsible` with a full-width header button, a caret and a count, and a panel that neither clips nor animates |
 | StepRail | One row per event or step: icon, words, a duration bar scaled to the longest (rails shown together share one scale, said in a caption), day and time on the right; a failure is red with its line |
@@ -142,7 +142,7 @@ click out; the panel leaves the page (and the Chain graph) readable beside it, l
 click, and keeps the working screen where it was.
 
 - **Address.** `?peek=issues/<n>` or `?peek=artifacts/<id>` on any page (`?peek=needs/<id>` for what waits on the owner,
-  `?peek=plans/<projects>` for a board row's open plan rows on a tablet), with `peekTab` (the Issue's tab) and `peekRevision`
+  `?peek=plans/<projects>` for a board row's open plan rows on a tablet), with `peekTab` (kept for "Open full page": the card has no tabs) and `peekRevision`
   (the artifact's). A reload or a shared link restores it. Navigating to another page drops it.
 - **One handler.** A plain click on any link to `/issues/<n>` or `/artifacts/<id>` opens the peek (`components/peek/host.tsx`),
   so no screen wires it and a new link gets it free. Not intercepted: a modifier or middle click, a link with a `target`
@@ -152,8 +152,8 @@ click, and keeps the working screen where it was.
   browser's back all close it, and Escape and the button step back the one entry, so the list is exactly as it was: the page
   underneath stays mounted, keeping its scroll and filters. Escape belongs to an open popover, the
   palette or a menu first, and in a field it only leaves the field.
-- **Narrow form.** The views do not size to the viewport inside it: the Issue's properties stack under the tabs, the stat
-  figures take two columns, the artifact's comments stack under its document.
+- **Narrow form.** The views do not size to the viewport inside it: an Issue is its card (no tabs, no figures), the artifact's
+  comments stack under its document.
 
 ## Rules
 

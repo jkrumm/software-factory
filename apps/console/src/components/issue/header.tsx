@@ -22,7 +22,7 @@ import { ProjectChip } from './project-chip'
 const BUTTON = buttonVariants({ variant: 'primary', size: 'sm' })
 
 /** What waits on the owner: what to do and the one way there. */
-function WaitingStrip({ waiting }: { waiting: Waiting }) {
+export function WaitingStrip({ waiting }: { waiting: Waiting }) {
   return (
     <section aria-label="Waits on you" className="min-w-0">
       <Alert tone="warn" className="*:last:flex-1 @regular:items-center">
