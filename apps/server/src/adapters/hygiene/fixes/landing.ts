@@ -279,8 +279,11 @@ export async function landByPullRequest(input: {
     } catch {
       // nothing readable: the push below replaces the branch
     }
+    // the checked sha, not HEAD: a pre-push hook runs after git started and can commit onto the branch
+    const head = (await gitTry(tools, cwd, ['rev-parse', 'HEAD']))?.trim()
+    if (!head) return { kind: 'failed', detail: 'git rev-parse HEAD failed' }
     const push = await exec(
-      withStderr([tools.git, 'push', '-q', '--force', 'origin', `HEAD:refs/heads/${BUMP_BRANCH}`]),
+      withStderr([tools.git, 'push', '-q', '--force', 'origin', `${head}:refs/heads/${BUMP_BRANCH}`]),
       GIT_TIMEOUT_MS,
       cwd,
     )
