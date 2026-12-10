@@ -17,7 +17,7 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table as StaticTable, TableBody, TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 import { cn } from 'basalt-ui/core/cn'
 import { planOrder } from './activity'
-import { LINK, Mono, None, Table, TD, TH } from './parts'
+import { LINK, Mono, None, Table, TD, TH, WIDE_CELL } from './parts'
 
 /** Where the factory reads the project from, and how fresh that is; and what its merge window measured, where it has one. */
 export function RepoFacts({ page, now }: { page: ProjectPageModel; now: number }) {
@@ -88,32 +88,44 @@ function PlanKeyRows({ name }: { name: string }) {
           label="Plan keys"
           head={
             <>
-              <th className={TH}>Key</th>
+              <th className={cn(TH, WIDE_CELL)}>Key</th>
               <th className={TH}>Row</th>
-              <th className={TH}>After key</th>
+              <th className={cn(TH, WIDE_CELL)}>After key</th>
             </>
           }
         >
-          {planOrder(rows).map((row) => (
-            <tr key={row.key}>
-              <td className={TD}>
-                <Mono>{row.key}</Mono>
-              </td>
-              <td className={cn(TD, 'whitespace-normal')}>
-                {row.issue ? (
-                  <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
-                    {row.title ?? row.key}
-                  </Link>
-                ) : (
-                  (row.title ?? row.key)
-                )}
-              </td>
-              <td className={TD}>
-                {/* a key stays one word: Mono would let the column shrink to a letter */}
-                <span className="font-mono text-xs break-words text-muted-foreground">{row.after.join(', ')}</span>
-              </td>
-            </tr>
-          ))}
+          {planOrder(rows).map((row) => {
+            const after = row.after.join(', ')
+            return (
+              <tr key={row.key}>
+                <td className={cn(TD, WIDE_CELL)}>
+                  <Mono>{row.key}</Mono>
+                </td>
+                <td className={cn(TD, 'whitespace-normal')}>
+                  {row.issue ? (
+                    <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
+                      {row.title ?? row.key}
+                    </Link>
+                  ) : (
+                    (row.title ?? row.key)
+                  )}
+                  <div className="pt-1 text-muted-foreground @regular:hidden">
+                    <Mono>{row.key}</Mono>
+                    {after ? (
+                      <>
+                        {' after '}
+                        <Mono>{after}</Mono>
+                      </>
+                    ) : null}
+                  </div>
+                </td>
+                <td className={cn(TD, WIDE_CELL)}>
+                  {/* a key stays one word: Mono would let the column shrink to a letter */}
+                  <span className="font-mono text-xs break-words text-muted-foreground">{after}</span>
+                </td>
+              </tr>
+            )
+          })}
         </Table>
       )}
     </div>
