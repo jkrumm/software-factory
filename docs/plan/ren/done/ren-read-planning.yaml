@@ -8,6 +8,8 @@ needs:
   - row: "#4620"
     days: 7
     closed: true
+issue: 6555
+outcome: done
 facts:
   why: "The planning rows removed the Judge and the Spec outside an owner gate, rewrote the lead's contract and added a plan steward. They are judged by three lines: hand-filed Issues reworked (24 % in the week to 26 November, aim 10 %), questions that reach the owner per 100 Issues, and fix-follow within 72 hours (8.4 %, not worse). This row reads them a week later."
   what: "Reads only: factory read friction, judgments, kpis, and fix-follow if it exists. Where no read answers, read-only SQL on factory.issue_events and factory.decisions: SELECT only, a statement timeout of five seconds, a LIMIT. No code changes; one plan row is added to docs/plan.yaml."
