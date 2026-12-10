@@ -10,9 +10,8 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { constants } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   type Regenerated,
   chainRenames,
@@ -75,8 +74,6 @@ const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
 const RATE_LIMITED = /rate limit|abuse detection|secondary rate/i
 /** The lockfiles of the JS package managers, and the locked install that each one's check needs. */
-/** Where the digest of the lockfile node_modules was installed from is kept, inside node_modules. */
-const INSTALLED_LOCK = '.factory-lockfile'
 const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
   ['bun.lock', ['bun', 'install', '--frozen-lockfile']],
   ['bun.lockb', ['bun', 'install', '--frozen-lockfile']],
@@ -84,6 +81,9 @@ const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
   ['pnpm-lock.yaml', ['pnpm', 'install', '--frozen-lockfile']],
   ['yarn.lock', ['yarn', 'install', '--frozen-lockfile']],
 ]
+const LOCKFILES = LOCKED_INSTALLS.map(([lockfile]) => lockfile)
+/** The file in the git dir where a rebase that moved a lockfile leaves the install it owes the check, until one succeeds. */
+const INSTALL_OWED = 'factory-install-owed'
 
 /** A head with no check this long after its push has no CI coming, and neither has a CI workflow run still missing this long after every check passed (`FACTORY_LAND_NO_RUN_MS`). */
 const DEFAULT_NO_RUN_MS = 3 * 60_000
@@ -1103,6 +1103,7 @@ class Lander {
       }
       this.out(`rebase: onto ${this.origin} (${short(base)})`)
       this.rebaseMoved = true
+      if (await this.lockfileMovedSince(old)) await this.oweInstall()
       const renamedBefore = this.renamed
       await this.renumber(range)
       if (regenerates && from && old) {
@@ -1493,20 +1494,39 @@ class Lander {
     }
   }
 
+  /** Whether the rebase moved a lockfile: the lockfiles of the head before it and of the rebased head differ. */
+  private async lockfileMovedSince(old: string | null): Promise<boolean> {
+    if (old === null)
+      throw new Refused('rebase', 'the head before the rebase cannot be read', 'git status, then factory land again')
+    const ran = await this.sh.run(['git', 'diff', '--quiet', old, 'HEAD', '--', ...LOCKFILES])
+    if (ran.code === 0) return false
+    if (ran.code === 1) return true
+    throw new Refused('rebase', `git diff of the lockfiles exited ${ran.code}`, 'git status, then factory land again')
+  }
+
+  /** The file in the git dir that holds the install the rebase owes the check. */
+  private async installOwedPath(): Promise<string> {
+    const path = await this.sh.read(['git', 'rev-parse', '--git-path', INSTALL_OWED])
+    if (path === null) throw new Refused('rebase', 'the git dir cannot be read', 'git status, then factory land again')
+    return resolve(this.repo.root, path.trim())
+  }
+
+  /** A rebase that moved a lockfile owes the check its install; a rerun of a land that stopped before the check still owes it. */
+  private async oweInstall(): Promise<void> {
+    writeFileSync(await this.installOwedPath(), '')
+  }
+
   /**
-   * The locked dependencies of the head, installed before its check when they differ from the ones node_modules was last
-   * installed from: a check run on stale node_modules judges a dependency bump by its old version (Issue 6680). The digest
-   * is kept in node_modules, so a rerun of a land that stopped before its check still installs. Nothing runs without a lockfile.
+   * Installs the locked dependencies of the rebased head before its check, when a rebase moved a lockfile (Issue 6680):
+   * a check on node_modules from before the bump judges the bumped package by its old version. A repo with no lockfile
+   * runs nothing.
    */
   private async installLocked(): Promise<void> {
     const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
     if (found === undefined) return
-    const [lockfile, argv] = found
-    const digest = createHash('sha256')
-      .update(readFileSync(join(this.repo.root, lockfile)))
-      .digest('hex')
-    const marker = join(this.repo.root, 'node_modules', INSTALLED_LOCK)
-    if (existsSync(marker) && readFileSync(marker, 'utf8') === digest) return
+    const owed = await this.installOwedPath()
+    if (!existsSync(owed)) return
+    const argv = found[1]
     this.out(`install: ${argv.join(' ')}`)
     const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} install`, '--']
     const ran = await this.sh.run([...slot, ...argv], { inherit: true })
@@ -1516,8 +1536,7 @@ class Lander {
         `${argv.join(' ')} exited ${ran.code} on the rebased head`,
         'fix the lockfile, commit, then factory land again',
       )
-    mkdirSync(dirname(marker), { recursive: true })
-    writeFileSync(marker, digest)
+    rmSync(owed)
   }
 
   /** the head the checks of `planChecks` passed on */
