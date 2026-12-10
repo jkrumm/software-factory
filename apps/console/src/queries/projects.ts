@@ -8,6 +8,7 @@ import {
   fetchProjectSetup,
 } from '@/lib/api'
 import { retryUnlessMissing, streamFed, warm } from './client.ts'
+import { prefetchRunway } from './runway.ts'
 
 /** Every project with its counts and its newest hygiene pass. */
 const projectIndexQuery = liveQuery(
@@ -83,11 +84,12 @@ export function prefetchProject(name: string): void {
   warm(projectPageQuery(name))
 }
 
-/** Warms what the first screen of a project reads beside its page: the plan's next rows and the hygiene's red probes. */
+/** Warms what the first screen of a project reads beside its page: the plan, the hygiene and the runway of its lamps. */
 export function prefetchProjectOverview(name: string): void {
   prefetchProject(name)
   warm(projectPlanQuery(name))
   warm(projectHygieneQuery(name))
+  prefetchRunway()
 }
 
 /** Warms the data of one tab. */

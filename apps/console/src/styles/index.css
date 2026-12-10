@@ -187,16 +187,6 @@
 .artifact-prose hr {
   @apply my-6;
 }
-/* A SinceRow names its project once the row is 20 rem wide, a width between basalt's named container sizes. */
-.since-row-project {
-  display: none;
-}
-@container (min-width: 20rem) {
-  .since-row-project {
-    display: inline;
-  }
-}
-
 /* a Decision's diagram, drawn by Pele: its variables follow the tokens, so the theme re-colours it (the artifact template's .pele rule) */
 .pele {
   --pele-bg: transparent;

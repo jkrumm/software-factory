@@ -5,8 +5,8 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 `index.ts` is the barrel. The anatomy and the rules are `DESIGN.md`.
 
 - **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
-  `EmptyState` (`page`), `InfoHint` (`ui/info-hint`), `SegmentBar` (`ui/meter`) and `SinceRow`'s
-  popover (`ui/popover`): each keeps only the Console's rule. `Section`, the peek and `SinceRow`'s own row stay
+  `EmptyState` (`page`), `InfoHint` (`ui/info-hint`) and `SegmentBar` (`ui/meter`): each keeps only the
+  Console's rule. `Section` and the peek stay
   the Console's own: the shipped parts do not carry their anatomy (`DESIGN.md`).
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
   tint, an icon or a mark; text beside a chart stays in the text tokens.
@@ -37,10 +37,6 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 - **SeatBadge** is the lead's seat as letters (`SH` is Sonnet at high effort; `XX` is max), solid when started, dashed and
   muted when planned, its words in the tooltip. It takes `seat` (a `LeadSeat`), and each
   screen places it itself.
-- **SinceRow** is a button that opens basalt-ui's popover to its side (`side`: `right`, or `bottom` on a phone) on hover, on
-  keyboard focus (Escape closes it and the focus it gets back does not reopen it) and on a tap. Its `children` are the
-  popover's links; it takes `outcome` (also the icon's accessible name), `happened`, `number` (none for a signal), and
-  hides the project below a 20 rem row (a container query, `.since-row-project` in `styles/index.css`).
 - **Peek** is a right-side panel over its positioned parent (the whole of it where that is narrow, a phone), not
   modal: no scrim, nothing inert. It takes `label`, `tag`, `onClose` and `page`, a render prop for the "Open full page"
   link (which carries `data-peek="off"`). Focus moves in on mount and back to the opener on unmount; Escape is the caller's.
