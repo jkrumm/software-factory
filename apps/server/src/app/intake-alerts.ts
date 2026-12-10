@@ -46,6 +46,18 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   const { stayQuiet, afterQuiet, retuned, causeOwner } = createQuiet(d)
 
   /**
+   * A red check of the default branch is a watched Issue's only when the failing run's head is a commit that Issue landed:
+   * any other land's red says nothing about this change. Every other alert speaks for the whole repo.
+   */
+  async function chargeable(s: Stores, r: Received, alert: Alert, issue: Issue): Promise<boolean> {
+    if (r.signal.source !== 'checks') return true
+    const sha = (alert.facts as { sha?: unknown } | null)?.sha
+    if (typeof sha !== 'string' || !sha) return false
+    const landed = await s.intake.landedOf(issue.id)
+    return landed.some((commit) => commit !== '' && (commit.startsWith(sha) || sha.startsWith(commit)))
+  }
+
+  /**
    * A `down` while the watch runs is the change breaking something: the Issue goes back to a lead. True when recorded. Not
    * one whose own window ended before the watch began (the ship, which a lead's deploy comes before): a route's grace or a
    * late delivery brings it in during the watch, and it never saw the change.
@@ -61,6 +73,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     if (issue.state !== 'watching') return ok(false)
     const shipped = (await s.work.history(issue.id))?.findLast((record) => record.kind === 'shipped')?.at
     if (shipped && alertEndedBy(alert.facts, shipped)) return ok(false)
+    if (!(await chargeable(s, r, alert, issue))) return ok(false)
     // A light lead's first watch that breaks moves the Issue up instead of going back to that lead.
     const moved = await moveUpIfDue({ work: s.work }, deps, {
       issueId: issue.id,
@@ -80,7 +93,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
 
   /**
    * A new alert that files its own Issue while other Issues of its repo are watched: the change may have broken it, so each
-   * watched Issue goes back to its lead with the alert's text. The incident Issue is filed as usual.
+   * watched Issue it is `chargeable` to goes back to its lead with the alert's text. The incident Issue is filed as usual.
    */
   async function regressWatched(s: Stores, r: Received, alert: Alert): Out<void> {
     // Two downs of one repo at once would read a watched Issue at one version and the second write would conflict.

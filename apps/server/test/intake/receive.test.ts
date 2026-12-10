@@ -184,6 +184,17 @@ const up = (source: string, subject: string, event: string, repo = 'vps'): Recei
   alert: { subject, event, status: 'up', facts: {} },
 })
 
+/** The rows an accepted ship of the Issue leaves: the commits it named, and the one CI ran for. */
+const landed = async (issue: string, merged: string, reported: string[] = [merged]) => {
+  const key = `ship:${issue}:${merged}`
+  await db.sql`
+    INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, reported)
+    VALUES (${key}, ${issue}, 1, ${key}, ${clock.now()}, 'accepted', ${reported})`
+  await db.sql`
+    INSERT INTO factory.quality_evidence (id, issue_id, attempt, source_key, kind, at, payload)
+    VALUES (${key}, ${issue}, 1, ${key}, 'commits', ${clock.now()}, ${{ commits: reported, mergedSha: merged }})`
+}
+
 const done = (result: Result<Triaged, unknown>): Triaged => {
   if (!result.ok) throw new Error(`expected ok, got ${JSON.stringify(result.error)}`)
   return result.value
@@ -308,7 +319,7 @@ describe('a red default branch', () => {
         subject: `o/r:${name}`,
         event: `down@${sha}:${name}`,
         status: 'down',
-        facts: {},
+        facts: { sha },
         workflow: `o/r:main:${workflow}`,
       },
     }
@@ -403,6 +414,7 @@ describe('a red default branch', () => {
     ] as const) {
       await send('issue_1' as IssueId, name, event)
     }
+    await landed('issue_1', 'b')
     expect(done(await intake.receive(job('ci', '5', 'b', '2')))).toMatchObject({
       outcome: 'amended',
       detail: 'regression',
@@ -614,6 +626,31 @@ describe('a new alert while another Issue of its repo is watched', () => {
     ])
     expect(outs.map((out) => done(out).outcome)).toEqual(['filed', 'filed'])
     expect((await issues())[0]).toMatchObject({ state: 'working' })
+    expect(await regressed('issue_1')).toHaveLength(1)
+  })
+
+  const red = (sha: string): Received => {
+    const received = down('checks', 'o/r:unit', `down@${sha}:unit`, 'argo', 'Failing check "unit" on o/r (main)')
+    return { ...received, alert: { ...(received.alert as NonNullable<Received['alert']>), facts: { sha } } }
+  }
+  const movedUp = () => db.sql`SELECT kind FROM factory.issue_events WHERE kind = 'moved_up'`
+
+  test("a later Issue's land failing CI leaves the earlier watched Issue unregressed and on its seat", async () => {
+    projects[1] = project('argo', { sources: ['checks', 'kuma'] })
+    await watch('api', 'e1', 'argo')
+    await landed('issue_1', 'a'.repeat(40))
+    const out = done(await intake.receive(red('b'.repeat(40))))
+    expect(out).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+    expect(await regressed('issue_1')).toHaveLength(0)
+    expect(await movedUp()).toHaveLength(0)
+  })
+
+  test('a red run on a commit the watched Issue landed sends it back', async () => {
+    projects[1] = project('argo', { sources: ['checks', 'kuma'] })
+    await watch('api', 'e1', 'argo')
+    await landed('issue_1', 'a'.repeat(40), ['c'.repeat(7)])
+    expect(done(await intake.receive(red('c'.repeat(40))))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
     expect(await regressed('issue_1')).toHaveLength(1)
   })
 
