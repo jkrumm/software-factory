@@ -7,8 +7,8 @@ import { PROJECT, RED_PROJECT } from './seed-projects.ts'
 import { CHAIN_REPOS } from './seed-chain.ts'
 
 /**
- * The project screens against the seeded server: the list, and `argo`'s page: the first screen that answers four questions,
- * and one tab each for the work, the plan, what shipped, the hygiene and the setup, each figure read back from the API the
+ * The project screens against the seeded server: the list, and `argo`'s page: the first screen of lamps and lists,
+ * and one tab each for the plan, the health and the setup, each figure read back from the API the
  * page itself reads.
  */
 interface Index {
@@ -52,7 +52,7 @@ interface Page_ {
   merge: { windows: number } | null
   counts: { done7d: number; work: Work }
   production: { monitors: { monitor: string }[] }
-  shipped: { hours: number[]; items: { id: string }[] }
+  shipped: { items: { id: string; title: string }[] }
 }
 
 /** The seeded project that has a plan; `argo` has none. */
@@ -64,6 +64,9 @@ const settle = async (page: Page) => {
   await shellReady(page)
   await networkQuiet(page)
 }
+
+/** How far the page's own scroll area runs past the viewport. */
+const scrollOver = (page: Page) => page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)
 
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Project sections' })
 
@@ -168,48 +171,63 @@ test.describe('on a phone', () => {
   })
 })
 
-test('the first screen answers health, now, next and shipped in 1800 by 1200 without scrolling, each list capped at five', async ({
+test('the first screen is three lamps, what moves, what is next and what shipped, inside 1800 by 1200', async ({
   page,
   apiUrl,
 }) => {
   const model = await api<Page_>(apiUrl, `/v1/projects/${PROJECT}`)
+  const flow = await api<Flow>(apiUrl, '/v1/flow')
+  const count = (states: readonly string[]) =>
+    states.flatMap((state) => flow.states[state]?.issues ?? []).filter((issue) => issue.repo === PROJECT).length
   await page.setViewportSize({ width: 1800, height: 1200 })
   await page.goto(`/projects/${PROJECT}`)
   await expect(page.getByRole('heading', { level: 1, name: PROJECT })).toBeVisible()
   await settle(page)
-  // is it healthy: three answers, each a link to the tab with the detail
-  const health = page.getByRole('list', { name: 'Health' })
-  await expect(health.getByRole('listitem')).toHaveCount(3)
-  await expect(health.getByRole('link', { name: /Production/ })).toHaveAttribute('href', `/projects/${PROJECT}/health`)
-  await expect(health.getByRole('link', { name: /Checks/ })).toHaveAttribute('href', `/projects/${PROJECT}/health`)
-  await expect(health.getByRole('link', { name: /Project files/ })).toHaveAttribute(
-    'href',
-    `/projects/${PROJECT}/setup`,
-  )
-  // what moves now, what is next, what shipped
-  await expect(page.getByRole('heading', { level: 2, name: 'Moving now' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Next' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Shipped' })).toBeVisible()
-  for (const list of ['In work', 'Not started', 'Next plan rows', 'Newest shipped']) {
-    const items = page.getByRole('list', { name: list }).getByRole('listitem')
-    expect(await items.count()).toBeLessThanOrEqual(5)
-  }
-  await expect(page.getByRole('list', { name: 'Newest shipped' }).getByRole('listitem')).toHaveCount(
-    Math.min(5, model.shipped.items.length),
-  )
-  // the hourly bars carry the page's own hours
-  expect(model.shipped.hours).toHaveLength(168)
-  // nothing needs a scroll: the last thing of the first screen ends inside the viewport and the content does not overflow
-  const overflow = await page.locator('main').evaluate((el) => {
-    const box = el as { scrollHeight: number; clientHeight: number }
-    return box.scrollHeight - box.clientHeight
-  })
-  expect(overflow).toBeLessThanOrEqual(0)
-  // nothing is told twice: a heading of the first screen appears once
+  // three lamps, each a link to the tab with the detail
+  const lamps = page.getByRole('list', { name: 'Health' })
+  await expect(lamps.getByRole('listitem')).toHaveCount(3)
+  const lamp = (name: RegExp) => lamps.getByRole('link', { name })
+  await expect(lamp(/Production/)).toHaveAttribute('href', `/projects/${PROJECT}/health`)
+  await expect(lamp(/findings? needs? a look/)).toHaveAttribute('href', `/projects/${PROJECT}/health`)
+  await expect(lamp(/No plan/)).toHaveAttribute('href', `/projects/${PROJECT}/plan`)
+  // what moves now, what is next and what shipped, with the seeded Issues
   for (const name of ['Moving now', 'Next', 'Shipped']) {
-    await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toHaveCount(1)
   }
+  const rows = (name: string) => page.getByRole('list', { name }).getByRole('listitem')
+  await expect(page.getByRole('region', { name: 'Moving now' })).toContainText(
+    `${count(['working', 'waiting'])} in work`,
+  )
+  await expect(rows('In work')).toHaveCount(Math.min(5, count(['working', 'waiting'])))
+  await expect(rows('Not started')).toHaveCount(Math.min(5, count(['settling', 'queued'])))
+  await expect(rows('Newest shipped')).toHaveCount(Math.min(3, model.shipped.items.length))
+  await expect(rows('Newest shipped').first()).toContainText(model.shipped.items[0]?.title ?? '')
+  const shipped = page.getByRole('region', { name: 'Shipped' })
+  await expect(shipped).toContainText(`${model.counts.done7d} in 7 days`)
+  await expect(shipped).toContainText('the week before')
+  // what the tabs hold is not told again
+  await expect(page.getByRole('list', { name: 'Next plan rows' })).toHaveCount(0)
+  await expect(page.getByText('project.yaml')).toHaveCount(0)
+  await expect(page.getByText(/^Merges/)).toHaveCount(0)
+  expect(await scrollOver(page)).toBeLessThanOrEqual(0)
 })
+
+for (const viewport of [
+  { width: 1180, height: 820 },
+  { width: 390, height: 844 },
+]) {
+  test(`the first screen holds at ${viewport.width} wide`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.goto(`/projects/${PROJECT}`)
+    await settle(page)
+    const main = await page.locator('main').boundingBox()
+    // every lamp and card stands inside the width
+    for (const part of await page.locator('main section, main ul[aria-label="Health"] > li').all()) {
+      const box = await part.boundingBox()
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((main?.x ?? 0) + (main?.width ?? 0))
+    }
+  })
+}
 
 test('four tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')

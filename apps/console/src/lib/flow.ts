@@ -73,6 +73,8 @@ export interface FlowCard {
   state: LozengeState
   /** the queue or wait reason, or the outcome of a closed one; null: no line */
   reason: string | null
+  /** the reason table's word for why it stands there, whatever the line says; null for a closed one */
+  word: string | null
   /** the seat of its lead for the badge (planned: not started yet); null: none known */
   seat: FlowIssue['seat']
   since: string
@@ -132,6 +134,7 @@ export function cardsOf(data: FlowModel, filters: FlowFilters = {}): Cards {
         origin: issue.origin,
         kind: issue.kind,
         state: row.kind === 'working' ? 'running' : row.count,
+        word: row.word,
         reason:
           row.count === 'notStarted'
             ? (issue.queue?.message ?? reasonSentence({ state, queueKind: issue.queue?.kind ?? null }))
@@ -153,6 +156,7 @@ export function cardsOf(data: FlowModel, filters: FlowFilters = {}): Cards {
       origin: issue.origin,
       kind: issue.kind,
       state: issue.outcome,
+      word: null,
       reason: null,
       seat: issue.seat,
       since: issue.closedAt,

@@ -26,8 +26,26 @@ The two figures beside the tabs come from the list of projects the switcher read
 
 - Row: an Issue, plan row, probe or configuration key in a detail tab.
 - Measures: open and shipped counts add; medians, ratios and status do not.
-- Time: hourly ships over seven days; current work and health are snapshots.
+- Time: daily ships over seven days; current work and health are snapshots.
 - Reference: the prior seven days for medians; the recorded total for progress.
+
+## Overview
+
+Who opens it: the owner, to see in one look whether this project needs him and what it is doing.
+The question: is it all right, what moves, what comes next, what shipped. The answer at rest is three lamps with a verdict
+each, then three lists; no figure of a tab is told again.
+
+- Row: an Issue (In work, Not started, newest shipped); a lamp is production, the checks or the plan.
+- Measures: counts of Issues and plan rows add; ships per day add to the week; a runway and an age do not.
+- Dimensions: the count an Issue stands in, its kind, why it waits.
+- Time: current state; ships are seven days of 24 hours ending now.
+- Reference: the seven days before for ships; the plan's own total for progress; one day of filed work for the runway (under it the plan lamp warns, and says so first in the warn tone).
+- Relationship: each lamp opens its tab, each line its Issue, each "N more in Work" Work filtered to the project (under Shipped, what its Done tab lists beyond the three: the last day).
+
+The lamps, the lists and the card are the whole screen. Moving now and Next show five lines with the reason under a line
+that waits (an empty one is its count alone, "0 not started"); Shipped shows seven daily bars, the change against the week before and the newest three. A `project.yaml` that
+does not parse is a warn line above the lamps; there is no other line about the files. Three columns on the desk; below it
+two, with the plan lamp and Shipped across both; one on a phone.
 
 ## Plan
 
@@ -71,6 +89,5 @@ A check that did not run is never a finding: the lamp says it only where nothing
 
 ## Remaining lint findings
 
-- **Overview (`overview.tsx`):** The fixed tracks in the open-Issue row keep the kind icon and Issue number aligned across rows; the reason shares the title's starting edge. Keep that alignment until the open-Issue preview has a shipped row that reserves those tracks.
 - **Setup (`setup.tsx`):** The configuration table displays a static read-only schema in file order. It needs native row headers but not sorting, selection or a column menu, so it uses the static table even though the server provides the rows.
 - Formatting, query preloading and route-search findings are reserved for `console-baseline-data`.

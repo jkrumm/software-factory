@@ -5,6 +5,8 @@ seat:
 after:
   - cs-project-tabs
   - cs-runway-read
+issue: 6389
+outcome: done
 facts:
   why: |-
     Owner's verdict 'Looks good' on the Concept (artifact_01a25b61-7a8b-7340-980a-bf2f9fc1da80), 2026-12-09: the Overview repeats the tabs (Planned list, hourly bars, project files lamp, merge line) and tells things twice.

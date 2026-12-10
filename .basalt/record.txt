@@ -16,6 +16,7 @@ seam frame-region apps/console/src/components/issue/agent.tsx
 seam frame-region apps/console/src/components/kit/stat-card.tsx
 seam hand-frame apps/console/src/components/needs/desk.tsx
 seam hand-frame apps/console/src/components/project/health.tsx
+seam hand-frame apps/console/src/components/project/overview.tsx
 seam hand-frame apps/console/src/components/pulse/list-card.tsx
 seam hand-frame apps/console/src/components/pulse/roadmap.tsx
 seam hand-frame apps/console/src/components/pulse/runway.tsx
@@ -44,8 +45,6 @@ waiver basalt/primitive-bypass apps/console/src/components/kit/chart-frame.tsx -
 waiver basalt/primitive-bypass apps/console/src/components/kit/chart-frame.tsx -- the whole frame is the chart's hit target (the pointer and the arrow keys walk its points) at the height its chart asks for, not a bar sized by a value
 waiver basalt/primitive-bypass apps/console/src/components/kit/mini-bars.tsx -- bars with a value tooltip on hover and the arrow keys and a hidden table of every value, which the Issue's figures are read from
 waiver basalt/primitive-bypass apps/console/src/components/kit/section.tsx -- this heading row ends in a right-aligned aside of any node (a count, an age, links) and the section takes the caller's spacing class, so the heading is written here; upstream:5967
-waiver basalt/primitive-bypass apps/console/src/components/kit/since-row.tsx -- four label-over-value sentences stacked in one column of a 320 px popover; two columns would cut them to a few words a line
-waiver basalt/primitive-bypass apps/console/src/components/kit/since-row.tsx -- the title of a floating panel, not a part of the page: a Section would add a named region and an anchor id to a popover; upstream:5967
 waiver basalt/primitive-bypass apps/console/src/components/kit/step-rail.tsx -- a step with its words, duration bar, time and failure line, parted by the Console's hairline (DESIGN.md); the shipped StepRail writes its own time and keeps a failed step's words uncoloured; upstream:5967
 waiver basalt/primitive-bypass apps/console/src/components/needs/card.tsx -- the heading holds the card's own link, stretched over the card and stepped by j and k; CardBand, Section and EntityTitle take a title as a string; upstream:5967
 waiver basalt/primitive-bypass apps/console/src/components/needs/decision-case.tsx -- the question is the case's headline, larger than a card title and never cut; Section and CardBand draw a title-size heading; upstream:5967
@@ -67,4 +66,3 @@ waiver declaration-property-value-disallowed-list apps/console/src/styles/index.
 waiver property-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
 waiver selector-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802)
 waiver shadcn/no-inline-styles apps/console/src/components/kit/peek.tsx -- the overlay shadow plus a leftward and an upward one (no token holds them: the panel's edge on a light canvas), and the width its class reads
-waiver shadcn/no-restyle apps/console/src/components/kit/since-row.tsx -- the trigger is the whole row and carries no look of its own: the row's shape, spacing, type and hover are written here

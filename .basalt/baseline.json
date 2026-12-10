@@ -1,7 +1,4 @@
 {
-  "apps/console/src/components/project/overview.tsx": {
-    "basalt/tw-off-law": 1
-  },
   "apps/console/src/components/project/setup.tsx": {
     "basalt/primitive-bypass": 1
   }

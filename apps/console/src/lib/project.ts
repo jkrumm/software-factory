@@ -10,12 +10,14 @@ import type {
   ProjectIndexRow,
   ProjectPageModel,
   ProjectPlanModel,
+  RunwayProject,
   Standing,
 } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 import { ageWords } from '@/lib/age'
+import { dryWords, planNext } from '@/lib/runway'
 import { drainWords } from '@/lib/standing'
-import { queueSwitchWords } from '@software-factory/contract'
+import { queueSwitchWords, REASONS } from '@software-factory/contract'
 
 /** The pure logic of the project screens: words, tones and sums. The reads are `lib/api.ts`, the screens `routes/projects.*`. */
 
@@ -215,92 +217,187 @@ export function laneWords(lanes: Record<string, { leads: number }>): string[] {
 }
 
 /** How many Issues of one kind the first screen lists before the rest sit behind a count. */
-export const FIRST_SCREEN_ROWS = 5
+const FIRST_SCREEN_ROWS = 5
 
 /** The first rows of a list and how many are left behind a count. */
 export function firstRows<Row>(rows: readonly Row[], cap: number = FIRST_SCREEN_ROWS): { shown: Row[]; more: number } {
   return { shown: rows.slice(0, cap), more: Math.max(0, rows.length - cap) }
 }
 
-/** A plan row that no Issue is on yet: the rows the first screen names as what comes next (an open row is an Issue already listed). */
-export const upcomingRows = <Row extends Pick<PlanRowView, 'state'>>(rows: readonly Row[]): Row[] =>
-  nextRows(rows).filter((row) => row.state === 'filable' || row.state === 'waiting')
+const DAY = 24 * 3_600_000
 
-/** One answer of the health band: a lamp tone, a label, a sentence and the tab that has the detail. */
-export interface HealthCell {
-  key: 'production' | 'checks' | 'files'
-  label: string
+/** One lamp of the Overview: a verdict, one clause under it, and the tab that has the detail. */
+export interface Lamp {
+  key: 'production' | 'checks' | 'plan'
   tone: Tone
+  title: string
+  /** why the lamp warns, said first and in the warn tone; null where the rest says it */
+  warning: string | null
+  /** empty while its read has not arrived */
   text: string
-  tab: 'health' | 'setup'
+  tab: 'health' | 'plan'
+  /** the words that name the tab, where there is a reason to open it */
+  action: string | null
+  /** the share of the plan that is done; null: no bar */
+  share: number | null
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+const sentence = (words: string): string => (words === '' ? '' : `${words.charAt(0).toUpperCase()}${words.slice(1)}.`)
 
-/**
- * Whether the project is healthy, in three answers: production (open incidents, open regressions, what is in Watch), the
- * checks (the findings of the newest full hygiene pass, and what of it did not run) and the project's files (a `project.yaml` or a plan that does not parse). A
- * read that has not arrived says so in neutral, never green.
- */
-export function healthOf({
-  page,
-  hygiene,
-  plan,
-  now,
-}: {
-  page: Pick<ProjectPageModel, 'production' | 'projectError' | 'source' | 'syncedAt'>
-  hygiene: Pick<ProjectHygieneModel, 'checks'> | undefined
-  plan: Pick<ProjectPlanModel, 'error'> | undefined
-  now: number
-}): HealthCell[] {
-  const { production } = page
-  const openIncidents = production.incidents.filter((incident) => incident.open).length
-  const watching = production.watching.length
-  const productionCell: HealthCell = (() => {
-    const base = { key: 'production', label: 'Production', tab: 'health' } as const
-    const inWatch = watching === 0 ? '' : `, ${watching} checking in its Watch`
-    if (openIncidents > 0) return { ...base, tone: 'bad', text: `${plural(openIncidents, 'incident')} open${inWatch}` }
-    if (production.regressions.length > 0) {
-      return {
-        ...base,
-        tone: 'warn',
-        text: `${plural(production.regressions.length, 'regression')} open${inWatch}`,
-      }
-    }
-    return { ...base, tone: 'good', text: `No open incident or regression${inWatch}` }
-  })()
+const RELOAD = 'Reload the page to try again.'
 
-  const checksCell: HealthCell = (() => {
-    const base = { key: 'checks', label: 'Checks', tab: 'health' } as const
-    if (!hygiene) return { ...base, tone: 'neutral', text: 'The hygiene report did not load. Reload the page.' }
-    const { lastPassAt, outcome, findings, notRun } = hygiene.checks
-    if (!lastPassAt) return { ...base, tone: 'neutral', text: 'No hygiene pass has swept this project yet' }
-    const swept = `swept ${ageWords(Math.max(0, now - Date.parse(lastPassAt)))}`
-    const unrun = notRun === 0 ? '' : `${plural(notRun, 'check')} did not run`
-    const text = (...parts: string[]) => [...parts.filter(Boolean), swept].join(', ')
-    if (findings > 0) return { ...base, tone: 'warn', text: text(plural(findings, 'finding'), unrun) }
-    if (outcome === 'failed') return { ...base, tone: 'bad', text: text('The judgment of the files failed', unrun) }
-    if (notRun > 0) return { ...base, tone: 'warn', text: text(unrun) }
-    if (outcome !== 'answered') return { ...base, tone: 'neutral', text: text('No finding, files not judged') }
-    return { ...base, tone: 'good', text: text('No findings') }
-  })()
-
-  const filesCell: HealthCell = (() => {
-    const base = { key: 'files', label: 'Project files', tab: 'setup' } as const
-    if (page.projectError)
-      return { ...base, tone: 'bad', text: 'The project.yaml does not parse; the setup is the last valid one' }
-    if (plan?.error)
-      return { ...base, tone: 'bad', text: 'The plan does not parse; its rows are the last valid plan’s' }
-    if (page.source === 'defaults') return { ...base, tone: 'neutral', text: 'No project.yaml: the defaults apply' }
-    const read = page.syncedAt ? `read ${ageWords(Math.max(0, now - Date.parse(page.syncedAt)))}` : 'not read yet'
+function productionLamp(production: Production, now: number): Lamp {
+  const base = { key: 'production', tab: 'health', share: null, warning: null } as const
+  const problems = productionProblems(production)
+  if (problems.length === 0) {
+    const watching = production.watching.length
+    // "in 7 days" is said only where nothing closed in them either: a healed regression or a closed incident did break
+    const quiet = production.healed.length === 0 && production.incidents.length === 0
+    const calm = quiet ? 'nothing regressed or broke in 7 days' : 'no open incident or regression'
     return {
       ...base,
       tone: 'good',
-      text: `${page.source === 'local' ? 'host-local project file' : 'project.yaml'} ${read}`,
+      title: 'Production is healthy',
+      text: sentence(watching === 0 ? calm : `${calm}, ${plural(watching, 'Issue')} in Watch`),
+      action: null,
     }
-  })()
+  }
+  const broken = problems.some((problem) => problem.what === 'incident')
+  const yours = problems.filter((problem) => problem.standing?.reason === 'on you').length
+  const oldest = problems.map((problem) => problem.since).sort()[0] ?? ''
+  const next =
+    yours > 0 ? `${yours} ${yours === 1 ? 'waits' : 'wait'} on you` : `the oldest for ${stoodWords(oldest, now)}`
+  return {
+    ...base,
+    tone: broken ? 'bad' : 'warn',
+    title: broken ? 'Production is not healthy' : 'Production has regressed',
+    text: sentence(`${problemWords(problems)}, ${next}`),
+    action: 'Open Health',
+  }
+}
 
-  return [productionCell, checksCell, filesCell]
+function checksLamp(
+  hygiene: Pick<ProjectHygieneModel, 'checks' | 'findings'> | undefined,
+  failed: boolean,
+  now: number,
+): Lamp {
+  const base = { key: 'checks', tab: 'health', share: null, action: 'Open Health', warning: null } as const
+  if (!hygiene) {
+    return failed
+      ? { ...base, tone: 'neutral', title: 'The checks did not load', text: RELOAD }
+      : { ...base, tone: 'neutral', title: 'Checks', text: '' }
+  }
+  const { tone, text: title } = checksHeadline(hygiene.checks)
+  const oldest = hygiene.findings.map((finding) => finding.since).sort()[0]
+  const { lastPassAt, findings } = hygiene.checks
+  if (findings > 0 && oldest) {
+    return { ...base, tone, title, text: `The oldest has stood ${stoodWords(oldest, now)}.` }
+  }
+  const swept = lastPassAt
+    ? `Swept ${ageWords(Math.max(0, now - Date.parse(lastPassAt)))}.`
+    : 'The checks have not run here.'
+  return { ...base, tone, title, text: swept }
+}
+
+/** When the project's filed work runs out, in one clause; null where the runway read has no row for it. */
+function runsOutWords(runway: RunwayProject | undefined, now: number): string | null {
+  if (!runway) return null
+  if (runway.running + runway.ready + runway.blocked === 0) return 'no work left to run'
+  const dry = dryWords(runway, now)
+  if (dry) return `work ${dry}`
+  // no day to name: either the queue weighs nothing, so it is done within the hour, or there is no pace
+  return runway.days ? 'work runs out within the hour' : 'no pace yet to say when work runs out'
+}
+
+function planLamp(
+  plan: Pick<ProjectPlanModel, 'rows' | 'pruned' | 'error'> | undefined,
+  failed: boolean,
+  runway: RunwayProject | undefined,
+  now: number,
+): Lamp {
+  const base = { key: 'plan', tab: 'plan', action: 'Open Plan' } as const
+  if (!plan) {
+    return failed
+      ? { ...base, tone: 'neutral', title: 'The plan did not load', text: RELOAD, share: null, warning: null }
+      : { ...base, tone: 'neutral', title: 'Plan', text: '', share: null, warning: null }
+  }
+  const { total, done, open, filable, waiting } = planSummary(plan)
+  // under a day of work, or none: the project to plan next, said first as it is why the lamp warns
+  const short = runway !== undefined && planNext(runway)
+  const runs = runsOutWords(runway, now) ?? ''
+  const rows = [
+    open > 0 ? `${open} in flight` : '',
+    filable > 0 ? `${filable} may file now` : '',
+    waiting > 0 ? `${waiting} ${waiting === 1 ? 'waits' : 'wait'}` : '',
+  ]
+  const words = (short ? rows : [...rows, runs]).filter(Boolean).join(' · ')
+  return {
+    ...base,
+    tone: plan.error || short ? 'warn' : total === 0 ? 'neutral' : 'accent',
+    title: total === 0 ? 'No plan' : `${done} of ${total} plan rows done`,
+    warning: short && !plan.error ? sentence(runs) : null,
+    text: plan.error ? 'The plan does not parse; these are the last valid rows.' : sentence(words),
+    // an empty track reads as a divider: with nothing done the headline's "0 of n" says it
+    share: done === 0 ? null : done / total,
+  }
+}
+
+/**
+ * The Overview's three lamps: production (open incidents and regressions), the checks (the newest full sweep) and the plan
+ * (how far it is, what is in flight, what may file and when the work runs out). A read that has not arrived is neutral,
+ * never green.
+ */
+export function lampsOf({
+  page,
+  hygiene,
+  hygieneFailed = false,
+  plan,
+  planFailed = false,
+  runway,
+  now,
+}: {
+  page: Pick<ProjectPageModel, 'production'>
+  hygiene: Pick<ProjectHygieneModel, 'checks' | 'findings'> | undefined
+  hygieneFailed?: boolean
+  plan: Pick<ProjectPlanModel, 'rows' | 'pruned' | 'error'> | undefined
+  planFailed?: boolean
+  runway: RunwayProject | undefined
+  now: number
+}): Lamp[] {
+  return [
+    productionLamp(page.production, now),
+    checksLamp(hygiene, hygieneFailed, now),
+    planLamp(plan, planFailed, runway, now),
+  ]
+}
+
+/** How long something has stood, in words: "8 days", "5 hours". */
+function stoodWords(since: string, now: number): string {
+  const ms = Math.max(0, now - Date.parse(since))
+  if (ms >= DAY) return plural(Math.floor(ms / DAY), 'day')
+  const hours = Math.floor(ms / 3_600_000)
+  return hours === 0 ? 'under an hour' : plural(hours, 'hour')
+}
+
+export const WAITS_ON_YOU = 'Waits on you'
+
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+const TABLE_WORDS: ReadonlySet<string> = new Set(Object.values(REASONS).map((row) => capital(row.word)))
+
+/** The line under an Issue that waits, as a sentence: the reason table's word is said as one, a queue's own message stays. */
+export function waitWords(reason: string): string {
+  if (!TABLE_WORDS.has(reason)) return reason
+  if (reason.startsWith('On ')) return `Waits o${reason.slice(1)}`
+  if (reason.startsWith('The ')) return `Waits for t${reason.slice(1)}`
+  return reason === 'Your switch' ? 'Held by your switch' : reason
+}
+
+/** Seven days against the seven before, in words. */
+export function weekWords(total: number, before: number): string {
+  const diff = total - before
+  const change = diff === 0 ? 'as many as' : `${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} than`
+  return `${total} in 7 days · ${change} the week before`
 }
 
 /** The switch that holds a project back, in words; null under `run`. Whose it is, since when, who set it and why. */
@@ -310,7 +407,6 @@ export function projectSwitchWords(queue: ProjectIndexRow['queue']): string | nu
   return `${drainWords(whole ? 'the whole queue' : 'this project')} ${queueSwitchWords({ setAt, setBy, reason, until })}`
 }
 
-const DAY = 24 * 3_600_000
 /** A finding that has stood longer than this is red. */
 const STANDING_MS = 7 * DAY
 
@@ -385,14 +481,19 @@ export function productionProblems(production: Production) {
 export function productionHeadline(production: Production): Headline {
   const problems = productionProblems(production)
   if (problems.length === 0) return { tone: 'good', text: 'Healthy: no open incident or regression' }
+  const broken = problems.some((problem) => problem.what === 'incident')
+  return { tone: broken ? 'bad' : 'warn', text: `${broken ? 'Not healthy' : 'Regressed'}: ${problemWords(problems)}` }
+}
+
+/** "1 incident and 1 regression open". */
+function problemWords(problems: readonly { what: 'incident' | 'regression' }[]): string {
   const incidents = problems.filter((problem) => problem.what === 'incident').length
   const regressions = problems.length - incidents
   const counted = [
     incidents > 0 ? plural(incidents, 'incident') : '',
     regressions > 0 ? plural(regressions, 'regression') : '',
   ]
-  const verdict = incidents > 0 ? 'Not healthy' : 'Regressed'
-  return { tone: incidents > 0 ? 'bad' : 'warn', text: `${verdict}: ${counted.filter(Boolean).join(' and ')} open` }
+  return `${counted.filter(Boolean).join(' and ')} open`
 }
 
 /** The closed incidents History lists: one whose regression healed shows once, as healed. */

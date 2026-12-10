@@ -100,17 +100,17 @@ export function ProjectSkeleton() {
   return (
     <div {...busy('Loading the project')} className="grid gap-8">
       <Skeleton height={32} width={420} />
-      <div className="grid gap-3 @regular:grid-cols-3">
+      <div className="grid gap-3 @wide:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className={cn(i > 0 && 'hidden @regular:block')}>
-            <Skeleton height={68} />
+          <div key={i} className={cn(i > 0 && 'hidden @wide:block')}>
+            <Skeleton height={90} />
           </div>
         ))}
       </div>
-      <div className="grid gap-8 @wide:grid-cols-3">
+      <div className="grid gap-3 @wide:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
           <div key={i} className={cn(i > 0 && 'hidden @wide:block')}>
-            <Skeleton height={420} />
+            <Skeleton height={320} />
           </div>
         ))}
       </div>

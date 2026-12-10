@@ -1,8 +1,7 @@
 import { useFormat } from 'basalt-ui'
 import { Link } from '@tanstack/react-router'
-import { CheckCircleIcon } from '@phosphor-icons/react'
 import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
-import { Lozenge, Section, SinceRow, type SinceRowProps } from '@/components/kit'
+import { Lozenge, Section } from '@/components/kit'
 import { MeterBar } from '@/components/kit/meter-bar'
 import type { Tone } from '@/components/kit/tone'
 import { numberOf } from '@/lib/flow'
@@ -10,53 +9,6 @@ import { PLAN_ROW_WORDS, planSummary, planWhy } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { Alert } from 'basalt-ui/ui/alert'
 import { LINK, Mono, None, NUM, Table, TD, TH, WIDE_CELL } from './parts'
-
-const POPOVER_LINK =
-  'inline-flex items-center gap-1 rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
-
-type Item = { id: string; title: string; kind: string }
-
-function IssueLinks({ id }: { id: string }) {
-  return (
-    <Link to="/issues/$id" params={{ id: String(numberOf(id)) }} className={POPOVER_LINK}>
-      Open the Issue
-    </Link>
-  )
-}
-
-/** One compact row per shipped Issue: its popover carries the full title and the link. */
-export function ItemRow({
-  item,
-  at,
-  happened,
-  outcome,
-  tone,
-  project,
-  now,
-  side,
-}: { item: Item; at: string; happened: string; outcome: string; tone: Tone; project: string; now: number } & Pick<
-  SinceRowProps,
-  'side'
->) {
-  return (
-    <li className="min-w-0">
-      <SinceRow
-        icon={CheckCircleIcon}
-        tone={tone}
-        outcome={outcome}
-        happened={happened}
-        title={item.title}
-        number={String(numberOf(item.id))}
-        project={project}
-        at={at}
-        now={now}
-        side={side}
-      >
-        <IssueLinks id={item.id} />
-      </SinceRow>
-    </li>
-  )
-}
 
 const ROW_TONE: Record<PlanRowView['state'], Tone> = { done: 'good', open: 'accent', filable: 'good', waiting: 'warn' }
 const ROW_ORDER: Record<PlanRowView['state'], number> = { open: 0, filable: 1, waiting: 2, done: 3 }

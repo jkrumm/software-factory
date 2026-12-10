@@ -2,7 +2,7 @@ import type { ProjectHygieneModel, ProjectPageModel } from '@software-factory/co
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Card, CardBand, Inset } from 'basalt-ui/ui/card'
-import { Swatch, type SwatchColor } from 'basalt-ui/ui/status'
+import { Swatch } from 'basalt-ui/ui/status'
 import { Facts } from 'basalt-ui/page'
 import { Fold, infoOf, Lozenge } from '@/components/kit'
 import { Ago } from '@/components/issue/ago'
@@ -39,20 +39,11 @@ import {
 } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { TONE_TEXT } from '@/components/kit/tone'
-import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
+import { LAMP, LINK, Mono, None, NUM, Table, TD, TH } from './parts'
 
 type Production = ProjectPageModel['production']
 
 const ROW = 'grid min-w-0 content-start gap-1 rounded-md px-1.5 py-1.5'
-
-/** The lamp beside an answer, in the colour of its tone; unlit where nothing is known. */
-const LAMP: Record<Headline['tone'], SwatchColor> = {
-  good: 'var(--basalt-good)',
-  warn: 'var(--basalt-warn)',
-  bad: 'var(--basalt-bad)',
-  accent: 'var(--basalt-brand)',
-  neutral: 'var(--basalt-ink-faint)',
-}
 
 /** One row of a card: the whole row opens its Issue, where it has one. */
 function Row({ issue, children }: { issue: string | null; children: ReactNode }) {
