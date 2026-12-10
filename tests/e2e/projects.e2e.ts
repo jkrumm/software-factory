@@ -142,6 +142,21 @@ test('the page reads the projects in one request', async ({ page }) => {
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
+
+  test("a monitor's line wraps inside the screen, however long its last event", async ({ page }) => {
+    await page.route(new RegExp(`/v1/projects/${PROJECT}$`), async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as { production: { monitors: object[] } }
+      const quiet = { source: 'kuma', monitor: 'Software Factory - Push', quiet: 17, lastQuietAt: null }
+      body.production.monitors = [{ ...quiet, lastEvent: '2026-11-27 06:59:45.603' }]
+      await route.fulfill({ response, json: body })
+    })
+    await page.goto(`/projects/${PROJECT}/setup`)
+    const table = page.getByRole('table', { name: 'Monitors' })
+    await expect(table).toContainText('2026-11-27')
+    const box = await table.boundingBox()
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390)
+  })
   test('a line stacks and opens its Health tab', async ({ page }) => {
     await page.goto('/factory')
     await expect(lines(page).first()).toBeVisible()

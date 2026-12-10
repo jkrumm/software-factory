@@ -119,6 +119,7 @@ export function PlanTable({
               <p className="text-sm text-muted-foreground tabular-nums">{progress}</p>
             </div>
             <Table
+              wraps
               label="Plan rows"
               head={
                 <>
@@ -170,6 +171,7 @@ export function MonitorsSection({ page }: { page: ProjectPageModel }) {
         </None>
       ) : (
         <Table
+          wraps
           label="Monitors"
           head={
             <>
