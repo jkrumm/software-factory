@@ -1,7 +1,8 @@
 import { EXIT_TIMEOUT, withStderr } from '../../process.ts'
 import type { Checkout, FixEntry } from '../../../domains/hygiene/hygiene-model.ts'
 import { exec, type Tools } from '../git.ts'
-import { scanStale } from '../probes/stale.ts'
+import { leadBranchIssue } from '../../../kernel/ids.ts'
+import { closedUnmergedAt, scanStale, type StaleBranch } from '../probes/stale.ts'
 
 const GIT_TIMEOUT_MS = 60_000
 
@@ -15,6 +16,27 @@ const firstLine = (text: string): string =>
 
 /** Output git prints for a branch that is gone already: deleting it again is done, not a failure. */
 const GONE = /remote ref does not exist|unable to delete .*remote ref does not exist/i
+
+/** Whether origin no longer holds the branch: a lease refuses the delete of a branch already gone, and that is done. */
+async function goneOnOrigin(tools: Tools, path: string, name: string): Promise<boolean> {
+  const result = await exec(
+    withStderr([tools.git, 'ls-remote', '--heads', 'origin', `refs/heads/${name}`]),
+    GIT_TIMEOUT_MS,
+    path,
+  )
+  return result.exitCode === 0 && result.stdout.trim() === ''
+}
+
+/** The flagged branches the fix may delete: merged, or the head of a pull request closed unmerged (a lead's branch never is). */
+async function deletableBranches(tools: Tools, path: string, branches: StaleBranch[]): Promise<StaleBranch[]> {
+  const out: StaleBranch[] = []
+  for (const branch of branches) {
+    if (branch.why === 'merged') out.push(branch)
+    else if (!leadBranchIssue(branch.name) && (await closedUnmergedAt(tools, path, branch.name, branch.tip)))
+      out.push(branch)
+  }
+  return out
+}
 
 /**
  * The scripted fix of the `stale` probe: it deletes what the probe calls merged or closed with its pull request, and nothing
@@ -31,17 +53,29 @@ export async function fixStale(tools: Tools, checkout: Checkout, keys: ReadonlyS
   const entries: FixEntry[] = []
 
   if (keys.has('stale:branches')) {
-    const deletable = scan.branches.filter((branch) => branch.why === 'merged' || branch.closedPr)
+    const deletable = await deletableBranches(tools, checkout.path, scan.branches)
     if (deletable.length) {
       let deleted = 0
       const refused: string[] = []
       for (const branch of deletable) {
         const result = await exec(
-          withStderr([tools.git, 'push', '-q', 'origin', `:refs/heads/${branch.name}`]),
+          withStderr([
+            tools.git,
+            'push',
+            '-q',
+            `--force-with-lease=refs/heads/${branch.name}:${branch.tip}`,
+            'origin',
+            `:refs/heads/${branch.name}`,
+          ]),
           GIT_TIMEOUT_MS,
           checkout.path,
         )
-        if (result.exitCode === 0 || GONE.test(result.stdout)) deleted++
+        if (
+          result.exitCode === 0 ||
+          GONE.test(result.stdout) ||
+          (await goneOnOrigin(tools, checkout.path, branch.name))
+        )
+          deleted++
         else {
           refused.push(
             `${branch.name}: ${result.exitCode === EXIT_TIMEOUT ? 'did not finish' : firstLine(result.stdout)}`,
