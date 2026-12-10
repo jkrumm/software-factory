@@ -2737,6 +2737,48 @@ describe("a route's grace and the count of repeats", () => {
   })
 })
 
+describe('a down whose own window ended before the watch began', () => {
+  const over = (end: string): Received => {
+    const received = down('hyperdx', 'api errors', `e:${end}`, 'argo')
+    const alert = received.alert as NonNullable<Received['alert']>
+    return { ...received, alert: { ...alert, facts: { window: { start: '2026-03-01T11:45:00.000Z', end } } } }
+  }
+  /** an Issue of `argo` shipped at 12:00, so watched from then on */
+  const watched = async (subject: Received) => {
+    projects[1] = project('argo')
+    const id = done(await intake.receive(subject)).issue as IssueId
+    for (const [name, event] of [
+      ['settled', { kind: 'settled', payload: {}, actor: 'factory' }],
+      ['admitted', { kind: 'admitted', payload: {}, actor: 'factory' }],
+      ['shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }],
+    ] as const) {
+      await send(id, name, event)
+    }
+  }
+
+  test('files its own Issue and leaves the watch alone', async () => {
+    await watched(down('kuma', 'web', 'e1', 'argo'))
+    clock.advance(10 * 60_000)
+    expect(done(await intake.receive(over('2026-03-01T11:55:00.000Z')))).toMatchObject({ outcome: 'filed' })
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+  })
+
+  test('a window that overlaps the watch still regresses it', async () => {
+    await watched(down('kuma', 'web', 'e1', 'argo'))
+    clock.advance(10 * 60_000)
+    expect(done(await intake.receive(over('2026-03-01T12:05:00.000Z')))).toMatchObject({ outcome: 'filed' })
+    expect((await issues())[0]).toMatchObject({ state: 'working' })
+  })
+
+  test('on the watched Issue itself it is a repeat, and the next window is the regression', async () => {
+    await watched(over('2026-03-01T11:50:00.000Z'))
+    expect(done(await intake.receive(over('2026-03-01T11:55:00.000Z')))).toMatchObject({ detail: 'repeat' })
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+    expect(done(await intake.receive(over('2026-03-01T12:05:00.000Z')))).toMatchObject({ detail: 'regression' })
+    expect((await issues())[0]).toMatchObject({ state: 'working' })
+  })
+})
+
 describe('the window of an alert', () => {
   const MINUTE = 60_000
   test('the span of its own window, a minute to an hour; the default where the payload has none or a bad one', () => {
