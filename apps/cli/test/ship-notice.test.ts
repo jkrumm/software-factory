@@ -75,6 +75,13 @@ describe('shipNotice of the acceptance', () => {
     expect(notice).toContain('the same --call')
   })
 
+  test('a repeat that keeps the stored lines says so', () => {
+    expect(shipNotice({ ...stated(), acceptanceKept: true })).toStartWith(
+      'acceptance: this repeat of the call states other lines',
+    )
+    expect(shipNotice({ ...stated(), acceptanceKept: undefined })).toBe('')
+  })
+
   test('it comes before the review notice', () => {
     const answer = stated([1])
     const notice = shipNotice({

@@ -85,6 +85,8 @@ export interface ShipAnswer {
   issue: Issue
   /** what the ship proved: its commits, and its review or the record that there was none */
   evidence: StoredEvidence[]
+  /** a repeat of the call that states other lines than the first ship stored: the stored lines stand */
+  acceptanceKept?: boolean
 }
 
 /** What an owner gate's ship is refused with until its lead has submitted a Spec. */
@@ -110,6 +112,19 @@ const shipped = (input: Pick<ShipInput, 'attempt' | 'decided' | 'idea'>): AnyIss
   },
   actor: 'lead',
 })
+
+/** The lines an accepted ship stored, empty where it stored none. */
+function storedLines(evidence: readonly StoredEvidence[]): readonly { status: string; text: string }[] {
+  const line = evidence.find((one): one is Extract<StoredEvidence, { kind: 'acceptance' }> => one.kind === 'acceptance')
+  return line?.payload.statements ?? []
+}
+
+const sameLines = (
+  stored: readonly { status: string; text: string }[],
+  stated: readonly { status: string; text: string }[],
+) =>
+  stored.length === stated.length &&
+  stored.every((line, i) => line.status === stated[i]?.status && line.text === stated[i]?.text)
 
 /** What recording the event came to, for the answer: a replay of a refusal is a refusal. */
 function resultOf(recorded: Recorded): ShipAnswer['result'] {
@@ -374,7 +389,8 @@ async function shipKey(work: WorkStore, input: ShipInput): Promise<Key> {
  * review, GitHub for the CI of its pull request. A ship the gate refuses is stored as refused with the verb's error and moves nothing. An accepted one records
  * `shipped` on the Issue (which plans the watch), its commits as evidence, its review as evidence or the record
  * that there was none, and what it states of the acceptance, in one transaction. The same call again gets the first answer without asking git;
- * where that ship stated nothing of the acceptance, the lines of the repeat fill it in.
+ * where that ship stated nothing of the acceptance, the lines of the repeat fill it in; a repeat that states other lines
+ * than the stored ones keeps the stored ones and the answer says so (`acceptanceKept`).
  */
 export async function shipIssue(
   deps: ShipDeps,
@@ -418,11 +434,16 @@ export async function shipIssue(
       if (!recorded.ok) return recorded
       if (input.acceptance.statements.length > 0) await quality.stateAcceptance(eventKey, input.acceptance)
       const ship = (await quality.view(input.issueId)).ships.find((one) => one.eventKey === eventKey)
+      const evidence = ship?.evidence ?? []
+      const stored = storedLines(evidence)
+      const acceptanceKept =
+        stored.length > 0 && input.acceptance.statements.length > 0 && !sameLines(stored, input.acceptance.statements)
       return ok({
         result: resultOf(recorded.value),
         detail: recorded.value.event.detail,
         issue: recorded.value.issue,
-        evidence: ship?.evidence ?? [],
+        evidence,
+        ...(acceptanceKept ? { acceptanceKept } : {}),
       })
     })
   }
