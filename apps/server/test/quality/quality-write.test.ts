@@ -531,6 +531,17 @@ describe('the ship gate', () => {
     expect(silent.evidence[2]).toMatchObject({ kind: 'acceptance', payload: { statements: [] } })
   })
 
+  test('the same call again fills the acceptance of a ship that stated nothing, once', async () => {
+    const issueId = await working()
+    value(await ship(issueId))
+    const lines: AcceptanceEvidence = { statements: [{ status: 'met', text: 'the page shows it' }] }
+    const filled = value(await ship(issueId, 'call-1', 1, [SHA], lines))
+    expect(filled.result).toBe('replayed')
+    expect(filled.evidence[2]).toMatchObject({ kind: 'acceptance', payload: lines })
+    const again = value(await ship(issueId, 'call-1', 1, [SHA], { statements: [{ status: 'not_met', text: 'other' }] }))
+    expect(again.evidence[2]).toEqual(filled.evidence[2])
+  })
+
   test('what the ship decided and the ideas it states are stored on the shipped event, as given', async () => {
     const stated = await working()
     const lines = {

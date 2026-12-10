@@ -183,7 +183,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   branch's commits, so `commits` alone is not it.
 - **Evidence, never a refusal.** Review is recorded when agw's ledger covers the range, or covers the reviewed range of a review
   `factory land` kept across generated files, migration renames or hand-resolved conflicts (`<issue>.accepted`, re-checked by the server); a commit agw routes to light owes none (NL12, NL23): left uncovered, the ship is `covered` if a standard or deep commit of the range is, else `not_required`.
-  Acceptance: one `met:` or `not met:` line per acceptance line, cut at 500 characters; a ship that states none is friction (`unstated_acceptance`).
+  Acceptance: one `met:` or `not met:` line per acceptance line, cut at 500 characters; a ship that states none is friction (`unstated_acceptance`) and its answer says so; the same `--call` with lines then fills it in.
   CI: the pull request's head CI (`adapters/quality/ci.ts`); red or missing is friction (`unproven_ci`). A project that ships by push records no `ci` evidence.
 - **Which paths deploy** (`domains/quality/evidence.ts`): the built-in inert paths equal `scripts/verify.sh`'s; `deploy.paths` globs narrow that.
 - **Watch and verify** (`domains/quality/watch.ts`, `app/quality-watch.ts`): the project's `make verify` and probes run on the `watch` loop, so a slow verify

@@ -373,7 +373,8 @@ async function shipKey(work: WorkStore, input: ShipInput): Promise<Key> {
  * The lead's `ship`. The merged commits are checked outside any transaction: git for where they landed, agw for the
  * review, GitHub for the CI of its pull request. A ship the gate refuses is stored as refused with the verb's error and moves nothing. An accepted one records
  * `shipped` on the Issue (which plans the watch), its commits as evidence, its review as evidence or the record
- * that there was none, and what it states of the acceptance, in one transaction. The same call again gets the first answer without asking git.
+ * that there was none, and what it states of the acceptance, in one transaction. The same call again gets the first answer without asking git;
+ * where that ship stated nothing of the acceptance, the lines of the repeat fill it in.
  */
 export async function shipIssue(
   deps: ShipDeps,
@@ -415,6 +416,7 @@ export async function shipIssue(
     return deps.uow.run(async ({ work, quality }) => {
       const recorded = await recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
       if (!recorded.ok) return recorded
+      if (input.acceptance.statements.length > 0) await quality.stateAcceptance(eventKey, input.acceptance)
       const ship = (await quality.view(input.issueId)).ships.find((one) => one.eventKey === eventKey)
       return ok({
         result: resultOf(recorded.value),

@@ -64,6 +64,17 @@ describe('shipNotice of the acceptance', () => {
     expect(shipNotice(stated())).toBe('')
   })
 
+  test('a ship that states no line says so and how to add them', () => {
+    const silent = shipped(review({}))
+    const notice = shipNotice({
+      ...silent,
+      result: 'replayed',
+      evidence: [...silent.evidence, { kind: 'acceptance', statements: [] }],
+    })
+    expect(notice).toStartWith('acceptance: this ship states no line.')
+    expect(notice).toContain('the same --call')
+  })
+
   test('it comes before the review notice', () => {
     const answer = stated([1])
     const notice = shipNotice({
