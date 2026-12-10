@@ -33,3 +33,6 @@ export function shortFilterParams<S>(codec: Codec<S>): Codec<S> {
     equals: (a, b) => codec.equals(a, b),
   }
 }
+
+/** Work filtered to one project, what a project's page links for its Issues; `done` is the Done tab, what closed. */
+export const projectWorkSearch = (project: string, tab?: 'done') => (tab ? { as: tab, project } : { project })

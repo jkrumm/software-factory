@@ -524,7 +524,7 @@ The cost cap of one call cannot be sent: the CLI reads the packet from stdin onl
 **A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued. Its lead
 writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.
 
-**The merge window** (`read/merge-windows.ts`): a repo lands one pull request at a time through `factory merge-lock`. The project page shows what the
+**The merge window** (`read/merge-windows.ts`): a repo lands one pull request at a time through `factory merge-lock`. The project page's Setup tab shows what the
 last 7 days measured: windows, merges, the median hold, and the median and p90 wait. No rate of what a repo could merge is derived from them (NL59).
 
 `budgets:` in `project.yaml` (`budgetsOf`) make a breach a signal the day it happens, through `selfwatch`; `peak` is also the ranking's step target.

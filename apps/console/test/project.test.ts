@@ -9,6 +9,7 @@ import {
   laneWords,
   nextRows,
   planSummary,
+  planWhy,
   productionHeadline,
   standingAge,
   standingWords,
@@ -116,4 +117,12 @@ test('a finding older than 7 days is red, and its title drops the prefix the car
     tone: 'warn',
     text: '2 findings need a look',
   })
+})
+
+test("a plan row's reason names the rows it waits for by title and a time as a day", () => {
+  const rows = [{ key: 'first', title: 'Draft the schema' }]
+  const day = (at: Date) => at.toISOString().slice(0, 10)
+  expect(planWhy('after demo:first, other:second', 'demo', rows, day)).toBe('after “Draft the schema”, other:second')
+  expect(planWhy('not before 2099-01-01T09:00:00Z', 'demo', rows, day)).toBe('not before 2099-01-01')
+  expect(planWhy('held by the owner', 'demo', rows, day)).toBe('held by the owner')
 })

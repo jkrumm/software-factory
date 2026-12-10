@@ -8,10 +8,9 @@ import {
   fetchProjectSetup,
 } from '@/lib/api'
 import { retryUnlessMissing, streamFed, warm } from './client.ts'
-import { flowQuery } from './work.ts'
 
 /** Every project with its counts and its newest hygiene pass. */
-export const projectIndexQuery = liveQuery(
+const projectIndexQuery = liveQuery(
   queryOptions({ queryKey: ['project-index'], queryFn: ({ signal }) => fetchProjectIndex(signal) }),
   streamFed,
 )
@@ -76,7 +75,7 @@ export function useProjectHygiene(name: string) {
 }
 
 /** The tabs of a project's page; each has its own address (`/projects/<name>/<tab>`, the first screen is the project's own address) and reads only its own data. */
-export const PROJECT_TABS = ['work', 'plan', 'shipped', 'health', 'setup'] as const
+export const PROJECT_TABS = ['plan', 'health', 'setup'] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 
 /** Warms the page of a project, which every tab reads, on a hover or a focus of a link to it. */
@@ -97,5 +96,4 @@ export function prefetchProjectTab(name: string, tab: ProjectTab): void {
   if (tab === 'plan') warm(projectPlanQuery(name))
   if (tab === 'health') warm(projectHygieneQuery(name))
   if (tab === 'setup') warm(projectSetupQuery(name))
-  if (tab === 'work') warm(flowQuery)
 }

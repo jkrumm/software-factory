@@ -133,9 +133,7 @@ const PATHS = [
   '/work?as=chain',
   '/reading',
   '/projects/argo',
-  '/projects/argo/work',
   '/projects/argo/plan',
-  '/projects/argo/shipped',
   '/projects/argo/health',
   '/projects/argo/setup',
 ]

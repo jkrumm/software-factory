@@ -6,9 +6,7 @@ export type ProjectScreen = 'overview' | ProjectTab
 
 export const SCREEN_WORDS: Record<ProjectScreen, string> = {
   overview: 'Overview',
-  work: 'Work',
   plan: 'Plan',
-  shipped: 'Shipped',
   health: 'Health',
   setup: 'Setup',
 }
@@ -46,21 +44,9 @@ export function ScreenLink({
           {children}
         </Link>
       )
-    case 'work':
-      return (
-        <Link to="/projects/$name/work" {...shared}>
-          {children}
-        </Link>
-      )
     case 'plan':
       return (
         <Link to="/projects/$name/plan" {...shared}>
-          {children}
-        </Link>
-      )
-    case 'shipped':
-      return (
-        <Link to="/projects/$name/shipped" {...shared}>
           {children}
         </Link>
       )

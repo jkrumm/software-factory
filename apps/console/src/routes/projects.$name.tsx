@@ -4,14 +4,13 @@ import { ApiError } from '@/lib/api'
 import { ProjectChrome } from '@/components/project/chrome'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ProjectSkeleton } from '@/components/skeletons'
-import { useNow } from '@/lib/now'
 import { prefetchProject, useProjectPage } from '@/queries/projects'
 import { useScreen, useScreenNote } from '@/lib/screen'
 
 /**
  * A project's page: its name, a switcher between projects and the tabs, with the tab's screen below. The project's own
- * address is the first screen (is it healthy, what moves, what is next, what shipped); `work`, `plan`, `shipped`,
- * `hygiene` and `setup` are the tabs, each with its own address and its own reads.
+ * address is the first screen (is it healthy, what moves, what is next, what shipped); `plan`, `health`
+ * and `setup` are the tabs, each with its own address and its own reads.
  */
 export const Route = createFileRoute('/projects/$name')({
   /** Starts the read of the page without waiting for it: a hover or focus on any link to it runs this (intent preload). */
@@ -24,7 +23,6 @@ function ProjectLayout() {
   const page = useProjectPage(name)
   const screen = useScreen(page)
   const note = useScreenNote(screen, page.error)
-  const now = useNow(30_000)
   const navigate = useNavigate()
   const { pathname } = useLocation()
   // an address by the repo's path (a chip on a card of a project whose name was taken) lands on the project's own name
@@ -58,7 +56,7 @@ function ProjectLayout() {
   }
   return (
     <Page fluid>
-      <ProjectChrome page={page.data} now={now} />
+      <ProjectChrome page={page.data} />
       <Outlet />
     </Page>
   )

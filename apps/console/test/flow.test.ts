@@ -3,7 +3,6 @@ import { type FlowModel, workCountsOf } from '@software-factory/contract'
 import {
   cardsOf,
   countsOf,
-  defaultSort,
   listOf,
   listStateOf,
   type Origin,
@@ -14,8 +13,6 @@ import {
   countWords,
   numberOf,
   singleProject,
-  sortedCards,
-  startSort,
 } from '../src/lib/flow.ts'
 import { reasonsOf } from '../src/lib/standing.ts'
 
@@ -146,23 +143,6 @@ test('a state leaves the cards alone and picks what the list shows: one count, o
   expect(listOf(cards, 'closed').map((c) => c.number)).toEqual([5])
   // no state: every open Issue, then what closed lately
   expect(listOf(cards).map((c) => c.number)).toEqual([1, 2, 3, 4, 5])
-})
-
-test('the list sorts by the pressed column and keeps the order of ties', () => {
-  const cards = listOf(cardsOf(data))
-  expect(sortedCards(cards, startSort('number')).map((c) => c.number)).toEqual([5, 4, 3, 2, 1])
-  expect(sortedCards(cards, { key: 'project', direction: 'asc' }).map((c) => c.repo)).toEqual([
-    'argo',
-    'argo',
-    'chat',
-    'chat',
-    'harbor',
-  ])
-  // every card has the same `since`: a sort by it leaves the order alone, either way
-  expect(sortedCards(cards, { key: 'since', direction: 'desc' }).map((c) => c.number)).toEqual([1, 2, 3, 4, 5])
-  expect(sortedCards(cards, { key: 'title', direction: 'desc' }).map((c) => c.number)).toEqual([4, 3, 2, 1, 5])
-  expect(defaultSort('inWork')).toEqual({ key: 'since', direction: 'asc' })
-  expect(defaultSort('closed')).toEqual({ key: 'since', direction: 'desc' })
 })
 
 test('the list belongs to one project only when its rows do', () => {

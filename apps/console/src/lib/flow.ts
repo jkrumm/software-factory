@@ -186,41 +186,6 @@ export function listOf(cards: Cards, state?: ListState): FlowCard[] {
   return (state ? [state] : STATE_KEYS).flatMap((key) => cards[key])
 }
 
-export type SortKey = 'number' | 'title' | 'project' | 'origin' | 'state' | 'since'
-export interface Sort {
-  key: SortKey
-  direction: 'asc' | 'desc'
-}
-
-/** What the list opens sorted by: what has been in its state longest first, what closed lately newest first. */
-export const defaultSort = (state?: ListState): Sort => ({
-  key: 'since',
-  direction: state === 'closed' ? 'desc' : 'asc',
-})
-
-/** The order a column of the list starts in when it is pressed: the words ascending, the number and the time newest first. */
-export const startSort = (key: SortKey): Sort => ({ key, direction: key === 'number' ? 'desc' : 'asc' })
-
-const SORT_VALUE: Record<SortKey, (card: FlowCard) => number | string> = {
-  number: (card) => card.number,
-  title: (card) => card.title.toLowerCase(),
-  project: (card) => card.repo,
-  origin: (card) => originWord(card.origin),
-  state: (card) => card.state,
-  since: (card) => Date.parse(card.since),
-}
-
-/** A sorted copy: ties keep the order they came in, so a re-sort never shuffles equal rows. */
-export function sortedCards(cards: readonly FlowCard[], sort: Sort): FlowCard[] {
-  const value = SORT_VALUE[sort.key]
-  const sign = sort.direction === 'asc' ? 1 : -1
-  return [...cards].sort((a, b) => {
-    const x = value(a)
-    const y = value(b)
-    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sign
-  })
-}
-
 /** The project the whole list belongs to when it is one, for the chain link; null when the rows span several. */
 export function singleProject(cards: readonly FlowCard[]): string | null {
   const repos = new Set(cards.map((card) => card.repo))

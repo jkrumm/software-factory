@@ -92,6 +92,18 @@ export async function seedProjectPage(sql: SQL, now = new Date()): Promise<void>
     [{ key: 'probe:bundle', title: 'Hygiene: project probe bundle is red' }],
     [{ key: 'runrules', reason: 'intake refused the signal' }],
   )
+  // argo's merge windows of the week: what Setup says of the wait to land
+  for (const [hoursAgo, waited, held, exit] of [
+    [5, 2, 7, 0],
+    [29, 14, 9, 0],
+    [53, 1, 6, 1],
+    [77, 31, 11, 0],
+  ] as const) {
+    const released = new Date(now.getTime() - hoursAgo * HOUR)
+    const acquired = new Date(released.getTime() - held * 60_000)
+    await sql`INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code)
+      VALUES (${PROJECT}, ${new Date(acquired.getTime() - waited * 60_000)}, ${acquired}, ${released}, ${exit})`
+  }
   await sql`INSERT INTO factory.intake_door_routes (source, monitor, repo, quiet, last_event)
     VALUES ('kuma', 'argo web', ${PROJECT}, 3, 'up') ON CONFLICT (source, monitor) DO NOTHING`
   // the Projects table's red project: an incident open three days on one of its open Issues
