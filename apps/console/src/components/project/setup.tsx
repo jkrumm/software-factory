@@ -1,11 +1,134 @@
-import type { ProjectSetupField, ProjectSetupModel } from '@software-factory/contract'
+import {
+  CI_AFTER_PUSH,
+  type ProjectPageModel,
+  type ProjectSetupField,
+  type ProjectSetupModel,
+} from '@software-factory/contract'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Section } from '@/components/kit'
+import { Fold, Section, Skeleton } from '@/components/kit'
+import { ageWords } from '@/lib/age'
+import { numberOf } from '@/lib/flow'
+import { useProjectIndex, useProjectPlan } from '@/queries/projects'
+import { Facts } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Alert } from 'basalt-ui/ui/alert'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table as StaticTable, TableBody, TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
-import { Mono } from './parts'
+import { planOrder } from './activity'
+import { LINK, Mono, None, Table, TD, TH } from './parts'
+
+/** Where the factory reads the project from, and how fresh that is; and what its merge window measured, where it has one. */
+export function RepoFacts({ page, now }: { page: ProjectPageModel; now: number }) {
+  const { merge } = page
+  return (
+    <div className="grid min-w-0 gap-10">
+      <Section title="Repo">
+        <Facts
+          layout="stacked"
+          columns={4}
+          rows={[
+            { label: 'Branch', value: page.branch ?? 'Not read yet' },
+            {
+              label: 'project.yaml read',
+              value: page.syncedAt ? ageWords(Math.max(0, now - Date.parse(page.syncedAt))) : 'Not yet',
+            },
+            ...(page.work ? [{ label: 'Work project', value: 'Yes' }] : []),
+            ...(page.ciAfterPush ? [{ label: 'Checks', value: CI_AFTER_PUSH }] : []),
+          ]}
+        />
+      </Section>
+      {merge ? (
+        <Section title={`Merge windows, last ${merge.days} days`} hint="merge window">
+          <Facts
+            layout="stacked"
+            columns={4}
+            rows={[
+              { label: 'Windows that ended in a merge', value: `${merge.merges} of ${merge.windows}` },
+              { label: 'Window held, median', value: `${merge.holdMedianMinutes} min` },
+              { label: 'Wait for a window, median', value: `${merge.waitMedianMinutes} min` },
+              { label: '9 in 10 waits are under', value: `${Math.ceil(merge.waitP90Minutes)} min` },
+            ]}
+          />
+        </Section>
+      ) : null}
+    </div>
+  )
+}
+
+/** The rows' keys and what each waits for, the parser's warnings and the pruned rows: read when the fold is opened. */
+function PlanKeyRows({ name }: { name: string }) {
+  const plan = useProjectPlan(name)
+  if (!plan.data) {
+    return plan.isError ? <None>The plan did not load. Reload the page.</None> : <Skeleton height={160} />
+  }
+  const { rows, pruned, warnings } = plan.data
+  return (
+    <div className="grid min-w-0 gap-3">
+      {warnings.length > 0 ? (
+        <ul aria-label="Plan warnings" className="grid gap-1 text-sm text-muted-foreground">
+          {warnings.map((warning) => (
+            <li key={warning} className="wrap-anywhere">
+              {warning}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {pruned > 0 ? (
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {pruned} done rows left the plan file when pruned; the plan counts them.
+        </p>
+      ) : null}
+      {rows.length === 0 ? (
+        <None>This project has no plan rows.</None>
+      ) : (
+        <Table
+          label="Plan keys"
+          head={
+            <>
+              <th className={TH}>Key</th>
+              <th className={TH}>Row</th>
+              <th className={TH}>After key</th>
+            </>
+          }
+        >
+          {planOrder(rows).map((row) => (
+            <tr key={row.key}>
+              <td className={TD}>
+                <Mono>{row.key}</Mono>
+              </td>
+              <td className={TD}>
+                {row.issue ? (
+                  <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
+                    {row.title ?? row.key}
+                  </Link>
+                ) : (
+                  (row.title ?? row.key)
+                )}
+              </td>
+              <td className={TD}>
+                <Mono className="text-muted-foreground">{row.after.join(', ')}</Mono>
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </div>
+  )
+}
+
+/** Closed until asked for: the agents' side of the plan. Its rows mount, and so read the plan, only when it is open. */
+export function PlanKeys({ name }: { name: string }) {
+  const [open, setOpen] = useState(false)
+  const planned = useProjectIndex().data?.projects.find((project) => project.name === name)?.plan.total ?? 0
+  // a project with no plan has no keys to show
+  if (planned === 0) return null
+  return (
+    <Fold title="Plan keys" summary="Row keys and what each waits for, for agents" open={open} onOpenChange={setOpen}>
+      <div className="pt-3">{open ? <PlanKeyRows name={name} /> : null}</div>
+    </Fold>
+  )
+}
 
 /** A key of the file: its full path, the schema's description, and the value in force. */
 function FieldRow({ field, parent }: { field: ProjectSetupField; parent: boolean }) {

@@ -1,21 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { WorkList } from '@/components/project/activity'
-import { ProjectTabSkeleton } from '@/components/skeletons'
-import { useNow } from '@/lib/now'
-import { prefetchProjectTab, useProjectPage } from '@/queries/projects'
-import { useFlow } from '@/queries/work'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { projectWorkSearch } from '@/lib/work-url'
 
-/** Work: every open Issue of the project, sortable. Reads only the cached Flow. */
+/** The old address of the project's Work tab: Work, filtered to the project. */
 export const Route = createFileRoute('/projects/$name/work')({
-  loader: ({ params }) => prefetchProjectTab(params.name, 'work'),
-  component: ProjectWork,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/work', search: projectWorkSearch(params.name) as never, replace: true })
+  },
 })
-
-function ProjectWork() {
-  const { name } = Route.useParams()
-  const page = useProjectPage(name)
-  const flow = useFlow()
-  const now = useNow(30_000)
-  if (!page.data || !flow.data) return <ProjectTabSkeleton />
-  return <WorkList project={page.data} flow={flow.data} now={now} />
-}

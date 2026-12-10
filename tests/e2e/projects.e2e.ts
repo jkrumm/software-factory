@@ -4,6 +4,7 @@ import { shellReady } from './shell-support.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { PROJECT, RED_PROJECT } from './seed-projects.ts'
+import { CHAIN_REPOS } from './seed-chain.ts'
 
 /**
  * The project screens against the seeded server: the list, and `argo`'s page: the first screen that answers four questions,
@@ -26,7 +27,7 @@ interface Index {
       regressionFix: string | null
     }
     plan: { done: number; total: number }
-    hygiene: { clean: number; run: number; lastPassAt: string | null }
+    hygiene: { findings: number; lastPassAt: string | null }
     digest: { headline: string } | null
   }[]
 }
@@ -47,13 +48,17 @@ interface Setup {
   yaml: string
 }
 interface Page_ {
+  branch: string | null
+  merge: { windows: number } | null
   counts: { done7d: number; work: Work }
   production: { monitors: { monitor: string }[] }
   shipped: { hours: number[]; items: { id: string }[] }
 }
 
+/** The seeded project that has a plan; `argo` has none. */
+const PLANNED = CHAIN_REPOS[0] ?? 'quartz'
 const OPEN = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
-const TABS = ['Work', 'Plan', 'Shipped', 'Health', 'Setup'] as const
+const TABS = ['Plan', 'Health', 'Setup'] as const
 
 const settle = async (page: Page) => {
   await shellReady(page)
@@ -191,37 +196,47 @@ test('the first screen answers health, now, next and shipped in 1800 by 1200 wit
   }
 })
 
-test("the tabs are addresses, the Work tab lists Flow's open Issues of the project and the badge is the page's count", async ({
-  page,
-  apiUrl,
-}) => {
-  const flow = await api<Flow>(apiUrl, '/v1/flow')
-  const open = OPEN.flatMap((state) => flow.states[state]?.issues ?? []).filter((issue) => issue.repo === PROJECT)
-  const model = await api<Page_>(apiUrl, `/v1/projects/${PROJECT}`)
-  const { notStarted, inWork, checking } = model.counts.work
-  expect(notStarted + inWork + checking).toBeGreaterThan(0)
+test('four tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
+  const index = await api<Index>(apiUrl, '/v1/projects')
+  const argo = index.projects.find((p) => p.name === PROJECT)
+  if (!argo) throw new Error('argo is not a project')
+  const planned = index.projects.find((p) => p.name === PLANNED)
+  if (!planned) throw new Error('the planned project is missing')
+  expect(planned.plan.total).toBeGreaterThan(0)
+  expect(argo.hygiene.findings).toBeGreaterThan(0)
   await page.goto(`/projects/${PROJECT}`)
   await settle(page)
   const nav = sections(page)
+  await expect(nav.getByRole('link')).toHaveCount(TABS.length + 1)
   await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
-  await expect(nav.getByRole('link', { name: /^Work/ })).toContainText(String(notStarted + inWork + checking))
-  await expect(nav.getByRole('link', { name: /^Shipped/ })).toContainText(String(model.counts.done7d))
+  // no plan, so no figure beside the tab
+  await expect(nav.getByRole('link', { name: 'Plan', exact: true })).toBeVisible()
+  await expect(nav.getByRole('link', { name: /^Health/ })).toContainText(String(argo.hygiene.findings))
   for (const tab of TABS) {
     await nav.getByRole('link', { name: new RegExp(`^${tab}`) }).click()
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/${tab.toLowerCase()}$`))
     await expect(nav.getByRole('link', { name: new RegExp(`^${tab}`) })).toHaveAttribute('aria-current', 'page')
   }
-  await page.goto(`/projects/${PROJECT}/work`)
-  await settle(page)
-  await expect(page.getByRole('table', { name: 'Open Issues' }).getByRole('row')).toHaveCount(open.length + 1)
-  // a sortable column: pressing it sets aria-sort
-  await page.getByRole('button', { name: 'Title' }).click()
-  await expect(page.getByRole('columnheader', { name: 'Title' })).toHaveAttribute('aria-sort', 'ascending')
   // the other screens, filtered to the project
   const others = page.getByRole('navigation', { name: 'This project in other screens' })
   await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', '/')
   await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/work?project=${PROJECT}`)
   await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute('href', `/reading?project=${PROJECT}`)
+  await page.goto(`/projects/${PLANNED}`)
+  await expect(nav.getByRole('link', { name: /^Plan/ })).toContainText(`${planned.plan.done} of ${planned.plan.total}`)
+})
+
+test('the old Work and Shipped addresses lead to Work, filtered to the project', async ({ page, apiUrl }) => {
+  const flow = await api<Flow>(apiUrl, '/v1/flow')
+  const open = OPEN.flatMap((state) => flow.states[state]?.issues ?? []).filter((issue) => issue.repo === PROJECT)
+  await page.goto(`/projects/${PROJECT}/work`)
+  await expect(page).toHaveURL(new RegExp(`/work\\?project=${PROJECT}$`))
+  await settle(page)
+  expect(open.length).toBeGreaterThan(0)
+  await page.goto(`/projects/${PROJECT}/shipped`)
+  await expect(page).toHaveURL(new RegExp(`/work\\?as=done&project=${PROJECT}$`))
+  await settle(page)
+  await expect(page.getByRole('heading', { level: 1, name: 'Work' })).toHaveCount(1)
 })
 
 test('each tab reads only its own data, loaded when the tab opens', async ({ page }) => {
@@ -250,25 +265,25 @@ test('each tab reads only its own data, loaded when the tab opens', async ({ pag
   expect(reads).not.toContain('setup')
 })
 
-test('the plan tab shows every row with its state', async ({ page, apiUrl }) => {
-  const plan = await api<Plan>(apiUrl, `/v1/projects/${PROJECT}/plan`)
-  await page.goto(`/projects/${PROJECT}/plan`)
+test('the plan tab shows every row with its state; the keys are a closed fold on Setup', async ({ page, apiUrl }) => {
+  const plan = await api<Plan>(apiUrl, `/v1/projects/${PLANNED}/plan`)
+  expect(plan.rows.length).toBeGreaterThan(0)
+  await page.goto(`/projects/${PLANNED}/plan`)
   await settle(page)
-  const region = page.getByRole('region', { name: 'Plan' })
-  if (plan.rows.length === 0) {
-    await expect(region).toContainText('This project has no plan rows')
-    return
-  }
-  await expect(region.getByRole('table', { name: 'Plan rows' }).getByRole('row')).toHaveCount(plan.rows.length + 1)
-})
-
-test('the shipped tab lists the last 7 days by day', async ({ page, apiUrl }) => {
-  const model = await api<Page_>(apiUrl, `/v1/projects/${PROJECT}`)
-  await page.goto(`/projects/${PROJECT}/shipped`)
-  await settle(page)
-  const history = page.getByRole('region', { name: 'Shipped, last 7 days' })
-  await expect(history).toBeVisible()
-  await expect(history.getByRole('listitem')).toHaveCount(model.shipped.items.length)
+  const table = page.getByRole('region', { name: 'Plan rows' }).getByRole('table', { name: 'Plan rows' })
+  await expect(table.getByRole('row')).toHaveCount(plan.rows.length + 1)
+  await expect(table.getByRole('columnheader')).toHaveText(['Row', 'State', 'Why'])
+  await sections(page).getByRole('link', { name: 'Setup' }).click()
+  const keys = page.getByRole('table', { name: 'Plan keys' })
+  await expect(keys).toHaveCount(0)
+  await page.getByRole('button', { name: /^Plan keys/ }).click()
+  await expect(keys.getByRole('row')).toHaveCount(plan.rows.length + 1)
+  await expect(
+    keys
+      .getByRole('row')
+      .filter({ hasText: plan.rows[0]?.key ?? '' })
+      .first(),
+  ).toBeVisible()
 })
 
 test("the setup tab is the project.yaml as a described form with the schema's meaning of each key, and the raw file behind a toggle", async ({
@@ -281,6 +296,14 @@ test("the setup tab is the project.yaml as a described form with the schema's me
   const model = await api<Page_>(apiUrl, `/v1/projects/${PROJECT}`)
   expect(model.production.monitors.map((m) => m.monitor)).toEqual(['argo web'])
   await page.goto(`/projects/${PROJECT}/setup`)
+  // what the chrome and the first screen said of the repo now stands here, once
+  const repo = page.getByRole('region', { name: 'Repo' })
+  await expect(repo).toContainText('Branch')
+  await expect(repo).toContainText(model.branch ?? 'Not read yet')
+  await expect(repo).toContainText('project.yaml read')
+  expect(model.merge?.windows).toBeGreaterThan(0)
+  await expect(page.getByRole('region', { name: /^Merge windows/ })).toContainText('9 in 10 waits are under')
+  await expect(page.getByText(/^Branch .*, read /)).toHaveCount(0)
   const form = page.getByRole('table', { name: 'project.yaml keys' })
   await expect(form.getByRole('row')).toHaveCount(setup.fields.length)
   await expect(form.getByRole('row').filter({ hasText: leads.description })).toContainText(leads.value)

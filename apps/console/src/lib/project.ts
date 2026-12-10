@@ -174,6 +174,26 @@ export const PLAN_ROW_WORDS: Record<PlanRowView['state'], string> = {
   waiting: 'Waits',
 }
 
+/**
+ * A plan row's reason as a person reads it: a row it waits for by that row's title (its key is the agents'), a time as a
+ * day. A key of another project's plan, and any other sentence, stays as it is.
+ */
+export function planWhy(
+  reason: string,
+  project: string,
+  rows: readonly Pick<PlanRowView, 'key' | 'title'>[],
+  day: (at: Date) => string,
+): string {
+  const dated = reason.replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?/g, (at) => day(new Date(at)))
+  if (!dated.startsWith('after ')) return dated
+  const named = (key: string): string => {
+    const own = key.startsWith(`${project}:`) ? key.slice(project.length + 1) : key
+    const title = rows.find((row) => row.key === own)?.title
+    return title ? `“${title}”` : key
+  }
+  return `after ${dated.slice('after '.length).split(', ').map(named).join(', ')}`
+}
+
 /** The rows that are not done, the ones in flight first, then the ones that may file now, then the waiting ones; each group in plan order. */
 export function nextRows<Row extends Pick<PlanRowView, 'state'>>(rows: readonly Row[]): Row[] {
   return rows

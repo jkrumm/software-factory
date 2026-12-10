@@ -235,6 +235,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 |-|-|-|
 | **Guard** | A machine check a lead cannot talk past (the deploy lock, a ship refusal). **Evidence** is what a guard reads | gate, in its machine-check sense |
 | **Ship** | Land and deploy | |
+| **Merge window** | One turn to land: a repo's pull requests land one at a time, so a lead waits for its turn, merges in it and gives it back. A turn that ends without a merge merged nothing, and the lead takes another | |
 | **Ship refused** | The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence | |
 | **Watch** | The window after a ship (its length is the `project.yaml` key `deploy.hold`, a name kept) | Hold, for the watch |
 | **Review status** | Of a ship's review: `covered`, `not_required`, `uncovered`, `unknown`. Recorded with its reason, never a refusal | |

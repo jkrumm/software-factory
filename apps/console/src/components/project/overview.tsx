@@ -15,6 +15,7 @@ import { cardsOf, LIST_LABEL } from '@/lib/flow'
 import { reasonsOf, reasonWords } from '@/lib/standing'
 import { dayLabels, FIRST_SCREEN_ROWS, firstRows, healthOf, ownsCard, upcomingRows } from '@/lib/project'
 import { useNow } from '@/lib/now'
+import { projectWorkSearch } from '@/lib/work-url'
 import { useFlow } from '@/queries/work'
 import { useProjectHygiene, useProjectPage, useProjectPlan } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
@@ -117,13 +118,13 @@ function OpenList({
           </ul>
         )}
         {more > 0 ? (
-          <ScreenLink
-            name={name}
-            screen="work"
+          <Link
+            to="/work"
+            search={projectWorkSearch(name) as never}
             className={cn(LINK, 'justify-self-start px-1.5 text-xs text-muted-foreground')}
           >
             {more} more in Work
-          </ScreenLink>
+          </Link>
         ) : null}
       </div>
     </PageSection>
@@ -187,7 +188,7 @@ function MergeLine({ merge }: { merge: NonNullable<ProjectPageModel['merge']> })
   )
 }
 
-/** The hourly bars of the last 7 days with the newest five shipped; the history is the Shipped tab. */
+/** The hourly bars of the last 7 days with the newest five shipped; the rest is Work's Done tab. */
 function ShippedPanel({
   name,
   page,
@@ -225,7 +226,7 @@ function ShippedPanel({
           { label: 'Before', value: String(shipped.before) },
           { label: 'Busiest day', value: String(Math.max(...shipped.days)) },
         ]}
-        href={navTarget(linkOptions({ to: '/projects/$name/shipped', params: { name } }))}
+        href={navTarget(linkOptions({ to: '/work', search: projectWorkSearch(name, 'done') as never }))}
       />
       {page.merge ? <MergeLine merge={page.merge} /> : null}
       {newest.length === 0 ? (
@@ -248,13 +249,13 @@ function ShippedPanel({
         </ul>
       )}
       {page.counts.done7d > newest.length ? (
-        <ScreenLink
-          name={name}
-          screen="shipped"
+        <Link
+          to="/work"
+          search={projectWorkSearch(name, 'done') as never}
           className={cn(LINK, 'inline-block px-1.5 text-xs text-muted-foreground')}
         >
           {page.counts.done7d - newest.length} more shipped in the last 7 days
-        </ScreenLink>
+        </Link>
       ) : null}
     </div>
   )

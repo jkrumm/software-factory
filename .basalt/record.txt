@@ -29,7 +29,6 @@ waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- P
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar
 waiver basalt/page-root apps/console/src/components/project/chrome.tsx -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.
 waiver basalt/page-root apps/console/src/routes/projects.$name.setup.tsx -- a project tab inside its page's own Page; rebuilt by its own row
-waiver basalt/page-root apps/console/src/routes/projects.$name.shipped.tsx -- a project tab inside its page's own Page; rebuilt by its own row
 waiver basalt/primitive-bypass apps/console/src/components/artifact-view.tsx -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the Later cell stands as tall as the plot beside it, not sized by a value
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the plot of the time axis, as tall as its lanes of chips need: a box for them, not a bar sized by a value

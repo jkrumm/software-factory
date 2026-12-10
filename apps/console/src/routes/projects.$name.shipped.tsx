@@ -1,24 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { ShippedHistory } from '@/components/project/activity'
-import { ProjectTabSkeleton } from '@/components/skeletons'
-import { useNow } from '@/lib/now'
-import { prefetchProjectTab, useProjectPage } from '@/queries/projects'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { projectWorkSearch } from '@/lib/work-url'
 
-/** Shipped: what closed in the last 7 days by day. Reads only the page. */
+/** The old address of the project's Shipped tab: Work's Done tab, filtered to the project. */
 export const Route = createFileRoute('/projects/$name/shipped')({
-  loader: ({ params }) => prefetchProjectTab(params.name, 'shipped'),
-  component: ProjectShipped,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/work', search: projectWorkSearch(params.name, 'done') as never, replace: true })
+  },
 })
-
-function ProjectShipped() {
-  const { name } = Route.useParams()
-  const page = useProjectPage(name)
-  const now = useNow(30_000)
-  if (!page.data) return <ProjectTabSkeleton />
-  return (
-    // oxlint-disable-next-line basalt/page-root -- a project tab inside its page's own Page; rebuilt by its own row
-    <div className="grid gap-10">
-      <ShippedHistory page={page.data} now={now} side="bottom" />
-    </div>
-  )
-}

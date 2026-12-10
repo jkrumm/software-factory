@@ -19,12 +19,41 @@ A line reads Project, Production, Hygiene, Issues left: why it stands high is be
 
 ## The project page
 
-The operator opens one project to investigate. Each tab makes one kind of evidence easier to read.
+The operator opens one project to investigate. Each tab makes one kind of evidence easier to read. Four tabs: Overview,
+Plan (how far the plan is beside the tab), Health (how many findings stand), Setup. What is open and what shipped is Work,
+filtered to the project (its Done tab for what closed); the old `/projects/<name>/work` and `/shipped` redirect there.
+The two figures beside the tabs come from the list of projects the switcher reads, never a read of their own.
 
 - Row: an Issue, plan row, probe or configuration key in a detail tab.
 - Measures: open and shipped counts add; medians, ratios and status do not.
 - Time: hourly ships over seven days; current work and health are snapshots.
 - Reference: the prior seven days for medians; the recorded total for progress.
+
+## Plan
+
+Who opens it: the owner, to see how far the plan is and why a row waits.
+The question: how far is it, and what is in the way. The answer is the meter with its sentence, then the rows.
+
+- Row: a plan row, by its title; in flight first, done last.
+- Measures: rows done of all rows; the rows in flight, free to file and waiting add up with the done ones.
+- Dimensions: state.
+- Time: current state; a "not before" is a day.
+- Reference: the plan's own total.
+- Relationship: a row with an Issue opens it; "Open as chain" shows who waits on whom.
+
+Why names a row it waits for by title. The rows' keys, what each waits for by key, the parser's warnings and the pruned
+rows are the agents', in the closed fold "Plan keys" on Setup. A plan that does not parse is a warn line here.
+
+## Setup
+
+Who opens it: the owner or the orchestrator, to see where the factory reads the project from and what it applies.
+The question: what is in force. The answer is the repo's facts, the merge window's medians, the monitors, then the file.
+
+- Row: a configuration key; a monitor.
+- Measures: windows and merged are counts; the medians and the slowest tenth do not add.
+- Time: the merge window reads the last 7 days; the file's age is since it was last read.
+- Reference: none drawn.
+- Relationship: the file sits last, it is long; what is short and changes sits above it.
 
 ## Health
 

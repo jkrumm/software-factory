@@ -1,63 +1,21 @@
 import { useFormat } from 'basalt-ui'
-import { Section as PageSection } from 'basalt-ui/page'
-import { CheckCircleIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
-import type { FlowModel, PlanRowView, ProjectPageModel } from '@software-factory/contract'
-import { EmptyState, Lozenge, Section, SinceRow, type SinceRowProps } from '@/components/kit'
-import { IssueTable } from '@/components/flow/issue-table'
+import { CheckCircleIcon } from '@phosphor-icons/react'
+import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
+import { Lozenge, Section, SinceRow, type SinceRowProps } from '@/components/kit'
 import { MeterBar } from '@/components/kit/meter-bar'
 import type { Tone } from '@/components/kit/tone'
-import {
-  cardsOf,
-  defaultSort,
-  numberOf,
-  type Sort,
-  type SortKey,
-  sortedCards,
-  startSort,
-  type StateKey,
-} from '@/lib/flow'
-import { ownsCard, PLAN_ROW_WORDS, planSummary } from '@/lib/project'
+import { numberOf } from '@/lib/flow'
+import { PLAN_ROW_WORDS, planSummary, planWhy } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { Alert } from 'basalt-ui/ui/alert'
-import { useState } from 'react'
 import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
 
-/** The open counts in the order the owner reads them: what a lead has, what is being checked, what has not started. */
-const OPEN_ORDER: readonly StateKey[] = ['inWork', 'checking', 'notStarted']
+/** A column that a narrow pane folds under the row's title. */
+const WIDE_CELL = 'hidden @regular:table-cell'
 
 const POPOVER_LINK =
   'inline-flex items-center gap-1 rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
-
-/** Work: every open Issue of the project, sortable by the pressed column. From the cached Flow read, so the stream keeps it current. */
-export function WorkList({
-  project,
-  flow,
-  now,
-}: {
-  project: { name: string; repo: string }
-  flow: FlowModel
-  now: number
-}) {
-  const byState = cardsOf(flow)
-  const cards = OPEN_ORDER.flatMap((key) => byState[key]).filter((card) => ownsCard(project, card.repo))
-  const [picked, setPicked] = useState<Sort | null>(null)
-  const sort = picked ?? defaultSort()
-  const onSort = (key: SortKey) =>
-    setPicked(sort.key === key ? { key, direction: sort.direction === 'asc' ? 'desc' : 'asc' } : startSort(key))
-  return (
-    <Section title="Open Issues" aside={`${cards.length} open`} className="min-w-0">
-      {cards.length === 0 ? (
-        <EmptyState
-          title="Nothing is open"
-          cause="Issues of this project that have not started, are in work or are checking show here."
-        />
-      ) : (
-        <IssueTable label="Open Issues" cards={sortedCards(cards, sort)} sort={sort} onSort={onSort} now={now} />
-      )}
-    </Section>
-  )
-}
 
 type Item = { id: string; title: string; kind: string }
 
@@ -103,58 +61,15 @@ export function ItemRow({
   )
 }
 
-/** What shipped in the last 7 days, newest first, grouped by day. */
-export function ShippedHistory({
-  page,
-  now,
-  side,
-}: { page: ProjectPageModel; now: number } & Pick<SinceRowProps, 'side'>) {
-  const f = useFormat()
-  const { items } = page.shipped
-  const days = new Map<string, typeof items>()
-  for (const item of items) {
-    const day = f.date(new Date(item.closedAt), 'day', { weekday: 'long' })
-    days.set(day, [...(days.get(day) ?? []), item])
-  }
-  return (
-    <Section
-      title="Shipped, last 7 days"
-      aside={
-        items.length < page.counts.done7d ? `newest ${items.length} of ${page.counts.done7d}` : `${items.length} Issues`
-      }
-      className="min-w-0"
-    >
-      {items.length === 0 ? (
-        <None>Nothing shipped in the last 7 days.</None>
-      ) : (
-        <div className="grid gap-5">
-          {[...days].map(([day, rows]) => (
-            <PageSection key={day} title={day} summary={String(rows.length)} headingLevel={3}>
-              <ul className="grid">
-                {rows.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    at={item.closedAt}
-                    happened={`Closed ${item.outcome}.`}
-                    outcome={item.outcome === 'healed' ? 'Healed' : 'Shipped'}
-                    tone="good"
-                    project={page.name}
-                    now={now}
-                    side={side}
-                  />
-                ))}
-              </ul>
-            </PageSection>
-          ))}
-        </div>
-      )}
-    </Section>
-  )
-}
-
 const ROW_TONE: Record<PlanRowView['state'], Tone> = { done: 'good', open: 'accent', filable: 'good', waiting: 'warn' }
 const ROW_ORDER: Record<PlanRowView['state'], number> = { open: 0, filable: 1, waiting: 2, done: 3 }
+
+/** The plan's rows as the tabs list them: the ones in flight first, the finished ones last, each group in plan order. */
+export const planOrder = (rows: readonly PlanRowView[]): PlanRowView[] =>
+  rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => ROW_ORDER[a.row.state] - ROW_ORDER[b.row.state] || a.index - b.index)
+    .map(({ row }) => row)
 
 /** The plan: how far it is, and every row with its state and why, the rows in flight first and the finished ones last. */
 export function PlanTable({
@@ -162,22 +77,27 @@ export function PlanTable({
   rows,
   pruned,
   error,
-  warnings,
 }: {
   project: string
   rows: readonly PlanRowView[]
   pruned: number
   error: string | null
-  warnings: readonly string[]
 }) {
   const summary = planSummary({ rows, pruned })
-  const ordered = rows
-    .map((row, index) => ({ row, index }))
-    .sort((a, b) => ROW_ORDER[a.row.state] - ROW_ORDER[b.row.state] || a.index - b.index)
-    .map(({ row }) => row)
+  const progress = [
+    `${summary.done} of ${summary.total} rows done`,
+    summary.open > 0 ? `${summary.open} in flight` : '',
+    summary.filable > 0 ? `${summary.filable} may file now` : '',
+    summary.waiting > 0 ? `${summary.waiting} ${summary.waiting === 1 ? 'waits' : 'wait'}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  const ordered = planOrder(rows)
+  const f = useFormat()
+  const day = (at: Date) => f.date(at, 'day', { year: 'numeric' })
   return (
     <Section
-      title="Plan"
+      title="Plan rows"
       hint="plan"
       aside={
         <Link to="/work" search={{ as: 'chain', project } as never} className={LINK}>
@@ -185,16 +105,9 @@ export function PlanTable({
         </Link>
       }
     >
-      <div className="grid min-w-0 gap-3">
+      <div className="@container grid min-w-0 gap-3" data-shot="plan">
         {error ? (
-          <Alert tone="bad">The plan on the default branch does not parse; showing the last valid plan. {error}</Alert>
-        ) : null}
-        {warnings.length > 0 ? (
-          <ul className="grid gap-1 text-sm text-muted-foreground">
-            {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
+          <Alert tone="warn">The plan on the default branch does not parse; showing the last valid plan. {error}</Alert>
         ) : null}
         {summary.total === 0 ? (
           <None>This project has no plan rows.</None>
@@ -202,50 +115,41 @@ export function PlanTable({
           <>
             <div className="grid gap-2">
               <MeterBar value={(summary.done ?? 0) / summary.total} tone="good" />
-              <p className="text-sm text-muted-foreground tabular-nums">
-                {summary.done} of {summary.total} rows done ({summary.percent}%), {summary.open} in flight,{' '}
-                {summary.filable} may file now, {summary.waiting} wait.
-              </p>
-              {summary.pruned > 0 ? (
-                <p className="text-sm text-muted-foreground tabular-nums">
-                  {summary.pruned} of the done rows left the plan file when pruned; they count here.
-                </p>
-              ) : null}
+              <p className="text-sm text-muted-foreground tabular-nums">{progress}</p>
             </div>
             <Table
               label="Plan rows"
               head={
                 <>
-                  <th className={TH}>Row</th>
-                  <th className={TH}>State</th>
-                  <th className={TH}>Why</th>
-                  <th className={cn(TH, NUM)}>Waits for</th>
+                  <th className={cn(TH, WIDE_CELL)}>Row</th>
+                  <th className={cn(TH, WIDE_CELL)}>State</th>
+                  <th className={cn(TH, WIDE_CELL)}>Why</th>
                 </>
               }
             >
-              {ordered.map((row) => (
-                <tr key={row.key}>
-                  <td className={cn(TD, 'min-w-0')}>
-                    {row.issue ? (
-                      <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
-                        {row.title ?? row.key}
-                      </Link>
-                    ) : (
-                      <span>{row.title ?? row.key}</span>
-                    )}
-                    <div>
-                      <Mono className="text-muted-foreground">{row.key}</Mono>
-                    </div>
-                  </td>
-                  <td className={TD}>
-                    <Lozenge tone={ROW_TONE[row.state]}>{PLAN_ROW_WORDS[row.state]}</Lozenge>
-                  </td>
-                  <td className={cn(TD, 'text-muted-foreground')}>{row.reason ?? ''}</td>
-                  <td className={cn(TD, NUM, 'text-muted-foreground')}>
-                    {row.after.length === 0 ? '' : row.after.join(', ')}
-                  </td>
-                </tr>
-              ))}
+              {ordered.map((row) => {
+                const state = <Lozenge tone={ROW_TONE[row.state]}>{PLAN_ROW_WORDS[row.state]}</Lozenge>
+                const why = row.reason ? planWhy(row.reason, project, rows, day) : ''
+                return (
+                  <tr key={row.key}>
+                    <td className={cn(TD, 'min-w-0 whitespace-normal')}>
+                      {row.issue ? (
+                        <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
+                          {row.title ?? row.key}
+                        </Link>
+                      ) : (
+                        <span>{row.title ?? row.key}</span>
+                      )}
+                      <div className="flex flex-wrap items-baseline gap-2 pt-1 text-muted-foreground @regular:hidden">
+                        {state}
+                        {why}
+                      </div>
+                    </td>
+                    <td className={cn(TD, WIDE_CELL)}>{state}</td>
+                    <td className={cn(TD, WIDE_CELL, 'whitespace-normal text-muted-foreground')}>{why}</td>
+                  </tr>
+                )
+              })}
             </Table>
           </>
         )}
@@ -258,29 +162,38 @@ export function PlanTable({
 export function MonitorsSection({ page }: { page: ProjectPageModel }) {
   const { monitors } = page.production
   return (
-    <Section title="Monitors" aside={`${monitors.length} file alerts here`}>
+    <Section title="Monitors">
       {monitors.length === 0 ? (
-        <None>No monitor routes its alerts to this project.</None>
+        <None>
+          No monitor sends its alerts here. Route one with <Mono>factory door route-set --help</Mono>.
+        </None>
       ) : (
         <Table
           label="Monitors"
           head={
             <>
-              <th className={TH}>Source</th>
+              <th className={cn(TH, WIDE_CELL)}>Source</th>
               <th className={TH}>Monitor</th>
-              <th className={TH}>Last event</th>
-              <th className={cn(TH, NUM)}>Quiet alerts</th>
+              <th className={cn(TH, WIDE_CELL)}>Last event</th>
+              <th className={cn(TH, NUM, WIDE_CELL)} title="Counted since the monitor was routed here">
+                Alerts that filed no Issue
+              </th>
             </>
           }
         >
           {monitors.map((monitor) => (
             <tr key={`${monitor.source}/${monitor.monitor}`}>
-              <td className={TD}>
+              <td className={cn(TD, WIDE_CELL)}>
                 <Mono>{monitor.source}</Mono>
               </td>
-              <td className={TD}>{monitor.monitor}</td>
-              <td className={cn(TD, 'text-muted-foreground')}>{monitor.lastEvent ?? 'None yet'}</td>
-              <td className={cn(TD, NUM)}>{monitor.quiet}</td>
+              <td className={cn(TD, 'min-w-0 whitespace-normal')}>
+                {monitor.monitor}
+                <div className="pt-1 text-muted-foreground @regular:hidden">
+                  {monitor.source}, {monitor.lastEvent ?? 'no event yet'}, {monitor.quiet} alerts that filed no Issue
+                </div>
+              </td>
+              <td className={cn(TD, WIDE_CELL, 'text-muted-foreground')}>{monitor.lastEvent ?? 'None yet'}</td>
+              <td className={cn(TD, NUM, WIDE_CELL)}>{monitor.quiet}</td>
             </tr>
           ))}
         </Table>

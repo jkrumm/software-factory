@@ -1,19 +1,19 @@
 import { CaretUpDownIcon, CheckIcon } from '@phosphor-icons/react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { CI_AFTER_PUSH, openOfCounts, type ProjectPageModel } from '@software-factory/contract'
+import type { ProjectPageModel } from '@software-factory/contract'
 import { useState } from 'react'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { PageBar } from 'basalt-ui/page'
-import { ageWords } from '@/lib/age'
 import { projectSwitchWords } from '@/lib/project'
 import { PROJECT_TABS, useProjectIndex } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
 import { LINK } from './parts'
 import { type ProjectScreen, SCREEN_WORDS, ScreenLink } from './tab-link'
 import { readingFilters } from '@/lib/filters'
+import { projectWorkSearch } from '@/lib/work-url'
 
 /** The screen of the project the address names: the first screen, or the tab it ends in. */
 function screenOf(pathname: string): ProjectScreen {
@@ -66,27 +66,39 @@ function ProjectSwitcher({ name }: { name: string }) {
 }
 
 const TAB =
-  'inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:bg-muted data-[status=active]:text-foreground'
+  'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:border-primary data-[status=active]:text-foreground'
 
-/** The tabs: each is an address, so a reload or a shared link lands on it. The counts are the page's own, never another read. */
-function ProjectTabs({ name, counts }: { name: string; counts: ProjectPageModel['counts'] }) {
-  const open = openOfCounts(counts.work)
-  const tabs: { screen: ProjectScreen; count?: number }[] = [
+/**
+ * The tabs: each is an address, so a reload or a shared link lands on it. Plan says how far the plan is, Health how many
+ * findings stand; both come from the list of projects the switcher reads anyway.
+ */
+function ProjectTabs({ name }: { name: string }) {
+  const index = useProjectIndex()
+  const row = index.data?.projects.find((project) => project.name === name)
+  const tabs: { screen: ProjectScreen; count?: string | undefined; says?: string }[] = [
     { screen: 'overview' },
-    { screen: 'work', count: open },
-    { screen: 'plan' },
-    { screen: 'shipped', count: counts.done7d },
-    { screen: 'health' },
+    {
+      screen: 'plan',
+      count: row && row.plan.total > 0 ? `${row.plan.done} of ${row.plan.total}` : undefined,
+      says: 'Plan rows done',
+    },
+    {
+      screen: 'health',
+      count: row && row.hygiene.findings > 0 ? String(row.hygiene.findings) : undefined,
+      says: 'Hygiene findings',
+    },
     { screen: 'setup' },
   ]
   return (
-    <ScrollArea orientation="horizontal">
-      <nav aria-label="Project sections" className="flex gap-1 border-b pb-2">
-        {tabs.map(({ screen, count }) => (
+    <ScrollArea orientation="horizontal" className="min-w-0">
+      <nav aria-label="Project sections" className="flex gap-1">
+        {tabs.map(({ screen, count, says }) => (
           <ScreenLink key={screen} name={name} screen={screen} className={TAB}>
             {SCREEN_WORDS[screen]}
             {count === undefined ? null : (
-              <span className="font-mono text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
+              <span title={says} className="text-xs font-normal text-muted-foreground tabular-nums">
+                {count}
+              </span>
             )}
           </ScreenLink>
         ))}
@@ -95,31 +107,22 @@ function ProjectTabs({ name, counts }: { name: string; counts: ProjectPageModel[
   )
 }
 
-/** The project's name with its switcher, where it reads from, the other screens filtered to it, and the tabs. */
-export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: number }) {
-  const synced = page.syncedAt
-    ? `read ${ageWords(Math.max(0, now - Date.parse(page.syncedAt)))}`
-    : 'no project.yaml read yet'
-  const note = [
-    page.branch ? `Branch ${page.branch}` : null,
-    synced,
-    page.work ? 'a work project' : null,
-    page.ciAfterPush ? CI_AFTER_PUSH : null,
-  ]
-    .filter(Boolean)
-    .join(', ')
+/** The project's name with its switcher, a drain in force, the tabs and the other screens filtered to it. */
+export function ProjectChrome({ page }: { page: ProjectPageModel }) {
   const switched = projectSwitchWords(page.queue)
   return (
     // oxlint-disable-next-line basalt/page-root -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.
     <div className="grid gap-4 pb-6">
-      <PageBar title={page.name} identity={{ subtitle: note }} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <ProjectSwitcher name={page.name} />
-        <nav aria-label="This project in other screens" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <PageBar title={page.name} identity={{ tags: <ProjectSwitcher name={page.name} /> }} />
+      {switched ? <p className={cn('text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}
+      {/* wraps upwards, so on a narrow screen the tabs stay on the rule and the links stand above them */}
+      <div className="flex flex-wrap-reverse items-center justify-between gap-x-4 gap-y-2 border-b">
+        <ProjectTabs name={page.name} />
+        <nav aria-label="This project in other screens" className="flex flex-wrap gap-x-4 gap-y-1 pb-1 text-sm">
           <Link to="/" className={LINK}>
             Pulse
           </Link>
-          <Link to="/work" search={{ project: page.name } as never} className={LINK}>
+          <Link to="/work" search={projectWorkSearch(page.name) as never} className={LINK}>
             Work
           </Link>
           <Link to="/reading" {...readingFilters.field.project.link(page.name)} replace={false} className={LINK}>
@@ -127,8 +130,6 @@ export function ProjectChrome({ page, now }: { page: ProjectPageModel; now: numb
           </Link>
         </nav>
       </div>
-      {switched ? <p className={cn('text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}
-      <ProjectTabs name={page.name} counts={page.counts} />
     </div>
   )
 }
