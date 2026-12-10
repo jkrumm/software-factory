@@ -10,6 +10,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { constants } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
@@ -74,6 +75,8 @@ const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
 const RATE_LIMITED = /rate limit|abuse detection|secondary rate/i
 /** The lockfiles of the JS package managers, and the locked install that each one's check needs. */
+/** Where the digest of the lockfile node_modules was installed from is kept, inside node_modules. */
+const INSTALLED_LOCK = '.factory-lockfile'
 const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
   ['bun.lock', ['bun', 'install', '--frozen-lockfile']],
   ['bun.lockb', ['bun', 'install', '--frozen-lockfile']],
@@ -1491,13 +1494,19 @@ class Lander {
   }
 
   /**
-   * The locked dependencies of the head, installed before its check: node_modules left from before a rebase judges a
-   * dependency bump by its old version (Issue 6680). Nothing runs in a repo with no lockfile.
+   * The locked dependencies of the head, installed before its check when they differ from the ones node_modules was last
+   * installed from: a check run on stale node_modules judges a dependency bump by its old version (Issue 6680). The digest
+   * is kept in node_modules, so a rerun of a land that stopped before its check still installs. Nothing runs without a lockfile.
    */
   private async installLocked(): Promise<void> {
     const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
     if (found === undefined) return
-    const argv = found[1]
+    const [lockfile, argv] = found
+    const digest = createHash('sha256')
+      .update(readFileSync(join(this.repo.root, lockfile)))
+      .digest('hex')
+    const marker = join(this.repo.root, 'node_modules', INSTALLED_LOCK)
+    if (existsSync(marker) && readFileSync(marker, 'utf8') === digest) return
     this.out(`install: ${argv.join(' ')}`)
     const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} install`, '--']
     const ran = await this.sh.run([...slot, ...argv], { inherit: true })
@@ -1507,6 +1516,8 @@ class Lander {
         `${argv.join(' ')} exited ${ran.code} on the rebased head`,
         'fix the lockfile, commit, then factory land again',
       )
+    mkdirSync(dirname(marker), { recursive: true })
+    writeFileSync(marker, digest)
   }
 
   /** the head the checks of `planChecks` passed on */

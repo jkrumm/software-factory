@@ -1,8 +1,9 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync } from 'node:fs'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { dir, land, masterMoves, onMaster, state, useLandWorld } from './land-support.ts'
+import { dir, land, masterMoves, onMaster, state, useLandWorld, work } from './land-support.ts'
 
 /** The check on a rebased head installs the locked dependencies first, so a dependency bump is judged at the version it locks (Issue 6680). */
 setDefaultTimeout(60_000)
@@ -31,6 +32,18 @@ describe('factory land of a rebase that moves a lockfile', () => {
     const result = await land().done
     expect(result.code).toBe(0)
     expect(await installs()).toBe('bun install --frozen-lockfile\n')
+  })
+
+  test('a lockfile node_modules was installed from runs no install', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await masterMoves('bun.lock', 'basalt-ui 3.21.0\n')
+    await fakeBun()
+    const digest = createHash('sha256').update('basalt-ui 3.21.0\n').digest('hex')
+    mkdirSync(join(work, 'node_modules'), { recursive: true })
+    await writeFile(join(work, 'node_modules', '.factory-lockfile'), digest)
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await installs()).toBe('')
   })
 
   test('a repo with no lockfile runs no install', async () => {
