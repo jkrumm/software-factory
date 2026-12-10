@@ -281,7 +281,7 @@ export async function fixDeps(
       tailOf(push.stdout),
     )
   }
-  const sha = (await gitOut(tools, path, ['rev-parse', '--short', 'HEAD'])).trim()
+  const sha = (await gitOut(tools, path, ['rev-parse', '--short', head])).trim()
   return [
     {
       key: KEY,

@@ -358,7 +358,7 @@ export async function landByPullRequest(input: {
         'The merge was refused.',
       )
     }
-    const sha = ((await gitTry(tools, cwd, ['rev-parse', '--short', 'HEAD'])) ?? '').trim()
+    const sha = ((await gitTry(tools, cwd, ['rev-parse', '--short', head])) ?? '').trim()
     return { kind: 'merged', number, method: method.replace('--', ''), sha }
   })
   if (!outcome) {
