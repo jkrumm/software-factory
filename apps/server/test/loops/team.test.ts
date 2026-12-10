@@ -235,6 +235,15 @@ describe('events', () => {
     ])
   })
 
+  test("a finder's fan-out to one Issue per repo is no burst", async () => {
+    const w = world()
+    w.facts.filed = [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
+      filedAt(n, local(6, 23, 40 + n), { finder: 'basalt:basalt-bump', repo: `consumer-${n}` }),
+    )
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([])
+  })
+
   test('re-finds of one Issue do not make a finder or repo burst', async () => {
     const w = world()
     w.facts.filed = [1, 1, 1].map((n, i) => filedAt(n, local(6, 23, 40 + i), { finder: 'hygiene:probe' }))

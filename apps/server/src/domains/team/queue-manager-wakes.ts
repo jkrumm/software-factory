@@ -73,12 +73,26 @@ function announced(events: readonly TeamEvent[]): Set<string> {
   )
 }
 
+/**
+ * One finder filing one Issue to each of several repos is a fan-out (a release bump), not a burst: the Issues are distinct
+ * by construction. Exempt by distinct target repo, never by finder name alone.
+ */
+function isFanOut(issues: readonly FiledIssue[]): boolean {
+  const ids = new Set(issues.map((issue) => issue.issue))
+  const repos = new Set(issues.map((issue) => issue.repo))
+  return repos.size === ids.size
+}
+
 /** Bursts by finder first, then by repo over the Issues no finder's burst took. */
 function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], now: Date): WakeCandidate[] {
   const taken = announced(events)
   const recent = filed.filter((issue) => now.getTime() - issue.at.getTime() <= BURST_MS)
   const wakes: WakeCandidate[] = []
-  const by = (subjectOf: (issue: FiledIssue) => string | null, words: (subject: string) => string) => {
+  const by = (
+    subjectOf: (issue: FiledIssue) => string | null,
+    words: (subject: string) => string,
+    exempt?: (issues: readonly FiledIssue[]) => boolean,
+  ) => {
     const groups = Map.groupBy(
       recent.filter((issue) => !taken.has(issue.issue)),
       subjectOf,
@@ -86,6 +100,7 @@ function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], 
     for (const [subject, issues] of groups) {
       const ids = [...new Set(issues.map((issue) => issue.issue).filter((id) => !taken.has(id)))]
       if (subject === null || ids.length < BURST_MIN) continue
+      if (exempt?.(issues)) continue
       for (const id of ids) taken.add(id)
       wakes.push({
         wake: `${BURST_PREFIX}${ids.join(',')}`,
@@ -96,6 +111,7 @@ function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], 
   by(
     (issue) => issue.finder,
     (finder) => `the finder ${finder}`,
+    isFanOut,
   )
   by(
     (issue) => issue.repo,
