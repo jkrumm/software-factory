@@ -73,7 +73,6 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'decision take-default': ['owner', 'orchestrator', 'agent'],
   'desk push': ['owner', 'orchestrator', 'hermes'],
   'read done': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
-  'read endeavours': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'errand list': ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
   'errand request': ['owner', 'orchestrator', 'agent'],
   'errand show': ['owner', 'orchestrator', 'hermes', 'agent', 'member'],

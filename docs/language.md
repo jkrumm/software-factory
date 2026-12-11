@@ -47,13 +47,13 @@ The December design (lens D5, Words) fixes one word per thing. A word in a **Ret
 | **Rank** | A plan's place on the slate | |
 | **Horizon** | Days of planned supply per product | |
 | **Runway** | How long the open work lasts at the pace the leads deliver, per project and in all; date and owner waits are not in it | |
-| **Product** | The name that groups plans and repos on the board | |
+| **Product** | The name that groups plans and repos on the board | endeavour |
 | **Upkeep plan** | A product's standing plan: a figure's bound, a weekly budget, no-gos | mandate |
 | **Stale waits** | Issues held or waiting 72 hours with no act | stale holds |
 | **Packet** | The summary in code that a sitting or a shift starts from | |
 | **Referral** | One member asking another to act with a verb it owns (`team refer`, `take`, `decline`) | hand-off |
 | **Idea** | An `Idea:` line or a member's finding outside an upkeep plan, read by the next sitting | proposal |
-| **Letter** | The one daily text, built in code | daily line, weekly page, 07:00 push |
+| **Letter** | The one daily text, built in code | daily line, weekly page, 07:00 push, overnight |
 | **Park** | The factory pauses an Issue at the end of a stop's budget, naming what releases it | |
 
 ## Retiring
@@ -64,7 +64,6 @@ Retired by the December design. A word joins the retired-word check only once no
 |-|-|-|
 | ring | team | code uses only the CSS word; no code uses the team sense |
 | Plan steward | the Queue Manager, a member | code still uses it |
-| Endeavour | none named in lens D5 | code still uses it |
 | Replan | none named in lens D5 | code still uses it |
 
 ## Work

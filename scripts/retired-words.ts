@@ -30,6 +30,8 @@ export const RETIRED: Retired[] = [
   { term: 'supervision', pattern: 'supervisions?', use: 'member' },
   { term: 'tranche', pattern: 'tranch(e|es)', use: 'plan row' },
   { term: 'mandate', pattern: 'mandates?', use: 'upkeep plan' },
+  { term: 'endeavour', pattern: 'endeavou?rs?', use: 'product, or plan' },
+  { term: 'overnight', pattern: 'overnight', use: 'letter' },
   {
     term: 'unblocker',
     pattern: 'unblockers?',

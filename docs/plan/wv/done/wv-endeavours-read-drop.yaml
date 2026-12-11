@@ -4,6 +4,8 @@ seat:
   moveUp: true
 needs:
   - wv-endeavours-words-drop
+issue: 6853
+outcome: done
 facts:
   why: 13 of 15 endeavours read zero since the visit marker, the Overnight digest has the wrong window, and the board answers their question (G09 findings 3 and 4, E5). The words and the Console readers are gone; the read, its model and the CLI verb are left.
   what: apps/server/src/read/endeavours.ts, apps/server/src/app/endeavour-plans.ts, apps/server/src/api/read-models.ts (the /endeavours route), packages/contract/src/read-models.ts (EndeavoursModel), its test in apps/server/test/read-models (deleted), docs/language.md (the Retires cells of Endeavour and Overnight), docs/architecture.md and the pulse and reading pages of docs/design.
