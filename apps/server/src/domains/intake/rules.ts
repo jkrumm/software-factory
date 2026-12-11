@@ -117,6 +117,9 @@ export function drillCaseOf(title: string): string | null {
   return match?.[1]?.trim().toLowerCase() ?? null
 }
 
+/** A signal that states its own `acceptance:` is work of its own; filers write the key on its own line or run on in one. */
+export const statesAcceptance = (text: string): boolean => /\bacceptance:\s+(?!none\b)\S/i.test(text)
+
 /** Every subject row a loop's finding keeps starts with this: an Issue with one answers its key alone. */
 export const FINDING_PREFIX = 'finding:'
 

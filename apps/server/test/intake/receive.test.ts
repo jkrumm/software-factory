@@ -1376,6 +1376,24 @@ describe("a person's or an agent's signal", () => {
     expect(String(noted[0]?.text)).toContain('500 from /session')
   })
 
+  test('a signal with its own acceptance amends an unstarted Issue, and files apart after a started one', async () => {
+    done(await intake.receive(owner('Login page crashes on submit')))
+    triageAnswer = () => ok({ amend: 'issue_1' as IssueId })
+    const early = owner('Sessions expire too early', 'why: users complain. acceptance: a session lasts a day.')
+    expect(done(await intake.receive(early))).toMatchObject({ outcome: 'amended', issue: 'issue_1' })
+
+    await send('issue_1' as IssueId, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send('issue_1' as IssueId, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    const info = owner('Logout is slow', 'it is the same /session call')
+    expect(done(await intake.receive(info))).toMatchObject({ outcome: 'amended', issue: 'issue_1' })
+    const own = owner('Show the failing request id', 'what: src/login.ts\nacceptance: the error names the request id')
+    expect(done(await intake.receive(own))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    const edges = await db.sql`SELECT issue_id, after_issue, kind FROM factory.planning_edges`
+    expect(edges).toEqual([{ issue_id: 'issue_2', after_issue: 'issue_1', kind: 'after' }])
+    // the same words again are a repeat of the new Issue, never a second one
+    expect(done(await intake.receive(own))).toMatchObject({ outcome: 'amended', detail: 'repeat', issue: 'issue_2' })
+  })
+
   test('when the match is unsure it asks the triage workflow; an unreachable workflow files anew', async () => {
     done(await intake.receive(owner('Login page crashes on submit')))
     const unsure = owner('Login crashes')

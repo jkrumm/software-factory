@@ -1,6 +1,6 @@
 import { type Signal } from '@software-factory/contract'
 import { type Alert, type KeyedFinding, type OpenIssue, type Received, type Triaged } from '../domains/intake/model.ts'
-import { FINDING_PREFIX, drillCaseOf } from '../domains/intake/rules.ts'
+import { FINDING_PREFIX, drillCaseOf, statesAcceptance } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
@@ -120,9 +120,12 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
         : null
     if (repeat) return repeat
     if (decision.settled) return coveredBy(s, r, decision, null)
+    // A lead at work reads a note as data and cannot tell whether new acceptance lines are its own: they are filed apart.
+    let blocker: IssueId | null = null
     if (decision.amend) {
       const issue = await loadIssue(s.work, decision.amend)
-      if (isOpen(issue)) {
+      if (isOpen(issue) && issue.attempt > 0 && statesAcceptance(signal.text)) blocker = issue.id
+      else if (isOpen(issue)) {
         const noted = await note(
           s,
           issue.id,
@@ -140,6 +143,18 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     const follows = signal.trust === 'agent' && filer ? await loadIssue(s.work, filer) : null
     const filedOut = await fileNew(s, r, keyOf('filed', 'signal', id), { groupKey: null, stateKey: null, follows })
     if (!filedOut.ok || filedOut.value.outcome !== 'filed') return filedOut
+    // The two touch the same work: the new one waits for the started one.
+    if (blocker && filedOut.value.issue) {
+      await s.planning.addEdge({
+        issue: filedOut.value.issue,
+        after: blocker,
+        kind: 'after',
+        source: 'signal',
+        actor: 'factory',
+        key: '',
+        at: clock.now(),
+      })
+    }
     // A person's request has no subject row to match its fingerprint by next time: one is kept for it.
     if (!r.alert && filedOut.value.issue) await keepFingerprint(s, signal, filedOut.value.issue)
     return filedOut
