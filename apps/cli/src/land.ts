@@ -11,7 +11,7 @@ import {
   writeSync,
 } from 'node:fs'
 import { constants } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   type Regenerated,
   chainRenames,
@@ -73,6 +73,21 @@ const DEFAULT_POLL_MS = 15_000
 const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
 const RATE_LIMITED = /rate limit|abuse detection|secondary rate/i
+/**
+ * The lockfiles of the JS package managers, and the locked install that each one's check needs. The step host's bun install
+ * (remote-step.ts) is a separate path with its own flags.
+ */
+const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
+  ['bun.lock', ['bun', 'install', '--frozen-lockfile']],
+  ['bun.lockb', ['bun', 'install', '--frozen-lockfile']],
+  ['package-lock.json', ['npm', 'ci']],
+  ['pnpm-lock.yaml', ['pnpm', 'install', '--frozen-lockfile']],
+  ['yarn.lock', ['yarn', 'install', '--frozen-lockfile']],
+]
+const LOCKFILES = LOCKED_INSTALLS.map(([lockfile]) => lockfile)
+/** The file in the git dir where a rebase that moved a lockfile leaves the install it owes the check, until one succeeds. */
+const INSTALL_OWED = 'factory-install-owed'
+
 /** A head with no check this long after its push has no CI coming, and neither has a CI workflow run still missing this long after every check passed (`FACTORY_LAND_NO_RUN_MS`). */
 const DEFAULT_NO_RUN_MS = 3 * 60_000
 /** How often the wait for the merge window looks for a moved default branch (`FACTORY_LAND_REBASE_POLL_MS`). */
@@ -1091,6 +1106,7 @@ class Lander {
       }
       this.out(`rebase: onto ${this.origin} (${short(base)})`)
       this.rebaseMoved = true
+      if (await this.lockfileMovedSince(old)) await this.oweInstall()
       const renamedBefore = this.renamed
       await this.renumber(range)
       if (regenerates && from && old) {
@@ -1464,6 +1480,7 @@ class Lander {
   /** `--no-ci`: the repo's full gate on the rebased head, before it is pushed. */
   private async check(why: string): Promise<void> {
     const { fullCheck, root } = this.repo
+    await this.installLocked()
     this.out(`check: ${fullCheck} on the rebased head (${why})`)
     for (const [program = '', ...args] of checkSteps(fullCheck)) {
       const step = [program, ...args].join(' ')
@@ -1478,6 +1495,56 @@ class Lander {
           'fix it, commit, then factory land again',
         )
     }
+  }
+
+  /** Whether the rebase moved a lockfile. An unreadable diff counts as moved: the install it may owe is the one that keeps a check off stale node_modules. */
+  private async lockfileMovedSince(old: string | null): Promise<boolean> {
+    if (old === null) return true
+    const ran = await this.sh.run(['git', 'diff', '--quiet', old, 'HEAD', '--', ...LOCKFILES])
+    return ran.code !== 0
+  }
+
+  /** The file in the git dir that holds the install the rebase owes the check. */
+  private async installOwedPath(): Promise<string> {
+    const path = await this.sh.read(['git', 'rev-parse', '--git-path', INSTALL_OWED])
+    if (path === null) throw new Refused('rebase', 'the git dir cannot be read', 'git status, then factory land again')
+    return resolve(this.repo.root, path.trim())
+  }
+
+  /** A rebase that moved a lockfile owes the check its install; a rerun of a land that stopped before the check still owes it. */
+  private async oweInstall(): Promise<void> {
+    writeFileSync(await this.installOwedPath(), '')
+  }
+
+  /** Whether an earlier run of this land owes the check its install, which a rerun pays on its own check. */
+  private async installOwed(): Promise<boolean> {
+    return existsSync(await this.installOwedPath())
+  }
+
+  /**
+   * Installs the locked dependencies of the rebased head before its check, when a rebase moved a lockfile (Issue 6680):
+   * a check on node_modules from before the bump judges the bumped package by its old version. A repo with no lockfile
+   * runs nothing.
+   */
+  private async installLocked(): Promise<void> {
+    const owed = await this.installOwedPath()
+    const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
+    if (found === undefined) {
+      rmSync(owed, { force: true })
+      return
+    }
+    if (!existsSync(owed)) return
+    const argv = found[1]
+    this.out(`install: ${argv.join(' ')}`)
+    const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} install`, '--']
+    const ran = await this.sh.run([...slot, ...argv], { inherit: true })
+    if (ran.code !== 0)
+      throw new Refused(
+        'check',
+        `${argv.join(' ')} exited ${ran.code} on the rebased head`,
+        'fix the lockfile, commit, then factory land again',
+      )
+    rmSync(owed)
   }
 
   /** the head the checks of `planChecks` passed on */
@@ -1888,7 +1955,7 @@ class Lander {
     return names
   }
 
-  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci` or a rebase moved it. */
+  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci`, a rebase moved it, or an earlier run owed its install. */
   private async gatePush(): Promise<void> {
     // a remote that is a local path has no CI runs to read (setup refuses the other non-GitHub forges)
     const url = await this.sh.read(['git', 'remote', 'get-url', 'origin'])
@@ -1900,8 +1967,10 @@ class Lander {
       )
     if (/github\.com[:/]/i.test(url)) await this.defaultBranchNotRed()
     else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
-    if (this.options.noCi || this.rebaseMoved)
-      await this.check(this.options.noCi ? '--no-ci' : 'a rebase moved the head')
+    if (this.options.noCi || this.rebaseMoved || (await this.installOwed()))
+      await this.check(
+        this.options.noCi ? '--no-ci' : this.rebaseMoved ? 'a rebase moved the head' : 'an earlier run owed its check',
+      )
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
