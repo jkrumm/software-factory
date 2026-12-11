@@ -172,6 +172,20 @@ export function parseAcceptance(lines: readonly string[]): AcceptanceEvidence {
   return unstated.length > 0 ? { statements, unstated } : { statements }
 }
 
+/** The words a lead types when it has no reason for an unmet line: `--not-met none`, `n/a`, `-`. */
+const PLACEHOLDER_WHY = /^(?:none|n\/?a|nothing|nil|null|tbd|todo|-+)$/i
+
+/**
+ * The 1-based line of the first `not met` whose why is a placeholder, or undefined. It would be stored as the reason of an
+ * unmet criterion, so a ship that carries one is refused, never recorded.
+ */
+export function placeholderWhy(acceptance: AcceptanceEvidence): number | undefined {
+  const index = acceptance.statements.findIndex(
+    (line) => line.status === 'not_met' && PLACEHOLDER_WHY.test(line.text.trim().replace(/[.!]+$/, '')),
+  )
+  return index < 0 ? undefined : index + 1
+}
+
 /** One check of a run of verify, as data, whatever it printed. */
 export interface CheckRecord {
   name: string
