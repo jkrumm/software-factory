@@ -5,6 +5,8 @@ export interface PsRow {
   /** resident size in KiB */
   rssKib: number
   cpuSeconds: number
+  /** the command line as `ps` shows it; '' when the listing has none */
+  command: string
 }
 
 /** `[[h:]m]m:ss[.xx]` and `d-hh:mm:ss` as seconds; null for anything else. */
@@ -19,10 +21,10 @@ export function parseCpuTime(text: string): number | null {
 export function parsePsTree(text: string): PsRow[] {
   const rows: PsRow[] = []
   for (const line of text.split('\n')) {
-    const [pid, ppid, rss, time] = line.trim().split(/\s+/)
+    const [pid, ppid, rss, time, ...command] = line.trim().split(/\s+/)
     if (pid === undefined || ppid === undefined || rss === undefined || time === undefined) continue
     const cpuSeconds = parseCpuTime(time)
-    const row = { pid: Number(pid), ppid: Number(ppid), rssKib: Number(rss), cpuSeconds }
+    const row = { pid: Number(pid), ppid: Number(ppid), rssKib: Number(rss), cpuSeconds, command: command.join(' ') }
     if (cpuSeconds === null || ![row.pid, row.ppid, row.rssKib].every(Number.isInteger)) continue
     rows.push({ ...row, cpuSeconds })
   }
@@ -59,6 +61,12 @@ export function lastTree(root: number) {
   }
 }
 
+/**
+ * A `factory slot run` a step's command started: the lead's own process, which holds the step's slot and runs the repo's
+ * command beneath it. Its resident size is the factory's, not the step's; what it runs is still the step's.
+ */
+const isNestedSlotRun = (row: PsRow): boolean => /(?:^|\/)factory slot run(?:\s|$)/.test(row.command)
+
 /** Follows one command's process tree across samples: its resident size now and at the peak, and the CPU it used. */
 export function treeMeter(root: number) {
   let peakKib = 0
@@ -67,7 +75,7 @@ export function treeMeter(root: number) {
   const cpu = new Map<number, number>()
   return {
     sample(rows: readonly PsRow[]): void {
-      const tree = treeOf(rows, root)
+      const tree = treeOf(rows, root).filter((row) => row.pid === root || !isNestedSlotRun(row))
       nowKib = tree.reduce((sum, row) => sum + row.rssKib, 0)
       peakKib = Math.max(peakKib, nowKib)
       for (const row of tree) cpu.set(row.pid, Math.max(cpu.get(row.pid) ?? 0, row.cpuSeconds))
@@ -102,7 +110,7 @@ export function cpuOfRun(
 /** One timed `ps`; null when it failed. */
 export async function readProcesses(timeoutMs = 3000): Promise<PsRow[] | null> {
   try {
-    const proc = Bun.spawn(['/bin/ps', '-Ao', 'pid=,ppid=,rss=,time='], {
+    const proc = Bun.spawn(['/bin/ps', '-ww', '-Ao', 'pid=,ppid=,rss=,time=,command='], {
       stdout: 'pipe',
       stderr: 'ignore',
       stdin: 'ignore',

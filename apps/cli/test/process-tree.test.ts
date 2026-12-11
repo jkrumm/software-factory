@@ -27,6 +27,21 @@ garbage line
 `
 
 describe('ps tree', () => {
+  test('a nested factory slot run is left out of the meter, its children are not', () => {
+    const rows = parsePsTree(`
+  100     1   1024   0:01.00 make check
+  101   100  80000   0:00.50 /Users/someone/.local/bin/factory slot run --name "basalt-server test" -- make test
+  102   101   2048   0:02.00 make test
+`)
+    const meter = treeMeter(100)
+    meter.sample(rows)
+    expect(meter.rssMib).toBe(3)
+    expect(meter.peakRssMib).toBe(3)
+    expect(meter.cpuSeconds).toBe(3)
+    // a kill still reaches the nested CLI: it stays in the tree
+    expect(treeOf(rows, 100).map((r) => r.pid)).toEqual([100, 101, 102])
+  })
+
   test('parses the rows and skips what does not parse', () => {
     expect(parsePsTree(listing).map((r) => r.pid)).toEqual([1, 100, 101, 102, 200])
   })

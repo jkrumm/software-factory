@@ -14,7 +14,7 @@ test('the footprint of a tree is the sum of what can be read', () => {
 })
 
 test('a listing that failed leaves the tree as last listed', () => {
-  const row = (pid: number, ppid: number) => ({ pid, ppid, rssKib: 0, cpuSeconds: 0 })
+  const row = (pid: number, ppid: number) => ({ pid, ppid, rssKib: 0, cpuSeconds: 0, command: '' })
   const pidsOf = lastTree(10)
   expect(pidsOf(null)).toEqual([10])
   expect(pidsOf([row(10, 1), row(11, 10), row(12, 1)])).toEqual([10, 11])
