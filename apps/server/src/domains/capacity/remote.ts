@@ -63,10 +63,12 @@ export const COPY_IDLE_DAYS = 7
  * Past either line the 7 days are too long (issue 4611, 2026-12-03: 24 GiB held with every copy used within the week). Over
  * `DISK_TRIM_PCT` percent of the host's disk used, a copy idle `PRESSURE_IDLE_DAYS` goes; and while the whole step
  * directory is over `ROOT_CAP_GIB` (the `factory-steps` row of the VPS's disk budget), copies go least recently used first.
+ * The ceiling holds the cache, the bare repositories (1.6 GiB, 2026-12-11) and the copies in use: under what those take
+ * every pass removes copies the next steps install again (issue 6927, at 12 GiB).
  */
 export const DISK_TRIM_PCT = 75
 export const PRESSURE_IDLE_DAYS = 1
-export const ROOT_CAP_GIB = 12
+export const ROOT_CAP_GIB = 30
 
 /**
  * A scratch directory `~/exp<issue>` of the VPS's home (a lead's experiment for that Issue: bench logs, bundles, a clone with
@@ -80,10 +82,10 @@ export const EXP_IDLE_DAYS = 2
 export const CACHE_IDLE_DAYS = 14
 
 /**
- * The bun cache's ceiling in GiB: past it the idle age tightens (7, 3, 1 days) until it fits. Measured 2026-11-17: the
- * whole cache of basalt-ui and this repo is 1.9 GiB, so 3 GiB leaves room to grow before the age bites.
+ * The bun cache's ceiling in GiB: past it the idle age tightens (7, 3, 1 days) until it fits. Measured 2026-12-11: eight
+ * projects' entries are 9.8 GiB, all read within a day.
  */
-export const CACHE_CAP_GIB = 3
+export const CACHE_CAP_GIB = 12
 
 /** How often the step host is trimmed at most: the copies a busy hour makes again can put it back over its ceiling. */
 export const TRIM_EVERY_MS = 3_600_000
@@ -111,10 +113,13 @@ const PREFER_SHORT_TOLERANCE = 3
 export const SLOWDOWN_WINDOW_MS = 14 * 86_400_000
 export const SLOWDOWN_MIN_STEPS = 3
 
-/** The least memory a step container gets, whatever its learned peak. */
-const MIN_CEILING_MIB = 1024
+/**
+ * The least memory a step container gets off the mini, whatever its learned peak. With no swap a step at its ceiling
+ * re-reads its files from disk for minutes before it is killed (issue 6927: a 1 GiB container, 884 023 major faults).
+ */
+const MIN_CEILING_MIB = 2048
 
-/** A step's memory ceiling on the VPS: 1.5 times its learned peak, at least 1 GiB. A runaway stops there, not in production. */
+/** A step's memory ceiling on the VPS: 1.5 times its learned peak, at least 2 GiB. A runaway stops there, not in production. */
 export const memoryCeilingMib = (peakMib: number): number => Math.max(MIN_CEILING_MIB, Math.ceil(peakMib * 1.5))
 
 /** A step as the VPS's fit weighs it. */

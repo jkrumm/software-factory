@@ -24,8 +24,17 @@ const PROBE_EVERY_MS = 30_000
 const PROBE_TIMEOUT_MS = 15_000
 /** A container younger than this may belong to a holder whose first renewal has not come yet. */
 const REAP_AFTER_MS = 120_000
-/** The retention pass walks a cache of 150 000 files and removes whole trees: minutes at most. */
-const TRIM_TIMEOUT_MS = 300_000
+/**
+ * The retention pass walks a cache of a million files and removes whole trees on a busy host: nothing waits for it, so it
+ * is waited for. Past 5 minutes it used to run on unwatched and its lines were lost (issue 6927).
+ */
+const TRIM_TIMEOUT_MS = 1_800_000
+
+/**
+ * The lines of a retention or sweep script that are no failure. The scripts exit 0 on what went wrong too (a copy that was
+ * not removed, a sweep that did not finish), so the exit code alone does not tell.
+ */
+const ORDINARY_LINE = /^(trim: (removed |a step is running)|exp-sweep: )/
 
 /** The label every step container carries: its slot id (`factory.step`) and its start in epoch seconds (`factory.started`). */
 const STEP_LABEL = 'factory.step'
@@ -157,6 +166,8 @@ export function sshProbe(input: {
   run?: RunProcess
   now?: () => Date
   log?: (line: string) => void
+  /** what a retention or sweep pass that ran to its end said: no failure, so below error level */
+  removed?: (line: string) => void
   /** a runner-mode host's change between answering and not: logged once, below error level */
   state?: (line: string) => void
   /** of these Issue numbers, those the factory says are closed (an unknown one is absent); absent, no scratch directory is swept by Issue */
@@ -181,6 +192,10 @@ export function sshProbe(input: {
   const dockerOf = (from: RemoteProbeAnswer | null): string => dockerHostLine(from?.docker ?? input.docker)
   // the step host's retention (`trim.ts`), apart from the probe so a long walk never ages the reading past its limit; the
   // slot and cache parts of the script do nothing while a step container runs
+  const said = (line: string): void => {
+    if (ORDINARY_LINE.test(line)) (input.removed ?? input.log)?.(line)
+    else input.log?.(line)
+  }
   // the scratch directories of closed Issues (`exp<n>`, `agw<n>`) go by the host's own root sweep, which the VPS cannot decide alone
   const sweep = async (): Promise<void> => {
     if (!input.closedOf || kind !== 'server') return
@@ -190,12 +205,12 @@ export function sshProbe(input: {
     if (closed.length === 0) return
     const swept = await run([...ssh, sweepScript(closed)], TRIM_TIMEOUT_MS, helperEnv())
     const lines = swept.stdout.trim().split('\n')
-    const said = lines.filter((line) => /^(trim:|FAILED|exp-sweep:)/.test(line))
+    const own = lines.filter((line) => /^(trim:|FAILED|exp-sweep:)/.test(line))
     if (swept.exit !== 0) {
-      input.log?.(`step host sweep failed (exit ${swept.exit ?? 'timeout'}): ${said.at(-1) ?? lines.at(-1) ?? ''}`)
+      input.log?.(`step host sweep failed (exit ${swept.exit ?? 'timeout'}): ${own.at(-1) ?? lines.at(-1) ?? ''}`)
       return
     }
-    for (const line of said) if (!line.startsWith('exp-sweep: 0 removed')) input.log?.(line)
+    for (const line of own) if (!line.startsWith('exp-sweep: 0 removed')) said(line)
   }
   const trim = async (docker: string): Promise<void> => {
     // a failed sweep never holds back the idle rules below
@@ -205,12 +220,13 @@ export function sshProbe(input: {
     const result = await run([...ssh, kind === 'server' ? script : viaSh(script)], TRIM_TIMEOUT_MS, helperEnv())
     // stdout and stderr arrive joined: the script's own lines are the ones that start with `trim:`
     const lines = result.stdout.trim().split('\n')
-    const said = lines.filter((line) => line.startsWith('trim:'))
+    const own = lines.filter((line) => line.startsWith('trim:'))
     if (result.exit !== 0) {
-      input.log?.(`step host trim failed (exit ${result.exit ?? 'timeout'}): ${said.at(-1) ?? lines.at(-1) ?? ''}`)
+      input.log?.(`step host trim failed (exit ${result.exit ?? 'timeout'}): ${own.at(-1) ?? lines.at(-1) ?? ''}`)
       return
     }
-    for (const line of said) if (!line.includes('removed 0 idle slot copies and 0 bun cache entries')) input.log?.(line)
+    // the summary line too when nothing was removed: it is the record of what the host holds against its ceiling
+    for (const line of own) said(line)
   }
   // whether the last status of a runner-mode host failed: its change is logged, not each failed pass
   let offline = false

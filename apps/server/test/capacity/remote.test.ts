@@ -181,7 +181,7 @@ describe('whether a step is worth the VPS', () => {
 describe('what a step is granted', () => {
   test('a memory ceiling of 1.5 times its peak, at least 1 GiB', () => {
     expect(memoryCeilingMib(2048)).toBe(3072)
-    expect(memoryCeilingMib(100)).toBe(1024)
+    expect(memoryCeilingMib(100)).toBe(2048)
   })
 
   test('the idle cores, at least one', () => {
@@ -320,7 +320,8 @@ describe('the probe starts the step host trim', () => {
       target: 'vps',
       run,
       now: () => new Date(now),
-      log: (line) => logs.push(line),
+      log: (line) => logs.push(`failed: ${line}`),
+      removed: (line) => logs.push(line),
       closedOf: async (ids) => {
         asked.push(ids)
         return ids.filter((id) => id !== 9)
@@ -334,7 +335,10 @@ describe('the probe starts the step host trim', () => {
     expect(scripts[sweep]).toContain('--closed 7 11')
     // the idle rules run after it
     expect(scripts.findIndex((s) => s.includes('removed $exps idle exp dirs'))).toBeGreaterThan(sweep)
+    // what a pass that ran to its end said is no failure
     expect(logs).toContain('exp-sweep: 2 removed, 0 kept, 0 failed, freed 5 MB')
+    expect(logs).toContain('trim: removed 0 idle slot copies and 0 bun cache entries')
+    expect(logs.filter((line) => line.startsWith('failed:'))).toEqual([])
   })
 
   test('no sweep call when no listed Issue is closed, and a failed sweep leaves the idle rules running', async () => {
@@ -345,7 +349,8 @@ describe('the probe starts the step host trim', () => {
       const script = command.at(-1) ?? ''
       scripts.push(script)
       if (script.includes('echo "scratch $id"')) return { exit: 0, stdout: 'scratch 7' }
-      if (script.includes('exp-sweep.sh')) return { exit: 1, stdout: 'trim: exp-sweep.sh did not finish cleanly' }
+      // the script exits 0 on a sweep that failed
+      if (script.includes('exp-sweep.sh')) return { exit: 0, stdout: 'trim: exp-sweep.sh did not finish cleanly' }
       return { exit: 0, stdout: script.startsWith('cd "$HOME"') ? '' : PROBE_OUT }
     }
     const logs: string[] = []
@@ -367,7 +372,7 @@ describe('the probe starts the step host trim', () => {
     probe.latest(null)
     await Bun.sleep(10)
     expect(scripts.some((s) => s.includes('exp-sweep.sh'))).toBe(true)
-    expect(logs.some((l) => l.startsWith('step host sweep failed'))).toBe(true)
+    expect(logs).toContain('trim: exp-sweep.sh did not finish cleanly')
     expect(scripts.filter((s) => s.includes('removed $exps idle exp dirs'))).toHaveLength(2)
   })
 

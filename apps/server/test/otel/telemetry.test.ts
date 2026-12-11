@@ -619,6 +619,7 @@ describe("the server's own console sites are named events", () => {
     ['main.ts', 'loop.pass_hung'],
     ['compose-leads.ts', 'leads.token_missing'],
     ['compose-planning.ts', 'steps.probe_failed'],
+    ['compose-planning.ts', 'steps.retention'],
     ['compose-planning.ts', 'steps.state'],
     ['app/loops/runner.ts', 'loops.problem'],
     ['app/capacity-slots.ts', 'steps.signal_not_filed'],

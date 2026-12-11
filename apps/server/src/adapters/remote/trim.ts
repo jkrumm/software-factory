@@ -12,6 +12,8 @@
  *   snapshot pushes only what is new.
  * - last, while the step directory is still over `ROOT_CAP_GIB`, slot copies go least recently used first, never one whose
  *   `.run` changed in the last `SETUP_MINUTES` (a step checking out has no container yet).
+ * - what is older than `TMP_IDLE_MINUTES` in the cache's `.tmp` (an install's unpack directory that was never renamed into
+ *   the cache) is removed.
  * - a bun cache entry (a whole `<name>@<version>@@@1` directory, never a part of one: bun takes a half entry for a whole
  *   one) no install has read for `CACHE_IDLE_DAYS` is removed; while the cache is still over `CACHE_CAP_GIB` the age
  *   tightens to 7, 3 and then 1 day. The mount is `relatime`, so a read marks a file's access time within a day.
@@ -45,6 +47,12 @@ const KIB_PER_GIB = 1024 * 1024
 
 /** A copy a step is setting up has a `.run` written within this: the size rule leaves it. */
 const SETUP_MINUTES = 15
+
+/**
+ * What a killed or raced install left in the cache's `.tmp`, older than this, is removed: no install runs that long. On
+ * the VPS it held 44 GiB and most of the disk's used inodes (issue 6927).
+ */
+const TMP_IDLE_MINUTES = 60
 
 /** The sweep script of the `vps` repo's checkout in the remote user's home. */
 const SWEEP_SCRIPT = 'vps/scripts/exp-sweep.sh'
@@ -170,6 +178,8 @@ export function trimScript(input: {
   // `$cache` is the cache's directory, on the host or in the container that has its volume mounted
   const cacheLoop = [
     'if [ -d "$cache" ]; then',
+    // never an entry the loop below would see, so it is removed by age alone, before the cache is measured
+    `  [ ! -d "$cache/.tmp" ] || find "$cache/.tmp" -mindepth 1 -maxdepth 1 -mmin +${TMP_IDLE_MINUTES} -exec rm -rf {} +`,
     `  for days in ${ages.join(' ')}; do`,
     `    [ "$days" = ${cacheDays} ] || [ "$(du -sk "$cache" | cut -f1)" -gt ${capKib} ] || break`,
     '    for entry in "$cache"/*@*@@@* "$cache"/@*/*@@@*; do',
@@ -190,12 +200,18 @@ export function trimScript(input: {
     `running=$(docker ps -q --filter label=${input.stepLabel}) || { echo "trim: docker did not answer, no slot copy or cache entry removed"; exit 0; }`,
     '[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }',
     'copies=0; entries=0',
-    // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it
+    // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it. The `.run` goes only
+    // after its copy is gone: without it no later pass would find the copy
     'drop() {',
     '  proj=$(dirname "$1")',
-    '  rm -rf "$proj/$(basename "$1" .run)" "$1" && copies=$((copies + 1))',
+    '  copy="$proj/$(basename "$1" .run)"',
+    '  rm -rf "$copy"',
+    '  [ ! -e "$copy" ] || { echo "trim: $copy was not removed"; return 1; }',
+    '  rm -rf "$1" && copies=$((copies + 1))',
     '  git -C "$proj.git" worktree prune 2>/dev/null',
     '  rmdir "$proj" 2>/dev/null',
+    // `rmdir` fails while the project has another slot; the copy is gone all the same
+    '  return 0',
     '}',
     `age=${copyDays}`,
     `used=$(df -Pk . | awk 'NR==2 { sub("%", "", $5); print $5 }')`,
@@ -220,10 +236,10 @@ export function trimScript(input: {
     `  [ "$held" -gt ${rootCapKib} ] || break`,
     `  [ -z "$(find "$run" -maxdepth 0 -mmin -${SETUP_MINUTES})" ] || continue`,
     `  size=$(printf '%s\\n' "$sizes" | awk -F '\\t' -v copy="\${run%.run}" -v run="$run" '$2 == copy || $2 == run { sum += $1 } END { print sum + 0 }')`,
-    '  drop "$run"',
+    '  drop "$run" || continue',
     '  held=$((held - size))',
     'done',
     ...(volumes ? orphanVolumeLines(root) : []),
-    `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB"`,
+    `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB"`,
   ].join('\n')
 }

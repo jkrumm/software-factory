@@ -153,6 +153,27 @@ describe('the step host trim', () => {
     expect(copies.map((dir) => existsSync(dir))).toEqual([false, false, true])
   })
 
+  // issue 6927: what an install never renamed into the cache had grown to 44 GiB
+  test('removes an unpack directory left in the cache by age, keeps one an install may still write', () => {
+    const stale = entry('.tmp/.1-1.package', 1)
+    const writing = entry('.tmp/.2-1.package', 0)
+    touch(stale, 1)
+    expect(run('exit 0').code).toBe(0)
+    expect(existsSync(stale)).toBe(false)
+    expect(existsSync(writing)).toBe(true)
+  })
+
+  test('a copy that cannot be removed keeps its run directory for a later pass', () => {
+    slot('basalt-ui', 1, 30)
+    const dir = join(home, 'factory-steps/basalt-ui/1')
+    chmodSync(dir, 0o555)
+    const result = run('exit 0')
+    chmodSync(dir, 0o755)
+    expect(result.out).toContain('was not removed')
+    expect(result.out).toContain('removed 0 idle slot copies')
+    expect(existsSync(`${dir}.run`)).toBe(true)
+  })
+
   test('with volumes the cache is trimmed in a container, a gone copy loses its volume and the old files go', () => {
     slot('basalt-ui', 1, 1)
     const stale = entry('left-pad@1.3.0@@@1', 1)
