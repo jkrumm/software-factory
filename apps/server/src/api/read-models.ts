@@ -64,7 +64,6 @@ import {
   ProjectIndexModel,
   ProjectPageModel,
   ProjectSetupModel,
-  EndeavoursModel,
   type QueueReason as QueueReasonSchema,
   type Effort,
   type Tier,
@@ -120,7 +119,6 @@ import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
-import { endeavoursModel, type EndeavourPlans, readEndeavourFacts } from '../read/endeavours.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
 import { narrowChain } from '../read/chain-narrow.ts'
@@ -169,8 +167,6 @@ export interface ReadModelDeps {
   visits?: UnitOfWork<{ visits: VisitStore }>
   /** the owner's visit mark began a new visit after two hours or more away: the desk pass starts at once (never awaited, never throws) */
   onReturn?: () => void
-  /** the project plans with each row's state, for `GET /v1/endeavours`; absent or failing, only the pinned collections are endeavours */
-  endeavourPlans?: EndeavourPlans
   /** the duration of a repo's finished CI runs; absent, `GET /v1/retro` has check figures only */
   ciTimes?: CiTimes
   /** shifts a team member may begin in a day (`config/team.json`); absent, `GET /v1/team` says no cap */
@@ -737,26 +733,6 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.since-visit',
           summary:
             "the owner's visit mark: he looked at the Console just now. Moves the visit marker (a new visit after 30 quiet minutes; two hours or more away is a return and starts the desk pass) and answers the band of the visit with whether it was a return. His hands alone: no read of any kind moves the marker",
-        },
-      },
-    )
-    .get(
-      '/endeavours',
-      async ({ request }) => {
-        if (!deps) return unavailable
-        const at = now()
-        // the marker is the owner's `POST /v1/since/visit`'s to move: this read only looks where it stands
-        const since = await storedSince(deps.sql, at)
-        const reading = await readEndeavourFacts(deps.sql, { now: at, since, plans: deps.endeavourPlans })
-        const redact = caller(request) === 'read'
-        return Response.json(EndeavoursModel.parse(await endeavoursModel(deps.sql, reading, { redact })))
-      },
-      {
-        response: { 200: EndeavoursModel, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.endeavours',
-          summary:
-            'the running endeavours (each pinned collection of artifacts and each project plan with a row not done) with their figures since the visit marker (shipped, open, waiting and why, the next release of a waiting row, the last page change) and the night: the counts of GET /v1/since. No words are written any more: summary and digest are always null. The read token gets no name of a work repo. Moves nothing',
         },
       },
     )

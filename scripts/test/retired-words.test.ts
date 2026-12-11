@@ -35,6 +35,8 @@ const FIXTURES: Record<string, { failing: string; passing: string }> = {
   supervision: { failing: 'const supervision = 1', passing: 'const supervisor = 1' },
   tranche: { failing: '// one tranche of rows', passing: '// one trance of rows' },
   mandate: { failing: 'const mandate = 1', passing: 'const command = 1' },
+  endeavour: { failing: 'readEndeavours()', passing: 'readPlans()' },
+  overnight: { failing: '// the overnight digest', passing: '// the letter of the night' },
   unblocker: { failing: 'const unblocker = 1', passing: 'const unblock = 1' },
   tuner: { failing: 'const tuner = 1', passing: 'const tuned = 1' },
   upstreamer: { failing: 'const upstreamer = 1', passing: 'const upstream = 1' },

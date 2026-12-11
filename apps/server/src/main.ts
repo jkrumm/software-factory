@@ -14,7 +14,6 @@ import { fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { awayCappedAgw } from './app/away-cap.ts'
 import { casedAgw } from './app/case-agw.ts'
-import { endeavourPlans } from './app/endeavour-plans.ts'
 import { roadmapPlans } from './app/roadmap-plans.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
 import { readCaseFile } from './read/case-file.ts'
@@ -835,10 +834,6 @@ async function serve(booted: Booted): Promise<void> {
       capacityConstants,
       visits: uow,
       onReturn: deskOnReturn,
-      endeavourPlans: async () => {
-        const states = await planning.planning.projects()
-        return states.ok ? endeavourPlans(states.value) : []
-      },
       longWaitMs: needsSettings.longWaitMs,
       host: { version: settings.version, startedAt, top: hostTop },
     },
