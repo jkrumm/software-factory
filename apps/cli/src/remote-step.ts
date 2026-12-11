@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import {
+  FLUSH_ON_EXIT,
   type RemoteGrant,
   STEP_CACHE_VOLUME,
   STEP_COPY_LABEL,
@@ -197,6 +198,7 @@ export function repoBunOf(root: string | null): string | null {
  */
 function stepWrapper(): string {
   return [
+    FLUSH_ON_EXIT,
     'root=$PWD',
     'cd "$FACTORY_STEP_CWD" || exit 125',
     // a mark in the run directory: what the step writes after it is what a step host does not return (`wrote`)
@@ -233,6 +235,7 @@ function installMounts(grant: RemoteGrant): string[] {
 /** The install, with the network: a bun lockfile at the root is installed from the host's warm cache; a failure is the host's (125). */
 function installWrapper(): string {
   return [
+    FLUSH_ON_EXIT,
     'if [ -f bun.lock ] || [ -f bun.lockb ]; then',
     '  bun install --frozen-lockfile --ignore-scripts > /factory/install.log 2>&1 || {',
     '    echo "factory: bun install failed on the step host:" >&2; tail -n 20 /factory/install.log >&2; exit 125; }',
@@ -322,6 +325,9 @@ export function remoteScript(input: {
   const clean = `git -C ${dir} clean -q -fdx`
   const phases = `${dir}.run/phases`
   return [
+    // first, so every exit flushes the session's cgroup; the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe
+    // inside the trap's quotes
+    `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; sync' EXIT HUP INT TERM`,
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
@@ -334,12 +340,10 @@ export function remoteScript(input: {
     `printf %s ${platform} > ${installedFor} || exit 125`,
     `echo "copy $copy" >> ${phases}`,
     'phase checkout',
-    // the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe inside the trap's quotes
     ...volumeLines(grant, input.image),
     ...passwdLines(grant, input.image),
     // a mark of its own: a volume host's install would read slower than it is
     ...(volumes === null ? [] : ['phase volumes']),
-    `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null' EXIT HUP INT TERM`,
     `${install} || exit 125`,
     'phase install',
     step,

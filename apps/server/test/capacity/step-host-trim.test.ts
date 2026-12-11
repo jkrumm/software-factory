@@ -75,6 +75,18 @@ beforeEach(() => {
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 describe('the step host trim', () => {
+  // issue 6921: the ssh session's cgroup ends with the script; what it removed and read must be written by then
+  test('flushes before its session ends, on the early exit too', () => {
+    const log = join(home, 'synced')
+    mkdirSync(join(home, 'bin'), { recursive: true })
+    writeFileSync(join(home, 'bin/sync'), `#!/bin/sh\necho >> '${log}'\n`, { mode: 0o755 })
+    slot('basalt-ui', 1, 30)
+    expect(run('echo busy').out).toContain('a step is running')
+    expect(run('exit 0').code).toBe(0)
+    expect(run('exit 0', sweepScript([5])).code).toBe(0)
+    expect(readFileSync(log, 'utf8')).toBe('\n\n\n')
+  })
+
   test('removes the copies of a slot idle past the age and keeps the rest', () => {
     slot('basalt-ui', 1, 1)
     slot('basalt-ui', 2, 9)
@@ -114,6 +126,15 @@ describe('the step host trim', () => {
     const setup = copy(4, 0)
     run('exit 0', trim({ rootCapGib: 0 }))
     expect([existsSync(newest), existsSync(older), existsSync(setup)]).toEqual([false, false, true])
+  })
+
+  test('a copy whose run directory is gone stays and still counts', () => {
+    const dir = join(home, 'factory-steps/basalt-ui/1')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'blob'), 'x'.repeat(1024 * 1024))
+    const result = run('exit 0')
+    expect(existsSync(dir)).toBe(true)
+    expect(Number(/holds (\d+) KiB/.exec(result.out)?.[1])).toBeGreaterThanOrEqual(1024)
   })
 
   test('a copy that links the cache counts only what its removal frees', () => {

@@ -24,11 +24,13 @@
  * removes the `~/exp<issue>` and `~/agw<issue>` directories of the Issues the factory says are closed (any age, as root, so
  * a container's files go too); the VPS has no factory CLI, so the probe lists the directories and passes the closed ids.
  *
+ * Both scripts flush before their ssh session ends (`FLUSH_ON_EXIT`): what they removed and read is dirty in its cgroup.
+ *
  * The slot and cache parts do nothing while a step container runs or when docker does not answer, so they never remove what
  * an install is reading; the exp part runs regardless of a running step or an unanswering docker, and uses docker only for the
  * root-owned fallback. A step that starts mid-trim and meets a removed copy fails as a host failure and runs on the mini.
  */
-import { STEP_CACHE_VOLUME, STEP_COPY_LABEL } from '@software-factory/contract'
+import { FLUSH_ON_EXIT, STEP_CACHE_VOLUME, STEP_COPY_LABEL } from '@software-factory/contract'
 import {
   CACHE_CAP_GIB,
   CACHE_IDLE_DAYS,
@@ -79,6 +81,7 @@ export function sweepScript(closed: readonly number[]): string {
   const ids = closed.filter((id) => Number.isSafeInteger(id) && id > 0).join(' ')
   return [
     'cd "$HOME" || exit 0',
+    FLUSH_ON_EXIT,
     `[ -x ${SWEEP_SCRIPT} ] || { echo "trim: no ${SWEEP_SCRIPT} on the step host, closed Issues' scratch directories stay"; exit 0; }`,
     `sudo -n "$HOME/${SWEEP_SCRIPT}" --closed ${ids} 2>&1 || echo "trim: exp-sweep.sh did not finish cleanly"`,
   ].join('\n')
@@ -180,6 +183,7 @@ export function trimScript(input: {
   ]
   return [
     'cd "$HOME" || exit 0',
+    FLUSH_ON_EXIT,
     ...scratch,
     `[ -d ${root} ] || exit 0`,
     // docker not answering reads as "a step may be running": fail closed
@@ -202,16 +206,15 @@ export function trimScript(input: {
     '  drop "$run"',
     'done',
     ...(volumes ? volumeCacheLines(cacheLoop, root) : [`cache=${root}/.cache/bun`, ...cacheLoop]),
-    // sizes are summed once and each removed copy taken off: walking the whole tree again per copy takes minutes
-    `held=$(du -sk ${root} | cut -f1)`,
-    // A copy's `node_modules` hardlinks the cache, which stays. du counts a file once per call, so one walk of the cache and
-    // then the copies, newest first, gives each copy what its removal frees once the older ones are gone.
-    'sizes=',
-    `if [ "$held" -gt ${rootCapKib} ]; then`,
-    `  set -- ${root}/.cache`,
-    `  for run in $(ls -dt ${root}/*/[0-9]*.run 2>/dev/null); do set -- "$@" "\${run%.run}" "$run"; done`,
-    '  sizes=$(du -sk "$@" 2>/dev/null)',
-    'fi',
+    // One walk gives the total and each copy's share: every further walk of the tree takes minutes on a busy host. A
+    // copy's `node_modules` hardlinks the cache, which stays; du counts a file once per call, so the cache first and then
+    // the copies, newest first, gives each copy what its removal frees once the older ones are gone.
+    `set -- ${root}/.cache`,
+    `for run in $(ls -dt ${root}/*/[0-9]*.run 2>/dev/null); do set -- "$@" "\${run%.run}" "$run"; done`,
+    // a copy whose `.run` is gone is never removed here, and still counts
+    `for dir in ${root}/*/[0-9]*; do case "$dir" in *.run) ;; *) [ -d "$dir.run" ] || set -- "$@" "$dir" ;; esac; done`,
+    `sizes=$(du -sk "$@" ${root}/*.git 2>/dev/null)`,
+    `held=$(printf '%s\\n' "$sizes" | awk '{ sum += $1 } END { print sum + 0 }')`,
     // oldest first; the paths are `<root>/<project>/<n>.run`, without a space
     `for run in $(ls -dtr ${root}/*/[0-9]*.run 2>/dev/null); do`,
     `  [ "$held" -gt ${rootCapKib} ] || break`,
@@ -221,6 +224,6 @@ export function trimScript(input: {
     '  held=$((held - size))',
     'done',
     ...(volumes ? orphanVolumeLines(root) : []),
-    `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $(du -sk ${root} 2>/dev/null | cut -f1) KiB"`,
+    `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB"`,
   ].join('\n')
 }
