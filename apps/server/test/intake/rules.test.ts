@@ -153,8 +153,12 @@ describe('correlation, origin and kind', () => {
 })
 
 test('statesAcceptance reads the key on its own line or run on in one, as filed', () => {
-  for (const text of ['acceptance: make check passes', 'why: a. change: b. acceptance: c. not: d.'])
+  for (const text of [
+    'acceptance: make check passes',
+    'acceptance:\n- it passes',
+    'why: a. change: b. acceptance: c. not: d.',
+  ])
     expect(statesAcceptance(text)).toBe(true)
-  for (const text of ['it fails the acceptance test', 'acceptance: none', 'acceptance:'])
+  for (const text of ['it fails the acceptance test', 'acceptance: none', 'acceptance:\ndecided: keep it'])
     expect(statesAcceptance(text)).toBe(false)
 })

@@ -1,4 +1,4 @@
-import { type IssueKind, type IssueOrigin, type Signal } from '@software-factory/contract'
+import { type IssueKind, type IssueOrigin, type Signal, textFacts } from '@software-factory/contract'
 import { key, type Key } from '../../kernel/keys.ts'
 import type { Alert, LoopFinding, OpenIssue, Received, RepoSignals } from './model.ts'
 
@@ -117,8 +117,14 @@ export function drillCaseOf(title: string): string | null {
   return match?.[1]?.trim().toLowerCase() ?? null
 }
 
-/** A signal that states its own `acceptance:` is work of its own; filers write the key on its own line or run on in one. */
-export const statesAcceptance = (text: string): boolean => /\bacceptance:\s+(?!none\b)\S/i.test(text)
+/**
+ * A signal that states its own `acceptance:` is work of its own: as the key lines `textFacts` reads, or run on in one
+ * line, as filers write it.
+ */
+export const statesAcceptance = (text: string): boolean => {
+  const stated = textFacts(text).acceptance ?? /\bacceptance:[ \t]+(\S.*)/i.exec(text)?.[1] ?? ''
+  return !/^(?:none\b|$)/i.test(stated)
+}
 
 /** Every subject row a loop's finding keeps starts with this: an Issue with one answers its key alone. */
 export const FINDING_PREFIX = 'finding:'
