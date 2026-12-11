@@ -1,7 +1,7 @@
 {
   "format": 1,
   "profile": "app",
-  "version": "3.23.0",
+  "version": "3.24.0",
   "roots": {
     "apps/console/src": "app"
   },
@@ -9,7 +9,7 @@
   "managed": {
     ".claude/agents/basalt-design-reviewer.md": "f0a2ef22f8db067e6ac9a854d6715e130228787d8f260015ec847703b158ac3d",
     ".claude/rules/basalt-charts.md": "ec5ac60b038ee7d021977e5b33a7ffb2a821c1aa3a634a7941b17b8a30dcec0f",
-    ".claude/rules/basalt-page.md": "e53c7815a6e1f3655e0cae262d61b4533151d63d17595856a294de7543294a67",
+    ".claude/rules/basalt-page.md": "1a8f20357682b1af1d1180d381d25c239274474ae57ea133ab7cc51bb52f6097",
     ".claude/rules/basalt-state.md": "c91a5b5db8ab8304f4b3867983d26883fbf7687e8929bbc79445737f956f542c",
     ".claude/rules/basalt-tokens.md": "a129e99306e5dc0f7a1dec0aa7c9032f7c1e26a2a7cddfbf598b4d04a2f77e07",
     ".claude/rules/basalt-ui.md": "05c1850fb70925603b856ce5047523a65387a1f167da707e69c41fcb9041e5e1",
