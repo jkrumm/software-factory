@@ -34,14 +34,13 @@ export type EndeavourPlans = () => Promise<readonly EndeavourPlan[]>
 const LISTED = 5
 const BRIEF_MAX_CHARS = 3_000
 
-/** One endeavour with its figures and the lines its words are written from. */
+/** One endeavour with its figures. `brief` and `sha` have no reader left; they go with this read. */
 export interface EndeavourFacts {
   id: string
   kind: 'collection' | 'plan'
   title: string
   repo: string | null
   figures: EndeavourFigures
-  /** the figures as plain lines: what the model is given, and what `sha` hashes */
   brief: string
   sha: string
 }
@@ -94,10 +93,7 @@ const list = (label: string, titles: readonly string[]): string[] =>
         `${label}: ${titles.slice(0, LISTED).join('; ')}${titles.length > LISTED ? `; and ${titles.length - LISTED} more` : ''}`,
       ]
 
-/**
- * The lines a model writes an endeavour's paragraph from: its figures and the titles behind them, nothing else. The hash
- * is of the figures alone, not of where the window begins: the same figures are not written again for a new visit.
- */
+/** An endeavour's figures and the titles behind them as plain lines; the hash leaves out where the window begins. */
 function briefOf(input: {
   title: string
   kind: 'collection' | 'plan'
@@ -261,8 +257,8 @@ function nightBrief(band: SinceModel, figures: NightFigures): string {
 
 /**
  * Every endeavour with its figures, and the night, as of `now`: the pinned collections first, then the plans. Figures are
- * counted since `since` (the stored visit marker; this read never moves it). The briefs carry titles of work repos,
- * which go to agw alone (NL22): `endeavoursModel` hides them.
+ * counted since `since` (the stored visit marker; this read never moves it). The facts carry titles of work repos:
+ * `endeavoursModel` hides them.
  */
 export async function readEndeavourFacts(
   sql: SQL,
