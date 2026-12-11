@@ -349,7 +349,8 @@ describe('the probe starts the step host trim', () => {
       const script = command.at(-1) ?? ''
       scripts.push(script)
       if (script.includes('echo "scratch $id"')) return { exit: 0, stdout: 'scratch 7' }
-      if (script.includes('exp-sweep.sh')) return { exit: 1, stdout: 'trim: exp-sweep.sh did not finish cleanly' }
+      // the script exits 0 on a sweep that failed
+      if (script.includes('exp-sweep.sh')) return { exit: 0, stdout: 'trim: exp-sweep.sh did not finish cleanly' }
       return { exit: 0, stdout: script.startsWith('cd "$HOME"') ? '' : PROBE_OUT }
     }
     const logs: string[] = []
@@ -371,7 +372,7 @@ describe('the probe starts the step host trim', () => {
     probe.latest(null)
     await Bun.sleep(10)
     expect(scripts.some((s) => s.includes('exp-sweep.sh'))).toBe(true)
-    expect(logs.some((l) => l.startsWith('step host sweep failed'))).toBe(true)
+    expect(logs).toContain('trim: exp-sweep.sh did not finish cleanly')
     expect(scripts.filter((s) => s.includes('removed $exps idle exp dirs'))).toHaveLength(2)
   })
 
