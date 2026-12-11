@@ -120,7 +120,7 @@ import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
-import { endeavoursModel, type EndeavourPlans, type EndeavourReading, readEndeavourFacts } from '../read/endeavours.ts'
+import { endeavoursModel, type EndeavourPlans, readEndeavourFacts } from '../read/endeavours.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
 import { narrowChain } from '../read/chain-narrow.ts'
@@ -171,8 +171,6 @@ export interface ReadModelDeps {
   onReturn?: () => void
   /** the project plans with each row's state, for `GET /v1/endeavours`; absent or failing, only the pinned collections are endeavours */
   endeavourPlans?: EndeavourPlans
-  /** an endeavours read has the figures: the words are written from them in the background (never awaited, never throws); absent, none are written */
-  onEndeavours?: (reading: EndeavourReading) => void
   /** the duration of a repo's finished CI runs; absent, `GET /v1/retro` has check figures only */
   ciTimes?: CiTimes
   /** shifts a team member may begin in a day (`config/team.json`); absent, `GET /v1/team` says no cap */
@@ -750,7 +748,6 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         // the marker is the owner's `POST /v1/since/visit`'s to move: this read only looks where it stands
         const since = await storedSince(deps.sql, at)
         const reading = await readEndeavourFacts(deps.sql, { now: at, since, plans: deps.endeavourPlans })
-        deps.onEndeavours?.(reading)
         const redact = caller(request) === 'read'
         return Response.json(EndeavoursModel.parse(await endeavoursModel(deps.sql, reading, { redact })))
       },
@@ -759,7 +756,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.endeavours',
           summary:
-            "the running endeavours (each pinned collection of artifacts and each project plan with a row not done) with their figures since the visit marker (shipped, open, waiting and why, the next release of a waiting row, the last page change) and a living summary of two or three sentences, and the night: the counts of GET /v1/since with a three-sentence digest. The figures are data; the words are a cheap model's, written only when the figures changed and at most once an hour, and are null when none is written or the call failed. The read token gets no words of a work repo. Moves nothing",
+            'the running endeavours (each pinned collection of artifacts and each project plan with a row not done) with their figures since the visit marker (shipped, open, waiting and why, the next release of a waiting row, the last page change) and the night: the counts of GET /v1/since. No words are written any more: summary and digest are always null. The read token gets no name of a work repo. Moves nothing',
         },
       },
     )

@@ -2070,7 +2070,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/endeavours',
     summary:
-      "the running endeavours (each pinned collection of artifacts and each project plan with a row not done) with their figures since the visit marker (shipped, open, waiting and why, the next release of a waiting row, the last page change) and a living summary of two or three sentences, and the night: the counts of GET /v1/since with a three-sentence digest. The figures are data; the words are a cheap model's, written only when the figures changed and at most once an hour, and are null when none is written or the call failed. The read token gets no words of a work repo. Moves nothing",
+      'the running endeavours (each pinned collection of artifacts and each project plan with a row not done) with their figures since the visit marker (shipped, open, waiting and why, the next release of a waiting row, the last page change) and the night: the counts of GET /v1/since. No words are written any more: summary and digest are always null. The read token gets no name of a work repo. Moves nothing',
     pathParams: [],
     queryParams: [],
     body: false,

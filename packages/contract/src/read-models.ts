@@ -1714,7 +1714,7 @@ export const Endeavour = z
     title: z.string(),
     repo: z.string().nullable(),
     figures: EndeavourFigures,
-    /** two or three sentences a cheap model wrote from the figures when they changed; null before the first one and whenever the call failed. The read token gets none for a work repo */
+    /** always null: no words are written any more */
     summary: z.string().nullable(),
     summaryAt: at.nullable(),
   })
@@ -1734,9 +1734,8 @@ export const NightFigures = z
 export type NightFigures = z.infer<typeof NightFigures>
 
 /**
- * What the owner reads in the morning (`GET /v1/endeavours`): each running endeavour with its figures and living summary,
- * and the night, a short digest of what happened since the visit marker. Moves nothing: the marker is `POST /v1/since/visit`'s.
- * The figures are data; only the wording is a model's, and a failed or missing call leaves the figures alone.
+ * What the owner reads in the morning (`GET /v1/endeavours`): each running endeavour with its figures,
+ * and the night's counts since the visit marker. Moves nothing: the marker is `POST /v1/since/visit`'s.
  */
 export const EndeavoursModel = z
   .strictObject({
@@ -1745,7 +1744,7 @@ export const EndeavoursModel = z
     since: at,
     night: z.strictObject({
       figures: NightFigures,
-      /** three sentences over the window; null when none is written for this window yet, and for the read token */
+      /** always null: no words are written any more */
       digest: z.string().nullable(),
       digestAt: at.nullable(),
     }),

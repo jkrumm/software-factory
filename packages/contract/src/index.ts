@@ -363,9 +363,6 @@ export {
   TriageAmendRequest,
   TriageRequest,
   TriageSettleRequest,
-  WordsAnswer,
-  WordsItem,
-  WordsRequest,
 } from './loops.ts'
 export { CASE_MAX_CHARS, CASE_OUTCOMES, caseChars, CheckoutPath, JudgeCase } from './case-file.ts'
 export {
