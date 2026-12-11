@@ -161,6 +161,7 @@ export function composePlanning(input: {
         docker: entry.docker,
         kind: entry.kind,
         log: (line) => reportLine('error', `steps: ${line}`, 'steps.probe_failed', { ref: entry.name }),
+        removed: (line) => reportLine('warn', `steps: ${line}`, 'steps.retention', { ref: entry.name }),
         state: (line) => reportLine('warn', `steps: ${line}`, 'steps.state', { ref: entry.name }),
         closedOf: closedIssues,
       }),

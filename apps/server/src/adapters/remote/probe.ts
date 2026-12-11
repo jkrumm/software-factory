@@ -160,6 +160,8 @@ export function sshProbe(input: {
   run?: RunProcess
   now?: () => Date
   log?: (line: string) => void
+  /** what a retention or sweep pass that ran to its end said: no failure, so below error level */
+  removed?: (line: string) => void
   /** a runner-mode host's change between answering and not: logged once, below error level */
   state?: (line: string) => void
   /** of these Issue numbers, those the factory says are closed (an unknown one is absent); absent, no scratch directory is swept by Issue */
@@ -198,7 +200,7 @@ export function sshProbe(input: {
       input.log?.(`step host sweep failed (exit ${swept.exit ?? 'timeout'}): ${said.at(-1) ?? lines.at(-1) ?? ''}`)
       return
     }
-    for (const line of said) if (!line.startsWith('exp-sweep: 0 removed')) input.log?.(line)
+    for (const line of said) if (!line.startsWith('exp-sweep: 0 removed')) input.removed?.(line)
   }
   const trim = async (docker: string): Promise<void> => {
     // a failed sweep never holds back the idle rules below
@@ -214,7 +216,7 @@ export function sshProbe(input: {
       return
     }
     // the summary line too when nothing was removed: it is the record of what the host holds against its ceiling
-    for (const line of said) input.log?.(line)
+    for (const line of said) input.removed?.(line)
   }
   // whether the last status of a runner-mode host failed: its change is logged, not each failed pass
   let offline = false
