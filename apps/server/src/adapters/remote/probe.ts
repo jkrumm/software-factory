@@ -24,8 +24,11 @@ const PROBE_EVERY_MS = 30_000
 const PROBE_TIMEOUT_MS = 15_000
 /** A container younger than this may belong to a holder whose first renewal has not come yet. */
 const REAP_AFTER_MS = 120_000
-/** The retention pass walks a cache of 150 000 files and removes whole trees: minutes at most. */
-const TRIM_TIMEOUT_MS = 300_000
+/**
+ * The retention pass walks a cache of a million files and removes whole trees on a busy host: nothing waits for it, so it
+ * is waited for. Past 5 minutes it used to run on unwatched and its lines were lost (issue 6927).
+ */
+const TRIM_TIMEOUT_MS = 1_800_000
 
 /** The label every step container carries: its slot id (`factory.step`) and its start in epoch seconds (`factory.started`). */
 const STEP_LABEL = 'factory.step'
@@ -210,7 +213,8 @@ export function sshProbe(input: {
       input.log?.(`step host trim failed (exit ${result.exit ?? 'timeout'}): ${said.at(-1) ?? lines.at(-1) ?? ''}`)
       return
     }
-    for (const line of said) if (!line.includes('removed 0 idle slot copies and 0 bun cache entries')) input.log?.(line)
+    // the summary line too when nothing was removed: it is the record of what the host holds against its ceiling
+    for (const line of said) input.log?.(line)
   }
   // whether the last status of a runner-mode host failed: its change is logged, not each failed pass
   let offline = false

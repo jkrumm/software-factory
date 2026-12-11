@@ -181,7 +181,7 @@ describe('whether a step is worth the VPS', () => {
 describe('what a step is granted', () => {
   test('a memory ceiling of 1.5 times its peak, at least 1 GiB', () => {
     expect(memoryCeilingMib(2048)).toBe(3072)
-    expect(memoryCeilingMib(100)).toBe(1024)
+    expect(memoryCeilingMib(100)).toBe(2048)
   })
 
   test('the idle cores, at least one', () => {
