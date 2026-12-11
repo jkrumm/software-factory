@@ -45,7 +45,6 @@ const EXAMPLES = {
   telemetryReview: { request: fixture.telemetryReview.input, answer: fixture.telemetryReview.output },
   throughputReview: { request: fixture.throughputReview.input, answer: fixture.throughputReview.output },
   screen: { request: fixture.screen.input, answer: fixture.screen.output },
-  endeavourWords: { request: fixture.endeavourWords.input, answer: fixture.endeavourWords.output },
 } satisfies Record<WorkflowName, { request: unknown; answer: unknown }>
 
 const names = Object.keys(WORKFLOWS) as WorkflowName[]
@@ -115,7 +114,6 @@ test('the table sends agw the names it always has, and every key starts with its
     telemetryReview: 'telemetry-review',
     throughputReview: 'factory-throughput',
     screen: 'factory-screen',
-    endeavourWords: 'digest',
   })
   expect(WORKFLOWS.errandScreen.key('errand_7', 1)).toBe('factory-errand:errand_7:1' as Key)
   expect(WORKFLOWS.settle.key('issue_3', 2)).toBe('triage:settle:issue_3:2' as Key)

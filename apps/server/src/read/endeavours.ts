@@ -7,9 +7,8 @@ import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './w
 
 /**
  * The endeavours view's reads (`GET /v1/endeavours`, `docs/architecture.md` §Endeavours). An endeavour is a pinned
- * collection or a project plan with a row not done; each has figures from data and a living summary a cheap model wrote
- * from them (`app/endeavour-words.ts`), stored in `factory.endeavour_words`. The night is `read/since.ts`'s window with
- * its own digest beside the same counts. Read-only SQL.
+ * collection or a project plan with a row not done; each has figures from data. The night is `read/since.ts`'s window as
+ * counts. No words are written any more: `summary` and `digest` stay null until the view goes. Read-only SQL.
  */
 
 /** A plan row as the view needs it: the planning use case's `RowStatus` with its title, passed in (`app/endeavour-plans.ts`). */
@@ -34,7 +33,6 @@ export type EndeavourPlans = () => Promise<readonly EndeavourPlan[]>
 /** Titles of each list a brief names. */
 const LISTED = 5
 const BRIEF_MAX_CHARS = 3_000
-const NIGHT_ID = 'night'
 
 /** One endeavour with its figures and the lines its words are written from. */
 export interface EndeavourFacts {
@@ -61,27 +59,7 @@ export interface EndeavourReading {
   night: NightFacts
 }
 
-export interface StoredWords {
-  id: string
-  sha: string
-  words: string
-  writtenAt: Date
-}
-
-export const shaOf = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')
-
-const Words = z.object({ id: z.string(), figures_sha: z.string(), words: z.string(), written_at: z.date() })
-
-/** Every written paragraph, by id. */
-export async function readStoredWords(sql: SQL): Promise<Map<string, StoredWords>> {
-  const rows: unknown[] = await sql`SELECT id, figures_sha, words, written_at FROM factory.endeavour_words`
-  return new Map(
-    rows.map((raw) => {
-      const row = Words.parse(raw)
-      return [row.id, { id: row.id, sha: row.figures_sha, words: row.words, writtenAt: row.written_at }] as const
-    }),
-  )
-}
+const shaOf = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
 const Collection = z.object({ id: z.string(), title: z.string(), repo: z.string() })
 const Link = z.object({ collection_id: z.string(), issue_id: z.string() })
@@ -303,32 +281,21 @@ export async function readEndeavourFacts(
   }
 }
 
-export { NIGHT_ID }
-
 /**
- * The model the Console reads: the facts with the paragraphs stored for them. An endeavour keeps the paragraph last
- * written for it, with its time; the night's paragraph is shown only when it was written for this window's figures. The
- * read token gets no words, and no name, of a work repo's endeavour, and no night digest.
+ * The model of the view: the figures, with null words. The read token gets no name of a work repo's endeavour.
  */
 export async function endeavoursModel(
   sql: SQL,
   reading: EndeavourReading,
   options: { redact: boolean },
 ): Promise<EndeavoursModel> {
-  const stored = await readStoredWords(sql)
   const open = options.redact ? await loadOpenProjects(sql) : []
-  const night = stored.get(NIGHT_ID)
   return {
     at: reading.at.toISOString(),
     since: reading.since.toISOString(),
-    night: {
-      figures: reading.night.figures,
-      digest: !options.redact && night?.sha === reading.night.sha ? night.words : null,
-      digestAt: !options.redact && night?.sha === reading.night.sha ? night.writtenAt.toISOString() : null,
-    },
+    night: { figures: reading.night.figures, digest: null, digestAt: null },
     endeavours: reading.endeavours.map((e) => {
       const hidden = options.redact && isWorkRepo(e.repo, open)
-      const words = hidden ? undefined : stored.get(e.id)
       return {
         // a work project's name is in its plan's id: the read token gets an opaque one
         id: hidden ? `private:${shaOf(e.id).slice(0, 12)}` : e.id,
@@ -336,8 +303,8 @@ export async function endeavoursModel(
         title: hidden ? REDACTED_TITLE : e.title,
         repo: hidden ? REDACTED_REPO : e.repo,
         figures: hidden ? { ...e.figures, waitingWhy: null } : e.figures,
-        summary: words?.words ?? null,
-        summaryAt: words ? words.writtenAt.toISOString() : null,
+        summary: null,
+        summaryAt: null,
       }
     }),
   }

@@ -16,8 +16,6 @@ import {
   TriageAmendRequest,
   TriageAnswer,
   TriageSettleRequest,
-  WordsAnswer,
-  WordsRequest,
 } from '@software-factory/contract'
 import type * as z from 'zod'
 import { type Key, key } from './keys.ts'
@@ -158,15 +156,6 @@ export const WORKFLOWS = {
     failsWhenUnavailable: false,
     // no end: the loop asks again at every backoff, so `tries` is unbounded
     retry: { tries: Number.POSITIVE_INFINITY, backoffMs: 10 * MINUTE, capMs: 6 * HOUR },
-  }),
-  /** the endeavours view's words: one `agw digest` call for the endeavours whose figures changed, asked once (the view shows the figures alone until the next try) */
-  endeavourWords: workflow({
-    agw: 'digest',
-    request: WordsRequest,
-    answer: WordsAnswer,
-    keyed: ['endeavour-words'],
-    failsWhenUnavailable: false,
-    retry: ONCE,
   }),
 } as const
 

@@ -16,8 +16,6 @@ import { awayCappedAgw } from './app/away-cap.ts'
 import { casedAgw } from './app/case-agw.ts'
 import { endeavourPlans } from './app/endeavour-plans.ts'
 import { roadmapPlans } from './app/roadmap-plans.ts'
-import { endeavourWords } from './app/endeavour-words.ts'
-import { readStoredWords } from './read/endeavours.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
 import { readCaseFile } from './read/case-file.ts'
 import { readSeatCost, seatCostLine } from './read/seat-cost.ts'
@@ -333,13 +331,6 @@ async function serve(booted: Booted): Promise<void> {
       now: () => clock.now(),
     },
   )
-  // The living summaries of the endeavours view: written in the background from the figures a read has (`app/endeavour-words.ts`)
-  const endeavourWordsWriter = endeavourWords({
-    agw,
-    uow,
-    stored: () => readStoredWords(sql),
-    now: () => clock.now(),
-  })
   // The counting epoch: a missing or bad `config/throughput.json` stops the start, so no read quietly counts everything.
   const epoch = loadEpoch(settings.throughputFile)
   const needsSettings = loadNeedsSettings(env)
@@ -848,7 +839,6 @@ async function serve(booted: Booted): Promise<void> {
         const states = await planning.planning.projects()
         return states.ok ? endeavourPlans(states.value) : []
       },
-      onEndeavours: (reading) => void endeavourWordsWriter.refresh(reading),
       longWaitMs: needsSettings.longWaitMs,
       host: { version: settings.version, startedAt, top: hostTop },
     },

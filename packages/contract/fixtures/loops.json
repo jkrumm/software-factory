@@ -344,25 +344,6 @@
       "reason": "the key is still the old one and the portal step is open"
     }
   },
-  "endeavourWords": {
-    "input": [
-      {
-        "id": "i0",
-        "kind": "window",
-        "text": "Plan: console redesign. Since 2026-12-02T20:00:00.000Z: 3 shipped, 2 in work, 1 waiting (after console-pulse-page); next release 2026-12-05.",
-        "context": "Write two or three plain sentences for the owner about this endeavour."
-      }
-    ],
-    "output": {
-      "results": [
-        {
-          "id": "i0",
-          "paragraph": "Three rows of the console redesign shipped since you looked and two are in work. One waits for the Pulse page; the next release is on 5 December."
-        }
-      ],
-      "model": "claude-haiku-5-5"
-    }
-  },
   "throughputReview": {
     "input": {
       "at": "2026-12-09T03:00:00.000Z",

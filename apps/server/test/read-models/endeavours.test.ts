@@ -2,21 +2,14 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { EndeavoursModel, SinceModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
-import { postgresEndeavourWordsStore } from '../../src/adapters/postgres/endeavour-words-store.ts'
-import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { createApp } from '../../src/api/app.ts'
-import { endeavourWords, WORDS_GAP_MS, WORDS_RETRY_MS } from '../../src/app/endeavour-words.ts'
-import type { AgwPort } from '../../src/kernel/agw.ts'
 import { endeavourPlans } from '../../src/app/endeavour-plans.ts'
 import type { ProjectState } from '../../src/app/planning-views.ts'
-import { err, ok, portError } from '../../src/kernel/result.ts'
-import type { WordsRequest } from '@software-factory/contract'
-import { type EndeavourPlan, readStoredWords } from '../../src/read/endeavours.ts'
+import { type EndeavourPlan } from '../../src/read/endeavours.ts'
 
 /**
- * `GET /v1/endeavours`: a pinned collection and a plan with open rows each appear once, an endeavour whose figures did
- * not change is not written again, a failed model call leaves the figures and no words, and the night's figures are
- * `GET /v1/since`'s.
+ * `GET /v1/endeavours`: a pinned collection and a plan with open rows each appear once, no words are answered, and the
+ * night's figures are `GET /v1/since`'s.
  */
 const TOKENS = {
   owner: 'owner-token-0123456789',
@@ -31,26 +24,7 @@ let db: TestCluster
 let app: ReturnType<typeof createApp>
 let clock = T0
 let keys = 0
-let pending: Promise<void> = Promise.resolve()
 let plans: EndeavourPlan[] = []
-/** each agw call: the ids and texts of its items */
-const calls: WordsRequest[] = []
-let agwFails = false
-
-const agw: AgwPort = {
-  async run(_name, request) {
-    calls.push(request as WordsRequest)
-    if (agwFails) return err(portError('gone', 'agw digest exited 1'))
-    return ok({
-      model: 'test',
-      results: (request as WordsRequest).map((item) => ({
-        id: item.id,
-        paragraph: `Words for ${item.text.split('\n')[1]}`,
-      })),
-    }) as never
-  },
-}
-
 const get = async (path: string, token = TOKENS.owner) => {
   const response = await app.handle(
     new Request(`http://localhost${path}`, { headers: { authorization: `Bearer ${token}` } }),
@@ -58,12 +32,7 @@ const get = async (path: string, token = TOKENS.owner) => {
   expect(response.status).toBe(200)
   return response.json()
 }
-/** the read, then the background writing it starts */
-const endeavours = async (token = TOKENS.owner) => {
-  const model = EndeavoursModel.parse(await get('/v1/endeavours', token))
-  await pending
-  return model
-}
+const endeavours = async (token = TOKENS.owner) => EndeavoursModel.parse(await get('/v1/endeavours', token))
 
 async function issue(id: string, repo: string, title: string, state = 'queued', waitReason: string | null = null) {
   const outcome = state === 'closed' ? 'done' : null
@@ -77,12 +46,6 @@ async function event(issueId: string, version: number, kind: string, at: Date, p
 
 beforeAll(async () => {
   db = await startMigratedCluster()
-  const words = endeavourWords({
-    agw,
-    uow: postgresUnitOfWork(db.sql, (tx) => ({ endeavourWords: postgresEndeavourWordsStore(tx) })),
-    stored: () => readStoredWords(db.sql),
-    now: () => clock,
-  })
   app = createApp({
     tokens: TOKENS,
     health: { read: () => Promise.reject(new Error('unused')) },
@@ -91,9 +54,6 @@ beforeAll(async () => {
       sql: db.sql,
       now: () => clock,
       endeavourPlans: async () => plans,
-      onEndeavours: (reading) => {
-        pending = words.refresh(reading)
-      },
     },
   })
   await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan)
@@ -170,7 +130,7 @@ test('a pinned collection and a plan with open rows each appear once; an unpinne
   })
 })
 
-test('the night counts are GET /v1/since’s, and its digest is written for this window', async () => {
+test('the night counts are GET /v1/since’s, and no words are answered', async () => {
   clock = T0
   const model = await endeavours()
   const band = SinceModel.parse(await get('/v1/since'))
@@ -184,79 +144,14 @@ test('the night counts are GET /v1/since’s, and its digest is written for this
     incidents: c.incidents.count,
   })
   expect(c.shipped.count).toBe(1)
-  expect(model.night.digest).toContain('1 shipped and verified')
-})
-
-test('an endeavour whose figures did not change is not written again; a changed one only after an hour', async () => {
-  clock = T0
-  await endeavours()
-  const before = calls.length
-  expect(before).toBeGreaterThan(0)
-  const first = (await endeavours()).endeavours.map((e) => e.summaryAt)
-  expect(first.every((at) => at !== null)).toBe(true)
-
-  // two hours on, nothing moved: no call, the same words
-  clock = new Date(T0.getTime() + 2 * 3_600_000)
-  const later = await endeavours()
-  expect(calls.length).toBe(before)
-  expect(later.endeavours.map((e) => e.summaryAt)).toEqual(first)
-
-  // the plan moves: only the plan's words are written (the collection's and the night's figures are the same)
-  plans = plans.map((plan) =>
-    plan.project === 'open-app'
-      ? {
-          ...plan,
-          rows: plan.rows.map((row) =>
-            row.key === 'phone' ? { ...row, state: 'waiting' as const, reason: 'after pulse' } : row,
-          ),
-        }
-      : plan,
-  )
-  clock = new Date(T0.getTime() + 2 * 3_600_000 + 60_000)
-  await endeavours()
-  expect(calls.length).toBe(before + 1)
-  expect(calls.at(-1)?.map((item) => item.text.split('\n')[1])).toEqual(['Endeavour: open-app (a project plan).'])
-
-  // moves again within the hour: not written until the hour is out
-  plans = plans.map((plan) => ({
-    ...plan,
-    rows: plan.rows.map((row) => (row.key === 'phone' ? { ...row, state: 'open' as const, reason: null } : row)),
-  }))
-  clock = new Date(T0.getTime() + 2 * 3_600_000 + 30 * 60_000)
-  await endeavours()
-  expect(calls.length).toBe(before + 1)
-  clock = new Date(T0.getTime() + 2 * 3_600_000 + 60_000 + WORDS_GAP_MS)
-  await endeavours()
-  expect(calls.length).toBe(before + 2)
-})
-
-test('a failed model call leaves the figures and no words, and is not asked again within ten minutes', async () => {
-  await db.sql`DELETE FROM factory.endeavour_words`
-  agwFails = true
-  clock = new Date(T0.getTime() + 10 * 3_600_000)
-  const start = calls.length
-  const model = await endeavours()
-  expect(calls.length).toBe(start + 1)
-  expect(model.endeavours).toHaveLength(2)
-  expect(model.endeavours.every((e) => e.summary === null && e.summaryAt === null)).toBe(true)
-  expect(model.endeavours[0]?.figures.shipped).toBe(1)
   expect(model.night.digest).toBeNull()
-  expect(model.night.figures.shipped).toBe(1)
-
-  clock = new Date(clock.getTime() + WORDS_RETRY_MS - 1)
-  await endeavours()
-  expect(calls.length).toBe(start + 1)
-
-  agwFails = false
-  clock = new Date(clock.getTime() + 2)
-  await endeavours()
-  expect(calls.length).toBe(start + 2)
-  // the words are written after the read that started them: the next read has them
-  const recovered = await endeavours()
-  expect(recovered.endeavours.every((e) => e.summary !== null)).toBe(true)
+  expect(model.endeavours.map((e) => [e.summary, e.summaryAt])).toEqual([
+    [null, null],
+    [null, null],
+  ])
 })
 
-test('the read token gets figures, and no words or name of a work repo’s endeavour', async () => {
+test('the read token gets figures, and no name of a work repo’s endeavour', async () => {
   await db.sql`UPDATE factory.artifact_collections SET repo = 'work-app' WHERE id = 'collection_a'`
   plans = [
     ...plans,

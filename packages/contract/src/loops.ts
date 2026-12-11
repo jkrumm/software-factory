@@ -470,27 +470,3 @@ export const DigestAnswer = z.strictObject({
   themes: z.array(z.string().min(1).max(30)).max(5),
 })
 export type DigestAnswer = z.infer<typeof DigestAnswer>
-
-// ---- endeavour words ---------------------------------------------------------------------------------------------------------
-
-/**
- * The words of the endeavours view (`GET /v1/endeavours`): one `agw digest` call for a batch of items, each the figures of
- * one endeavour (or of the night) as plain lines. agw takes the items array itself as its request and answers one
- * paragraph per item, or an error for that item alone.
- */
-export const WordsItem = z.strictObject({
-  /** the caller's key for the item, repeated in the answer */
-  id: z.string().regex(/^[A-Za-z0-9._:/#@-]{1,128}$/),
-  kind: z.literal('window'),
-  /** the figures, as lines; the model may not add a fact to them */
-  text: z.string().min(1).max(4_000),
-  /** what is asked of the paragraph; background only, never summarized */
-  context: z.string().max(1_000).optional(),
-})
-export const WordsRequest = z.array(WordsItem).min(1).max(64)
-export type WordsRequest = z.infer<typeof WordsRequest>
-
-export const WordsAnswer = z.object({
-  results: z.array(z.object({ id: z.string(), paragraph: z.string().min(1).optional(), error: z.string().optional() })),
-  model: z.string(),
-})
