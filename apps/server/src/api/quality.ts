@@ -10,7 +10,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { ShipAnswer, ShipInput } from '../app/quality-ship.ts'
-import { parseAcceptance } from '../domains/quality/evidence.ts'
+import { parseAcceptance, placeholderWhy } from '../domains/quality/evidence.ts'
 import type { StoredEvidence, QualityView } from '../domains/quality/store.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -91,7 +91,7 @@ const Params = z.object({ id: z.string() })
 
 /**
  * `POST /issues/:id/ship` is the lead's verb, `POST /issues/:id/reopen` the owner's, `GET /issues/:id/quality` what
- * the gate and the watch recorded. A refusal is a 409 with the verb's error named, which the CLI exits 5 on.
+ * the gate and the watch recorded. A refusal is a 409 with the verb's error named, which the CLI exits 5 on; a `not met` line with a placeholder why is a 422, refused before any write.
  */
 export const qualityRoutes = (writes: QualityWrites) =>
   new Elysia({ prefix: '/issues' })
@@ -101,6 +101,15 @@ export const qualityRoutes = (writes: QualityWrites) =>
         const issueId = issueRef(params.id)
         if (!issueId) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
         const acceptance = parseAcceptance(body.acceptance ?? [])
+        const placeholder = placeholderWhy(acceptance)
+        if (placeholder !== undefined)
+          return status(
+            422,
+            failure(
+              `acceptance line ${placeholder} is not met with no why: give the reason in --not-met "<why>" (or --met "<what shows it>" if it holds); a refused ship frees its --call name for the corrected one`,
+              'refused',
+            ),
+          )
         const shipped = await writes.ship({
           issueId,
           attempt: body.attempt,

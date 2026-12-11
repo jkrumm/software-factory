@@ -4,6 +4,7 @@ import {
   type CommitRead,
   ciStateOf,
   parseAcceptance,
+  placeholderWhy,
   type ReviewRead,
   reviewOf,
 } from '../../src/domains/quality/evidence.ts'
@@ -199,6 +200,13 @@ test('a line that states neither met nor not met is stored as not met and named,
   ])
   expect(parsed.unstated).toEqual([3, 4, 5, 6, 7])
   expect(parseAcceptance(['x'.repeat(900)]).statements[0]?.text).toHaveLength(500)
+})
+
+test('a not met line whose why is a placeholder is named, so the ship is refused', () => {
+  expect(placeholderWhy(parseAcceptance(['met: a', 'not met: none']))).toBe(2)
+  expect(placeholderWhy(parseAcceptance(['not met: N/A.', 'NOT MET: -']))).toBe(1)
+  expect(placeholderWhy(parseAcceptance(['none']))).toBe(1)
+  expect(placeholderWhy(parseAcceptance(['met: none', 'not met: none of it holds', 'not met: later']))).toBeUndefined()
 })
 
 test('the natural forms of an acceptance line are accepted, a long one is cut', () => {

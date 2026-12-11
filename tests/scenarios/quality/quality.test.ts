@@ -151,6 +151,36 @@ describe('ship: the gate', () => {
     })
   })
 
+  test('a not met line with a placeholder why is refused, and its call name stays free for the corrected ship', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'placeholder-why')
+    const sha = await commit(it.lw, 'src/placeholder.ts', 'export const placeholder = 1\n', 'feat: placeholder')
+
+    const refused = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] }, [
+      '--met',
+      'it shows',
+      '--not-met',
+      'none',
+    ])
+    expect(refused.code).not.toBe(0)
+    expect(refused.refusal).toContain('acceptance line 2 is not met with no why')
+
+    const corrected = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] }, [
+      '--met',
+      'it shows',
+      '--not-met',
+      'the probe has no real-device run yet',
+    ])
+    expect(corrected.code).toBe(0)
+    expect(corrected.json.evidence[2]).toEqual({
+      kind: 'acceptance',
+      statements: [
+        { status: 'met', text: 'it shows' },
+        { status: 'not_met', text: 'the probe has no real-device run yet' },
+      ],
+    })
+  })
+
   test('the same ship again is a replay: nothing is asked of git or agw, nothing doubles', async () => {
     await scriptReview(it.lw.world, 'covered')
     const id = await workingIssue(it.lw, 'replay')
