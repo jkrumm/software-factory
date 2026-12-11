@@ -270,6 +270,7 @@ export {
   drainLapsed,
   RefreshAnswer,
   RemoteGrant,
+  FLUSH_ON_EXIT,
   STEP_CACHE_VOLUME,
   STEP_IMAGE_REVISION,
   STEP_COPY_LABEL,

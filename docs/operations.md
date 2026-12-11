@@ -216,7 +216,13 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `factory read capacity-loop` shows each host's steps running now, and for this one whether it serves and what it offers.
 - **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running): a slot copy idle 7 days goes, one idle a day
   while the host's disk is over 75 %, and while the step directory is over 12 GiB copies go least recently used first; the bun
-  cache is kept under 3 GiB.
+  cache is kept under 3 GiB. It walks the step directory once.
+- **Flush before a cgroup ends** (`FLUSH_ON_EXIT`, contract): both step containers, a run's ssh session and the retention
+  and sweep sessions end with a `sync`. A memory cgroup that ends with unwritten inodes makes the kernel move them to its parent in quadratic time,
+  and until that is done no container exec on the host finishes, healthchecks included (issue 6921, 11 December 2026: a
+  16 CPU-minute step ended, the retention began 25 s later, VPS load 172 for about 8 minutes). Anything else the factory starts
+  on a step host that reads or removes many files ends the same way. The host's kernel (6.8) lacks the upstream fix
+  ("writeback: Avoid excessively long inode switching times").
 - **Pressure line** (`kernel/remote-pressure.ts`): each host's own memory and io stall against its own p99 baseline. **Why** is recorded in
   `step_placements`: one row per run, a short `reason` and the words in `why` (`stays`: no host was weighed for it; `back`: the
   mini's rerun after a run off it).

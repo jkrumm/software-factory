@@ -268,6 +268,14 @@ const MAX_FAILED_HOSTS = 32
 /** The docker volume of the bun cache on a host whose grant says `volumes`. */
 export const STEP_CACHE_VOLUME = 'factory-steps-bun'
 
+/**
+ * The line a step container's shell and the retention's ssh sessions open with (a run's ssh session syncs in its own EXIT
+ * trap): a memory cgroup ends with each of them, and the kernel then moves every inode that cgroup dirtied and nobody wrote yet to the parent, in time that grows with their square. Every
+ * container's exec on the host (each healthcheck) waits behind that move (issue 6921: load 172 on the VPS). Flushed
+ * inodes move in linear time.
+ */
+export const FLUSH_ON_EXIT = 'trap sync EXIT'
+
 /** The label of a slot copy's `node_modules` volume, its value the copy as `<project>/<n>`: the retention reads it. */
 export const STEP_COPY_LABEL = 'factory.copy'
 

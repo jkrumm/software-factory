@@ -52,6 +52,13 @@ const script = (over: Partial<RemoteGrant> = {}) =>
   })
 
 describe('the step on the step host', () => {
+  // issue 6921: a container that ends with unwritten inodes makes every healthcheck exec on the host wait
+  test('both containers flush before they end, whatever their exit', () => {
+    expect(script().split("sh -c 'trap sync EXIT")).toHaveLength(3)
+    // and the run's own ssh session, which wrote the checkout
+    expect(script().split('\n')[0]).toContain("2>/dev/null; sync' EXIT HUP INT TERM")
+  })
+
   test('a reused worktree drops its ignored files except node_modules', () => {
     expect(script()).toContain("git -C 'factory-steps/p/1' clean -q -fdx -e node_modules")
   })
