@@ -139,7 +139,8 @@ triage outcome (`docs/language.md`).
   alert, `look` (the `agw hdx query` commands and the window's error spans). All from the factory's own record; no outside service.
 - **Amend or new.** A loop finding is matched by its key alone (`findingKeyOf`): an open Issue of that key takes it as a note; one closed
   within its repeat window (24 h, or `LoopFinding.repeatWindowMs`) counts a repeat; else it files anew. Other signals that clearly overlap an
-  open Issue's title amend it. Otherwise `factory-triage` sees the open and day-recent Issues and answers amend, "already settled", or
+  open Issue's title amend it. One that states its own `acceptance:` and matches an Issue whose lead has started
+  (`attempt` above 0) files its own Issue `after` that one instead (source `signal`). Otherwise `factory-triage` sees the open and day-recent Issues and answers amend, "already settled", or
   neither. `POST /signals` waits for it at most `triageWaitMs` (8 s). A retro lead's finding (`--subject`) is a loop finding of loop `retro`: it passes the finder gate before intake and is matched by its key;
   `Drill: <case> failed` joins only an open Issue of its case.
 - **Follows.** A lead's signal that files a new Issue writes a `follows` edge (source `signal`, actor `lead`) to the lead's Issue and

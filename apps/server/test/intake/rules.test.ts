@@ -4,6 +4,7 @@ import type { OpenIssue, Received, RepoSignals } from '../../src/domains/intake/
 import {
   drillCaseOf,
   fingerprintOf,
+  statesAcceptance,
   gate,
   groupOf,
   hears,
@@ -149,4 +150,15 @@ describe('correlation, origin and kind', () => {
     expect(fingerprintOf('o/r', 'Crash on page 12!')).toBe(fingerprintOf('o/r', 'crash on page 7'))
     expect(fingerprintOf('o/r', 'crash on page')).not.toBe(fingerprintOf('o/x', 'crash on page'))
   })
+})
+
+test('statesAcceptance reads the key on its own line or run on in one, as filed', () => {
+  for (const text of [
+    'acceptance: make check passes',
+    'acceptance:\n- it passes',
+    'why: a. change: b. acceptance: c. not: d.',
+  ])
+    expect(statesAcceptance(text)).toBe(true)
+  for (const text of ['it fails the acceptance test', 'acceptance: none', 'acceptance:\ndecided: keep it'])
+    expect(statesAcceptance(text)).toBe(false)
 })
