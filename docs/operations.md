@@ -222,7 +222,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   and until that is done no container exec on the host finishes, healthchecks included (issue 6921, 11 December 2026: a
   16 CPU-minute step ended, the retention began 25 s later, VPS load 172 for about 8 minutes). Anything else the factory starts
   on a step host that reads or removes many files ends the same way. The host's kernel (6.8) lacks the upstream fix
-  ("writeback: Avoid excessively long inode switching times").
+  ("writeback: Avoid excessively long inode switching times"). A forced `docker rm -f` (an aborted run, the probe's reaper)
+  gives the container no flush of its own, so the host's shell syncs right before it.
 - **Pressure line** (`kernel/remote-pressure.ts`): each host's own memory and io stall against its own p99 baseline. **Why** is recorded in
   `step_placements`: one row per run, a short `reason` and the words in `why` (`stays`: no host was weighed for it; `back`: the
   mini's rerun after a run off it).

@@ -277,7 +277,8 @@ export function sshProbe(input: {
     if (orphans.length === 0) return
     const names = orphans.map((s) => `factory-step-${s.id}`)
     input.log?.(`removing ${names.length} step container(s) whose slot is gone: ${names.join(' ')}`)
-    const remove = `${docker}docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`
+    // flushed first: a container removed by force ends without its own flush (`FLUSH_ON_EXIT`)
+    const remove = `${docker}sync; docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`
     await run([...ssh, kind === 'server' ? remove : viaSh(remove)], PROBE_TIMEOUT_MS, helperEnv())
   }
   const ask = (live: ReadonlySet<string> | null): RemoteProbeAnswer | null => {

@@ -57,6 +57,8 @@ describe('the step on the step host', () => {
     expect(script().split("sh -c 'trap sync EXIT")).toHaveLength(3)
     // and the run's own ssh session, which wrote the checkout
     expect(script().split('\n')[0]).toContain("2>/dev/null; sync' EXIT HUP INT TERM")
+    // an aborted run's containers are force-removed: flushed first
+    expect(script().split('\n')[0]).toContain("trap 'sync; docker rm -f ")
   })
 
   test('a reused worktree drops its ignored files except node_modules', () => {

@@ -325,9 +325,10 @@ export function remoteScript(input: {
   const clean = `git -C ${dir} clean -q -fdx`
   const phases = `${dir}.run/phases`
   return [
-    // first, so every exit flushes the session's cgroup; the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe
+    // first, so every exit flushes the session's cgroup, and a container still running (an aborted run) is flushed before it
+    // is force-removed, which ends it without its own flush; the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe
     // inside the trap's quotes
-    `trap 'docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; sync' EXIT HUP INT TERM`,
+    `trap 'sync; docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; sync' EXIT HUP INT TERM`,
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
@@ -957,7 +958,8 @@ export async function runRemoteStep(input: {
         `${dockerHost(grant)
           .map((line) => `${line}; `)
           .join('')}if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
-          `docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
+          // flushed first: a container this removes ends without its own flush (`FLUSH_ON_EXIT`)
+          `sync; docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
           `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')"); printf '%s' "$up"`,
       ),
