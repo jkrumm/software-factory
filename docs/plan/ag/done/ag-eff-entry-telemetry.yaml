@@ -6,6 +6,9 @@ repo: basalt-server
 prio: -10
 needs:
   - brain:bs-effect-subpaths
+issue: 6666
+outcome: done
+closed: 2026-12-11T11:06:19.500Z
 facts:
   why: The shared telemetry entry is the second half of the owner's decision (2026-12-06) and what agw's audio runner and a second server consume. It ships the entry to npm so consumers can pin it.
   what: "packages/server/src/effect/tracing.ts (today only OtelTracer.layerGlobal; after brain row bs-effect-subpaths it is the subpath basalt-server/effect/tracing), packages/server/test/effect/tracing.test.ts (new or extended), packages/server/src/effect/EFFECT.md, packages/server/AGENTS.md, one changie fragment. Read docs/spikes/s9.md:119-122 for what is still missing."

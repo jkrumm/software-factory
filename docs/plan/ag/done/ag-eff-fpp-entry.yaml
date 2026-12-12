@@ -7,6 +7,9 @@ prio: -10
 needs:
   - ag-eff-entry-telemetry
   - brain:bs-release-helpers
+issue: 6886
+outcome: done
+closed: 2026-12-11T15:05:12.452Z
 facts:
   why: "The owner's, 2026-12-06: the factory core is revisited when the entry holds in two consumers, read 30 days after. free-planning-poker already runs Effect 4.1.4 in apps/api and reports through a plain telemetry port (compose.ts calls no withSpan), so it is the natural second consumer."
   what: "apps/api/package.json (basalt-server and the bridge), apps/api/src/app/compose.ts (the scoped compose: jobs forked with Effect.forkScoped, closed by Scope.close; the plain telemetry port at line 53), apps/api/src/telemetry.ts, .claude/rules/effect.md and scripts/boundaries.ts (the bridge allowed in src/app only), apps/api/src/app/compose.server.test.ts."
