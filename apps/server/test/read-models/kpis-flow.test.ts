@@ -453,6 +453,23 @@ describe('the retro model', () => {
     expect(model.ledger.find((e) => e.signal === 'signal_f2')?.now).toBe(rate('regression') ?? Number.NaN)
   })
 
+  test("a finding on a refusal count's key, with or without its status, reads its now from the friction counts", async () => {
+    await sql`INSERT INTO factory.api_refusals (at, operation, status, caller, fields) VALUES
+      (${ago(60)}, 'issue.new', 403, 'lead', '[]'), (${ago(50)}, 'issue.new', 403, 'lead', '[]'),
+      (${ago(40)}, 'issue.new', 422, 'lead', '[]')`
+    await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, signal_id, figure, direction) VALUES
+      ('issue_9', 'retro', 'app', 'api_refused', 'api_refused:issue.new:403', ${ago(300)}, 'signal_a1', 5, 'down'),
+      ('issue_9', 'retro', 'app', 'api_refused', 'api_refused:issue.new', ${ago(300)}, 'signal_a2', 5, 'down'),
+      ('issue_9', 'retro', 'app', 'api_refused', 'api_refused:plan.show', ${ago(300)}, 'signal_a3', 5, 'down')`
+    const model = RetroModel.parse(await readRetro(sql, { now: NOW, days: 7 }))
+    const rate = (key: string) => model.friction.counts.find((c) => c.key === key)?.perIssue ?? Number.NaN
+    const read = (signal: string) => model.ledger.find((e) => e.signal === signal)?.now
+    expect(read('signal_a1')).toBe(rate('api_refused:issue.new:403'))
+    expect(read('signal_a2')).toBe(rate('api_refused:issue.new:403') + rate('api_refused:issue.new:422'))
+    // no refusal of plan.show in the window: the count is gone, and the rate is 0
+    expect(read('signal_a3')).toBe(0)
+  })
+
   test('every key a retro signal can carry resolves to a figure, or is listed as unreadable', () => {
     const kpi = (key: string) => ({ key, value: 1, parts: [], beside: [] })
     const kpis = { kpis: KPI_KEYS.map(kpi) } as unknown as KpiModel

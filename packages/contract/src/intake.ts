@@ -141,14 +141,19 @@ export const SignalRequest = z
     /** the Issue whose lead files this: filled by the CLI from a lead's session; its own Issue is never amended by it */
     filer: IssueRefInput.optional(),
     /**
-     * The retro lead's finding: the figure key it moves (`cycle_p50`, `unreviewed_ship`) or a label for a fix with no figure.
+     * The retro lead's finding: the figure key it moves (`cycle_p50`, `unreviewed_ship`, a friction count's key like
+     * `api_refused:issue.new:403`) or a label for a fix with no figure.
      * The factory stores it as a finding of the finder this names, through the finder gate and the ledger. Only the retro
      * Issue's lead may send it.
      */
     subject: z
       .string()
       .max(160)
-      .regex(/^[a-z0-9_]+(:[A-Za-z0-9_./-]+)?$/, 'a figure key or a short label: cycle_p50, regression:stalls')
+      .regex(
+        // one colon, but for the one friction key with two: `api_refused:<operation>:<status>`
+        /^(api_refused:[A-Za-z0-9_./-]+:\d{3}|[a-z0-9_]+(:[A-Za-z0-9_./-]+)?)$/,
+        'a figure key or a short label: cycle_p50, regression:stalls, api_refused:issue.new:403',
+      )
       .optional(),
     /** the figure's value now: what the ledger reads again a week after the Issue closes */
     figure: z.number().finite().optional(),
