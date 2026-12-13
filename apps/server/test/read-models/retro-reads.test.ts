@@ -59,7 +59,13 @@ test('the sources of waste in hours, largest first, each restated from its rows'
   await db.sql`INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, detail, reported) VALUES
     ('sh1', ${s}, 1, 'e1', ${ago(12)}, 'refused', 'no review', '[]'), ('sh2', ${s}, 1, 'e2', ${ago(10)}, 'accepted', NULL, '[]')`
 
-  const waste = await readWaste(db.sql, w)
+  // drain: 8 h in another repo, held on purpose
+  const d = await issue(23, null)
+  await db.sql`INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at)
+    VALUES (${d}, 'parked', 'drain', 'm', ${ago(20)}, ${ago(12)})`
+
+  const { waste, drain } = await readWaste(db.sql, w)
+  expect(drain).toEqual({ hours: 8, repos: ['parked'] })
   const of = (source: RetroWasteSource['source']) => waste.find((x) => x.source === source)
   expect(waste.map((x) => x.source)).toEqual(['queue', 'stalls', 'owner_waits', 'refused_ships', 'slot_wait'])
   expect(of('queue')).toEqual({ source: 'queue', hours: 7, events: 3, largest: 'slots (5 h)' })

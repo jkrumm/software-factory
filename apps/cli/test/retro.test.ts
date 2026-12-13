@@ -130,6 +130,7 @@ beforeAll(() => {
     },
     settings: [],
     waste: [],
+    drain: { hours: 0, repos: [] },
     workers: [],
     workersMinAnswers: 10,
     workersDays: 30,

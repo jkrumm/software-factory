@@ -364,7 +364,7 @@ export async function readRetro(
     build,
     throughput: await throughputOf(sql, { now, days, epoch: options.epoch ?? null, queue: options.queue ?? null }),
     settings: await readRetroSettings(sql, w, options.epoch ?? null),
-    waste: await readWaste(sql, options.epoch && options.epoch > w.from ? { from: options.epoch, to: w.to } : w),
+    ...(await readWaste(sql, options.epoch && options.epoch > w.from ? { from: options.epoch, to: w.to } : w)),
     workers: await readWorkers(sql, { now, epoch: options.epoch ?? null, ...(options.redact ? { redact: true } : {}) }),
     workersMinAnswers: THRESHOLDS.judges.minAnswers,
     workersDays: THRESHOLDS.judges.windowDays,
