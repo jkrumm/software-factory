@@ -5,7 +5,7 @@ import { AGW_IDLE_MS } from '../../kernel/agw.ts'
 import { killGroup } from '../process.ts'
 import { uncounted } from '../../kernel/pass-time.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
-import { currentTraceparent, judgeResult, tracePort } from '../../kernel/telemetry.ts'
+import { judgeResult, tracePort } from '../../kernel/telemetry.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 
 export interface AgwOptions {
@@ -36,10 +36,10 @@ async function exec(
   stdin: string | null,
   idleMs: number,
   purpose: string,
+  traceparent: string | null,
 ): Promise<Finished> {
   const env: Record<string, string | undefined> = { ...process.env, AGW_PURPOSE: purpose }
-  // the pass in scope is the parent of agw's run; outside one an inherited value is removed, so a stale one never leaks
-  const traceparent = currentTraceparent()
+  // agw's run joins the span the call runs under (its pass's, or its own outside a pass); with none, an inherited value is removed
   if (traceparent) env.TRACEPARENT = traceparent
   else delete env.TRACEPARENT
   const proc = Bun.spawn([bin, ...args], {
@@ -139,8 +139,9 @@ export function agwPort(options: AgwOptions): AgwPort {
             name: `agw.${WORKFLOWS[name].agw}`,
             port: 'agw',
             attrs: { workflow: WORKFLOWS[name].agw, issue: /issue_\d+/.exec(key)?.[0] },
+            always: true,
           },
-          () => execute(name, request, key),
+          (traceparent) => execute(name, request, key, traceparent),
           (result) => ({ ...judgeResult(result), work: true }),
         ),
       ),
@@ -151,6 +152,7 @@ export function agwPort(options: AgwOptions): AgwPort {
     name: N,
     request: WorkflowRequest<N>,
     key: Key,
+    traceparent: string | null,
   ): Promise<AgwResult<N>> {
     const entry = WORKFLOWS[name]
     const workflow = entry.agw
@@ -163,11 +165,19 @@ export function agwPort(options: AgwOptions): AgwPort {
         JSON.stringify(request),
         idleMs,
         purpose,
+        traceparent,
       )
       while (finished.code === 10 && !finished.hung) {
         const runId = runIdOf(finished)
         if (!runId) return err(portError('unreadable', `agw ${workflow} is pending and named no run to wait for`))
-        finished = await exec(options.bin, ['run', 'wait', runId, '--format', 'json'], null, idleMs, purpose)
+        finished = await exec(
+          options.bin,
+          ['run', 'wait', runId, '--format', 'json'],
+          null,
+          idleMs,
+          purpose,
+          traceparent,
+        )
       }
       if (finished.hung) {
         return err(portError('timeout', `agw ${workflow} went silent for ${Math.round(idleMs / 1000)} s`))

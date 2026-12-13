@@ -39,11 +39,26 @@ const INTERNAL_FRAME = /^(?:node|bun):|^internal\//
 /** The repo's root directory, with its trailing slash: this file sits at apps/server/src/adapters/otel/console.ts under it. */
 const REPO_ROOT = fileURLToPath(import.meta.url).slice(0, -'apps/server/src/adapters/otel/console.ts'.length)
 const SITE_MAX = 64
+/** A frame under `node_modules` starts at its last `node_modules/` segment: a Bun store path's directories never reach a site. */
+const fromModules = (path: string): string | null => {
+  const marked = `/${path}`
+  const at = marked.lastIndexOf('/node_modules/')
+  return at === -1 ? null : marked.slice(at + 1)
+}
+/** A package's head, `node_modules/<package>/` (a scope is `_` once the site is a safe word): a longer library site keeps it. */
+const PACKAGE_HEAD = /^node_modules\/(?:_[^/]+\/)?[^/]+\//
+/** A site over SITE_MAX: a library's keeps its head and elides the middle with `..`; any other is cut from the left. */
+const fit = (site: string): string => {
+  if (site.length <= SITE_MAX) return site
+  const head = PACKAGE_HEAD.exec(site)?.[0]
+  if (head && head.length + 2 < SITE_MAX) return `${head}..${site.slice(site.length - (SITE_MAX - head.length - 2))}`
+  return site.slice(site.length - SITE_MAX)
+}
 
 /**
  * The first stack frame outside this tap, the telemetry and the runtime, as `path:line`: the path from the repo root on
  * (`apps/…`, `node_modules/…`), the file's name for a frame outside the repo, so no directory above the repo ever leaves. One
- * word of the safe characters, at most 64, cut from the left when longer. No readable frame gives no site; it never throws.
+ * word of the safe characters, at most 64 (`fit`). No readable frame gives no site; it never throws.
  */
 export function callSite(stack: string | undefined = new Error().stack, root = REPO_ROOT): string | undefined {
   try {
@@ -52,9 +67,9 @@ export function callSite(stack: string | undefined = new Error().stack, root = R
       if (!frame) continue
       const path = (frame[1] ?? '').replace(/^file:\/\//, '')
       if (OWN_FRAME.test(path) || INTERNAL_FRAME.test(path)) continue
-      const relative = path.startsWith(root) ? path.slice(root.length) : (path.split('/').pop() ?? path)
-      const site = `${relative}:${frame[2]}`.replace(/[^A-Za-z0-9_.:/-]/g, '_')
-      return site.length > SITE_MAX ? site.slice(site.length - SITE_MAX) : site
+      const relative =
+        fromModules(path) ?? (path.startsWith(root) ? path.slice(root.length) : (path.split('/').pop() ?? path))
+      return fit(`${relative}:${frame[2]}`.replace(/[^A-Za-z0-9_.:/-]/g, '_'))
     }
   } catch {
     // a stack that cannot be read names no site
