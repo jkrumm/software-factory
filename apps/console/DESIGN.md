@@ -26,6 +26,7 @@ Set here once, so no lead stops to ask for it.
   their targets. Colour lives there; the chrome stays graphite.
 - **Signature.** The status lamp: a small dot lit only for something live (a working lead, an open stream, a host under
   load), steady, never pulsing.
+- **For a person.** A screen shows what the owner acts on or asks about; a figure only the factory acts on stays under Factory or off screen; an item that needs him says the steps, the machine and the exact command.
 
 ## How a screen is built
 
