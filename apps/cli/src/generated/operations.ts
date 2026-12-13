@@ -3387,7 +3387,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/projects/{name}/plan',
     summary:
-      "one project's plan rows with their state (open: its Issue is not closed; done: it closed; filable: due, not filed; waiting: see reason), each with its title, kind, after rows and what it owns; for a lead judging whether an open row owns a gap",
+      "one project's plan rows with their state, or with `<project>/<plan>` for the name the rows of that plan folder (open: its Issue is not closed; done: it closed; filable: due, not filed; waiting: see reason), each with its title, kind, after rows and what it owns; for a lead judging whether an open row owns a gap",
     pathParams: ['name'],
     queryParams: [],
     body: false,

@@ -408,15 +408,24 @@ export const planningRoutes = (
         if (!projects.ok) return status(503, failureOf(projects.error).body)
         // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
         const redact = callerOf(request) === 'read'
-        const found = projects.value.find((p) => p.project.name === params.name)
+        // `<project>/<plan>` arrives as one path segment, its slash still encoded
+        const [name = '', ...rest] = params.name.replace(/%2F/gi, '/').split('/')
+        const found = projects.value.find((p) => p.project.name === name)
         if (!found || (redact && isWorkProject(found))) {
-          return status(404, failure(`no project ${params.name}`, 'not_found'))
+          return status(404, failure(`no project ${name}`, 'not_found'))
         }
         const scope: Scope = {
           open: new Set(projects.value.filter((p) => !isWorkProject(p)).map((p) => p.project.name)),
           work: new Set(projects.value.filter(isWorkProject).map((p) => p.project.name)),
         }
-        return status(200, planModel(found, redact ? scope : null))
+        const model = planModel(found, redact ? scope : null)
+        if (rest.length === 0) return status(200, model)
+        const plan = rest.join('/')
+        const rows = model.rows.filter((row) => row.plan === plan)
+        if (rows.length === 0) return status(404, failure(`project ${name} has no plan ${plan}`, 'not_found'))
+        const chunks = model.chunks[plan]
+        // the pruned count is the project's, of rows that no longer say which plan they were in
+        return status(200, { ...model, rows, chunks: chunks ? { [plan]: chunks } : {}, pruned: 0 })
       },
       {
         params: z.object({ name: z.string() }),
@@ -424,7 +433,7 @@ export const planningRoutes = (
         detail: {
           operationId: 'plan.show',
           summary:
-            "one project's plan rows with their state (open: its Issue is not closed; done: it closed; filable: due, not filed; waiting: see reason), each with its title, kind, after rows and what it owns; for a lead judging whether an open row owns a gap",
+            "one project's plan rows with their state, or with `<project>/<plan>` for the name the rows of that plan folder (open: its Issue is not closed; done: it closed; filable: due, not filed; waiting: see reason), each with its title, kind, after rows and what it owns; for a lead judging whether an open row owns a gap",
         },
       },
     )

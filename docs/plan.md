@@ -405,7 +405,7 @@ plan that does not parse shows `planError` with the file's message and its posit
 and the next read replaces it. `warnings` lists what is read but retired; the advice on thin facts is `factory plan check`'s alone.
 
 ```
-factory plan show <name> [--format plain]
+factory plan show <name>[/<plan>] [--format plain]
 ```
 
 is the same rows for a lead: every caller of the read class (a lead's token too) may call it, and `project show` is a lead's too. A row carries its `state` (`open`: its Issue exists and is not closed; `done`: it closed, whatever the outcome, which `outcome` names;

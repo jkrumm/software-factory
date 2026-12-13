@@ -78,6 +78,11 @@ function signalFromFixOf({ invocation, status, message }: FixContext): string {
 }
 
 /** What a lead runs when `issue ask` refuses its --options: the contract of the whole body. */
+function planShowFixOf({ invocation, status }: FixContext): string {
+  const [project = '', ...plan] = (invocation.args[0] ?? '').split('/')
+  return status === 404 && project && plan.length > 0 ? commandLine('factory', ['plan', 'show', project]) : ''
+}
+
 function askFixOf({ invocation, status, message }: FixContext): string {
   if (status !== undefined || !message.includes('--options')) return ''
   return `factory issue ask ${shellWord(invocation.args[0] ?? '<id>')} --schema`
@@ -239,7 +244,12 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: projectShowPlain,
     narrow: '`factory issue list --repo <repo>` for its Issues',
   },
-  'plan.show': { plain: projectPlanPlain, narrow: '`factory issue show <n>` for one row' },
+  'plan.show': {
+    rules: ['<name> is a project, or <project>/<plan> for one plan: `factory plan show software-factory/ag`.'],
+    plain: projectPlanPlain,
+    narrow: '`factory issue show <n>` for one row',
+    fix: planShowFixOf,
+  },
   'plan.context': {
     help: "One packet for a planning sitting, from what the factory knows (library pins, consumers, users and telemetry are the sitting's own reads): the project's setup, its merge price (CI runs per merge over 14 days), open Issues by state with the oldest wait, the queue (Issues the host holds back by repo, closes per day over 7 days), filable and waiting plan rows (its own, and other projects' rows whose repo: is this one, each with its plan) with the root of each wait, and the holds with their setter and what ends them (a drain nobody set reads `no setter`). Lists are capped at 10 with the cut counted. --repo takes a project name.",
     plain: planContextPlain,
