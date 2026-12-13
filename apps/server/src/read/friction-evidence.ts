@@ -75,12 +75,15 @@ async function refsOf(sql: SQL, w: Window, key: string): Promise<string[] | null
     )
   }
   if (head === 'stall') {
+    // the count's predicates (friction.ts, stalls): a stall the next event moved up is the seat's cost, not a stall
     return issueIds(sql`
-      SELECT issue_id FROM factory.issue_events e
-      WHERE result = 'applied' AND to_state = 'waiting' AND wait->>'reason' = ${tail}
-        AND at >= ${w.from} AND at < ${w.to}
+      SELECT e.issue_id FROM factory.issue_events e
+      WHERE e.result = 'applied' AND e.to_state = 'waiting' AND e.from_state IS DISTINCT FROM 'waiting'
+        AND e.wait->>'reason' = ${tail} AND e.at >= ${w.from} AND e.at < ${w.to}
+        AND NOT EXISTS (SELECT 1 FROM factory.issue_events m
+          WHERE m.issue_id = e.issue_id AND m.kind = 'moved_up' AND m.result = 'applied' AND m.version = e.version + 1)
         AND NOT EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = e.issue_id AND i.repo = ${DRILL_PROJECT})
-      ORDER BY at DESC`)
+      ORDER BY e.at DESC`)
   }
   if (key === 'lead_gone') {
     // the same two sources as the count: lost leads that were revived (no event) are lost leads too
