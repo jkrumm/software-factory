@@ -49,6 +49,9 @@ test('a stall the next event moved up is not counted; one that waits on is', asy
   await blocked('issue_2', 'the repo has no CI', false)
   const model = FrictionModel.parse(await readFriction(sql, { now: NOW, days: 7 }))
   expect(model.counts.find((c) => c.key === 'stall:blocked')?.count).toBe(1)
+  expect(await readFrictionEvidence(sql, { now: NOW, days: 7 }, ['stall:blocked'])).toEqual({
+    'stall:blocked': ['issue_2'],
+  })
 })
 
 async function lostLead(issueId: string, repo: string, at: Date) {
