@@ -398,7 +398,7 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
   an Issue that was never admitted, so none starts a lead later; one it cannot read then is named in the timeline); the rollback case alone when the live and previous release differ in migration files (it names them): the
   live swap is drilled only where it cannot meet a drop.
 - **Admission:** the scratch Issue runs no test step, so it passes the test line, and the lead aim's count while one of the aim's
-  signals is read (`DRILL_PROJECT`, `domains/capacity/admission.ts`). Every other admission rule still holds it.
+  signals is read (`DRILL_PROJECT`, `kernel/drill.ts`). Every other admission rule still holds it. The friction stalls and lost leads leave this repo out.
 - **The stall switch:** `data/drill/stall-<loop>` holds that loop's next pass while the file exists; its content, a number of
   milliseconds, is the hang limit for that held pass, so the drill does not wait the loop's own 20 minutes. Boot removes every
   `stall-*` file. A pass the switch held is no `pass_hung` finding of self-watch: it is the drill.

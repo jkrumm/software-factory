@@ -17,13 +17,6 @@ import { type LaneInput, laneRoom } from './lanes.ts'
 import type { QueueState, QueueSwitch } from './queue-state.ts'
 
 /**
- * The weekly drill's scratch project (`scripts/gameday/lib.sh` `REPO_NAME`). Its Issues commit one file and run no test
- * step, so the test line and the lead aim, both sized by the host's testing, do not keep them out: the drill needs its
- * lead while the host is busy. They are no fix: no place beyond `leads`, no way past a lane.
- */
-export const DRILL_PROJECT = 'factory-gameday'
-
-/**
  * Why a queued Issue that the chain lets through still stays queued, in the order the rules are looked at (the first
  * that says no wins). "Hold" is retired: an Issue is not waiting, it stays queued, and this names why.
  */
