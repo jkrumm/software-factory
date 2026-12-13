@@ -1,5 +1,7 @@
 title: "Find the one checklist item that keeps most plan rows off the light seat, and loosen only that item"
 kind: chore
+issue: 7054
+outcome: done
 facts:
   why: "pl-light-share-read (Issue 7053) read the light share seven days after pl-light-rule: 28.1 % of plan-row starts (208 of 739) against the over-40 % gate. Move-ups (10.6 %) and first pass (97.2 %) are inside their gates, so the gap is the share. The 515 lead-seat starts record no rule reason, so the blocking item is not visible in the data today."
   what: "apps/server/src/domains/leads/light.ts (lightRule and its items); apps/server/src/read/seats.ts (the seat read); the Report of Issue 7053 (pl-light-share-read), its query and counts."

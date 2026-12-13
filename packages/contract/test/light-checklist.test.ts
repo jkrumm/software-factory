@@ -24,12 +24,12 @@ describe('lightChecklist', () => {
     expect(lightAdvice(good)).toBeNull()
   })
 
-  test('paths: what and change name no file, or more than five', () => {
+  test('paths: what and change name no file, or more than ten', () => {
     expect(lightChecklist({ ...good, what: 'the export button', change: 'make it faster' })).toEqual(['paths'])
-    const six = Array.from({ length: 6 }, (_, i) => `src/f${i}.ts`).join(', ')
-    expect(lightChecklist({ ...good, what: six })).toEqual(['paths'])
+    const eleven = Array.from({ length: 11 }, (_, i) => `src/f${i}.ts`).join(', ')
+    expect(lightChecklist({ ...good, what: eleven })).toEqual(['paths'])
     expect(
-      lightChecklist({ ...good, what: six.replace(', src/f5.ts', ''), change: 'src/f1.ts:12 and src/f2.ts#L3' }),
+      lightChecklist({ ...good, what: eleven.replace(', src/f10.ts', ''), change: 'src/f1.ts:12 and src/f2.ts#L3' }),
     ).toEqual([])
   })
 
@@ -119,9 +119,9 @@ describe('five real plan-row Issues', () => {
     expect(result).toEqual({
       'issue_5181 wv-health-rule': ['check'],
       'issue_5161 cli-issue-show-plain': [],
-      'issue_5159 cli-error-fix': ['paths'],
-      'issue_5180 wv-ship-split': ['paths', 'check', 'scope'],
-      'issue_5173 pl-light-checklist': ['paths', 'check', 'choice', 'scope'],
+      'issue_5159 cli-error-fix': [],
+      'issue_5180 wv-ship-split': ['check', 'scope'],
+      'issue_5173 pl-light-checklist': ['check', 'choice', 'scope'],
     })
     expect(lightAdvice(rows[0]?.facts ?? {})).toContain('put a command in acceptance')
   })

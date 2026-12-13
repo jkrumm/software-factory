@@ -1,0 +1,12 @@
+title: Read the light share seven days after the path limit of the checklist went to ten files
+kind: chore
+needs:
+  - row: pl-light-checklist-loosen
+    days: 7
+facts:
+  why: "pl-light-checklist-loosen (Issue 7054) raised the light checklist's path limit from 5 to 10 files; its third acceptance line needs seven days of starts. Baseline, 6 to 13 December 2026: light share 28.1 % (208 of 739 plan-row starts), light move-up share 10.6 %, light first pass 97.2 %. The forecast from the rule alone is 32.9 % (35 more of the 164 lead starts the rule reached): 351 of the 515 lead-seat starts had a seat filed by the planner, so the rule never read them, and 45 of those miss only the old path limit."
+  what: the pl-light-share-read query and counts (the Report of Issue 7053, artifact_01a2701d-5205-745c-9296-949d04847a19), read-only; packages/contract/src/light-checklist.ts (PATHS_ABOVE) on a miss.
+  change: "Run that query over the seven days from the closedAt of Issue 7054, split the lead-seat starts by whether the filed payload carries a seat, and record the figures in a Report. On a miss of any of the three gates set PATHS_ABOVE in packages/contract/src/light-checklist.ts back to 5, with its advice line, its tests and docs/plan.md."
+  acceptance: "A Report holds the light share, light move-up share and light first pass against the baseline with the `lead_started` query, one verdict line and the count of lead-seat starts with a filed seat: kept if the share is over 40 % and move-up is at most 30 % and first pass is at least 94 %, otherwise the change is reverted and `make check-fast` passes."
+  decided: "The three gates and the revert are row pl-light-checklist-loosen's. This plan's."
+  not: "A second checklist item, the planners' filed seats (a finding for the Report), the move-up or first-pass gates, or the model of the light seat."

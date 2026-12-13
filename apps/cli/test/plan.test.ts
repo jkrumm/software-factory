@@ -345,7 +345,7 @@ describe('factory plan check', () => {
     const said = await checkText(file(row('a')).replace('what: src/a.ts', 'what: the export button'), 'thin.yaml')
     expect(said.code).toBe(0)
     expect(said.out).toContain(`${said.path}: warning: row a: what names no path`)
-    expect(said.out).toContain('row a: one edit from the light seat: name one to five files')
+    expect(said.out).toContain('row a: one edit from the light seat: name one to ten files')
     expect(said.out.match(/warning/g)).toHaveLength(2)
   })
 
@@ -910,9 +910,9 @@ describe('factory plan check on a folder: the seats of its open rows', () => {
     expect(said.out).toMatch(/^\.: warning: opus 1 of 1 rows/m)
   })
 
-  test('six paths miss the path item; a needs or a date gate holds a row back from landing', async () => {
+  test('eleven paths miss the path item; a needs or a date gate holds a row back from landing', async () => {
     const plan = await folderPlan(join(dir, 'holds'), 'holds', [
-      { key: 'wide', title: 'wide', paths: ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts'], facts: folderFacts },
+      { key: 'wide', title: 'wide', paths: Array.from({ length: 11 }, (_, i) => `f${i}.ts`), facts: folderFacts },
       { key: 'waits', title: 'waits', needs: ['wide'], facts: folderFacts },
       { key: 'dated', title: 'dated', gates: [{ date: '2099-01-01' }], facts: folderFacts },
       { key: 'plain', title: 'plain', facts: folderFacts },
