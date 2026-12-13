@@ -574,6 +574,46 @@ describe('a stateful source: one episode per subject', () => {
     expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'working', outcome: null }])
   })
 
+  /** The notes typed into the lead: one `note_lead` effect each. */
+  const typed = async () =>
+    (await db.sql`SELECT key FROM factory.issue_effects WHERE issue_id = 'issue_1' AND kind = 'note_lead'`).length
+  const start = async (...events: AnyIssueEvent[]) => {
+    for (const event of events) await send('issue_1' as IssueId, event.kind, event)
+  }
+  const started: AnyIssueEvent[] = [
+    { kind: 'settled', payload: {}, actor: 'factory' },
+    { kind: 'admitted', payload: {}, actor: 'factory' },
+  ]
+  const shipped: AnyIssueEvent = { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }
+  const upOf = async () => (await db.sql`SELECT up_at FROM factory.intake_subjects WHERE subject = 'api'`)[0]?.up_at
+
+  test('a recovery on a shipped Issue is recorded and typed into no lead', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    await start(...started, shipped)
+    expect(done(await intake.receive(up('kuma', 'api', 'e2')))).toMatchObject({ detail: 'matched' })
+    expect(await typed()).toBe(0)
+    expect(await upOf()).not.toBeNull()
+    const [last] = await db.sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE kind = 'noted'`
+    expect(last?.text).toContain('up again')
+  })
+
+  test('a recovery on an Issue in work reaches the lead', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    await start(...started)
+    done(await intake.receive(up('kuma', 'api', 'e2')))
+    expect(await typed()).toBe(1)
+  })
+
+  test('a recovery on a shipped Issue with another subject still down reaches the lead', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    await start(...started)
+    done(await intake.receive(down('kuma', 'web', 'w1')))
+    await start(shipped)
+    const before = await typed()
+    done(await intake.receive(up('kuma', 'api', 'e2')))
+    expect(await typed()).toBe(before + 1)
+  })
+
   test('a down while the watch runs is a regression: the machine takes it back to the lead', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     for (const [name, event] of [
