@@ -181,7 +181,9 @@ export function figureOf(
   if (part !== undefined) return part
   const figure = sources.capacity?.find((f) => f.key === key)?.value
   if (figure !== undefined && figure !== null) return figure
-  return sources.friction ? frictionFigure(FRICTION_MARKER_KEYS[key] ?? key, sources.friction) : null
+  // a subject is free text: `constructor` must not find the marker map's prototype
+  const counted = Object.hasOwn(FRICTION_MARKER_KEYS, key) ? (FRICTION_MARKER_KEYS[key] ?? key) : key
+  return sources.friction ? frictionFigure(counted, sources.friction) : null
 }
 
 /**

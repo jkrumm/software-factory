@@ -482,6 +482,7 @@ describe('the retro model', () => {
     for (const key of keys) if (figureOf(key, { kpis, capacity, friction }) === null) unreadable.push(key)
     expect(unreadable).toEqual([])
     expect(figureOf('no_such_key', { kpis, capacity, friction })).toBeNull()
+    for (const key of ['constructor', '__proto__']) expect(figureOf(key, { kpis, capacity, friction })).toBeNull()
   })
 
   test('a key that was a KPI of its own reads the figure that now stands beside a KPI', () => {
