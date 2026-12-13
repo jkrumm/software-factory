@@ -2726,6 +2726,16 @@ export const RetroWasteSource = z
   .meta({ id: 'RetroWasteSource' })
 export type RetroWasteSource = z.infer<typeof RetroWasteSource>
 
+/** The queue hours of a drain in the retro's window: a hold on purpose, so shown apart from the waste. */
+export const RetroDrain = z
+  .strictObject({
+    hours: z.number(),
+    /** the repos whose Issues were held, by name */
+    repos: z.array(z.string()),
+  })
+  .meta({ id: 'RetroDrain' })
+export type RetroDrain = z.infer<typeof RetroDrain>
+
 /**
  * One cap of the owner's that kept Issues queued in the retro's window: what the retro writes
  * under "Owner's settings" and no signal changes.
@@ -2778,6 +2788,8 @@ export const RetroModel = z
     settings: z.array(RetroSetting),
     /** the five sources of waste in hours, largest first: the first three are what the Report leads with */
     waste: z.array(RetroWasteSource),
+    /** the queued hours of a drain, left out of `waste` */
+    drain: RetroDrain,
     /** each model worker's answers over the judges' window, with the newest five that did not stand and the path of its prompt */
     workers: z.array(RetroWorker),
     /** the fewest decided answers a worker needs to be ranked (`THRESHOLDS.judges.minAnswers`) */
