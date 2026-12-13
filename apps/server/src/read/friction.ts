@@ -19,6 +19,7 @@ import { specSourceSql } from './spec-path.ts'
 import { per, windowOf } from './stats.ts'
 import { refusalKind } from './refusal-kind.ts'
 import { isCut } from '../kernel/epoch.ts'
+import { DRILL_PROJECT } from '../kernel/drill.ts'
 
 /** A note of a lead that is still there and not typed this long after it was claimed is undelivered. */
 const NOTE_GRACE_MS = 10 * 60_000
@@ -158,6 +159,7 @@ async function countsOf(
       AND wait->>'reason' IN ${sql(Object.keys(STALLS))} AND at >=${w.from} AND at < ${w.to}
       AND NOT EXISTS (SELECT 1 FROM factory.issue_events m
         WHERE m.issue_id = e.issue_id AND m.kind = 'moved_up' AND m.result = 'applied' AND m.version = e.version + 1)
+      AND NOT EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = e.issue_id AND i.repo = ${DRILL_PROJECT})
     GROUP BY wait->>'reason'`)
   for (const [reason, label] of Object.entries(STALLS)) {
     add('stall', `stall:${reason}`, label, stalls.find((row) => row.key === reason)?.n ?? 0)
@@ -168,11 +170,13 @@ async function countsOf(
     'lead_gone',
     'Leads that were lost',
     await one(sql`
-      SELECT (SELECT count(*) FROM factory.issue_events
-        WHERE kind = 'lead_gone' AND result = 'applied' AND at >= ${w.from} AND at < ${w.to})
+      SELECT (SELECT count(*) FROM factory.issue_events e
+        WHERE e.kind = 'lead_gone' AND e.result = 'applied' AND e.at >= ${w.from} AND e.at < ${w.to}
+          AND NOT EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = e.issue_id AND i.repo = ${DRILL_PROJECT}))
         -- a lead that lost its agent to a host restart is lost too, whether or not its session started again; one that
         -- then went the lost path is the event above
         + (SELECT count(*) FROM factory.lead_losses l WHERE l.at >= ${w.from} AND l.at < ${w.to}
+          AND NOT EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = l.issue_id AND i.repo = ${DRILL_PROJECT})
           AND NOT EXISTS (SELECT 1 FROM factory.issue_events e WHERE e.issue_id = l.issue_id AND e.kind = 'lead_gone'
             AND e.result = 'applied' AND e.payload->>'attempt' = l.attempt::text)) AS n`),
   )

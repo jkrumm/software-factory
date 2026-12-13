@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DRILL_PROJECT } from '../../apps/server/src/domains/capacity/admission.ts'
+import { DRILL_PROJECT } from '../../apps/server/src/kernel/drill.ts'
 
 const DRILL = join(import.meta.dir, '..', 'gameday', 'drill.sh')
 const SETUP = join(import.meta.dir, '..', 'gameday', 'drill-setup.sh')

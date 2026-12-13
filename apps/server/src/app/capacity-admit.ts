@@ -11,11 +11,11 @@ import {
   type AdmissionInputs,
   aimRefusal,
   checkAdmission,
-  DRILL_PROJECT,
   paceRefusal,
   type RefusalKind,
   type TestLine,
 } from '../domains/capacity/admission.ts'
+import { DRILL_PROJECT } from '../kernel/drill.ts'
 import { type DoctorReader, doctorMessage } from '../domains/capacity/doctor.ts'
 import { DISK_RAMP_MS, type DiskFit, diskHeadroomMib, learnedWorktreeMib } from '../domains/capacity/disk.ts'
 import {

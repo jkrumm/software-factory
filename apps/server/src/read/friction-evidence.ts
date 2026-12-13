@@ -16,6 +16,7 @@ import {
 import { frictionWindow } from './friction.ts'
 import { specSourceSql } from './spec-path.ts'
 import { refusalKind } from './refusal-kind.ts'
+import { DRILL_PROJECT } from '../kernel/drill.ts'
 
 /** Refs shown per pattern. */
 const LIMIT = 5
@@ -75,18 +76,22 @@ async function refsOf(sql: SQL, w: Window, key: string): Promise<string[] | null
   }
   if (head === 'stall') {
     return issueIds(sql`
-      SELECT issue_id FROM factory.issue_events
+      SELECT issue_id FROM factory.issue_events e
       WHERE result = 'applied' AND to_state = 'waiting' AND wait->>'reason' = ${tail}
-        AND at >= ${w.from} AND at < ${w.to} ORDER BY at DESC`)
+        AND at >= ${w.from} AND at < ${w.to}
+        AND NOT EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = e.issue_id AND i.repo = ${DRILL_PROJECT})
+      ORDER BY at DESC`)
   }
   if (key === 'lead_gone') {
     // the same two sources as the count: lost leads that were revived (no event) are lost leads too
     return issueIds(sql`
       SELECT issue_id FROM (
-        SELECT issue_id, at FROM factory.issue_events
+        SELECT issue_id, at FROM factory.issue_events x
         WHERE kind = 'lead_gone' AND result = 'applied' AND at >= ${w.from} AND at < ${w.to}
+          AND NOT EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = x.issue_id AND i.repo = ${DRILL_PROJECT})
         UNION ALL
         SELECT l.issue_id, l.at FROM factory.lead_losses l WHERE l.at >= ${w.from} AND l.at < ${w.to}
+          AND NOT EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = l.issue_id AND i.repo = ${DRILL_PROJECT})
           AND NOT EXISTS (SELECT 1 FROM factory.issue_events e WHERE e.issue_id = l.issue_id AND e.kind = 'lead_gone'
             AND e.result = 'applied' AND e.payload->>'attempt' = l.attempt::text)
       ) lost ORDER BY at DESC`)
