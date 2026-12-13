@@ -190,11 +190,15 @@ export function filedByAlert(
 export function createLedger(deps: IntakeDeps) {
   const { clock, ids } = deps
 
-  const note = (s: Stores, issueId: IssueId, evKey: Key, received: Received, lead?: string) =>
+  const note = (s: Stores, issueId: IssueId, evKey: Key, received: Received, lead?: string, recovered?: boolean) =>
     recordIn(s.work, deps, {
       issueId,
       key: evKey,
-      event: { kind: 'noted', payload: { text: noteText(received, lead) }, actor: actorOf(received) },
+      event: {
+        kind: 'noted',
+        payload: { text: noteText(received, lead), ...(recovered ? { recovered: true as const } : {}) },
+        actor: actorOf(received),
+      },
     })
 
   async function store(

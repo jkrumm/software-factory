@@ -118,6 +118,8 @@ export const PAYLOADS = {
     text,
     via: z.enum(['orchestrator']).optional(),
     back: text.optional(),
+    /** every alert of the Issue reads up again: a watching Issue records it and types nothing, since its Watch reads the alerts */
+    recovered: z.literal(true).optional(),
     /** the calling session: set on the request note of `issue new`, `issue note`, a session note and a Replan ask; every other note carries none */
     filer: Filer.optional(),
     /** set on a facts note (`issue new`'s first, a plan row's): the facts it carries, as data (old events carry none) */

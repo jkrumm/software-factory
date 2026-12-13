@@ -458,6 +458,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
         stillDown.length === 0
           ? 'up again'
           : `up again, still down on this Issue: ${stillDown.map((subject) => subject.subject).join(', ')}`,
+        stillDown.length === 0,
       )
       if (!noted.ok) return noted
       const stored = await store(s, r, evKey, 'amended', issue.id)
