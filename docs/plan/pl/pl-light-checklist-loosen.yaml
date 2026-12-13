@@ -1,0 +1,9 @@
+title: "Find the one checklist item that keeps most plan rows off the light seat, and loosen only that item"
+kind: chore
+facts:
+  why: "pl-light-share-read (Issue 7053) read the light share seven days after pl-light-rule: 28.1 % of plan-row starts (208 of 739) against the over-40 % gate. Move-ups (10.6 %) and first pass (97.2 %) are inside their gates, so the gap is the share. The 515 lead-seat starts record no rule reason, so the blocking item is not visible in the data today."
+  what: "apps/server/src/domains/leads/light.ts (lightRule and its items); apps/server/src/read/seats.ts (the seat read); the Report of Issue 7053 (pl-light-share-read), its query and counts."
+  change: "Evaluate lightRule over each of the 515 lead-seat plan-row Issues of the 6 to 13 December window and count which item fails each one. Loosen only the one item that fails most, keeping the rest of the rule and its move-up gate."
+  acceptance: "The changed item and its count of lead-seat plan rows are named in the ship; make check passes; a read with the pl-light-share-read query seven days after the change shows the light share over 40 %, the move-up share at most 30 % and the light first pass at least 94 %, or the change is reverted."
+  decided: "Loosen one item, not the rule: the 7053 Report puts the gap in the share, while move-ups and first pass pass. This plan's."
+  not: "A second item, the move-up or first-pass gates, or the model of the light seat."
