@@ -156,6 +156,18 @@ export const FRICTION_MARKER_KEYS: Readonly<Record<string, string>> = {
 }
 
 /**
+ * A friction count's rate per closed Issue, by its key. An `api_refused:<operation>` with no status is the sum over the
+ * operation's statuses. A refusal count exists only while the window holds one, so an absent `api_refused` key reads 0
+ * once an Issue closed: the refusals stopped.
+ */
+function frictionFigure(key: string, friction: FrictionModel): number | null {
+  const counted = friction.counts.find((c) => c.key === key)
+  if (counted !== undefined) return counted.perIssue
+  if (!key.startsWith('api_refused:') || friction.closed === 0) return null
+  return friction.counts.filter((c) => c.key.startsWith(`${key}:`)).reduce((sum, c) => sum + (c.perIssue ?? 0), 0)
+}
+
+/**
  * The figure a finding's subject reads now: a KPI, a part of one or a figure beside one (a figure that was a KPI of its own
  * keeps its key there), a capacity figure, or a friction count per closed Issue; null when none holds it.
  */
@@ -169,8 +181,9 @@ export function figureOf(
   if (part !== undefined) return part
   const figure = sources.capacity?.find((f) => f.key === key)?.value
   if (figure !== undefined && figure !== null) return figure
-  const counted = FRICTION_MARKER_KEYS[key]
-  return counted === undefined ? null : (sources.friction?.counts.find((c) => c.key === counted)?.perIssue ?? null)
+  // a subject is free text: `constructor` must not find the marker map's prototype
+  const counted = Object.hasOwn(FRICTION_MARKER_KEYS, key) ? (FRICTION_MARKER_KEYS[key] ?? key) : key
+  return sources.friction ? frictionFigure(counted, sources.friction) : null
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { SignalRequest } from '@software-factory/contract'
+import { SignalRequest } from '@software-factory/contract'
 import { expect, test } from 'bun:test'
 import { retroFiling } from '../../src/app/retro-findings.ts'
 import type { FinderIssue } from '../../src/domains/improve/finders.ts'
@@ -109,6 +109,14 @@ test('a subject label with a colon is the finder of its first segment', async ()
   await w.file(request({ subject: 'regression:stalls', figure: undefined, direction: undefined }), 'agent')
   expect(w.filed[0]?.finding).toEqual({ loop: 'retro', class: 'regression', subject: 'regression:stalls' })
   expect(w.recorded).toMatchObject([{ class: 'regression', key: 'regression:stalls', figure: null }])
+})
+
+test('a refusal count key with its status is a subject, of the finder api_refused', async () => {
+  const w = world()
+  const body = SignalRequest.parse(request({ subject: 'api_refused:issue.new:403' }))
+  await w.file(body, 'agent')
+  expect(w.filed[0]?.finding).toEqual({ loop: 'retro', class: 'api_refused', subject: 'api_refused:issue.new:403' })
+  expect(SignalRequest.safeParse(request({ subject: 'cycle_p50:a:403' })).success).toBe(false)
 })
 
 test('a finder on probation files one Issue and waits for it: the next is dropped as finder_held', async () => {
