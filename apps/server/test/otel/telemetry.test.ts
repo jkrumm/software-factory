@@ -447,6 +447,26 @@ describe('the call site of a console line', () => {
     expect(/^[A-Za-z0-9_.:/-]+$/.test(site)).toBe(true)
   })
 
+  test('a frame under node_modules starts at its last node_modules/ segment, the package name whole', () => {
+    expect(
+      callSite(
+        '    at f (/r/node_modules/.bun/basalt-server@1.4.0+975fe59a/node_modules/basalt-server/src/effect/runtime.ts:12:3)',
+        '/r/',
+      ),
+    ).toBe('node_modules/basalt-server/src/effect/runtime.ts:12')
+    expect(callSite('    at f (/r/node_modules/@effect/platform-bun/dist/index.js:4:1)', '/r/')).toBe(
+      'node_modules/_effect/platform-bun/dist/index.js:4',
+    )
+    const site =
+      callSite(
+        '    at f (/r/node_modules/.bun/x@1+abc/node_modules/some-really-long-package-name/dist/very/deep/module/path/file.ts:9:1)',
+        '/r/',
+      ) ?? ''
+    expect(site.length).toBe(64)
+    expect(site.startsWith('node_modules/some-really-long-package-name/..')).toBe(true)
+    expect(site.endsWith('file.ts:9')).toBe(true)
+  })
+
   test('an unreadable stack gives no site and no error', () => {
     expect(callSite('no frames at all')).toBeUndefined()
     expect(callSite('')).toBeUndefined()
@@ -516,7 +536,19 @@ describe('the traceparent of a child process', () => {
     expect(value.split('-')[2]).toBe(pass?.spanId ?? 'missing')
   })
 
-  test('outside a pass the inherited TRACEPARENT is removed, not passed on', async () => {
+  test("outside a pass the call's TRACEPARENT is its own span's, and that span is recorded", async () => {
+    const seen = join(dir, 'own-traceparent')
+    const port = agwPort({ bin: await fakeAgw(`printf '%s' "$TRACEPARENT" > ${seen}`) })
+    await port.run('steward', { question: TITLE } as never, key('steward', 'issue_9', 4))
+    const value = await readFile(seen, 'utf8')
+    expect(value).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/)
+    const calls = recording.spans.filter((s) => s.name.startsWith('agw.'))
+    expect(calls).toHaveLength(1)
+    expect(value.split('-')[1]).toBe(calls[0]?.traceId ?? 'missing')
+    expect(value.split('-')[2]).toBe(calls[0]?.spanId ?? 'missing')
+  })
+
+  test("outside a pass an inherited TRACEPARENT is replaced by the call's own, never passed on", async () => {
     const seen = join(dir, 'outside-traceparent')
     const port = agwPort({ bin: await fakeAgw(`printf '%s' "$TRACEPARENT" > ${seen}`) })
     process.env.TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
@@ -525,7 +557,9 @@ describe('the traceparent of a child process', () => {
     } finally {
       delete process.env.TRACEPARENT
     }
-    expect(await readFile(seen, 'utf8')).toBe('')
+    const value = await readFile(seen, 'utf8')
+    expect(value).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/)
+    expect(value).not.toContain('0af7651916cd43dd8448eb211c80319c')
   })
 
   test('with telemetry off no TRACEPARENT is passed on, even inside a pass', async () => {

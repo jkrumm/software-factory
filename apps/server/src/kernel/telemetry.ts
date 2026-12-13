@@ -121,8 +121,12 @@ interface Scope {
 const scopes = new AsyncLocalStorage<Scope>()
 
 /** The W3C traceparent of the pass in scope, for a child process to join its trace; null outside a pass or with telemetry off. */
-export function currentTraceparent(): string | null {
-  const span = scopes.getStore()?.span
+function currentTraceparent(): string | null {
+  return traceparentOf(scopes.getStore()?.span ?? null)
+}
+
+/** A span's W3C traceparent; null for no span, or one that cannot say. */
+const traceparentOf = (span: OpenSpan | null): string | null => {
   if (!span) return null
   try {
     return span.traceparent()
@@ -295,22 +299,26 @@ export interface Judged {
 
 /**
  * One port call (`agw`, `process`): a span with its duration and Result kind. Inside a pass it is buffered with the pass; outside
- * one it is recorded only when it failed or was work. A failed call writes one log at its failure level (error, or warn for a
+ * one it is recorded only when it failed or was work. A call with `always` (a model run) is recorded outside a pass whatever its
+ * outcome, and its span opens before it runs: `run` is given that span's traceparent, so the child it starts joins the span's
+ * trace. Inside a pass `run` is given the pass span's. A failed call writes one log at its failure level (error, or warn for a
  * failure the caller expects) with the port, what it was, the Result kind, the loop and the Issue when known, and no text.
  * A throw is a failed call of kind `threw` and goes on.
  */
 export async function tracePort<T>(
-  call: { name: string; port: string; attrs?: Attrs; failureLevel?: 'warn' | 'error' },
-  run: () => Promise<T>,
+  call: { name: string; port: string; attrs?: Attrs; failureLevel?: 'warn' | 'error'; always?: boolean },
+  run: (traceparent: string | null) => Promise<T>,
   judge: (value: T) => Judged,
 ): Promise<T> {
-  if (!sink) return run()
+  if (!sink) return run(null)
   const scope = scopes.getStore()
   const startMs = Date.now()
+  const own = scope || !call.always ? null : open({ name: call.name, startMs, parent: null })
+  const traceparent = scope ? currentTraceparent() : traceparentOf(own)
   let judged: Judged = { result: 'unknown', failed: false }
   let thrown: Attrs = {}
   try {
-    const value = await run()
+    const value = await run(traceparent)
     judged = judge(value)
     return value
   } catch (error) {
@@ -350,7 +358,8 @@ export async function tracePort<T>(
         scope.active = true
         actOn(scope, typeof call.attrs?.issue === 'string' ? call.attrs.issue : null)
       }
-    } else if (failed || work) emit(span, null)
+    } else if (own) close(own, { endMs, failed, attrs: span.attrs })
+    else if (failed || work) emit(span, null)
   }
 }
 
