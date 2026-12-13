@@ -3,6 +3,8 @@ kind: chore
 needs:
   - row: "#5201"
     days: 7
+issue: 7053
+outcome: done
 facts:
   why: "pl-light-rule claims that planned work reaches the light seat. Baseline, lens G07 (21 November to 5 December): 42 of 538 plan rows started light (8 %), 8 of those moved up (19 %); light first pass 96.2 % and light fix-follow 0.9 % (factory read seats, 5 December). Lens D3's proof asks for over 40 % within seven days."
   what: factory read seats --days 7 --format json (apps/server/src/read/seats.ts defines the first seat); read-only SQL (SELECT only, five-second statement timeout, LIMIT) over factory.planning_filed_rows, factory.issues and factory.issue_events as lens G07 read them (the first lead_started seat of each plan-row Issue, moved_up events); factory issue show for ten sampled light-started plan rows.
