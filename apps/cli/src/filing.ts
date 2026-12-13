@@ -77,12 +77,13 @@ function signalFromFixOf({ invocation, status, message }: FixContext): string {
   return commandLine('factory', ['signal', 'file', '--from', 'agent:<repo>', ...given])
 }
 
-/** What a lead runs when `issue ask` refuses its --options: the contract of the whole body. */
-function planShowFixOf({ invocation, status }: FixContext): string {
-  const [project = '', ...plan] = (invocation.args[0] ?? '').split('/')
-  return status === 404 && project && plan.length > 0 ? commandLine('factory', ['plan', 'show', project]) : ''
+/** A known project with an unknown plan names the command that shows the project; an unknown project has none. */
+function planShowFixOf({ invocation, message }: FixContext): string {
+  const [project = ''] = (invocation.args[0] ?? '').split('/')
+  return message.includes(' has no plan ') ? commandLine('factory', ['plan', 'show', project]) : ''
 }
 
+/** What a lead runs when `issue ask` refuses its --options: the contract of the whole body. */
 function askFixOf({ invocation, status, message }: FixContext): string {
   if (status !== undefined || !message.includes('--options')) return ''
   return `factory issue ask ${shellWord(invocation.args[0] ?? '<id>')} --schema`

@@ -946,6 +946,9 @@ describe('counted aliases', () => {
     answer = { status: 404, body: { error: 'project solo has no plan nope', code: 'not_found' } }
     const result = await cli(['plan', 'show', 'solo/nope'], { FACTORY_TOKEN: 'owner-token-0123456789' })
     expect(JSON.parse(result.err).error.fix).toBe('factory plan show solo')
+    answer = { status: 404, body: { error: 'no project nope', code: 'not_found' } }
+    const unknown = await cli(['plan', 'show', 'nope/ag'], { FACTORY_TOKEN: 'owner-token-0123456789' })
+    expect(JSON.parse(unknown.err).error.fix).not.toBe('factory plan show nope')
     expect((await cli(['plan', 'show', '--help'])).out).toContain('<project>/<plan>')
   })
 
