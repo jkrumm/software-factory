@@ -1153,6 +1153,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           repo: projectParam(query.repo),
           days: query.days === undefined ? DECIDED_DEFAULT_DAYS : Number(query.days),
           kind: query.kind ?? 'both',
+          offset: Number(query.offset ?? 0),
           redact: caller(request) === 'read',
         })
         return model ? Response.json(DecidedModel.parse(model)) : noProject(projectParam(query.repo))
@@ -1163,7 +1164,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.decided',
           summary:
-            'the Decided and Idea lines the leads stated on their ships (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 with the count of the rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided|idea|both (default both). The read token gets 404 for a work project',
+            'the Decided and Idea lines the leads stated on their ships (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 an answer (--offset skips the newest) with the count of the older rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided|idea|both (default both). The read token gets 404 for a work project',
         },
       },
     )

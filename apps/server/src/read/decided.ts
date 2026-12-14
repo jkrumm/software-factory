@@ -18,6 +18,7 @@ const Row = z.object({
   title: z.string().nullable(),
   shipped_at: z.date(),
   plan_row: z.string().nullable(),
+  filer_plan: z.string().nullable(),
   decided: z.array(z.string()).nullable(),
   idea: z.array(z.string()).nullable(),
 })
@@ -33,19 +34,37 @@ export function splitDecided(text: string): { choice: string | null; revert: str
   return choice === '' || revert === '' ? { choice: null, revert: null } : { choice, revert }
 }
 
+/**
+ * The row key of a `filed` event's `filer.plan` (`<project>:<key>`), for a ship no `planning_filed_rows` row of this repo
+ * names; another project's plan keeps its `<project>:` so its key is not read as this repo's. The read token gets no key of
+ * a work or unknown project's plan.
+ */
+function filerRow(
+  plan: string | null,
+  projects: Awaited<ReturnType<typeof loadProjects>>,
+  repo: string,
+  redact: boolean,
+): string | null {
+  const at = plan?.indexOf(':') ?? -1
+  if (!plan || at < 0) return null
+  if (redact && projectOf(projects, plan.slice(0, at))?.work !== false) return null
+  return (plan.slice(0, at) === repo ? plan.slice(at + 1) : plan) || null
+}
+
 /** One project's stated lines in the window; null when no project has the name (or, for the read token, it is a work project). */
 export async function readDecided(
   sql: SQL,
-  input: { now: Date; repo: string; days: number; kind: DecidedModel['kind']; redact?: boolean },
+  input: { now: Date; repo: string; days: number; kind: DecidedModel['kind']; offset?: number; redact?: boolean },
 ): Promise<DecidedModel | null> {
-  const project = projectOf(await loadProjects(sql), input.repo)
+  const projects = await loadProjects(sql)
+  const project = projectOf(projects, input.repo)
   if (!project || (input.redact && project.work)) return null
   const to = input.now
   const from = new Date(to.getTime() - input.days * DAY_MS)
   const rows = await boundedRead(sql, TIMEOUT_MS, async (tx) => {
     const found: unknown[] = await tx`
       SELECT e.issue_id, f.payload->>'title' AS title, e.at AS shipped_at, p.row_key AS plan_row,
-        e.payload->'decided' AS decided, e.payload->'idea' AS idea
+        f.payload->'filer'->>'plan' AS filer_plan, e.payload->'decided' AS decided, e.payload->'idea' AS idea
       FROM factory.issue_events e
       JOIN factory.issues i ON i.id = e.issue_id
       JOIN factory.issue_events f ON f.issue_id = e.issue_id AND f.kind = 'filed' AND f.version = 1
@@ -62,7 +81,7 @@ export async function readDecided(
       issue: row.issue_id,
       title: row.title ?? '',
       shippedAt: row.shipped_at.toISOString(),
-      planRow: row.plan_row,
+      planRow: row.plan_row ?? filerRow(row.filer_plan, projects, project.name, input.redact ?? false),
     }
     return [
       ...(wanted('decided')
@@ -73,13 +92,14 @@ export async function readDecided(
         : []),
     ]
   })
+  const offset = input.offset ?? 0
   return {
     at: to.toISOString(),
     repo: project.name,
     days: input.days,
     kind: input.kind,
     total: all.length,
-    hidden: Math.max(0, all.length - DECIDED_MAX_ENTRIES),
-    entries: all.slice(0, DECIDED_MAX_ENTRIES),
+    hidden: Math.max(0, all.length - offset - DECIDED_MAX_ENTRIES),
+    entries: all.slice(offset, offset + DECIDED_MAX_ENTRIES),
   }
 }

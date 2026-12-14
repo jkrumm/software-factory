@@ -147,7 +147,7 @@ export function teamPlain(data: unknown): string {
 
 /**
  * `read decided --format plain`: one line per stored line, `<ship time>\t<kind>\t<Issue>\t<plan row or ->\t<choice or text>\t<revert or ->`,
- * newest ship first; a trailing line says how many more matched past the cap.
+ * newest ship first; a trailing line says how many older ones follow the page and the offset that reads them.
  */
 export function decidedPlain(data: unknown): string {
   const model = data as DecidedModel
@@ -161,7 +161,9 @@ export function decidedPlain(data: unknown): string {
       entry.revert ?? '-',
     ].join('\t'),
   )
-  return (model.hidden > 0 ? [...lines, `(${model.hidden} more not shown)`] : lines).join('\n')
+  return (
+    model.hidden > 0 ? [...lines, `(${model.hidden} more not shown: --offset ${model.total - model.hidden})`] : lines
+  ).join('\n')
 }
 
 const minutes = (value: number | null): string => (value === null ? '-' : `${value.toFixed(1)}m`)
