@@ -159,7 +159,7 @@ export function eventWakes(input: {
 
 /** What the 45-minute sweep wakes on. */
 export function sweepWakes(input: {
-  /** the Issues `read stale-waits` lists: waiting or held 72 hours with no act */
+  /** the Issues `read stale-waits` lists: waiting or held 72 hours with no act, parked ones left out */
   stale: readonly { issue: string; hours: number }[]
   /** the last instant an Issue was ready; null when none ever was */
   lastReadyAt: Date | null

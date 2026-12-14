@@ -37,7 +37,7 @@ const kindOf = (kind: string | null | undefined): ChainNode['issueKind'] =>
   ISSUE_KINDS.find((known) => known === kind) ?? 'chore'
 
 /** The instant of a `not_before` value, in UTC where it names no offset. Same rule as `notBeforeMs` in the planning domain; read/ may import only types from a domain (scripts/boundaries.ts), so the rule is repeated here. */
-function notBeforeMs(value: string): number {
+export function notBeforeMs(value: string): number {
   const hasOffset = /(Z|[+-]\d{2}:\d{2})$/.test(value)
   return Date.parse(value.includes('T') && !hasOffset ? `${value}Z` : value)
 }

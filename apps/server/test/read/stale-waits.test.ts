@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { StaleWaitsModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
-import { readStaleWaits, staleWaitsOf, type StaleWaitFacts } from '../../src/read/stale-waits.ts'
+import { type OpenWaits, readStaleWaits, staleWaitsOf, type StaleWaitFacts } from '../../src/read/stale-waits.ts'
 import type { PulseIssue } from '../../src/read/pulse.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -17,6 +17,7 @@ describe('staleWaitsOf', () => {
     issues,
     waits: new Map(),
     lastActs: new Map(),
+    openWaits: new Map(),
     switches: { queue: null, projects: {} },
     blockers: new Map(),
     projectOf: (repo) => repo,
@@ -68,7 +69,7 @@ describe('staleWaitsOf', () => {
     const gate = waiting('decision', 80)
     const stall = waiting('lead_gone', 80)
     const model = staleWaitsOf(
-      facts([blocked, gate, stall, waiting('timer', 80), waiting('paused', 80), waiting('external', 80)], {
+      facts([blocked, gate, stall, waiting('timer', 80), waiting('external', 80)], {
         waits: new Map([
           [blocked.id, { began: ago(80), by: 'lead', after: ['issue_1', 'issue_2'], until: null, holds: null }],
           [gate.id, { began: ago(80), by: 'factory', after: [], until: null, holds: 'decision_4' }],
@@ -81,7 +82,7 @@ describe('staleWaitsOf', () => {
       [stall.id]: ['stalled', 'lead_gone', 'none'],
     })
     expect(new Set(model.entries.map((e) => e.kind))).toEqual(
-      new Set(['dependency', 'gate', 'paused', 'review', 'stalled', 'timer']),
+      new Set(['dependency', 'gate', 'review', 'stalled', 'timer']),
     )
   })
 
@@ -95,36 +96,135 @@ describe('staleWaitsOf', () => {
     ])
   })
 
-  test('a drain is grouped by project, kind and setter, with the switch as its root', () => {
-    const issues = Array.from({ length: 25 }, () => held('drain', 150, 'weatherorb'))
-    const model = staleWaitsOf(
-      facts([...issues, held('tests', 200), held('drain', 10, 'weatherorb')], {
-        switches: {
-          queue: null,
-          projects: {
-            weatherorb: {
-              state: 'drain',
-              setAt: ago(150).toISOString(),
-              setBy: null,
-              reason: null,
-              until: null,
-              lapsed: false,
-            },
-          },
-        },
-      }),
-    )
-    expect(model.count).toBe(25)
+  const drained = (project: string): StaleWaitFacts['switches'] => ({
+    queue: null,
+    projects: {
+      [project]: {
+        state: 'drain',
+        setAt: ago(150).toISOString(),
+        setBy: null,
+        reason: null,
+        until: null,
+        lapsed: false,
+      },
+    },
+  })
+  const open = (over: Partial<OpenWaits>): OpenWaits => ({ edges: [], gates: [], pending: false, ...over })
+  const after = (...ids: string[]): OpenWaits =>
+    open({ edges: ids.map((id) => ({ after: id, until: null, broken: false })) })
+  const dependsOn = (id: string) => ({ began: ago(80), by: 'lead', after: [id], until: null, holds: null })
+
+  test('waits are grouped by project, kind and setter', () => {
+    const issues = Array.from({ length: 25 }, () => waiting('external', 150, 'weatherorb'))
+    const model = staleWaitsOf(facts(issues))
     expect(model.groups).toEqual([
       expect.objectContaining({
-        project: 'weatherorb',
-        kind: 'drain',
-        setter: 'none',
+        kind: 'review',
         count: 25,
-        words: 'weatherorb drain x25 since 30 Nov, setter none',
+        words: 'weatherorb review x25 since 30 Nov, setter none',
       }),
     ])
-    expect(model.entries[0]).toMatchObject({ kind: 'drain', root: 'switch weatherorb', setter: 'none', hours: 150 })
+  })
+
+  test('a drain parks its Issues and counts them apart, only past 72 hours', () => {
+    const issues = [held('drain', 150, 'weatherorb'), held('drain', 100, 'weatherorb'), held('drain', 10, 'weatherorb')]
+    const model = staleWaitsOf(facts(issues, { switches: drained('weatherorb') }))
+    expect(model).toMatchObject({ count: 0, entries: [], groups: [] })
+    expect(model.parked).toEqual({ count: 2, byKind: [{ kind: 'drain', count: 2 }] })
+  })
+
+  test('a drain does not park what an owner gate or an undated review holds', () => {
+    const review = waiting('external', 100, 'weatherorb')
+    const gated = held('gate', 100, 'weatherorb')
+    const behind = held('chain', 100, 'weatherorb')
+    const model = staleWaitsOf(
+      facts([review, gated, behind], {
+        switches: drained('weatherorb'),
+        openWaits: new Map([
+          [gated.id, open({ gates: [{ kind: 'owner', ref: 'ship it?' }] })],
+          [behind.id, after(review.id)],
+        ]),
+      }),
+    )
+    expect(model.count).toBe(3)
+    expect(model.parked.count).toBe(0)
+  })
+
+  test('a timer still ahead is parked and a passed one counts', () => {
+    const ahead = waiting('timer', 100)
+    const passed = waiting('timer', 100)
+    const timer = (hours: number) => ({
+      began: ago(100),
+      by: 'lead',
+      after: [],
+      until: ago(hours).toISOString(),
+      holds: null,
+    })
+    const model = staleWaitsOf(
+      facts([ahead, passed], {
+        waits: new Map([
+          [ahead.id, timer(-24)],
+          [passed.id, timer(1)],
+        ]),
+      }),
+    )
+    expect(model.entries.map((e) => e.issue)).toEqual([passed.id])
+    expect(model.parked.byKind).toEqual([{ kind: 'timer', count: 1 }])
+  })
+
+  test('a paused Issue and a paused plan are parked', () => {
+    const model = staleWaitsOf(facts([waiting('paused', 100), held('plan_paused', 100)]))
+    expect(model.count).toBe(0)
+    expect(model.parked.byKind).toEqual([{ kind: 'paused', count: 2 }])
+  })
+
+  test('a chain ending in a date gate ahead is parked whole, and counts once the date has passed', () => {
+    const chainOf = (date: string) => {
+      const root = held('gate', 100)
+      const middle = held('chain', 100)
+      const last = waiting('dependency', 100)
+      return facts([root, middle, last], {
+        openWaits: new Map([
+          [root.id, open({ gates: [{ kind: 'date', ref: date }] })],
+          [middle.id, after(root.id)],
+        ]),
+        waits: new Map([[last.id, dependsOn(middle.id)]]),
+      })
+    }
+    const model = staleWaitsOf(chainOf('2027-01-04'))
+    expect(model.count).toBe(0)
+    expect(model.parked.byKind).toEqual([
+      { kind: 'dependency', count: 2 },
+      { kind: 'timer', count: 1 },
+    ])
+    expect(staleWaitsOf(chainOf('2026-12-05')).count).toBe(3)
+  })
+
+  test('a chain ending in an undated review, a ready Issue, a broken edge or an unfiled row counts', () => {
+    const review = waiting('external', 100)
+    const drainedRoot = held('drain', 100, 'weatherorb')
+    const ready = held('aim', 100)
+    const behindReview = held('chain', 100)
+    const behindBoth = held('chain', 100)
+    const behindReady = held('chain', 100)
+    const broken = held('chain', 100)
+    const pending = held('chain', 100)
+    const model = staleWaitsOf(
+      facts([review, drainedRoot, ready, behindReview, behindBoth, behindReady, broken, pending], {
+        switches: drained('weatherorb'),
+        openWaits: new Map([
+          [behindReview.id, after(review.id)],
+          [behindBoth.id, after(drainedRoot.id, review.id)],
+          [behindReady.id, after(ready.id)],
+          [broken.id, open({ edges: [{ after: 'issue_0', until: null, broken: true }] })],
+          [pending.id, { ...after(drainedRoot.id), pending: true }],
+        ]),
+      }),
+    )
+    expect(model.entries.map((e) => e.issue).sort()).toEqual(
+      [review.id, behindReview.id, behindBoth.id, behindReady.id, broken.id, pending.id].sort(),
+    )
+    expect(model.parked.count).toBe(1)
   })
 
   test('a held date and chain each have a kind; a ready reason is no hold', () => {
@@ -144,7 +244,7 @@ describe('staleWaitsOf', () => {
         hidden: (project) => project === 'secretwork',
         nameOf: (project) => (project === 'secretwork' ? 'private' : project),
         waits: new Map([
-          [secret.id, { began: ago(100), by: 'lead', after: [], until: '2026-12-09T00:00:00.000Z', holds: null }],
+          [secret.id, { began: ago(100), by: 'lead', after: [], until: '2026-12-05T00:00:00.000Z', holds: null }],
         ]),
       }),
     )
@@ -199,7 +299,7 @@ describe('readStaleWaits', () => {
     return id
   }
 
-  test('a 25-Issue drain, a 3-Issue review wait, a touched Issue and a work repo', async () => {
+  test('a 25-Issue drain is parked; a review wait, a touched Issue and a work repo', async () => {
     const { sql } = db
     await sql`INSERT INTO factory.planning_projects (name, repo, source, project)
       VALUES ('weatherorb', '/src/weatherorb', 'file', '{}'::jsonb), ('chat', '/src/chat', 'file', '{"work": true}'::jsonb)`
@@ -219,11 +319,11 @@ describe('readStaleWaits', () => {
     await event(fresh, 3, 'noted', ago(4), 'waiting', 'factory')
 
     const model = StaleWaitsModel.parse(await readStaleWaits(sql, { now: NOW, queue }))
-    expect(model.count).toBe(25 + 3 + 1)
+    expect(model.count).toBe(3 + 1)
+    expect(model.parked).toEqual({ count: 25, byKind: [{ kind: 'drain', count: 25 }] })
     expect(model.entries.map((e) => e.issue)).not.toContain(touched)
     expect(model.entries.map((e) => e.issue)).not.toContain(fresh)
     expect(model.groups.map((g) => g.words)).toEqual([
-      'weatherorb drain x25 since 22 Nov, setter none',
       'colleague review x3 since 30 Nov, setter lead',
       'chat review x1 since 2 Dec, setter lead',
     ])
@@ -243,6 +343,36 @@ describe('readStaleWaits', () => {
       root: null,
     })
     expect(JSON.stringify(redacted)).not.toContain('"chat"')
+  })
+
+  test('a chain behind a date gate and a days hold still running are parked; a days hold that ran out counts', async () => {
+    const { sql } = db
+    const gated = await queuedIssue('alpha', 200)
+    const behind = await queuedIssue('alpha', 200)
+    const holding = await queuedIssue('alpha', 200)
+    const run = await queuedIssue('alpha', 200)
+    const closed = await queuedIssue('alpha', 200)
+    await sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = ${closed}`
+    await event(closed, 2, 'closed', ago(100), 'closed', 'lead')
+    await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at)
+      VALUES (${gated}, 'date', '2027-01-04', 'file', ${ago(200)})`
+    await sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, days, created_at)
+      VALUES (${behind}, ${gated}, 'after', NULL, ${ago(200)}), (${holding}, ${closed}, 'after', 7, ${ago(200)}),
+        (${run}, ${closed}, 'after', 2, ${ago(200)})`
+    const reason = (kind: string) => ({ kind, message: kind, opensAt: null })
+    const queue = new Map([
+      [gated, reason('gate')],
+      [behind, reason('chain')],
+      [holding, reason('chain')],
+      [run, reason('chain')],
+    ])
+
+    const model = StaleWaitsModel.parse(await readStaleWaits(sql, { now: NOW, queue: queue as never }))
+    expect(model.entries.map((e) => e.issue)).toEqual([run])
+    expect(model.parked.byKind).toEqual([
+      { kind: 'dependency', count: 2 },
+      { kind: 'timer', count: 1 },
+    ])
   })
 
   test('without queue reasons the held Issues are unread and the model says so', async () => {

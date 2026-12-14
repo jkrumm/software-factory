@@ -209,12 +209,10 @@ describe('the Queue Manager packet of a busy day', () => {
     expect(packet.text).toContain('## 8. Horizon\n\n- in all ')
   })
 
-  test('prints a drain of 25 as one line with its setter and its release, and flags a cycle', async () => {
+  test('counts a drain of 25 as parked, never as a stale wait, and flags a cycle', async () => {
     const { text } = await build()
-    expect(text.match(/drained drain x25/g)).toHaveLength(1)
-    expect(text).toContain(
-      '- drained drain x25 since 21 Nov, setter orchestrator: factory queue set run --project drained',
-    )
+    expect(text).toContain('- parked, not stale: 25 (drain x25)')
+    expect(text).not.toContain('factory queue set run')
     expect(text).toContain('- CYCLE, these wait on each other: issue_51, issue_52')
     expect(text).toContain('- x1 app: issue_52, up to 20 h, behind issue_51 queued 3 h')
   })
@@ -310,34 +308,23 @@ describe('the Queue Manager packet of a busy day', () => {
 })
 
 describe('staleSection', () => {
-  test("a work repo's drain, which names no switch, is one line with one command", () => {
-    const entries = [1, 2, 3].map((n) => ({
-      issue: `issue_${n}`,
-      repo: 'private',
-      project: 'private',
-      kind: 'drain' as const,
-      root: null,
-      setter: 'owner',
-      since: ago(100).toISOString(),
-      hours: 100,
-      lastAct: null,
-    }))
-    const group = {
-      project: 'private',
-      kind: 'drain' as const,
-      setter: 'owner',
-      count: 3,
-      since: ago(100).toISOString(),
-    }
+  test('parked Issues are one line with their number by kind', () => {
+    const byKind = [
+      { kind: 'drain' as const, count: 22 },
+      { kind: 'timer' as const, count: 4 },
+    ]
     const lines = staleSection({
       at: NOW.toISOString(),
       thresholdHours: 72,
       queueRead: true,
-      count: 3,
-      groups: [{ ...group, words: 'private drain x3' }],
-      entries,
+      count: 0,
+      parked: { count: 26, byKind },
+      groups: [],
+      entries: [],
     })
-    expect(lines).toEqual(['- private drain x3: factory issue show issue_1'])
+    expect(lines).toEqual([
+      '- parked, not stale: 26 (drain x22, timer x4); they end by themselves or were stopped on purpose',
+    ])
   })
 })
 
