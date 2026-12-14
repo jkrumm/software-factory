@@ -2968,7 +2968,7 @@ export const StaleWaitEntry = z
     repo: z.string(),
     project: z.string(),
     kind: z.enum(STALE_WAIT_KINDS),
-    /** what the wait names: the blocking Issue(s), the gate's id, the switch (`switch <project>` or `switch queue`), the time it waits for; null when it names none and for a work repo */
+    /** what the wait names: the blocking Issue(s), the gate's id, the time it waits for; null when it names none and for a work repo */
     root: z.string().nullable(),
     /** who set the wait or switch, as the log or the switch records it; `none` when nobody is recorded */
     setter: z.string(),
@@ -2980,7 +2980,7 @@ export const StaleWaitEntry = z
   .meta({ id: 'StaleWaitEntry' })
 export type StaleWaitEntry = z.infer<typeof StaleWaitEntry>
 
-/** The entries of one project, kind and setter: "weatherorb drain x25 since 22 Nov, setter none". */
+/** The entries of one project, kind and setter: "weatherorb review x3 since 22 Nov, setter lead". */
 export const StaleWaitGroup = z
   .strictObject({
     project: z.string(),
@@ -2994,6 +2994,20 @@ export const StaleWaitGroup = z
   .meta({ id: 'StaleWaitGroup' })
 export type StaleWaitGroup = z.infer<typeof StaleWaitGroup>
 
+/**
+ * The Issues that would be stale but end by themselves or were stopped on purpose: a queue or project drain, a timer,
+ * date or date gate still ahead, a pause of the Issue or its plan, or an edge or chain whose every open root is one of
+ * these. They are in no `count`, `entries` or `groups`; `timer` also covers a date gate.
+ */
+export const StaleWaitParked = z
+  .strictObject({
+    count: z.number().int().min(0),
+    /** largest first */
+    byKind: z.array(z.strictObject({ kind: z.enum(STALE_WAIT_KINDS), count: z.number().int().min(1) })),
+  })
+  .meta({ id: 'StaleWaitParked' })
+export type StaleWaitParked = z.infer<typeof StaleWaitParked>
+
 /** The Issues held or waiting for `thresholdHours` or more with no act touching them in that time (`GET /v1/stale-waits`). */
 export const StaleWaitsModel = z
   .strictObject({
@@ -3002,6 +3016,7 @@ export const StaleWaitsModel = z
     /** false: the capacity use case gave no queue reasons, so held Issues are unknown and `count` is short of them */
     queueRead: z.boolean(),
     count: z.number().int().min(0),
+    parked: StaleWaitParked,
     /** largest first */
     groups: z.array(StaleWaitGroup),
     /** the oldest wait first */

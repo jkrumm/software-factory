@@ -8,7 +8,7 @@ Nothing in the queue waits without someone acting on it. The Queue Manager order
 
 ## Figure
 
-Stale waits: Issues waiting past 72 hours with no act by anyone. 28 on 5 December. Beside it: hours with an account free and nothing ready. The shift's end state line reports the first as "from to".
+Stale waits: Issues waiting past 72 hours with no act by anyone. 28 on 5 December. Parked Issues are not stale and are counted apart: a drain, a timer, date or date gate still ahead, a pause, or a chain whose every root is one of these. Beside it: hours with an account free and nothing ready. The shift's end state line reports the first as "from to".
 
 ## Wakes on
 

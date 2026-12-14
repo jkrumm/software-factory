@@ -6,11 +6,13 @@ import {
   type StaleWaitEntry,
   type StaleWaitGroup,
   type StaleWaitKind,
+  type StaleWaitParked,
   type StaleWaitsModel,
 } from '@software-factory/contract'
 import { projectOf } from '../kernel/project-of.ts'
+import { notBeforeMs } from './chain.ts'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, switchesOf } from './flow.ts'
-import { holdOf, type PulseFacts, type PulseIssue } from './pulse.ts'
+import { drainOf, holdOf, type PulseFacts, type PulseIssue } from './pulse.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO } from './work.ts'
 
 const HOUR_MS = 3_600_000
@@ -30,6 +32,15 @@ export interface WaitFacts {
   holds: string | null
 }
 
+/** What keeps one Issue from starting or resuming, beside a drain or a pause: its open edges, gates and pending rows. */
+export interface OpenWaits {
+  /** `until`: the end of a days hold after a closed blocker; `broken`: the blocker closed without shipping */
+  edges: readonly { after: string; until: string | null; broken: boolean }[]
+  gates: readonly { kind: string; ref: string }[]
+  /** it waits for a row that has no Issue yet */
+  pending: boolean
+}
+
 export interface LastAct {
   at: Date
   actor: string
@@ -43,6 +54,8 @@ export interface StaleWaitFacts {
   /** per waiting Issue */
   waits: ReadonlyMap<string, WaitFacts>
   lastActs: ReadonlyMap<string, LastAct>
+  /** per Issue; absent: nothing but its own state holds it */
+  openWaits: ReadonlyMap<string, OpenWaits>
   switches: PulseFacts['switches']
   blockers: PulseFacts['blockers']
   projectOf: PulseFacts['projectOf']
@@ -92,15 +105,66 @@ const dayOf = (iso: string): string => {
 const setterOf = (actor: string | null): string => (actor === null || actor === 'factory' ? 'none' : actor)
 
 /**
+ * Whether an Issue's wait ends by itself or was stopped on purpose: a drain, a timer, date or date gate still ahead, a
+ * pause of it or its plan, or edges whose every open root is one of these. A wait with no stated end, a time that has
+ * passed and a cycle are not.
+ */
+function parkedBy(facts: StaleWaitFacts): (id: string) => boolean {
+  const nowMs = facts.now.getTime()
+  const issues = new Map(facts.issues.map((issue) => [issue.id, issue]))
+  const ahead = (at: string | null | undefined): boolean => at != null && notBeforeMs(at) > nowMs
+  const parked = (id: string, path: Set<string>): boolean => {
+    const issue = issues.get(id)
+    if (!issue || path.has(id)) return false
+    const waits = facts.openWaits.get(id)
+    const behind: string[] = []
+    const ends: boolean[] = []
+    if (issue.state === 'waiting') {
+      if (issue.waitReason === 'paused') return true
+      if (issue.waitReason === 'timer') return ahead(facts.waits.get(id)?.until)
+      if (issue.waitReason !== 'dependency') return false
+      // a blocker the wait names with no edge of its own
+      const edged = new Set(waits?.edges.map((edge) => edge.after))
+      behind.push(...(facts.waits.get(id)?.after ?? []).filter((after) => issues.has(after) && !edged.has(after)))
+    } else if (issue.state === 'queued' || issue.state === 'settling') {
+      const kind = issue.queue?.kind
+      if (kind === 'plan_paused' || kind === 'plan_shelved' || drainOf(issue, facts)) return true
+      if (kind === 'date') ends.push(ahead(issue.queue?.opensAt))
+    } else return false
+    for (const edge of waits?.edges ?? []) {
+      if (edge.broken) ends.push(false)
+      else if (edge.until !== null) ends.push(ahead(edge.until))
+      else behind.push(edge.after)
+    }
+    ends.push(...(waits?.gates ?? []).map((gate) => gate.kind === 'date' && ahead(gate.ref)))
+    if (waits?.pending) ends.push(false)
+    path.add(id)
+    ends.push(...behind.map((after) => parked(after, path)))
+    path.delete(id)
+    return ends.length > 0 && ends.every(Boolean)
+  }
+  return (id) => parked(id, new Set())
+}
+
+const parkedModel = (kinds: ReadonlyMap<StaleWaitKind, number>): StaleWaitParked => ({
+  count: [...kinds.values()].reduce((sum, count) => sum + count, 0),
+  byKind: [...kinds]
+    .map(([kind, count]) => ({ kind, count }))
+    .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind)),
+})
+
+/**
  * The Issues whose wait or hold has run `STALE_WAIT_HOURS` or more with no act touching them in that time, grouped by
  * project, kind and setter. Pure over its facts, so a fixture answers it. A wait is a `waiting` Issue; a hold is a queued
  * one the Pulse counts as held (a drain, a date, a gate, a chain or a paused plan), read with the Pulse's own
- * `holdOf`. A shelved plan's Issues are counted out.
+ * `holdOf`. A shelved plan's Issues are counted out; a parked one (`parkedBy`) is counted apart.
  */
 export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   const limit = STALE_WAIT_HOURS * HOUR_MS
   const nowMs = facts.now.getTime()
   const entries: StaleWaitEntry[] = []
+  const isParked = parkedBy(facts)
+  const parked = new Map<StaleWaitKind, number>()
   for (const issue of facts.issues) {
     const waiting = issue.state === 'waiting'
     if (!waiting && pulseStateOf({ state: issue.state, queueKind: issue.queue?.kind ?? null }) !== 'held') continue
@@ -131,18 +195,19 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
       // held since the later of the Issue's own move into the queue and the switch that holds it
       since = new Date(Math.max(issue.since.getTime(), Date.parse(hold.since)))
       setter = setterOf(hold.setBy)
+      // a drain is always parked, so its root is never shown
       root =
-        hold.kind === 'drain'
-          ? `switch ${hold.project ?? 'queue'}`
-          : hold.kind === 'date'
-            ? hold.until
-            : hold.kind === 'chain'
-              ? hold.after
-              : (issue.queue?.message ?? hold.kind)
+        hold.kind === 'date' ? hold.until : hold.kind === 'chain' ? hold.after : (issue.queue?.message ?? hold.kind)
     }
     if (nowMs - since.getTime() < limit) continue
     const act = facts.lastActs.get(issue.id) ?? null
     if (act && nowMs - act.at.getTime() < limit) continue
+    if (isParked(issue.id)) {
+      // a gate that is parked is a date gate: it waits for the clock
+      const as = kind === 'gate' || kind === 'review' ? 'timer' : kind
+      parked.set(as, (parked.get(as) ?? 0) + 1)
+      continue
+    }
     const project = facts.projectOf(issue.repo)
     const redacted = facts.hidden(project)
     entries.push({
@@ -180,6 +245,7 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
     thresholdHours: STALE_WAIT_HOURS,
     queueRead: facts.queueRead,
     count: entries.length,
+    parked: parkedModel(parked),
     groups: [...grouped.values()].sort((a, b) => b.count - a.count || a.since.localeCompare(b.since)),
     entries,
   }
@@ -200,7 +266,16 @@ const WaitRow = z.object({
   by: z.string().nullable(),
 })
 const ActRow = z.object({ id: z.string(), at: z.date(), actor: z.string(), kind: z.string() })
-const EdgeRow = z.object({ issue_id: z.string(), after_issue: z.string() })
+const EdgeRow = z.object({
+  issue_id: z.string(),
+  after_issue: z.string(),
+  days: z.number().nullable(),
+  broken: z.boolean(),
+  after_closed: z.boolean(),
+  closed_at: z.date().nullable(),
+})
+const GateRow = z.object({ issue_id: z.string(), kind: z.string(), ref: z.string() })
+const PendingRow = z.object({ issue_id: z.string() })
 const ProjectRow = z.object({ name: z.string(), repo: z.string() })
 
 /**
@@ -219,7 +294,7 @@ export async function readStaleWaits(
   const { now } = options
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
   const hidden = (project: string): boolean => options.redact === true && isWorkRepo(project, openProjects)
-  const [open, waitRows, actRows, edgeRows, projectRows, switchRows] = await Promise.all([
+  const [open, waitRows, actRows, edgeRows, gateRows, pendingRows, projectRows, switchRows] = await Promise.all([
     readOpenIssueRows(sql),
     sql`
       SELECT i.id, e.wait, s.at AS began, s.actor AS by
@@ -240,13 +315,33 @@ export async function readStaleWaits(
         ORDER BY x.version DESC LIMIT 1
       ) a ON true
       WHERE i.state IN ('waiting', 'queued', 'settling')` as Promise<unknown[]>,
+    // every unsatisfied edge that holds: an open blocker, a days hold still running and a broken one
     sql`
-      SELECT e.issue_id, e.after_issue FROM factory.planning_edges e
+      SELECT e.issue_id, e.after_issue, e.days, e.held_at IS NOT NULL AS broken, b.state = 'closed' AS after_closed,
+        c.at AS closed_at
+      FROM factory.planning_edges e
       JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
-      JOIN factory.issues b ON b.id = e.after_issue AND b.state <> 'closed'
-      WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs') ORDER BY e.issue_id, e.after_issue` as Promise<
-      unknown[]
-    >,
+      JOIN factory.issues b ON b.id = e.after_issue
+      LEFT JOIN LATERAL (
+        SELECT x.at FROM factory.issue_events x
+        WHERE b.state = 'closed' AND x.issue_id = b.id AND x.result = 'applied' AND x.to_state = 'closed'
+        ORDER BY x.version DESC LIMIT 1
+      ) c ON true
+      WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')
+        AND (b.state <> 'closed' OR e.held_at IS NOT NULL OR e.days IS NOT NULL)
+      ORDER BY e.issue_id, e.after_issue` as Promise<unknown[]>,
+    sql`
+      SELECT g.issue_id, g.kind, g.ref FROM factory.planning_gates g
+      JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+      WHERE g.passed_at IS NULL` as Promise<unknown[]>,
+    // a row file's wait on a row that has no Issue yet: the last event of the pair is `added`
+    sql`
+      SELECT p.issue_id FROM (
+        SELECT DISTINCT ON (issue_id, target, kind) issue_id, kind, op
+        FROM factory.edge_events WHERE position(':' in target) > 0
+        ORDER BY issue_id, target, kind, id DESC
+      ) p JOIN factory.issues i ON i.id = p.issue_id AND i.state <> 'closed'
+      WHERE p.op = 'added' AND p.kind IN ('after', 'needs')` as Promise<unknown[]>,
     sql`SELECT name, repo FROM factory.planning_projects` as Promise<unknown[]>,
     sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states` as Promise<
       unknown[]
@@ -270,6 +365,28 @@ export async function readStaleWaits(
     const row = ActRow.parse(raw)
     lastActs.set(row.id, { at: row.at, actor: row.actor, kind: row.kind })
   }
+  const edges = edgeRows.map((raw) => EdgeRow.parse(raw))
+  const openWaits = new Map<
+    string,
+    { edges: OpenWaits['edges'][number][]; gates: OpenWaits['gates'][number][]; pending: boolean }
+  >()
+  const waitsOf = (id: string) => {
+    const seen = openWaits.get(id) ?? { edges: [], gates: [], pending: false }
+    openWaits.set(id, seen)
+    return seen
+  }
+  for (const edge of edges) {
+    const until =
+      edge.days !== null && edge.closed_at !== null
+        ? new Date(edge.closed_at.getTime() + edge.days * 24 * HOUR_MS).toISOString()
+        : null
+    waitsOf(edge.issue_id).edges.push({ after: edge.after_issue, until, broken: edge.broken })
+  }
+  for (const raw of gateRows) {
+    const row = GateRow.parse(raw)
+    waitsOf(row.issue_id).gates.push({ kind: row.kind, ref: row.ref })
+  }
+  for (const raw of pendingRows) waitsOf(PendingRow.parse(raw).issue_id).pending = true
   const projectName = (repo: string): string => projectOf(projects, repo)?.name ?? repo
   return staleWaitsOf({
     now,
@@ -284,13 +401,16 @@ export async function readStaleWaits(
     })),
     waits,
     lastActs,
+    openWaits,
     switches: switchesOf(
       liveQueueRows(
         switchRows.map((raw) => QueueRow.parse(raw)),
         now,
       ),
     ),
-    blockers: new Map(edgeRows.map((raw) => EdgeRow.parse(raw)).map((row) => [row.issue_id, row.after_issue] as const)),
+    blockers: new Map(
+      edges.filter((edge) => !edge.after_closed).map((edge) => [edge.issue_id, edge.after_issue] as const),
+    ),
     projectOf: projectName,
     hidden,
     nameOf: (project) => (hidden(project) ? REDACTED_REPO : project),

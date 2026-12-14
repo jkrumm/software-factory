@@ -49,7 +49,7 @@ The December design (lens D5, Words) fixes one word per thing. A word in a **Ret
 | **Runway** | How long the open work lasts at the pace the leads deliver, per project and in all; date and owner waits are not in it | |
 | **Product** | The name that groups plans and repos on the board | endeavour |
 | **Upkeep plan** | A product's standing plan: a figure's bound, a weekly budget, no-gos | mandate |
-| **Stale waits** | Issues held or waiting 72 hours with no act | stale holds |
+| **Stale waits** | Issues held or waiting 72 hours with no act, parked ones left out | stale holds |
 | **Packet** | The summary in code that a sitting or a shift starts from | |
 | **Referral** | One member asking another, or planning, to act with a verb it owns (`team refer`, `take`, `decline`) | hand-off |
 | **Idea** | An `Idea:` line or a member's finding outside an upkeep plan, read by the next sitting | proposal |

@@ -119,7 +119,7 @@ const wordOf = (issue: PulseIssue): string =>
   'unknown'
 
 /** The drain that holds an Issue: its project's own, else the whole queue's. */
-function drainOf(issue: Pick<PulseIssue, 'repo'>, facts: Pick<PulseFacts, 'projectOf' | 'switches'>) {
+export function drainOf(issue: Pick<PulseIssue, 'repo'>, facts: Pick<PulseFacts, 'projectOf' | 'switches'>) {
   const project = facts.projectOf(issue.repo)
   const own = facts.switches.projects[project]
   if (own?.state === 'drain') return { project: project as string | null, switch: own }

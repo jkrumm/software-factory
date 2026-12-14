@@ -24,10 +24,6 @@ function releaseOf(entry: StaleWaitEntry): string {
   const look = `factory issue show ${entry.issue}`
   if (root === null) return look
   switch (kind) {
-    case 'drain':
-      return root === 'switch queue'
-        ? 'factory queue set run'
-        : `factory queue set run --project ${root.slice('switch '.length)}`
     case 'timer':
       return `ends by itself at ${root}`
     case 'dependency':
@@ -41,7 +37,7 @@ function releaseOf(entry: StaleWaitEntry): string {
   }
 }
 
-/** One line per project, kind and setter, the oldest first: a drain of 25 Issues is one line. */
+/** One line per project, kind and setter, the oldest first. */
 export function staleSection(stale: StaleWaitsModel | null): string[] {
   if (!stale) return ['- stale waits unread']
   const lines = stale.groups
@@ -51,12 +47,19 @@ export function staleSection(stale: StaleWaitsModel | null): string[] {
       const mine = stale.entries.filter(
         (entry) => entry.project === group.project && entry.kind === group.kind && entry.setter === group.setter,
       )
-      // each switch a drain names has to be set; any other group, and a work repo's drain with no switch, is begun at its oldest
-      const switches = group.kind === 'drain' ? mine.filter((entry) => entry.root !== null) : []
-      const ends = [...new Set((switches.length > 0 ? switches : mine.slice(0, 1)).map(releaseOf))]
-      return `- ${group.words}: ${ends.join('; ')}`
+      // a group is begun at its oldest
+      const oldest = mine[0]
+      return oldest ? `- ${group.words}: ${releaseOf(oldest)}` : `- ${group.words}`
     })
-  return [...lines, ...(stale.queueRead ? [] : ['- held Issues unread: the queue read failed'])]
+  const { count, byKind } = stale.parked
+  const parked = byKind.map((entry) => `${entry.kind} x${entry.count}`).join(', ')
+  return [
+    ...lines,
+    ...(count > 0
+      ? [`- parked, not stale: ${count} (${parked}); they end by themselves or were stopped on purpose`]
+      : []),
+    ...(stale.queueRead ? [] : ['- held Issues unread: the queue read failed']),
+  ]
 }
 
 /** The sets of nodes that wait on each other over open edges (Tarjan), each sorted. */

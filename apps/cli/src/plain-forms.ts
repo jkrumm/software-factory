@@ -103,7 +103,13 @@ export function pulsePlain(data: unknown): string {
 export function staleWaitsPlain(data: unknown): string {
   const model = data as StaleWaitsModel
   const head = `${model.count} stale waits (${model.thresholdHours} h or more, no act)${model.queueRead ? '' : ': held Issues unread'}`
-  return [head, ...model.groups.map((group) => group.words)].join('\n')
+  const { count, byKind } = model.parked
+  const parked = byKind.map((entry) => `${entry.kind} x${entry.count}`).join(', ')
+  return [
+    head,
+    ...model.groups.map((group) => group.words),
+    ...(count > 0 ? [`${count} parked, not counted: ${parked}`] : []),
+  ].join('\n')
 }
 
 const teamFigure = (figure: TeamFigure | null): string => {
