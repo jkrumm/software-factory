@@ -95,6 +95,13 @@ export function describeEvent(kind: string, payload: unknown): string {
           : 'Moved up from the light seat to the lead seat',
         field(payload, 'why'),
       )
+    case 'handed_over':
+      return after(
+        field(payload, 'back')
+          ? 'The landing was handed back to the seat that built it'
+          : 'The landing was handed to a light session',
+        field(payload, 'why'),
+      )
     case 'woken':
       return after('Woken', field(payload, 'detail'))
     case 'shipped':

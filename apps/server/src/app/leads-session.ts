@@ -1,5 +1,5 @@
 import type { LeadSession } from '@software-factory/contract'
-import { leadBranch, leadKey } from '../domains/leads/names.ts'
+import { leadKey } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
@@ -21,7 +21,7 @@ export async function leadSession(deps: LeadDeps, issue: IssueId): Promise<Resul
       key: name,
       terminal: row.terminal,
       worktree: row.worktreePath,
-      branch: leadBranch(issue, attempt),
+      branch: row.branch,
       state: view.state,
       turns: view.turns,
       lastEventAt: view.lastEventAt?.toISOString() ?? null,

@@ -552,6 +552,8 @@ export interface KeptWorktree {
   attempt: number
   repo: string
   path: string
+  /** the branch of the attempt's row: an attempt that took over a landing runs on an earlier one's */
+  branch: string
   /** the reason stored with it (may also carry branch notes) */
   kept: string | null
 }

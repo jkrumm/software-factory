@@ -174,7 +174,10 @@ const leadGone = (ctx: Ctx<'lead_gone'>): Cell => {
   if (ctx.event.payload.attempt !== issue.attempt) {
     return ignore(`lead_gone is for attempt ${ctx.event.payload.attempt}; the Issue is on attempt ${issue.attempt}`)
   }
-  if (issue.restarts < MAX_RESTARTS) return { to: 'queued', effects: [finalize(issue.id, issue.attempt)] }
+  // A gone lead of a handed-over landing keeps the worktree: the next one lands from it.
+  if (issue.restarts < MAX_RESTARTS) {
+    return { to: 'queued', effects: [finalize(issue.id, issue.attempt, undefined, issue.landing !== undefined)] }
+  }
   const detail = `the lead was gone ${issue.restarts + 1} times: ${ctx.event.payload.detail}`
   return { to: 'waiting', wait: { reason: 'lead_gone', detail }, effects: [] }
 }
@@ -658,6 +661,39 @@ const moveUp = (ctx: Ctx<'moved_up'>): Cell => {
   return { to: 'queued', effects: [finalize(issue.id, issue.attempt)] }
 }
 
+/**
+ * The landing is handed to a light session, or handed back (`app/landing-handover.ts` says who qualifies): the attempt
+ * ends and the Issue queues again, in the same worktree. Once each way: a second handover is refused.
+ */
+const handOver = (ctx: Ctx<'handed_over'>): Cell => {
+  const { issue, event } = ctx
+  const { attempt, back, ask } = event.payload
+  if (attempt !== issue.attempt) {
+    return ignore(`handed_over is for attempt ${attempt}; the Issue is on attempt ${issue.attempt}`)
+  }
+  if (issue.wait && WAITS[issue.wait.reason].exit === 'person') {
+    return refuse(
+      `it waits for a ${issue.wait.reason}: that ends with its answer first: answer it with ${answerOf(issue.wait)}`,
+    )
+  }
+  const taken = back
+    ? issue.landing === undefined || issue.landing.back === true
+    : issue.landing !== undefined || issue.ranOn === undefined
+  if (taken) {
+    return refuse(
+      back
+        ? `no landing was handed to this lead, so there is none to hand back: report a stall with \`factory issue block ${issue.id} --attempt ${issue.attempt} --reason "..."\``
+        : `its landing was handed over once already, or its lead's seat is unknown: ${show(issue)} says where it stands`,
+    )
+  }
+  if (!ask) return { to: 'queued', effects: [finalize(issue.id, issue.attempt, undefined, true)] }
+  const asked = next(issue)
+  return {
+    to: 'queued',
+    effects: [noteLead(issue.id, issue.attempt, asked, asked), finalize(issue.id, issue.attempt, asked, true)],
+  }
+}
+
 const reopen = (ctx: Ctx<'reopened'>): Cell => {
   const closedAt = ctx.issue.closedAt
   if (closedAt && ctx.now.getTime() - closedAt.getTime() > REOPEN_WINDOW_MS) {
@@ -691,6 +727,7 @@ export const TABLE: Table = {
     deferred: noLeadYet,
     stalled: said('settling: no lead is working'),
     moved_up: noLeadYet,
+    handed_over: noLeadYet,
     woken: said('it is not waiting'),
     shipped: noLeadYet,
     watch_passed: said('it is not watching'),
@@ -719,6 +756,7 @@ export const TABLE: Table = {
     deferred: noLeadYet,
     stalled: said('queued: no lead is working'),
     moved_up: noLeadYet,
+    handed_over: noLeadYet,
     woken: said('it is not waiting'),
     shipped: noLeadYet,
     watch_passed: said('it is not watching'),
@@ -747,6 +785,7 @@ export const TABLE: Table = {
     deferred: deferredBy(defer),
     stalled: stall,
     moved_up: moveUp,
+    handed_over: handOver,
     woken: said('it is not waiting'),
     shipped: ship,
     watch_passed: said('it is not watching'),
@@ -776,6 +815,7 @@ export const TABLE: Table = {
     stalled: (ctx) =>
       ctx.event.payload.cause === 'blocked' ? fromTimer(stall)(ctx) : ignore('waiting: no lead turn is running'),
     moved_up: moveUp,
+    handed_over: handOver,
     woken: wake,
     shipped: fromTimer(ship),
     watch_passed: said('it is not watching'),
@@ -804,6 +844,7 @@ export const TABLE: Table = {
     deferred: deferWatching,
     stalled: (ctx) => (ctx.event.actor === 'lead' ? refuse(watchHint(ctx.issue)) : ignore('watching')),
     moved_up: moveUp,
+    handed_over: said('watching: the attempt shipped'),
     woken: said('it is not waiting'),
     shipped: watchIsOn,
     watch_passed: watchPassed,
@@ -832,6 +873,7 @@ export const TABLE: Table = {
     deferred: isClosed,
     stalled: said('it is closed'),
     moved_up: said('it is closed'),
+    handed_over: said('it is closed'),
     woken: said('it is closed'),
     shipped: isClosed,
     watch_passed: said('it is closed'),

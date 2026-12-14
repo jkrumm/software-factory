@@ -97,6 +97,8 @@ export const PAYLOADS = {
         program: text.optional(),
         rule: text.optional(),
         moveUp: z.literal(true).optional(),
+        /** the light session that took over a landing: it built nothing, so the seat figures credit the attempt before it */
+        landing: z.literal(true).optional(),
       })
       .optional(),
     /** the reviewer row the lead's reviews were assigned (`reviewer` or `reviewer-cheap`, `domains/leads/reviewer.ts`); old events carry none */
@@ -225,6 +227,19 @@ export const PAYLOADS = {
     /** the factory asked the leaving lead for its handover (the lead row's step, a sign other than an out-of-depth block): the finalize waits for the answer */
     ask: z.literal(1).optional(),
   }),
+  /**
+   * `factory land` reached the merge window: the lead's attempt ends and a session on the light row lands it, once per
+   * Issue. `back`: that session could not land, and the Issue queues for the seat that built it.
+   */
+  handed_over: z.object({
+    attempt,
+    why: text,
+    back: z.literal(true).optional(),
+    /** the factory asked the leaving lead for its handover: the finalize waits for the answer */
+    ask: z.literal(1).optional(),
+    /** `back`: the light session's own handover, the `--reason` of its block */
+    handover: text.optional(),
+  }),
   /** a wait ended without a person; `since` names the wait */
   woken: z.object({ since: z.number().int().min(1), detail: text }),
   /** the lead landed and deployed: the watch begins */
@@ -302,6 +317,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   deferred: ['lead', 'steward'],
   stalled: ['lead', 'factory'],
   moved_up: ['factory'],
+  handed_over: ['factory'],
   woken: ['factory', 'steward', 'owner', 'orchestrator', 'owner:hermes'],
   shipped: ['lead'],
   watch_passed: ['factory'],

@@ -155,8 +155,9 @@ function checkShape(issue: Issue, now: Date, fail: (what: string) => never): voi
   }
   if (WAITS[wait.reason].exit === 'machine') {
     // The lead's own verbs leave a timer wait too, but the lead is not the machine: the clock or the steward must.
-    // `moved_up` leaves a wait only for a light lead that struggled: it is no exit the wait can count on.
-    const counted = exits.filter((event) => event.kind !== 'moved_up')
+    // `moved_up` leaves a wait only for a light lead that struggled, `handed_over` only for one that asks to land: neither
+    // is an exit the wait can count on.
+    const counted = exits.filter((event) => event.kind !== 'moved_up' && event.kind !== 'handed_over')
     if (!counted.some((event) => (event.actor === 'factory' || event.actor === 'steward') && leaves(event))) {
       fail(`the machine wait ${wait.reason} has no exit`)
     }

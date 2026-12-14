@@ -50,7 +50,8 @@ export function worktreeOwners(
   const ownerOf = (cwd: string): number => {
     let best = -1
     paths.forEach((path, index) => {
-      if (inside(cwd, path) && (best < 0 || path.length > (paths[best]?.length ?? 0))) best = index
+      // Two attempts of one tree (a handed-over landing): the later one, listed after, is the one running in it.
+      if (inside(cwd, path) && (best < 0 || path.length >= (paths[best]?.length ?? 0))) best = index
     })
     return best
   }

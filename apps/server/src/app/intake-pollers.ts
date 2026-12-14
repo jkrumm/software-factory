@@ -43,7 +43,11 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
       for (const candidate of candidates) {
         const issue = await loadIssue(s.work, candidate.id)
         if (!issue || (issue.state !== 'working' && issue.state !== 'watching')) continue
-        if (!pulls.has(leadBranch(issue.id, issue.attempt))) continue
+        // An attempt that took over a landing runs on an earlier attempt's branch.
+        const branches = issue.landing
+          ? Array.from({ length: issue.attempt }, (_, i) => leadBranch(issue.id, i + 1))
+          : [leadBranch(issue.id, issue.attempt)]
+        if (!branches.some((branch) => pulls.has(branch))) continue
         const noted = await recordIn(s.work, deps, {
           issueId: issue.id,
           key: keyOf('noted', 'red-branch', red.issue, issue.id),

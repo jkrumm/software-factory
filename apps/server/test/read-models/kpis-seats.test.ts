@@ -3,7 +3,7 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
 import { costOfIssues } from '../../src/read/kpis.ts'
-import { readSeatKpis, readTripwire } from '../../src/read/kpis-seats.ts'
+import { readSeatKpis, readTripwire, factsOf } from '../../src/read/kpis-seats.ts'
 
 /**
  * The light seat's four figures and the tripwire over a real Postgres, worked out by hand from one fixture. Six Issues
@@ -405,5 +405,25 @@ describe('the move-up steps, the filed seats and the move-up seat of the lead ro
     expect(leadMoveUp.movedUpMs).toBe(37.5 * MIN)
     expect(leadMoveUp.movedUpCost).toBeCloseTo(2)
     expect(lead).toMatchObject({ issues: 1, movedUp: 0, movedUpShare: null })
+  })
+})
+
+test('a watch shipped by the session that took over a landing is credited to the attempt that built the change', async () => {
+  const LATER = new Date('2031-03-10T12:00:00Z')
+  const at = (minutes: number) => new Date(LATER.getTime() - 24 * 3_600_000 + minutes * MIN)
+  await filed('issue_900', at(0))
+  await started('issue_900', 2, 1, at(1), 'hygiene:links')
+  await event('issue_900', 3, 'lead_started', at(2), {
+    attempt: 2,
+    terminal: 't',
+    seat: { tier: 'haiku', effort: 'high', role: 'light', landing: true },
+  })
+  await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at)
+    VALUES ('w:900', 'issue_900', 2, 1, ${at(3)}, 0, 'passed', ${at(4)})`
+  const window = { from: new Date(LATER.getTime() - 7 * 24 * 3_600_000), to: LATER }
+  const facts = await factsOf(sql, window, LATER)
+  expect(facts.find((fact) => fact.issue_id === 'issue_900')).toMatchObject({
+    first_watch_light: true,
+    first_watch_role: 'light',
   })
 })

@@ -68,6 +68,11 @@ function item(record: HistoryRecord): string | null {
       return field(record, 'ask') === 1
         ? `you are being moved up: ${oneLine(field(record, 'why'))}. A stronger lead takes the Issue over and reads only your handover and your branch. Push your branch if it holds work, then write the handover as your final message and end the turn: what the Issue needs, what you tried, what failed and why, the state of the branch, what you would do next`
         : null
+    case 'handed_over':
+      // The way back carries no question: the light session's block said what it had to say.
+      return field(record, 'ask') === 1
+        ? `${oneLine(field(record, 'why'))}: a light session lands this Issue now, so do not run factory land, deploy or ship. Write the handover as your final message and end the turn: the land command with its flags, the state of the branch, each acceptance line as met or not and how to check it, your Decided lines word for word, the deploy and verify steps, and what is still open`
+        : null
     case 'woken':
       return `your wait is over: ${oneLine(field(record, 'detail'))}`
     case 'regressed':

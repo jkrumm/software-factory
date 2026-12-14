@@ -3,6 +3,8 @@ import {
   CloseBody,
   DeferBody,
   ErrorBody,
+  HandOverAnswer,
+  HandOverBody,
   LeadSession,
   LeadVerbAnswer,
   type LeadSession as LeadSessionType,
@@ -22,6 +24,7 @@ export interface LeadRoutes {
   close(issue: IssueId, body: CloseBody): Promise<Written>
   defer(issue: IssueId, body: DeferBody): Promise<Written>
   block(issue: IssueId, body: BlockBody): Promise<Written>
+  handOver(issue: IssueId, body: HandOverBody): Promise<Result<HandOverAnswer, IssueWriteError | PortError>>
   session(issue: IssueId): Promise<Result<LeadSessionType | null, PortError>>
 }
 
@@ -76,11 +79,18 @@ function answer(written: Written): Answer {
   }
 }
 
+/** A hand-over's refusals read as every verb's: an unknown Issue 404, a lost write 409, the rest 503. */
+function handOverAnswer(error: IssueWriteError | PortError): { status: 404 | 409 | 503; body: ErrorBody } {
+  const out = answer(err(error))
+  return out.status === 200 ? { status: 503, body: failure('unavailable', 'unavailable') } : out
+}
+
 /** A server built without the leads (the generator, a test of another route) still has the routes in its document. */
 const unwired: LeadRoutes = {
   close: async () => err(portError('gone', 'the leads are not wired into this server')),
   defer: async () => err(portError('gone', 'the leads are not wired into this server')),
   block: async () => err(portError('gone', 'the leads are not wired into this server')),
+  handOver: async () => err(portError('gone', 'the leads are not wired into this server')),
   session: async () => err(portError('gone', 'the leads are not wired into this server')),
 }
 
@@ -145,6 +155,33 @@ export const leadRoutes = (wired: LeadRoutes | undefined) => {
         detail: {
           operationId: 'issue.defer',
           summary: 'the lead waits until a time, until other Issues close, or until a release or pull request',
+        },
+      },
+    )
+    .post(
+      '/v1/issues/:id/hand-over',
+      async ({ params, body, status }) => {
+        const issue = issueOf(params.id)
+        if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
+        const written = await routes.handOver(issue, body)
+        if (written.ok) return status(200, written.value)
+        const out = handOverAnswer(written.error)
+        switch (out.status) {
+          case 404:
+            return status(404, out.body)
+          case 409:
+            return status(409, out.body)
+          default:
+            return status(503, out.body)
+        }
+      },
+      {
+        params: z.object({ id: z.string() }),
+        body: HandOverBody,
+        response: { 200: HandOverAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'issue.hand-over',
+          summary: 'factory land reached the merge window: a light session takes the landing, or the caller lands',
         },
       },
     )

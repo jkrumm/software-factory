@@ -126,6 +126,12 @@ export interface Issue {
   movedUp: number
   /** the role table's row the next lead starts on after a move-up that did not go to the lead row (`strong`); absent: the lead row */
   movedTo?: string
+  /**
+   * set once `factory land` handed the landing to a light session: `from` is the seat that built the change, `back` that the
+   * light session gave it back to that seat, `spent` that the lead it came back to was moved up since, so the move-up names
+   * the next seat again. A set value is never set again (the handover happens once per Issue).
+   */
+  landing?: { from: NonNullable<Issue['ranOn']>; back?: true; spent?: true }
   /** the lead number: 0 until admitted, one more with every admission */
   attempt: number
   /** how many times it shipped; the current watch is this number */

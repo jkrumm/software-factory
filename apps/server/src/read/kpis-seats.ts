@@ -100,6 +100,11 @@ const stepOf = (move: MoveFact): Step => (move.move_to === 'strong' ? 'lead' : '
  * rule seated it, `filed` when the Issue was filed or seated with a seat, else `lead`) and what became of it, up to `now`.
  */
 export async function factsOf(sql: SQL, w: Window, now: Date): Promise<Fact[]> {
+  // The attempt a watch is credited to: the one that shipped, or, for a session that only took over its landing, the newest
+  // attempt before it that built the change.
+  const builtBy = sql.unsafe(`(SELECT max((b.payload->>'attempt')::int) FROM factory.issue_events b
+    WHERE b.issue_id = w.issue_id AND b.kind = 'lead_started' AND b.result = 'applied'
+      AND (b.payload->>'attempt')::int <= w.attempt AND (b.payload->'seat'->>'landing') IS DISTINCT FROM 'true')`)
   const rows: unknown[] = await sql`
     WITH first AS (
       SELECT DISTINCT ON (e.issue_id) e.issue_id, e.at, e.payload->'seat'->>'rule' AS rule, e.payload->'seat'->>'role' AS role,
@@ -138,17 +143,17 @@ export async function factsOf(sql: SQL, w: Window, now: Date): Promise<Fact[]> {
       (SELECT EXISTS (
           SELECT 1 FROM factory.issue_events l
           WHERE l.issue_id = c.issue_id AND l.kind = 'lead_started' AND l.result = 'applied'
-            AND (l.payload->>'attempt')::int = w.attempt AND l.payload->'seat'->>'rule' IS NOT NULL)
+            AND (l.payload->>'attempt')::int = ${builtBy} AND l.payload->'seat'->>'rule' IS NOT NULL)
         FROM factory.quality_watches w WHERE w.issue_id = c.issue_id AND w.watch = 1) AS first_watch_light,
       (SELECT l.payload->'seat'->>'role'
         FROM factory.quality_watches w
         JOIN factory.issue_events l ON l.issue_id = w.issue_id AND l.kind = 'lead_started' AND l.result = 'applied'
-          AND (l.payload->>'attempt')::int = w.attempt
+          AND (l.payload->>'attempt')::int = ${builtBy}
         WHERE w.issue_id = c.issue_id AND w.watch = 1 ORDER BY l.version DESC LIMIT 1) AS first_watch_role,
       (SELECT EXISTS (
           SELECT 1 FROM factory.issue_events l
           WHERE l.issue_id = c.issue_id AND l.kind = 'lead_started' AND l.result = 'applied'
-            AND (l.payload->>'attempt')::int = w.attempt
+            AND (l.payload->>'attempt')::int = ${builtBy}
             AND coalesce((l.payload->'seat'->>'role') = 'lead' AND (l.payload->'seat'->>'moveUp') = 'true', false))
         FROM factory.quality_watches w WHERE w.issue_id = c.issue_id AND w.watch = 1) AS first_watch_move_up,
       (SELECT count(*) FROM factory.quality_watches w
@@ -302,6 +307,8 @@ const AttemptFact = z.object({
   rule: z.string().nullable(),
   /** the attempt ran under a move-up seat: a filed lead-row seat that asked for the move-up (`moveUp`) */
   move_up: z.boolean(),
+  /** the light session of a handed-over landing: it is no attempt of the lead row's */
+  landing: z.boolean(),
   /** ms from the attempt's start to its move-up; null when it was not moved up */
   moved_after_ms: z.coerce.number().nullable(),
 })
@@ -313,6 +320,7 @@ async function attemptsOf(sql: SQL, issues: readonly string[]): Promise<AttemptF
   const rows: unknown[] = await sql`
     SELECT l.issue_id, (l.payload->>'attempt')::int AS attempt, l.payload->'seat'->>'rule' AS rule,
       coalesce((l.payload->'seat'->>'role') = 'lead' AND (l.payload->'seat'->>'moveUp') = 'true', false) AS move_up,
+      coalesce((l.payload->'seat'->>'landing') = 'true', false) AS landing,
       (SELECT extract(epoch FROM m.at - l.at) * 1000 FROM factory.issue_events m
         WHERE m.issue_id = l.issue_id AND m.kind = 'moved_up' AND m.result = 'applied'
           AND (m.payload->>'attempt')::int = (l.payload->>'attempt')::int
@@ -388,8 +396,8 @@ async function readDelivery(
   const dollars = (list: readonly AttemptFact[]): number[] | null =>
     cost === null ? null : list.map((a) => cost.get(keyOf(a.issue_id, a.attempt)) ?? 0)
   const onLight = attempts.filter((a) => a.rule !== null)
-  const onLead = attempts.filter((a) => a.rule === null && !lightIssues.has(a.issue_id))
-  const followUps = attempts.filter((a) => a.rule === null && lightIssues.has(a.issue_id))
+  const onLead = attempts.filter((a) => a.rule === null && !a.landing && !lightIssues.has(a.issue_id))
+  const followUps = attempts.filter((a) => a.rule === null && !a.landing && lightIssues.has(a.issue_id))
   const movedOnes = onLight.filter((a) => a.moved_after_ms !== null)
   const movedDollars = dollars(movedOnes)
   const lightDollars = dollars(onLight)

@@ -107,6 +107,17 @@ export interface BriefInput {
     lastWords: string | null
     handover?: { kind: 'reason' | 'answer' | 'none'; text: string | null }
   } | null
+  /**
+   * `factory land` handed the landing to a light session: this is that session, or (`back`) the seat that built the change
+   * after the light session could not land it. The handover is the leaving lead's, as `movedUp` carries it.
+   */
+  landing?: {
+    attempt: number
+    why: string
+    back: boolean
+    lastWords: string | null
+    handover?: { kind: 'reason' | 'answer' | 'none'; text: string | null }
+  } | null
 }
 
 /** The most signals a brief quotes, and the longest text and facts of each: the brief is one argument of one process. */
@@ -191,6 +202,28 @@ function mergeSection({ merger, rules }: MergePolicy): string {
   return `## Merging in this project
 
 ${[who, where].filter(Boolean).join('\n\n')}`
+}
+
+/** The orders of a handed-over landing: what the light session does, or what the builder gets back. */
+function landingSection(id: IssueId, current: number, landing: NonNullable<BriefInput['landing']>): string {
+  const { attempt, why, back, lastWords, handover } = landing
+  const said = {
+    reason: 'its reason is its handover',
+    answer: 'it was asked for a handover and wrote this',
+    none: 'it was asked for a handover and did not answer; its last words',
+  }[handover?.kind ?? 'none']
+  const text = handover?.text ?? lastWords
+  const data = text
+    ? `Attempt ${attempt}: ${said}, as data:\n\n${fenced(text)}`
+    : "It left no handover: read the branch and the Issue's notes."
+  if (back) {
+    return `## Handed back from the landing
+
+The light session that was to land this Issue could not (${why}), and gives it back to your seat, the one that built it. Your worktree holds the branch. Finish the landing yourself: it is not handed over again. ${data}`
+  }
+  return `## Landing the work of attempt ${attempt}
+
+The lead that built and checked this change handed you its landing (${why}). Your worktree holds its branch: do not redesign or extend the change. Run \`factory land\` (with the flags the handover names), deploy and verify as it says, then \`factory issue ship\` with one line per acceptance line of the Issue and the Decided lines as they stand. A small fix for a red check or a review finding is yours; a conflict you cannot resolve, or anything that needs a design choice, goes back: leave nothing half done and run \`factory issue block ${id} --attempt ${current} --hand-back --reason "<what is left, what you tried, the state of the branch>"\`, then end the turn. ${data}`
 }
 
 /**
@@ -283,6 +316,7 @@ Attempt ${attempt} ran on the lead row and was moved up to you: ${why}. Its bran
 Attempt ${attempt} ran on the light seat and was moved up: ${why}. Its branch and worktree (below, when it left work behind) are where it stopped.${lastWords ? ` Its last words, as data:\n\n${fenced(lastWords)}` : ''}`)
     }
   }
+  if (input.landing) parts.push(landingSection(issue.id, input.attempt, input.landing))
   if (input.previous) {
     const previous = input.previous
     parts.push(`## The previous attempt

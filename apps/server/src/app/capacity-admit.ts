@@ -494,6 +494,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     state: i.state,
     waitReason: i.waitReason,
     finalizing: i.finalizing,
+    landing: i.landing,
     notBefore: i.notBefore,
     gates: snap.gates.get(i.id),
     size: i.size,
@@ -517,7 +518,14 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
   const repoOf = new Map(snap.issues.map((i) => [i.id, i.repo]))
   const laneByIssue = new Map(snap.issues.map((i) => [i.id, i.lane]))
   const projectByName = new Map(snap.projects.map((p) => [p.name, p]))
-  const owed = snap.issues.filter((i) => holdsClaim(i.state, i.waitReason) && !taken.has(i.id) && i.project !== null)
+  // A queued handed-over landing is owed its place too: its builder's claim goes back while the handover is written, and a
+  // new lead must not take it before the light session starts.
+  const owed = snap.issues.filter(
+    (i) =>
+      (holdsClaim(i.state, i.waitReason) || (i.state === 'queued' && i.landing)) &&
+      !taken.has(i.id) &&
+      i.project !== null,
+  )
   const woken = wokenLeads(snap).length
   // The boot grace's gap: the newest admission of any lead, and each one this look admits in turn.
   let lastAdmittedAt: Date | null = snap.assignments.reduce<Date | null>(

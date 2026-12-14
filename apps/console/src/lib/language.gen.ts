@@ -99,7 +99,7 @@ export const LANGUAGE = {
   gone: 'Session state: its session ended or its terminal is gone',
   guard: 'A machine check a lead cannot talk past (the deploy lock, a ship refusal). Evidence is what a guard reads',
   handover:
-    "What a lead that is moved up from the lead row leaves its successor, in its brief: what the Issue needs, what was tried, what failed and why, the state of the branch, what it would do next. An out-of-depth block's --reason is it; for any other sign the leaving lead is asked once and writes it as its last message; a lead that is gone or does not answer leaves its last words",
+    "What a lead that is moved up from the lead row leaves its successor, in its brief: what the Issue needs, what was tried, what failed and why, the state of the branch, what it would do next. An out-of-depth block's --reason is it; for any other sign the leaving lead is asked once and writes it as its last message; a lead that is gone or does not answer leaves its last words. A lead above the light row leaves one too when factory land hands its landing to a light session",
   healed: 'Outcome: an incident that went away before a lead started',
   horizon: 'Days of planned supply per product',
   idea: "An Idea: line or a member's finding outside an upkeep plan, read by the next sitting",

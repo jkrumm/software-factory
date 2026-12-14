@@ -104,9 +104,18 @@ export const BlockBody = z
     call: Call,
     /** the work is beyond the lead's seat: a light lead is moved up at once, any other lead blocks as before */
     outOfDepth: z.boolean().optional(),
+    /** only a light session that was handed a landing: the Issue goes back to the seat that built it, with `reason` as the handover */
+    handBack: z.boolean().optional(),
   })
   .meta({ id: 'BlockBody' })
 export type BlockBody = z.infer<typeof BlockBody>
+
+export const HandOverBody = z.object({ attempt: z.number().int().min(1) }).meta({ id: 'HandOverBody' })
+export type HandOverBody = z.infer<typeof HandOverBody>
+
+/** `handedOver`: a light session lands this Issue, so the caller's `factory land` stops before the merge window. */
+export const HandOverAnswer = z.object({ handedOver: z.boolean(), why: z.string() }).meta({ id: 'HandOverAnswer' })
+export type HandOverAnswer = z.infer<typeof HandOverAnswer>
 
 /** What recording a lead's verb did; `refused` carries the machine's reason in `detail`. */
 export const LeadVerbAnswer = z

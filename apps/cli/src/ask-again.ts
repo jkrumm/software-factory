@@ -48,6 +48,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'errand.raise',
   'errand.request',
   'issue.ask',
+  // one handover per attempt: the same attempt asking again is answered yes again and records nothing
+  'issue.hand-over',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',

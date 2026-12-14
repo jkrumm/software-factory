@@ -1149,3 +1149,25 @@ describe("the package's order", () => {
     expect(result.notes).toEqual([expect.stringContaining('account poll failed')])
   })
 })
+
+describe('a handed-over landing', () => {
+  test('keeps its place while the handover is written: the freed claim admits no new lead', async () => {
+    world.accounts.rows = [account('a')]
+    const built = await world.queued({ repo: 'solo' })
+    expect((await pass()).admitted.map((a) => a.issue)).toEqual([built])
+    const seat = { tier: 'sonnet', effort: 'high', role: 'lead' } as const
+    await world.send(built, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1', seat })
+    await world.send(built, 'handed', 'handed_over', { attempt: 1, why: 'the merge window', ask: 1 })
+    value(await releaseClaim(world.deps, built))
+
+    const fresh = await world.queued({ repo: 'solo' })
+    nextStart()
+    const during = await pass()
+    expect(during.admitted).toEqual([])
+    expect(reasons(during)[fresh]).toBe('claim')
+
+    await world.db.sql`UPDATE factory.issue_effects SET done_at = ${world.clock.now()} WHERE issue_id = ${built}`
+    nextStart()
+    expect((await pass()).admitted.map((a) => a.issue)).toEqual([built])
+  })
+})

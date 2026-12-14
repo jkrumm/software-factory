@@ -141,7 +141,14 @@ async function reviveShell(
     attempt: row.attempt,
     name,
     text: told.value,
-    dormant: { session, worktree: row.worktreePath, repoPath: row.repoPath, account: row.account, issue },
+    dormant: {
+      session,
+      branch: row.branch,
+      worktree: row.worktreePath,
+      repoPath: row.repoPath,
+      account: row.account,
+      issue,
+    },
     ...(movedTo ? { account: movedTo } : {}),
   })
 }

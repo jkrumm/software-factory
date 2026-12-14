@@ -1,5 +1,5 @@
 import { HANDOVER_TURN_GRACE_MS, HANDOVER_WAIT_MS } from '../domains/leads/light.ts'
-import { leadBranch, leadKey } from '../domains/leads/names.ts'
+import { leadKey } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import type { BranchClosure, FinalizeStep } from '../domains/leads/ports.ts'
 import type { QualityStore } from '../domains/quality/store.ts'
@@ -9,6 +9,9 @@ import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, portError, type Result } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 import { kindAttrs, reportLine } from '../kernel/telemetry.ts'
+
+/** Why a finalize of a handed-over landing left the worktree: the next lead goes on in it. */
+const KEPT_FOR_LANDING = 'the next lead lands from it'
 
 interface Closing {
   closed: BranchClosure
@@ -162,7 +165,11 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
   }
 
   if (!done('worktree')) {
-    if (repo === null || (row?.worktreePath == null && closing === null)) {
+    if (effect.payload.keep && closing === null && row?.worktreePath != null) {
+      // The next attempt lands from this tree and branch.
+      const marked = await mark('worktree', { kept: KEPT_FOR_LANDING, path: row.worktreePath })
+      if (!marked.ok) return marked
+    } else if (repo === null || (row?.worktreePath == null && closing === null)) {
       // No worktree was ever made for this attempt, and no branches to clean: nothing to take away.
       const marked = await mark('worktree')
       if (!marked.ok) return marked
@@ -175,7 +182,7 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
         const removal = located.ok
           ? await deps.worktrees.remove({
               repo: located.value,
-              branch: leadBranch(issue, attempt),
+              branch: row.branch,
               path: row.worktreePath,
               shipped,
               issue: issueNumber(issue),

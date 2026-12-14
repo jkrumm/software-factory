@@ -35,6 +35,19 @@ export function stepOf(
   return ranOn.role === LEAD_ROLE || ranOn.role === OPEN_LEAD_ROLE ? 'lead' : 'light'
 }
 
+/**
+ * Whether a lead's seat is above the light row, so its landing is handed to a light session: no light rule seated it, it
+ * came from none of the light rows and it does not run the light row's tier. A light lead keeps its own landing.
+ */
+export function handsOverLanding(
+  ranOn: { role?: string | undefined; rule?: string | undefined; tier: string } | undefined,
+  light: { tier: string },
+): boolean {
+  if (!ranOn || ranOn.rule) return false
+  if (ranOn.role === LIGHT_ROLE || ranOn.role === OPEN_LIGHT_ROLE || ranOn.role === LEGACY_OPEN_ROLE) return false
+  return ranOn.tier !== light.tier
+}
+
 /** What decides whether an Issue with no filed seat starts light. */
 export interface LightFacts {
   /** the Issue's kind as triage left it */
