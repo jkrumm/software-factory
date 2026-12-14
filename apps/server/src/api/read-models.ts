@@ -385,7 +385,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.stale-waits',
           summary:
-            "the Issues held or waiting for 72 hours or more with no act on them in that time (an act: any applied event of an actor that is not one of the factory's own loops), grouped by project, kind (drain, timer, gate, dependency, review, paused, stalled) and setter, with the root each wait names, the hours and the last act; the read token gets counts and no words for a work project",
+            "the Issues held or waiting for 72 hours or more with no act on them in that time (an act: any applied event of an actor that is not one of the factory's own loops), grouped by project, kind (timer, gate, dependency, review, stalled) and setter, with the root each wait names, the hours and the last act; parked ones (a drain, a timer, date or date gate still ahead, a pause, a chain whose every root is one of these) are only counted, by kind, under parked; the read token gets counts and no words for a work project",
         },
       },
     )

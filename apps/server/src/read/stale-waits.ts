@@ -12,7 +12,7 @@ import {
 import { projectOf } from '../kernel/project-of.ts'
 import { notBeforeMs } from './chain.ts'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, switchesOf } from './flow.ts'
-import { drainOf, holdOf, type PulseFacts, type PulseIssue } from './pulse.ts'
+import { holdOf, type PulseFacts, type PulseIssue } from './pulse.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO } from './work.ts'
 
 const HOUR_MS = 3_600_000
@@ -128,7 +128,8 @@ function parkedBy(facts: StaleWaitFacts): (id: string) => boolean {
       behind.push(...(facts.waits.get(id)?.after ?? []).filter((after) => issues.has(after) && !edged.has(after)))
     } else if (issue.state === 'queued' || issue.state === 'settling') {
       const kind = issue.queue?.kind
-      if (kind === 'plan_paused' || kind === 'plan_shelved' || drainOf(issue, facts)) return true
+      // the queue names a drain only when nothing of the Issue's own holds it: a gate or a chain follows its roots
+      if (kind === 'plan_paused' || kind === 'plan_shelved' || kind === 'drain') return true
       if (kind === 'date') ends.push(ahead(issue.queue?.opensAt))
     } else return false
     for (const edge of waits?.edges ?? []) {

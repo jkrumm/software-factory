@@ -133,6 +133,23 @@ describe('staleWaitsOf', () => {
     expect(model.parked).toEqual({ count: 2, byKind: [{ kind: 'drain', count: 2 }] })
   })
 
+  test('a drain does not park what an owner gate or an undated review holds', () => {
+    const review = waiting('external', 100, 'weatherorb')
+    const gated = held('gate', 100, 'weatherorb')
+    const behind = held('chain', 100, 'weatherorb')
+    const model = staleWaitsOf(
+      facts([review, gated, behind], {
+        switches: drained('weatherorb'),
+        openWaits: new Map([
+          [gated.id, open({ gates: [{ kind: 'owner', ref: 'ship it?' }] })],
+          [behind.id, after(review.id)],
+        ]),
+      }),
+    )
+    expect(model.count).toBe(3)
+    expect(model.parked.count).toBe(0)
+  })
+
   test('a timer still ahead is parked and a passed one counts', () => {
     const ahead = waiting('timer', 100)
     const passed = waiting('timer', 100)
