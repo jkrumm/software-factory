@@ -81,6 +81,8 @@ describe('the step on the step host', () => {
       '--cpu-shares 2 --oom-score-adj 1000',
       '--memory 3072m --memory-swap 3072m',
       '--cap-drop ALL --security-opt no-new-privileges',
+      // docs/project.md `steps` promises it
+      '-e CI=true',
       '--network none',
       '-e FACTORY_STEP_CORES=10 -e FACTORY_STEP_MEM_MIB=3072',
     ])

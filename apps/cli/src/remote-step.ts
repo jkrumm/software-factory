@@ -277,6 +277,7 @@ export function remoteScript(input: {
     `--memory ${grant.memoryMib}m --memory-swap ${grant.memoryMib}m --pids-limit 4096`,
     '--cap-drop ALL --security-opt no-new-privileges',
     '--user "$(id -u):$(id -g)"',
+    // CI=true stays although the step may be a lead's local check: repos' tools rely on it here (docs/project.md `steps`)
     '-e HOME=/tmp -e CI=true -e BUN_INSTALL_CACHE_DIR=/cache/bun',
     // the mounts are owned by the host user, not the container's: git names the worktree, its bare repository and the
     // worktree's admin directory in it (`worktrees/<folder>`) as safe, or it refuses them as dubious
