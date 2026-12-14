@@ -130,7 +130,8 @@ factory never edits another repo's file. The server also serves the schema it pa
   it can size itself. **`CI=true` is set in a step's container**, also when the step is a lead's own local check, and it stays:
   repos rely on it there (a missing tool fails instead of skipping; Chrome drops its sandbox, which it cannot start in the
   container). `FACTORY_STEP_CORES` is set in that container and not on GitHub, so work meant for CI alone (coverage, every
-  test, a time limit) keys on `CI` without it, in a Makefile `$(if $(FACTORY_STEP_CORES),,$(CI))`. A step on the mini keeps
+  test, a time limit) keys on `CI` without it: in a Makefile `$(if $(FACTORY_STEP_CORES),,$(CI))` is empty on a step host and
+  is what such a condition tests instead of `$(CI)`. A step on the mini keeps
   the caller's environment, where a lead has no `CI`. A step that compares screenshots or times an animation against
   figures taken on the mini names `platforms: [linux/arm64]` alone (with its `dockerfile`): an amd64 host then never takes
   it, and a host of the mini's architecture still may. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
