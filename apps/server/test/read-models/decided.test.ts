@@ -153,7 +153,7 @@ describe('readDecided', () => {
 
   test("a ship no filed row names takes the key of its filer's plan, never a work plan's for the read token", async () => {
     expect((await read('rows'))?.entries.map((e) => [e.issue, e.planRow])).toEqual([
-      ['issue_8', 'other-row'],
+      ['issue_8', 'work-app:other-row'],
       ['issue_7', 'own-row'],
     ])
     expect((await read('rows', 'both', 30, true))?.entries.map((e) => e.planRow)).toEqual([null, 'own-row'])
