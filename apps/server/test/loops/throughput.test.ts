@@ -981,6 +981,19 @@ describe('slot-minutes per closed Issue and the steps it counts', () => {
     expect(ranked).toEqual([])
   })
 
+  test('a step its repo mutes is in neither the minutes nor the baseline', async () => {
+    for (let d = 8; d <= 20; d++) {
+      await day('free-planning-poker', d, 0)
+      await step({ repo: 'free-planning-poker', name: 'measure', at: daysAgo(d), ms: 30 * 60_000 })
+    }
+    for (let d = 1; d <= 6; d++) {
+      await day('free-planning-poker', d, 0)
+      await step({ repo: 'free-planning-poker', name: 'measure', at: daysAgo(d), ms: 30 * 60_000 })
+    }
+    const { perIssue } = await read('free-planning-poker', { from: ago(7 * DAY) })
+    expect(perIssue).toMatchObject({ minutes: 12, closed: 12, baselineMedian: 1, leftOutMinutes: 0 })
+  })
+
   test('one 10 minute one-off step over otherwise flat steps files nothing', async () => {
     for (let d = 1; d <= 20; d++) await day('oneoff', d, 0)
     await step({ repo: 'oneoff', name: 'oneoff writes test', at: daysAgo(2), ms: 10 * 60_000 })

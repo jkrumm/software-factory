@@ -539,7 +539,9 @@ const stepNames = async (tx: SQL, from: Date, to: Date) =>
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '') AS name, count(*) AS runs
       FROM factory.step_costs WHERE repo IS NOT NULL AND ${tx.unsafe(GATE_LINE_SQL)} AND at >= ${from} AND at < ${to} GROUP BY 1, 2`) as unknown[]
-  ).map((raw) => StepName.parse(raw))
+  )
+    .map((raw) => StepName.parse(raw))
+    .filter((row) => !isMutedStep(row))
 
 const StepName = z.object({ repo: z.string(), name: z.string(), runs: num })
 
