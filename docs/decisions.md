@@ -758,6 +758,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   the light row is asked about (`issue hand-over`): the Issue gets `handed_over`, the lead writes a handover, and a session
   on the light row lands, deploys and ships in the same worktree and branch, admitted ahead of work still to build. Once per
   Issue: a session that cannot land gives it back (`issue block --hand-back`) to the seat that built it. Decided: the handover
-  is at the first entry into the window and only above the light row (the plan's). Revert: the commit (the event kind stays
+  is at the first entry into the window and only above the light row (the plan's). The light session is never moved up, so a
+  builder seated with `moveUp` loses that step while it is landing: a regression the session cannot fix goes back with
+  `--hand-back`. Revert: the commit (the event kind stays
   in stored timelines, so keep its schema). Count after two weeks: the lead row's share of tokens after the window, and the
   hand-backs.

@@ -181,7 +181,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       carried === null && before?.worktreeKept != null
         ? {
             attempt: attempt - 1,
-            branch: leadBranch(issue, attempt - 1),
+            branch: (await leads.attempt(issue, attempt - 1))?.branch ?? leadBranch(issue, attempt - 1),
             worktree: before.worktreePath,
             why: before.worktreeKept,
             ended: gone ? String((gone.payload as { detail?: unknown }).detail ?? '') : null,
@@ -313,7 +313,9 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
 
     // Another program's reviewer fixes its own model (OpenCode): no reviewer row is assigned and none is told.
     const otherProgram = role.value.program && role.value.program !== DEFAULT_PROGRAM ? role.value.program : null
-    const reviewer = otherProgram ? null : await reviewerOf(deps, issue, role.value.rule !== null)
+    const reviewer = otherProgram
+      ? null
+      : await reviewerOf(deps, issue, role.value.rule !== null || !!role.value.landing)
     const amended = amendedBrief(history)
     const notes = notesBefore(history, attempt, amended?.replaced)
     // A project's check tiers change what the brief tells the lead to run; a read that fails is the brief of today.
@@ -398,7 +400,8 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         attempt,
         started.value.address,
         role.value,
-        reviewer?.role ?? null,
+        // the reviewer table measures the seat that built the change, never the session that only landed it
+        role.value.landing ? null : (reviewer?.role ?? null),
       )
       return first.ok ? recordSeatNote(work, deps, issue, attempt, role.value.note) : first
     })
@@ -433,6 +436,8 @@ export interface LeadSeat {
   rule: string | null
   /** a filed seat that asked to be moved up when its lead struggles */
   moveUp?: true | undefined
+  /** the light session of a handed-over landing */
+  landing?: true | undefined
 }
 
 /** Where the lead starts: its project's repo and the attempt, which the open seat's cap does not count against itself. */
@@ -506,7 +511,7 @@ export async function seatOf(
     const { from, back } = issue.landing
     if (!back) {
       const light = await deps.roles.role(LIGHT_ROLE)
-      if (light.ok) return ok({ ...light.value, role: LIGHT_ROLE, rule: null })
+      if (light.ok) return ok({ ...light.value, role: LIGHT_ROLE, rule: null, landing: true as const })
       if (light.error.kind !== 'refused') return light
     }
     return ok({
@@ -723,6 +728,7 @@ async function recordStarted(
         program?: string | undefined
         rule?: string | null | undefined
         moveUp?: true | undefined
+        landing?: true | undefined
       }
     | undefined,
   reviewer: string | null,
@@ -780,6 +786,7 @@ const seatPayload = (seat: {
   program?: string | undefined
   rule?: string | null | undefined
   moveUp?: true | undefined
+  landing?: true | undefined
 }) => ({
   tier: seat.tier,
   effort: seat.effort,
@@ -787,4 +794,5 @@ const seatPayload = (seat: {
   ...(seat.program && seat.program !== DEFAULT_PROGRAM ? { program: seat.program } : {}),
   ...(seat.rule ? { rule: seat.rule } : {}),
   ...(seat.moveUp ? { moveUp: true as const } : {}),
+  ...(seat.landing ? { landing: true as const } : {}),
 })

@@ -46,7 +46,7 @@ An account is a Claude Code login with a 5-hour and a weekly window. Whether it 
 
 ## Leads
 
-A lead is an interactive session of an agent program in a herdr-core terminal, Claude Code or OpenCode. It owns one attempt of one Issue, on the branch `factory/<issue>-<attempt>`, and acts only through the factory's verbs. The factory never takes its word that work is done: git, CI and the watch are read.
+A lead is an interactive session of an agent program in a herdr-core terminal, Claude Code or OpenCode. It owns one attempt of one Issue, on the branch `factory/<issue>-<attempt>` (after a landing handover, the earlier attempt's), and acts only through the factory's verbs. The factory never takes its word that work is done: git, CI and the watch are read.
 
 ### The brief
 

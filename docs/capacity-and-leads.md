@@ -39,7 +39,7 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
 
 **The lead's life**
 
-- **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>`, terminal, then the brief (`domains/leads/brief.ts`). A start the host
+- **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>` (after a landing handover, the earlier attempt's), terminal, then the brief (`domains/leads/brief.ts`). A start the host
   fails is retried by the outbox at most 5 minutes apart, the attempt keeping its number and claim. Only a refusal is a lost lead.
   A worktree nests inside its checkout, so the setup installs that checkout's dependencies first when it holds a `package.json`
   and was never installed (`adapters/git/worktrees.ts`): a tool walking up from the worktree reads the checkout's `node_modules`,
@@ -61,7 +61,7 @@ minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a re
 - **Stop rule** (`domains/leads/stop.ts`): a lead that stops with nothing reported is sent back once; the next stop is let through.
 - **Finalize** (`app/leads-finalize.ts`): transcripts archived (zstd, kept `FACTORY_ARCHIVE_RETENTION_DAYS` days); an OpenCode
   lead reports its session database as its transcript, whose `session_message` rows are exported as JSONL (the database stays). The worktree and branch go when their
-  commits are on the base (`git cherry` for squashed patches). Tracked files that are only gone are restored first and hold nothing; untracked files are copied to the archive, build output is deleted, and a kept tree of a
+  commits are on the base (`git cherry` for squashed patches); a landing handover keeps them for the next lead. Tracked files that are only gone are restored first and hold nothing; untracked files are copied to the archive, build output is deleted, and a kept tree of a
   closed Issue is looked at hourly (`app/leads-sweep.ts`). On close every `factory/<issue>-*` branch goes once it is on origin's default (`adapters/git/branches.ts`).
 
 **Backoffs** (`kernel/backoff.ts`). The steward's backoff is a timed wait: one hour, doubling per backoff of the attempt, at most twelve (five

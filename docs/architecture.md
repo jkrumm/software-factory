@@ -415,7 +415,7 @@ the Capacity page shows beside their details. Each read has a test in `apps/serv
 The reads: `GET /v1/kpis` (`read/kpis.ts`), `/v1/seats` (`read/seats.ts`), `/v1/capacity-loop` (`read/capacity-loop.ts`), `/v1/retro` (`read/retro.ts`; the read
 token gets no transcript path and no words), `/v1/throughput` (`read/throughput.ts`), `/v1/sessions` and `/v1/projects` (`read/project-index.ts`).
 
-- **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line, then candidates by effective plan rank
+- **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line and a handed-over landing (built, waits only to land, and owed the repo's place meanwhile), then candidates by effective plan rank
   (`effectiveRanks`, `slate.ts`: the best of the plan's slate rank and of every open Issue that waits on it through `after`
   or `needs`; no ranked active plan is upkeep, after the second plan), `prio`, the project's priority (`factory queue
   prio`; owed leads never enter the order), then by number. Inside one rank, project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind

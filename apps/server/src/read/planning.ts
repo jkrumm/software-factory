@@ -55,11 +55,11 @@ export function readIssues(tx: SQL): IssueReads {
           EXISTS (
             SELECT 1 FROM factory.issue_effects f
             WHERE f.issue_id = i.id AND f.kind = 'finalize' AND f.done_at IS NULL AND f.cancelled_at IS NULL) AS finalizing,
-          -- a handed-over landing since the newest reopening: finished work, admitted ahead
+          -- a handed-over landing since the newest reopening or re-seat (as issue.landing): finished work, admitted ahead
           EXISTS (
             SELECT 1 FROM factory.issue_events h
             WHERE h.issue_id = i.id AND h.kind = 'handed_over' AND h.result = 'applied' AND h.version > COALESCE(
-              (SELECT max(r.version) FROM factory.issue_events r WHERE r.issue_id = i.id AND r.kind = 'reopened' AND r.result = 'applied'), 0)) AS landing,
+              (SELECT max(r.version) FROM factory.issue_events r WHERE r.issue_id = i.id AND r.kind IN ('reopened', 'seated') AND r.result = 'applied'), 0)) AS landing,
           (SELECT e.payload->>'notBefore' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS not_before,
           (SELECT e.payload->>'lane' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS lane,
           (SELECT e.payload->>'loop' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS loop,

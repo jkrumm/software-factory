@@ -97,6 +97,8 @@ export const PAYLOADS = {
         program: text.optional(),
         rule: text.optional(),
         moveUp: z.literal(true).optional(),
+        /** the light session that took over a landing: it built nothing, so the seat figures credit the attempt before it */
+        landing: z.literal(true).optional(),
       })
       .optional(),
     /** the reviewer row the lead's reviews were assigned (`reviewer` or `reviewer-cheap`, `domains/leads/reviewer.ts`); old events carry none */
