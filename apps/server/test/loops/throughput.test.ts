@@ -440,6 +440,21 @@ describe('a seeded budget breach', () => {
     expect(other?.over).toBe(false)
   })
 
+  test('a fast budget is not told nothing measures it when the only recorded steps are muted', async () => {
+    const tiered = parseProject(
+      { apiVersion: 'factory/v2', name: 'free-planning-poker', budgets: { fast: '90s' } },
+      'free-planning-poker',
+    )
+    if (!tiered.ok) throw new Error(tiered.message)
+    const budgets = [{ project: 'free-planning-poker', repo: 'free-planning-poker', ...budgetsOf(tiered.project) }]
+    await step({ repo: 'free-planning-poker', name: 'measure', at: ago(2 * HOUR), ms: 1000 })
+    await step({ repo: 'free-planning-poker', name: 'measure', at: ago(30 * HOUR), ms: 1000 })
+    await step({ repo: 'free-planning-poker', name: 'measure', at: ago(50 * HOUR), ms: 1000 })
+    const [fact] = await readBudgetFacts(db.sql, { now: T0, budgets })
+    expect(fact?.unmeasured).toBeFalsy()
+    expect(fact).toMatchObject({ budget: 'fast', value: 'the median of 0 check runs is 0s' })
+  })
+
   test('a fast budget with inner steps only and no gate run is told that nothing is measured', async () => {
     const tiered = parseProject({ apiVersion: 'factory/v2', name: 'inner', budgets: { fast: '90s' } }, 'inner')
     if (!tiered.ok) throw new Error(tiered.message)
