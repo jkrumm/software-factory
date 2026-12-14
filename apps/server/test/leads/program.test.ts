@@ -80,6 +80,36 @@ beforeEach(() => {
   prepared.length = 0
 })
 
+describe('the stop key', () => {
+  test('a turn that goes on past the process limit answers still_working, not a timeout', async () => {
+    const hc = new HcTerminals({
+      bin: join(dir, 'hc'),
+      programs: [claudeCode({ accountsFile: join(dir, 'no-accounts.json'), home: dir }), stub],
+      processTimeoutMs: 1_500,
+      interruptWatchMs: 2_000,
+    })
+    await withState(statePath, (state) => {
+      state.terminals.t800 = {
+        address: 't800',
+        labels: {},
+        state: 'live',
+        status: { state: 'working' },
+        keepsWorking: true,
+        screen: '',
+        sent: [],
+        reported: true,
+        turn: 1,
+        exit_code: null,
+        argv: ['stub-agent'],
+        cwd: dir,
+        env: {},
+        name: 'team-x',
+      }
+    })
+    expect(await hc.interrupt('t800')).toEqual(ok('still_working'))
+  })
+})
+
 describe('a lead program', () => {
   test('a brief with the OpenCode section keeps the verb index and no order to read help first', () => {
     const verbs = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n')

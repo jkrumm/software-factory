@@ -14,6 +14,8 @@ export interface FakeTerminal {
   cwd: string
   env: Record<string, string>
   name: string
+  /** the turn goes on after a stop key: `terminal.interrupt` answers `still_working` once its watch ends */
+  keepsWorking?: boolean
   /** what `terminal.read` shows */
   screen: string
   /** every text typed into it with `terminal.send`, in order */

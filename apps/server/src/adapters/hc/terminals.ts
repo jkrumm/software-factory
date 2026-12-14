@@ -30,12 +30,16 @@ export interface HcTerminalsOptions {
   apiUrl?: string
   processTimeoutMs?: number
   startBudgetMs?: number
+  /** how long herdr-core watches a stop key for its effect */
+  interruptWatchMs?: number
   deliverWaitMs?: number
   pollMs?: number
 }
 
 /** Longest one `start` may take, all steps together. */
 const DEFAULT_START_BUDGET_MS = 180_000
+/** herdr-core's own default watch after a stop key, named so the process limit is set past it. */
+const DEFAULT_INTERRUPT_WATCH_MS = 10_000
 /** How long a started agent may take to report before the start is called silent. */
 const DEFAULT_DELIVER_WAIT_MS = 30_000
 const DELIVER_POLL_MS = 1_000
@@ -374,7 +378,11 @@ export class HcTerminals implements Terminals {
 
   async interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>> {
     try {
-      const { outcome } = await this.rpc('terminal.interrupt', { terminal }, Interrupted, this.budget())
+      // The core answers a turn that goes on only when its watch ends: the process limit covers the watch, or
+      // `still_working` can never arrive and the caller never gets to close the terminal.
+      const watchMs = this.options.interruptWatchMs ?? DEFAULT_INTERRUPT_WATCH_MS
+      const params = { terminal, timeout: watchMs / 1000 }
+      const { outcome } = await this.rpc('terminal.interrupt', params, Interrupted, this.budget(), watchMs)
       // `unknown` (a program that reports no status) is no stop that was seen: the caller treats it as one that went on.
       return ok(outcome === 'stopped' || outcome === 'exited' ? 'stopped' : 'still_working')
     } catch (error) {
@@ -695,7 +703,7 @@ export class HcTerminals implements Terminals {
 
   /**
    * One call, inside the budget and the process timeout. `HcError` passes through for the caller to read. `holdMs` is time
-   * the core may wait before it answers (a send held for the owner's draft), on top of the process timeout.
+   * the core may wait before it answers (a send held for the owner's draft, a stop key's watch), on top of the process timeout.
    */
   private rpc<S extends z.ZodType>(
     method: string,
