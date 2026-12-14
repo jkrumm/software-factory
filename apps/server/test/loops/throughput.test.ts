@@ -1108,6 +1108,41 @@ describe('step peaks count the default gate only', () => {
   })
 })
 
+describe('a step its repo says is no step', () => {
+  test('is muted from the peak budget of that repo, and counts in another repo', async () => {
+    const budget = (project: string) => ({
+      project,
+      repo: project,
+      fastTarget: 'check-fast',
+      fastMs: null,
+      peakMib: 2048,
+      failShare: null,
+    })
+    await step({
+      repo: 'free-planning-poker',
+      name: 'measure',
+      at: ago(HOUR),
+      ms: 60_000,
+      peak: 2829,
+      branch: 'factory/72-1',
+    })
+    await step({
+      repo: 'free-planning-poker',
+      name: 'measure',
+      at: ago(3 * DAY),
+      ms: 60_000,
+      peak: 2100,
+      branch: 'factory/73-1',
+    })
+    await step({ repo: 'other-repo', name: 'measure', at: ago(HOUR), ms: 60_000, peak: 2829, branch: 'factory/72-1' })
+    await step({ repo: 'other-repo', name: 'measure', at: ago(3 * DAY), ms: 60_000, peak: 10, branch: 'factory/73-1' })
+    const [muted] = await readBudgetFacts(db.sql, { now: T0, budgets: [budget('free-planning-poker')] })
+    expect(muted).toMatchObject({ over: false, value: 'no counted step recorded a peak' })
+    const [counted] = await readBudgetFacts(db.sql, { now: T0, budgets: [budget('other-repo')] })
+    expect(counted).toMatchObject({ over: true, value: expect.stringContaining('2829 MiB: `measure`') })
+  })
+})
+
 describe('a fast budget measured only on a maintenance branch', () => {
   test('is unmeasured: the default branch recorded no run of it', async () => {
     for (let i = 0; i < 20; i++) {
