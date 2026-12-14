@@ -324,8 +324,8 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'team refer': {
     task: 'steer',
-    line: 'ask a member for one thing about an Issue, by a date',
-    example: 'factory team refer --to reviewer-two --about issue_5301 --ask review --by 2026-12-08',
+    line: 'ask a member or planning for one thing, by a date',
+    example: 'factory team refer --to planning --about argo --ask "plan rows" --by 2026-12-08',
     index: ['owner', 'orchestrator'],
   },
   'team resume': {

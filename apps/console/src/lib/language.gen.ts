@@ -190,7 +190,7 @@ export const LANGUAGE = {
     'The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest',
   rank: "A plan's place on the slate",
   reaper: 'The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind',
-  referral: 'One member asking another to act with a verb it owns (team refer, take, decline)',
+  referral: 'One member asking another, or planning, to act with a verb it owns (team refer, take, decline)',
   refusal: 'An Issue event the state machine refused, or a ship the guard refused. Counted as friction',
   regressed:
     'A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall',

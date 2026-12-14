@@ -8,6 +8,11 @@ export type EndState = (typeof END_STATES)[number]
 
 /** A pause or resume target that is the whole team; no member may be named so. */
 export const ALL = 'all'
+/**
+ * Planning as a referral's receiver: no member and no standing session. An open one shows in the owner's Needs you
+ * (`read/needs-next.ts`) until he or a planning session takes or declines it, and wakes nobody.
+ */
+export const PLANNING = 'planning'
 /** The setter a spent weekly budget pauses a member as (`budget.ts`); no caller of `team pause` is recorded so. */
 export const BUDGET = 'budget'
 /** A shift's closing line. */

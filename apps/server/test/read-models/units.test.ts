@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { DoThis, StoredSignal } from '@software-factory/contract'
 import type { ScopedSetting } from '../../src/read/set-by-you.ts'
+import { nextOf } from '../../src/read/needs-next.ts'
 import { isWorkRepo, needsModel, REDACTED_SUMMARY, REDACTED_TITLE, type ScopedNeed } from '../../src/read/needs.ts'
 import { REDACTED_DO_THIS } from '../../src/read/do-this.ts'
 import { redactSignals } from '../../src/read/signals.ts'
@@ -86,6 +87,30 @@ const need = (id: string, work: boolean, kind: ScopedNeed['kind'] = 'decision'):
   seat: null,
   doThis: DO_THIS,
   work,
+})
+
+test('next of needs: open referrals to planning are its last lines, two and a count, without their words for the read token', () => {
+  const asks = ['1', '2', '3'].map((n) => ({
+    referral: `referral_${n}`,
+    from: 'queue-manager',
+    about: `product-${n}`,
+    ask: 'plan rows',
+    by: '2026-12-16T23:59:59.999Z',
+  }))
+  const next = (redact: boolean) =>
+    nextOf({ items: [], setByYou: [], settingHolds: new Map(), planning: null, asks, redact }).map((line) => [
+      line.kind,
+      line.ref,
+      line.words,
+    ])
+  expect(next(false)).toEqual([
+    ['planning', 'referral_1', 'queue-manager asks planning: plan rows (product-1), by 16 Dec'],
+    ['planning', 'referral_2', 'queue-manager asks planning: plan rows (product-2), by 16 Dec; 1 more'],
+  ])
+  expect(next(true).map(([, , words]) => words)).toEqual([
+    'queue-manager asks planning, by 16 Dec',
+    'queue-manager asks planning, by 16 Dec; 1 more',
+  ])
 })
 
 test('needsModel under the read token: work-repo words are replaced, ids, kinds and times stay, counts are per kind', () => {

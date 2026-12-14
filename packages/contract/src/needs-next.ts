@@ -8,7 +8,7 @@ import * as z from 'zod'
 /** More lines than a person holds at once are not "next". */
 export const NEEDS_NEXT_MAX = 5
 
-/** In the order that breaks a tie of weight; `planning` is not weighed, it is the last line. */
+/** In the order that breaks a tie of weight; `planning` is not weighed, its lines are last. */
 export const NEED_NEXT_KINDS = [
   'errand',
   'decision',
@@ -24,7 +24,7 @@ export type NeedNextKind = (typeof NEED_NEXT_KINDS)[number]
 export const NeedNext = z
   .strictObject({
     kind: z.enum(NEED_NEXT_KINDS),
-    /** the item's or the setting's id; a planning line's is the product */
+    /** the item's or the setting's id; a planning line's is the product, or the key of a referral to planning */
     ref: z.string(),
     words: z.string(),
     /** what the act frees: plan rows not yet filed and open Issues; a drain and a pause count the Issues they keep out */

@@ -51,7 +51,7 @@ Each verb below is checked against the policy row of `team:queue-manager`.
 - `issue cancel` — only a duplicate or a burst's rest, naming the kept Issue.
 - `signal file` — the cause of a burst, once, on the finder.
 - `issue new` — only inside the bounds of a plan row.
-- `team refer` — to another member or to planning, when the act is theirs.
+- `team refer` — to another member or to planning (`--to planning`), when the act is theirs. Planning is woken by nothing: the referral shows in the owner's Needs you until he or a planning session takes or declines it.
 - `team take` — a referral addressed to it.
 - `team decline` — a referral that is not its work, with the reason.
 - `team note` — one line a later shift or another member needs.

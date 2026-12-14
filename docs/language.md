@@ -51,7 +51,7 @@ The December design (lens D5, Words) fixes one word per thing. A word in a **Ret
 | **Upkeep plan** | A product's standing plan: a figure's bound, a weekly budget, no-gos | mandate |
 | **Stale waits** | Issues held or waiting 72 hours with no act | stale holds |
 | **Packet** | The summary in code that a sitting or a shift starts from | |
-| **Referral** | One member asking another to act with a verb it owns (`team refer`, `take`, `decline`) | hand-off |
+| **Referral** | One member asking another, or planning, to act with a verb it owns (`team refer`, `take`, `decline`) | hand-off |
 | **Idea** | An `Idea:` line or a member's finding outside an upkeep plan, read by the next sitting | proposal |
 | **Letter** | The one daily text, built in code | daily line, weekly page, 07:00 push, overnight |
 | **Park** | The factory pauses an Issue at the end of a stop's budget, naming what releases it | |

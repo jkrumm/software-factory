@@ -28,6 +28,33 @@ export interface Planning {
   words: string
 }
 
+/** An open referral to planning, with the words only a caller other than the read token sees. */
+export interface PlanningAsk {
+  referral: string
+  from: string
+  about: string
+  ask: string
+  by: string
+}
+
+/** How many referrals to planning get a line of their own; the last says how many more wait. */
+const PLANNING_ASKS_MAX = 2
+
+function askLines(asks: readonly PlanningAsk[], redact: boolean): NeedNext[] {
+  const shown = asks.slice(0, PLANNING_ASKS_MAX)
+  const more = asks.length - shown.length
+  return shown.map((ask, i) => ({
+    kind: 'planning',
+    ref: ask.referral,
+    words: `${ask.from} asks planning${redact ? '' : `: ${ask.ask} (${ask.about})`}, by ${dayOf(ask.by)}${
+      more > 0 && i === shown.length - 1 ? `; ${more} more` : ''
+    }`,
+    holds: { rows: 0, issues: 0 },
+    since: null,
+    tried: null,
+  }))
+}
+
 /** An unknown stored kind is no reason to fail the whole read: it names no drain. */
 function keptByDrain(state: string, waitReason: string | null, queueKind: string | null): boolean {
   try {
@@ -115,6 +142,9 @@ export function nextOf(input: {
   setByYou: readonly SetByYou[]
   settingHolds: ReadonlyMap<string, HeldCounts>
   planning: Planning | null
+  /** open referrals to planning, oldest first */
+  asks?: readonly PlanningAsk[]
+  redact?: boolean
 }): NeedNext[] {
   const acts = input.items.flatMap((item): NeedNext[] => {
     if (!yours.has(item.kind)) return []
@@ -160,16 +190,16 @@ export function nextOf(input: {
     (a, b) =>
       weightOf(b) - weightOf(a) || rankOf(a.kind) - rankOf(b.kind) || (a.since ?? '').localeCompare(b.since ?? ''),
   )
-  if (!input.planning) return ranked.slice(0, NEEDS_NEXT_MAX)
-  return [
-    ...ranked.slice(0, NEEDS_NEXT_MAX - 1),
-    {
+  const owed = askLines(input.asks ?? [], input.redact ?? false)
+  if (input.planning) {
+    owed.push({
       kind: 'planning',
       ref: input.planning.product,
       words: input.planning.words,
       holds: { rows: 0, issues: 0 },
       since: null,
       tried: null,
-    },
-  ]
+    })
+  }
+  return [...ranked.slice(0, NEEDS_NEXT_MAX - owed.length), ...owed]
 }
