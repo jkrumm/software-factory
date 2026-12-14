@@ -94,6 +94,19 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
     e('moved_up', { attempt, why: 'the light lead stalled 2 times' }, 'factory'),
     e('moved_up', { attempt: stale, why: 'an earlier attempt' }, 'factory'),
     e('moved_up', { attempt, why: 'not the lead to say' }, 'lead'),
+    // Before the first ship only, and only the direction the Issue can take next: every further candidate thins out the
+    // walk's deep sequences, down to the third regression.
+    ...(watch === 0
+      ? [
+          e(
+            'handed_over',
+            issue.landing
+              ? { attempt, why: 'the light session could not land', back: true, handover: 'conflict' }
+              : { attempt, why: 'factory land reached the merge window', ask: 1 },
+            'factory',
+          ),
+        ]
+      : []),
     e('woken', { since, detail: 'its cause ended' }, 'factory'),
     e('woken', { since, detail: 'the steward re-checked' }, 'steward'),
     e('woken', { since: since + 1, detail: 'a late wake' }, 'factory'),

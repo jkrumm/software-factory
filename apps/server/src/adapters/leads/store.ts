@@ -126,6 +126,7 @@ const KeptRow = z.object({
   issue_id: z.string(),
   attempt: z.number().int(),
   worktree_path: z.string(),
+  branch: z.string(),
   worktree_kept: z.string().nullable(),
   repo: z.string(),
 })
@@ -436,7 +437,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
 
     async keptWorktrees() {
       const rows: unknown[] = await tx`
-        SELECT f.issue_id, f.attempt, COALESCE(f.worktree_path, a.worktree_path) AS worktree_path, f.worktree_kept, i.repo
+        SELECT f.issue_id, f.attempt, COALESCE(f.worktree_path, a.worktree_path) AS worktree_path, a.branch, f.worktree_kept, i.repo
         FROM factory.lead_finalizations f
         JOIN factory.issues i ON i.id = f.issue_id
         JOIN factory.lead_attempts a ON a.issue_id = f.issue_id AND a.attempt = f.attempt
@@ -450,6 +451,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
           attempt: row.attempt,
           repo: row.repo,
           path: row.worktree_path,
+          branch: row.branch,
           kept: row.worktree_kept,
         }
       })

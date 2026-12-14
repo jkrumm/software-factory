@@ -99,6 +99,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'issue close': ['owner', 'orchestrator', 'agent'],
   'issue defer': ['owner', 'orchestrator', 'agent'],
   'errand raise': ['owner', 'orchestrator', 'agent'],
+  'issue hand-over': ['owner', 'orchestrator', 'agent'],
   'lead get': ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
   'issue replan': ['owner', 'orchestrator', 'agent'],
   'read judgments': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],

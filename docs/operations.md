@@ -293,6 +293,12 @@ file set a review read, land records the checked range for the ship (`AcceptedRe
 server unreadable, `factory plan check` refusing the folder) is said on a `land: row:` line and never stops the land: a row
 left open, a row of another repo and an Issue closed without a landing are `factory plan tidy`'s.
 
+**The landing handover.** A lead above the light row does not sit through its own landing. Just before `factory land` asks for
+the merge window, it calls `factory issue hand-over` (only from a lead's session, for its own Issue; an answer it cannot get is
+a no). A yes ends the verb with exit 1: the Issue queues ahead of work still to build, the leaving lead writes its handover, and
+a session on the light row takes over the same worktree and branch, lands, deploys and ships (NL75). Once per Issue; a session
+that cannot land gives it back with `factory issue block --hand-back`.
+
 Parallel leads share one master, so a lead lands its branch with `factory land` in its worktree
 (`apps/cli/src/land.ts`), started with `--log <file>`, which ends the file with `rc=<exit code>`. `make check` runs locally before the
 first push and after every change the lead authors; a rebase that only brings in master's commits or only resolves conflicts is not re-run locally;

@@ -900,7 +900,8 @@ class Lander {
       return null
     }
     const issue = issueOfBranch(this.repo.branch)
-    const attempt = attemptOfBranch(this.repo.branch)
+    // the session's attempt first: a light session that took over a landing runs on an earlier attempt's branch
+    const attempt = sessionAttempt(this.sh.io.env, issue) ?? attemptOfBranch(this.repo.branch)
     const defer = ['factory', 'issue', 'defer', `issue_${issue}`, '--attempt', String(attempt), '--review', pr.url]
     if (!issue || !attempt)
       throw new Refused(
@@ -920,6 +921,34 @@ class Lander {
       `approval: #${pr.number} waits for a person's approval; recorded as ${defer.join(' ')}; no merge window is held`,
     )
     return 0
+  }
+
+  /**
+   * Before this land asks for the merge window, the factory may give the landing to a session on the light row (`issue
+   * hand-over`): the lead stops here and holds nothing. Asked only by a lead session for its own Issue; an answer that
+   * cannot be had is a no, so a land never waits on it.
+   */
+  async handOver(): Promise<boolean> {
+    const issue = this.repo.issue
+    const attempt = sessionAttempt(this.sh.io.env, issue)
+    if (!issue || !attempt) return false
+    const ran = await this.sh.run([
+      'factory',
+      'issue',
+      'hand-over',
+      `issue_${issue}`,
+      '--attempt',
+      attempt,
+      '--format',
+      'json',
+    ])
+    const answer = ran.code === 0 ? json<{ handedOver?: unknown }>(ran.out) : null
+    if (answer?.handedOver !== true) return false
+    this.sh.io.err(
+      'land: handover: a light session lands this Issue from here\n' +
+        'land: next: end your turn; a note asks for your handover. Do not land, deploy or ship\n',
+    )
+    return true
   }
 
   /**
@@ -2317,6 +2346,12 @@ class Lander {
   }
 }
 
+/** The attempt of the lead session running this verb, when its Issue is the one named. */
+function sessionAttempt(env: Record<string, string | undefined>, issue: string | undefined): string | undefined {
+  const lead = /^lead-([1-9][0-9]*)-([1-9][0-9]*)$/.exec(env.FACTORY_SESSION ?? '')
+  return lead && lead[1] === issue ? lead[2] : undefined
+}
+
 /** A workflow's name as GitHub words a run of it: its `name:`, else its path in the repo (also when the file does not parse). */
 function workflowNameOf(file: string, text: string): string {
   try {
@@ -2349,7 +2384,9 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch
  * moves), the review check (`agw review covered`), the push, the pull request (opened here when the branch has none), the
  * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a rebase during the wait for
- * the lock checks the review again; a rebased head `make merge-disjoint` clears takes no CI read and no guard); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
+ * the lock checks the review again; a rebased head `make merge-disjoint` clears takes no CI read and no guard); then, for a
+ * lead above the light row on its first entry, the landing is handed to a light session and the verb stops (`issue
+ * hand-over`); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the
  * one proven green), the merge guard (or the same rule held here), `gh pr merge` by the method the repo allows, and the landed
  * commits. A branch whose pull request is merged prints that landing and exits 0 only when HEAD has nothing it did not
  * land; with such commits it opens the next pull request (`--pr` naming the merged one is refused). A repo that ships by
@@ -2478,6 +2515,7 @@ async function land(options: Options, io: Io): Promise<number> {
       await lander.review(rebased.base)
       await lander.planChecks(rebased.head)
     }
+    if (await lander.handOver()) return 1
     return withLock(
       {
         project: repo.project,

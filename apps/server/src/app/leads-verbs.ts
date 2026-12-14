@@ -15,6 +15,7 @@ import type { QualityStore } from '../domains/quality/store.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { IssueWriteError, Recorded, WriteDeps } from './issues.ts'
 import { recordIn } from './issues.ts'
+import { handBack } from './landing-handover.ts'
 import { moveUpIfDue } from './move-up.ts'
 import { type DeferStores, recordDeferral } from './planning-chain.ts'
 import { annotationsOwed } from './quality-ship.ts'
@@ -92,6 +93,10 @@ export async function deferIssue(
  * says it is out of its depth, moves it up in the same transaction (`move-up.ts`): the answer is still the block's.
  */
 export function blockIssue(deps: CloseDeps, issueId: IssueId, body: BlockBody): Promise<Written> {
+  // A light session that cannot land gives the Issue back; the machine refuses it from any other lead.
+  if (body.handBack) {
+    return deps.uow.run(({ work }) => handBack(work, deps, { issueId, attempt: body.attempt, handover: body.reason }))
+  }
   const event: AnyIssueEvent = {
     kind: 'stalled',
     payload: {

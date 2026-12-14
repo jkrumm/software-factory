@@ -49,8 +49,19 @@ function evolve(
   const size = settled?.size ?? issue.size
   const started = kind === 'lead_started' ? PAYLOADS.lead_started.parse(payload) : undefined
   const moved = kind === 'moved_up' && transition.to === 'queued' ? PAYLOADS.moved_up.parse(payload) : undefined
+  const handed = kind === 'handed_over' && transition.to === 'queued' ? PAYLOADS.handed_over.parse(payload) : undefined
   // A new attempt has not started yet; the started lead's seat is its attempt's.
-  const { ranOn: previous, movedTo: previousMove, ...rest } = issue
+  const { ranOn: previous, movedTo: previousMove, landing: previousLanding, ...rest } = issue
+  // A handover keeps the seat it came from; a reopening is new work and the owner's re-seat is his word: both end it.
+  const landing = handed
+    ? handed.back && previousLanding
+      ? { ...previousLanding, back: true as const }
+      : previous && { from: previous }
+    : kind === 'reopened' || kind === 'seated'
+      ? undefined
+      : kind === 'moved_up' && transition.to === 'queued' && previousLanding
+        ? { ...previousLanding, spent: true as const }
+        : previousLanding
   const ranOn = kind === 'admitted' ? undefined : started && started.attempt === issue.attempt ? started.seat : previous
   const title = kind === 'amended' ? PAYLOADS.amended.parse(payload).title : undefined
   return {
@@ -60,6 +71,7 @@ function evolve(
     kind: refined ?? issue.kind,
     ...(size ? { size } : {}),
     ...(ranOn ? { ranOn } : {}),
+    ...(landing ? { landing } : {}),
     // an owner's re-seat of a moved-up Issue is the seat the next lead starts on: it ends the named row
     ...(moved?.to ? { movedTo: moved.to } : previousMove && kind !== 'seated' ? { movedTo: previousMove } : {}),
     movedUp: kind === 'moved_up' && transition.to === 'queued' ? issue.movedUp + 1 : issue.movedUp,

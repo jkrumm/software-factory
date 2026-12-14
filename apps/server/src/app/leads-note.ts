@@ -1,6 +1,6 @@
 import { holdsClaim, WAKE_RETRY_MS } from '../domains/capacity/claims.ts'
 import { movedNote, noteText } from '../domains/leads/note.ts'
-import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
+import { leadKey, tabName } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import type { Delivery } from '../domains/leads/ports.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -15,6 +15,8 @@ type NoteEffect = EffectOf<'note_lead'> & { issueId: IssueId }
 /** What starting a lead's session again needs (a dormant lead, or one whose terminal fell back to a shell), read in the same look as the delivery. */
 export interface Dormant {
   session: string | null
+  /** the attempt's row's branch: an attempt that took over a landing runs on an earlier one's */
+  branch: string
   worktree: string | null
   repoPath: string | null
   account: string | null
@@ -271,6 +273,7 @@ export async function tellMoved(
 }
 
 type AttemptRow = {
+  branch: string
   dormantAt: Date | null
   worktreePath: string | null
   repoPath: string | null
@@ -279,6 +282,7 @@ type AttemptRow = {
 
 const resumeOf = (row: AttemptRow, issue: Issue, session: string | null): Dormant => ({
   session,
+  branch: row.branch,
   worktree: row.worktreePath,
   repoPath: row.repoPath,
   account: row.account,
@@ -332,7 +336,7 @@ export async function reviveAndTell(
   // Something removed the tree while the lead waited (a days-long wait outlasts every sweep of the host): make it again.
   const tree = await deps.worktrees.restore({
     repo: dormant.repoPath,
-    branch: leadBranch(issue, attempt),
+    branch: dormant.branch,
     path: dormant.worktree,
   })
   const prompt = tree.ok && tree.value.restored ? `${WORKTREE_RESTORED}\n\n${text}` : text

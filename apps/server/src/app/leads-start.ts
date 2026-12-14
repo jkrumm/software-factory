@@ -64,11 +64,15 @@ type Look =
       signals: BriefSignal[]
       filedReport: BriefReport | null
       reopened: { at: Date; reason: string | null } | null
+      /** the earlier attempt's worktree and branch this one goes on in: a handed-over landing */
+      carried: Carried | null
       origin: SeatOrigin
       movedFrom: {
         attempt: number
         why: string
         transcript: string | null
+        /** a landing handover (`handed_over`) rather than a move-up: `over` to a light session, `back` to the builder */
+        landing: 'over' | 'back' | null
         /** the row the move went to: `strong` on the lead row's step, absent on the light step */
         to: string | null
         /** the leaving lead's own handover (an out-of-depth block's reason) */
@@ -77,6 +81,28 @@ type Look =
         asked: { answered: boolean } | null
       } | null
     }
+
+interface Carried {
+  branch: string
+  path: string
+  repoPath: string
+  baseSha: string | null
+}
+
+/** The newest earlier attempt that had a worktree: a handed-over landing goes on in it. */
+async function carriedTree(
+  leads: Pick<Parameters<Parameters<LeadDeps['uow']['run']>[0]>[0]['leads'], 'attempt'>,
+  issue: IssueId,
+  attempt: number,
+): Promise<Carried | null> {
+  for (let earlier = attempt - 1; earlier >= 1; earlier--) {
+    const row = await leads.attempt(issue, earlier)
+    if (row?.worktreePath && row.repoPath) {
+      return { branch: row.branch, path: row.worktreePath, repoPath: row.repoPath, baseSha: row.baseSha }
+    }
+  }
+  return null
+}
 
 /** A failure with the start's step before its detail. */
 const stepError = (step: StartStep, error: PortError): PortError => portError(error.kind, `${step}: ${error.detail}`)
@@ -138,20 +164,21 @@ function amendedBrief(history: readonly AppliedRecord[]) {
 export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Result<void, PortError>> {
   const { issueId: issue } = effect
   const { attempt } = effect.payload
-  const branch = leadBranch(issue, attempt)
+  const own = leadBranch(issue, attempt)
   const name = leadKey(issue, attempt)
 
   const looked = await deps.uow.run<Look, never>(async ({ work, leads }) => {
     const loaded = await loadIssue(work, issue)
     // An Issue that closed meanwhile, or moved to a later attempt, has no use for this lead.
     if (!loaded || loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt) return ok({ stop: true })
-    const row = await leads.tried(issue, attempt, branch, deps.clock.now())
+    const carried = loaded.issue.landing ? await carriedTree(leads, issue, attempt) : null
+    const row = await leads.tried(issue, attempt, carried?.branch ?? own, deps.clock.now())
     const before = attempt > 1 ? await leads.finalization(issue, attempt - 1) : null
     const gone = loaded.history.findLast(
       (record) => record.kind === 'lead_gone' && (record.payload as { attempt?: number }).attempt === attempt - 1,
     )
     const previous =
-      before?.worktreeKept != null
+      carried === null && before?.worktreeKept != null
         ? {
             attempt: attempt - 1,
             branch: leadBranch(issue, attempt - 1),
@@ -173,20 +200,36 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         ...notesBefore(loaded.history, attempt, amended?.replaced).shown.map((note) => note.text),
       ].join(' '),
     }
-    const moved = loaded.history.findLast(
-      (record) => record.kind === 'moved_up' && (record.payload as { attempt?: number }).attempt === attempt - 1,
-    )
-    const movedFacts = moved ? await leads.hookFacts(leadKey(issue, attempt - 1)) : []
+    // A handed-over landing keeps its handover through a lost session, so it is the newest one, not the previous attempt's.
+    const handed =
+      loaded.issue.landing && !loaded.issue.landing.spent
+        ? loaded.history.findLast((record) => record.kind === 'handed_over')
+        : undefined
+    const moved =
+      handed ??
+      loaded.history.findLast(
+        (record) => record.kind === 'moved_up' && (record.payload as { attempt?: number }).attempt === attempt - 1,
+      )
+    const movedPayload = (moved?.payload ?? {}) as {
+      attempt?: unknown
+      why?: unknown
+      to?: unknown
+      handover?: unknown
+      ask?: unknown
+      back?: unknown
+    }
+    const movedAttempt = typeof movedPayload.attempt === 'number' ? movedPayload.attempt : attempt - 1
+    const movedFacts = moved ? await leads.hookFacts(leadKey(issue, movedAttempt)) : []
     const movedView = deriveSession(movedFacts)
-    const movedPayload = (moved?.payload ?? {}) as { why?: unknown; to?: unknown; handover?: unknown; ask?: unknown }
     // The note that asked the leaving lead for its handover; a turn that began after it was typed is the answer.
     const askedAt =
       moved && movedPayload.ask === 1 ? (await leads.delivery(key('note_lead', issue, moved.version)))?.typedAt : null
     const movedFrom = moved
       ? {
-          attempt: attempt - 1,
+          attempt: movedAttempt,
           why: String(movedPayload.why ?? ''),
           transcript: movedView.transcriptPath,
+          landing: handed ? (movedPayload.back === true ? ('back' as const) : ('over' as const)) : null,
           to: typeof movedPayload.to === 'string' ? movedPayload.to : null,
           handover: typeof movedPayload.handover === 'string' ? movedPayload.handover : null,
           asked:
@@ -211,12 +254,25 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       filedReport,
       origin,
       movedFrom,
+      carried,
       reopened: reopenedBefore(loaded.history, attempt),
     })
   })
   if (!looked.ok) return looked
   if (looked.value.stop) return ok(undefined)
-  const { issue: current, history, row, previous, signals, filedReport, origin, movedFrom, reopened } = looked.value
+  const {
+    issue: current,
+    history,
+    row,
+    previous,
+    signals,
+    filedReport,
+    origin,
+    movedFrom,
+    carried,
+    reopened,
+  } = looked.value
+  const branch = row.branch
 
   // A refusal retrying cannot fix is the lead gone. Any other failure goes back to the outbox for as long as it lasts: the
   // host's fault is not the lead's, so the attempt keeps its number and its place and starts when the host works again.
@@ -233,7 +289,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       if (!located.ok) return fail(located.error, START_STEPS.repo)
       const seat = await deps.seats.seat({ issue, attempt })
       if (!seat.ok) return fail(seat.error, START_STEPS.account)
-      const made = await deps.worktrees.create({ repo: located.value, branch })
+      const made = carried ? await goOnIn(deps, carried) : await deps.worktrees.create({ repo: located.value, branch })
       if (!made.ok) return fail(made.error, startCommandOf(made.error.detail) ? undefined : START_STEPS.worktree)
       worktree = made.value.path
       repoPath = located.value
@@ -251,7 +307,9 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     }
     const role = await seatFor(deps, current, origin, { repo: repoPath, attempt })
     if (!role.ok) return fail(role.error, START_STEPS.roles)
-    const movedUp = movedFrom && (await movedUpOf(deps, issue, movedFrom))
+    const brought = movedFrom && (await movedUpOf(deps, issue, movedFrom))
+    const movedUp = movedFrom?.landing ? null : brought
+    const landing = movedFrom?.landing && brought ? { ...brought, back: movedFrom.landing === 'back' } : null
 
     // Another program's reviewer fixes its own model (OpenCode): no reviewer row is assigned and none is told.
     const otherProgram = role.value.program && role.value.program !== DEFAULT_PROGRAM ? role.value.program : null
@@ -297,6 +355,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         ? (deps.programBrief?.(otherProgram, { issue: issueNumber(issue), worktree }) ?? null)
         : null,
       movedUp,
+      landing,
     })
     const started = await deps.terminals.start({
       key: name,
@@ -442,6 +501,23 @@ export async function seatOf(
   origin: SeatOrigin,
   place?: SeatPlace,
 ): Promise<Result<LeadSeat, PortError>> {
+  // A handed-over landing runs on the light row; handed back, or with no light row, on the seat that built the change.
+  if (issue.landing && !issue.landing.spent) {
+    const { from, back } = issue.landing
+    if (!back) {
+      const light = await deps.roles.role(LIGHT_ROLE)
+      if (light.ok) return ok({ ...light.value, role: LIGHT_ROLE, rule: null })
+      if (light.error.kind !== 'refused') return light
+    }
+    return ok({
+      tier: from.tier,
+      effort: from.effort,
+      role: from.role,
+      ...(from.program ? { program: from.program } : {}),
+      rule: null,
+      ...(from.moveUp ? { moveUp: true as const } : {}),
+    })
+  }
   // A move-up that named its row (the lead row's step: `strong`): the next lead starts there; a table without the row is the
   // lead row as before.
   if (issue.movedTo) {
@@ -583,6 +659,12 @@ async function reviewerOf(
   return { role: reviewerRoleFor({ issueNumber: issueNumber(issue), light, takesAll }), cheap: cheap.value }
 }
 
+/** The carried worktree, made again at its path when something removed it meanwhile (a landed branch reads as done). */
+async function goOnIn(deps: LeadDeps, carried: Carried): Promise<Result<{ path: string; sha: string }, PortError>> {
+  const restored = await deps.worktrees.restore({ repo: carried.repoPath, branch: carried.branch, path: carried.path })
+  return restored.ok ? ok({ path: carried.path, sha: carried.baseSha ?? '' }) : restored
+}
+
 /**
  * What the next lead's brief carries of the lead that was moved up: the light step has its last words as ever; the lead
  * row's step has its handover, which is an out-of-depth block's reason, or what the lead wrote when asked (its last words
@@ -593,7 +675,7 @@ async function movedUpOf(
   issue: IssueId,
   from: NonNullable<Extract<Look, { stop: false }>['movedFrom']>,
 ): Promise<NonNullable<BriefInput['movedUp']>> {
-  const step = from.to ? ('lead' as const) : ('light' as const)
+  const step = from.to || from.landing ? ('lead' as const) : ('light' as const)
   const base = { attempt: from.attempt, why: from.why, step }
   if (from.handover) return { ...base, lastWords: null, handover: { kind: 'reason', text: from.handover } }
   const lastWords = await lastWordsOf(deps, {

@@ -494,6 +494,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     state: i.state,
     waitReason: i.waitReason,
     finalizing: i.finalizing,
+    landing: i.landing,
     notBefore: i.notBefore,
     gates: snap.gates.get(i.id),
     size: i.size,

@@ -50,6 +50,7 @@ const KIND_ICON: Record<string, Icon> = {
   deferred: HourglassIcon,
   stalled: StopIcon,
   moved_up: ArrowFatLinesUpIcon,
+  handed_over: ArrowFatLinesUpIcon,
   woken: AlarmIcon,
   shipped: RocketIcon,
   watch_passed: EyeIcon,

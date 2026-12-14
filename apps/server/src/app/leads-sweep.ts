@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs'
-import { leadBranch } from '../domains/leads/names.ts'
 import { ok } from '../kernel/result.ts'
 import { issueNumber } from '../kernel/ids.ts'
 import type { LeadDeps } from './leads.ts'
@@ -44,7 +43,7 @@ export async function sweepKeptWorktrees(deps: LeadDeps, signal?: AbortSignal): 
     if (!shipped.ok) continue
     const removal = await deps.worktrees.remove({
       repo: located.value,
-      branch: leadBranch(kept.issue, kept.attempt),
+      branch: kept.branch,
       path: kept.path,
       shipped: shipped.value,
       issue: issueNumber(kept.issue),

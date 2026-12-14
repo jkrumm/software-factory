@@ -23,6 +23,7 @@ import { leadSession } from './app/leads-session.ts'
 import { apiErrorMemory, apiErrorPorts } from './app/leads-api-errors.ts'
 import { worktreeSweepMemory } from './app/leads-sweep.ts'
 import { leadPorts, leadTick } from './app/leads-tick.ts'
+import { handOverLanding } from './app/landing-handover.ts'
 import { blockIssue, closeIssue, deferIssue } from './app/leads-verbs.ts'
 import type { EffectPorts } from './domains/work/ports.ts'
 import { typePacer } from './app/type-pace.ts'
@@ -229,6 +230,7 @@ export function composeLeads(input: {
       close: (issue, body) => closeIssue(deps, issue, body),
       defer: (issue, body) => deferIssue(deps, issue, body),
       block: (issue, body) => blockIssue(deps, issue, body),
+      handOver: (issue, body) => handOverLanding(deps, { issueId: issue, attempt: body.attempt }),
       session: (issue) => leadSession(deps, issue),
     },
     tick,

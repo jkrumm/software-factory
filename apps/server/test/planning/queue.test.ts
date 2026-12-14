@@ -29,6 +29,10 @@ const order = (open: OpenIssue[], edges: Edge[] = [], prio: [number, number][] =
   ])
 const issueNumber = (value: IssueId) => Number(value.slice('issue_'.length))
 
+test('a handed-over landing is built already: it is looked at before every Issue that is still to build', () => {
+  expect(order([issue(1), issue(2, { landing: true })]).map(([n]) => n)).toEqual([2, 1])
+})
+
 describe('the chain', () => {
   test('an edge is open until its blocker closed; a satisfied edge holds nobody back', () => {
     const edges = [edge(3, 1), edge(3, 2, true)]

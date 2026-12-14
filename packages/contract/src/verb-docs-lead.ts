@@ -188,6 +188,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue block 5128 --reason "Contract broken"',
     index: ['agent'],
   },
+  'issue hand-over': {
+    task: 'land',
+    line: 'give the landing to a light session (land does)',
+    example: 'factory issue hand-over 5128',
+    index: [],
+  },
   'issue close': {
     task: 'stop',
     line: 'end an Issue without a Watch',

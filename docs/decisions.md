@@ -752,3 +752,12 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   orchestrator; his own verdict replaces a relayed one. A lead and a member keep their limits. Decided: the mark stays (the
   record says who typed it); annotations, a collection's read mark and the visit mark stay his token's, none was asked for.
   Revert: the one commit (its migration only adds columns).
+- **NL75 A light session lands what a heavier lead built (Issue 7224, 2026-12-14).** A lead's price is its calls times its
+  context, and its last calls carry the most: from the first `factory land` on came 37 % of the lead row's tokens, and from the
+  merge window on at least 21 % (`bun scripts/landing-tokens.ts`). Before `factory land` asks for the window, a lead above
+  the light row is asked about (`issue hand-over`): the Issue gets `handed_over`, the lead writes a handover, and a session
+  on the light row lands, deploys and ships in the same worktree and branch, admitted ahead of work still to build. Once per
+  Issue: a session that cannot land gives it back (`issue block --hand-back`) to the seat that built it. Decided: the handover
+  is at the first entry into the window and only above the light row (the plan's). Revert: the commit (the event kind stays
+  in stored timelines, so keep its schema). Count after two weeks: the lead row's share of tokens after the window, and the
+  hand-backs.

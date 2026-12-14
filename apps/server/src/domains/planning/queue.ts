@@ -27,6 +27,8 @@ export interface OpenIssue {
   waitReason: string | null
   /** a lead of an earlier attempt is still being finalized */
   finalizing: boolean
+  /** its landing was handed over (`handed_over`): the change is built and waits only to land */
+  landing?: boolean | undefined
   /** dated work (`issue new --not-before`): no candidate before this instant; absent or null: undated */
   notBefore?: Date | null | undefined
   /** its gates, passed or not (`planning_gates`): an open one keeps it out, and the latest pass counts as the day it began to wait for capacity; absent: none */
@@ -137,7 +139,8 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
 }
 
 /**
- * The queued Issues in the order they are looked at, first rule first: the fix of a stopped line (an incident), then
+ * The queued Issues in the order they are looked at, first rule first: the fix of a stopped line (an incident) and a
+ * handed-over landing (built, waits only to land), then
  * dependencies (an Issue with an open blocker or a date still ahead is no candidate: it follows the others, carrying its reason), then the
  * effective plan rank (`effectiveRanks`: its plan's, or that of what waits on it), then the
  * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then age (the lower Issue number). Each Issue carries the chain's
@@ -170,7 +173,7 @@ export function orderQueue(input: {
       reason: reasonOf(issue, input.edges, stopped, input.now),
       withoutEdges: reasonOf(issue, [], stopped, input.now),
     }))
-  const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) ? 0 : 1)
+  const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) || row.issue.landing ? 0 : 1)
   const ranks = effectiveRanks(input.open, input.edges, input.planRank ?? new Map())
   const planRankOf = (row: Ordered): number => ranks.get(row.issue.id) ?? UPKEEP_RANK
   const sooner = (a: Ordered, b: Ordered): number =>

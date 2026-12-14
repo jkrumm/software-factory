@@ -129,6 +129,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue cancel <id>` | the owner ends an Issue; its lead, worktree and claim are finalized; shippedElsewhere says the work shipped outside the factory, so a plan row that needs it shipped is released; by names the Issue that keeps the work of an open duplicate, and its dependents move there; cascade (owner only) also cancels everything that needs it that no lead has started |
 | `factory issue close <id>` | the lead ends its work without a watch: done or dropped |
 | `factory issue defer <id>` | the lead waits until a time, until other Issues close, or until a release or pull request |
+| `factory issue hand-over <id>` | factory land reached the merge window: a light session takes the landing, or the caller lands |
 | `factory issue link <id>` | add edges of any kind to a queued or settling Issue (after, needs, follows, supersedes; refuses a cycle), or --relax a needs edge into after |
 | `factory issue list` | Issue cards, newest activity first; --filer-session &lt;id> lists what that session filed, closed ones too unless --state says otherwise |
 | `factory issue new` | the owner files an Issue: a repo, a title, optional text, facts, a lead seat and Issues it waits for |
@@ -151,7 +152,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
-| `factory land [--pr <n>] [--base <branch>] [--method squash\|rebase\|merge] [--allow-red] [--no-ci] [--project <name>] [--log <file>]` | land the worktree's branch: rebase, review check, push, the pull request (opened when missing), CI and the repo's merge guard before the merge window, then inside it a rebase, one confirming CI read, the guard (a disjoint rebase the repo's `make merge-disjoint` clears takes neither), the merge and the landed commits; a range of plan files and Markdown docs only (no agent instruction) skips the pull request and CI where the factory merges: `factory plan check` and `make docs-check` run, then it pushes to the default branch inside the merge window; a refusal names the step and the next command, a rerun resumes (exit 1: refused, 75: no window in time) |
+| `factory land [--pr <n>] [--base <branch>] [--method squash\|rebase\|merge] [--allow-red] [--no-ci] [--project <name>] [--log <file>]` | land the worktree's branch: rebase, review check, push, the pull request (opened when missing), CI and the repo's merge guard before the merge window, then inside it a rebase, one confirming CI read, the guard (a disjoint rebase the repo's `make merge-disjoint` clears takes neither), the merge and the landed commits; a lead above the light row stops once before the window and a light session lands; a range of plan files and Markdown docs only (no agent instruction) skips the pull request and CI where the factory merges: `factory plan check` and `make docs-check` run, then it pushes to the default branch inside the merge window; a refusal names the step and the next command, a rerun resumes (exit 1: refused, 75: no window in time) |
 
 ## lead
 
