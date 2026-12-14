@@ -49,7 +49,7 @@ export function pinsOf(packageJsons: readonly unknown[]): Partial<Record<Library
 }
 
 /** The reason of a deliberate waiver that names no gap in basalt-ui (the charter's wording): counted apart from untagged. */
-const NO_GAP_MARK = /\bno basalt-ui gap\s*(?:\*\/)?\s*$/
+const NO_GAP_MARK = /\bno basalt-ui gap\s*(?:\*\/\}?)?\s*$/
 
 /** Waivers in the text of `git grep -n` lines, and in the reasons of ejected parts: tagged, no gap named, or untagged. */
 export function waiversOf(grepLines: readonly string[], ejectedReasons: readonly string[]): Waivers {

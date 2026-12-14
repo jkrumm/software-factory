@@ -323,6 +323,16 @@ describe('the reads of a consumer', () => {
       withUpstream: 1,
       noGap: 0,
     })
+    expect(
+      waiversOf(
+        ['ref:g.tsx:7:{/* oxlint-disable-next-line basalt/primitive-bypass -- plain room; no basalt-ui gap */}'],
+        [],
+      ),
+    ).toEqual({
+      total: 1,
+      withUpstream: 0,
+      noGap: 1,
+    })
     expect(waiversOf(['ref:f.tsx:1:// oxlint-disable-next-line c -- own storage key'], [])).toEqual({
       total: 1,
       withUpstream: 0,
