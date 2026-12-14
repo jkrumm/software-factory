@@ -3,6 +3,8 @@ prio: -5
 seat:
   role: lead
   moveUp: true
+issue: 7224
+outcome: done
 facts:
   why: |-
     A lead's price is its calls times its context, and a session's last calls carry the most. Row ren-landing-tokens-read measured the archive on 14 December 2026 (`bun scripts/landing-tokens.ts --days 15`, attempts that ran `factory land` and whose Issue closed done, main session only). From the first `factory land` on came 37 % of the lead row's tokens (1,836 sessions, 209,000 tokens per call), 32 % of the strong row's (49, 316,000) and 43 % of the light row's (1,236, 127,000). Lens F12's shares of late November were 37 %, 31 % and 55 %.
