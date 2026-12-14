@@ -30,6 +30,10 @@ const labelsMatch = (terminal: FakeTerminal, want: unknown): boolean =>
 async function handle(request: Request): Promise<unknown> {
   const p = request.params
   const address = String(p.terminal ?? '')
+  if (request.method === 'terminal.interrupt' && readState(path).terminals[address]?.keepsWorking) {
+    await Bun.sleep(Number(p.timeout ?? 10) * 1000)
+    return { outcome: 'still_working', key: 'esc' }
+  }
   return withState(path, (state) => {
     const terminal = state.terminals[address]
     switch (request.method) {
