@@ -397,7 +397,7 @@
           "pattern": "^(\\d+)(s|m|h|d)$"
         },
         "peak": {
-          "description": "the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted, and a step that is no check counts once two sessions ran it within a week",
+          "description": "the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted, and a step that is no check counts once two sessions ran it within a week (a step the factory mutes, `MUTED_STEPS` in `throughput-loop.ts`, never counts)",
           "consumer": "the throughput loop (apps/server/src/app/loops/throughput.ts)",
           "type": "string",
           "pattern": "^(\\d+(?:\\.\\d+)?)(MiB|GiB)$"

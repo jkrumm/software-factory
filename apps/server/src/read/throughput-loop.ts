@@ -156,13 +156,26 @@ function waitFacts(rows: readonly WaitRow[]): WaitFact[] {
   }))
 }
 
+/**
+ * Steps a repo says are no step, muted from the throughput reads: the ranking, the `peak`, `fast` and `fail` budgets. A repo's
+ * project.yaml names them (free-planning-poker: `measure`, the name leads give one-off measurement scripts that name paths
+ * outside the worktree). Remove an entry to count the step again.
+ */
+const MUTED_STEPS: readonly { repo: string; target: string }[] = [{ repo: 'free-planning-poker', target: 'measure' }]
+
+/** Whether a step is one `MUTED_STEPS` names, by its repo and the last word of its name (a lead's prefix does not matter). */
+const isMutedStep = (row: { repo: string; name: string }): boolean =>
+  MUTED_STEPS.some((m) => m.repo === row.repo && targetOf(row.name) === m.target)
+
 const stepRows = async (tx: SQL, from: Date, to: Date) =>
   (
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, duration_ms, exit_code, peak_rss_mib AS peak, at,
         vcs_ref_head_revision AS commit, cwd, branch, host
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}`) as unknown[]
-  ).map((raw) => StepRow.parse(raw))
+  )
+    .map((raw) => StepRow.parse(raw))
+    .filter((row) => !isMutedStep(row))
 
 /** A step's name as the slot-minutes figure counts it: a lead's `factory-<issue>-<attempt> ` prefix left off (`stepNames` does the same). */
 const COUNTED_NAME = "regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '')"
@@ -190,6 +203,7 @@ const countingSteps = async (
   const withFast = new Set<string>()
   for (const raw of rows) {
     const row = z.object({ repo: z.string(), name: z.string() }).parse(raw)
+    if (isMutedStep(row)) continue
     steps.add(stepKey(row.repo, row.name))
     if (row.name.endsWith(CHECK_FAST_SUFFIX)) withFast.add(row.repo)
   }
@@ -525,7 +539,9 @@ const stepNames = async (tx: SQL, from: Date, to: Date) =>
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '') AS name, count(*) AS runs
       FROM factory.step_costs WHERE repo IS NOT NULL AND ${tx.unsafe(GATE_LINE_SQL)} AND at >= ${from} AND at < ${to} GROUP BY 1, 2`) as unknown[]
-  ).map((raw) => StepName.parse(raw))
+  )
+    .map((raw) => StepName.parse(raw))
+    .filter((row) => !isMutedStep(row))
 
 const StepName = z.object({ repo: z.string(), name: z.string(), runs: num })
 

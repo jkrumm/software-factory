@@ -440,6 +440,21 @@ describe('a seeded budget breach', () => {
     expect(other?.over).toBe(false)
   })
 
+  test('a fast budget is not told nothing measures it when the only recorded steps are muted', async () => {
+    const tiered = parseProject(
+      { apiVersion: 'factory/v2', name: 'free-planning-poker', budgets: { fast: '90s' } },
+      'free-planning-poker',
+    )
+    if (!tiered.ok) throw new Error(tiered.message)
+    const budgets = [{ project: 'free-planning-poker', repo: 'free-planning-poker', ...budgetsOf(tiered.project) }]
+    await step({ repo: 'free-planning-poker', name: 'measure', at: ago(2 * HOUR), ms: 1000 })
+    await step({ repo: 'free-planning-poker', name: 'measure', at: ago(30 * HOUR), ms: 1000 })
+    await step({ repo: 'free-planning-poker', name: 'measure', at: ago(50 * HOUR), ms: 1000 })
+    const [fact] = await readBudgetFacts(db.sql, { now: T0, budgets })
+    expect(fact?.unmeasured).toBeFalsy()
+    expect(fact).toMatchObject({ budget: 'fast', value: 'the median of 0 check runs is 0s' })
+  })
+
   test('a fast budget with inner steps only and no gate run is told that nothing is measured', async () => {
     const tiered = parseProject({ apiVersion: 'factory/v2', name: 'inner', budgets: { fast: '90s' } }, 'inner')
     if (!tiered.ok) throw new Error(tiered.message)
@@ -981,6 +996,19 @@ describe('slot-minutes per closed Issue and the steps it counts', () => {
     expect(ranked).toEqual([])
   })
 
+  test('a step its repo mutes is in neither the minutes nor the baseline', async () => {
+    for (let d = 8; d <= 20; d++) {
+      await day('free-planning-poker', d, 0)
+      await step({ repo: 'free-planning-poker', name: 'measure', at: daysAgo(d), ms: 30 * 60_000 })
+    }
+    for (let d = 1; d <= 6; d++) {
+      await day('free-planning-poker', d, 0)
+      await step({ repo: 'free-planning-poker', name: 'measure', at: daysAgo(d), ms: 30 * 60_000 })
+    }
+    const { perIssue } = await read('free-planning-poker', { from: ago(7 * DAY) })
+    expect(perIssue).toMatchObject({ minutes: 12, closed: 12, baselineMedian: 1, leftOutMinutes: 0 })
+  })
+
   test('one 10 minute one-off step over otherwise flat steps files nothing', async () => {
     for (let d = 1; d <= 20; d++) await day('oneoff', d, 0)
     await step({ repo: 'oneoff', name: 'oneoff writes test', at: daysAgo(2), ms: 10 * 60_000 })
@@ -1105,6 +1133,41 @@ describe('step peaks count the default gate only', () => {
       over: true,
       value: expect.stringContaining('4000 MiB: `adhoc measure` on mini, branch factory/70-1'),
     })
+  })
+})
+
+describe('a step its repo says is no step', () => {
+  test('is muted from the peak budget of that repo, and counts in another repo', async () => {
+    const budget = (project: string) => ({
+      project,
+      repo: project,
+      fastTarget: 'check-fast',
+      fastMs: null,
+      peakMib: 2048,
+      failShare: null,
+    })
+    await step({
+      repo: 'free-planning-poker',
+      name: 'measure',
+      at: ago(HOUR),
+      ms: 60_000,
+      peak: 2829,
+      branch: 'factory/72-1',
+    })
+    await step({
+      repo: 'free-planning-poker',
+      name: 'measure',
+      at: ago(3 * DAY),
+      ms: 60_000,
+      peak: 2100,
+      branch: 'factory/73-1',
+    })
+    await step({ repo: 'other-repo', name: 'measure', at: ago(HOUR), ms: 60_000, peak: 2829, branch: 'factory/72-1' })
+    await step({ repo: 'other-repo', name: 'measure', at: ago(3 * DAY), ms: 60_000, peak: 10, branch: 'factory/73-1' })
+    const [muted] = await readBudgetFacts(db.sql, { now: T0, budgets: [budget('free-planning-poker')] })
+    expect(muted).toMatchObject({ over: false, value: 'no counted step recorded a peak' })
+    const [counted] = await readBudgetFacts(db.sql, { now: T0, budgets: [budget('other-repo')] })
+    expect(counted).toMatchObject({ over: true, value: expect.stringContaining('2829 MiB: `measure`') })
   })
 })
 
