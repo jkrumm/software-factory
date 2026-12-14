@@ -18,7 +18,7 @@ The server wakes it; a wake with no condition does not exist, and no clock start
 - Three or more Issues from one finder or one repo within 30 minutes.
 - A note from the owner, or a referral to it from another member or a planning session.
 - A failed shift of its own.
-- The 45-minute sweep: a stale wait, so no parked Issue (one wake per Issue per day), or ready at zero for 60 minutes while an account has room.
+- The 45-minute sweep: an Issue among the stale waits, which parked ones are not (one wake per Issue per day), or ready at zero for 60 minutes while an account has room.
 
 ## Shift
 
