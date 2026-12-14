@@ -3846,7 +3846,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/team/refer',
     summary:
-      'ask a member for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; wakes the receiver and no one else, and a paused receiver not at all',
+      "ask a member or planning for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; a member is woken and no one else, a paused one not at all; planning is not woken and the referral shows in the owner's Needs you",
     pathParams: [],
     queryParams: [],
     body: true,

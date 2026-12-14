@@ -131,6 +131,31 @@ describe('team refer, take, decline', () => {
     expect(declined?.kind === 'declined' && String(declined.payload.referral)).toBe(referral)
   })
 
+  test('a referral to planning is stored once per subject, wakes nobody, and the owner or a planning session answers it', async () => {
+    const ask = { ...refer, to: 'planning', about: 'argo', ask: 'plan rows' }
+    const sent = await call(QM, 'refer', ask)
+    expect(sent).toMatchObject({ status: 200, body: { from: 'queue-manager', to: 'planning', woke: null } })
+    const again = await call(BM, 'refer', { ...ask, ask: 'more rows' })
+    expect(again.body).toMatchObject({ referral: sent.body.referral, from: 'queue-manager' })
+    expect(store.rows.map((row) => row.kind)).toEqual(['referred'])
+
+    const { referral } = sent.body as { referral: string }
+    expect((await call(QM, 'take', { referral })).status).toBe(403)
+    expect((await call(QM, 'take', { referral, member: 'planning' })).status).toBe(403)
+    expect((await call(ORCHESTRATOR, 'take', { referral, member: 'planning' })).body).toMatchObject({
+      member: 'planning',
+      answer: 'taken',
+    })
+    // answered: the next ask about the same subject is a new referral
+    expect((await call(QM, 'refer', ask)).body.referral).not.toBe(referral)
+  })
+
+  test('a planning session cannot refer to planning, and nothing else acts as planning', async () => {
+    expect((await call(ORCHESTRATOR, 'refer', { ...refer, to: 'planning' })).status).toBe(422)
+    expect((await call(OWNER, 'log', { member: 'planning', endState: 'nothing', line: 'x' })).status).toBe(422)
+    expect((await call(OWNER, 'pause', { member: 'planning', reason: 'x' })).status).toBe(422)
+  })
+
   test('a planning session refers as planner', async () => {
     const sent = await call(ORCHESTRATOR, 'refer', refer)
     expect(sent.body.from).toBe('planner')

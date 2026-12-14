@@ -3,7 +3,15 @@ import type { IdSource } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
-import { type EndState, type Pause, pausedBy, type PauseState, pauseState } from '../domains/team/record.ts'
+import {
+  type EndState,
+  openReferrals,
+  type Pause,
+  pausedBy,
+  type PauseState,
+  pauseState,
+  PLANNING,
+} from '../domains/team/record.ts'
 import { runningShift } from '../domains/team/wakes.ts'
 import { memberTranscript } from '../domains/team/keep.ts'
 import { queueWake } from './team-wakes.ts'
@@ -94,7 +102,11 @@ export function teamUses(deps: TeamDeps) {
       })
     },
 
-    /** A referral to one member; it queues a wake of the receiver and no one else's, unless the receiver is paused or parked. */
+    /**
+     * A referral to one member or to planning. To a member it queues a wake of the receiver and no one else's, unless the
+     * receiver is paused or parked. To planning it wakes nobody, and an open one about the same subject is answered again
+     * rather than doubled: a stateless shift sees the same dry queue every time.
+     */
     refer: async (input: {
       from: string
       to: string
@@ -103,7 +115,8 @@ export function teamUses(deps: TeamDeps) {
       by: string
       evidence: string | undefined
     }) => {
-      await deps.checkBudget?.(input.to)
+      const toPlanning = input.to === PLANNING
+      if (!toPlanning) await deps.checkBudget?.(input.to)
       return run(async (team) => {
         const now = clock.now()
         const by = parseBy(input.by)
@@ -117,6 +130,12 @@ export function teamUses(deps: TeamDeps) {
             kind: 'invalid',
             detail: `by is ${input.by}, which is not ahead: a referral's date is checkable`,
           })
+        }
+        if (toPlanning) {
+          const open = openReferrals(await team.events(), now, PLANNING).find((r) => r.about === input.about)
+          if (open) {
+            return ok({ referral: open.key, from: open.from, to: open.to, by: open.by.toISOString(), woke: null })
+          }
         }
         const referral = key('referral', ids.next('referral'))
         await team.append({
@@ -132,14 +151,16 @@ export function teamUses(deps: TeamDeps) {
             ...(input.evidence ? { evidence: input.evidence } : {}),
           },
         })
-        const wake = await queueWake(team, {
-          member: input.to,
-          wake: referral,
-          reason: REFERRAL_WAKE,
-          now,
-          cap: wakesPerDay,
-          ownerTyping: false,
-        })
+        const wake = toPlanning
+          ? 'refused'
+          : await queueWake(team, {
+              member: input.to,
+              wake: referral,
+              reason: REFERRAL_WAKE,
+              now,
+              cap: wakesPerDay,
+              ownerTyping: false,
+            })
         const woke = wake === 'refused' ? null : input.to
         return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke })
       })

@@ -13,7 +13,7 @@ import { readChain } from './chain.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
 import { holdsOf, nodeName } from './holds.ts'
-import { type HeldCounts, nextOf, type Planning, planningOf, readSettingHolds } from './needs-next.ts'
+import { type HeldCounts, nextOf, type Planning, type PlanningAsk, planningOf, readSettingHolds } from './needs-next.ts'
 import { readOwnerLoad } from './kpis.ts'
 import {
   CHECK_BROKEN_NOTE,
@@ -58,6 +58,8 @@ export interface ScopedNeeds {
   /** what each setting holds, by its id; `next` is ranked by it */
   settingHolds: ReadonlyMap<string, HeldCounts>
   planning: Planning | null
+  /** open referrals to planning, oldest first */
+  planningAsks?: readonly PlanningAsk[]
 }
 
 const KIND_ORDER: readonly NeedKind[] = NEED_KINDS
@@ -116,7 +118,14 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       intake: sum(INTAKE_KINDS),
     },
     setByYou,
-    next: nextOf({ items, setByYou, settingHolds: needs.settingHolds, planning: needs.planning }),
+    next: nextOf({
+      items,
+      setByYou,
+      settingHolds: needs.settingHolds,
+      planning: needs.planning,
+      asks: needs.planningAsks,
+      redact: options.redact,
+    }),
   }
 }
 
@@ -645,6 +654,7 @@ export async function readNeeds(
     load: await readOwnerLoad(sql, now, options.epoch ?? null),
     setByYou,
     settingHolds: await readSettingHolds(sql, setByYou, { now, chain, queue: options.queue }),
+    planningAsks: await readPlanningAsks(sql),
     planning: options.roadmap
       ? planningOf(
           await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable }),
@@ -655,6 +665,22 @@ export async function readNeeds(
         KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.kind === 'gate' ? 0 : weight(b) - weight(a)),
     ),
   }
+}
+
+const AskRow = z.object({ referral: z.string(), from: z.string(), about: z.string(), ask: z.string(), by: z.string() })
+
+/** The referrals to planning (`domains/team/record.ts` `PLANNING`) that nobody took or declined, oldest first. */
+async function readPlanningAsks(sql: SQL): Promise<PlanningAsk[]> {
+  const rows: unknown[] = await sql`
+    SELECT r.key AS referral, r.member AS "from", r.payload->>'about' AS about, r.payload->>'ask' AS ask,
+      r.payload->>'by' AS by
+    FROM factory.team_events r
+    WHERE r.kind = 'referred' AND r.payload->>'to' = 'planning'
+      AND NOT EXISTS (
+        SELECT 1 FROM factory.team_events a
+        WHERE a.kind IN ('taken', 'declined') AND a.member = 'planning' AND a.payload->>'referral' = r.key)
+    ORDER BY r.at, r.id`
+  return rows.map((raw) => AskRow.parse(raw))
 }
 
 type Holds = ScopedNeed['holds']

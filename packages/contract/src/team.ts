@@ -31,7 +31,7 @@ export const TeamLogAnswer = z
   .object({ member: z.string(), shift: z.string(), endState: z.enum(TEAM_END_STATES), replayed: z.boolean() })
   .meta({ id: 'TeamLogAnswer' })
 
-/** `team refer`: ask a member for one thing about a subject, by a date. Every field but `evidence` is required. */
+/** `team refer`: ask a member, or `planning`, for one thing about a subject, by a date. Every field but `evidence` is required. */
 export const TeamReferBody = z
   .strictObject({
     to: Name,
@@ -52,12 +52,12 @@ export const TeamReferAnswer = z
     from: z.string(),
     to: z.string(),
     by: z.string(),
-    /** the receiver whose wake queue took it (no one else's does); null: it is paused and nothing was queued */
+    /** the receiver whose wake queue took it (no one else's does); null: it is paused, or planning, and nothing was queued */
     woke: z.string().nullable(),
   })
   .meta({ id: 'TeamReferAnswer' })
 
-/** `team take`: the receiver accepts a referral. A member takes as itself; the owner and the orchestrator name the receiver. */
+/** `team take`: the receiver accepts a referral. A member takes as itself; the owner and the orchestrator name the receiver (`planning` too). */
 export const TeamTakeBody = z
   .strictObject({ referral: Text.max(200), member: Name.optional() })
   .meta({ id: 'TeamTakeBody' })

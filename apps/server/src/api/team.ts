@@ -18,7 +18,7 @@ import {
 import { Elysia } from 'elysia'
 import type { z } from 'zod'
 import type { TeamError, TeamUses } from '../app/team.ts'
-import { ALL, type END_STATES, type PauseState } from '../domains/team/record.ts'
+import { ALL, type END_STATES, type PauseState, PLANNING } from '../domains/team/record.ts'
 import { MEMBER_NAMES } from '../kernel/events.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { callerOf, collabActorOf, memberOf } from './auth.ts'
@@ -45,8 +45,9 @@ const isMember = (name: string): boolean => (MEMBER_NAMES as readonly string[]).
 /**
  * Who the request writes as, for a verb that has a subject member (the shift's, the receiver's): a member only as itself
  * (naming another is 403), the owner and the orchestrator name the member. A name that is no member is 422.
+ * `orPlanning`: a referral's answer, where the two also act for planning.
  */
-function subject(request: Request, named: string | undefined): { name: string } | Response {
+function subject(request: Request, named: string | undefined, orPlanning = false): { name: string } | Response {
   const own = memberOf(request)
   if (own) {
     if (named !== undefined && named !== own) {
@@ -61,7 +62,7 @@ function subject(request: Request, named: string | undefined): { name: string } 
       'invalid_request',
     )
   }
-  if (!isMember(named)) {
+  if (!isMember(named) && !(orPlanning && named === PLANNING)) {
     return refuse(422, `no member ${named}: the members are ${MEMBER_NAMES.join(', ')}`, 'invalid_request')
   }
   return { name: named }
@@ -150,10 +151,17 @@ export const teamRoutes = (team: TeamApi | undefined) =>
       async ({ body, request }) => {
         if (!team) return unwired()
         const from = writerOf(request)
-        if (!isMember(body.to)) {
-          return refuse(422, `no member ${body.to}: the members are ${MEMBER_NAMES.join(', ')}`, 'invalid_request')
+        if (!isMember(body.to) && body.to !== PLANNING) {
+          return refuse(
+            422,
+            `no member ${body.to}: refer to ${PLANNING} or to a member (${MEMBER_NAMES.join(', ')})`,
+            'invalid_request',
+          )
         }
         if (body.to === from) return refuse(422, 'a member cannot refer to itself', 'invalid_request')
+        if (body.to === PLANNING && from === 'planner') {
+          return refuse(422, 'a planning session cannot refer to planning', 'invalid_request')
+        }
         return answer(
           TeamReferAnswer,
           await team.refer({
@@ -172,7 +180,7 @@ export const teamRoutes = (team: TeamApi | undefined) =>
         detail: {
           operationId: 'team.refer',
           summary:
-            'ask a member for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; wakes the receiver and no one else, and a paused receiver not at all',
+            "ask a member or planning for one thing about an Issue or subject, by a date: to, about, ask (one verb of the receiver), by, evidence; a member is woken and no one else, a paused one not at all; planning is not woken and the referral shows in the owner's Needs you",
         },
       },
     )
@@ -180,7 +188,7 @@ export const teamRoutes = (team: TeamApi | undefined) =>
       '/take',
       async ({ body, request }) => {
         if (!team) return unwired()
-        const who = subject(request, body.member)
+        const who = subject(request, body.member, true)
         if (who instanceof Response) return who
         return answer(
           TeamAnswerReply,
@@ -197,7 +205,7 @@ export const teamRoutes = (team: TeamApi | undefined) =>
       '/decline',
       async ({ body, request }) => {
         if (!team) return unwired()
-        const who = subject(request, body.member)
+        const who = subject(request, body.member, true)
         if (who instanceof Response) return who
         return answer(
           TeamAnswerReply,
