@@ -6,12 +6,12 @@ import { RetroModel } from '@software-factory/contract'
 import { authHint, credentialOf } from './credentials.ts'
 import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
 import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
-import { type Format, plain, render } from './output.ts'
+import { capPlain, type Format, PLAIN_LIMIT, plain, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type CliReport, cliPlain } from './retro-cli.ts'
 import { type TranscriptReport, transcriptPass } from './retro-transcripts.ts'
 
-const USAGE = 'usage: retro [--days <1-90>] [--digests <dir>] [--no-transcripts] [--format json|plain]'
+const USAGE = 'usage: retro [--days <1-90>] [--digests <dir>] [--no-transcripts] [--format json|plain] [--all]'
 
 export interface RetroBundle extends RetroModel {
   transcripts:
@@ -61,6 +61,17 @@ export function bundleOf(model: RetroModel, options: { transcripts: boolean; dig
 export const retroPlain = (bundle: RetroBundle): string => {
   const { cli, ...rest } = bundle
   return [cli ? cliPlain(cli) : '', plain(rest)].filter(Boolean).join('\n')
+}
+
+/** The room the cap's narrowing line takes, so the whole plain answer stays under PLAIN_LIMIT. */
+const NARROW_LINE_BYTES = 120
+
+/** The plain answer as printed: cut at the plain cap unless `--all` lifts it. JSON is never cut. */
+export const retroPlainText = (bundle: RetroBundle, all: boolean): string => {
+  const text = retroPlain(bundle)
+  if (all) return text
+  const narrow = bundle.transcripts === null ? '--days <n>' : '--no-transcripts'
+  return capPlain(text, { limit: PLAIN_LIMIT - NARROW_LINE_BYTES, narrow })
 }
 
 /** `factory retro [--days n] [--digests dir]`: everything the weekly retro reads, as one JSON document. */
@@ -119,7 +130,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
     )
   }
   const bundle = bundleOf(model.data, { transcripts: values['no-transcripts'] !== true, digestDir: values.digests })
-  io.out(render(format, bundle, retroPlain(bundle)))
+  io.out(render(format, bundle, retroPlainText(bundle, values.all === true)))
   return EXIT.ok
 }
 
@@ -127,6 +138,7 @@ export function parseRetro(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
     options: {
+      all: { type: 'boolean' },
       days: { type: 'string' },
       digests: { type: 'string' },
       'no-transcripts': { type: 'boolean' },
