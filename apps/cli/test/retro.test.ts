@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RetroModel } from '@software-factory/contract'
-import { bundleOf, retroPlain, sampledIssues } from '../src/retro.ts'
+import { bundleOf, retroPlain, retroPlainText, sampledIssues } from '../src/retro.ts'
 import { run } from '../src/run.ts'
 
 let dir: string
@@ -176,4 +176,22 @@ test('retro is a verb of its own: help names it, a bad --days is a usage error b
   expect(out.join('')).toContain('retro [--days <n>]')
   expect(await run(['retro', '--days', '0'], io)).not.toBe(0)
   expect(err.join('')).toContain('--days must be a whole number from 1 to 90')
+})
+
+test('the plain retro is cut at the plain cap unless --all lifts it', () => {
+  const big = {
+    ...model,
+    samples: {
+      ...model.samples,
+      refused: Array.from({ length: 600 }, (_, i) => ({ issue: `issue_${i}`, why: 'x'.repeat(40), ms: null })),
+    },
+  }
+  const bundle = bundleOf(big, { transcripts: false })
+  expect(retroPlain(bundle).length).toBeGreaterThan(8192)
+  const cut = retroPlainText(bundle, false)
+  expect(new TextEncoder().encode(cut).length).toBeLessThan(8192)
+  expect(cut).toContain('KB in all: narrow with --days <n>, or --all')
+  expect(retroPlainText(bundle, true)).toBe(retroPlain(bundle))
+  const small = bundleOf(model, { transcripts: false })
+  expect(retroPlainText(small, false)).toBe(retroPlain(small))
 })
