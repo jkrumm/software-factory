@@ -31,9 +31,17 @@ async function event(
       ${version === 1 ? null : 'working'}, 'working')`
 }
 
-async function filed(issue: string, repo: string, when: Date, origin: string, title: string, actor = 'owner') {
+async function filed(
+  issue: string,
+  repo: string,
+  when: Date,
+  origin: string,
+  title: string,
+  actor = 'owner',
+  extra: Record<string, unknown> = {},
+) {
   await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, ${repo}, 'working', 9)`
-  await event(issue, 1, 'filed', when, actor, { repo, title, kind: 'feature', origin })
+  await event(issue, 1, 'filed', when, actor, { repo, title, kind: 'feature', origin, ...extra })
 }
 
 beforeAll(async () => {
@@ -41,6 +49,8 @@ beforeAll(async () => {
   sql = db.sql
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('app', '/src/app', 'file', '{}'::jsonb)`
   await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('work-app', '/src/work-app', 'defaults', '{}'::jsonb)`
+
+  await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('rows', '/src/rows', 'file', '{}'::jsonb)`
 
   await filed('issue_1', 'app', at(1), 'factory', 'Scan inbox', 'factory')
   await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'scan-inbox', 'issue_1', ${at(1)})`
@@ -68,6 +78,18 @@ beforeAll(async () => {
   await filed('issue_8', 'work-app', at(5), 'you', 'Work text')
   await filed('issue_9', 'work-app', at(1), 'factory', 'Work ship', 'factory')
   await event('issue_9', 2, 'shipped', at(3), 'lead', {})
+
+  // ships no planning_filed_rows row names: the key comes from the filer's plan
+  await filed('issue_10', 'rows', at(1), 'factory', 'Row of its own plan', 'factory', {
+    filer: { plan: 'rows:own-row' },
+  })
+  await event('issue_10', 2, 'shipped', at(2), 'lead', {})
+  await filed('issue_11', 'rows', at(3), 'you', 'After the own row')
+  await filed('issue_12', 'rows', at(4), 'factory', 'Row of a work plan', 'factory', {
+    filer: { plan: 'work-app:other-row' },
+  })
+  await event('issue_12', 2, 'shipped', at(5), 'lead', {})
+  await filed('issue_13', 'rows', at(6), 'you', 'After the work row')
 })
 afterAll(() => db.stop())
 
@@ -122,6 +144,18 @@ describe('readFollowUps', () => {
     expect(model.entries.map((e) => e.followUp.at)).not.toContain(at(3, 6).toISOString())
     expect(model.entries.map((e) => e.followUp.at)).not.toContain(at(3, 7).toISOString())
     expect(model.entries.filter((e) => e.followUp.issue === 'issue_1')).toEqual([])
+  })
+
+  test("a ship no filed row names takes the key of its filer's plan and counts, never a work plan's for the read token", async () => {
+    const owner = await read(30, 'rows')
+    expect(owner.entries.map((e) => [e.followUp.issue, e.planRow])).toEqual([
+      ['issue_13', 'work-app:other-row'],
+      ['issue_11', 'own-row'],
+    ])
+    expect(owner.summary.onPlanRows).toBe(2)
+    const redacted = await readMaybe(30, 'rows', true)
+    expect(redacted?.entries.map((e) => e.planRow)).toEqual([null, 'own-row'])
+    expect(redacted?.summary.onPlanRows).toBe(1)
   })
 
   test('a project of the factory only: an unknown name is null, a work project is null for the read token', async () => {

@@ -6,6 +6,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { DECIDED_MAX_ENTRIES, type DecidedModel } from '@software-factory/contract'
 import { boundedRead } from './bounded.ts'
+import { filerRow } from './filer-row.ts'
 import { loadProjects } from './project-page.ts'
 import { projectOf } from '../kernel/project-of.ts'
 
@@ -32,23 +33,6 @@ export function splitDecided(text: string): { choice: string | null; revert: str
   const choice = text.slice(0, at).trim().replace(/\.$/, '').trim()
   const revert = text.slice(at + REVERT.length).trim()
   return choice === '' || revert === '' ? { choice: null, revert: null } : { choice, revert }
-}
-
-/**
- * The row key of a `filed` event's `filer.plan` (`<project>:<key>`), for a ship no `planning_filed_rows` row of this repo
- * names; another project's plan keeps its `<project>:` so its key is not read as this repo's. The read token gets no key of
- * a work or unknown project's plan.
- */
-function filerRow(
-  plan: string | null,
-  projects: Awaited<ReturnType<typeof loadProjects>>,
-  repo: string,
-  redact: boolean,
-): string | null {
-  const at = plan?.indexOf(':') ?? -1
-  if (!plan || at < 0) return null
-  if (redact && projectOf(projects, plan.slice(0, at))?.work !== false) return null
-  return (plan.slice(0, at) === repo ? plan.slice(at + 1) : plan) || null
 }
 
 /** One project's stated lines in the window; null when no project has the name (or, for the read token, it is a work project). */
