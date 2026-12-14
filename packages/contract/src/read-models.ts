@@ -1377,7 +1377,7 @@ export type FollowUpsModel = z.infer<typeof FollowUpsModel>
 
 // -- decided ------------------------------------------------------------------------------------------------------------------
 
-/** The most entries `read decided` returns; the count of the rest is `hidden`. */
+/** The most entries one `read decided` answer holds; `offset` reaches the older ones. */
 export const DECIDED_MAX_ENTRIES = 200
 
 /** The days `read decided` reads when none is given. */
@@ -1386,12 +1386,17 @@ export const DECIDED_DEFAULT_DAYS = 30
 /** Which stored lines `read decided` lists: the choices the leads took, the ideas they noticed, or both. */
 export const DECIDED_KINDS = ['decided', 'idea', 'both'] as const
 
-/** `?repo=<project>&days=30&kind=both`: the project's name, the days to read (1 to 90) and the kind of line. */
+/** `?repo=<project>&days=30&kind=both&offset=0`: the project's name, the days to read (1 to 90), the kind and the page. */
 export const DecidedQuery = z.object({
   /** the project's name, as `factory project list` prints it */
   repo: z.string().min(1).max(200),
   days: DaysQuery.shape.days,
   kind: z.enum(DECIDED_KINDS).optional(),
+  /** the newest lines to skip: the next page starts at the `offset` plus the entries of this one */
+  offset: z
+    .string()
+    .regex(/^[0-9]{1,6}$/, 'a whole number of lines to skip')
+    .optional(),
 })
 export type DecidedQuery = z.infer<typeof DecidedQuery>
 
@@ -1415,7 +1420,7 @@ export const DecidedEntry = z
 /**
  * The Decided and Idea lines the leads stated on their ships (`issue ship --decided`, `--idea`) in one repo over the last
  * days, one entry per stored line, newest ship first, lines of one ship in the order stated. At most
- * `DECIDED_MAX_ENTRIES` entries; `hidden` is how many more matched.
+ * `DECIDED_MAX_ENTRIES` entries past the asked offset; `hidden` is how many older ones follow them.
  */
 export const DecidedModel = z
   .strictObject({
@@ -1423,7 +1428,7 @@ export const DecidedModel = z
     repo: z.string(),
     days: z.number().int(),
     kind: z.enum(DECIDED_KINDS),
-    /** the lines that matched, `entries` and `hidden` together */
+    /** the lines that matched: the skipped ones, `entries` and `hidden` together */
     total: z.number().int().min(0),
     hidden: z.number().int().min(0),
     entries: z.array(DecidedEntry),

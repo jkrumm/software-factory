@@ -24,15 +24,15 @@ async function event(issue: string, version: number, kind: string, when: Date, p
       ${version === 1 ? null : 'working'}, 'working')`
 }
 
-async function filed(issue: string, repo: string, title: string, when = at(1)) {
+async function filed(issue: string, repo: string, title: string, when = at(1), extra: Record<string, unknown> = {}) {
   await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, ${repo}, 'working', 9)`
-  await event(issue, 1, 'filed', when, { repo, title, kind: 'feature', origin: 'factory' })
+  await event(issue, 1, 'filed', when, { repo, title, kind: 'feature', origin: 'factory', ...extra })
 }
 
 beforeAll(async () => {
   db = await startMigratedCluster()
   sql = db.sql
-  for (const name of ['app', 'work-app', 'big']) {
+  for (const name of ['app', 'work-app', 'big', 'rows']) {
     await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES (${name}, ${`/src/${name}`}, ${name === 'work-app' ? 'defaults' : 'file'}, '{}'::jsonb)`
   }
 
@@ -59,6 +59,11 @@ beforeAll(async () => {
   await filed('issue_6', 'work-app', 'Work ship')
   await event('issue_6', 2, 'shipped', at(3), { attempt: 1, decided: ['Work choice. Revert: undo'] })
 
+  await filed('issue_7', 'rows', 'Row of its own plan', at(1), { filer: { plan: 'rows:own-row' } })
+  await event('issue_7', 2, 'shipped', at(2), { attempt: 1, decided: ['A. Revert: a'] })
+  await filed('issue_8', 'rows', 'Row of a work plan', at(1), { filer: { plan: 'work-app:other-row' } })
+  await event('issue_8', 2, 'shipped', at(3), { attempt: 1, decided: ['B. Revert: b'] })
+
   for (let ship = 0; ship < 11; ship += 1) {
     await filed(`issue_${100 + ship}`, 'big', `Big ${ship}`)
     await event(`issue_${100 + ship}`, 2, 'shipped', at(2, ship), {
@@ -69,8 +74,8 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 
-const read = async (repo = 'app', kind: DecidedModel['kind'] = 'both', days = 30, redact = false) => {
-  const model = await readDecided(sql, { now: NOW, repo, days, kind, redact })
+const read = async (repo = 'app', kind: DecidedModel['kind'] = 'both', days = 30, redact = false, offset = 0) => {
+  const model = await readDecided(sql, { now: NOW, repo, days, kind, redact, offset })
   return model ? DecidedModel.parse(model) : null
 }
 const lines = (model: DecidedModel | null) => (model?.entries ?? []).map((e) => [e.issue, e.kind, e.text])
@@ -138,6 +143,22 @@ describe('readDecided', () => {
     expect(model?.entries[0]?.issue).toBe('issue_110')
   })
 
+  test('an offset reaches every line past the cap', async () => {
+    const first = await read('big')
+    const second = await read('big', 'both', 30, false, DECIDED_MAX_ENTRIES)
+    expect(second).toMatchObject({ total: 220, hidden: 0 })
+    const keys = [...(first?.entries ?? []), ...(second?.entries ?? [])].map((e) => `${e.issue} ${e.text}`)
+    expect(new Set(keys).size).toBe(220)
+  })
+
+  test("a ship no filed row names takes the key of its filer's plan, never a work plan's for the read token", async () => {
+    expect((await read('rows'))?.entries.map((e) => [e.issue, e.planRow])).toEqual([
+      ['issue_8', 'other-row'],
+      ['issue_7', 'own-row'],
+    ])
+    expect((await read('rows', 'both', 30, true))?.entries.map((e) => e.planRow)).toEqual([null, 'own-row'])
+  })
+
   test('a project of the factory only: an unknown name is null, a work project is null for the read token', async () => {
     expect(await read('nothing')).toBeNull()
     expect(await read('work-app', 'both', 30, true)).toBeNull()
@@ -149,7 +170,7 @@ describe('readDecided', () => {
     const rows = text.split('\n')
     expect(rows).toHaveLength(DECIDED_MAX_ENTRIES + 1)
     expect(rows[0]).toBe('2026-11-02 10:00\tdecided\tissue_110\t-\tChoice 0\tundo 0')
-    expect(rows.at(-1)).toBe('(20 more not shown)')
+    expect(rows.at(-1)).toBe('(20 more not shown: --offset 200)')
     expect(decidedPlain(await read('app', 'idea'))).toBe(
       '2026-11-09 00:00\tidea\tissue_2\t-\tShow the plan on the card. Why: the owner asked twice\t-\n2026-11-02 00:00\tidea\tissue_1\tscan-inbox\tA veto block. Why: ten follow-ups in 74 hours\t-',
     )
