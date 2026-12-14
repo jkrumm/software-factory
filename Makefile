@@ -185,7 +185,8 @@ UNIT_BAIL ?= --bail
 # 419 s serial and 124 s with 4 workers on the mini (4201 tests, all green; Issue 3190), and a slot's minutes are wall time. `UNIT_PARALLEL=` runs them serially.
 UNIT_PARALLEL ?= --parallel=4
 # The coverage floor of bunfig.toml is held in CI: instrumenting every file would cost the mini's test slots their time.
-UNIT_COVERAGE ?= $(if $(CI),--coverage)
+# A step host's container sets CI=true too; FACTORY_STEP_CORES tells it from CI (docs/project.md `steps`).
+UNIT_COVERAGE ?= $(if $(FACTORY_STEP_CORES),,$(if $(CI),--coverage))
 UNIT_BASE = $(shell git merge-base HEAD origin/master 2>/dev/null)
 test-unit-changed:
 	@if [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \

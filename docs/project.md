@@ -127,7 +127,11 @@ factory never edits another repo's file. The server also serves the schema it pa
   `PLAYWRIGHT_BROWSERS_PATH`, whose installer takes a lock there) must be writable by any user. `needs` keeps
   a step home for `mac`, `apple`, `secrets` and `services`, and opens the network for `network`. `carry` is the build
   output the step reads that `.gitignore` leaves out. The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
-  it can size itself. A step that compares screenshots or times an animation against
+  it can size itself. **`CI=true` is set in a step's container**, also when the step is a lead's own local check, and it stays:
+  repos rely on it there (a missing tool fails instead of skipping; Chrome drops its sandbox, which it cannot start in the
+  container). `FACTORY_STEP_CORES` is set in that container and not on GitHub, so work meant for CI alone (coverage, every
+  test, a time limit) keys on `CI` without it, in a Makefile `$(if $(FACTORY_STEP_CORES),,$(CI))`. A step on the mini keeps
+  the caller's environment, where a lead has no `CI`. A step that compares screenshots or times an animation against
   figures taken on the mini names `platforms: [linux/arm64]` alone (with its `dockerfile`): an amd64 host then never takes
   it, and a host of the mini's architecture still may. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
   step home for a hold of 1 hour that doubles with each repeat, up to 7 days. Which host it ran on, its wait and its cost are in Capacity's "Steps by host".
