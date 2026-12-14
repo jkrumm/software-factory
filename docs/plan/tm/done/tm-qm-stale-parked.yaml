@@ -1,6 +1,8 @@
 title: "Stale waits leave out what ends by itself or was stopped on purpose, and count it apart as parked"
 kind: feature
 prio: 20
+issue: 7139
+outcome: done
 facts:
   why: "In the Queue Manager's first week (7 to 14 December 2026) stale waits went from 29 to 37 against a bound of 5. At the end 34 of the 37 were holds no member may end or need end: 22 queued weatherorb Issues with no plan held by a drain set on purpose, 9 waits with a stated end (two timers, two date gates, a chain of six behind one of them, one seven-day hold) and one pause. Three work-repo reviews were the rest. The 45-minute sweep also wakes on each of the 34 once a day. The charter's kill rule reads this figure on 21 December."
   what: apps/server/src/read/stale-waits.ts, packages/contract/src/read-models.ts (StaleWaitsModel), its readers (the plain read, the Queue Manager's packet sections, the team figure), apps/server/test/read/stale-waits.test.ts, team/queue-manager.md (Figure).
