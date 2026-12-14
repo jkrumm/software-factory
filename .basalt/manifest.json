@@ -1,7 +1,7 @@
 {
   "format": 1,
   "profile": "app",
-  "version": "3.28.0",
+  "version": "3.29.0",
   "roots": {
     "apps/console/src": "app"
   },
@@ -10,12 +10,12 @@
     ".claude/agents/basalt-design-reviewer.md": "9999ab7dcd0c471a912efbfebae12922b45eb51433d40cef5f116488aecfec3f",
     ".claude/rules/basalt-charts.md": "ec5ac60b038ee7d021977e5b33a7ffb2a821c1aa3a634a7941b17b8a30dcec0f",
     ".claude/rules/basalt-page.md": "1a8f20357682b1af1d1180d381d25c239274474ae57ea133ab7cc51bb52f6097",
-    ".claude/rules/basalt-state.md": "c91a5b5db8ab8304f4b3867983d26883fbf7687e8929bbc79445737f956f542c",
+    ".claude/rules/basalt-state.md": "ec0ea90eb0ba9d9bf2f2bc2e5cb1fccdf66ddd597117766ff15cf58e9735b9dd",
     ".claude/rules/basalt-tokens.md": "a129e99306e5dc0f7a1dec0aa7c9032f7c1e26a2a7cddfbf598b4d04a2f77e07",
     ".claude/rules/basalt-ui.md": "05c1850fb70925603b856ce5047523a65387a1f167da707e69c41fcb9041e5e1",
     ".claude/skills/basalt-app/references/gate.md": "fe35d7dae40f6a86d7e558cf838388f98f95d1ffcd450a2dfbc2dfc8b8336269",
     ".claude/skills/basalt-app/references/live.md": "e9e776dff7803b99ceef58e4cf1fbcb004a0a1288c0cf5165c44dc31d9870aa0",
-    ".claude/skills/basalt-app/references/migrate.md": "a9b55895c6527ad0a53b019639bed102015a0869323d4a628d4f935563612700",
+    ".claude/skills/basalt-app/references/migrate.md": "02bfd2f29ed7527bac20c6d0e7c7e92b1fe892ba8c47fec64cb8943c4c0f1c19",
     ".claude/skills/basalt-app/references/performance.md": "6d49854182f14d5d9af8aa7c4e7a5fd68f2bea7602d83f0015d4381efdc48510",
     ".claude/skills/basalt-app/references/recipes.md": "37cecb0c6063096beb1cd6201ed1907752ffa11e1ba6d3c2b932a0432ff0bdf2",
     ".claude/skills/basalt-app/references/setup.md": "696339960a04f532a1ecb5a9576e42807f3d304e149a09128139bb2c6b729d9e",
