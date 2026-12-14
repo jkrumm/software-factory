@@ -4,6 +4,8 @@ needs:
   - row: ren-read-flow
     days: 7
     closed: true
+issue: 7221
+outcome: done
 facts:
   why: "A lead's price is its calls times its context. Lens F12 read 771 archived transcripts of leads started from 17 to 26 November 2026: of the tokens of sessions that landed and closed done, 31 % on the strong row, 37 % on the lead row and 55 % on the light row came from the first `factory land` on. `ren-green-before-lock` shortens that loop. This row measures the share again and decides by it whether a cheaper session takes over the landing."
   what: A new script `scripts/landing-tokens.ts` with its test, and `docs/plan.yaml`. It reads the archive of finished attempts' transcripts (`FACTORY_ARCHIVE_DIR`, zstd files; `apps/cli/src/retro-transcripts.ts` shows how one is read). No server code.

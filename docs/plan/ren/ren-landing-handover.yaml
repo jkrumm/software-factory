@@ -1,0 +1,24 @@
+title: A light session takes over the landing of a lead-row or strong-row Issue once factory land first enters the merge window
+prio: -5
+seat:
+  role: lead
+  moveUp: true
+facts:
+  why: |-
+    A lead's price is its calls times its context, and a session's last calls carry the most. Row ren-landing-tokens-read measured the archive on 14 December 2026 (`bun scripts/landing-tokens.ts --days 15`, attempts that ran `factory land` and whose Issue closed done, main session only). From the first `factory land` on came 37 % of the lead row's tokens (1,836 sessions, 209,000 tokens per call), 32 % of the strong row's (49, 316,000) and 43 % of the light row's (1,236, 127,000). Lens F12's shares of late November were 37 %, 31 % and 55 %.
+    This row hands over later than that, at the merge window. From the first time a lead read `land: lock: holding the merge window` on came 21 % of the lead row's tokens, 12 % of the strong row's and 25 % of the light row's (the same 15 days, the sessions whose transcript holds the line). A lead reads that line late, so the window itself was entered earlier and these are lower bounds.
+  what: |-
+    `apps/cli/src/land.ts` (the merge window's entry), `apps/server/src/app/move-up.ts` and `apps/server/src/app/leads-finalize.ts` (the handover a move-up already carries), `apps/server/src/app/leads-start.ts`, `apps/server/src/domains/work/events.ts`, `apps/server/src/domains/leads/brief.ts`.
+  change: |-
+    1. When `factory land` first enters the merge window, a session on the light row takes the Issue with a handover from the lead. It gets the branch, the acceptance lines, the Decided lines and the deploy and verify steps.
+    2. The light session lands, deploys and ships.
+    3. On a conflict it cannot resolve it hands the Issue back to the seat it came from, with a handover.
+  decided: |-
+    The handover is at the first entry into the merge window, on the light row, and a conflict hands back (the track's, in row ren-landing-tokens-read).
+    Only an Issue whose lead is above the light row hands over; a light lead keeps its own landing (this plan's).
+  not: |-
+    Handing over any other phase. Changing which seat an Issue starts on.
+  acceptance: |-
+    Tests prove: the first window entry of a lead-row Issue starts one light session with the handover; a second entry starts none; a light-row Issue starts none; a hand-back starts the earlier seat once.
+    `make check-fast` passes.
+    After the deploy one Issue's timeline shows the handover and its ship by the light session.
