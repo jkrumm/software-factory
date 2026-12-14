@@ -11,6 +11,9 @@ needs:
     days: 7
   - row: "#5227"
     days: 7
+issue: 7056
+outcome: done
+closed: 2026-12-13T19:48:13.697Z
 facts:
   why: "Three gaps found on 2026-12-05 are closed by rows: spans per Issue (232 of 183,172 a day carried one), error rows without a name or a site (78 % of a week, 4,747 rows), and a factory pass that shares no trace with the agw run it asked for (none did)."
   what: "Reads only (the attribute lists are in apps/server/src/kernel/telemetry.ts and docs/operations.md), through `agw hdx query` against ClickStack (the otel skill; `agw schema --index` lists the door): spans and logs of the factory server's service (its name from the service list of `agw hdx query`) for the 7 days after the last of the five rows closed, and the same query for the 24 hours before as baseline from the rows' ship notes."

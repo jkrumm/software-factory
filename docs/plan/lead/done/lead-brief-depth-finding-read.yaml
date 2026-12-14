@@ -4,6 +4,9 @@ needs:
   - row: "#5105"
     days: 7
     closed: true
+issue: 7014
+outcome: done
+closed: 2026-12-13T01:29:48.332Z
 facts:
   why: Issue 5105 adds a check before out-of-depth blocks on alert and hygiene findings. The seven-day baseline was 47 blocked events, 0.028 per Issue, and 127 blocked Issue-hours.
   what: factory issue show 5105 for closedAt; apps/server/src/read/friction.ts for the metric's definition; factory.issue_events for a read-only SQL count.

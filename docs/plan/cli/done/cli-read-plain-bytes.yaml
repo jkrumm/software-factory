@@ -11,6 +11,9 @@ needs:
     days: 7
   - row: "#5234"
     days: 7
+issue: 7061
+outcome: done
+closed: 2026-12-14T02:52:14.593Z
 facts:
   why: About 100 MB a week passes through lead contexts from reads and help (E3, today's sizes times counts, assumed). The rows cap and narrow the three biggest reads. The figure is plain KB read per lead session, with the baseline the retro row computed; no target exists yet.
   what: apps/cli/src/retro-transcripts.ts and apps/cli/src/retro.ts (where row cli-retro-table defines the figure), `factory retro --days 7 --format plain` for the window, the baseline in the ship note of cli-retro-table, `factory read chain --issue … --format plain` for reference sizes.

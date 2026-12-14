@@ -13,6 +13,9 @@ needs:
     days: 7
   - row: "#5235"
     days: 7
+issue: 7128
+outcome: done
+closed: 2026-12-14T10:52:56.992Z
 facts:
   why: "These rows claim figures: refusals 4.6 per 1,000 lead invocations (210 of 45,856) to 2, help reads per lead session median 4 and p90 9 to a median of 1, help share of lead calls 22 % (OpenCode leads 41 %) to under 10 %. A change counts when its figure moved."
   what: "`factory retro --days 7 --format plain` (row cli-retro-table) for the window from the latest close among the rows to seven days later; the E3 memo's baseline of 29 November to 6 December 2026; docs/plan.yaml for none."

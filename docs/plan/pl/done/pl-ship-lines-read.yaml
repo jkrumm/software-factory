@@ -3,6 +3,9 @@ kind: chore
 needs:
   - row: "#5413"
     days: 7
+issue: 7163
+outcome: done
+closed: 2026-12-14T15:00:32.990Z
 facts:
   why: "pl-brief-lead-silence and pl-ship-decided-idea claim that decisions become a record. Baseline, lens D8: 218 Decided lines in 103 of 120 merged software-factory pull requests (86 %, 3 to 6 December), 186 with a Revert clause, no Idea lines counted."
   what: factory read decided --repo software-factory --days 7 --format json (apps/server/src/read/decided.ts, pl-read-decided); factory.issue_events kind shipped, read-only SQL (SELECT only, five-second statement timeout, LIMIT); gh pr list --state merged for the same window.
