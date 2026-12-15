@@ -27,7 +27,13 @@ import {
 } from '../../src/domains/improve/throughput.ts'
 import { budgetsOf, parseProject } from '@software-factory/contract/project'
 import { gitDeploys } from '../../src/adapters/git/deploys.ts'
-import { deploysSince, reviewsToday, rolloutOf, subjectOf } from '../../src/domains/improve/throughput-review.ts'
+import {
+  deploysSince,
+  reviewContent,
+  reviewsToday,
+  rolloutOf,
+  subjectOf,
+} from '../../src/domains/improve/throughput-review.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import type { WorkflowRequest } from '../../src/kernel/workflows.ts'
@@ -1462,6 +1468,104 @@ describe('the Throughput Engineer review', () => {
     const run = await throughputReview(reviewDeps(agw.port, { deploys }), 'rollout')
     expect(run.ok && [run.value.asked, run.value.notes]).toEqual([false, ['12 calls today: none asked']])
     expect(agw.calls).toHaveLength(0)
+  })
+
+  test('a step peak all of whose runs since the last fix are under budget is in no list of the packet and files nothing', async () => {
+    now = new Date(T0.getTime() + 2 * DAY)
+    for (let i = 0; i < 4; i++) await step({ repo: 'rev-c', at: ago((i + 1) * 10 * HOUR), ms: 10 * 60_000, peak: 4096 })
+    for (let i = 0; i < 4; i++)
+      await step({ repo: 'rev-c', at: new Date(T0.getTime() + (i + 1) * HOUR), ms: 10 * 60_000, peak: 500 })
+    // an earlier improvement that did not move the figure, and the peak budget breach's Issue
+    for (const id of ['issue_1801', 'issue_1802']) {
+      await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'rev-c', 'closed', 'done', 2)`
+    }
+    await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes, shipped_at, verdict, measured, measured_at)
+      VALUES ('issue_1801', 'throughput', 'rev-c', 'step_peak_mib', 'step_peak_mib:full', ${ago(9 * DAY)}, 4096, 2048, 'down', 'MiB', 40, ${ago(8 * DAY)}, 'flat', 4096, ${ago(DAY)})`
+    await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at)
+      VALUES ('issue_1802', 'selfwatch', 'rev-c', 'budget_breach', 'budget_breach:rev-c:peak', ${ago(DAY)})`
+    const agw = fake(answering(() => []))
+    const review = (commit: string) =>
+      throughputReview(
+        reviewDeps(agw.port, { projects: ['rev-c'], deploys: [{ commit, at: now, paths: [BRIEF] }] }),
+        'rollout',
+      )
+
+    // the breach's Issue not shipped yet: the older runs count
+    await review('1111aaa')
+    expect(agw.calls[0]?.packet.steps.map((s) => s.repo)).toEqual(['rev-c'])
+    expect(agw.calls[0]?.packet.improvements.map((i) => i.issue)).toEqual(['issue_1801'])
+
+    await event('issue_1802', 'shipped', T0, { version: 2, to: 'watching' })
+    const after = await review('2222bbb')
+    expect(after.ok && [after.value.asked, after.value.filed]).toEqual([false, []])
+    expect(agw.calls).toHaveLength(1)
+    const pass = await throughputPass(reviewDeps(agw.port, { projects: ['rev-c'] }))
+    expect(pass.ok && pass.value.filed).toEqual([])
+  })
+
+  test('after a fix the failing and step lists hold what the runs since it rank, whatever the whole window says', () => {
+    const step = (peakP90Mib: number, overMinutes: number) => ({
+      project: 'p',
+      tier: 'full',
+      runs: 10,
+      peakP90Mib,
+      budgetMib: 2048,
+      overMinutes,
+    })
+    const failed = {
+      project: 'p',
+      runs: 9,
+      failedRuns: 4,
+      failedMinutes: 80,
+      minutes: 200,
+      failed: [{ at: T0, name: 'p check', minutes: 20, peakMib: null, exitCode: 1, commit: null, dir: null }],
+    }
+    const window = (over: Partial<WindowFacts>): WindowFacts => ({
+      days: 7,
+      runs: [],
+      perIssue: [],
+      steps: [],
+      processes: [],
+      waits: [],
+      tenants: { hours: 0, classMib: 0, members: [], day: [] },
+      ...over,
+    })
+    const content = (sinceFix: Map<string, WindowFacts>) =>
+      reviewContent({
+        now: T0,
+        // over the whole window: failed runs rank, the step's 90th percentile is under its budget
+        facts: window({ runs: [failed], steps: [step(2000, 5)] }),
+        sinceFix,
+        ranked: [],
+        rows: [],
+        deploys: [],
+        factory: 'software-factory',
+        followed: new Set(['p']),
+      })
+
+    expect(content(new Map()).failingTests).toHaveLength(1)
+    const since = window({ days: 1, steps: [step(3000, 40)] })
+    const after = content(
+      new Map([
+        ['p:failed_run_minutes', since],
+        ['p:step_peak_mib', since],
+      ]),
+    )
+    expect(after.failingTests).toEqual([])
+    expect(after.steps.map((s) => s.figure.value)).toEqual([3000])
+
+    // runs since the fix that do not rank the figure: failed minutes under 30, a step over budget in two runs
+    const thin = window({ days: 1, runs: [{ ...failed, failedMinutes: 20 }], steps: [{ ...step(3000, 20), runs: 2 }] })
+    const unranked = content(
+      new Map([
+        ['p:failed_run_minutes', thin],
+        ['p:step_peak_mib', thin],
+      ]),
+    )
+    expect([unranked.failingTests, unranked.steps]).toEqual([[], []])
+    // and failed runs since the fix that do rank are listed
+    const ranking = content(new Map([['p:failed_run_minutes', window({ days: 1, runs: [failed] })]]))
+    expect(ranking.failingTests.map((t) => t.figure.value)).toEqual([80])
   })
 
   test('an item names its figure by the before value: two tiers of one KPI resolve to their own subject, another repo’s figure to none', () => {

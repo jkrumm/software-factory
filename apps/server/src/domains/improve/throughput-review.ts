@@ -6,7 +6,9 @@
  */
 import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 import {
+  figureKey,
   figureOf,
+  rankedSince,
   type Candidate,
   type FindingRow,
   type ThroughputKpi,
@@ -120,12 +122,15 @@ const MEASURED_WITHIN_DAYS = RANK_DAYS
 
 /**
  * The lists of the packet from what the pass reads: the ranking (every candidate, filed or not), the runs that failed, the step
- * tiers over their peak, the ledger rows read again lately and the factory's deploys. A project that is not followed, or whose name is
+ * tiers over their peak, the ledger rows read again lately and the factory's deploys. A figure a shipped fix reaches into
+ * (`sinceFix`) is listed from the runs since that fix, and in the failing, step and improvement lists only when they rank it. A project that is not followed, or whose name is
  * not a plain name, is left out, so every figure keeps a name the ledger can find again. Every figure is one the ledger reads (`figureOf`).
  */
 export function reviewContent(input: {
   now: Date
   facts: WindowFacts
+  /** by `figureKey`: the window since the last shipped fix of a run-counted figure */
+  sinceFix: ReadonlyMap<string, WindowFacts>
   ranked: readonly Candidate[]
   rows: readonly FindingRow[]
   deploys: readonly DeployedCommit[]
@@ -159,12 +164,22 @@ export function reviewContent(input: {
       }
     })
 
-  const days = Math.max(1, facts.days)
+  const factsOf = (project: string, kpi: ThroughputKpi): WindowFacts =>
+    input.sinceFix.get(figureKey({ project, kpi })) ?? facts
+  // judged on the runs since the fix alone: a figure the whole window keeps under its threshold can be over it since
+  const offered = (figure: { project: string; kpi: ThroughputKpi; subject: string }): boolean => {
+    const since = input.sinceFix.get(figureKey(figure))
+    return !since || rankedSince(since, figure) !== null
+  }
+
   const failing = facts.runs
-    .filter((r) => plainProject(r.project) && (r.failed?.length ?? 0) > 0)
-    .flatMap((r) => {
-      const value = figureOf(facts, { project: r.project, kpi: 'failed_run_minutes', subject: '*' })
-      if (value === null) return []
+    .filter((r) => plainProject(r.project) && offered({ project: r.project, kpi: 'failed_run_minutes', subject: '*' }))
+    .flatMap(({ project }) => {
+      const counted = factsOf(project, 'failed_run_minutes')
+      const r = counted.runs.find((x) => x.project === project)
+      const value = figureOf(counted, { project, kpi: 'failed_run_minutes', subject: '*' })
+      if (!r?.failed?.length || value === null) return []
+      const days = Math.max(1, counted.days)
       const byName = new Map<string, { runs: number; minutes: number }>()
       for (const run of r.failed ?? []) {
         const seen = byName.get(run.name) ?? { runs: 0, minutes: 0 }
@@ -183,7 +198,7 @@ export function reviewContent(input: {
         .map(([name, seen]) => ({
           repo: r.project,
           test: line(
-            `${name} (${seen.runs} failed run${seen.runs === 1 ? '' : 's'}, ${round(seen.minutes)} min in ${days} days)`,
+            `${name} (${seen.runs} failed run${seen.runs === 1 ? '' : 's'}, ${round(seen.minutes)} min in ${round(days)} days)`,
           ),
           figure: { kpi: 'failed_run_minutes', value, unit: 'slot-minutes/day' },
         }))
@@ -191,7 +206,11 @@ export function reviewContent(input: {
     .slice(0, MAX.failing)
 
   const steps = facts.steps
-    .filter((s) => plainProject(s.project) && s.overMinutes > 0)
+    .filter((s) => plainProject(s.project) && offered({ project: s.project, kpi: 'step_peak_mib', subject: s.tier }))
+    .flatMap(
+      (s) => factsOf(s.project, 'step_peak_mib').steps.find((x) => x.project === s.project && x.tier === s.tier) ?? [],
+    )
+    .filter((s) => s.overMinutes > 0)
     .toSorted((a, b) => b.overMinutes - a.overMinutes)
     .slice(0, MAX.steps)
     .map((s) => {
@@ -217,6 +236,7 @@ export function reviewContent(input: {
     .filter(
       (r) =>
         plainProject(r.project) &&
+        offered(r) &&
         r.shippedAt !== null &&
         (r.status === 'moved' || r.status === 'flat' || r.status === 'worse') &&
         (r.afterAt?.getTime() ?? 0) >= since,
