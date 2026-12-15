@@ -1464,6 +1464,39 @@ describe('the Throughput Engineer review', () => {
     expect(agw.calls).toHaveLength(0)
   })
 
+  test('a step peak all of whose runs since the last fix are under budget is in no list of the packet and files nothing', async () => {
+    now = new Date(T0.getTime() + 2 * DAY)
+    for (let i = 0; i < 4; i++) await step({ repo: 'rev-c', at: ago((i + 1) * 10 * HOUR), ms: 10 * 60_000, peak: 4096 })
+    for (let i = 0; i < 4; i++)
+      await step({ repo: 'rev-c', at: new Date(T0.getTime() + (i + 1) * HOUR), ms: 10 * 60_000, peak: 500 })
+    // an earlier improvement that did not move the figure, and the peak budget breach's Issue
+    for (const id of ['issue_1801', 'issue_1802']) {
+      await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, 'rev-c', 'closed', 'done', 2)`
+    }
+    await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes, shipped_at, verdict, measured, measured_at)
+      VALUES ('issue_1801', 'throughput', 'rev-c', 'step_peak_mib', 'step_peak_mib:full', ${ago(9 * DAY)}, 4096, 2048, 'down', 'MiB', 40, ${ago(8 * DAY)}, 'flat', 4096, ${ago(DAY)})`
+    await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at)
+      VALUES ('issue_1802', 'selfwatch', 'rev-c', 'budget_breach', 'budget_breach:rev-c:peak', ${ago(DAY)})`
+    const agw = fake(answering(() => []))
+    const review = (commit: string) =>
+      throughputReview(
+        reviewDeps(agw.port, { projects: ['rev-c'], deploys: [{ commit, at: now, paths: [BRIEF] }] }),
+        'rollout',
+      )
+
+    // the breach's Issue not shipped yet: the older runs count
+    await review('1111aaa')
+    expect(agw.calls[0]?.packet.steps.map((s) => s.repo)).toEqual(['rev-c'])
+    expect(agw.calls[0]?.packet.improvements.map((i) => i.issue)).toEqual(['issue_1801'])
+
+    await event('issue_1802', 'shipped', T0, { version: 2, to: 'watching' })
+    const after = await review('2222bbb')
+    expect(after.ok && [after.value.asked, after.value.filed]).toEqual([false, []])
+    expect(agw.calls).toHaveLength(1)
+    const pass = await throughputPass(reviewDeps(agw.port, { projects: ['rev-c'] }))
+    expect(pass.ok && pass.value.filed).toEqual([])
+  })
+
   test('an item names its figure by the before value: two tiers of one KPI resolve to their own subject, another repo’s figure to none', () => {
     const figure = (subject: string, value: number) => ({
       project: 'p',

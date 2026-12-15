@@ -45,7 +45,7 @@ const AFTER_DELAY_MS = READ_AFTER_DAYS.throughput * DAY_MS
 const MIN_COST_MINUTES = 30
 /** Slot-minutes per closed Issue is a finding when it is this far above the project's median of the 14 days before. */
 const PER_ISSUE_FACTOR = 1.25
-/** The KPIs counted from single runs: a shipped fix of one retires the project's runs from before it (`lastFixOf`). */
+/** The KPIs counted from single runs: a shipped fix of one retires the project's runs from before it (`lastFixes`). */
 const RUN_KPIS: readonly string[] = ['failed_run_minutes', 'step_peak_mib']
 /** A step peak is not read again from fewer runs than this since the last fix: one run is no percentile. */
 const MIN_RUNS_SINCE_FIX = 3
@@ -333,13 +333,32 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
   return found.toSorted(byCost)
 }
 
-/** The newest shipped fix of the candidate's project and KPI, whatever its subject; null for a KPI not counted from runs. */
-export function lastFixOf(rows: readonly FindingRow[], c: Pick<Candidate, 'project' | 'kpi'>): FixShip | null {
-  if (!RUN_KPIS.includes(c.kpi)) return null
-  let last: FixShip | null = null
-  for (const r of rows) {
-    if (r.project !== c.project || r.kpi !== c.kpi || !r.shippedAt) continue
-    if (!last || r.shippedAt > last.at) last = { at: r.shippedAt, issueId: r.issueId }
+/** A shipped fix of a figure the throughput ledger does not hold: a peak budget breach's Issue. */
+export interface ShippedFix extends FixShip {
+  project: string
+  kpi: ThroughputKpi
+}
+
+/** What a fix is of: one project's KPI, whatever its subject. */
+export const figureKey = (f: { project: string; kpi: string }): string => `${f.project}:${f.kpi}`
+
+/**
+ * The newest fix shipped after `after` of each project's run-counted KPI, by `figureKey`: the ledger's shipped rows and
+ * `others`. A KPI not counted from runs has none.
+ */
+export function lastFixes(
+  rows: readonly FindingRow[],
+  others: readonly ShippedFix[],
+  after: Date,
+): Map<string, FixShip> {
+  const shipped = rows.flatMap((r) =>
+    r.shippedAt ? [{ project: r.project, kpi: r.kpi, at: r.shippedAt, issueId: r.issueId }] : [],
+  )
+  const last = new Map<string, FixShip>()
+  for (const fix of [...shipped, ...others]) {
+    if (!RUN_KPIS.includes(fix.kpi) || fix.at <= after) continue
+    const seen = last.get(figureKey(fix))
+    if (!seen || fix.at > seen.at) last.set(figureKey(fix), { at: fix.at, issueId: fix.issueId })
   }
   return last
 }

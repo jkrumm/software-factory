@@ -361,6 +361,16 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       })
     },
 
+    async peakBreachIssues() {
+      const rows: unknown[] = await tx`
+        SELECT split_part(key, ':', 2) AS project, issue_id FROM factory.loop_findings
+        WHERE loop = 'selfwatch' AND key LIKE 'budget_breach:%:peak'`
+      return rows.map((raw) => {
+        const row = z.object({ project: z.string(), issue_id: z.string() }).parse(raw)
+        return { project: row.project, issueId: row.issue_id }
+      })
+    },
+
     async recordThroughputFinding(row) {
       await tx`
         INSERT INTO factory.loop_findings

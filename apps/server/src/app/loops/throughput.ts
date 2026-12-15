@@ -19,7 +19,9 @@ import {
   improvementText,
   improvementTitle,
   type IssueFate,
-  lastFixOf,
+  figureKey,
+  type FixShip,
+  lastFixes,
   type ProjectBudgets,
   type TenantPolicy,
   RANK_DAYS,
@@ -28,6 +30,7 @@ import {
   rankOrder,
   readLedger,
   reopenedFrom,
+  type ShippedFix,
   subjectKey,
   type WindowFacts,
 } from '../../domains/improve/throughput.ts'
@@ -246,9 +249,9 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   const top = new Map<string, Candidate>()
   let ranked: Candidate[]
   try {
-    ranked = await withoutFixedRuns(rankCandidates(facts, deps.tenants), rows, now, (from) =>
+    ;({ ranked } = await withoutFixedRuns(deps, rankCandidates(facts, deps.tenants), rows, now, (from) =>
       deps.facts({ from, to: now }, { baseline: false, peakBudgetMib }),
-    )
+    ))
   } catch (error) {
     pass.notes.push(`costs since a fix not read: ${error instanceof Error ? error.message : String(error)}`)
     return ok(pass)
@@ -416,12 +419,17 @@ export async function throughputReview(
       )
       return ok(pass)
     }
-    const ranked = await withoutFixedRuns(rankCandidates(facts, deps.tenants), stored.value, now, (from) =>
-      deps.facts({ from, to: now }, { baseline: false, peakBudgetMib }),
+    const { ranked, sinceFix } = await withoutFixedRuns(
+      deps,
+      rankCandidates(facts, deps.tenants),
+      stored.value,
+      now,
+      (from) => deps.facts({ from, to: now }, { baseline: false, peakBudgetMib }),
     )
     content = reviewContent({
       now,
       facts,
+      sinceFix,
       ranked,
       rows: stored.value,
       deploys,
@@ -619,30 +627,44 @@ export async function throughputRun(deps: ThroughputDeps): Promise<Result<Throug
   return ok({ ...pass.value, review: null, notes: [...pass.value.notes, `review: ${errorText(reviewed.error)}`] })
 }
 
+/** The shipped fixes of a step peak the throughput ledger does not hold: the Issues of the peak budget's breaches. */
+async function peakBudgetFixes(deps: ThroughputDeps): Promise<ShippedFix[]> {
+  const stored = await deps.uow.run(async ({ loops }) => ok(await loops.peakBreachIssues()))
+  if (!stored.ok) throw new Error(`peak budget breaches not read: ${stored.error.kind}`)
+  const fates = await deps.fates(stored.value.map((breach) => breach.issueId))
+  return stored.value.flatMap(({ project, issueId }) => {
+    const at = fates.get(issueId)?.shippedAt
+    return at ? [{ project, issueId, at, kpi: 'step_peak_mib' as const }] : []
+  })
+}
+
 /**
  * The ranking with every figure a shipped fix of its project and KPI reaches into read again from the runs since that ship
- * (`countedSince`): the runs before it are covered by the fix.
+ * (`countedSince`): the runs before it are covered by the fix. `sinceFix` is that window per fixed figure (`figureKey`).
  */
 async function withoutFixedRuns(
+  deps: ThroughputDeps,
   ranked: readonly Candidate[],
   rows: readonly FindingRow[],
   now: Date,
   factsSince: (from: Date) => Promise<WindowFacts>,
-): Promise<Candidate[]> {
+): Promise<{ ranked: Candidate[]; sinceFix: Map<string, WindowFacts> }> {
+  const windowStart = new Date(now.getTime() - RANK_DAYS * DAY_MS)
+  const fixes = lastFixes(rows, await peakBudgetFixes(deps), windowStart)
   const read = new Map<number, WindowFacts>()
-  const kept: Candidate[] = []
-  for (const candidate of ranked) {
-    const fix = lastFixOf(rows, candidate)
-    if (!fix || fix.at.getTime() <= now.getTime() - RANK_DAYS * DAY_MS) {
-      kept.push(candidate)
-      continue
-    }
+  const sinceFix = new Map<string, WindowFacts>()
+  for (const [figure, fix] of fixes) {
     const since = read.get(fix.at.getTime()) ?? (await factsSince(fix.at))
     read.set(fix.at.getTime(), since)
-    const again = countedSince(since, candidate, fix)
-    if (again) kept.push(again)
+    sinceFix.set(figure, since)
   }
-  return rankOrder(kept)
+  const kept = ranked.flatMap((candidate) => {
+    const since = sinceFix.get(figureKey(candidate))
+    if (!since) return [candidate]
+    const again = countedSince(since, candidate, fixes.get(figureKey(candidate)) as FixShip)
+    return again ? [again] : []
+  })
+  return { ranked: rankOrder(kept), sinceFix }
 }
 
 const reviewSummary = (review: ThroughputReviewPass): string =>

@@ -503,7 +503,8 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
 - `tenant_class_mib` and `tenant_growth_mib`: launchd jobs and VMs from `host_class_hours`, filed on `DEFAULT_TENANT_PROJECT` against
   `DEFAULT_TENANT_BUDGET_MIB`, and a tenant 1 GiB above its own 14-day median. A VM with a median above 0 is never a growth finding (`isVmTenant`).
 
-`failed_run_minutes` and `step_peak_mib` count single runs. After a fix shipped (`lastFixOf`) only the runs since then count, and a step tier needs 3
+`failed_run_minutes` and `step_peak_mib` count single runs. After a fix shipped (`lastFixes`; for a step peak also the Issue of a
+`budgets.peak` breach) only the runs since then count, in the ranking and in every list of the review's packet, and a step tier needs 3
 (`countedSince`). A cost under 30 minutes is not a finding, nor one the newest 3 days already left behind; at most 5 a pass (`kernel/signal-budget.ts`);
 a project holds one open improvement. The signal carries the measured before, a target (half a time figure; the median for the per-Issue ratio; the
 peak budget for a step), and the query that reads it again.

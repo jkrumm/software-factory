@@ -315,6 +315,8 @@ export interface ImproveStore {
   /** the throughput loop's findings, oldest first (`loop_findings`, `migrations/1061_loop_ledger.sql`) */
   throughputFindings(): Promise<FindingRow[]>
   recordThroughputFinding(row: FindingRow): Promise<void>
+  /** the Issues the self-watch loop filed for a project's peak budget: a ship of one is a fix of its step peaks */
+  peakBreachIssues(): Promise<{ project: string; issueId: string }[]>
   applyThroughputLedger(changes: readonly LedgerChange[]): Promise<void>
 }
 
