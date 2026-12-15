@@ -65,7 +65,7 @@ import type { Io } from './operation.ts'
 import { exitCodeOf } from './slot.ts'
 
 const USAGE =
-  'usage: land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--project <name>] [--log <file>]'
+  'usage: land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--partial <line>] [--project <name>] [--log <file>]'
 type Method = MergeMethod
 /** How often the CI wait first looks again (`FACTORY_LAND_POLL_MS`); the gap then grows to `POLL_CAP` times it. */
 const DEFAULT_POLL_MS = 15_000
@@ -103,6 +103,8 @@ interface Options {
   method?: Method
   allowRed: boolean
   noCi: boolean
+  /** an acceptance line of the Issue's row that this land leaves for a later one: the row stays open */
+  partial?: string
   project?: string
   log?: string
 }
@@ -296,6 +298,10 @@ export function parseOptions(words: readonly string[]): Options {
       if (!(MERGE_METHODS as readonly string[]).includes(method))
         throw usage(`land: --method is one of ${MERGE_METHODS.join(', ')}`, USAGE)
       options.method = method as Method
+    } else if (flag === '--partial') {
+      options.partial = value().trim()
+      if (!options.partial || options.partial.startsWith('--'))
+        throw usage('land: --partial needs the acceptance line that is not met yet', USAGE)
     } else if (flag === '--project') options.project = value()
     else if (flag === '--log') {
       options.log = value()
@@ -790,6 +796,8 @@ class Lander {
   private regenerated: Regenerated | undefined
   /** the review check passed on `regenerated`: agw would call the landed commits stale */
   private keptByRegeneration = false
+  /** the unmet acceptance line of `--partial`, this run's or an earlier one's of the same unmerged range */
+  private partial: string | undefined
   /** the head the branch has now, and whether the window was held */
   private head = ''
   private entered = false
@@ -816,6 +824,36 @@ class Lander {
     this.rebasePollMs = number(sh.io.env.FACTORY_LAND_REBASE_POLL_MS, DEFAULT_REBASE_POLL_MS)
     this.renamed = this.keptRenamed()
     this.regenerated = readRegenerated(this.regeneratedFile)
+    this.partial = options.partial ?? this.keptPartial()
+  }
+
+  private get partialFile(): string | undefined {
+    return this.repo.tip ? `${this.repo.tip}.partial` : undefined
+  }
+
+  private keptPartial(): string | undefined {
+    const file = this.partialFile
+    if (!file || !existsSync(file)) return undefined
+    return readFileSync(file, 'utf8').trim() || undefined
+  }
+
+  private sayPartial(): void {
+    const file = this.partialFile
+    if (!this.partial) return
+    this.out(
+      `row: not moved, not met yet: ${this.partial} (land the rest, or give it a new plan row before you ship${file ? `; all of it in this range after all: rm ${file}` : ''})`,
+    )
+  }
+
+  /** The range is merged: what a later one leaves unmet is its own `--partial`. */
+  private dropPartial(): void {
+    const file = this.partialFile
+    if (!file) return
+    try {
+      rmSync(file, { force: true })
+    } catch (error) {
+      this.out(`report: ${file} is not removed (${error instanceof Error ? error.message : String(error)})`)
+    }
   }
 
   private get regeneratedFile(): string | undefined {
@@ -829,6 +867,7 @@ class Lander {
   async prepare(): Promise<{ base: string; head: string }> {
     // before the rebase, so what it records of the head (renames, regenerated files) holds the move's commit; and after
     // it, for a row file the base brought only now
+    this.sayPartial()
     await this.moveRow()
     const rebased = await this.rebase()
     this.seen = rebased.base
@@ -840,6 +879,7 @@ class Lander {
 
   /** The row of the branch's Issue goes to `done/` with the change that lands it (land-row.ts). */
   private async moveRow(): Promise<void> {
+    if (this.partial) return
     // the plan lives on the default branch: a fix landed on another branch leaves it alone
     if (this.repo.defaultBase !== undefined && this.repo.base !== this.repo.defaultBase) return
     // a rebase's record of renames or regenerated files names the head it left: a commit on top would drop its review
@@ -926,12 +966,13 @@ class Lander {
   /**
    * Before this land asks for the merge window, the factory may give the landing to a session on the light row (`issue
    * hand-over`): the lead stops here and holds nothing. Asked only by a lead session for its own Issue; an answer that
-   * cannot be had is a no, so a land never waits on it.
+   * cannot be had is a no, so a land never waits on it. A `--partial` land is never asked about: its lead still has the
+   * rest to build, and a light session builds nothing.
    */
   async handOver(): Promise<boolean> {
     const issue = this.repo.issue
     const attempt = sessionAttempt(this.sh.io.env, issue)
-    if (!issue || !attempt) return false
+    if (this.partial || !issue || !attempt) return false
     const ran = await this.sh.run([
       'factory',
       'issue',
@@ -2314,6 +2355,7 @@ class Lander {
     else if (this.options.noCi && this.proven !== head) await this.check('--no-ci')
     await this.push(head)
     if (this.repo.mode === 'push' || !pr) {
+      this.dropPartial()
       this.landed(head)
       await this.report(base, head)
       return 0
@@ -2326,6 +2368,7 @@ class Lander {
     }
     await this.merge(pr, head)
     this.skippedMerge = skipped
+    this.dropPartial()
     this.landed(head)
     await this.report(base, head)
     return 0
@@ -2334,6 +2377,7 @@ class Lander {
   async alreadyMerged(pr: PullRequest): Promise<number> {
     this.out(`pr: #${pr.number} is already merged`)
     // a run that died after the merge did not count it
+    this.dropPartial()
     this.landed(pr.headRefOid)
     const after = await this.fetchAfterMerge()
     if (after !== null) await this.syncMain(after)
@@ -2456,11 +2500,32 @@ export async function landVerb(words: readonly string[], io: Io): Promise<number
   }
 }
 
+/**
+ * A rerun after a refusal comes without `--partial`, so the hold is on disk, until the range merges, before anything can
+ * refuse the land.
+ */
+async function recordPartial(sh: Shell, partial: string | undefined): Promise<void> {
+  if (!partial) return
+  const issue = issueOfBranch((await sh.read(['git', 'rev-parse', '--abbrev-ref', 'HEAD'])) ?? '')
+  const common = await sh.read(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
+  if (!issue || !common) return
+  const file = join(common, REVIEWED_TIP_DIR, `${issue}.partial`)
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${partial}\n`)
+  } catch (error) {
+    sh.io.err(
+      `land: row: --partial is not recorded (${error instanceof Error ? error.message : String(error)}): pass it again on a rerun\n`,
+    )
+  }
+}
+
 async function land(options: Options, io: Io): Promise<number> {
   return refusing(io, async () => {
     const top = await new Shell(process.cwd(), io).read(['git', 'rev-parse', '--show-toplevel'])
     if (!top) throw new Refused('setup', 'not inside a git work tree', 'cd <your worktree>, then factory land again')
     const sh = new Shell(top, io)
+    await recordPartial(sh, options.partial)
     let repo = await readRepo(sh, options)
     let pr: PullRequest | null = null
     /** the branch's earlier pull request, merged, with commits of HEAD still to land */

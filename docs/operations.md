@@ -293,6 +293,11 @@ file set a review read, land records the checked range for the ship (`AcceptedRe
 server unreadable, `factory plan check` refusing the folder) is said on a `land: row:` line and never stops the land: a row
 left open, a row of another repo and an Issue closed without a landing are `factory plan tidy`'s.
 
+A land that leaves a line of the row's acceptance for a later one (batch 1 of several) takes `--partial "<that line>"`:
+the row stays open and there is no landing handover (below), on every rerun until that range merges; the last land runs
+without it and moves the row. An Issue that
+ships anyway counts its row done, so what will not be landed goes into a new plan row first.
+
 **The landing handover.** A lead above the light row does not sit through its own landing. Just before `factory land` asks for
 the merge window, it calls `factory issue hand-over` (only from a lead's session, for its own Issue; an answer it cannot get is
 a no). A yes ends the verb with exit 1: the Issue queues ahead of work still to build, the leaving lead writes its handover, and

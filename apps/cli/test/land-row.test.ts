@@ -139,6 +139,44 @@ describe('factory land: the row of the landed Issue', () => {
       expect(await moves('origin/master')).toHaveLength(moved)
     })
 
+  test('--partial leaves the row open and names the line; the last land moves it', async () => {
+    await row()
+    const first = await land(['--partial', 'the last batch moves every file']).done
+    expect(first.code).toBe(0)
+    expect(first.err).toContain('land: row: not moved, not met yet: the last batch moves every file')
+    expect(await moves('origin/master')).toEqual([])
+    expect(await git(origin, 'show', `master:${OPEN}`)).toContain('title: A row')
+
+    await git(work, 'pull', '--quiet', '--rebase', 'origin', 'master')
+    await writeFile(join(work, 'more.txt'), 'last batch\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'feat: the last batch')
+    const last = await land().done
+    expect(last.code).toBe(0)
+    expect(await moves('origin/master')).toEqual([MOVE])
+  })
+
+  test('a rerun after a refusal keeps --partial though the flag is gone', async () => {
+    await row()
+    await writeFile(join(state, 'covered'), '{"covered":false,"commits":[],"uncovered":["aaaaaaaa"]}')
+    expect((await land(['--partial', 'batch 2']).done).code).toBe(1)
+    await writeFile(join(state, 'covered'), COVERED)
+    const again = await land().done
+    expect(again.code).toBe(0)
+    expect(again.err).toContain('land: row: not moved, not met yet: batch 2')
+    expect(await moves('origin/master')).toEqual([])
+    expect(existsSync(join(work, OPEN))).toBe(true)
+  })
+
+  test('--partial holds from a run refused before it started', async () => {
+    await row()
+    await writeFile(join(work, 'feature.txt'), 'uncommitted\n')
+    expect((await land(['--partial', 'batch 2']).done).code).toBe(1)
+    await git(work, 'checkout', '--quiet', '--', 'feature.txt')
+    expect((await land().done).code).toBe(0)
+    expect(await moves('origin/master')).toEqual([])
+  })
+
   test('a rerun after a refusal moves nothing again', async () => {
     await row()
     await writeFile(join(state, 'covered'), '{"covered":false,"commits":[],"uncovered":["aaaaaaaa"]}')

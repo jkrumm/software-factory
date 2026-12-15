@@ -30,6 +30,13 @@ describe('factory land before the merge window', () => {
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  test('a partial land is never handed over: its lead has the rest to build', async () => {
+    await answer(true)
+    const result = await land(['--partial', 'batch 2 is not landed'], { FACTORY_SESSION: 'lead-7-1' }).done
+    expect(result.code).toBe(0)
+    expect(await calls()).not.toContain('factory issue hand-over')
+  })
+
   test('a session of another Issue, or none, is never asked about', async () => {
     await answer(true)
     const result = await land([], { FACTORY_SESSION: 'lead-8-1' }).done

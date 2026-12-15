@@ -10,7 +10,8 @@ import { doneText } from './plan-tidy.ts'
  * its own. The move is a commit of its own, never an amend: it holds files under `docs/` alone, which `agw review covered`
  * asks no review for, while an amended commit would be another change than the one reviewed once the base moved. A squash
  * lands it inside the one commit. A row the branch moved to `done/` by hand gets its `issue` and `outcome` the same way:
- * without them `factory plan check` fails on every checkout that pulls the move.
+ * without them `factory plan check` fails on every checkout that pulls the move. `factory land --partial` moves nothing:
+ * the row's work is not finished.
  */
 const SUBJECT = /^docs(?:\(plan\))?: move row \S+ to done$/
 
