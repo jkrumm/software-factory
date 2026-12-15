@@ -1553,6 +1553,19 @@ describe('the Throughput Engineer review', () => {
     )
     expect(after.failingTests).toEqual([])
     expect(after.steps.map((s) => s.figure.value)).toEqual([3000])
+
+    // runs since the fix that do not rank the figure: failed minutes under 30, a step over budget in two runs
+    const thin = window({ days: 1, runs: [{ ...failed, failedMinutes: 20 }], steps: [{ ...step(3000, 20), runs: 2 }] })
+    const unranked = content(
+      new Map([
+        ['p:failed_run_minutes', thin],
+        ['p:step_peak_mib', thin],
+      ]),
+    )
+    expect([unranked.failingTests, unranked.steps]).toEqual([[], []])
+    // and failed runs since the fix that do rank are listed
+    const ranking = content(new Map([['p:failed_run_minutes', window({ days: 1, runs: [failed] })]]))
+    expect(ranking.failingTests.map((t) => t.figure.value)).toEqual([80])
   })
 
   test('an item names its figure by the before value: two tiers of one KPI resolve to their own subject, another repo’s figure to none', () => {
