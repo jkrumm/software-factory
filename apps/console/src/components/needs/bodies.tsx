@@ -242,7 +242,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
     <div className="grid gap-4">
       <div className="grid gap-2">
         <div className="grid gap-1">
-          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <span className="text-sm font-medium text-muted-foreground">
             {ARTIFACT_KIND_LABEL[data.artifact.kind] ?? data.artifact.kind}
           </span>
           <p className="font-heading text-base font-semibold">{data.artifact.title}</p>

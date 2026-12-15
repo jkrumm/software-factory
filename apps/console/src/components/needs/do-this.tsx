@@ -9,10 +9,7 @@ export function DoThisBlock({ doThis }: { doThis: DoThis }) {
     <Card flush render={<section aria-label="Do this" data-testid="do-this" />} className="min-w-0">
       <div className="grid gap-1 p-(--basalt-card-edge)">
         <Labelled label="Do this">
-          <p
-            data-testid="do-this-machine"
-            className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
-          >
+          <p data-testid="do-this-machine" className="text-sm font-medium text-muted-foreground">
             {doThis.where}
           </p>
           <ol className="grid list-decimal gap-1 pl-5 text-sm wrap-anywhere">
