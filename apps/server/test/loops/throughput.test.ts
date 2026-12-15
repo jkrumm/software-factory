@@ -27,7 +27,13 @@ import {
 } from '../../src/domains/improve/throughput.ts'
 import { budgetsOf, parseProject } from '@software-factory/contract/project'
 import { gitDeploys } from '../../src/adapters/git/deploys.ts'
-import { deploysSince, reviewsToday, rolloutOf, subjectOf } from '../../src/domains/improve/throughput-review.ts'
+import {
+  deploysSince,
+  reviewContent,
+  reviewsToday,
+  rolloutOf,
+  subjectOf,
+} from '../../src/domains/improve/throughput-review.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import type { WorkflowRequest } from '../../src/kernel/workflows.ts'
@@ -1495,6 +1501,58 @@ describe('the Throughput Engineer review', () => {
     expect(agw.calls).toHaveLength(1)
     const pass = await throughputPass(reviewDeps(agw.port, { projects: ['rev-c'] }))
     expect(pass.ok && pass.value.filed).toEqual([])
+  })
+
+  test('after a fix the failing and step lists hold what the runs since it rank, whatever the whole window says', () => {
+    const step = (peakP90Mib: number, overMinutes: number) => ({
+      project: 'p',
+      tier: 'full',
+      runs: 10,
+      peakP90Mib,
+      budgetMib: 2048,
+      overMinutes,
+    })
+    const failed = {
+      project: 'p',
+      runs: 9,
+      failedRuns: 4,
+      failedMinutes: 80,
+      minutes: 200,
+      failed: [{ at: T0, name: 'p check', minutes: 20, peakMib: null, exitCode: 1, commit: null, dir: null }],
+    }
+    const window = (over: Partial<WindowFacts>): WindowFacts => ({
+      days: 7,
+      runs: [],
+      perIssue: [],
+      steps: [],
+      processes: [],
+      waits: [],
+      tenants: { hours: 0, classMib: 0, members: [], day: [] },
+      ...over,
+    })
+    const content = (sinceFix: Map<string, WindowFacts>) =>
+      reviewContent({
+        now: T0,
+        // over the whole window: failed runs rank, the step's 90th percentile is under its budget
+        facts: window({ runs: [failed], steps: [step(2000, 5)] }),
+        sinceFix,
+        ranked: [],
+        rows: [],
+        deploys: [],
+        factory: 'software-factory',
+        followed: new Set(['p']),
+      })
+
+    expect(content(new Map()).failingTests).toHaveLength(1)
+    const since = window({ days: 1, steps: [step(3000, 40)] })
+    const after = content(
+      new Map([
+        ['p:failed_run_minutes', since],
+        ['p:step_peak_mib', since],
+      ]),
+    )
+    expect(after.failingTests).toEqual([])
+    expect(after.steps.map((s) => s.figure.value)).toEqual([3000])
   })
 
   test('an item names its figure by the before value: two tiers of one KPI resolve to their own subject, another repo’s figure to none', () => {

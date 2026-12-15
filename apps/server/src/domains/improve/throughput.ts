@@ -364,16 +364,26 @@ export function lastFixes(
 }
 
 /**
- * A candidate read again from `facts` of the window since the last fix, so runs the fix already covered make no finding;
- * null when those runs do not rank it (under its threshold, or too few of them for a step's percentile).
+ * What `facts` of the window since a fix rank for a figure; null when those runs do not (under its threshold, or too few of
+ * them for a step's percentile).
  */
-export function countedSince(facts: WindowFacts, candidate: Candidate, fix: FixShip): Candidate | null {
-  const again = rankCandidates(facts).find((c) => subjectKey(c) === subjectKey(candidate))
+export function rankedSince(
+  facts: WindowFacts,
+  figure: Pick<Candidate, 'project' | 'kpi' | 'subject'>,
+): Candidate | null {
+  const again = rankCandidates(facts).find((c) => subjectKey(c) === subjectKey(figure))
   if (!again) return null
   if (again.kpi === 'step_peak_mib') {
     const step = facts.steps.find((s) => s.project === again.project && s.tier === again.subject)
     if (!step || step.runs < MIN_RUNS_SINCE_FIX) return null
   }
+  return again
+}
+
+/** A candidate read again from the window since the last fix, so runs the fix already covered make no finding. */
+export function countedSince(facts: WindowFacts, candidate: Candidate, fix: FixShip): Candidate | null {
+  const again = rankedSince(facts, candidate)
+  if (!again) return null
   // the read that shows the figure again covers the same window as the figure
   const hours = Math.max(1, Math.round(facts.days * 24))
   return { ...again, query: again.query.replace(READ_HOURS, `--hours ${hours}`), since: fix }

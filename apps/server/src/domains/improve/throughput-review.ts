@@ -8,7 +8,7 @@ import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 import {
   figureKey,
   figureOf,
-  subjectKey,
+  rankedSince,
   type Candidate,
   type FindingRow,
   type ThroughputKpi,
@@ -123,7 +123,7 @@ const MEASURED_WITHIN_DAYS = RANK_DAYS
 /**
  * The lists of the packet from what the pass reads: the ranking (every candidate, filed or not), the runs that failed, the step
  * tiers over their peak, the ledger rows read again lately and the factory's deploys. A figure a shipped fix reaches into
- * (`sinceFix`) is listed from the runs since that fix, and in no list when they no longer rank it. A project that is not followed, or whose name is
+ * (`sinceFix`) is listed from the runs since that fix, and in the failing, step and improvement lists only when they rank it. A project that is not followed, or whose name is
  * not a plain name, is left out, so every figure keeps a name the ledger can find again. Every figure is one the ledger reads (`figureOf`).
  */
 export function reviewContent(input: {
@@ -166,9 +166,11 @@ export function reviewContent(input: {
 
   const factsOf = (project: string, kpi: ThroughputKpi): WindowFacts =>
     input.sinceFix.get(figureKey({ project, kpi })) ?? facts
-  const stillRanks = new Set(ranked.map(subjectKey))
-  const offered = (figure: { project: string; kpi: ThroughputKpi; subject: string }): boolean =>
-    !input.sinceFix.has(figureKey(figure)) || stillRanks.has(subjectKey(figure))
+  // judged on the runs since the fix alone: a figure the whole window keeps under its threshold can be over it since
+  const offered = (figure: { project: string; kpi: ThroughputKpi; subject: string }): boolean => {
+    const since = input.sinceFix.get(figureKey(figure))
+    return !since || rankedSince(since, figure) !== null
+  }
 
   const failing = facts.runs
     .filter((r) => plainProject(r.project) && offered({ project: r.project, kpi: 'failed_run_minutes', subject: '*' }))
