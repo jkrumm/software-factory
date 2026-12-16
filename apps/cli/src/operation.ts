@@ -174,6 +174,8 @@ export interface Io {
   readFile(path: string): Promise<string>
   /** the caller's working directory, with symlinks resolved; absent or undefined: not known */
   cwd?(): string | undefined
+  /** the running executable's path, read by the version verb; absent or undefined: process.execPath */
+  execPath?(): string | undefined
 }
 
 export type FlagValue = string | boolean | string[] | undefined
