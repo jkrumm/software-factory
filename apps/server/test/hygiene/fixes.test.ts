@@ -683,7 +683,9 @@ const PASSTHROUGH = ['sh', '-c', 'while [ "$1" != -- ]; do shift; done; shift; e
  * (and the first `pending` calls of it print a running check), `pr merge` lands the branch on origin's master, `pr close`
  * deletes the branch. Every call is a line of `calls.log`.
  */
-function fakeGh(options: { checks?: string; pending?: number; repoView?: string; runs?: string } = {}): {
+function fakeGh(
+  options: { checks?: string; pending?: number; repoView?: string; runs?: string; merge?: string; view?: string } = {},
+): {
   gh: string
   dir: string
 } {
@@ -705,7 +707,8 @@ case "$1 $2" in
     if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$d/pending"; echo '[{"name":"ci","bucket":"pending"}]'; exit 8; fi
     cat "$d/checks.json" ;;
   "run list") echo '${options.runs ?? '[{"status":"completed","conclusion":"success"}]'}' ;;
-  "pr merge") git push -q origin HEAD:refs/heads/master ;;
+  "pr merge") ${options.merge ?? 'git push -q origin HEAD:refs/heads/master'} ;;
+  "pr view") ${options.view ?? 'exit 1'} ;;
   "pr close") git push -q origin :refs/heads/factory/hygiene-deps ;;
 esac
 `,
@@ -776,6 +779,30 @@ describe('fixDeps for a repo that ships by pull request', () => {
     expect(calls.match(/pr checks/g)).toHaveLength(4)
     expect(JSON.parse(git(f.origin, ['show', 'master:package.json'])).dependencies.hono).toBe('4.2.9')
     expect(remoteBranches(f.origin)).toEqual(['factory/hygiene-deps', 'master'])
+  })
+
+  const GATEWAY = 'echo "HTTP 504: 504 Gateway Timeout" >&2; exit 1'
+  const viewAs = (state: string): string => `printf '{"state":"${state}","headRefOid":"%s"}' "$(git rev-parse HEAD)"`
+
+  test('a merge that answers 504 with the pull request merged at its head counts as merged', async () => {
+    const f = fixture(files)
+    const { gh, dir } = fakeGh({
+      merge: `git push -q origin HEAD:refs/heads/master; ${GATEWAY}`,
+      view: viewAs('MERGED'),
+    })
+    const [entry] = await fixDeps(byPr(gh), f.checkout, prInput)
+    expect(entry).toMatchObject({ outcome: 'fixed', detail: expect.stringContaining('pull request #7 (squash)') })
+    expect(callsOf(dir)).not.toContain('pr close')
+    expect(remoteBranches(f.origin)).toEqual(['master'])
+  })
+
+  test('a merge that answers 504 with the pull request still open is refused after its reads', async () => {
+    const f = fixture(files)
+    const { gh, dir } = fakeGh({ merge: GATEWAY, view: viewAs('OPEN') })
+    const [entry] = await fixDeps(byPr(gh), f.checkout, prInput)
+    expect(entry).toMatchObject({ outcome: 'failed', detail: expect.stringContaining('gh pr merge refused') })
+    expect(callsOf(dir).match(/pr view/g)).toHaveLength(5)
+    expect(callsOf(dir)).toContain('pr close 7')
   })
 
   test('master moved while the check ran: the bump is rebased onto it inside the window', async () => {

@@ -1,6 +1,8 @@
 import {
   GREEN_READS,
   METHOD_FIELDS,
+  mergedAtHead,
+  readsAfterFailedMerge,
   type CiReading,
   allowedMethod,
   ciWorkflowAmong,
@@ -216,6 +218,38 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
   return undefined
 }
 
+/**
+ * Whether a failed `gh pr merge` merged all the same (GitHub can answer 5xx after the merge went through), by the rule
+ * `factory land` reads. An unreadable pull request is no proof.
+ */
+async function mergedAnyway(input: {
+  tools: Tools
+  cwd: string
+  number: number
+  head: string
+  said: string
+  everyMs: number
+}): Promise<boolean> {
+  const { tools, cwd, number } = input
+  for (let polls = 1; polls <= readsAfterFailedMerge(input.said); polls++) {
+    if (polls > 1) await pause(input.everyMs)
+    const read = await exec(
+      [tools.gh, 'pr', 'view', String(number), '--json', 'state,headRefOid'],
+      GH_TIMEOUT_MS,
+      cwd,
+    ).catch(() => undefined)
+    // a read the stop ended says nothing about the merge, and must not close the pull request
+    throwIfStopping()
+    if (read?.exitCode !== 0) continue
+    try {
+      if (mergedAtHead(JSON.parse(read.stdout) as { state?: string; headRefOid?: string }, input.head)) return true
+    } catch {
+      // not readable: read again, or the refusal stands
+    }
+  }
+  return false
+}
+
 async function abandon(tools: Tools, cwd: string, number: number | undefined, why: string): Promise<void> {
   if (number !== undefined) {
     await exec(
@@ -349,14 +383,19 @@ export async function landByPullRequest(input: {
       cwd,
     )
     if (merge.exitCode !== 0) {
-      return stop(
-        {
-          kind: 'failed',
-          detail: `gh pr merge refused pull request #${number} (exit ${merge.exitCode})`,
-          output: tailOf(merge.stdout),
-        },
-        'The merge was refused.',
-      )
+      const everyMs = (input.wait ?? CI_WAIT).everyMs
+      if (!(await mergedAnyway({ tools, cwd, number, head, said: merge.stdout, everyMs }))) {
+        return stop(
+          {
+            kind: 'failed',
+            detail: `gh pr merge refused pull request #${number} (exit ${merge.exitCode})`,
+            output: tailOf(merge.stdout),
+          },
+          'The merge was refused.',
+        )
+      }
+      // the failed call may have left its `--delete-branch` undone
+      await abandon(tools, cwd, undefined, '')
     }
     const sha = ((await gitTry(tools, cwd, ['rev-parse', '--short', head])) ?? '').trim()
     return { kind: 'merged', number, method: method.replace('--', ''), sha }
