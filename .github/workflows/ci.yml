@@ -80,8 +80,11 @@ jobs:
           if git diff --name-only HEAD^ HEAD -- bun.lock package.json .github/actions/setup/action.yml | grep -q .; then
             echo changed=true >> "$GITHUB_OUTPUT"
           fi
+      # On the step, under the job's limit: the factory reads check runs too, and a failed warm-up must not leave one red.
       - uses: ./.github/actions/setup
         if: steps.inputs.outputs.changed == 'true'
+        continue-on-error: true
+        timeout-minutes: 8
         with:
           playwright: 'true'
 
