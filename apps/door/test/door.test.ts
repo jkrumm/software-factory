@@ -338,6 +338,52 @@ describe('the server', () => {
   })
 })
 
+describe('a server that is restarting', () => {
+  const TOKEN = 'door-token-0123456789'
+  const input = AlertRequest.parse({ source: 'kuma', monitor: 'm', event: 'e', status: 'down', title: 't', facts: {} })
+  const listen = (port: number, fetch: () => Response) => Bun.serve({ hostname: '127.0.0.1', port, fetch })
+  /** A port that was just free, so a connection to it is refused. */
+  const freePort = async (): Promise<number> => {
+    const probe = listen(0, () => new Response())
+    const { port } = probe
+    await probe.stop(true)
+    if (port === undefined) throw new Error('the probe server has no port')
+    return port
+  }
+
+  test('an alert posted while it is down is filed once it listens again', async () => {
+    const port = await freePort()
+    const call = fileViaHttp(`http://127.0.0.1:${port}`, TOKEN)(input)
+    await Bun.sleep(700)
+    const factory = listen(port, () => Response.json(ack('filed', 'new')))
+    try {
+      expect(await call).toEqual({ status: 200, body: ack('filed', 'new') })
+    } finally {
+      await factory.stop(true)
+    }
+  })
+
+  test('a server that stays away is the refusal’s reason once the limit is spent', async () => {
+    const base = `http://127.0.0.1:${await freePort()}`
+    const call = fileViaHttp(base, TOKEN, { limitMs: () => 100, backoff: { firstMs: 20, maxMs: 40 } })(input)
+    await expect(call).rejects.toThrow(/connect/i)
+  })
+
+  test('a server that answers 503 is asked once', async () => {
+    let requests = 0
+    const factory = listen(0, () => {
+      requests++
+      return Response.json({ error: 'busy' }, { status: 503 })
+    })
+    try {
+      expect(await fileViaHttp(factory.url.href, TOKEN)(input)).toEqual({ status: 503, body: { error: 'busy' } })
+      expect(requests).toBe(1)
+    } finally {
+      await factory.stop(true)
+    }
+  })
+})
+
 describe('refusals, probes and reports', () => {
   const T = '2026-11-07T10:00:00.000Z'
 

@@ -462,7 +462,8 @@ there with the script; its failure message says what to do.
   `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its seventeen `WRITES` verbs
   (`api/console.ts`). Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
-  `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`.
+  `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the
+  connection (a restart) is tried again for up to 15 s, then the door answers 503.
 - **Hooks.** `factory hook` does nothing without `FACTORY_SESSION`, appends to the spool, posts to the unix socket and exits 0
   whatever happens (the Stop send-back exits 2). `apps/cli/src/hook.ts` imports only `node:fs` and `@software-factory/contract/spool`.
   Its stdout is empty for every event but `compactedLead`, a lead's post-compaction `session-start`, which prints one re-read line and puts `integrations/claude-code/bin` on the session's PATH (`docs/architecture.md`, GitHub's budget).

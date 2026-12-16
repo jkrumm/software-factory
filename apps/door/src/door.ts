@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { type Patience, sendPatient } from '@software-factory/client'
 import {
   type AlertRequest,
   type DoorReport,
@@ -218,36 +219,42 @@ export function doorTokenFrom(env: Record<string, string | undefined>): string {
   return token
 }
 
-const post = (base: string, token: string, path: string, body: unknown) =>
-  fetch(new URL(path, base), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
-  })
+/**
+ * How long a post waits for a restarting server: a restart takes 1 to 3 seconds. Only a refused connection is tried
+ * again (nothing was sent), because no body the door posts names its write, so one that may have been applied is not.
+ */
+const RESTART_PATIENCE: Patience = { limitMs: () => 15_000 }
+
+/** One post to the server; throws the reason when the server was not reached within the patience. */
+async function post(base: string, token: string, path: string, body: unknown, patience: Patience) {
+  const call = { base, method: 'POST', path, body, token, timeoutMs: 10_000, replayable: false }
+  const answer = await sendPatient(call, patience)
+  if (!answer.reached) throw new Error(answer.reason)
+  return { status: answer.status, body: answer.json }
+}
 
 /** Reports to the server's API (`POST /door/reports`). */
-export function reportViaHttp(base: string, token: string): NonNullable<DoorOptions['report']> {
+export function reportViaHttp(
+  base: string,
+  token: string,
+  patience: Patience = RESTART_PATIENCE,
+): NonNullable<DoorOptions['report']> {
   return async (report) => {
-    const response = await post(base, token, '/door/reports', report)
-    if (!response.ok) throw new Error(`report answered ${response.status}`)
+    const { status } = await post(base, token, '/door/reports', report, patience)
+    if (status < 200 || status > 299) throw new Error(`report answered ${status}`)
   }
 }
 
 /** Files an app's feedback with the server's API (`POST /signals/feedback`). */
-export function feedbackViaHttp(base: string, token: string): NonNullable<DoorOptions['feedback']> {
-  return async (input) => {
-    const response = await post(base, token, '/signals/feedback', input)
-    const body: unknown = await response.json().catch(() => null)
-    return { status: response.status, body }
-  }
+export function feedbackViaHttp(
+  base: string,
+  token: string,
+  patience: Patience = RESTART_PATIENCE,
+): NonNullable<DoorOptions['feedback']> {
+  return (input) => post(base, token, '/signals/feedback', input, patience)
 }
 
 /** Files an alert with the server's API (`POST /signals/alerts`). */
-export function fileViaHttp(base: string, token: string): DoorOptions['file'] {
-  return async (input) => {
-    const response = await post(base, token, '/signals/alerts', input)
-    const body: unknown = await response.json().catch(() => null)
-    return { status: response.status, body }
-  }
+export function fileViaHttp(base: string, token: string, patience: Patience = RESTART_PATIENCE): DoorOptions['file'] {
+  return (input) => post(base, token, '/signals/alerts', input, patience)
 }
