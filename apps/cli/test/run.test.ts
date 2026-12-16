@@ -439,21 +439,50 @@ describe('the command line of a generated command', () => {
     const ship = ['issue', 'ship', 'issue_7', '--attempt', '1', '--call', 'ship-1']
 
     test('--met and --not-met state one line each, in the order given with --acceptance', async () => {
-      answer = { status: 200, body: shipAnswer([3]) }
+      answer = { status: 200, body: shipAnswer() }
+      const result = await cli([...ship, '--not-met', 'b', '--acceptance', 'met: c', '--met', 'a', '--not-met', 'd'])
+      expect(result.code).toBe(0)
+      expect(sent().acceptance).toEqual(['not met: b', 'met: c', 'met: a', 'not met: d'])
+    })
+
+    test('three --met and two --not-met send five lines and no header beside them', async () => {
+      answer = { status: 200, body: shipAnswer() }
+      await cli([...ship, '--met', 'a', '--met', 'b', '--met', 'c', '--not-met', 'd', '--not-met', 'e'])
+      expect(sent().acceptance).toEqual(['met: a', 'met: b', 'met: c', 'not met: d', 'not met: e'])
+    })
+
+    test('an --acceptance line with no status is refused beside --met or --not-met, and nothing is sent', async () => {
+      seen = undefined
+      const result = await cli([...ship, '--met', 'a', '--acceptance', 'Check passed'])
+      expect(result.code).toBe(2)
+      expect(errorOf(result.err).message).toContain('--acceptance "Check passed" states neither met nor not met')
+      expect(seen).toBeUndefined()
+    })
+
+    test('the lines a flag refuses are the ones the server reads with no status: numbered, AC-prefixed, list and bold forms pass', async () => {
+      answer = { status: 200, body: shipAnswer() }
+      for (const line of ['1. met: login works', 'AC1: met: x', '- [x] met: x', '**not met**: y']) {
+        const result = await cli([...ship, '--met', 'a', `--acceptance=${line}`])
+        expect(result.code, line).toBe(0)
+      }
+      seen = undefined
+      const result = await cli([...ship, '--met', 'a', '--acceptance', 'met the 200ms budget'])
+      expect(result.code).toBe(2)
+      expect(seen).toBeUndefined()
+    })
+
+    test('alone, --acceptance keeps the older form: a line with no status is stored as not met and named', async () => {
+      answer = { status: 200, body: shipAnswer([2]) }
       const result = await cli([
         ...ship,
-        '--met',
-        'a',
-        '--not-met',
-        'b',
+        '--acceptance',
+        'met: a',
         '--acceptance',
         'not proven: key latency on real devices',
       ])
       expect(result.code).toBe(0)
-      expect(sent().acceptance).toEqual(['met: a', 'not met: b', 'not proven: key latency on real devices'])
-      expect(result.err).toContain('line 3 stated neither met nor not met: stored as not met')
-      await cli([...ship, '--not-met', 'b', '--acceptance', 'met: c', '--met', 'a', '--not-met', 'd'])
-      expect(sent().acceptance).toEqual(['not met: b', 'met: c', 'met: a', 'not met: d'])
+      expect(sent().acceptance).toEqual(['met: a', 'not proven: key latency on real devices'])
+      expect(result.err).toContain('line 2 stated neither met nor not met: stored as not met')
     })
 
     test('--met takes stdin and files like a string flag, and an empty one is a usage error', async () => {

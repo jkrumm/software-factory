@@ -112,6 +112,8 @@ export interface OperationExtension {
   jsonObjectFields?: Readonly<Record<string, string>>
   /** json body fields that must be an array, by name, with its shape in words: the usage error states it */
   jsonArrayFields?: Readonly<Record<string, string>>
+  /** a repeatable string field whose own flag mixes with the extension flags: each value of that flag must pass its check, else a usage error (the extension flags state the form, so a value that states none would be stored as a line of its own) */
+  ownFlagStates?: Readonly<Record<string, (text: string) => boolean>>
   /** the command line that gets past a refusal (a usage error before anything is sent, or a failing answer); empty: none known */
   fix?: (context: FixContext) => string
   /** what a body field that the contract refuses is for, by name: appended to the usage error that names it */
@@ -338,6 +340,11 @@ async function extensionFields(op: Operation, invocation: Invocation, io: Io): P
       const label = `--${flag}`
       const text = await sourceOf(op, field, label, value, io)
       if (text.trim() === '') throw usage(`${commandOf(op)}: ${label} needs the line's text`)
+      const states = extensionOf(op)?.ownFlagStates?.[fieldName]
+      if (flag === field.flag && states && !states(text))
+        throw usage(
+          `${commandOf(op)}: --${field.flag} "${text.slice(0, 80)}" states neither met nor not met: beside --met or --not-met each acceptance line is one of those flags; drop this one`,
+        )
       values.push(mine.find((one) => one.name === flag)?.value(text) ?? text)
     }
     out[fieldName] = values

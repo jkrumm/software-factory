@@ -1,4 +1,4 @@
-import type { ReviewThread } from '@software-factory/contract'
+import { type ReviewThread, statedAcceptance } from '@software-factory/contract'
 import { conclusionVerdict, shardFamilyOf } from '../../kernel/checks.ts'
 import { EVIDENCE_SAMPLE_CAP } from '../../kernel/edge-need.ts'
 import { globMatches } from '../../kernel/glob.ts'
@@ -143,12 +143,6 @@ export interface AcceptanceEvidence {
 /** The most characters of one statement kept; a longer line is cut, never refused. */
 const MAX_STATEMENT_CHARS = 500
 
-/** What leads put before the status: a list marker, a number, `AC2:`, bold or backticks. */
-const LEAD_IN =
-  /^\s*(?:(?:[-*\u2022>]+|\d+[.)]|\[[ xX\u2713\u2714]\]|[\u2705\u2713\u2714\u274C\u2717\u2718\u2611\u2610]\uFE0F?|(?:ac|criterion|acceptance)[ _-]?#?\d*\s*[:.)\u2013\u2014-])\s*)*[*_`]*/i
-/** `met: why`, also `met - why`, `Met \u2014 why`, `**not met**: why`, `NOT_MET: why`, `met (verified): why`. */
-const STATEMENT = /^(not[\s_-]*met|met)[*_`]*(?:\s*\([^)]*\))?\s*(?::|[-\u2013\u2014]+|=)\s*[*_`]*\s*(\S[\s\S]*)$/i
-
 /**
  * The lead's lines as statements, never refused. The natural forms (a list marker, a dash for the colon, bold) are
  * normalised and a line over the cap is cut. A line that starts with neither `met` nor `not met` has no stated
@@ -158,16 +152,13 @@ export function parseAcceptance(lines: readonly string[]): AcceptanceEvidence {
   const statements: AcceptanceStatement[] = []
   const unstated: number[] = []
   lines.forEach((line, index) => {
-    const found = STATEMENT.exec(line.replace(LEAD_IN, ''))
-    if (!found?.[1] || !found[2]) {
+    const stated = statedAcceptance(line)
+    if (!stated) {
       unstated.push(index + 1)
       statements.push({ status: 'not_met', text: line.trim().slice(0, MAX_STATEMENT_CHARS) })
       return
     }
-    statements.push({
-      status: /^met$/i.test(found[1]) ? 'met' : 'not_met',
-      text: found[2].trim().slice(0, MAX_STATEMENT_CHARS),
-    })
+    statements.push({ status: stated.status, text: stated.text.slice(0, MAX_STATEMENT_CHARS) })
   })
   return unstated.length > 0 ? { statements, unstated } : { statements }
 }
