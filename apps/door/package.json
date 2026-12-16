@@ -7,6 +7,7 @@
     "./tokens": "./src/tokens.ts"
   },
   "dependencies": {
+    "@software-factory/client": "workspace:*",
     "@software-factory/contract": "workspace:*",
     "zod": "4.6.7"
   }

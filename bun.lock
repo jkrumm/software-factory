@@ -75,6 +75,7 @@
       "name": "@software-factory/door",
       "version": "0.0.0",
       "dependencies": {
+        "@software-factory/client": "workspace:*",
         "@software-factory/contract": "workspace:*",
         "zod": "4.6.7",
       },
