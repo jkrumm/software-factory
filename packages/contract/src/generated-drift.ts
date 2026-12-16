@@ -47,11 +47,17 @@ export interface DriftGit {
   run(command: string[]): Promise<{ code: number; out: string }>
 }
 
+/**
+ * basalt-ui's record of waivers and seam uses. `basalt-ui lint --stats` writes all of it from the sources, so it is a
+ * generated file in every repo, marked in `.gitattributes` or not.
+ */
+export const isBasaltRecord = (path: string): boolean => /(^|\/)\.basalt\/record\.txt$/.test(path)
+
 export async function generatedAmong(git: DriftGit, root: string, paths: readonly string[]): Promise<Set<string>> {
   if (paths.length === 0) return new Set()
   const ran = await git.run(['git', '-C', root, 'check-attr', '-z', 'merge', '--', ...paths])
   const fields = ran.code === 0 ? ran.out.split('\0') : []
-  const found = new Set<string>()
+  const found = new Set<string>(paths.filter(isBasaltRecord))
   for (let at = 0; at + 2 < fields.length; at += 3) if (fields[at + 2] === 'generated') found.add(fields[at] as string)
   return found
 }

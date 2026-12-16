@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { ACCEPTED_DRIFT_SUFFIX, AcceptedDrift, REVIEWED_TIP_DIR } from '@software-factory/contract'
 import { chainRenames } from '../src/land-regenerate.ts'
 import {
@@ -206,5 +206,66 @@ describe('chainRenames', () => {
       ['3.sql', '5.sql'],
       ['8.sql', '9.sql'],
     ])
+  })
+})
+
+describe('factory land with a basalt record both sides changed', () => {
+  const other = () => join(dir, 'other')
+
+  /** A basalt-ui that records one seam per page of the install root, as `lint --stats` records the sources. */
+  const CLI = `#!/bin/sh
+mkdir -p .basalt && ls pages | sed 's/^/seam cell pages\\//' > .basalt/record.txt
+echo '.basalt/record.txt: written; commit it'
+`
+
+  async function write(cwd: string, files: Record<string, string>): Promise<void> {
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(cwd, path)), { recursive: true })
+      await writeFile(join(cwd, path), text)
+    }
+  }
+
+  async function commit(cwd: string, message: string, files: Record<string, string>): Promise<void> {
+    await write(cwd, files)
+    await git(cwd, 'add', '--all', '--', ...Object.keys(files))
+    await git(cwd, 'commit', '--quiet', '-m', message)
+  }
+
+  const lines = (app: string, ...pages: string[]) => ({
+    [`${app}.basalt/record.txt`]: pages.map((page) => `seam cell pages/${page}\n`).join(''),
+  })
+
+  // the install root holds the record; its CLI is its own (`bin` = the root) or a workspace package's
+  test.each([
+    { layout: 'an app with its own install', app: 'web/', bin: 'web/' },
+    { layout: 'a workspace whose package holds the CLI', app: '', bin: 'apps/console/' },
+  ])('$layout: the record is rewritten and the review kept', async ({ app, bin }) => {
+    await git(other(), 'pull', '--quiet', 'origin', 'master')
+    await commit(other(), 'chore: the record', {
+      [`${bin}package.json`]: '{}\n',
+      [`${app}pages/z`]: '',
+      ...lines(app, 'z'),
+    })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await git(work, 'rebase', '--quiet', 'origin/master')
+    await write(work, { [`${bin}node_modules/.bin/basalt-ui`]: CLI })
+    await chmod(join(work, `${bin}node_modules/.bin/basalt-ui`), 0o755)
+    await commit(work, 'feat: a page', { [`${app}pages/b`]: '', ...lines(app, 'b', 'z') })
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await commit(other(), 'feat: another page', { [`${app}pages/a`]: '', ...lines(app, 'a', 'z') })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await writeFile(join(state, 'covered-before'), COVERED)
+    await writeFile(join(state, 'covered'), STALE)
+
+    const result = await land().done
+
+    expect(result.err).toContain(`rebase: regenerated and committed ${app}.basalt/record.txt`)
+    expect(result.err).toContain('generated files are the only change since the reviewed head')
+    expect(result.code).toBe(0)
+    expect(await git(origin, 'show', `refs/heads/master:${app}.basalt/record.txt`)).toBe(
+      'seam cell pages/a\nseam cell pages/b\nseam cell pages/z',
+    )
   })
 })

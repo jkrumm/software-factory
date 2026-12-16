@@ -18,6 +18,8 @@ import {
   hasRegenerateRule,
   keepAccepted,
   readRegenerated,
+  recordDriver,
+  recordsInConflict,
   regenerate,
   writeRegenerated,
 } from './land-regenerate.ts'
@@ -1161,13 +1163,20 @@ class Lander {
     } else {
       const started = await this.sh.read(['git', 'rev-parse', 'HEAD'])
       const regenerates = hasRegenerateRule(this.repo.root)
-      const driver = regenerates ? GENERATED_DRIVER : []
       await this.undoRenames()
       const range = await this.rebaseRange()
       const from = range.includes('--onto')
         ? range.at(-1)
         : await this.sh.read(['git', 'merge-base', this.origin, 'HEAD'])
       const old = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+      const records = from && old ? await recordsInConflict(this.sh, this.repo.root, { from, old, onto: base }) : []
+      for (const record of records.filter((found) => !found.bin))
+        this.out(`rebase: ${record.path} changed on both sides and no basalt-ui is installed to rewrite it`)
+      const rewritten = records.filter((found) => found.bin)
+      const driver = [
+        ...(regenerates ? GENERATED_DRIVER : []),
+        ...(rewritten.length > 0 ? await recordDriver(this.sh, this.repo.root) : []),
+      ]
       const ran = await this.sh.run(['git', ...PLAN_DRIVER, ...driver, 'rebase', ...range])
       if (ran.code !== 0) {
         await this.sh.run(['git', 'rebase', '--abort'])
@@ -1197,10 +1206,13 @@ class Lander {
       if (await this.lockfileMovedSince(old)) await this.oweInstall()
       const renamedBefore = this.renamed
       await this.renumber(range)
-      if (regenerates && from && old) {
+      if ((regenerates || rewritten.length > 0) && from && old) {
         const record =
           this.regenerated?.head === started ? this.regenerated : { from, tip: old, head: old, renames: [] }
-        await this.regenerate(record, this.renamed === renamedBefore ? [] : (this.renamed?.map ?? []))
+        // the record is rewritten by the basalt-ui the rebased lockfile pins
+        if (rewritten.length > 0) await this.installLocked()
+        const renames = this.renamed === renamedBefore ? [] : (this.renamed?.map ?? [])
+        await this.regenerate(record, renames, { rule: regenerates, records: rewritten })
       }
     }
     const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
@@ -1210,13 +1222,17 @@ class Lander {
   }
 
   /** After a rebase: the generated files rebuilt and committed, and the record the review check reads. */
-  private async regenerate(record: Regenerated, renames: [string, string][]): Promise<void> {
-    const made = await regenerate(this.sh, this.repo.root)
+  private async regenerate(
+    record: Regenerated,
+    renames: [string, string][],
+    sources: Parameters<typeof regenerate>[2],
+  ): Promise<void> {
+    const made = await regenerate(this.sh, this.repo.root, sources)
     if ('failed' in made)
       throw new Refused(
         'rebase',
         made.failed,
-        'make merge-regenerate, commit what it wrote, /review the range, then factory land again',
+        `${sources.rule ? 'make merge-regenerate' : 'basalt-ui lint --stats'}, commit what it wrote, /review the range, then factory land again`,
       )
     const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
     if (!head) return

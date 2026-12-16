@@ -1,6 +1,12 @@
 // The one rule for "a hand resolution of a rebase conflict added nothing". `factory land` keeps a review on it, and the
 // ship's review read asks it again from the record the land left. No I/O of its own: the caller runs git.
-import { type DriftGit, generatedAmong, hasRegenerateTarget, REGENERATE_SUBJECT } from './generated-drift.ts'
+import {
+  type DriftGit,
+  generatedAmong,
+  hasRegenerateTarget,
+  isBasaltRecord,
+  REGENERATE_SUBJECT,
+} from './generated-drift.ts'
 import { makefileIn, MAKEFILE_NAMES } from './landing.ts'
 
 /** One piece of a merge with conflict markers: text the merge settled, or a conflict between two sides. */
@@ -109,18 +115,19 @@ export async function conflictOnly(
     await read('log', '--format=%s', `${mb}..${tip}`),
     await read('log', '--format=%s', `${base}..${head}`),
   ]
-  const authored = (log: string) =>
-    log
-      .split('\n')
-      .filter((subject) => !regenerates || subject !== REGENERATE_SUBJECT)
-      .join('\n')
-  if (!then || !now || authored(then) !== authored(now)) return null
   const names = async (a: string, b: string) =>
     (await read('diff', '--no-renames', '--name-only', a, b))?.split('\n').filter(Boolean)
   const [before, after] = [await names(mb, tip), await names(base, head)]
   if (!before || !after) return null
   const all = [...new Set([...before, ...after])]
-  const generated = regenerates ? await generatedAmong(git, root, all) : new Set<string>()
+  // a basalt record is land's to rebuild in a repo with no rule too, so its regenerate commit can sit in this range
+  const authored = (log: string) =>
+    log
+      .split('\n')
+      .filter((subject) => !(regenerates || all.some(isBasaltRecord)) || subject !== REGENERATE_SUBJECT)
+      .join('\n')
+  if (!then || !now || authored(then) !== authored(now)) return null
+  const generated = regenerates ? await generatedAmong(git, root, all) : new Set(all.filter(isBasaltRecord))
   const files: string[] = []
   for (const file of all.filter((name) => !generated.has(name))) {
     const verdict = await resolvedFile(git, root, file, [mb, base, tip, head])
