@@ -69,7 +69,7 @@ export class FactoryError extends Error {
       ...(shortHint === hint ? {} : { hint }),
     }
     return JSON.stringify({
-      error: { kind, code, message: shortMessage, hint: shortHint, fix, details: { ...whole, ...details } },
+      error: { kind, code, message: shortMessage, hint: shortHint, fix, details: { ...details, ...whole } },
     })
   }
 }

@@ -25,6 +25,13 @@ describe('the error line', () => {
     })
   })
 
+  test('a caller detail named message keeps the whole text, not its own value', () => {
+    const message = 'm'.repeat(300)
+    const error = lineOf(new FactoryError('usage', message, { details: { message: 'x', status: 422 } }))
+    expect(error.error.message).toBe(`${'m'.repeat(167)}…`)
+    expect(error.error.details).toEqual({ message, status: 422 })
+  })
+
   test('a message and hint that fit are unchanged and keep the caller details beside them', () => {
     const line = new FactoryError('usage', 'short', { hint: 'try this', details: { status: 422 } }).toErrorLine()
     expect(line).toBe(
