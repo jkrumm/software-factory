@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { parseShard, planShards, readWeights, staleWeights, SUITES, suiteFiles } from '../shard.ts'
+import { parseShard, planShards, readWeights, staleWeights, SUITES, suiteFiles, unweightedFiles } from '../shard.ts'
 
 const ROOT = join(import.meta.dir, '..', '..')
 
@@ -28,6 +28,12 @@ describe('planShards', () => {
 describe('staleWeights', () => {
   test('names a weight without a file, and not a file without a weight', () => {
     expect(staleWeights({ files: ['a.ts', 'b.ts'], weights: { 'a.ts': 1, 'gone.ts': 2 } })).toEqual(['gone.ts'])
+  })
+})
+
+describe('unweightedFiles', () => {
+  test('names a file without a weight, and not a weight without a file', () => {
+    expect(unweightedFiles({ files: ['a.ts', 'new.ts'], weights: { 'a.ts': 1, 'gone.ts': 2 } })).toEqual(['new.ts'])
   })
 })
 

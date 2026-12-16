@@ -19,7 +19,7 @@ export default defineConfig({
   testMatch: '**/*.e2e.ts',
   outputDir: join(import.meta.dir, 'out', 'results'),
   globalSetup: './global-setup.ts',
-  // A local run spreads the files over three workers, each with a world of its own (global-setup.ts); CI runs one per shard
+  // A local run spreads the files over three workers, each with a world of its own (global-setup.ts); CI runs two per shard
   // (`E2E_WORKERS=<n>` sets it, `--workers=<n>` wins). `make e2e E2E_FILES` passes `--workers` as the files named when fewer than three.
   workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : process.env.CI ? 1 : 3,
   fullyParallel: false,
