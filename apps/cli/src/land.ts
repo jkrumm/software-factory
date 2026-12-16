@@ -56,6 +56,8 @@ import {
   runIdsIn,
   scanGuard,
   type AcceptedReview,
+  HandOverAnswer,
+  ReadIssueCard,
 } from '@software-factory/contract'
 import { CheckCommand, checkSteps, type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
@@ -222,6 +224,10 @@ function json<T>(text: string): T | null {
     return null
   }
 }
+
+/** The stderr line for a `factory` answer that parses as JSON but not as the contract's shape: the fallback stays, and the drift is named. */
+const shapeRefused = (command: string) =>
+  `land: ${command} answered a shape this CLI does not read (the server and the CLI may be from different releases)\n`
 
 /** Runs commands in one directory; the child is passed to the lock's signal handling while it runs. */
 class Shell {
@@ -983,8 +989,14 @@ class Lander {
       '--format',
       'json',
     ])
-    const answer = ran.code === 0 ? json<{ handedOver?: unknown }>(ran.out) : null
-    if (answer?.handedOver !== true) return false
+    const answer = ran.code === 0 ? json<unknown>(ran.out) : null
+    if (answer === null) return false
+    const parsed = HandOverAnswer.safeParse(answer)
+    if (!parsed.success) {
+      this.sh.io.err(shapeRefused('factory issue hand-over'))
+      return false
+    }
+    if (!parsed.data.handedOver) return false
     this.sh.io.err(
       'land: handover: a light session lands this Issue from here\n' +
         'land: next: end your turn; a note asks for your handover. Do not land, deploy or ship\n',
@@ -1062,9 +1074,15 @@ class Lander {
     const issue = issueOfBranch(this.repo.branch)
     if (!issue) return undefined
     const ran = await this.sh.run(['factory', 'issue', 'show', issue, '--format', 'json'])
-    const shown = ran.code === 0 ? json<{ filedTitle?: unknown }>(ran.out) : null
-    const title = shown?.filedTitle
-    return typeof title === 'string' && title.trim() !== '' ? title.trim() : undefined
+    const shown = ran.code === 0 ? json<unknown>(ran.out) : null
+    if (shown === null) return undefined
+    const parsed = ReadIssueCard.pick({ filedTitle: true }).safeParse(shown)
+    if (!parsed.success) {
+      this.sh.io.err(shapeRefused('factory issue show'))
+      return undefined
+    }
+    const title = parsed.data.filedTitle.trim()
+    return title === '' ? undefined : title
   }
 
   /** What the window report says about this land, read after the body ended. */

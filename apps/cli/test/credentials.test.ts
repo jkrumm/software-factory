@@ -1,3 +1,4 @@
+import { wholeError } from './error-line.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -142,7 +143,7 @@ describe('the owner token on the host', () => {
     expect(result.code).toBe(3)
     expect(bearers).toEqual([null])
     expect(await called()).toBe('')
-    expect(JSON.parse(result.err).error.hint).toContain("never the owner's")
+    expect(wholeError(result.err).hint).toContain("never the owner's")
   })
 
   test('offline commands and health resolve nothing, and run with no secrets-run on PATH', async () => {
@@ -168,9 +169,8 @@ describe('the owner token on the host', () => {
     await fakeSecretsRun('echo "no cached value for op://mini/software-factory/FACTORY_TOKEN" >&2; exit 1')
     const result = await plainShell(['issue', 'list'])
     expect(result.code).toBe(3)
-    const { hint } = JSON.parse(result.err).error as { hint: string }
-    expect(hint).toContain('secrets-run exited 1')
-    expect(hint).toContain('no cached value')
+    expect(wholeError(result.err).hint).toContain('secrets-run exited 1')
+    expect(wholeError(result.err).hint).toContain('no cached value')
     expect(bearers).toEqual([null])
   })
 

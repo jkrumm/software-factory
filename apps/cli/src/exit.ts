@@ -62,8 +62,42 @@ export class FactoryError extends Error {
   // fallow-ignore-next-line unused-class-member -- called in run.ts on a FactoryError narrowed from a union
   toErrorLine(): string {
     const { kind, code, message, hint, fix, details } = this
-    return JSON.stringify({ error: { kind, code, message, hint, fix, details } })
+    const shortMessage = cut(message, MESSAGE_HEAD)
+    const shortHint = cut(hint, HINT_HEAD)
+    const whole = {
+      ...(shortMessage === message ? {} : { message }),
+      ...(shortHint === hint ? {} : { hint }),
+    }
+    // whole keeps its keys first in details, and its text wins over a caller's detail of the same name
+    const detailsOut = { ...whole, ...details, ...whole }
+    return JSON.stringify({
+      error: { kind, code, message: shortMessage, hint: shortHint, fix, details: detailsOut },
+    })
   }
+}
+
+/**
+ * Head sizes of an error line, agent-workflows' (packages/cli/src/exit.ts): an agent reads the first few hundred bytes of
+ * an output, so kind, message and hint are kept inside them. A longer message or hint is cut there, and its whole text
+ * moves into details.
+ */
+const MESSAGE_HEAD = 170
+const HINT_HEAD = 150
+
+/** Bytes a string takes inside a JSON string literal: multi-byte characters and escapes count in full. */
+const escapedBytes = (text: string): number => new TextEncoder().encode(JSON.stringify(text)).length - 2
+
+/** The text when it fits `max` bytes; else its longest prefix on a character boundary within `max - 3` bytes and `…`. */
+const cut = (text: string, max: number): string => {
+  if (escapedBytes(text) <= max) return text
+  let out = ''
+  let bytes = 0
+  for (const char of text) {
+    bytes += escapedBytes(char)
+    if (bytes > max - 3) break
+    out += char
+  }
+  return `${out}…`
 }
 
 export const usage = (message: string, hint = '', fix = '') => new FactoryError('usage', message, { hint, fix })

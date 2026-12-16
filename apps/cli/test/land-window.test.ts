@@ -189,6 +189,19 @@ exec "$LAND_REAL_GIT" "$@"
     expect(log).not.toContain(`--title ${BRANCH}`)
   })
 
+  test('an Issue show of another shape is named on stderr and the title falls back to the first feat or fix subject', async () => {
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ filedTitle: 42 }))
+    await commitFile('second.txt', 'refactor: the second')
+    await git(work, 'push', '--quiet', 'origin', BRANCH)
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: factory issue show answered a shape this CLI does not read')
+    expect(await calls()).toContain(
+      `gh pr create --title feat: the feature --body - feat: the feature\n- refactor: the second --base master --head ${BRANCH}`,
+    )
+  })
+
   test('without the Issue title, several authored commits are titled by the first feat or fix subject', async () => {
     await commitFile('second.txt', 'refactor: the second')
     await git(work, 'push', '--quiet', 'origin', BRANCH)

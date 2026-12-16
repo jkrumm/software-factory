@@ -1,3 +1,4 @@
+import { wholeError } from './error-line.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -45,7 +46,7 @@ async function cli(argv: string[], env: Record<string, string> = {}) {
   return { code, out, err }
 }
 
-const errorLine = (text: string) => JSON.parse(text).error as { kind: string; message: string; hint: string }
+const errorLine = wholeError
 const filed = { status: 200, body: { issue: 'issue_1', id: 'issue_1', state: 'open', filed: true } }
 
 describe('the filing contract', () => {
