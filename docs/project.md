@@ -269,7 +269,9 @@ checks: { fast: make check-fast, full: make check, ci: true }
   is a step of its own (a nested `slot run` takes no slot, name or step host of its own). **`full`** (default `make check`): the complete gate.
   **`ci: true`**: CI runs `full` on the pull request head, so the lead relies on that run; hosted runners for a public
   repo, `runs-on: [self-hosted, vps]` for a private one (never the self-hosted runner for a public repo), sharded with a
-  matrix where the suite allows. A command is `make <target>`, `npm test` or `<npm|bun|pnpm|yarn> run <script>`, several
+  matrix where the suite allows. In a push repo `factory land` checks a head its rebase moved with `fast` too, since CI
+  runs `full` on the push (the workflow must trigger on a push to the default branch; the tier is read from the default
+  branch's `project.yaml`; with no workflow file, or on another base than the default branch, with `full`). A command is `make <target>`, `npm test` or `<npm|bun|pnpm|yarn> run <script>`, several
   joined by ` && ` (a repo with no Makefile: `full: npm run typecheck && npm test`): the brief quotes them as data, and
   `factory land` runs `full` step by step, with no shell, where no CI proves the head (a push repo's rebase, `--no-ci`).
 - **`ciWorkflow`** (default `ci.yml`): the file name of the repo's CI workflow in `.github/workflows`. `factory land` waits for the run of that
@@ -374,7 +376,7 @@ list's entry, `<name>` a map's key.
 | `checks` | object or null | `null` | check tiers: a fast local check and the full gate (CI's when `ci` is true). Unset: the lead runs `make check` |
 | `checks.fast` | string | required | what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`) |
 | `checks.full` | string | `"make check"` | the complete gate; `factory land` runs it where no CI proves the head |
-| `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head, so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green) |
+| `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`) |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
 | `hygiene` | object | `{"check":true,"holds":[],"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |

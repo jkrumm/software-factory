@@ -235,6 +235,78 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  const TIERED = 'name: app\nship:\n  - { via: push }\nchecks: { fast: make check-fast, full: make check, ci: true }\n'
+
+  /** A check-fast that passes beside a full check that `.fail-check` fails. */
+  async function fastTierOnBranch(): Promise<void> {
+    const makefile = join(work, 'Makefile')
+    await writeFile(makefile, `${await readFile(makefile, 'utf8')}check-fast:\n\t@echo fast\n`)
+    await git(work, 'commit', '--quiet', '-am', 'chore: fast tier')
+  }
+
+  test('a push repo whose CI runs the full gate checks a moved head with its fast tier and names it', async () => {
+    await onMaster(TIERED)
+    await workflowOnMaster('ci')
+    await fastTierOnBranch()
+    await masterMoves('.fail-check', 'broken\n')
+    const result = await land().done
+    expect(result.err).toContain(
+      'check: make check-fast on the rebased head (a rebase moved the head; the fast tier: CI runs make check on the push)',
+    )
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a push repo with checks.ci but no CI workflow file checks a moved head with its full gate', async () => {
+    await onMaster(TIERED)
+    await fastTierOnBranch()
+    await masterMoves('.fail-check', 'broken\n')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).toContain('check: make check on the rebased head')
+    expect(result.code).toBe(1)
+    expect(await masterOf()).toBe(before)
+  })
+
+  test("a checks.ci only the branch's project.yaml states leaves a moved head on the full gate", async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await workflowOnMaster('ci')
+    await writeFile(join(work, 'project.yaml'), TIERED)
+    await git(work, 'commit', '--quiet', '-am', 'chore: the branch asks for the fast tier')
+    await fastTierOnBranch()
+    await masterMoves('.fail-check', 'broken\n')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).toContain('check: make check on the rebased head')
+    expect(result.code).toBe(1)
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a push repo with checks.ci checks a moved head with its full gate when it lands on another branch', async () => {
+    await onMaster(TIERED)
+    await workflowOnMaster('ci')
+    await git(work, 'push', '--quiet', 'origin', 'master:maintenance')
+    await fastTierOnBranch()
+    await git(join(dir, 'other'), 'pull', '--quiet', '--rebase', 'origin', 'master')
+    await writeFile(join(join(dir, 'other'), '.fail-check'), 'broken\n')
+    await git(join(dir, 'other'), 'add', '.')
+    await git(join(dir, 'other'), 'commit', '--quiet', '-m', 'chore: maintenance moves')
+    await git(join(dir, 'other'), 'push', '--quiet', 'origin', 'HEAD:maintenance')
+    const result = await land(['--base', 'maintenance']).done
+    expect(result.err).toContain('check: make check on the rebased head')
+    expect(result.code).toBe(1)
+  })
+
+  test('a push repo with checks.ci runs the full gate under --no-ci', async () => {
+    await onMaster(TIERED)
+    await workflowOnMaster('ci')
+    await fastTierOnBranch()
+    await masterMoves('other2.txt', 'two\n')
+    const result = await land(['--no-ci']).done
+    expect(result.err).toContain('check: make check on the rebased head (--no-ci)')
+    expect(result.code).toBe(0)
+  })
+
   test('a push repo refuses to push onto a default branch whose last CI run is red, and --allow-red lands it', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     const env = await onGitHubOrigin()

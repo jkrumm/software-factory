@@ -170,6 +170,8 @@ interface Repo {
   ciWorkflow: string
   /** the repo's full gate, run where no CI proves the head: `project.yaml` `checks.full`, else `make check` */
   fullCheck: string
+  /** the default branch's `checks.fast` where it states `checks.ci: true`: CI runs the full gate, so a push repo's moved head takes this tier */
+  fastCheck?: string
 }
 
 /** The migration renames a land made: the head before, the head after and the `[from, to]` paths. */
@@ -362,15 +364,13 @@ function ciWorkflowIn(root: string, named: string): string {
   return ciWorkflowAmong(existsSync(dir) ? readdirSync(dir) : [], named)
 }
 
-/** The `checks.full` a project file names (default `make check`), refused where the schema would refuse it. */
-function fullCheckOf(checks: { full?: unknown } | null | undefined, path: string): string {
-  const full = checks?.full
-  if (full === undefined) return DEFAULT_FULL_CHECK
-  const parsed = CheckCommand.safeParse(full)
+/** A check tier a project file names, refused where the schema would refuse it. */
+function checkOf(value: unknown, key: 'fast' | 'full', path: string): string {
+  const parsed = CheckCommand.safeParse(value)
   if (parsed.success) return parsed.data
   throw new Refused(
     'setup',
-    `checks.full in ${path} is not a check command (${String(full)})`,
+    `checks.${key} in ${path} is not a check command (${String(value)})`,
     `factory project check ${path}, fix what it names, then factory land again`,
   )
 }
@@ -394,7 +394,7 @@ interface Project {
 async function projectOnBase(
   sh: Shell,
   base: string,
-): Promise<{ file: boolean; merge?: Merger; ship?: Ship; stale: boolean }> {
+): Promise<{ file: boolean; merge?: Merger; ship?: Ship; fastCheck?: string; stale: boolean }> {
   const fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
   // a base that cannot be read must not read as a file that grants nothing (the default would be the looser one); the
   // last fetched copy of it stands in for a fetch that failed, and a copy that may be old never grants the admin merge
@@ -409,10 +409,17 @@ async function projectOnBase(
   if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0) return { file: false, stale }
   const text = await sh.read(['git', 'show', ref])
   if (text === null) throw new Refused('setup', `${ref} cannot be read`, 'factory land again')
-  const doc = parse(text) as { merge?: unknown; ship?: unknown } | null
+  const doc = parse(text) as { merge?: unknown; ship?: unknown; checks?: Checks } | null
   const merge = mergeOf(doc?.merge, ref)
   const ship = shipOf(doc?.ship, ref)
-  return { file: true, ...(merge ? { merge } : {}), ...(ship ? { ship } : {}), stale }
+  const fastCheck = fastCheckOf(doc?.checks, ref)
+  return {
+    file: true,
+    ...(merge ? { merge } : {}),
+    ...(ship ? { ship } : {}),
+    ...(fastCheck ? { fastCheck } : {}),
+    stale,
+  }
 }
 
 /** The `merge` of the repo's host-local project file, where there is one. */
@@ -433,6 +440,20 @@ function mergeOf(value: unknown, path: string): Merger | undefined {
   )
 }
 
+type Checks = { fast?: unknown; full?: unknown; ci?: unknown } | null
+
+/** `checks.fast` of a file that states `checks.ci: true`; else none, and a rebased head takes the full gate. */
+function fastCheckOf(checks: Checks | undefined, path: string): string | undefined {
+  return checks?.ci === true && checks.fast !== undefined ? checkOf(checks.fast, 'fast', path) : undefined
+}
+
+/** The `fastCheckOf` of the repo's host-local project file, where there is one. */
+function hostLocalFastCheck(repo: string): string | undefined {
+  const path = hostLocalPath(repo)
+  if (!path || !existsSync(path)) return undefined
+  return fastCheckOf((parse(readFileSync(path, 'utf8')) as { checks?: Checks } | null)?.checks, path)
+}
+
 /** `ship:` with any `via: pr` lands through a pull request, only `via: push` pushes; a value that is no list states none. */
 function shipOf(value: unknown, path: string): Ship | undefined {
   if (!Array.isArray(value)) return undefined
@@ -447,7 +468,7 @@ function hostLocalShip(repo: string): Ship | undefined {
   return shipOf((parse(readFileSync(path, 'utf8')) as { ship?: unknown } | null)?.ship, path)
 }
 
-/** The name, CI workflow and full check a checkout's project file states; a committed project.yaml wins, else the host-local one. */
+/** The name, CI workflow and check tiers a checkout's project file states; a committed project.yaml wins, else the host-local one. */
 function readProject(root: string, repo: string): Project {
   const committed = join(root, 'project.yaml')
   const path = existsSync(committed) ? committed : hostLocalPath(repo)
@@ -456,12 +477,12 @@ function readProject(root: string, repo: string): Project {
   const doc = parse(readFileSync(path, 'utf8')) as {
     name?: unknown
     ciWorkflow?: unknown
-    checks?: { full?: unknown } | null
+    checks?: Checks
   } | null
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
     ciWorkflow: ciWorkflowIn(root, ciWorkflowOf(doc?.ciWorkflow, path)),
-    fullCheck: fullCheckOf(doc?.checks, path),
+    fullCheck: doc?.checks?.full === undefined ? DEFAULT_FULL_CHECK : checkOf(doc.checks.full, 'full', path),
   }
 }
 
@@ -555,6 +576,8 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
   // `ship:` follows the same rule: the default branch's file, else the host-local one
   const ship = onBase.file ? onBase.ship : hostLocalShip(repoName)
+  // so does the tier that lowers the gate on a rebased head
+  const fastCheck = onBase.stale ? undefined : onBase.file ? onBase.fastCheck : hostLocalFastCheck(repoName)
   // a base read from a copy that may be old fails safe: the approval a person gives is asked for, and no admin merge is granted
   const merger = onBase.stale
     ? 'person'
@@ -594,6 +617,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     ...(ship?.mode === 'push' ? { shipsByPush: true } : {}),
     ciWorkflow: project.ciWorkflow,
     fullCheck: project.fullCheck,
+    ...(fastCheck ? { fastCheck } : {}),
     base,
     ...(defaultBase ? { defaultBase } : {}),
     branch,
@@ -1581,12 +1605,12 @@ class Lander {
       .filter((commit) => commit.required !== 'light' && commit.required !== 'none')
   }
 
-  /** `--no-ci`: the repo's full gate on the rebased head, before it is pushed. */
-  private async check(why: string): Promise<void> {
-    const { fullCheck, root } = this.repo
+  /** `--no-ci` and a push repo's moved head: the repo's check on the rebased head, before it is pushed. */
+  private async check(why: string, command = this.repo.fullCheck): Promise<void> {
+    const { root } = this.repo
     await this.installLocked()
-    this.out(`check: ${fullCheck} on the rebased head (${why})`)
-    for (const [program = '', ...args] of checkSteps(fullCheck)) {
+    this.out(`check: ${command} on the rebased head (${why})`)
+    for (const [program = '', ...args] of checkSteps(command)) {
       const step = [program, ...args].join(' ')
       // a Makefile takes its own test slots; a package script cannot, so its step takes one here
       const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} ${args.at(-1)}`, '--']
@@ -2059,6 +2083,17 @@ class Lander {
     return names
   }
 
+  /**
+   * The fast tier for a push repo's moved head, where CI runs the full gate on the push: `checks.ci: true`, the CI workflow
+   * file in the checkout, and the default branch as base (a CI workflow need not run on another branch). Otherwise
+   * undefined, and the full gate runs here.
+   */
+  private fastTier(): string | undefined {
+    const { fastCheck, root, ciWorkflow, base, defaultBase } = this.repo
+    if (this.options.noCi || base !== defaultBase) return undefined
+    return existsSync(join(root, '.github', 'workflows', ciWorkflow)) ? fastCheck : undefined
+  }
+
   /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci`, a rebase moved it, or an earlier run owed its install. */
   private async gatePush(): Promise<void> {
     // a remote that is a local path has no CI runs to read (setup refuses the other non-GitHub forges)
@@ -2071,10 +2106,15 @@ class Lander {
       )
     if (/github\.com[:/]/i.test(url)) await this.defaultBranchNotRed()
     else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
-    if (this.options.noCi || this.rebaseMoved || (await this.installOwed()))
-      await this.check(
-        this.options.noCi ? '--no-ci' : this.rebaseMoved ? 'a rebase moved the head' : 'an earlier run owed its check',
-      )
+    if (!(this.options.noCi || this.rebaseMoved || (await this.installOwed()))) return
+    const why = this.options.noCi
+      ? '--no-ci'
+      : this.rebaseMoved
+        ? 'a rebase moved the head'
+        : 'an earlier run owed its check'
+    const fast = this.fastTier()
+    if (fast === undefined) await this.check(why)
+    else await this.check(`${why}; the fast tier: CI runs ${this.repo.fullCheck} on the push`, fast)
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
