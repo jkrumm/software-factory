@@ -268,6 +268,35 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(before)
   })
 
+  test("a checks.ci only the branch's project.yaml states leaves a moved head on the full gate", async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await workflowOnMaster('ci')
+    await writeFile(join(work, 'project.yaml'), TIERED)
+    await git(work, 'commit', '--quiet', '-am', 'chore: the branch asks for the fast tier')
+    await fastTierOnBranch()
+    await masterMoves('.fail-check', 'broken\n')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).toContain('check: make check on the rebased head')
+    expect(result.code).toBe(1)
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a push repo with checks.ci checks a moved head with its full gate when it lands on another branch', async () => {
+    await onMaster(TIERED)
+    await workflowOnMaster('ci')
+    await git(work, 'push', '--quiet', 'origin', 'master:maintenance')
+    await fastTierOnBranch()
+    await git(join(dir, 'other'), 'pull', '--quiet', '--rebase', 'origin', 'master')
+    await writeFile(join(join(dir, 'other'), '.fail-check'), 'broken\n')
+    await git(join(dir, 'other'), 'add', '.')
+    await git(join(dir, 'other'), 'commit', '--quiet', '-m', 'chore: maintenance moves')
+    await git(join(dir, 'other'), 'push', '--quiet', 'origin', 'HEAD:maintenance')
+    const result = await land(['--base', 'maintenance']).done
+    expect(result.err).toContain('check: make check on the rebased head')
+    expect(result.code).toBe(1)
+  })
+
   test('a push repo with checks.ci runs the full gate under --no-ci', async () => {
     await onMaster(TIERED)
     await workflowOnMaster('ci')

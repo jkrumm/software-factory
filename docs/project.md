@@ -270,7 +270,8 @@ checks: { fast: make check-fast, full: make check, ci: true }
   **`ci: true`**: CI runs `full` on the pull request head, so the lead relies on that run; hosted runners for a public
   repo, `runs-on: [self-hosted, vps]` for a private one (never the self-hosted runner for a public repo), sharded with a
   matrix where the suite allows. In a push repo `factory land` checks a head its rebase moved with `fast` too, since CI
-  runs `full` on the push (with no workflow file, or on another base than the default branch, with `full`). A command is `make <target>`, `npm test` or `<npm|bun|pnpm|yarn> run <script>`, several
+  runs `full` on the push (the workflow must trigger on a push to the default branch; the tier is read from the default
+  branch's `project.yaml`; with no workflow file, or on another base than the default branch, with `full`). A command is `make <target>`, `npm test` or `<npm|bun|pnpm|yarn> run <script>`, several
   joined by ` && ` (a repo with no Makefile: `full: npm run typecheck && npm test`): the brief quotes them as data, and
   `factory land` runs `full` step by step, with no shell, where no CI proves the head (a push repo's rebase, `--no-ci`).
 - **`ciWorkflow`** (default `ci.yml`): the file name of the repo's CI workflow in `.github/workflows`. `factory land` waits for the run of that

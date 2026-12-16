@@ -170,7 +170,7 @@ interface Repo {
   ciWorkflow: string
   /** the repo's full gate, run where no CI proves the head: `project.yaml` `checks.full`, else `make check` */
   fullCheck: string
-  /** `checks.fast` where `checks.ci: true`: CI runs the full gate, so a push repo's moved head takes this tier */
+  /** the default branch's `checks.fast` where it states `checks.ci: true`: CI runs the full gate, so a push repo's moved head takes this tier */
   fastCheck?: string
 }
 
@@ -384,7 +384,6 @@ interface Project {
   name?: string
   ciWorkflow: string
   fullCheck: string
-  fastCheck?: string
 }
 
 /**
@@ -395,7 +394,7 @@ interface Project {
 async function projectOnBase(
   sh: Shell,
   base: string,
-): Promise<{ file: boolean; merge?: Merger; ship?: Ship; stale: boolean }> {
+): Promise<{ file: boolean; merge?: Merger; ship?: Ship; fastCheck?: string; stale: boolean }> {
   const fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
   // a base that cannot be read must not read as a file that grants nothing (the default would be the looser one); the
   // last fetched copy of it stands in for a fetch that failed, and a copy that may be old never grants the admin merge
@@ -410,10 +409,17 @@ async function projectOnBase(
   if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0) return { file: false, stale }
   const text = await sh.read(['git', 'show', ref])
   if (text === null) throw new Refused('setup', `${ref} cannot be read`, 'factory land again')
-  const doc = parse(text) as { merge?: unknown; ship?: unknown } | null
+  const doc = parse(text) as { merge?: unknown; ship?: unknown; checks?: Checks } | null
   const merge = mergeOf(doc?.merge, ref)
   const ship = shipOf(doc?.ship, ref)
-  return { file: true, ...(merge ? { merge } : {}), ...(ship ? { ship } : {}), stale }
+  const fastCheck = fastCheckOf(doc?.checks, ref)
+  return {
+    file: true,
+    ...(merge ? { merge } : {}),
+    ...(ship ? { ship } : {}),
+    ...(fastCheck ? { fastCheck } : {}),
+    stale,
+  }
 }
 
 /** The `merge` of the repo's host-local project file, where there is one. */
@@ -432,6 +438,20 @@ function mergeOf(value: unknown, path: string): Merger | undefined {
     `merge in ${path} is not one of ${MERGERS.join(', ')} (${String(value)})`,
     'set merge: factory or merge: person, then factory land again',
   )
+}
+
+type Checks = { fast?: unknown; full?: unknown; ci?: unknown } | null
+
+/** `checks.fast` of a file that states `checks.ci: true`; else none, and a rebased head takes the full gate. */
+function fastCheckOf(checks: Checks | undefined, path: string): string | undefined {
+  return checks?.ci === true && checks.fast !== undefined ? checkOf(checks.fast, 'fast', path) : undefined
+}
+
+/** The `fastCheckOf` of the repo's host-local project file, where there is one. */
+function hostLocalFastCheck(repo: string): string | undefined {
+  const path = hostLocalPath(repo)
+  if (!path || !existsSync(path)) return undefined
+  return fastCheckOf((parse(readFileSync(path, 'utf8')) as { checks?: Checks } | null)?.checks, path)
 }
 
 /** `ship:` with any `via: pr` lands through a pull request, only `via: push` pushes; a value that is no list states none. */
@@ -457,14 +477,12 @@ function readProject(root: string, repo: string): Project {
   const doc = parse(readFileSync(path, 'utf8')) as {
     name?: unknown
     ciWorkflow?: unknown
-    checks?: { fast?: unknown; full?: unknown; ci?: unknown } | null
+    checks?: Checks
   } | null
-  const checks = doc?.checks
   return {
     ...(typeof doc?.name === 'string' ? { name: doc.name } : {}),
     ciWorkflow: ciWorkflowIn(root, ciWorkflowOf(doc?.ciWorkflow, path)),
-    fullCheck: checks?.full === undefined ? DEFAULT_FULL_CHECK : checkOf(checks.full, 'full', path),
-    ...(checks?.ci === true && checks.fast !== undefined ? { fastCheck: checkOf(checks.fast, 'fast', path) } : {}),
+    fullCheck: doc?.checks?.full === undefined ? DEFAULT_FULL_CHECK : checkOf(doc.checks.full, 'full', path),
   }
 }
 
@@ -558,6 +576,8 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
   // `ship:` follows the same rule: the default branch's file, else the host-local one
   const ship = onBase.file ? onBase.ship : hostLocalShip(repoName)
+  // so does the tier that lowers the gate on a rebased head
+  const fastCheck = onBase.file ? onBase.fastCheck : hostLocalFastCheck(repoName)
   // a base read from a copy that may be old fails safe: the approval a person gives is asked for, and no admin merge is granted
   const merger = onBase.stale
     ? 'person'
@@ -597,7 +617,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     ...(ship?.mode === 'push' ? { shipsByPush: true } : {}),
     ciWorkflow: project.ciWorkflow,
     fullCheck: project.fullCheck,
-    ...(project.fastCheck ? { fastCheck: project.fastCheck } : {}),
+    ...(fastCheck ? { fastCheck } : {}),
     base,
     ...(defaultBase ? { defaultBase } : {}),
     branch,
