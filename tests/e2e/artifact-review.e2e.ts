@@ -58,40 +58,25 @@ const ANNOTATIONS = '**/v1/artifacts/*/annotations'
 // these tests hold the writes with page.route, which a service worker that has taken the page over answers around
 test.use({ serviceWorkers: 'block' })
 
-test('a comment shows at once while the write takes 3 s, and is kept when the write fails', async ({
-  page,
-  apiUrl,
-}) => {
+// "At once" is an order, never a time: the write is held until the test lets it go, so what shows while it is held did not
+// wait for it. A bound in milliseconds measures the runner's CPU (the render and the frame after a click scale with it).
+test('a comment shows at once while the write is held, and is kept when the write fails', async ({ page, apiUrl }) => {
   const { review } = seeded()
   await page.goto(`/artifacts/${review}`)
   await expect(page.locator('main header').getByRole('heading', { level: 1, name: 'Weather rollout' })).toBeVisible()
 
-  // the write is held for 3 s: the comment must not wait for it
   let sent = 0
+  const write = Promise.withResolvers<void>()
   await page.route(ANNOTATIONS, async (route: Route) => {
     if (route.request().method() !== 'POST') return route.continue()
     sent += 1
-    await new Promise((resolve) => setTimeout(resolve, 3000))
+    await write.promise
     return route.continue()
   })
   await page.evaluate(SELECT(REVIEW_QUOTE))
   const composer = page.getByRole('form', { name: 'Comment on the selection' })
   await composer.getByRole('textbox', { name: 'Comment' }).fill('Ten minutes is long for a storm.')
-  // timed inside the page, so the test's own round trips do not count against the 100 ms
-  const ms = await page.evaluate<number>(`(async () => {
-    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add comment')
-    const start = performance.now()
-    button.click()
-    await new Promise((resolve) => {
-      const look = () =>
-        document.querySelector('aside[aria-label="Comments"] li[data-annotation^="pending:"]')
-          ? resolve()
-          : requestAnimationFrame(look)
-      look()
-    })
-    return performance.now() - start
-  })()`)
-  expect(ms).toBeLessThan(100)
+  await composer.getByRole('button', { name: 'Add comment' }).click()
   const mine = card(page, 'Ten minutes is long for a storm.')
   await expect(mine).toContainText('Sending')
   // its id is the server's only once it is read back: a click now would open a card that closes by itself then
@@ -101,7 +86,9 @@ test('a comment shows at once while the write takes 3 s, and is kept when the wr
     .poll(() => page.evaluate("[...(CSS.highlights.get('annotation') ?? [])].map((range) => range.toString())"))
     .toContain(REVIEW_QUOTE)
   await expect(composer).toBeHidden()
-  await expect(mine).not.toContainText('Sending', { timeout: 8000 })
+  await expect(mine).toContainText('Sending')
+  write.resolve()
+  await expect(mine).not.toContainText('Sending')
   expect(sent).toBe(1)
   await mine.getByRole('button').first().click()
   await expect(mine).toHaveAttribute('aria-current', 'true')
@@ -152,8 +139,9 @@ test('edit and delete show at once too, and a failed delete comes back with a re
   await expect(card(page, 'An edit to make.')).toBeVisible()
 
   const slow = '**/v1/artifacts/*/annotations/*'
+  const write = Promise.withResolvers<void>()
   await page.route(slow, async (route) => {
-    if (route.request().method() === 'PATCH') await new Promise((resolve) => setTimeout(resolve, 3000))
+    if (route.request().method() === 'PATCH') await write.promise
     return route.continue()
   })
   const edited = card(page, 'An edit to make.')
@@ -162,8 +150,9 @@ test('edit and delete show at once too, and a failed delete comes back with a re
   await form.getByRole('textbox', { name: 'Comment' }).fill('Edited, and shown before the server knows.')
   await form.getByRole('button', { name: 'Save' }).click()
   const now = card(page, 'Edited, and shown before the server knows.')
-  await expect(now).toContainText('Sending', { timeout: 100 })
-  await expect(now).not.toContainText('Sending', { timeout: 8000 })
+  await expect(now).toContainText('Sending')
+  write.resolve()
+  await expect(now).not.toContainText('Sending')
   await page.unroute(slow)
 
   // the delete fails once: the card leaves at once and comes back with its reason
