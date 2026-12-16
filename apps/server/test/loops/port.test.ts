@@ -42,6 +42,28 @@ test('a finished run: the envelope’s output, checked against the schema, with 
   expect(sent).toMatch(/purpose=[A-Za-z0-9_.-]{1,64}\n/)
 })
 
+test('the child holds none of the server’s secrets, keeps the ordinary environment and gets the purpose', async () => {
+  const secrets = ['FACTORY_TOKEN', 'DATABASE_URL', 'FACTORY_GITHUB_TOKEN', 'FACTORY_OTEL_KEY']
+  const before = { ...process.env }
+  const seen = join(dir, 'child-env')
+  const bin = await agw(
+    'env',
+    `printf '%s|%s|%s|%s|%s|%s|%s' "$FACTORY_TOKEN" "$DATABASE_URL" "$FACTORY_GITHUB_TOKEN" "$FACTORY_OTEL_KEY" "$HOME" "$PATH" "$AGW_PURPOSE" > ${seen}; echo '${envelope(said('yes'))}'`,
+  )
+  for (const name of secrets) process.env[name] = `secret-${name}`
+  try {
+    expect(await run({ bin })).toMatchObject({ ok: true })
+  } finally {
+    for (const name of secrets) {
+      if (before[name] === undefined) delete process.env[name]
+      else process.env[name] = before[name]
+    }
+  }
+  expect(await readFile(seen, 'utf8')).toBe(
+    ['', '', '', '', process.env.HOME, process.env.PATH, 'software-factory.factory-errand-needed'].join('|'),
+  )
+})
+
 test('exit 10 is pending: the run id in the envelope is waited for with `agw run wait` until it ends', async () => {
   const counter = join(dir, 'waits')
   await writeFile(counter, '')

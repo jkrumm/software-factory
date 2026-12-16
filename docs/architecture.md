@@ -70,6 +70,8 @@ apps/server/src/
   best-effort write); and a store or read port, which runs inside a transaction, where a throw rolls it back.
 - An intake poller reads the outside world and hands signals to the sink; it touches nothing else of the server.
 - `apps/cli/src/hook.ts` imports only `node:fs` and the spool half of the contract.
+- A child's environment is built by `childEnv` or `withoutSecrets` (`adapters/secret-env.ts`): no server file spreads
+  `process.env`.
 
 ## The Issue machine
 
