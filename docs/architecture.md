@@ -494,7 +494,7 @@ The loop (`app/loops/throughput.ts`, `domains/improve/throughput.ts`, `read/thro
 capacity most over the last 7 days, in minutes, and files the largest cost per project as a signal. It files nothing against the owner's settings
 (`leads:`, a lane's cap, the switch, a priority; NL57). The candidates:
 
-- `failed_run_minutes`: slot-minutes of failed `factory slot run` steps. `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before.
+- `failed_run_minutes`: slot-minutes of failed `factory slot run` steps. `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before; a figure that prints as the median files nothing.
   A step counts only once its repo recorded that step name on 3 days of the baseline; a repo that records `check-fast` (a whole fast check in one slot,
   what `budgets.fast` measures) takes its median over only the days that recorded one. The ledger's after counts what its before counted.
 - `step_peak_mib`: a step tier whose p90 peak is over the project's `budgets.peak` (2 GiB when unset); runs on a maintenance branch (neither `master`/`main` nor a `factory/` branch) are left out; a step other than a `fast` or `full` check counts only once its runs (by name) come from two sessions (a lead's `factory/<issue>-<attempt>` branch is its Issue's one session). The `budgets.peak` breach counts the same steps (two sessions within 7 days) and names the peaking run's step, host, branch, commit and time; `read throughput`'s `slot.peakStep` names the one behind `slot.peakMib`, which counts every step.

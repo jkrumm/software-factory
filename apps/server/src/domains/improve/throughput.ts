@@ -330,7 +330,9 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
     })
   }
   if (tenants) found.push(...tenantCandidates(facts, tenants))
-  return found.toSorted(byCost)
+  // value and target are stored at the precision the text prints, so this is the printed comparison: a figure that
+  // prints as its target is no finding, since no change could show as an improvement at that precision
+  return found.filter((c) => c.value > c.target).toSorted(byCost)
 }
 
 /** A shipped fix of a figure the throughput ledger does not hold: a peak budget breach's Issue. */
