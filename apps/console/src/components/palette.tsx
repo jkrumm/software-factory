@@ -144,7 +144,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const cards = useIssueCards(open)
   const artifacts = usePaletteArtifacts(open)
   const collections = useQuery({ ...collectionListQuery, enabled: open })
-  const flow = useFlow().data
+  const flow = useFlow(open).data
   const needs = useNeeds().data
   const location = useRouterState({ select: (s) => s.location })
   const [recent, setRecent] = useState(readRecent)
