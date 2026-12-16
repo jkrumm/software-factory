@@ -67,6 +67,22 @@ test('judgeClosed: noise and a finding with no figure are unmeasured, a source t
   ])
 })
 
+test('judgeClosed with gone: left out is moved, unknown waits, listed is read; noise and the day it reads on stay', () => {
+  const row = closed({ loop: 'telemetry', figure: 100, closedAt: at(3) })
+  const judge = (after: number, gone: boolean | undefined, day = 11) =>
+    judgeClosed([row], () => after, { now: at(day), gone: () => gone })
+  expect(judge(40, true)).toEqual([{ issue: 'issue_1', key: 'stall:wall', verdict: 'moved', measured: null }])
+  expect(judge(40, undefined)).toEqual([])
+  expect(judge(40, false)).toMatchObject([{ verdict: 'moved', measured: 40 }])
+  expect(judge(100, false)).toMatchObject([{ verdict: 'flat' }])
+  expect(judge(150, false)).toMatchObject([{ verdict: 'worse' }])
+  expect(judge(40, true, 6)).toEqual([])
+  for (const outcome of ['dropped', 'cancelled'] as const)
+    expect(judgeClosed([closed({ outcome })], () => 1, { now: LATER, gone: () => true })).toMatchObject([
+      { verdict: 'unmeasured' },
+    ])
+})
+
 test('judgeClosed reads a figure on the day its finder declares: noise at once, the rest only READ_AFTER_DAYS after the close', () => {
   const row = closed({ closedAt: at(3) })
   const read = () => 6

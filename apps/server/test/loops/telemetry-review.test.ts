@@ -7,6 +7,7 @@ import {
 } from '../../src/app/loops/telemetry-review.ts'
 import type { LoopFinding, Triaged } from '../../src/domains/intake/model.ts'
 import type { FinderIssue } from '../../src/domains/improve/finders.ts'
+import type { ClosedFinding, Judged } from '../../src/domains/improve/ledger.ts'
 import {
   ASLEEP_AFTER_MS,
   ASLEEP_REASONS,
@@ -119,6 +120,8 @@ function world(
     now?: Date
     /** the weekly calls already answered, by product (for the week of `now`) */
     weeklyDone?: { product: string; claimedAt: Date }[]
+    /** the closed findings of the ledger */
+    closedFindings?: ClosedFinding[]
   } = {},
 ) {
   let now = options.now ?? MONDAY
@@ -140,6 +143,7 @@ function world(
   const filed: { body: SignalRequest; finding: LoopFinding }[] = []
   const recorded: { issue: string | null; key: string; repo: string; filed: Record<string, unknown> }[] = []
   const checkouts: string[] = []
+  const verdicts: Judged[] = []
   const projectNames = options.projects ?? ['free-planning-poker', 'argo', 'email-gateway']
   const plans = options.plans ?? Object.fromEntries(projectNames.map((name) => [name, planMd()]))
   const filedAt: Date[] = []
@@ -168,6 +172,9 @@ function world(
             finishedAt: result.at,
           })
       },
+      recordVerdicts: async (rows: Judged[]) => {
+        verdicts.push(...rows)
+      },
       recordFinding: async (row: { issue: string; key: string; repo: string; class: string }) => {
         recorded.push({ issue: row.issue, key: row.key, repo: row.repo, filed: row })
       },
@@ -182,6 +189,8 @@ function world(
       projects: async () => projectNames.map((name) => ({ name, repo: `/src/${name}` })),
     },
     loopReads: {
+      closedFindings: async (loop: string, repo?: string) =>
+        (options.closedFindings ?? []).filter((row) => row.loop === loop && row.repo === repo),
       filedIntoPlan: async (plan: string, actor: string, since: Date) =>
         filed.filter((f, i) => f.finding.plan === plan && f.finding.actor === actor && (filedAt[i] as Date) >= since)
           .length,
@@ -238,6 +247,7 @@ function world(
     filed,
     recorded,
     checkouts,
+    verdicts,
     at: (next: Date) => {
       now = next
     },
@@ -400,6 +410,64 @@ test('a quiet answer files nothing and closes the week for that product', async 
   expect(w.filed).toEqual([])
   await run(w)
   expect(w.asked).toHaveLength(1)
+})
+
+const key = findingKey(finding(1), 'argo')
+/** a closed finding of `finding(1)`, filed at 100 and closed 8 days before the Monday */
+const earlier: ClosedFinding = {
+  issue: 'issue_700',
+  loop: 'telemetry',
+  repo: 'argo',
+  key,
+  figure: 100,
+  direction: 'down',
+  verdict: null,
+  outcome: 'done',
+  filedAt: new Date(MONDAY.getTime() - 9 * DAY),
+  closedAt: new Date(MONDAY.getTime() - 8 * DAY),
+}
+const raisedAt = (after: number) =>
+  finding(1, { figure: { name: 'error rows per day', before: 2, after, unit: 'rows/day', window: 'a week' } })
+/** the verdicts of a weekly pass over `earlier` that answers `findings` */
+const judged = async (findings: Finding[], budget = 5, row: ClosedFinding = earlier) => {
+  const w = world({ findings, projects: ['argo'], plans: { argo: planMd(budget) }, closedFindings: [row] })
+  await run(w)
+  return w.verdicts.map((v) => [v.verdict, v.measured])
+}
+
+test('a key the weekly review raises again is judged by its new figure', async () => {
+  expect(await judged([raisedAt(40)])).toEqual([['moved', 40]])
+  expect(await judged([raisedAt(100)])).toEqual([['flat', 100]])
+  expect(await judged([raisedAt(150)])).toEqual([['worse', 150]])
+})
+
+test('a key left out is moved only by an answer with findings short of its most', async () => {
+  expect(await judged([finding(2)])).toEqual([['moved', null]])
+  expect(await judged([finding(2)], 1)).toEqual([])
+  // a full answer still judges the key it raises
+  expect(await judged([raisedAt(40)], 1)).toEqual([['moved', 40]])
+  expect(await judged([])).toEqual([])
+  expect(await judged([], 5, { ...earlier, figure: null })).toEqual([])
+  expect(await judged([], 5, { ...earlier, outcome: 'dropped' })).toEqual([])
+})
+
+test('a probe and an unavailable answer judge nothing', async () => {
+  const probe = world({
+    findings: [finding(2)],
+    projects: ['argo'],
+    closedFindings: [earlier],
+    watches: [watchOf({ repo: 'argo' })],
+    now: WEDNESDAY,
+    weeklyDone: [{ product: 'argo', claimedAt: MONDAY }],
+  })
+  await run(probe)
+  expect(probe.asked.map((a) => a.request.trigger)).toEqual(['probe'])
+  expect(probe.verdicts).toEqual([])
+
+  const down = world({ projects: ['argo'], closedFindings: [earlier] })
+  down.answer(() => ok({ ...answerOf([finding(2)]), status: 'unavailable' }))
+  await run(down)
+  expect(down.verdicts).toEqual([])
 })
 
 test('a muted finder files none and the findings are named as held', async () => {
