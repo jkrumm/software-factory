@@ -70,6 +70,7 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'error.code',
   'exit.code',
   'duration.ms',
+  'wait.ms',
   'count',
   'chars',
   'http.method',
@@ -185,10 +186,12 @@ export function markActive(issue?: string): void {
   actOn(scope, issue)
 }
 
-/** An error as attributes: its class name and its code, never its message. */
+/** An error as attributes: its class name and its code, never its message. A database server error's code is its SQLSTATE. */
 export function errorAttrs(error: unknown): Attrs {
   if (!(error instanceof Error)) return { 'error.type': typeof error }
-  const code = (error as { code?: unknown }).code
+  const { errno, code: own } = error as { errno?: unknown; code?: unknown }
+  // Bun names every server error `ERR_POSTGRES_SERVER_ERROR` and puts the SQLSTATE in `errno` (elsewhere a number)
+  const code = typeof errno === 'string' ? errno : own
   return { 'error.type': error.name, ...(typeof code === 'string' ? { 'error.code': code } : {}) }
 }
 
