@@ -444,6 +444,8 @@ test('a key the weekly review raises again is judged by its new figure', async (
 test('a key left out is moved only by an answer with findings short of its most', async () => {
   expect(await judged([finding(2)])).toEqual([['moved', null]])
   expect(await judged([finding(2)], 1)).toEqual([])
+  // a full answer still judges the key it raises
+  expect(await judged([raisedAt(40)], 1)).toEqual([['moved', 40]])
   expect(await judged([])).toEqual([])
 })
 

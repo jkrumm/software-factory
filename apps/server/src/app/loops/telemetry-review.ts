@@ -360,8 +360,8 @@ async function askProduct(
 
 /**
  * The verdicts of the product's closed findings from the weekly answer: a key it raises again is judged by its new figure; one
- * it leaves out is gone only when the answer holds findings and fewer than its most. A quiet answer judges nothing (the review
- * stays quiet while a fault stands), nor does a full one (it may have cut the finding).
+ * it leaves out is gone only when the answer holds findings and fewer than its most. A quiet answer proves no absence (the
+ * review stays quiet while a fault stands), nor does a full one (it may have cut the finding).
  */
 async function judgeRaised(
   deps: TelemetryReviewDeps,
