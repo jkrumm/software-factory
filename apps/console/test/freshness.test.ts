@@ -76,10 +76,10 @@ describe('the names in the stale notice', () => {
     for (const path of new Bun.Glob('**/*.{ts,tsx}').scanSync(src)) {
       const text = await Bun.file(`${src}${path}`).text()
       const declared = text.match(/queryOptions\(\{/g)?.length ?? 0
-      const keys = [...text.matchAll(/queryOptions\(\{\s*queryKey: \['([^']+)'/g)].map((match) => String(match[1]))
+      const read = text.match(/queryOptions\(\{\s*queryKey: \['/g)?.length ?? 0
       // a root this cannot read would slip through unnamed
-      expect({ path, read: keys.length }).toEqual({ path, read: declared })
-      for (const key of keys) roots.add(key)
+      expect({ path, read }).toEqual({ path, read: declared })
+      for (const match of text.matchAll(/queryKey: \['([^']+)'/g)) roots.add(String(match[1]))
     }
     expect(roots.size).toBeGreaterThan(20)
     const unnamed = [...roots].filter(
