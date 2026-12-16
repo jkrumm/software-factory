@@ -391,6 +391,19 @@ proves a branch live before it is merged.
   untouched (issue 885: at load 200+ the new release and its rollback both missed 60 s).
 
 
+## The data directory's size
+
+`~/.local/share/factory` is capped at 7 GiB by the owner's disk budget (dotfiles `config/mini/disk-budget.yaml`). What holds
+it there:
+
+- **The archive** takes at most `FACTORY_ARCHIVE_MAX_GIB` (5) of it, the worktrees' untracked files aside.
+- **The spool** loses a session's lines 30 days after their last write (`adapters/leads/spool.ts`), once the database has
+  them. A lead's turn count (`.base`) goes too: its name is one attempt's, and Claude Code has deleted the transcript a
+  resume would need. Any other name is used again, so its count stays.
+- **One-off material** (`spikes/`, `snapshots/`, or any new measurement or export) is kept compressed, one `.tar.zst` per
+  directory, never as loose files: nothing bounds it by itself. Read one back with
+  `zstd -dc <name>.tar.zst | tar -xf - -C <an empty directory>`.
+
 ## The weekly drill
 
 `make drill` (`scripts/gameday/drill.sh`) runs five failure cases against the live factory on the mini, through the scratch project
