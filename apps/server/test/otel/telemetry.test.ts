@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { SpanStatusCode } from 'basalt-server/telemetry'
+import { SpanKind, SpanStatusCode } from 'basalt-server/telemetry'
 import { type RecordedSpan, recordingTelemetry } from 'basalt-server/test'
 import { Elysia } from 'elysia'
 import { agwPort } from '../../src/adapters/agw/port.ts'
@@ -66,6 +66,17 @@ describe('an expected failure of a process call', () => {
     ])
   })
 
+  test("an expected timeout's span keeps its result and is not in error", async () => {
+    await tracePass('host', async () => {
+      await runProcess(['/bin/sleep', '5'], 50, { expectedFailure: true })
+      return ok('looked')
+    })
+    const span = recording.spans.find((s) => s.name === 'process.sleep')
+    expect(span).toMatchObject({ status: { code: SpanStatusCode.UNSET } })
+    expect(span?.attributes).toMatchObject({ result: 'timeout', 'error.kind': 'timeout' })
+    expect(recording.logs.map((log) => [log.body, log.severityText])).toEqual([['port.failed', 'WARN']])
+  })
+
   test('the helper passes the expectation on to the process port', async () => {
     await runHelper(['sleep', '5'], 100, helperEnv(), { expectedFailure: true })
     expect(recording.logs.map((log) => [log.body, log.severityText])).toEqual([['port.failed', 'WARN']])
@@ -98,7 +109,12 @@ describe('a failing port call', () => {
     const failed = recording.spans.filter(isFailed)
     expect(failed).toHaveLength(1)
     expect(failed[0]?.name.startsWith('agw.')).toBe(true)
-    expect(failed[0]?.attributes).toMatchObject({ loop: 'triage', result: 'gone', 'error.kind': 'gone' })
+    expect(failed[0]?.attributes).toMatchObject({
+      loop: 'triage',
+      result: 'gone',
+      'error.kind': 'gone',
+      'error.type': 'gone',
+    })
     // the pass that holds the failed call is recorded, one level up, and is not itself marked failed
     expect(recording.spans.map((s) => s.name)).toContain('loop.triage')
     expect(isFailed(recording.spans.find((s) => s.name === 'loop.triage'))).toBe(false)
@@ -174,7 +190,7 @@ describe('what a pass records', () => {
     expect(failed).toEqual({ ok: false, error: { kind: 'timeout', detail: TITLE } })
     expect(recording.spans).toHaveLength(1)
     expect(recording.spans[0]).toMatchObject({ name: 'loop.planning', status: { code: SpanStatusCode.ERROR } })
-    expect(recording.spans[0]?.attributes['error.kind']).toBe('timeout')
+    expect(recording.spans[0]?.attributes).toMatchObject({ 'error.kind': 'timeout', 'error.type': 'timeout' })
     expect(recording.logs).toHaveLength(1)
     expect(recording.logs[0]?.attributes).toMatchObject({ loop: 'planning', 'error.kind': 'timeout' })
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('Postgres')
@@ -485,39 +501,68 @@ describe('the API', () => {
     .post('/v1/signals', ({ status }) => status(400, 'bad'))
     .get('/v1/ok', () => 'fine')
     .get('/v1/own-answer', () => Response.json({ error: 'database down' }, { status: 503 }))
+    .get('/v1/events/stream', () => 'open')
+    .get('/health', ({ query, status }) => (query.down ? status(503, 'down') : 'up'))
   // Elysia runs `onAfterResponse` after the answer is handed back: give it a tick
-  const call = async (path: string, method = 'GET') => {
-    const response = await app.handle(new Request(`http://localhost${path}`, { method }))
+  const call = async (path: string, method = 'GET', headers?: Record<string, string>) => {
+    const response = await app.handle(new Request(`http://localhost${path}`, { method, headers }))
     await Bun.sleep(10)
     return response
   }
-
-  test('a 5xx is one error span and one error log by route pattern, never by path', async () => {
-    expect((await call('/v1/issues/issue_999/note')).status).toBe(500)
+  const only = () => {
     expect(recording.spans).toHaveLength(1)
-    expect(recording.spans[0]).toMatchObject({ name: 'http.request', status: { code: SpanStatusCode.ERROR } })
-    expect(recording.spans[0]?.attributes).toMatchObject({
-      'http.method': 'GET',
-      'http.route': '/v1/issues/:id/note',
-      'http.status': 500,
+    return recording.spans[0]
+  }
+
+  test('a 200 is one server span named by method and route, its status unset and no log', async () => {
+    expect((await call('/v1/ok')).status).toBe(200)
+    expect(only()).toMatchObject({ name: 'GET /v1/ok', kind: SpanKind.SERVER, status: { code: SpanStatusCode.UNSET } })
+    expect(only()?.parentSpanId).toBeUndefined()
+    expect(only()?.attributes).toMatchObject({
+      'http.request.method': 'GET',
+      'http.route': '/v1/ok',
+      'http.response.status_code': 200,
     })
-    expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['ERROR', 'api.server_error']])
+    expect(only()?.attributes['error.type']).toBeUndefined()
+    expect(recording.logs).toEqual([])
+  })
+
+  test('a 5xx is one error span by route pattern, never by path, with the status as its type', async () => {
+    expect((await call('/v1/issues/issue_999/note')).status).toBe(500)
+    expect(only()).toMatchObject({ name: 'GET /v1/issues/:id/note', status: { code: SpanStatusCode.ERROR } })
+    expect(only()?.attributes).toMatchObject({ 'http.response.status_code': 500, 'error.type': '500' })
+    expect(recording.logs).toEqual([])
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('issue_999')
   })
 
   test('a handler that builds its own Response is read by that status', async () => {
     expect((await call('/v1/own-answer')).status).toBe(503)
-    expect(recording.spans.map((s) => s.attributes['http.route'])).toEqual(['/v1/own-answer'])
-    expect(recording.spans[0]?.attributes['http.status']).toBe(503)
-    expect(recording.logs.map((l) => l.body)).toEqual(['api.server_error'])
+    expect(only()).toMatchObject({ name: 'GET /v1/own-answer', status: { code: SpanStatusCode.ERROR } })
+    expect(only()?.attributes['error.type']).toBe('503')
+    expect(recording.logs).toEqual([])
   })
 
-  test('a bad request is one warning, an ordinary answer nothing', async () => {
+  test('a bad request is one span with its status unset and one warning', async () => {
     expect((await call('/v1/signals', 'POST')).status).toBe(400)
-    expect((await call('/v1/ok')).status).toBe(200)
-    expect(recording.spans).toHaveLength(0)
+    expect(only()).toMatchObject({ name: 'POST /v1/signals', status: { code: SpanStatusCode.UNSET } })
     expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['WARN', 'api.request_refused']])
     expect(recording.logs[0]?.attributes).toMatchObject({ 'http.route': '/v1/signals', 'http.status': 400 })
+  })
+
+  test('an unmatched path is named by the method alone', async () => {
+    expect((await call('/v1/none/issue_999')).status).toBe(404)
+    expect(only()?.name).toBe('GET')
+    expect(only()?.attributes['http.route']).toBeUndefined()
+    expect(JSON.stringify(recording.spans)).not.toContain('issue_999')
+  })
+
+  test('a healthy health read and a stream leave no span, a 503 health read one', async () => {
+    await call('/health')
+    await call('/v1/events/stream')
+    await call('/v1/ok', 'GET', { accept: 'text/event-stream' })
+    expect(recording.spans).toHaveLength(0)
+    await call('/health?down=1')
+    expect(only()).toMatchObject({ name: 'GET /health', status: { code: SpanStatusCode.ERROR } })
   })
 })
 
@@ -610,7 +655,7 @@ describe('the wiring', () => {
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('Postgres')
   })
 
-  test('createApp records a request that ends 500: one error span, the route pattern, an unexpected error with its type only', async () => {
+  test('createApp records a request that ends 500: one error span with the thrown class, one error log', async () => {
     const app = createApp({
       health: {
         read: async () => {
@@ -622,10 +667,13 @@ describe('the wiring', () => {
     const response = await app.handle(new Request('http://localhost/health'))
     await Bun.sleep(10)
     expect(response.status).toBe(500)
-    expect(recording.spans.map((s) => [s.name, isFailed(s)])).toEqual([['http.request', true]])
-    expect(recording.spans[0]?.attributes).toMatchObject({ 'http.route': '/health', 'http.status': 500 })
-    expect(recording.logs.map((l) => l.body).sort()).toEqual(['api.server_error', 'api.unexpected_error'])
-    expect(recording.logs.find((l) => l.body === 'api.unexpected_error')?.attributes['error.type']).toBe('RangeError')
+    expect(recording.spans.map((s) => [s.name, isFailed(s)])).toEqual([['GET /health', true]])
+    expect(recording.spans[0]?.attributes).toMatchObject({
+      'http.response.status_code': 500,
+      'error.type': 'RangeError',
+    })
+    expect(recording.logs.map((l) => l.body)).toEqual(['api.unexpected_error'])
+    expect(recording.logs[0]?.attributes['error.type']).toBe('RangeError')
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('friday')
   })
 })

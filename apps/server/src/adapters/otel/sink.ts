@@ -1,4 +1,4 @@
-import { context, logs, SeverityNumber, type Span, SpanStatusCode, trace } from 'basalt-server/telemetry'
+import { context, logs, SeverityNumber, type Span, SpanKind, SpanStatusCode, trace } from 'basalt-server/telemetry'
 import type { OpenSpan, TelemetrySink } from '../../kernel/telemetry.ts'
 
 /** The instrumentation scope of the server's spans and logs. */
@@ -24,12 +24,16 @@ export function otelSink(): TelemetrySink {
     return found ? trace.setSpan(context.active(), found) : context.active()
   }
   return {
-    open({ name, startMs, parent }) {
-      const span = tracer.startSpan(name, { startTime: startMs, root: parent === null }, within(parent))
+    open({ name, kind, startMs, parent }) {
+      const span = tracer.startSpan(
+        name,
+        { startTime: startMs, root: parent === null, ...(kind === 'server' ? { kind: SpanKind.SERVER } : {}) },
+        within(parent),
+      )
       const opened: OpenSpan = {
-        end({ endMs, failed, attrs }) {
+        end({ endMs, failed, status, attrs }) {
           span.setAttributes(attrs)
-          span.setStatus({ code: failed ? SpanStatusCode.ERROR : SpanStatusCode.OK })
+          if (status !== 'unset') span.setStatus({ code: failed ? SpanStatusCode.ERROR : SpanStatusCode.OK })
           span.end(endMs)
         },
         traceparent() {
