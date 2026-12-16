@@ -67,7 +67,8 @@ const TYPES: Record<string, string> = {
   '.map': 'application/json',
 }
 
-const NO_CACHE = /^(index\.html|frame\.html|sw\.js|registerSW\.js|manifest\.webmanifest|workbox-.*\.js)$/
+const NO_CACHE =
+  /^(index\.html|frame\.html|sw\.js|sw-skip-waiting\.js|registerSW\.js|manifest\.webmanifest|workbox-.*\.js)$/
 
 const errorResponse = (status: number, error: string, code: string, headers?: Record<string, string>): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status, headers })

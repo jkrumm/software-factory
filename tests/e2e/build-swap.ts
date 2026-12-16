@@ -14,6 +14,11 @@ async function* files(dir: string): AsyncGenerator<string> {
   }
 }
 
+export interface SwapOptions {
+  /** The new worker never calls `skipWaiting` by itself: it is installed and waiting, as Chromium left one in CI (Issue 7555). */
+  staysWaiting?: boolean
+}
+
 /**
  * Serves a copy of the Console build on a port of its own and forwards `/v1` and `/health` to the real Console listener,
  * so a test can replace the build under an open page the way a deploy does. Every file is `no-cache`, as the real listener's.
@@ -24,7 +29,7 @@ export async function serveBuild(
 ): Promise<{
   url: string
   stop: () => Promise<void>
-  swap: (oldId: string) => Promise<string>
+  swap: (oldId: string, options?: SwapOptions) => Promise<string>
   /** How far a browser got in fetching the build `id`: what a takeover that never came is diagnosed from. */
   fetched: (id: string) => Promise<string>
 }> {
@@ -59,7 +64,7 @@ export async function serveBuild(
   return {
     url: `http://127.0.0.1:${server.port}`,
     stop: () => server.stop(true),
-    swap: (oldId) => swapBuild(dir, oldId),
+    swap: (oldId, options) => swapBuild(dir, oldId, options),
     fetched: async (id) => {
       const all = (await readdir(join(dir, 'assets'))).filter((name) => name.includes(id))
       const got = new Set(asked.filter((path) => path.includes(id)))
@@ -74,7 +79,7 @@ export async function serveBuild(
  * for as long as its name stays), and a new revision for `index.html` in the worker's precache list, so the worker's bytes
  * change and it fetches them all. Returns the new build id.
  */
-async function swapBuild(dir: string, oldId: string): Promise<string> {
+async function swapBuild(dir: string, oldId: string, options: SwapOptions = {}): Promise<string> {
   const newId = Date.now().toString(36)
   if (newId === oldId) throw new Error('the new build id equals the old one')
   const assets = join(dir, 'assets')
@@ -90,7 +95,13 @@ async function swapBuild(dir: string, oldId: string): Promise<string> {
     if (!TEXT.test(path)) continue
     const text = await readFile(path, 'utf8')
     let next = text.replace(renamed, `$1-${newId}`).replaceAll(oldId, newId)
-    if (path.endsWith('sw.js')) next = next.replace(/(url:"index\.html",revision:")[^"]+/, `$1${newId}`)
+    if (path.endsWith('/sw.js')) {
+      next = next.replace(/(url:"index\.html",revision:")[^"]+/, `$1${newId}`)
+      if (options.staysWaiting) {
+        if (!next.includes('self.skipWaiting(),')) throw new Error('the worker has no skipWaiting call to take out')
+        next = next.replace('self.skipWaiting(),', '')
+      }
+    }
     if (next !== text) await writeFile(path, next)
   }
   for (const name of await readdir(assets)) {

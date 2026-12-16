@@ -168,7 +168,9 @@ and the app fetches with `cache: 'no-store'`. A restored snapshot is a first pai
 
 `src/lib/update.ts` owns the service worker registration. The worker takes over by itself (`skipWaiting` and `clientsClaim`
 in `vite.config.ts`: with `injectRegister: false` the PWA plugin does not default them, and a new worker then waits for ever
-behind the one that controls the open window, which was the hard reloads). A long-lived tab or installed app asks for a new
+behind the one that controls the open window, which was the hard reloads). Chromium activates the new worker when the old one
+reports no work, and a `skipWaiting` called as the script loaded is not asked about again if that report never comes. So
+each update check also posts `SKIP_WAITING` to a worker still waiting (`public/sw-skip-waiting.js` listens). A long-lived tab or installed app asks for a new
 worker when it becomes visible, when it comes online, on every stream `hello`, every minute and when an answer does not match the
 contract (`ShapeError` in `src/lib/api.ts`: the server is newer than the bundle; an answer that only adds a field is no
 `ShapeError`: it is read as it is and asks for the new bundle in the background). Once the new worker has taken over the

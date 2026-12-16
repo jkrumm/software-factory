@@ -12,6 +12,7 @@
     "packages/accounts/scripts/*.ts",
     "apps/console/public/frame/*.js",
     "apps/console/public/theme-init.js",
+    "apps/console/public/sw-skip-waiting.js",
     "apps/console/src/basalt.tokens.ts",
     "integrations/herdr/jk-glance/main.js",
     "docs/guide/.vitepress/config.ts",
