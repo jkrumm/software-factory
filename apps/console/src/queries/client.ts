@@ -39,7 +39,7 @@ export const retryUnlessMissing = (count: number, error: Error) =>
 export { streamFed, streamFedUnlessMissing, streamInvalidated } from '@/lib/live'
 
 /** A reading the stream does not carry (an account, a machine): polled every 15 s whether or not the stream is open. */
-export const polled: Freshness = { class: 'ticker', every: POLL_MS }
+export const polled = { class: 'ticker', every: POLL_MS } satisfies Freshness
 
 /** A prefetched answer (a hover, a focus) is good for this long: opening the item within it shows it with no wait. */
 export const PREFETCH_STALE_MS = 30_000
