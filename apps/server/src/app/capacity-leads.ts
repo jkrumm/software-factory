@@ -48,7 +48,7 @@ export function capacityForLeads(
       },
       resume: async ({ issue }) => {
         const resumed = await resumeClaim(deps, issue)
-        return resumed.ok ? { ok: true, value: undefined } : resumed
+        return resumed.ok ? { ok: true, value: resumed.value.result === 'closed' ? 'closed' : 'claimed' } : resumed
       },
     },
     windows: {

@@ -977,8 +977,8 @@ async function wakeHold(
 export type ResumeDeps = PlanningDeps & { limits?: Pick<CapacityLimits, 'leadPace'> }
 
 export interface ResumeClaim {
-  /** `held`: the Issue had its claim; `taken`: it took one now */
-  result: 'held' | 'taken'
+  /** `held`: the Issue had its claim; `taken`: it took one now; `closed`: a closed or unknown Issue, nothing to take */
+  result: 'held' | 'taken' | 'closed'
 }
 
 /**
@@ -996,7 +996,8 @@ export async function resumeClaim(deps: ResumeDeps, issue: IssueId): Promise<Res
     const snap = await snapshotOf(stores, deps.clock.now())
     await sweepClaims(stores, snap)
     const row = snap.issues.find((i) => i.id === issue)
-    if (!row) return err(portError('gone', `Issue ${issueNumber(issue)} is closed or unknown: nothing to resume`))
+    // Not an error: `gone` is what the unit of work answers for a lost database, and that one is retried.
+    if (!row) return ok<ResumeClaim>({ result: 'closed' })
     if (snap.claims.some((s) => s.issue === issue)) return ok<ResumeClaim>({ result: 'held' })
     const project = snap.projects.find((p) => p.name === row.project)
     // A repo that is no project any more has no claim to wait for.

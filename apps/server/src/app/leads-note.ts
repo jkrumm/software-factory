@@ -147,7 +147,7 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   const takePlace = async () => {
     const taken = await deps.claims.resume({ issue, attempt })
     if (taken.ok || taken.error.kind !== 'refused') return taken
-    // An unclaim that fails still answers the refusal: its own error reads as a closed Issue and would drop the note.
+    // An unclaim that fails still answers the refusal, which carries when to ask again.
     await deps.uow.run(async ({ leads }) => {
       await leads.unclaimDelivery(deliveryKey)
       return ok(undefined)
@@ -156,8 +156,9 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   }
   if (working) {
     const resumed = await takePlace()
+    if (!resumed.ok) return resumed
     // A closed Issue has nothing to tell: its finalize is the claim's end.
-    if (!resumed.ok) return resumed.error.kind === 'gone' ? ok(undefined) : resumed
+    if (resumed.value === 'closed') return ok(undefined)
   }
 
   // A resting lead is not woken on a spent account: it is given another one first, and moves below.
@@ -185,7 +186,8 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
   // lead that is live is typed to as it is: it was running already. The claim stands until the lead settles, sleeps or ends.
   if (waiting && (moves || !live)) {
     const taken = await takePlace()
-    if (!taken.ok) return taken.error.kind === 'gone' ? ok(undefined) : taken
+    if (!taken.ok) return taken
+    if (taken.value === 'closed') return ok(undefined)
   }
   if (movedTo && (live || dormant)) {
     if (!dormant) {

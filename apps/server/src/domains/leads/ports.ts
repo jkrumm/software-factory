@@ -349,9 +349,10 @@ export interface Claims {
   release(input: { issue: IssueId; attempt: number }): Promise<Result<void>>
   /**
    * takes the repo claim back for a lead whose wait ended, before it is told so; `refused` while the repo is full (the
-   * outbox tries again), `gone` when the Issue is closed. Holding one already is the same as taking one.
+   * outbox tries again). Holding one already is the same as taking one. `closed`: the Issue is closed, there is nothing to
+   * take. Any error is a failure to retry, never a closed Issue.
    */
-  resume(input: { issue: IssueId; attempt: number }): Promise<Result<void>>
+  resume(input: { issue: IssueId; attempt: number }): Promise<Result<'claimed' | 'closed'>>
 }
 
 export interface Windows {

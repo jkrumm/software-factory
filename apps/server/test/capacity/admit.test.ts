@@ -641,6 +641,8 @@ describe('claims and the claim on resume', () => {
     expect(reasons(result)[three]).toBe('claim')
     expect(value(await resumeClaim(world.deps, one))).toEqual({ result: 'taken' })
     expect(value(await resumeClaim(world.deps, one))).toEqual({ result: 'held' })
+    // a closed Issue is an answer, not the `gone` of a lost database
+    expect(value(await resumeClaim(world.deps, two))).toEqual({ result: 'closed' })
   })
 
   test("a claim taken inside a Decision wait (the Judge's back) stands past the pass until the lead settles; one from before the wait goes back", async () => {
@@ -950,6 +952,8 @@ describe('the ports other packages take', () => {
     expect(value(await port.claims.release({ issue: admitted, attempt: 1 }))).toBeUndefined()
     const [{ n }] = await world.db.sql`SELECT count(*)::int AS n FROM factory.capacity_claims`
     expect(n).toBe(0)
+    expect(value(await port.claims.resume({ issue: admitted, attempt: 1 }))).toBe('claimed')
+    expect(value(await port.claims.resume({ issue: issueId(999), attempt: 1 }))).toBe('closed')
   })
 
   test('the window of an account is when its newest reading says it opens again; an unknown account or reset has none', async () => {
