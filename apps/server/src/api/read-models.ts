@@ -721,7 +721,10 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         }
         const at = now()
         const visit = await registerVisit(deps.visits, at)
-        if (!visit.ok) throw new Error(`the visit marker could not be stored: ${visit.error.detail}`)
+        if (!visit.ok) {
+          const error = `the visit marker could not be stored: ${visit.error.detail}`
+          return Response.json(ErrorBody.parse({ error, code: 'unavailable' }), { status: 503 })
+        }
         // his return is an event: the desk pass starts now, not at the loop's next tick
         if (visit.value.returned) deps.onReturn?.()
         const band = await readSince(deps.sql, { now: at, since: visit.value.since, redact: false })

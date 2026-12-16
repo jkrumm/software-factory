@@ -25,6 +25,7 @@ import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
 import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
+import { databaseFault } from '../kernel/database-fault.ts'
 import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
 import { noteThrown, requestTelemetry } from './telemetry.ts'
 
@@ -115,8 +116,9 @@ export function createApp(deps: ApiDeps) {
       auth(deps.tokens, async (member) => {
         const lookup = await deps.team?.pausedFor(member)
         if (!lookup) return null
-        // the stop is a safety control: a record that cannot be read refuses the member (500), never lets it through
-        if (!lookup.ok) throw new Error(`the team record cannot be read: ${lookup.error.detail}`)
+        // the stop is a safety control: a record that cannot be read refuses the member (503), never lets it through
+        if (!lookup.ok)
+          throw new Refusal(503, failure(`the team record cannot be read: ${lookup.error.detail}`, 'unavailable'))
         return lookup.value
       }),
     )
@@ -157,8 +159,14 @@ export function createApp(deps: ApiDeps) {
         }
         default:
           log(`unexpected error (${String(code)}): ${error instanceof Error ? error.message : String(error)}`)
-          logEvent('error', 'api.unexpected_error', { ...errorAttrs(error), result: String(code) })
           noteThrown(request, error)
+          // a timeout or a lost database is the caller's to retry, not a crash: the 5xx server span is the error record
+          if (databaseFault(error)) {
+            logEvent('warn', 'api.database_fault', { ...errorAttrs(error), result: String(code) })
+            set.status = 503
+            return failure('the database did not answer in time', 'unavailable')
+          }
+          logEvent('error', 'api.unexpected_error', { ...errorAttrs(error), result: String(code) })
           set.status = 500
           return failure('internal error', 'internal')
       }

@@ -473,8 +473,12 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         if (!id) return unknownId('artifact', params.id)
         const result = await uses.artifact({ artifactId: id as string as ArtifactId, revision: query.revision ?? null })
         const redact = callerOf(request) === 'read'
-        // a failure (a revision it has not got) must not tell the read token that an artifact exists
-        if (!result.ok) return redact ? unknownId('artifact', params.id) : failed(result.error)
+        // a failure (a revision it has not got) must not tell the read token that an artifact exists; a database that did
+        // not answer says nothing about it, and is a 503 to retry, never a missing artifact
+        if (!result.ok) {
+          const unanswered = result.error.kind === 'timeout' || result.error.kind === 'gone'
+          return redact && !unanswered ? unknownId('artifact', params.id) : failed(result.error)
+        }
         const detail = result.value
         // the read token reads an artifact outside the work repos, a Decision aside: a work repo's artifact, a Decision and an artifact
         // with no repo answer as an unknown id does, and the owner's own words (annotations, verdicts) are blanked

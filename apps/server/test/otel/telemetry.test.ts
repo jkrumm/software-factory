@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { startTestCluster } from '@software-factory/tests/pg'
 import { SpanKind, SpanStatusCode } from 'basalt-server/telemetry'
 import { type RecordedSpan, recordingTelemetry } from 'basalt-server/test'
+import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
 import { agwPort } from '../../src/adapters/agw/port.ts'
 import { callSite, installStampedConsole, lineStamper } from '../../src/adapters/otel/console.ts'
 import { otelSink } from '../../src/adapters/otel/sink.ts'
+import { connect } from '../../src/adapters/postgres/connection.ts'
+import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { helperEnv, runHelper } from '../../src/adapters/intake/process.ts'
 import { runProcess } from '../../src/adapters/process.ts'
 import { createApp } from '../../src/api/app.ts'
@@ -15,6 +19,7 @@ import { createLoopRunner, createSaid, declareLoop, passLoop } from '../../src/a
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { PassStopped } from '../../src/kernel/pass-stop.ts'
+import { boundedRead } from '../../src/read/bounded.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import {
   cleanAttrs,
@@ -724,6 +729,78 @@ describe('the wiring', () => {
     expect(recording.logs.map((l) => l.body)).toEqual(['api.unexpected_error'])
     expect(recording.logs[0]?.attributes['error.type']).toBe('RangeError')
     expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('friday')
+  })
+
+  test('createApp answers a database timeout 503: one warn log with the SQLSTATE and an error span', async () => {
+    const db = await startTestCluster()
+    const pool = connect(db.url)
+    try {
+      const app = createApp({
+        health: {
+          read: () => boundedRead(pool, 1, (tx) => tx`SELECT pg_sleep(0.2)`),
+        },
+        log: () => {},
+      })
+      const response = await app.handle(new Request('http://localhost/health'))
+      await Bun.sleep(10)
+      expect(response.status).toBe(503)
+      expect(await response.json()).toEqual({ error: 'the database did not answer in time', code: 'unavailable' })
+      expect(recording.spans.map((s) => [s.name, isFailed(s)])).toEqual([['GET /health', true]])
+      expect(recording.spans[0]?.attributes).toMatchObject({
+        'http.response.status_code': 503,
+        'error.type': 'PostgresError',
+      })
+      expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['WARN', 'api.database_fault']])
+      expect(recording.logs[0]?.attributes).toMatchObject({ 'error.type': 'PostgresError', 'error.code': '57014' })
+    } finally {
+      await pool.close()
+      await db.stop()
+    }
+  })
+})
+
+describe('a transaction of the unit of work', () => {
+  /** a pool that takes `waitMs` to hand out a connection, then runs the transaction's callback on nothing */
+  const unit = (waitMs: number) =>
+    postgresUnitOfWork(
+      {
+        begin: async (work: (tx: unknown) => Promise<unknown>) => {
+          await Bun.sleep(waitMs)
+          return work({})
+        },
+      } as unknown as SQL,
+      () => ({}),
+    )
+  const transactions = () => recording.spans.filter((s) => s.name === 'db.transaction')
+
+  test('a fast one is counted on its pass, a slow one is a span with its wait, a rolled back one is not failed', async () => {
+    await tracePass('leads', async () => {
+      markActive()
+      await unit(0).run(async () => ok('written'))
+      await unit(1_050).run(async () => err('refused'))
+      return ok('looked')
+    })
+    expect(recording.spans.find((s) => s.name === 'loop.leads')?.attributes['calls.postgres']).toBe(1)
+    const [span, ...rest] = transactions()
+    expect(rest).toEqual([])
+    expect(isFailed(span)).toBe(false)
+    expect(span?.attributes).toMatchObject({ loop: 'leads', port: 'postgres', result: 'rolled_back' })
+    expect(span?.attributes['wait.ms']).toBeGreaterThanOrEqual(1_000)
+    expect(recording.logs).toEqual([])
+  })
+
+  test('one the database cancelled is a failed span with the SQLSTATE and a timeout for the caller', async () => {
+    const cancelled = Object.assign(new Error(TITLE), { errno: '57014' })
+    await tracePass('leads', async () => {
+      const result = await unit(0).run(async () => {
+        throw cancelled
+      })
+      expect(result).toMatchObject({ ok: false, error: { kind: 'timeout' } })
+      return ok('looked')
+    })
+    expect(isFailed(transactions()[0])).toBe(true)
+    expect(transactions()[0]?.attributes).toMatchObject({ result: 'threw', 'error.code': '57014' })
+    expect(JSON.stringify([recording.spans, recording.logs])).not.toContain('Postgres password')
   })
 })
 
