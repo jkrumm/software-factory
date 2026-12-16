@@ -25,6 +25,16 @@ describe('factory land', () => {
     expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
   })
 
+  test('a merge that answers 504 after it went through ends the first run rc=0', async () => {
+    await writeFile(join(state, 'merge-504'), '')
+    const result = await land().done
+    expect(result.err).not.toContain('refused')
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+    expect(result.err).toContain('land: merge: #7 is merged, though gh pr merge failed: HTTP 504')
+    expect(result.err).toContain('land: landed on master:')
+  })
+
   test('--log appends progress, guard output and landed commits, then rc=0', async () => {
     await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@echo guard-output\n')
     await git(work, 'add', 'Makefile')
