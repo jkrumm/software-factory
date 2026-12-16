@@ -255,7 +255,8 @@ describe('team pause and resume', () => {
         body: JSON.stringify({ text: 'x' }),
       }),
     )
-    expect(response.status).toBe(500)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ code: 'unavailable' })
     expect(ok(1).ok).toBe(true)
   })
 })

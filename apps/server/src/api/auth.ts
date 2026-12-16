@@ -9,7 +9,8 @@ import { type Caller, CALLERS, permits, ruleFor } from './policy.ts'
 /** A request the policy refuses; `onError` in `app.ts` answers it as an `ErrorBody`. */
 export class Refusal extends Error {
   constructor(
-    readonly status: 401 | 403,
+    /** 503: who may call could not be read, so nobody is let through (`app.ts`) */
+    readonly status: 401 | 403 | 503,
     readonly body: ErrorBody,
   ) {
     super(body.error)

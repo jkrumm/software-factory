@@ -3,8 +3,10 @@ import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { connect } from '../src/adapters/postgres/connection.ts'
 import { postgresUnitOfWork } from '../src/adapters/postgres/unit-of-work.ts'
+import { createApp } from '../src/api/app.ts'
+import type { CheckpointUses } from '../src/app/checkpoints-uses.ts'
 import { databaseFault } from '../src/kernel/database-fault.ts'
-import { ok } from '../src/kernel/result.ts'
+import { err, ok, portError } from '../src/kernel/result.ts'
 import { boundedRead } from '../src/read/bounded.ts'
 
 let db: TestCluster
@@ -62,6 +64,26 @@ describe('a transaction of the unit of work', () => {
   })
 })
 
+describe('the artifact reads of the read token', () => {
+  test('a database that did not answer is a 503, never a missing artifact', async () => {
+    const tokens = { owner: 'owner-token', read: 'read-token' }
+    const app = createApp({
+      tokens,
+      health: { read: () => Promise.reject(new Error('unused')) },
+      checkpoints: {
+        artifact: async () => err(portError('timeout', 'the database did not answer in time')),
+      } as unknown as CheckpointUses,
+    })
+    const id = 'artifact_00000000-0000-7000-8000-000000000000'
+    for (const path of [`/v1/artifacts/${id}`, `/v1/artifacts/${id}/view`]) {
+      const response = await app.handle(
+        new Request(`http://localhost${path}`, { headers: { authorization: `Bearer ${tokens.read}` } }),
+      )
+      expect([path, response.status]).toEqual([path, 503])
+    }
+  })
+})
+
 describe('databaseFault', () => {
   test("a bounded read's cancelled statement is a timeout", async () => {
     const error = await boundedRead(pool, 1, (tx) => tx`SELECT pg_sleep(0.2)`).then(
@@ -77,6 +99,7 @@ describe('databaseFault', () => {
     expect(databaseFault({ errno: '40P01' })).toBe('timeout')
     expect(databaseFault({ errno: '57P01' })).toBe('gone')
     expect(databaseFault({ code: 'ERR_POSTGRES_CONNECTION_CLOSED' })).toBe('gone')
+    expect(databaseFault({ code: 'ERR_POSTGRES_CONNECTION_TIMEOUT' })).toBe('gone')
     expect(databaseFault({ errno: '23505', code: 'ERR_POSTGRES_SERVER_ERROR' })).toBeNull()
     expect(databaseFault(new RangeError('no'))).toBeNull()
     expect(databaseFault(undefined)).toBeNull()

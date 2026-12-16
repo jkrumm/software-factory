@@ -82,7 +82,11 @@ export const viewRoutes = (
       if (!id) return failure(404, `no artifact ${params.id}`, 'not_found')
       const result = await uses.artifact({ artifactId: id as string as ArtifactId, revision: null })
       const redact = callerOf(request) === 'read'
-      if (!result.ok) return redact ? failure(404, `no artifact ${params.id}`, 'not_found') : failed(result.error)
+      // a database that did not answer is a 503 to retry, never a missing artifact
+      if (!result.ok) {
+        const unanswered = result.error.kind === 'timeout' || result.error.kind === 'gone'
+        return redact && !unanswered ? failure(404, `no artifact ${params.id}`, 'not_found') : failed(result.error)
+      }
       const { artifact, revision, content } = result.value
       if (redact && !readTokenSees(artifact, openProjects ? await openProjects() : [])) {
         return failure(404, `no artifact ${params.id}`, 'not_found')

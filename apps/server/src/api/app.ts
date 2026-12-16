@@ -116,8 +116,9 @@ export function createApp(deps: ApiDeps) {
       auth(deps.tokens, async (member) => {
         const lookup = await deps.team?.pausedFor(member)
         if (!lookup) return null
-        // the stop is a safety control: a record that cannot be read refuses the member (500), never lets it through
-        if (!lookup.ok) throw new Error(`the team record cannot be read: ${lookup.error.detail}`)
+        // the stop is a safety control: a record that cannot be read refuses the member (503), never lets it through
+        if (!lookup.ok)
+          throw new Refusal(503, failure(`the team record cannot be read: ${lookup.error.detail}`, 'unavailable'))
         return lookup.value
       }),
     )
