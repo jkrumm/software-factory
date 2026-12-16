@@ -429,8 +429,8 @@ const earlier: ClosedFinding = {
 const raisedAt = (after: number) =>
   finding(1, { figure: { name: 'error rows per day', before: 2, after, unit: 'rows/day', window: 'a week' } })
 /** the verdicts of a weekly pass over `earlier` that answers `findings` */
-const judged = async (findings: Finding[], budget = 5) => {
-  const w = world({ findings, projects: ['argo'], plans: { argo: planMd(budget) }, closedFindings: [earlier] })
+const judged = async (findings: Finding[], budget = 5, row: ClosedFinding = earlier) => {
+  const w = world({ findings, projects: ['argo'], plans: { argo: planMd(budget) }, closedFindings: [row] })
   await run(w)
   return w.verdicts.map((v) => [v.verdict, v.measured])
 }
@@ -447,6 +447,8 @@ test('a key left out is moved only by an answer with findings short of its most'
   // a full answer still judges the key it raises
   expect(await judged([raisedAt(40)], 1)).toEqual([['moved', 40]])
   expect(await judged([])).toEqual([])
+  expect(await judged([], 5, { ...earlier, figure: null })).toEqual([])
+  expect(await judged([], 5, { ...earlier, outcome: 'dropped' })).toEqual([])
 })
 
 test('a probe and an unavailable answer judge nothing', async () => {

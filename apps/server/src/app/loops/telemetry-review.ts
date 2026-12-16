@@ -370,10 +370,12 @@ async function judgeRaised(
   max: number,
   pass: TelemetryReviewPass,
 ): Promise<void> {
+  // a quiet answer writes no verdict at all, not even the `unmeasured` of a finding with no figure or one closed as noise
+  if (reviewed.status !== 'findings') return
   const raised = new Map(
     reviewed.findings.map((finding) => [findingKey(finding, project.project), figureOf(finding).figure]),
   )
-  const provesAbsence = reviewed.status === 'findings' && reviewed.findings.length < max
+  const provesAbsence = reviewed.findings.length < max
   const settled = await settleClosed(deps, {
     loop: 'telemetry',
     repo: project.repo,
