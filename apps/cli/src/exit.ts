@@ -68,8 +68,10 @@ export class FactoryError extends Error {
       ...(shortMessage === message ? {} : { message }),
       ...(shortHint === hint ? {} : { hint }),
     }
+    // whole keeps its keys first in details, and its text wins over a caller's detail of the same name
+    const detailsOut = { ...whole, ...details, ...whole }
     return JSON.stringify({
-      error: { kind, code, message: shortMessage, hint: shortHint, fix, details: { ...details, ...whole } },
+      error: { kind, code, message: shortMessage, hint: shortHint, fix, details: detailsOut },
     })
   }
 }
