@@ -85,6 +85,7 @@ case "$1 $2" in
     git --git-dir="$LAND_ORIGIN" update-ref "$base" "$landed" || exit 1
     echo "$landed" > "$S/merged"
     [ -f "$S/break-origin" ] && mv "$LAND_ORIGIN" "$LAND_ORIGIN.gone"
+    [ -f "$S/merge-504" ] && { echo "HTTP 504: 504 Gateway Timeout (https://api.github.com/graphql)" >&2; exit 1; }
     exit 0 ;;
   "pr create")
     # gh finds no remote for a branch without an upstream unless it is named

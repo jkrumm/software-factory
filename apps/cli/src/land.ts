@@ -98,8 +98,10 @@ const CHECK_OWED = 'factory-check-owed'
 const DEFAULT_NO_RUN_MS = 3 * 60_000
 /** How often the wait for the merge window looks for a moved default branch (`FACTORY_LAND_REBASE_POLL_MS`). */
 const DEFAULT_REBASE_POLL_MS = 60_000
-/** How many looks for the pushed head on the pull request before a disjoint merge falls back to the CI wait. */
+/** How many looks at the pull request for a pushed head (disjoint merge) or for a merge that a server error left open. */
 const SHOWN_READS = 5
+/** gh's words for a server error: the request may have been carried out all the same. */
+const SERVER_ERROR = /HTTP 5\d\d|\b50[0-4]\b|gateway time-?out|bad gateway/i
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`). */
 const DEFAULT_CI_MINUTES = 45
 
@@ -2179,12 +2181,33 @@ class Lander {
     return decision === 'REVIEW_REQUIRED' || decision === 'CHANGES_REQUESTED' ? decision : null
   }
 
+  /**
+   * Whether a failed `gh pr merge` merged all the same: GitHub can answer 5xx after the merge went through. Only the head
+   * this run asked to merge counts. A server error is read a few times, because the pull request can show the merge late;
+   * an unreadable pull request is no proof, so the refusal stands.
+   */
+  private async mergedAnyway(pr: PullRequest, head: string, said: string): Promise<boolean> {
+    const reads = SERVER_ERROR.test(said) ? SHOWN_READS : 1
+    for (let polls = 1; polls <= reads && this.stopped() === null; polls++) {
+      if (polls > 1) await sleep(pollGap(this.pollMs, polls, ''))
+      const view = await pullRequest(this.sh, String(pr.number)).catch((error: unknown) => {
+        if (!(error instanceof Refused)) throw error
+        return null
+      })
+      if (view?.state !== 'MERGED' || view.headRefOid !== head) continue
+      this.out(`merge: #${pr.number} is merged, though gh pr merge failed: ${said}`)
+      return true
+    }
+    return false
+  }
+
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
     const merge = ['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head]
     let ran = await this.sh.run(merge)
     if (ran.code !== 0) {
       let text = lastLines(ran.err || ran.out)
+      if (await this.mergedAnyway(pr, head, text)) return
       // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
       const decision = await this.reviewDecision(pr)
       // the factory merges, so a missing review is the one refusal it merges past
@@ -2196,6 +2219,7 @@ class Lander {
           return
         }
         text = lastLines(ran.err || ran.out)
+        if (await this.mergedAnyway(pr, head, text)) return
       }
       throw await ghRefused(
         this.sh,
