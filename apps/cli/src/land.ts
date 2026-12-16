@@ -39,6 +39,9 @@ import {
   conflictOnly,
   differsByGeneratedOnly,
   METHOD_FIELDS,
+  SHOWN_READS,
+  mergedAtHead,
+  readsAfterFailedMerge,
   type MergeMethod,
   type RunById,
   allowedMethod,
@@ -98,10 +101,6 @@ const CHECK_OWED = 'factory-check-owed'
 const DEFAULT_NO_RUN_MS = 3 * 60_000
 /** How often the wait for the merge window looks for a moved default branch (`FACTORY_LAND_REBASE_POLL_MS`). */
 const DEFAULT_REBASE_POLL_MS = 60_000
-/** How many looks at the pull request for a pushed head (disjoint merge) or for a merge that a server error left open. */
-const SHOWN_READS = 5
-/** gh's words for a server error: the request may have been carried out all the same. */
-const SERVER_ERROR = /HTTP 5\d\d|\b50[0-4]\b|gateway time-?out|bad gateway|internal server error|service unavailable/i
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`). */
 const DEFAULT_CI_MINUTES = 45
 
@@ -2187,14 +2186,14 @@ class Lander {
    * an unreadable pull request is no proof, so the refusal stands.
    */
   private async mergedAnyway(pr: PullRequest, head: string, said: string): Promise<boolean> {
-    const reads = SERVER_ERROR.test(said) ? SHOWN_READS : 1
+    const reads = readsAfterFailedMerge(said)
     for (let polls = 1; polls <= reads && this.stopped() === null; polls++) {
       if (polls > 1) await sleep(pollGap(this.pollMs, polls, ''))
       const view = await pullRequest(this.sh, String(pr.number)).catch((error: unknown) => {
         if (!(error instanceof Refused)) throw error
         return null
       })
-      if (view?.state !== 'MERGED' || view.headRefOid !== head) continue
+      if (!mergedAtHead(view, head)) continue
       this.out(`merge: #${pr.number} is merged, though gh pr merge failed: ${said}`)
       return true
     }

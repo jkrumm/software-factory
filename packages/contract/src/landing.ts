@@ -68,6 +68,21 @@ export function readChecks(rows: readonly CheckRow[]): CiReading {
   return { state: done ? 'green' : 'pending', failed: [] }
 }
 
+/** gh's words for a server error: the request may have been carried out all the same. */
+const SERVER_ERROR = /HTTP 5\d\d|\b50[0-4]\b|gateway time-?out|bad gateway|internal server error|service unavailable/i
+
+/** How many looks at a pull request for something GitHub can show late. */
+export const SHOWN_READS = 5
+
+/** How often the pull request is read after a failed `gh pr merge`: a server error can show the merge late. */
+export const readsAfterFailedMerge = (said: string): number => (SERVER_ERROR.test(said) ? SHOWN_READS : 1)
+
+/** Whether a pull request is merged at the head the caller asked to merge: only then does a failed merge call count. */
+export const mergedAtHead = (
+  view: { state?: string | undefined; headRefOid?: string | undefined } | null | undefined,
+  head: string,
+): boolean => view?.state === 'MERGED' && view.headRefOid === head
+
 /** Green is read this many times in a row: a workflow that registers a moment after the first read must not be merged past. */
 export const GREEN_READS = 2
 
