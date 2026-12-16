@@ -1,5 +1,5 @@
 import { MAX_TEXT_CHARS } from '@software-factory/contract'
-import type { WorkflowAnswer } from '../../kernel/workflows.ts'
+import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 
 /**
  * The telemetry review's rules, with no I/O: what an upkeep plan lets it file, the week a call belongs to, what a finding is called
@@ -18,7 +18,14 @@ export interface UpkeepBounds {
   budget: number
   /** the list items of Bounds, as written */
   noGos: string[]
+  /** the Bound line of Destination in the one form the review reads; null when it states none */
+  bound: UpkeepBound | null
+  /** the plan has a Bound line that is neither that form nor "none" */
+  boundUnread: boolean
 }
+
+/** "no route above <factor> times its <medianDays>-day median for <reads> daily reads" */
+export type UpkeepBound = NonNullable<WorkflowRequest<'telemetryReview'>['bound']>
 
 /** The lines under `## <name>` up to the next heading of that level; null when the body has no such heading. */
 function sectionOf(body: string, name: string): string[] | null {
@@ -30,7 +37,44 @@ function sectionOf(body: string, name: string): string[] | null {
   return end < 0 ? rest : rest.slice(0, end)
 }
 
-/** The weekly budget and the no-gos of a `plan.md` body; a string says what cannot be read, and then nothing is filed. */
+/** The list items of a section's lines, each with the indented lines that continue it. */
+function itemsOf(lines: readonly string[]): string[] {
+  const items: string[] = []
+  let inItem = false
+  for (const line of lines) {
+    const item = /^[-*]\s+(.+)$/.exec(line)?.[1]
+    if (item) items.push(item.trim())
+    else if (inItem && /^\s+\S/.test(line)) items[items.length - 1] += ` ${line.trim()}`
+    inItem = item !== undefined || (inItem && /^\s+\S/.test(line))
+  }
+  return items
+}
+
+const READ_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven']
+const BOUND_FORM = new RegExp(
+  `no route above (\\d+(?:\\.\\d+)?) times its (\\d{1,2})-day median for (${READ_WORDS.join('|')}|\\d) daily reads?`,
+  'i',
+)
+
+/** The Destination section's Bound line. A plan without a readable one is reviewed as before, so this never refuses a plan. */
+function boundOf(body: string): Pick<UpkeepBounds, 'bound' | 'boundUnread'> {
+  const line = itemsOf(sectionOf(body, 'Destination') ?? []).find((item) => /^bound:/i.test(item))
+  if (line === undefined) return { bound: null, boundUnread: false }
+  const [, factorText, daysText, readsText] = BOUND_FORM.exec(line) ?? []
+  const factor = Number(factorText)
+  const medianDays = Number(daysText)
+  const word = READ_WORDS.indexOf(readsText?.toLowerCase() ?? '')
+  const reads = word < 0 ? Number(readsText) : word + 1
+  // a missing number is NaN, which is in no range
+  if (factor >= 1.1 && factor <= 100 && medianDays >= 1 && medianDays <= 28 && reads >= 1 && reads <= 7)
+    return { bound: { factor, medianDays, reads }, boundUnread: false }
+  return { bound: null, boundUnread: !/\bnone\b/i.test(line) }
+}
+
+/**
+ * The weekly budget, the no-gos and the Bound of a `plan.md` body; a string says why the budget or the no-gos cannot be
+ * read, and then nothing is filed.
+ */
 export function upkeepBoundsOf(body: string): UpkeepBounds | string {
   const budget = sectionOf(body, 'Appetite')
     ?.map((line) => /^\s*[-*]\s*Issues a week:\s*(\d+)/i.exec(line)?.[1])
@@ -38,16 +82,9 @@ export function upkeepBoundsOf(body: string): UpkeepBounds | string {
   if (budget === undefined) return 'its Appetite names no "Issues a week: <n>"'
   const bounds = sectionOf(body, 'Bounds')
   if (bounds === null) return 'it has no Bounds section'
-  const noGos: string[] = []
-  let inItem = false
-  for (const line of bounds) {
-    const item = /^[-*]\s+(.+)$/.exec(line)?.[1]
-    if (item) noGos.push(item.trim())
-    else if (inItem && /^\s+\S/.test(line)) noGos[noGos.length - 1] += ` ${line.trim()}`
-    inItem = item !== undefined || (inItem && /^\s+\S/.test(line))
-  }
+  const noGos = itemsOf(bounds)
   if (noGos.length === 0) return 'its Bounds list no "- <no-go>" item'
-  return { budget: Math.min(Number(budget), TELEMETRY_MAX_FINDINGS), noGos }
+  return { budget: Math.min(Number(budget), TELEMETRY_MAX_FINDINGS), noGos, ...boundOf(body) }
 }
 
 /** A no-go that says "any file an open row ... names" stands for those rows' paths, not for its words. */

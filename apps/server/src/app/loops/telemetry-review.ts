@@ -191,6 +191,7 @@ async function upkeepOf(
     pass.failed.push({ key: id, reason: `not reviewed: ${bounds}`.slice(0, 300) })
     return ok(null)
   }
+  if (bounds.boundUnread) pass.notes.push(`${id}: its Bound is not in the form the review reads`)
   const owned = rows.flatMap((row) => [...row.paths, ...pathsNamedIn(row.what)])
   return ok({ ...bounds, plan: id, owned })
 }
@@ -293,6 +294,7 @@ async function askProduct(
     max: review.max,
     maxCostUsd: TELEMETRY_MAX_COST_USD,
     noGos: upkeep.noGos.slice(0, 20).map((noGo) => noGo.slice(0, 300)),
+    bound: upkeep.bound,
   })
   const asked = await unlessStopped(
     deps.checker.withCheckout(project.repo, null, (checkout) =>
