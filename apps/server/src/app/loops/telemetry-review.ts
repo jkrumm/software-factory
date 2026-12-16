@@ -4,6 +4,7 @@ import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import {
   figureOf,
   findingKey,
+  isAsleep,
   isoWeekOf,
   isoWeekStart,
   noGoOf,
@@ -128,6 +129,7 @@ const policyOf = (deps: TelemetryReviewDeps): CallPolicy => ({
  * One daily pass of the telemetry-review loop: each product of the list is asked once per ISO week (the call is claimed under
  * the week, so a repeated pass of the week finds the claim or the answer and asks nothing). After that, a product whose Issue's
  * watch ended 24 to 48 hours ago is asked once more as a probe, at most once a day and never within 24 hours of a weekly call.
+ * A call lists the product's open Issues but those asleep for a day; a finding's signal names them.
  * A product is a followed project with an upkeep plan that is not shelved or closed. A finding under one of the plan's
  * no-gos, or past the week's budget, is an idea in the pass and no Issue. The others pass the
  * one finder gate and are filed through intake into the plan as `team:production-analyst`, each with its figure and direction in the ledger. A call that fails
@@ -252,7 +254,7 @@ async function askProduct(
   review: Review,
 ): Promise<Result<void, PortError>> {
   const now = deps.clock.now()
-  const claimed = await deps.uow.run<{ plan: Claimed; open: { id: string; title: string }[] }, never>(
+  const claimed = await deps.uow.run<{ plan: Claimed; open: { id: string; title: string }[]; left: string[] }, never>(
     async (stores) => {
       const plan = await claimRound(stores, {
         loop: 'telemetry-review',
@@ -262,22 +264,30 @@ async function askProduct(
         policy: policyOf(deps),
         keyFor: (round) => review.keyFor(round),
       })
-      if (plan.kind !== 'claimed') return ok({ plan, open: [] })
-      const open = await stores.loopReads.openIssues(project.project, NO_ISSUE, TELEMETRY_OPEN_LIMIT, now)
+      if (plan.kind !== 'claimed') return ok({ plan, open: [], left: [] })
+      const issues = await stores.loopReads.openIssues(project.project, NO_ISSUE, TELEMETRY_OPEN_LIMIT, now)
+      const waits = await stores.loopReads.waitingSince(project.project)
+      const asleep = new Set(waits.filter((wait) => isAsleep(wait, now)).map((wait) => wait.issue))
       return ok({
         plan,
-        open: open.map((issue) => ({ id: issue.id, title: scrub(issue.title).slice(0, 500) || issue.id })),
+        open: issues
+          .filter((issue) => !asleep.has(issue.id))
+          .map((issue) => ({ id: issue.id, title: scrub(issue.title).slice(0, 500) || issue.id })),
+        left: issues.filter((issue) => asleep.has(issue.id)).map((issue) => issue.id),
       })
     },
   )
   if (!claimed.ok) return claimed
-  const { plan, open } = claimed.value
+  const { plan, open, left } = claimed.value
   if (plan.kind === 'exhausted') {
     pass.notes.push(`${project.project} ${review.subject}: no answer after ${plan.rounds} rounds`)
     return ok(undefined)
   }
   // answered, in flight or backing off: this subject's call is not asked again
   if (plan.kind !== 'claimed') return ok(undefined)
+
+  if (left.length > 0)
+    pass.notes.push(`${project.project}: ${left.length} open Issue(s) asleep, not counted as covering`)
 
   // No call starts after the stop, and at one the pass gives up the wait: the lease lapses and the next boot retakes the call.
   throwIfStopping()
@@ -324,7 +334,7 @@ async function askProduct(
   })
   // Filed before the call is finished: a pass that stops in between is retaken under the same key and files the rest, and
   // intake folds what it filed before into the Issue it opened.
-  const sent = await fileFindings(deps, gate, project, upkeep, reviewed, pass, review.max)
+  const sent = await fileFindings(deps, gate, project, upkeep, reviewed, left, pass, review.max)
   if (!sent.ok) return sent
   return deps.uow.run(async ({ loops }) => {
     await loops.finishCall(plan.key, {
@@ -343,6 +353,7 @@ async function fileFindings(
   project: TelemetryProject,
   upkeep: Upkeep,
   reviewed: WorkflowAnswer<'telemetryReview'>,
+  asleep: readonly string[],
   pass: TelemetryReviewPass,
   max: number,
 ): Promise<Result<void, PortError>> {
@@ -381,7 +392,7 @@ async function fileFindings(
         from: `agent:${project.project}`,
         kind: 'request',
         title: signalTitle(finding),
-        text: signalText({ finding, product: project.project, week: pass.week }),
+        text: signalText({ finding, product: project.project, week: pass.week, asleep }),
         repo: project.repo,
         probe: false,
       },

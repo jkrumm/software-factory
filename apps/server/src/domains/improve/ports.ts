@@ -334,6 +334,8 @@ export interface ImproveReads {
   openImprovements(kpi: ThroughputKpi): Promise<Map<string, string>>
   /** the timer and dependency waits of the repo's Issues, with the times their exit is judged from (self-watch) */
   openWaits(repo: string): Promise<WaitFact[]>
+  /** every waiting Issue of the repo with its wait and when that began, which `isAsleep` judges (telemetry review) */
+  waitingSince(repo: string): Promise<{ issue: string; reason: string; since: Date }[]>
   /** the attempts of open Issues in every repo whose lead is not started and whose start's newest run failed (self-watch) */
   failingStarts(): Promise<FailingStart[]>
   /** the host's minute samples since `since`, oldest first (self-watch: swap growth, the process count) */
