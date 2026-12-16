@@ -226,6 +226,8 @@ export interface World {
     resumed: { issue: IssueId; attempt: number }[]
     error: PortError | null
     resumeError: PortError | null
+    /** what a resume that does not fail answers */
+    resumeAnswer: 'claimed' | 'closed'
   } & Claims
   transcripts: { archived: unknown[]; error: PortError | null } & Transcripts
   repoError: PortError | null
@@ -286,6 +288,7 @@ export async function startWorld(): Promise<World> {
       resumed: [],
       error: null,
       resumeError: null,
+      resumeAnswer: 'claimed',
       async release(input) {
         if (this.error) return err(this.error)
         this.released.push(input)
@@ -294,7 +297,7 @@ export async function startWorld(): Promise<World> {
       async resume(input) {
         if (this.resumeError) return err(this.resumeError)
         this.resumed.push(input)
-        return ok(undefined)
+        return ok(this.resumeAnswer)
       },
     },
     transcripts: {
@@ -448,6 +451,7 @@ export async function startWorld(): Promise<World> {
     world.claims.error = null
     world.claims.resumed = []
     world.claims.resumeError = null
+    world.claims.resumeAnswer = 'claimed'
     world.transcripts.archived = []
     world.transcripts.error = null
     world.repoError = null

@@ -641,6 +641,8 @@ describe('claims and the claim on resume', () => {
     expect(reasons(result)[three]).toBe('claim')
     expect(value(await resumeClaim(world.deps, one))).toEqual({ result: 'taken' })
     expect(value(await resumeClaim(world.deps, one))).toEqual({ result: 'held' })
+    // a closed Issue is an answer, not the `gone` of a lost database
+    expect(value(await resumeClaim(world.deps, two))).toEqual({ result: 'closed' })
   })
 
   test("a claim taken inside a Decision wait (the Judge's back) stands past the pass until the lead settles; one from before the wait goes back", async () => {

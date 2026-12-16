@@ -362,6 +362,37 @@ describe('note_lead', () => {
     expect(w.terminals.revived[0]?.prompt).toContain('mind the migration')
   })
 
+  test('a lost database while the place is taken is the error, not a delivered note, and the retry tells it', async () => {
+    const { effect } = await withNote()
+    w.claims.resumeError = portError('gone', 'Connection closed')
+    expect(await noteLead(w.deps, effect)).toEqual({ ok: false, error: w.claims.resumeError })
+    expect(w.terminals.typed).toHaveLength(0)
+
+    w.claims.resumeError = null
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(1)
+  })
+
+  test('a lost database while a dormant lead of a waiting Issue takes its place is the error, and starts nothing', async () => {
+    const { effect } = await withNoteToWaitingLead()
+    w.claims.resumeError = portError('gone', 'Connection closed')
+    expect(await noteLead(w.deps, effect)).toEqual({ ok: false, error: w.claims.resumeError })
+    expect(w.terminals.revived).toEqual([])
+  })
+
+  test('a claim that answers a closed Issue ends the note with ok, at work and in a wait', async () => {
+    w.claims.resumeAnswer = 'closed'
+    const working = await withNote()
+    expect(await noteLead(w.deps, working.effect)).toEqual({ ok: true, value: undefined })
+    expect(w.terminals.typed).toHaveLength(0)
+
+    await w.reset()
+    w.claims.resumeAnswer = 'closed'
+    const waiting = await withNoteToWaitingLead()
+    expect(await noteLead(w.deps, waiting.effect)).toEqual({ ok: true, value: undefined })
+    expect(w.terminals.revived).toEqual([])
+  })
+
   test('a note to a live lead of a waiting Issue is typed as before, with no claim taken', async () => {
     const { effect } = await withNoteToWaitingLead(false)
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
