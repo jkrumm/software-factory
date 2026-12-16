@@ -952,6 +952,8 @@ describe('the ports other packages take', () => {
     expect(value(await port.claims.release({ issue: admitted, attempt: 1 }))).toBeUndefined()
     const [{ n }] = await world.db.sql`SELECT count(*)::int AS n FROM factory.capacity_claims`
     expect(n).toBe(0)
+    expect(value(await port.claims.resume({ issue: admitted, attempt: 1 }))).toBe('claimed')
+    expect(value(await port.claims.resume({ issue: issueId(999), attempt: 1 }))).toBe('closed')
   })
 
   test('the window of an account is when its newest reading says it opens again; an unknown account or reset has none', async () => {
