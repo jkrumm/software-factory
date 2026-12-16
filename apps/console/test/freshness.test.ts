@@ -43,11 +43,16 @@ describe('stale reads', () => {
   })
 
   test('the open cards Needs you reads are named as that screen, whichever of its two reads is older', () => {
-    const reads = [
-      { key: ['needs'], updatedAt: NOW - 120_000, intervalMs: 60_000, refreshing: false },
-      { key: ['issue-cards', 'open'], updatedAt: NOW - 121_000, intervalMs: 60_000, refreshing: false },
-    ]
-    expect(staleReads(reads, NOW)).toEqual([{ label: 'Needs you', ageMs: 121_000 }])
+    const named = (needsAge: number, cardsAge: number) =>
+      staleReads(
+        [
+          { key: ['needs'], updatedAt: NOW - needsAge, intervalMs: 60_000, refreshing: false },
+          { key: ['issue-cards', 'open'], updatedAt: NOW - cardsAge, intervalMs: 60_000, refreshing: false },
+        ],
+        NOW,
+      )
+    expect(named(120_000, 121_000)).toEqual([{ label: 'Needs you', ageMs: 121_000 }])
+    expect(named(121_000, 120_000)).toEqual([{ label: 'Needs you', ageMs: 121_000 }])
   })
 
   test('a read that never landed is not stale, and the oldest comes first, one line for each name', () => {
