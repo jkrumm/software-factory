@@ -11,6 +11,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_API_PROBE_MS` | `20_000` | how often a session's transcript is read for an API error, at most | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_API_RESUME_MS` | unset | the waits before each `continue` after an API error, comma-separated ms (the length is the number of resumes) | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ARCHIVE_DIR` | `$HOME/.local/share/factory/archive` | where a finished attempt's transcripts are archived | `apps/server/src/adapters/leads/settings.ts` |
+| `FACTORY_ARCHIVE_MAX_GIB` | `5` | the oldest archived transcripts (subagents' files first) are deleted while they take more GiB than this; 0 sets no bound | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ARCHIVE_RETENTION_DAYS` | `90` | an attempt's archived transcripts are deleted this many days after they were archived; 0 keeps them | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_ASK_HUMAN_BIN` | `null` | the script the desk pass pushes a MacBook command through; unset, the dotfiles' own copy | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_ASK_HUMAN_HOST` | `null` | the ssh alias of the MacBook, for the probe, the `in-use` look whose answers count as the owner's return, and the refusal of an Errand for a command the mini runs there itself; unset, none of the three | `apps/server/src/app/loops/settings.ts` |

@@ -492,13 +492,7 @@ async function serve(booted: Booted): Promise<void> {
   const socket = await leads.listen()
   // The archive's first pass compresses what an older version left plain: minutes of work, so nothing waits for it.
   void leads.tidyArchive().then((tidied) => {
-    if (!tidied.ok) return reportLine('error', tidied.error.detail, 'archive.tidy_failed', kindAttrs(tidied.error))
-    if (!tidied.value) return
-    const { expired, converted, projectsRemoved } = tidied.value
-    if (expired + converted.files + projectsRemoved > 0)
-      console.log(
-        `transcript archive: ${expired} attempt(s) expired, ${converted.files} file(s) compressed (${converted.from} -> ${converted.to} bytes), ${projectsRemoved} project dir(s) removed`,
-      )
+    if (!tidied.ok) reportLine('error', tidied.error.detail, 'archive.tidy_failed', kindAttrs(tidied.error))
   })
 
   const ci = githubCi({

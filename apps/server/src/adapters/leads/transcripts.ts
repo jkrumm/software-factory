@@ -21,8 +21,17 @@ import {
   emptyReport,
   expire,
   removeFinishedProjects,
+  trimArchive,
 } from './archive-files.ts'
 import { exportOpenCode } from './opencode-export.ts'
+
+/** One line for a pass that changed anything: what the archive deleted is gone, whether a boot or a finalize asked. */
+function logTidy({ expired, trimmed, converted, projectsRemoved }: ArchiveTidy): void {
+  if (expired + trimmed.attempts + trimmed.sessionDirs + converted.files + projectsRemoved === 0) return
+  console.log(
+    `transcript archive: ${expired} attempt(s) expired; over the size bound the transcripts of ${trimmed.attempts} attempt(s) and ${trimmed.sessionDirs} session dir(s) removed (${trimmed.bytes} bytes); ${converted.files} file(s) compressed (${converted.from} -> ${converted.to} bytes); ${projectsRemoved} project dir(s) removed`,
+  )
+}
 
 /**
  * Archives an attempt's transcripts to `<archiveDir>/<issue number>/<attempt>/<claude session>.jsonl.zst`, with the
@@ -40,6 +49,8 @@ export function fileTranscripts(options: {
   projectsDirs: () => Promise<string[]>
   /** attempts archived longer ago than this many days are deleted; 0 keeps them */
   retentionDays: number
+  /** the oldest archived transcripts are deleted while they take more disk than this; absent or 0 sets no bound */
+  maxBytes?: number
   now?: () => Date
 }): Transcripts {
   const now = options.now ?? (() => new Date())
@@ -72,6 +83,11 @@ export function fileTranscripts(options: {
       archiveDir: options.archiveDir,
       attempts: kept,
     })
+    // after the projects: one whose copy the bound has taken could never be told archived again
+    report.trimmed = (
+      await trimArchive({ archiveDir: options.archiveDir, maxBytes: options.maxBytes ?? 0, now: now(), attempts: kept })
+    ).trimmed
+    logTidy(report)
     return report
   }
 

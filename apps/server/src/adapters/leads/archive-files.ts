@@ -94,6 +94,7 @@ export async function compressTree(from: string, to: string): Promise<Compressed
 
 export const emptyReport = (): ArchiveTidy => ({
   expired: 0,
+  trimmed: { attempts: 0, sessionDirs: 0, bytes: 0 },
   converted: { files: 0, from: 0, to: 0 },
   projectsRemoved: 0,
 })
@@ -119,6 +120,16 @@ async function removeAttempt(archiveDir: string, issue: number, attempt: number)
   if (left.length === 0) await rm(join(archiveDir, String(issue)), { recursive: true, force: true })
 }
 
+/** Deletes an attempt's transcripts and keeps the worktree's untracked files, which may be their only copy. */
+async function removeTranscripts(archiveDir: string, issue: number, attempt: number): Promise<void> {
+  const dir = attemptArchiveDir(archiveDir, issue, attempt)
+  const info = await stat(dir)
+  const names = await readdir(dir)
+  if (!names.includes(UNTRACKED_DIR)) return removeAttempt(archiveDir, issue, attempt)
+  for (const name of names) if (name !== UNTRACKED_DIR) await rm(join(dir, name), { recursive: true, force: true })
+  await utimes(dir, info.atime, info.mtime)
+}
+
 /** Attempts whose archive is older than `days` go. 0 keeps everything. */
 export async function expire(options: {
   archiveDir: string
@@ -138,6 +149,78 @@ export async function expire(options: {
     } else kept.push([issue, attempt])
   }
   return { expired, kept }
+}
+
+/** A session's own directory (subagents, tool results) goes as if this many times older than its transcript: no reader here opens those files. */
+const SESSION_DIR_AGE_WEIGHT = 4
+
+/**
+ * What an attempt's archive holds on disk (allocated blocks, as `du` counts them): in all, in each session's directory, and
+ * in the worktree's untracked files.
+ */
+async function allocated(dir: string): Promise<{ total: number; sessions: Map<string, number>; untracked: number }> {
+  const sessions = new Map<string, number>()
+  let total = 0
+  let untracked = 0
+  for (const file of await filesUnder(dir).catch(() => [])) {
+    const bytes = ((await stat(join(dir, file)).catch(() => null))?.blocks ?? 0) * 512
+    total += bytes
+    if (!file.includes(sep)) continue
+    const top = file.slice(0, file.indexOf(sep))
+    if (top === UNTRACKED_DIR) untracked += bytes
+    else sessions.set(top, (sessions.get(top) ?? 0) + bytes)
+  }
+  return { total, sessions, untracked }
+}
+
+/**
+ * The archived transcripts stay within `maxBytes` of disk: the oldest go first, a session's directory counted as older than it is (so
+ * an attempt keeps its transcripts after it has lost its subagents' files), then the transcripts. The worktree's untracked
+ * files are not counted (no item would free them) and stay until retention. The attempt keeps its time, which is the age. 0 sets no bound.
+ */
+export async function trimArchive(options: {
+  archiveDir: string
+  maxBytes: number
+  now: Date
+  attempts: readonly [number, number][]
+}): Promise<{ trimmed: ArchiveTidy['trimmed']; kept: [number, number][] }> {
+  const trimmed = { attempts: 0, sessionDirs: 0, bytes: 0 }
+  if (options.maxBytes <= 0) return { trimmed, kept: [...options.attempts] }
+  const items: { issue: number; attempt: number; session?: string; bytes: number; age: number }[] = []
+  let total = 0
+  for (const [issue, attempt] of options.attempts) {
+    const dir = attemptArchiveDir(options.archiveDir, issue, attempt)
+    const info = await stat(dir).catch(() => null)
+    if (!info) continue
+    const age = options.now.getTime() - info.mtimeMs
+    const held = await allocated(dir)
+    let rest = held.total - held.untracked
+    total += rest
+    for (const [session, bytes] of held.sessions) {
+      rest -= bytes
+      items.push({ issue, attempt, session, bytes, age: age * SESSION_DIR_AGE_WEIGHT })
+    }
+    // nothing but untracked files is left of an attempt trimmed before
+    if (rest > 0) items.push({ issue, attempt, bytes: rest, age })
+  }
+  const gone = new Set<string>()
+  for (const item of items.toSorted((a, b) => b.age - a.age)) {
+    if (total <= options.maxBytes) break
+    const dir = attemptArchiveDir(options.archiveDir, item.issue, item.attempt)
+    if (item.session === undefined) {
+      await removeTranscripts(options.archiveDir, item.issue, item.attempt)
+      gone.add(`${item.issue}-${item.attempt}`)
+      trimmed.attempts++
+    } else {
+      const info = await stat(dir)
+      await rm(join(dir, item.session), { recursive: true, force: true })
+      await utimes(dir, info.atime, info.mtime)
+      trimmed.sessionDirs++
+    }
+    total -= item.bytes
+    trimmed.bytes += item.bytes
+  }
+  return { trimmed, kept: options.attempts.filter(([issue, attempt]) => !gone.has(`${issue}-${attempt}`)) }
 }
 
 /**
