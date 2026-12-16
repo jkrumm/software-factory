@@ -35,7 +35,7 @@ const WRITING_SQL =
   /\b(INSERT\s+INTO|UPDATE\s+[\w."]+\s+SET|DELETE\s+FROM|TRUNCATE|ALTER\s+TABLE|DROP\s+\w+|CREATE\s+\w+)\b/i
 
 /** A copy of the server's environment, secrets and all; only the file that strips them may make one. */
-const SPREADS_ENV = /\.\.\.\s*process\.env\b/
+const COPIES_ENV = /(?:\.\.\.|\benv\s*:)\s*(?:process|Bun)\.env\b(?!\s*[.[])/
 const ENV_BUILDER = 'adapters/secret-env.ts'
 
 /** Opens a transaction on Bun's SQL client. */
@@ -164,10 +164,10 @@ export async function checkBoundaries(root: string): Promise<Violation[]> {
       }
       if (/\bfetch\s*\(/.test(code)) flag('a domain does no I/O: no fetch', 'fetch(')
     }
-    if (name.split(sep).join('/') !== ENV_BUILDER && SPREADS_ENV.test(stripComments(source))) {
+    if (name.split(sep).join('/') !== ENV_BUILDER && COPIES_ENV.test(stripComments(source))) {
       flag(
-        "a child's environment is built by childEnv or withoutSecrets (adapters/secret-env.ts), never by spreading process.env",
-        '...process.env',
+        "a child's environment is built by childEnv or withoutSecrets (adapters/secret-env.ts), never by copying process.env",
+        'process.env',
       )
     }
     const opens = OPENS_TRANSACTION.exec(stripComments(source))
