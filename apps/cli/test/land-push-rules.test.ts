@@ -202,6 +202,20 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(before)
   })
 
+  test('a rerun after a failed check on the rebased head checks it again, though the head no longer moves', async () => {
+    await onMaster('name: app\nship:\n  - { via: push }\n')
+    await masterMoves('.fail-check', 'broken\n')
+    const before = await masterOf()
+    expect((await land().done).code).toBe(1)
+    const head = await git(work, 'rev-parse', 'HEAD')
+    const again = await land().done
+    expect(again.err).toContain('check: make check on the rebased head (an earlier run owed its check)')
+    expect(again.err).toContain('make check exited')
+    expect(again.code).toBe(1)
+    expect(await git(work, 'rev-parse', 'HEAD')).toBe(head)
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a push repo with no Makefile gate runs each step of its checks.full, and a red step refuses', async () => {
     const npm = join(dir, 'bin', 'npm')
     await writeFile(npm, '#!/bin/sh\n[ "$1" = run ] && shift\nexec bun run "$@"\n')
