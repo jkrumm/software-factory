@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gitProjectSource } from '../../src/adapters/planning/git-projects.ts'
+import { runProcess, type Run } from '../../src/adapters/process.ts'
 import { MAX_PROJECT_BYTES } from '@software-factory/contract/project'
 import { value } from './support.ts'
 
@@ -42,6 +43,141 @@ afterAll(async () => {
 })
 
 const source = () => gitProjectSource({ roots: [root], timeoutMs: 20_000 })
+
+const UNHELD_RELEASE = 'f'.repeat(40)
+let counts: string
+
+const only = <T>(items: readonly T[]): T => {
+  const [item] = items
+  if (item === undefined) throw new Error('expected exactly the repo under test')
+  return item
+}
+
+/** A git runner that delegates to the server's own and records each argv. */
+const counting = () => {
+  const calls: string[][] = []
+  const run: Run = (cmd, timeoutMs, options) => {
+    calls.push([...cmd])
+    return runProcess(cmd, timeoutMs, options)
+  }
+  return { run, calls }
+}
+
+/** A repo under `dir` with its files committed on `main`. */
+async function repoAt(dir: string, name: string, files: Record<string, string>): Promise<string> {
+  const path = join(dir, name)
+  await mkdir(path, { recursive: true })
+  await git(path, 'init', '-q', '-b', 'main')
+  for (const [file, text] of Object.entries(files)) {
+    await mkdir(join(path, file, '..'), { recursive: true })
+    await writeFile(join(path, file), text)
+  }
+  await git(path, 'add', '-A')
+  await git(path, 'commit', '-q', '-m', 'init')
+  return path
+}
+
+/** A repo whose origin/HEAD names its default branch, as a clone has: the default branch is then one git call. */
+async function withOrigin(path: string): Promise<string> {
+  await git(path, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+  await git(path, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+  return path
+}
+
+describe('git processes per pass', () => {
+  beforeAll(async () => {
+    counts = await mkdtemp('/tmp/factory-counts-')
+  })
+  afterAll(async () => {
+    await rm(counts, { recursive: true, force: true })
+  })
+
+  /** A repo of this block's own root, so the shared root the other cases list is unchanged. */
+  const countedRepo = (name: string, files: Record<string, string>) => repoAt(counts, name, files)
+
+  test('an unchanged repo costs at most 6 git processes for discover and read, and 4 for read once discover ran', async () => {
+    const path = await withOrigin(
+      await countedRepo('counted', {
+        'project.yaml': 'apiVersion: factory/v2\nname: counted\n',
+        'docs/plan/a.yaml': 'key: a\n',
+      }),
+    )
+    const counter = counting()
+    const source = gitProjectSource({
+      roots: [],
+      allow: [path],
+      timeoutMs: 20_000,
+      release: UNHELD_RELEASE,
+      run: counter.run,
+    })
+    const repoRef = only(value(await source.discover()))
+    const primed = value(await source.read(repoRef, { fetch: false }))
+    const known = new Map((primed.folder?.files ?? []).map((file) => [file.path, file.blob] as const))
+
+    counter.calls.length = 0
+    value(await source.discover())
+    const discovering = counter.calls.length
+    counter.calls.length = 0
+    value(await source.read(repoRef, { fetch: false, known }))
+    const reading = counter.calls.length
+
+    expect(discovering).toBeGreaterThan(0)
+    expect(reading).toBeLessThanOrEqual(4)
+    expect(discovering + reading).toBeLessThanOrEqual(6)
+  })
+
+  test('a plan folder blob the sync already holds costs no cat-file', async () => {
+    const path = await withOrigin(
+      await countedRepo('known', { 'project.yaml': 'name: known\n', 'docs/plan/a.yaml': 'key: a\n' }),
+    )
+    const counter = counting()
+    const source = gitProjectSource({
+      roots: [],
+      allow: [path],
+      timeoutMs: 20_000,
+      release: UNHELD_RELEASE,
+      run: counter.run,
+    })
+    const repoRef = only(value(await source.discover()))
+    const primed = value(await source.read(repoRef, { fetch: false }))
+    const known = new Map((primed.folder?.files ?? []).map((file) => [file.path, file.blob] as const))
+
+    const before = counter.calls.length
+    value(await source.read(repoRef, { fetch: false }))
+    const unknown = counter.calls.length - before
+    const mid = counter.calls.length
+    value(await source.read(repoRef, { fetch: false, known }))
+    const knownCount = counter.calls.length - mid
+
+    expect(knownCount).toBe(unknown - 1)
+  })
+
+  test('the refusals of project.yaml and docs/plan.yaml are the ones they were: too large, a symlink, and an absent plan', async () => {
+    const big = await withOrigin(await countedRepo('big', { 'project.yaml': 'x'.repeat(MAX_PROJECT_BYTES + 1) }))
+    const linked = await countedRepo('linked', { 'other.yaml': 'k: 1\n' })
+    await symlink('other.yaml', join(linked, 'project.yaml'))
+    await git(linked, 'add', '-A')
+    await git(linked, 'commit', '-q', '-m', 'link')
+    await withOrigin(linked)
+
+    const source = gitProjectSource({ roots: [], allow: [big, linked], timeoutMs: 20_000 })
+    const found = value(await source.discover())
+    const readOf = async (directory: string) =>
+      value(await source.read(only(found.filter((item) => item.directory === directory)), { fetch: false }))
+
+    const bigRead = await readOf('big')
+    expect(bigRead.project).toEqual({
+      state: 'unreadable',
+      sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+      message: `project.yaml is larger than ${MAX_PROJECT_BYTES} bytes`,
+    })
+    expect(bigRead.plan).toEqual({ state: 'absent' })
+
+    const linkRead = await readOf('linked')
+    expect(linkRead.project).toEqual({ state: 'unreadable', sha: null, message: 'project.yaml is not a regular file' })
+    expect(linkRead.plan).toEqual({ state: 'absent' })
+  })
+})
 
 describe('the git source', () => {
   test('reads project.yaml and docs/plan.yaml from the default branch, not from the working tree', async () => {

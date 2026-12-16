@@ -10,7 +10,7 @@ import { isProjectDirName, MAX_PROJECT_BYTES } from '@software-factory/contract/
 import type { BranchProjectFiles, FileRead, RepoRead } from '../../domains/planning/sync.ts'
 import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
-import { CannotExecute, EXIT_STOPPED, GitTimeout, gitIn } from '../process.ts'
+import { CannotExecute, EXIT_STOPPED, GitTimeout, gitIn, type Run } from '../process.ts'
 
 export interface GitProjectsOptions {
   /** directories whose direct children are repos */
@@ -22,10 +22,26 @@ export interface GitProjectsOptions {
   /** the commit the running server was built from; unset, or no commit of the repo read: nothing is ahead of it */
   release?: string
   timeoutMs: number
+  /** the runner of every git call; unset: the server's own (a test counts the processes it starts) */
+  run?: Run
 }
 
 const PROJECT_FILE = { path: 'project.yaml', max: MAX_PROJECT_BYTES }
 const PLAN_FILE = { path: 'docs/plan.yaml', max: MAX_PLAN_BYTES }
+const PLAN_FOLDER_PREFIX = `${PLAN_FOLDER}/`
+/** the modes a git file may have: a symlink (120000) and a submodule (160000) are not regular files */
+const REGULAR_MODES = new Set(['100644', '100755'])
+/** one `git ls-tree -l` line: mode, type, object, size (`-` for a non-blob), then the path */
+const LISTING_LINE = /^(\d+) (\w+) ([0-9a-f]+) +(\d+|-)\t([\s\S]+)$/
+
+/** One entry of a commit's listing. */
+interface Listed {
+  mode: string
+  type: string
+  blob: string
+  size: string
+  path: string
+}
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
@@ -33,13 +49,14 @@ export { parseYamlText }
 
 /** The text of one blob a sync stored (a plan's `plan.md`), as the repo holds it. */
 export const gitBlobText =
-  (options: { timeoutMs: number }) =>
+  (options: { timeoutMs: number; run?: Run }) =>
   async (repo: string, blob: string): Promise<Result<string, PortError>> => {
     try {
       const done = await gitIn(repo, ['cat-file', 'blob', blob], {
         timeoutMs: options.timeoutMs,
         group: true,
         env: { LC_ALL: 'C' },
+        ...(options.run ? { run: options.run } : {}),
       })
       return done.exitCode === 0
         ? ok(done.stdout)
@@ -56,6 +73,9 @@ export const gitBlobText =
  * checked out, an edit not committed, or a checkout that is behind is not what the factory runs on.
  */
 export function gitProjectSource(options: GitProjectsOptions): ProjectSource & BranchProjectFiles {
+  /** Each repo's default branch, asked once per pass: discover() starts a pass, so every read after it sees the same answer. */
+  const branches = new Map<string, Promise<string | null>>()
+
   const git = async (
     repo: string,
     args: string[],
@@ -67,6 +87,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
         group: true,
         env: { LC_ALL: 'C' },
         ...(signal ? { signal } : {}),
+        ...(options.run ? { run: options.run } : {}),
       })
       // a read the stop ended is no answer about the repo
       if (done.exitCode === EXIT_STOPPED) throw new PassStopped()
@@ -84,7 +105,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     )
 
   /** `origin/HEAD`'s branch, else the first of main and master that exists on the remote, then locally. */
-  async function defaultBranch(repo: string): Promise<string | null> {
+  async function findDefaultBranch(repo: string): Promise<string | null> {
     const head = await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
     if (head.code === 0 && head.stdout.trim()) return head.stdout.trim()
     for (const ref of [
@@ -99,26 +120,53 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     return null
   }
 
-  async function readFile(
+  function defaultBranch(repo: string): Promise<string | null> {
+    const known = branches.get(repo)
+    if (known) return known
+    const found = findDefaultBranch(repo)
+    branches.set(repo, found)
+    return found
+  }
+
+  /**
+   * The entries under `paths` in a commit's tree, one `ls-tree` run: every file under a listed directory is listed too,
+   * and each line carries the size, so no file needs a `cat-file -s`.
+   */
+  async function listFiles(
     repo: string,
-    branch: string,
+    commit: string,
+    paths: readonly string[],
+  ): Promise<Result<Listed[], PortError>> {
+    const tree = await git(repo, ['ls-tree', '-r', '-z', '-l', commit, '--', ...paths])
+    if (tree.code !== 0) return err(failure(repo, `ls-tree ${commit}`, tree))
+    const listed: Listed[] = []
+    for (const line of tree.stdout.split('\0').filter(Boolean)) {
+      const [, mode, type, blob, size, path] = LISTING_LINE.exec(line) ?? []
+      if (!mode || !type || !blob || !size || !path) {
+        return err(portError('unreadable', `git ls-tree printed: ${line.slice(0, 200)}`))
+      }
+      listed.push({ mode, type, blob, size, path })
+    }
+    return ok(listed)
+  }
+
+  /** A single file (`project.yaml`, `docs/plan.yaml`) out of a listing: absent when it is not listed, refused when it is not a regular file or too large. */
+  async function readListedFile(
+    repo: string,
+    listed: readonly Listed[],
     file: { path: string; max: number },
   ): Promise<Result<FileRead, PortError>> {
-    const tree = await git(repo, ['ls-tree', branch, '--', file.path])
-    if (tree.code !== 0) return err(failure(repo, `ls-tree ${branch}`, tree))
-    const line = tree.stdout.trim()
-    if (!line) return ok({ state: 'absent' })
-    const match = /^(\d+) (\w+) ([0-9a-f]+)\t/.exec(line)
-    if (!match?.[1] || !match[3]) return err(portError('unreadable', `git ls-tree printed: ${line.slice(0, 200)}`))
-    if (match[2] !== 'blob' || (match[1] !== '100644' && match[1] !== '100755')) {
+    const entry = listed.find((item) => item.path === file.path)
+    // a directory of that name lists its files, and is not a regular file
+    const directory = listed.some((item) => item.path.startsWith(`${file.path}/`))
+    if (!entry && !directory) return ok({ state: 'absent' })
+    if (entry?.type !== 'blob' || !REGULAR_MODES.has(entry.mode)) {
       return ok({ state: 'unreadable', sha: null, message: `${file.path} is not a regular file` })
     }
-    const size = await git(repo, ['cat-file', '-s', match[3]])
-    if (size.code !== 0) return err(failure(repo, 'cat-file -s', size))
-    if (Number(size.stdout.trim()) > file.max) {
-      return ok({ state: 'unreadable', sha: match[3], message: `${file.path} is larger than ${file.max} bytes` })
+    if (Number(entry.size) > file.max) {
+      return ok({ state: 'unreadable', sha: entry.blob, message: `${file.path} is larger than ${file.max} bytes` })
     }
-    const blob = await git(repo, ['cat-file', 'blob', match[3]])
+    const blob = await git(repo, ['cat-file', 'blob', entry.blob])
     if (blob.code !== 0) return err(failure(repo, 'cat-file blob', blob))
     const sha = sha256(blob.stdout)
     const parsed = parseYamlText(blob.stdout)
@@ -128,30 +176,22 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
   }
 
   /**
-   * The row files and `plan.md`s of `docs/plan/` at the branch's commit. A file whose blob `known` holds for its path is
+   * The row files and `plan.md`s of `docs/plan/` in a listing of the commit. A file whose blob `known` holds for its path is
    * listed and not read.
    */
   async function readFolder(
     repo: string,
-    branch: string,
+    commit: string,
+    listed: readonly Listed[],
     known: ReadonlyMap<string, string>,
   ): Promise<Result<PlanFolderRead, PortError>> {
-    const head = await git(repo, ['rev-parse', '--verify', `${branch}^{commit}`])
-    if (head.code !== 0) return err(failure(repo, `rev-parse ${branch}`, head))
-    const commit = head.stdout.trim()
-    const tree = await git(repo, ['ls-tree', '-r', '-z', '-l', commit, '--', `${PLAN_FOLDER}/`])
-    if (tree.code !== 0) return err(failure(repo, `ls-tree -r ${branch}`, tree))
     const files: PlanFolderFile[] = []
-    for (const line of tree.stdout.split('\0').filter(Boolean)) {
-      const match = /^(\d+) \w+ ([0-9a-f]+) +(\d+|-)\t([\s\S]+)$/.exec(line)
-      const [, mode, blob, size, path] = match ?? []
-      if (!blob || !path) return err(portError('unreadable', `git ls-tree printed: ${line.slice(0, 200)}`))
-      if (!/(\.ya?ml|\/plan\.md)$/.test(path)) continue
+    for (const { mode, blob, size, path } of listed) {
+      if (!path.startsWith(PLAN_FOLDER_PREFIX) || !/(\.ya?ml|\/plan\.md)$/.test(path)) continue
       const file = { path, blob }
       if (known.get(path) === blob) files.push({ ...file, state: 'unchanged' })
-      else if (mode !== '100644' && mode !== '100755') {
-        files.push({ ...file, state: 'unreadable', message: 'not a regular file' })
-      } else if (Number(size) > PLAN_LIMITS.maxRowFileBytes) {
+      else if (!REGULAR_MODES.has(mode)) files.push({ ...file, state: 'unreadable', message: 'not a regular file' })
+      else if (Number(size) > PLAN_LIMITS.maxRowFileBytes) {
         const message = `${size} bytes, at most ${PLAN_LIMITS.maxRowFileBytes} per file`
         files.push({ ...file, state: 'unreadable', message })
       } else {
@@ -243,10 +283,13 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       // a branch origin does not hold has no file; a git that timed out has not said so
       if (found.timedOut) return err(failure(repo.path, `rev-parse ${ref}`, found))
       if (found.code !== 0) return ok({ state: 'absent' })
-      return readFile(repo.path, ref, PROJECT_FILE)
+      const listed = await listFiles(repo.path, ref, [PROJECT_FILE.path])
+      if (!listed.ok) return listed
+      return readListedFile(repo.path, listed.value, PROJECT_FILE)
     },
 
     async discover() {
+      branches.clear()
       const found: RepoRef[] = []
       for (const root of options.roots) {
         // By name: the directory order is the filesystem's, and every list the sync makes follows this one.
@@ -298,11 +341,17 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       const branch = await defaultBranch(repo.path)
       if (!branch)
         return err(portError('gone', `${repo.path}: no default branch to read (no origin/HEAD, main or master)`))
-      const project = await readFile(repo.path, branch, PROJECT_FILE)
+      // one commit and one listing for the three files: every read of this repo comes from the same tree
+      const head = await git(repo.path, ['rev-parse', '--verify', `${branch}^{commit}`])
+      if (head.code !== 0) return err(failure(repo.path, `rev-parse ${branch}`, head))
+      const commit = head.stdout.trim()
+      const listed = await listFiles(repo.path, commit, [PROJECT_FILE.path, PLAN_FILE.path, PLAN_FOLDER_PREFIX])
+      if (!listed.ok) return listed
+      const project = await readListedFile(repo.path, listed.value, PROJECT_FILE)
       if (!project.ok) return project
-      const plan = await readFile(repo.path, branch, PLAN_FILE)
+      const plan = await readListedFile(repo.path, listed.value, PLAN_FILE)
       if (!plan.ok) return plan
-      const folder = await readFolder(repo.path, branch, known ?? new Map())
+      const folder = await readFolder(repo.path, commit, listed.value, known ?? new Map())
       if (!folder.ok) return folder
       const read: RepoRead = {
         branch,
