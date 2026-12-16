@@ -2,7 +2,7 @@ import type { AgwPort, AgwResult } from '../../kernel/agw.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { WorkflowName, WorkflowRequest } from '../../kernel/workflows.ts'
 import { AGW_IDLE_MS } from '../../kernel/agw.ts'
-import { killGroup } from '../process.ts'
+import { childEnv, killGroup } from '../process.ts'
 import { uncounted } from '../../kernel/pass-time.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import { judgeResult, tracePort } from '../../kernel/telemetry.ts'
@@ -38,10 +38,9 @@ async function exec(
   purpose: string,
   traceparent: string | null,
 ): Promise<Finished> {
-  const env: Record<string, string | undefined> = { ...process.env, AGW_PURPOSE: purpose }
+  const env = childEnv({ AGW_PURPOSE: purpose, ...(traceparent ? { TRACEPARENT: traceparent } : {}) })
   // agw's run joins the span the call runs under (its pass's, or its own outside a pass); with none, an inherited value is removed
-  if (traceparent) env.TRACEPARENT = traceparent
-  else delete env.TRACEPARENT
+  if (!traceparent) delete env.TRACEPARENT
   const proc = Bun.spawn([bin, ...args], {
     stdin: stdin === null ? 'ignore' : new Blob([stdin]),
     stdout: 'pipe',

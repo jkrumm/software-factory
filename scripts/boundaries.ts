@@ -34,6 +34,10 @@ const DOMAIN_BUN_ALLOWED = new Set(['hash', 'deepEquals', 'escapeHTML', 'stringW
 const WRITING_SQL =
   /\b(INSERT\s+INTO|UPDATE\s+[\w."]+\s+SET|DELETE\s+FROM|TRUNCATE|ALTER\s+TABLE|DROP\s+\w+|CREATE\s+\w+)\b/i
 
+/** A copy of the server's environment, secrets and all; only the file that strips them may make one. */
+const COPIES_ENV = /(?:\.\.\.|\benv\s*:)\s*(?:process|Bun)\.env\b(?!\s*[.[])/
+const ENV_BUILDER = 'adapters/secret-env.ts'
+
 /** Opens a transaction on Bun's SQL client. */
 const OPENS_TRANSACTION = /\.(begin|beginDistributed|transaction)\s*\(/
 
@@ -159,6 +163,12 @@ export async function checkBoundaries(root: string): Promise<Violation[]> {
         if (match[1] && !DOMAIN_BUN_ALLOWED.has(match[1])) flag('a domain does no I/O: no Bun.* I/O', `Bun.${match[1]}`)
       }
       if (/\bfetch\s*\(/.test(code)) flag('a domain does no I/O: no fetch', 'fetch(')
+    }
+    if (name.split(sep).join('/') !== ENV_BUILDER && COPIES_ENV.test(stripComments(source))) {
+      flag(
+        "a child's environment is built by childEnv or withoutSecrets (adapters/secret-env.ts), never by copying process.env",
+        'process.env',
+      )
     }
     const opens = OPENS_TRANSACTION.exec(stripComments(source))
     if (opens && !TRANSACTION_ADAPTERS.has(name.split(sep).join('/'))) {

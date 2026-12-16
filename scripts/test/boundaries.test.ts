@@ -23,6 +23,21 @@ async function check(files: Record<string, string>) {
 /** Each rule: a tree that breaks it and the nearest tree that keeps it. */
 const RULES: { rule: string; failing: Record<string, string>; passing: Record<string, string> }[] = [
   {
+    rule: "a child's environment is built by childEnv or withoutSecrets (adapters/secret-env.ts), never by copying process.env",
+    failing: { 'adapters/x.ts': 'export const options = { env: { ...process.env } }\n' },
+    passing: { 'adapters/x.ts': 'export const options = { env: childEnv() }\n' },
+  },
+  {
+    rule: "a child's environment is built by childEnv or withoutSecrets (adapters/secret-env.ts), never by copying process.env",
+    failing: { 'adapters/x.ts': 'export const options = { env: process.env }\n' },
+    passing: { 'adapters/x.ts': 'export const options = { env: childEnv() }\n' },
+  },
+  {
+    rule: "a child's environment is built by childEnv or withoutSecrets (adapters/secret-env.ts), never by copying process.env",
+    failing: { 'adapters/x.ts': 'export const options = { env: Bun.env }\n' },
+    passing: { 'adapters/x.ts': 'export const options = { env: { PATH: process.env.PATH } }\n' },
+  },
+  {
     rule: 'an intake source reaches the server only through the IntakeSink: no app, read, store or other domain',
     failing: { 'adapters/intake/github.ts': "import { createIntake } from '../../app/intake.ts'\n" },
     passing: {
