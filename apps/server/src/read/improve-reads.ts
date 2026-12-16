@@ -120,6 +120,8 @@ const WaitRowSchema = z.object({
   since_at: z.date().nullable(),
 })
 
+const WaitSinceRow = z.object({ id: z.string(), reason: z.string(), since_at: z.date() })
+
 const ImprovementRow = z.object({ repo: z.string(), issue: z.string() })
 
 const ClosedRow = z.object({
@@ -249,6 +251,24 @@ export function improveReads(tx: SQL): ImproveReads {
           ...(w.wait.gates ?? []).map((name) => ({ issue: name, closedAt: passedAt(w.id, name) })),
         ],
       }))
+    },
+
+    async waitingSince(repo) {
+      // as `openWaits`: the wait of the last applied event, begun at the time of the event it names
+      const rows: unknown[] = await tx`
+        SELECT i.id, i.wait_reason AS reason, s.at AS since_at
+        FROM factory.issues i
+        JOIN LATERAL (
+          SELECT wait FROM factory.issue_events x
+          WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
+        ) e ON true
+        JOIN factory.issue_events s ON s.issue_id = i.id AND s.result = 'applied' AND s.version = (e.wait->>'since')::int
+        WHERE i.state = 'waiting' AND i.repo = ${repo}
+        ORDER BY i.id`
+      return rows.map((raw) => {
+        const row = WaitSinceRow.parse(raw)
+        return { issue: row.id, reason: row.reason, since: row.since_at }
+      })
     },
 
     async failingStarts() {

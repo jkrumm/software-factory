@@ -1,4 +1,4 @@
-import { MAX_TEXT_CHARS } from '@software-factory/contract'
+import { MAX_TEXT_CHARS, STALL_CAUSES } from '@software-factory/contract'
 import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 
 /**
@@ -172,10 +172,22 @@ const TELEMETRY_WINDOW_DAYS = 7
 export const TELEMETRY_MAX_FINDINGS = 5
 /** The most the workflow may spend on one product-week, in US dollars (the request's `maxCostUsd`). */
 export const TELEMETRY_MAX_COST_USD = 2
-/** The product's open Issues the request lists, so a fault already filed is not found again. */
+/** The product's open Issues the request lists, so a fault already filed is not found again; an asleep one is left out. */
 export const TELEMETRY_OPEN_LIMIT = 40
 
 const DAY_MS = 86_400_000
+
+/** A wait this old on the clock, a pause or a machine stall means nobody is working on the fault today. */
+export const ASLEEP_AFTER_MS = DAY_MS
+/** The clock, the owner's pause and the machine stalls; a dependency, decision, review, errand or external wait still covers. */
+export const ASLEEP_REASONS: ReadonlySet<string> = new Set([...STALL_CAUSES, 'timer', 'paused'])
+
+/** Whether an open Issue in this wait no longer counts as covering a fault. */
+export const isAsleep = (wait: { reason: string; since: Date } | null, now: Date): boolean =>
+  wait !== null && ASLEEP_REASONS.has(wait.reason) && now.getTime() - wait.since.getTime() >= ASLEEP_AFTER_MS
+
+/** The most left-out Issues a finding's signal names. */
+const ASLEEP_NAMED = 5
 
 /** A probe asks this long after an Issue's watch ended. */
 const PROBE_AFTER_MS = DAY_MS
@@ -298,9 +310,17 @@ const MAX_TITLE_CHARS = 512
 
 export const signalTitle = (finding: TelemetryFinding): string => finding.title.slice(0, MAX_TITLE_CHARS)
 
-/** The signal's words: what to change first, then what was read, the figure, the onset, the query that shows it again and the paths. */
-export function signalText(input: { finding: TelemetryFinding; product: string; week: string }): string {
-  const { finding } = input
+/**
+ * The signal's words: what to change first, then what was read, the figure, the onset, the query that shows it again, the
+ * paths, and the asleep Issues the review's list left out (one of them may own this fault).
+ */
+export function signalText(input: {
+  finding: TelemetryFinding
+  product: string
+  week: string
+  asleep?: readonly string[]
+}): string {
+  const { finding, asleep = [] } = input
   const lines = [
     finding.ask,
     '',
@@ -313,6 +333,9 @@ export function signalText(input: { finding: TelemetryFinding; product: string; 
       : null,
     finding.query ? `Query: ${finding.query.tool} ${JSON.stringify(finding.query.arguments)}` : null,
     finding.paths.length > 0 ? `Paths: ${finding.paths.join(', ')}` : null,
+    asleep.length > 0
+      ? `Open and not moving, left out of the review's list: ${asleep.slice(0, ASLEEP_NAMED).join(', ')}`
+      : null,
     '',
     `Telemetry review of ${input.product}, ${input.week}: type ${finding.type}, severity ${finding.severity}.`,
   ]

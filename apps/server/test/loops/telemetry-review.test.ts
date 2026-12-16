@@ -8,8 +8,11 @@ import {
 import type { LoopFinding, Triaged } from '../../src/domains/intake/model.ts'
 import type { FinderIssue } from '../../src/domains/improve/finders.ts'
 import {
+  ASLEEP_AFTER_MS,
+  ASLEEP_REASONS,
   type EndedWatch,
   findingKey,
+  isAsleep,
   isoWeekOf,
   isoWeekStart,
   noGoOf,
@@ -19,6 +22,7 @@ import {
   upkeepBoundsOf,
 } from '../../src/domains/improve/telemetry-review.ts'
 import type { CallRow } from '../../src/domains/planning/calls.ts'
+import { WAIT_REASONS, WAITS } from '../../src/domains/work/issue.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { WORKFLOWS, type WorkflowAnswer, type WorkflowRequest } from '../../src/kernel/workflows.ts'
 import { fakeAgw } from '../support/agw.ts'
@@ -108,6 +112,8 @@ function world(
     classes?: FinderIssue[]
     projects?: string[]
     openTitle?: string
+    /** other open Issues of the product, each waiting for that many hours */
+    waits?: { issue: string; reason: string; hours: number }[]
     watches?: EndedWatch[]
     /** the instant the pass runs at, when it is not the Monday */
     now?: Date
@@ -183,9 +189,13 @@ function world(
       classIssues: async () => ({ telemetry: options.classes ?? proven }),
       endedWatches: async (span: { from: Date; to: Date }) =>
         (options.watches ?? []).filter((w) => w.endedAt >= span.from && w.endedAt <= span.to),
-      openIssues: async () => [
-        { id: 'issue_31', title: options.openTitle ?? 'Checkout fails', state: 'working', kind: 'bug' },
-      ],
+      openIssues: async (_repo: string, _excluding: string, limit: number) =>
+        [
+          { id: 'issue_31', title: options.openTitle ?? 'Checkout fails', state: 'working', kind: 'bug' },
+          ...(options.waits ?? []).map(({ issue }) => ({ id: issue, title: issue, state: 'waiting', kind: 'bug' })),
+        ].slice(0, limit),
+      waitingSince: async () =>
+        (options.waits ?? []).map((w) => ({ ...w, since: new Date(now.getTime() - w.hours * HOUR) })),
     },
   }
   let issueNo = 100
@@ -311,6 +321,32 @@ test('an open Issue title longer than the contract allows is cut to 500 characte
   await run(w)
   expect(w.asked[0]?.request.open[0]?.title).toHaveLength(500)
   expect(WORKFLOWS.telemetryReview.request.safeParse(w.asked[0]?.request).success).toBe(true)
+})
+
+test("an asleep Issue is left out of the call's open list and named in the finding's signal and the pass notes", async () => {
+  const w = world({
+    projects: ['argo'],
+    waits: [
+      { issue: 'issue_40', reason: 'timer', hours: 48 },
+      { issue: 'issue_41', reason: 'timer', hours: 2 },
+      { issue: 'issue_42', reason: 'dependency', hours: 48 },
+    ],
+  })
+  const pass = await run(w)
+  expect(w.asked[0]?.request.open.map((issue) => issue.id)).toEqual(['issue_31', 'issue_41', 'issue_42'])
+  expect(w.filed[0]?.body.text).toContain("left out of the review's list: issue_40\n\nTelemetry review")
+  expect(pass.notes).toEqual(['argo: 1 open Issue(s) asleep, not counted as covering'])
+})
+
+test('with no Issue asleep the signal and the notes say nothing of it, and a signal names five at most', async () => {
+  const w = world({ projects: ['argo'] })
+  const pass = await run(w)
+  expect(w.filed[0]?.body.text).not.toContain('not moving')
+  expect(pass.notes).toEqual([])
+  const asleep = [1, 2, 3, 4, 5, 6].map((n) => `issue_${n}`)
+  const text = signalText({ finding: finding(1), product: 'argo', week: '2026-W50', asleep })
+  expect(text).toContain('issue_5\n')
+  expect(text).not.toContain('issue_6')
 })
 
 test('a second pass of the same week calls agw zero times and files nothing; the next week asks again', async () => {
@@ -517,6 +553,24 @@ test("the request carries the plan's bound, or null, and an unreadable one is on
     notes: ['argo/upkeep: its Bound is not in the form the review reads'],
     failed: [],
   })
+})
+
+test('asleep Issues take no place under the cap of the open list', async () => {
+  const older = Array.from({ length: 45 }, (_, n) => ({ issue: `issue_${200 + n}`, reason: 'dependency', hours: 48 }))
+  const w = world({ projects: ['argo'], waits: [{ issue: 'issue_40', reason: 'timer', hours: 48 }, ...older] })
+  await run(w)
+  expect(w.asked[0]?.request.open).toHaveLength(40)
+})
+
+test('asleep is a day or more on the clock, a pause or a machine stall, and no other wait', () => {
+  const since = (hours: number) => new Date(MONDAY.getTime() - hours * HOUR)
+  // the contract's stall causes are the wait table's
+  const stalls = WAIT_REASONS.filter((reason) => WAITS[reason].stall)
+  expect([...ASLEEP_REASONS].sort()).toEqual([...stalls, 'timer', 'paused'].sort())
+  expect(isAsleep({ reason: 'timer', since: new Date(MONDAY.getTime() - ASLEEP_AFTER_MS) }, MONDAY)).toBe(true)
+  expect(isAsleep({ reason: 'timer', since: since(2) }, MONDAY)).toBe(false)
+  expect(isAsleep({ reason: 'dependency', since: since(72) }, MONDAY)).toBe(false)
+  expect(isAsleep(null, MONDAY)).toBe(false)
 })
 
 test('the finding key is the type, the service its query names (else the product) and a slug of the title', () => {
