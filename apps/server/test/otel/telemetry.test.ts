@@ -737,7 +737,7 @@ describe('the wiring', () => {
     try {
       const app = createApp({
         health: {
-          read: () => boundedRead(pool, 1, async (tx) => (await tx`SELECT pg_sleep(0.2)`) as never),
+          read: () => boundedRead(pool, 1, (tx) => tx`SELECT pg_sleep(0.2)`),
         },
         log: () => {},
       })

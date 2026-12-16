@@ -41,7 +41,10 @@ describe('a transaction of the unit of work', () => {
       return ok('written')
     })
     release.resolve()
-    expect(second).toMatchObject({ ok: false, error: { kind: 'timeout', detail: 'the database did not answer in time' } })
+    expect(second).toMatchObject({
+      ok: false,
+      error: { kind: 'timeout', detail: 'the database did not answer in time' },
+    })
     expect(await first).toEqual(ok('held'))
   })
 
