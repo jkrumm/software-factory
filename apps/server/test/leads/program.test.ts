@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { VERB_CALLERS, VERB_DOCS, verbIndex } from '@software-factory/contract'
@@ -193,6 +193,48 @@ describe('a lead program', () => {
       'Factory, Issue 7: the brief',
     ])
     expect(terminal.labels['factory.program']).toBe('claude-code')
+  })
+
+  test('findMany looks several keys up in one terminal.list with no label filter, finished terminals included', async () => {
+    await withState(statePath, (state) => {
+      const at = (address: string, key: string, live: boolean) => {
+        state.terminals[address] = {
+          address,
+          labels: { 'factory.key': key },
+          state: live ? 'live' : 'finished',
+          status: live ? { state: 'idle' } : null,
+          reported: true,
+          turn: 1,
+          exit_code: live ? null : 0,
+          argv: ['stub-agent'],
+          cwd: dir,
+          env: {},
+          name: key,
+          screen: '',
+          sent: [],
+        }
+      }
+      at('t930', 'lead-20-1', true)
+      at('t931', 'lead-20-2', false)
+    })
+    const listCalls = (): unknown[] => {
+      const log = join(dir, 'calls.jsonl')
+      if (!existsSync(log)) return []
+      return readFileSync(log, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as { tool: string; args: [string, string] })
+        .filter((call) => call.tool === 'hc' && call.args[0] === 'terminal.list')
+        .map((call) => JSON.parse(call.args[1]))
+    }
+    const before = listCalls().length
+    const found = await terminals().findMany(['lead-20-1', 'lead-20-2', 'lead-20-3'])
+    expect(listCalls().slice(before)).toEqual([{ all: true }])
+    expect(found.ok && [...found.value].map(([key, list]) => [key, list.map((t) => t.live)])).toEqual([
+      ['lead-20-1', [true]],
+      ['lead-20-2', [false]],
+      ['lead-20-3', []],
+    ])
   })
 
   test('a session a program of a later release ran is never resumed by another', async () => {

@@ -282,9 +282,7 @@ describe('following the leads', () => {
     const silent = {
       ...w.deps,
       terminals: {
-        // oxlint-disable-next-line typescript/no-misused-spread -- test stub: copies the fake's fields and overrides find
-        ...w.terminals,
-        find: async () => ({ ok: false as const, error: { kind: 'timeout' as const, detail: 'x' } }),
+        findMany: async () => ({ ok: false as const, error: { kind: 'timeout' as const, detail: 'x' } }),
       },
     }
     expect(await followLeads(silent as never)).toBe(0)
@@ -331,22 +329,25 @@ describe('following the leads', () => {
     expect(w.terminals.named).toEqual([])
   })
 
-  test('the lookups run together, not one after the other', async () => {
-    for (let i = 0; i < 4; i++) await running()
-    const delay = 80
-    const slow = {
+  test('the pass looks every running lead up in one call, not one per lead', async () => {
+    for (let i = 0; i < 5; i++) await running()
+    const looks = { find: 0, findMany: [] as number[] }
+    const counted = {
       ...w.deps,
       terminals: {
-        find: async (k: string) => {
-          await new Promise((resolve) => setTimeout(resolve, delay))
+        find: (k: string) => {
+          looks.find++
           return w.terminals.find(k)
+        },
+        findMany: (keys: readonly string[]) => {
+          looks.findMany.push(keys.length)
+          return w.terminals.findMany(keys)
         },
         nameTab: (input: { tab: string; name: string }) => w.terminals.nameTab(input),
       },
     }
-    const began = performance.now()
-    await followLeads(slow as never)
-    expect(performance.now() - began).toBeLessThan(delay * 3)
+    await followLeads(counted as never)
+    expect(looks).toEqual({ find: 0, findMany: [5] })
   })
 
   test('past the naming budget the tabs wait for the next pass; a lost lead is still found gone', async () => {
@@ -358,7 +359,7 @@ describe('following the leads', () => {
     const slow = {
       ...w.deps,
       terminals: {
-        find: (k: string) => w.terminals.find(k),
+        findMany: (keys: readonly string[]) => w.terminals.findMany(keys),
         nameTab: async (input: { tab: string; name: string }) => {
           w.clock.advance(NAME_TABS_BUDGET_MS + 1)
           return w.terminals.nameTab(input)

@@ -204,6 +204,21 @@ export class HcTerminals implements Terminals {
     }
   }
 
+  async findMany(keys: readonly string[]): Promise<Result<Map<string, TerminalInfo[]>>> {
+    const budget = this.budget()
+    try {
+      const listed = await this.rpc('terminal.list', { all: true }, TerminalList, budget)
+      const found = new Map(keys.map((key): [string, TerminalInfo[]] => [key, []]))
+      for (const terminal of listed.terminals) {
+        const list = found.get(terminal.labels['factory.key'] ?? '')
+        if (list) list.push(this.info(terminal))
+      }
+      return ok(found)
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
   async start(input: StartTerminal): Promise<Result<TerminalInfo>> {
     // A prompt that begins with `-` would be read as an option of the program.
     if (input.prompt.startsWith('-')) return err(portError('refused', 'a prompt cannot start with "-"'))
