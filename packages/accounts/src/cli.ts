@@ -982,6 +982,19 @@ export function verbHelp(name: string): string | null {
 
 const HELP_FLAGS = new Set(['--help', '-h'])
 
+/** The `--` flags a verb takes: every one in its usage string, every one that begins a line of its detail, and --help. */
+export function declaredFlags(verb: Verb): Set<string> {
+  const usage = verb.usage.match(/--[a-z][a-z-]*/g) ?? []
+  const detail = verb.detail.flatMap((d) => d.match(/^\s*(--[a-z][a-z-]*)/)?.[1] ?? [])
+  return new Set([...usage, ...detail, '--help'])
+}
+
+/** The first flag of `rest` the verb does not declare. A value never starts with `--` here, so what does is a flag. */
+export function unknownFlag(verb: Verb, rest: string[]): string | null {
+  const declared = declaredFlags(verb)
+  return rest.find((a) => a.startsWith('--') && a.length > 2 && !declared.has(a)) ?? null
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv
   if (cmd === '--version' || cmd === '-V') {
@@ -1004,6 +1017,14 @@ export async function main(argv: string[]): Promise<number> {
   if (rest.some((a) => HELP_FLAGS.has(a))) {
     process.stdout.write(forVerb)
     return 0
+  }
+  // A flag nothing reads would be dropped in silence and the answer given as if it had not been written.
+  const verb = VERBS.find((v) => v.name === cmd)!
+  const unknown = unknownFlag(verb, rest)
+  if (unknown !== null) {
+    const json = unknown.split('=')[0] === '--format' && declaredFlags(verb).has('--json') ? ' (use --json)' : ''
+    console.error(`claude-account ${cmd}: unknown flag ${unknown}; usage: claude-account ${verb.usage}${json}`)
+    return 2
   }
   if (cmd === 'add') return addVerb(rest) // the one verb that starts from no registry
   let reg: Registry

@@ -14,6 +14,7 @@ CLI or its files (the statusline, usage tracker, dashboards, the launchers, the 
 lists the verbs, `claude-account <verb> --help` one in full; `claude-account --version` prints the package and its commit
 (`@software-factory/accounts 0.1.0 (<sha>)`). Exit: 0 ok, 1 negative answer (`session`, `latest`, `health`, `refresh --all`),
 2 usage error, 3 `pick` spill, 4 `pick` with an unreadable registry (it still prints `unset CLAUDE_CONFIG_DIR`).
+A `--` flag its verb does not declare (in its usage line, or at the start of a detail line) is a usage error before any state is read.
 
 | What | Where |
 |-|-|
