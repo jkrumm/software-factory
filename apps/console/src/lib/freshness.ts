@@ -63,7 +63,6 @@ const LABELS: Record<string, string> = {
   decision: 'Decision',
   artifact: 'Artifact',
   errands: 'Errands',
-  'issue-cards': 'Issues',
   seats: 'Seats',
   judgments: 'Judges',
   runway: 'Runway',
