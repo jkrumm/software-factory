@@ -82,6 +82,9 @@ class FakeTerminals implements Terminals {
   async find(k: string) {
     return ok(this.terminals.get(k) ?? [])
   }
+  async findMany(keys: readonly string[]) {
+    return ok(new Map(keys.map((k) => [k, this.terminals.get(k) ?? []] as const)))
+  }
   async start(input: StartTerminal) {
     if (this.startError) return err(this.startError)
     const existing = this.terminals.get(input.key)?.find((t) => t.live)

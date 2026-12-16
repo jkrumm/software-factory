@@ -1,4 +1,4 @@
-import type { LeadAttempt } from '../domains/leads/ports.ts'
+import type { LeadAttempt, TerminalInfo } from '../domains/leads/ports.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { leadKey, tabName } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
@@ -56,14 +56,17 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
   })
   if (!followed.ok) return 0
   const { rows, open } = followed.value
-  // The lookups only read, so they run together: serial, a loaded host's slow `hc` calls add up past the heartbeat's limit.
-  const lookups = await Promise.all(rows.map(({ row }) => deps.terminals.find(leadKey(row.issueId, row.attempt))))
+  // One look for the whole pass: a herdr-core process per lead was a start each, and the pass ran them all at once.
+  const listed =
+    rows.length > 0
+      ? await deps.terminals.findMany(rows.map(({ row }) => leadKey(row.issueId, row.attempt)))
+      : ok(new Map<string, TerminalInfo[]>())
   const namingStart = deps.clock.now().getTime()
   let revivedAny = false
   let lost = 0
-  for (const [index, { row, since, session, issue, title, working }] of rows.entries()) {
+  for (const { row, since, session, issue, title, working } of rows) {
     const name = leadKey(row.issueId, row.attempt)
-    const found = lookups[index]
+    const found = listed.ok ? ok(listed.value.get(name) ?? []) : listed
     if (!found?.ok) continue
     // The label marks a tab the factory made; the name comes from the title, so a lead started before the label carried it is named too.
     for (const { live, tab, tabName: made } of found.value) {

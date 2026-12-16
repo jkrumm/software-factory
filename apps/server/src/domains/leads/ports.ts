@@ -157,6 +157,8 @@ export interface LeadProgram {
 export interface Terminals {
   /** every terminal that carries the key, live or finished */
   find(key: string): Promise<Result<TerminalInfo[]>>
+  /** the same look for many keys in one herdr-core call: each asked key maps to its terminals (empty when it has none); a failed look fails for all of them */
+  findMany(keys: readonly string[]): Promise<Result<Map<string, TerminalInfo[]>>>
   /** the key's running agent if there is one, else a new terminal with the prompt as the program's last argument */
   start(input: StartTerminal): Promise<Result<TerminalInfo>>
   /**
