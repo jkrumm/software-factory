@@ -235,6 +235,31 @@ echo '.basalt/record.txt: written; commit it'
     [`${app}.basalt/record.txt`]: pages.map((page) => `seam cell pages/${page}\n`).join(''),
   })
 
+  test('a record with no basalt-ui still conflicts beside one that is rewritten', async () => {
+    const files = (page: string) => ({
+      [`web/pages/${page}`]: '',
+      ...lines('web/', page, 'z'),
+      ...lines('bare/', page, 'z'),
+    })
+    await git(other(), 'pull', '--quiet', 'origin', 'master')
+    await commit(other(), 'chore: the records', { 'web/pages/z': '', ...lines('web/', 'z'), ...lines('bare/', 'z') })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await git(work, 'rebase', '--quiet', 'origin/master')
+    await write(work, { 'web/node_modules/.bin/basalt-ui': CLI })
+    await chmod(join(work, 'web/node_modules/.bin/basalt-ui'), 0o755)
+    await commit(work, 'feat: a page', files('b'))
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await commit(other(), 'feat: another page', files('a'))
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+
+    const result = await land().done
+
+    expect(result.err).toContain('bare/.basalt/record.txt changed on both sides and no basalt-ui is installed')
+    expect(result.err).toContain('stopped on a conflict')
+    expect(result.code).toBe(1)
+  })
+
   // the install root holds the record; its CLI is its own (`bin` = the root) or a workspace package's
   test.each([
     { layout: 'an app with its own install', app: 'web/', bin: 'web/' },

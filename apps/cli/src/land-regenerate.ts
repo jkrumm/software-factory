@@ -84,7 +84,7 @@ export async function recordsInConflict(
  * What the rebase is told so these records never stop it. A driver of its own: `merge=generated` here would also take the
  * base's side of a marked file in a repo with no rule to rebuild it. A repo's own `.gitattributes` still wins.
  */
-export async function recordDriver(git: Git, root: string): Promise<string[]> {
+export async function recordDriver(git: Git, root: string, records: readonly BasaltRecord[]): Promise<string[]> {
   const path = await git.read([
     'git',
     '-C',
@@ -95,7 +95,8 @@ export async function recordDriver(git: Git, root: string): Promise<string[]> {
     'factory-basalt-attributes',
   ])
   if (!path) return []
-  writeFileSync(path, `**/${RECORD} merge=basalt-record\n`)
+  // each by its own path: a record with no CLI to rewrite it must still conflict
+  writeFileSync(path, records.map((record) => `${record.path} merge=basalt-record\n`).join(''))
   return ['-c', `core.attributesFile=${path}`, '-c', 'merge.basalt-record.driver=true']
 }
 

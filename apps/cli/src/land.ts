@@ -1175,7 +1175,7 @@ class Lander {
       const rewritten = records.filter((found) => found.bin)
       const driver = [
         ...(regenerates ? GENERATED_DRIVER : []),
-        ...(rewritten.length > 0 ? await recordDriver(this.sh, this.repo.root) : []),
+        ...(rewritten.length > 0 ? await recordDriver(this.sh, this.repo.root, rewritten) : []),
       ]
       const ran = await this.sh.run(['git', ...PLAN_DRIVER, ...driver, 'rebase', ...range])
       if (ran.code !== 0) {
