@@ -24,4 +24,5 @@ steps:
   docs-check: { make: docs-check, remote: true } # the step image's bun is package.json's packageManager: the mini's
   unit: { make: test-unit, remote: true } # make test-unit directly (inside check-fast it is the lead's own slot and stays home)
   check-fast: { make: check-fast-steps, remote: true } # `make check-fast` formats and quick-checks at home, then runs this step
+  test: { make: test, remote: false } # the slot of `make test` and `make e2e`: Playwright needs a Chromium the step image lacks, and the Console build it serves is git-ignored and not carried, so it stays on the mini
 hygiene: { probes: [{ name: readme, target: docs-check }] } # the README's shape and result numbers (scripts/readme-check.ts)
