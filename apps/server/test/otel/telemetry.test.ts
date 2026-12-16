@@ -159,6 +159,13 @@ describe('a failing port call', () => {
       }),
     ).toEqual({ loop: 'leads', 'duration.ms': 12, count: 3 })
   })
+
+  test('cleanAttrs lets a routine count through only as calls.<program> with a number', () => {
+    expect(cleanAttrs({ 'calls.git': 3 })).toEqual({ 'calls.git': 3 })
+    expect(cleanAttrs({ 'calls.git': 'x' })).toEqual({})
+    expect(cleanAttrs({ 'calls.has space': 1 })).toEqual({})
+    expect(cleanAttrs({ 'calls.': 1 })).toEqual({})
+  })
 })
 
 describe('what a pass records', () => {
@@ -171,18 +178,51 @@ describe('what a pass records', () => {
     expect(recording.logs).toHaveLength(0)
   })
 
-  test('a pass that changed something is one span with its calls under it, in one trace', async () => {
+  test('a pass that changed something is one span, and its routine calls are counted on it, not exported', async () => {
     await tracePass('leads', async () => {
       await runProcess(['/usr/bin/true'], 5_000)
       markActive()
       return ok('did it')
     })
     const pass = recording.spans.find((s) => s.name === 'loop.leads')
-    const call = recording.spans.find((s) => s.name === 'process.true')
     expect(pass?.parentSpanId).toBeUndefined()
-    expect(call?.parentSpanId).toBe(pass?.spanId ?? 'missing')
-    expect(call?.traceId).toBe(pass?.traceId ?? 'missing')
-    expect(call?.attributes).toMatchObject({ port: 'process', program: 'true', result: 'ok', loop: 'leads' })
+    expect(pass?.attributes).toMatchObject({ count: 1, 'calls.true': 1 })
+    expect(recording.spans.find((s) => s.name === 'process.true')).toBeUndefined()
+  })
+
+  test('a slow, a failed and an agw call under a pass are its children, in one trace; the pass is not marked by the slow one', async () => {
+    const bin = await fakeAgw('echo "{}"')
+    const port = agwPort({ bin })
+    await tracePass('leads', async () => {
+      markActive()
+      await runProcess(['/bin/sleep', '1.1'], 5_000)
+      await runProcess(['/bin/sleep', '5'], 50)
+      await port.run('steward', { question: TITLE } as never, key('steward', 'issue_9'))
+      return ok('did it')
+    })
+    const pass = recording.spans.find((s) => s.name === 'loop.leads')
+    const children = recording.spans.filter((s) => s.parentSpanId === pass?.spanId)
+    expect(children.map((s) => s.name).sort()).toEqual([
+      'agw.factory-steward',
+      'issue.act',
+      'process.sleep',
+      'process.sleep',
+    ])
+    for (const child of children) expect(child.traceId).toBe(pass?.traceId ?? 'missing')
+    expect(pass?.attributes).toMatchObject({ count: 3 })
+    expect(pass?.attributes).not.toHaveProperty('calls.sleep')
+    expect(recording.spans.find((s) => s.name === 'agw.factory-steward')).toMatchObject({ attributes: { port: 'agw' } })
+  })
+
+  test('a failed call in a pass that did nothing else is its child, and the pass is recorded but not marked failed', async () => {
+    await tracePass('leads', async () => {
+      await runProcess(['/bin/sleep', '5'], 50)
+      return ok('looked')
+    })
+    const pass = recording.spans.find((s) => s.name === 'loop.leads')
+    expect(pass).toBeDefined()
+    expect(isFailed(pass)).toBe(false)
+    expect(recording.spans.find((s) => s.name === 'process.sleep')?.parentSpanId).toBe(pass?.spanId ?? 'missing')
   })
 
   test('a failed pass is an error span and one error log with the Result kind', async () => {
@@ -216,17 +256,20 @@ describe('what a pass records', () => {
     expect(recording.logs).toHaveLength(1)
   })
 
-  test('a timed-out process is a failed call; a non-zero exit is an answer, with its code', async () => {
+  test('a timed-out process is a failed call; a fast non-zero exit is counted, a slow one is a span with its code', async () => {
     await runProcess(['/usr/bin/false'], 5_000)
     expect(recording.spans).toHaveLength(0)
     await tracePass('leads', async () => {
       await runProcess(['/usr/bin/false'], 5_000)
+      await runProcess(['/bin/sh', '-c', 'sleep 1.1; exit 3'], 5_000)
       await runProcess(['/bin/sleep', '5'], 50)
       return ok('x')
     })
-    const exit = recording.spans.find((s) => s.name === 'process.false')
+    expect(recording.spans.find((s) => s.name === 'process.false')).toBeUndefined()
+    expect(recording.spans.find((s) => s.name === 'loop.leads')?.attributes).toMatchObject({ 'calls.false': 1 })
+    const exit = recording.spans.find((s) => s.name === 'process.sh')
     expect(isFailed(exit)).toBe(false)
-    expect(exit?.attributes).toMatchObject({ result: 'exit', 'exit.code': 1 })
+    expect(exit?.attributes).toMatchObject({ result: 'exit', 'exit.code': 3 })
     expect(recording.spans.find((s) => s.name === 'process.sleep')).toMatchObject({
       status: { code: SpanStatusCode.ERROR },
     })
@@ -251,6 +294,8 @@ describe('a pass records one issue.act span per Issue it acted on', () => {
     for (const act of acts()) {
       expect(act.parentSpanId).toBe(pass()?.spanId ?? 'missing')
       expect(act.traceId).toBe(pass()?.traceId ?? 'missing')
+      // zero length: the Issue's span carries no duration of its own
+      expect(act.startTime).toEqual(act.endTime)
     }
   })
 
@@ -325,11 +370,15 @@ describe('a loop says what counts as work', () => {
 
 describe('the process span never carries the arguments', () => {
   test('a git verb is named, a path or a message is not', async () => {
+    // the calls fail on a missing working directory, so each one is a span (a routine call is counted, not a span)
+    const missing = join(dir, 'no-such-dir')
     await tracePass('leads', async () => {
       markActive()
-      await runProcess(['/usr/bin/git', '-C', '/tmp/some/work-repo', 'status'], 5_000)
-      await runProcess(['/bin/echo', '/tmp/some/work-repo'], 5_000)
-      await runProcess(['/bin/sh', '-c', 'exit 0 # secret words'], 5_000)
+      await runProcess(['/usr/bin/git', '-C', '/tmp/some/work-repo', 'status'], 5_000, { cwd: missing }).catch(
+        () => undefined,
+      )
+      await runProcess(['/bin/echo', '/tmp/some/work-repo'], 5_000, { cwd: missing }).catch(() => undefined)
+      await runProcess(['/bin/sh', '-c', 'exit 0 # secret words'], 5_000, { cwd: missing }).catch(() => undefined)
       return ok('x')
     })
     const attrs = recording.spans.filter((s) => s.name.startsWith('process.')).map((s) => s.attributes)

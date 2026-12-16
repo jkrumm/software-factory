@@ -84,10 +84,21 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
 /** A string value is one word of safe characters: no space, so no sentence, title or message can pass. */
 const WORD = /^[A-Za-z0-9_.:/-]{1,64}$/
 
+/** A pass's routine calls, counted by program: `calls.git` holds how many ran, a number and nothing else. */
+const ROUTINE_COUNT = /^calls\.[a-z0-9_-]{1,20}$/
+
+/** The program name a routine call is counted under; any other name counts as `other`. */
+const ROUTINE_PROGRAM = /^[a-z0-9_-]{1,20}$/
+
 export function cleanAttrs(attrs: Attrs): Record<string, AttrValue> {
   const clean: Record<string, AttrValue> = {}
   for (const [name, value] of Object.entries(attrs)) {
-    if (!ATTRIBUTE_NAMES.has(name) || value === null || value === undefined) continue
+    if (value === null || value === undefined) continue
+    if (ROUTINE_COUNT.test(name)) {
+      if (typeof value === 'number' && Number.isFinite(value)) clean[name] = value
+      continue
+    }
+    if (!ATTRIBUTE_NAMES.has(name)) continue
     if (typeof value === 'string' && !WORD.test(value)) continue
     if (typeof value === 'number' && !Number.isFinite(value)) continue
     clean[name] = value
@@ -112,8 +123,10 @@ export const telemetryOn = (): boolean => sink !== null
 interface Scope {
   span: OpenSpan | null
   loop: string
-  /** the calls made inside it, kept only if the pass is */
+  /** the calls made inside it that are spans (failed, slow or agw), kept only if the pass is */
   buffer: Call[]
+  /** the routine calls inside it, by program: counted on the pass span as `calls.<program>`, never a span */
+  routine: Map<string, number>
   /** the pass did something: it called agw or changed an Issue */
   active: boolean
   /** the Issues it acted on, by id, with the events or calls on each; one `issue.act` span per Issue when the pass is recorded */
@@ -144,8 +157,19 @@ const traceparentOf = (span: OpenSpan | null): string | null => {
 /** The most Issues one pass records an `issue.act` span for; the pass span's `count` keeps the true total. */
 const MAX_ISSUE_SPANS = 100
 
+/** A port call that takes this long or more is a span of its own inside a pass; a shorter, successful one is counted. 10 times the p95 of the routine programs (git, hc). */
+const SLOW_CALL_MS = 1_000
+
 const actOn = (scope: Scope, issue: string | null | undefined): void => {
   if (issue) scope.issues.set(issue, (scope.issues.get(issue) ?? 0) + 1)
+}
+
+/** A routine call inside a pass: counted by its program, not recorded. */
+const countRoutine = (scope: Scope, call: { name: string; attrs?: Attrs }): void => {
+  const named = call.attrs?.program
+  const program = typeof named === 'string' ? named : call.name.slice(call.name.indexOf('.') + 1)
+  const key = ROUTINE_PROGRAM.test(program) ? program : 'other'
+  scope.routine.set(key, (scope.routine.get(key) ?? 0) + 1)
 }
 
 /**
@@ -238,8 +262,9 @@ const emit = (call: Call, parent: OpenSpan | null): void =>
   close(open({ name: call.name, kind: call.kind, startMs: call.startMs, parent }), call)
 
 /**
- * One loop pass. The calls inside it buffer; at the end the pass and its calls are recorded when the pass failed, a call in it
- * failed, or it did something (`markActive`: it called agw or changed an Issue). A pass that looked and found nothing records
+ * One loop pass. The calls inside it are spans when they failed, were slow or were agw calls, and are counted otherwise; at the
+ * end the pass is recorded when it failed, a call in it failed, or it did something (`markActive`: it called agw or changed an
+ * Issue), with its spans under it and its routine calls as `calls.<program>`. A pass that looked and found nothing records
  * nothing, so the volume follows what happened, not the tick. A failed pass writes one error log and is the one error span; a
  * pass that only holds a failed call is recorded but not marked failed.
  */
@@ -250,7 +275,16 @@ export async function tracePass<E = PortError>(
   if (!sink) return run()
   const startMs = Date.now()
   const span = open({ name: `loop.${loop}`, startMs, parent: null })
-  const scope: Scope = { span, loop, buffer: [], active: false, issues: new Map(), events: 0, failed: false }
+  const scope: Scope = {
+    span,
+    loop,
+    buffer: [],
+    routine: new Map(),
+    active: false,
+    issues: new Map(),
+    events: 0,
+    failed: false,
+  }
   let outcome: Attrs = { result: 'ok' }
   let failed = false
   try {
@@ -278,19 +312,26 @@ export async function tracePass<E = PortError>(
     const endMs = Date.now()
     if (failed) scopes.run(scope, () => logEvent('error', 'loop.pass_failed', outcome))
     if (failed || scope.failed || scope.active) {
+      const routine = [...scope.routine]
+      const routineCount = routine.reduce((sum, [, n]) => sum + n, 0)
       close(span, {
         endMs,
         failed,
         attrs: cleanAttrs({
           loop,
           ...outcome,
-          count: scope.buffer.length + scope.events,
+          count: scope.buffer.length + routineCount + scope.events,
           'duration.ms': endMs - startMs,
+          ...Object.fromEntries(routine.map(([program, n]) => [`calls.${program}`, n])),
         }),
       })
       for (const call of scope.buffer) emit(call, span)
+      // zero length: an issue.act has the pass's end, so grouping by its Issue needs no duration
       for (const [issue, count] of [...scope.issues].slice(0, MAX_ISSUE_SPANS))
-        emit({ name: 'issue.act', startMs, endMs, failed: false, attrs: cleanAttrs({ loop, issue, count }) }, span)
+        emit(
+          { name: 'issue.act', startMs: endMs, endMs, failed: false, attrs: cleanAttrs({ loop, issue, count }) },
+          span,
+        )
     }
   }
 }
@@ -306,8 +347,9 @@ export interface Judged {
 }
 
 /**
- * One port call (`agw`, `process`): a span with its duration and Result kind. Inside a pass it is buffered with the pass; outside
- * one it is recorded only when it failed or was work. A call with `always` (a model run) is recorded outside a pass whatever its
+ * One port call (`agw`, `process`): a span with its duration and Result kind. Inside a pass it is a span under the pass when it
+ * failed, was work or took SLOW_CALL_MS or more, and counted on the pass otherwise; outside one it is recorded only when it failed
+ * or was work. A call with `always` (a model run) is recorded outside a pass whatever its
  * outcome, and its span opens before it runs: `run` is given that span's traceparent, so the child it starts joins the span's
  * trace. Inside a pass `run` is given the pass span's. A failed call writes one log at its failure level (error, or warn for a
  * failure the caller expects) with the port, what it was, the Result kind, the loop and the Issue when known, and no text.
@@ -362,12 +404,13 @@ export async function tracePort<T>(
       attrs: cleanAttrs({ ...(scope ? { loop: scope.loop } : {}), ...attrs }),
     }
     if (scope) {
-      scope.buffer.push(span)
       if (failed) scope.failed = true
       if (work) {
         scope.active = true
         actOn(scope, typeof call.attrs?.issue === 'string' ? call.attrs.issue : null)
       }
+      if (failed || work || endMs - startMs >= SLOW_CALL_MS) scope.buffer.push(span)
+      else countRoutine(scope, call)
     } else if (own) close(own, span)
     else if (failed || work) emit(span, null)
   }
