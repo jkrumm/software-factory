@@ -17,22 +17,29 @@ import {
 // The freshness of what the stream feeds; a query takes one, and its root needs its row in `policy.ts`.
 
 /** A read the change stream keeps current: its changes refetch it, and it polls every 15 s while the stream is not open, once a minute as a safety while it is. */
-export const streamFed: Freshness = { class: 'pushed', fallback: POLL_MS, safety: LIVE_SAFETY_MS }
+export const streamFed = { class: 'pushed', fallback: POLL_MS, safety: LIVE_SAFETY_MS } satisfies Freshness
 
 const statusOf = (error: unknown): number | null => (error instanceof ApiError ? error.status : null)
 
+/** The part of a query a cadence reads here; naming no data type lets one class serve queries of any data. */
+type Errored = { state: { error: unknown } }
+
 /** As `streamFed`, but a read whose last answer was a 404 stops polling: nothing changes under a number no Issue has. */
-export const streamFedUnlessMissing: Freshness = {
+export const streamFedUnlessMissing = {
   class: 'pushed',
-  fallback: (query) => unlessMissing(POLL_MS, statusOf(query.state.error)),
-  safety: (query) => unlessMissing(LIVE_SAFETY_MS, statusOf(query.state.error)),
-}
+  fallback: (query: Errored) => unlessMissing(POLL_MS, statusOf(query.state.error)),
+  safety: (query: Errored) => unlessMissing(LIVE_SAFETY_MS, statusOf(query.state.error)),
+} satisfies Freshness
 
 /** A read the stream's changes refetch and no timer does: a long list that is only on screen now and then. */
-export const streamInvalidated: Freshness = { class: 'pushed', fallback: () => false, safety: false }
+export const streamInvalidated = { class: 'pushed', fallback: () => false, safety: false } satisfies Freshness
 
 /** A read the stream feeds at its own pace: no change refetches it at once, a gap does, and it polls at this interval. */
-export const debounced: Freshness = { class: 'pushed', fallback: ROADMAP_DEBOUNCE_MS, safety: ROADMAP_DEBOUNCE_MS }
+export const debounced = {
+  class: 'pushed',
+  fallback: ROADMAP_DEBOUNCE_MS,
+  safety: ROADMAP_DEBOUNCE_MS,
+} satisfies Freshness
 
 const GREETING = 'hello'
 
