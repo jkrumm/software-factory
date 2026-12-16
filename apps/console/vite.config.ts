@@ -109,6 +109,7 @@ export default defineConfig({
         // defaults: without these two a new worker waits for ever behind the one that controls the open window
         skipWaiting: true,
         clientsClaim: true,
+        importScripts: ['sw-skip-waiting.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
       },
       devOptions: { enabled: false },

@@ -38,48 +38,52 @@ async function openUnderClock(page: Page, url: string): Promise<string> {
   return id
 }
 
-test('a build swapped under an open page is the one on screen once its tab is hidden, with no reload by hand', async ({
-  page,
-  consoleUrl,
-}, info) => {
-  info.setTimeout(patient(90_000))
-  const dir = await mkdtemp(join(tmpdir(), 'console-swap-'))
-  const site = await serveBuild(dir, consoleUrl)
-  try {
-    const before = await openUnderClock(page, site.url)
-    const after = await site.swap(before)
-    expect(after).not.toBe(before)
-    // a minute passes: the window asks for a new worker and takes it, and a reading tab stays on its bundle until it is hidden
-    await expect
-      .poll(
-        async () => {
-          await page.clock.fastForward(10_000).catch(() => undefined)
-          await page
-            .evaluate(
-              `(() => {
+const takeovers = [
+  { name: 'a build swapped under an open page is the one on screen once its tab is hidden, with no reload by hand' },
+  { name: 'a new worker left waiting is asked again and takes over', staysWaiting: true },
+]
+
+for (const { name, staysWaiting } of takeovers) {
+  test(name, async ({ page, consoleUrl }, info) => {
+    info.setTimeout(patient(90_000))
+    const dir = await mkdtemp(join(tmpdir(), 'console-swap-'))
+    const site = await serveBuild(dir, consoleUrl)
+    try {
+      const before = await openUnderClock(page, site.url)
+      const after = await site.swap(before, { staysWaiting })
+      expect(after).not.toBe(before)
+      // a minute passes: the window asks for a new worker and takes it, and a reading tab stays on its bundle until it is hidden
+      await expect
+        .poll(
+          async () => {
+            await page.clock.fastForward(10_000).catch(() => undefined)
+            await page
+              .evaluate(
+                `(() => {
                 Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
                 document.dispatchEvent(new Event('visibilitychange'))
               })()`,
-            )
-            .catch(() => undefined)
-          return buildOf(page)
-        },
-        { timeout: patient(60_000), intervals: [500] },
-      )
-      .toBe(after)
-      .catch(async (error: Error) => {
-        // seen once in CI and not reproduced since (Issue 5575): the next one says how far the new worker got
-        throw new Error(`${error.message}\nworker: ${await workerOf(page)}\n${await site.fetched(after)}`, {
-          cause: error,
+              )
+              .catch(() => undefined)
+            return buildOf(page)
+          },
+          { timeout: patient(60_000), intervals: [500] },
+        )
+        .toBe(after)
+        .catch(async (error: Error) => {
+          // a takeover that never comes says how far the new worker got (Issues 5575 and 7555)
+          throw new Error(`${error.message}\nworker: ${await workerOf(page)}\n${await site.fetched(after)}`, {
+            cause: error,
+          })
         })
-      })
-    await expect(nav(page)).toBeVisible()
-    await expect(page.getByTestId('update-notice')).toHaveCount(0)
-  } finally {
-    await site.stop()
-    await rm(dir, { recursive: true, force: true })
-  }
-})
+      await expect(nav(page)).toBeVisible()
+      await expect(page.getByTestId('update-notice')).toHaveCount(0)
+    } finally {
+      await site.stop()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+}
 
 test('an update that cannot be applied for two minutes says so, and its button loads the new build', async ({
   page,

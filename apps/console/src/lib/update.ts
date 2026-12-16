@@ -81,7 +81,16 @@ export function checkForUpdate(): void {
   const now = Date.now()
   if (now - lastCheckAt < CHECK_THROTTLE_MS) return
   lastCheckAt = now
+  askWaitingWorker()
   void registration?.update().catch(() => undefined)
+}
+
+/**
+ * Chromium activates a new worker when the old one reports no work. A worker that called `skipWaiting` as its script loaded
+ * and missed that report stays installed for good: asked again once installed, it takes over (Issue 7555).
+ */
+function askWaitingWorker(): void {
+  registration?.waiting?.postMessage({ type: 'SKIP_WAITING' })
 }
 
 const hasDraft = (): boolean => [...document.querySelectorAll('textarea')].some((field) => field.value !== '')
