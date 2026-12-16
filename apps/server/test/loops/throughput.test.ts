@@ -144,6 +144,16 @@ describe('the ranking', () => {
     expect(ranked.find((c) => c.kpi === 'step_peak_mib')).toMatchObject({ value: 3000, target: 2048, subject: 'full' })
   })
 
+  test('a figure that prints as its target files nothing; one above it still files', () => {
+    const per = (minutes: number) => [{ project: 'a', minutes, closed: 10, baselineMedian: 0.27 }]
+    // 0.34 is over 1.25 x the median of 0.27, yet it prints as 0.3 against a target of 0.3
+    expect(rankCandidates(facts({ perIssue: per(3.4) })).filter((c) => c.kpi === 'slot_minutes_per_issue')).toEqual([])
+    expect(rankCandidates(facts({ perIssue: per(5) })).find((c) => c.kpi === 'slot_minutes_per_issue')).toMatchObject({
+      value: 0.5,
+      target: 0.3,
+    })
+  })
+
   test('an after is the same figure over another window; a project with nothing in it has none', () => {
     const f = facts({
       days: 3,
