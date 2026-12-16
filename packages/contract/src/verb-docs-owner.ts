@@ -384,7 +384,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   version: {
     task: 'read',
-    line: "the CLI's version",
+    line: "the CLI's version and, in a deployed release, its commit",
     example: 'factory version',
     index: ['owner', 'orchestrator', 'read'],
     callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],

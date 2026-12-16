@@ -6,12 +6,13 @@ import { OPERATIONS } from '../src/generated/operations.ts'
 import { HAND_WRITTEN, run } from '../src/run.ts'
 
 const MAX_BYTES = 2048
+const MAX_GROUP_BYTES = 6144
 
-async function cli(argv: string[]) {
+async function cli(argv: string[], env: Record<string, string> = {}) {
   let out = ''
   let err = ''
   const code = await run(argv, {
-    env: {},
+    env,
     out: (text) => {
       out += text
     },
@@ -32,6 +33,11 @@ const commandOf = (usage: string): string[] => {
 }
 
 const VERBS = [...OPERATIONS.map((op) => [...op.command] as string[]), ...HAND_WRITTEN.map(([u]) => commandOf(u))]
+const AGENT_VERBS = new Set(OPERATIONS.filter((op) => op.callers?.includes('agent')).map((op) => op.command.join(' ')))
+const HAND_VERBS = new Set(HAND_WRITTEN.map(([usage]) => commandOf(usage).join(' ')))
+const GROUPS = [...new Set(VERBS.filter((verb) => verb.length > 1).map((verb) => verb[0] ?? ''))].filter(
+  (group) => group !== 'hook' && group !== 'health',
+)
 
 describe('verb help', () => {
   test('every verb answers --help in at most 2 KB with an example', async () => {
@@ -90,6 +96,32 @@ describe('verb help', () => {
     expect(op.bodySchema).toBe(NewIssueBody)
     const { properties } = bodyJsonSchema(op) as { properties: { facts: Record<string, unknown> } }
     expect(properties.facts['x-shape']).toBe(`{${FACTS_KEYS.map((k) => k.key).join(', ')}}`)
+  })
+
+  test('every group help fits 6 KB, lists each verb its caller may call, and names the one-verb help', async () => {
+    const problems: string[] = []
+    const agentGroups = GROUPS.filter((group) =>
+      [...AGENT_VERBS, ...HAND_VERBS].some((command) => command.split(' ')[0] === group),
+    )
+    for (const group of GROUPS) {
+      for (const caller of ['owner', 'agent'] as const) {
+        if (caller === 'agent' && !agentGroups.includes(group)) continue
+        const { code, out } = await cli([group, '--help'], caller === 'agent' ? { FACTORY_SESSION: 'x' } : {})
+        const bytes = Buffer.byteLength(out)
+        if (code !== 0) problems.push(`${caller} ${group}: exit ${code}`)
+        if (bytes > MAX_GROUP_BYTES) problems.push(`${caller} ${group}: ${bytes} bytes`)
+        if (!out.includes(`factory ${group} <verb> --help: one verb in full`))
+          problems.push(`${caller} ${group}: no one-verb line`)
+        const lines = out.split('\n').map((line) => line.trim())
+        for (const verb of VERBS.filter((v) => v[0] === group && v.length > 1)) {
+          const command = verb.join(' ')
+          if (caller === 'agent' && !AGENT_VERBS.has(command) && !HAND_VERBS.has(command)) continue
+          if (!lines.some((line) => line === command || line.startsWith(`${command} `)))
+            problems.push(`${caller}: ${command} not listed`)
+        }
+      }
+    }
+    expect(problems).toEqual([])
   })
 
   test('every noun has a group help', async () => {

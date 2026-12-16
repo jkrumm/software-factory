@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { type ParseArgsOptionsConfig, parseArgs } from 'node:util'
 import {
   CALLER_CLASSES,
@@ -84,7 +85,7 @@ const aliasHelp = (operations: readonly Operation[]): string[] =>
 const firstSentence = (text: string): string => text.split(/\.(?:\s|$)/)[0] ?? text
 
 export const HAND_WRITTEN: readonly [string, string][] = [
-  ['version', "the CLI's version"],
+  ['version', "the CLI's version and, in a deployed release, its commit"],
   ['role list', 'the role table: role, tier, effort (the tracked file, no server)'],
   ['role get <role>', 'one role: {"role", "tier", "effort"}; unknown is exit 4'],
   [
@@ -300,9 +301,52 @@ function groupHelp(group: string, entries: readonly Entry[]): string | null {
     `usage: ${BIN} ${group} <verb> [flags]`,
     ...(note ? ['', note] : []),
     '',
-    ...own.map((e) => `  ${e.usage.padEnd(width)}${e.summary}`),
+    ...own.map((e) => `  ${e.usage.padEnd(width)}${clauseOf(e.summary)}`),
+    '',
+    `${BIN} ${group} <verb> --help: one verb in full`,
     '',
   ].join('\n')
+}
+
+/** A group lists each verb's first clause: the summary up to the first ": ", "; " or ". " outside parentheses. */
+const CLAUSE_ENDS = [': ', '; ', '. ']
+const CLAUSE_MAX = 80
+const ELLIPSIS = '...'
+
+function clauseEnd(summary: string): number {
+  let depth = 0
+  for (let i = 0; i < summary.length; i++) {
+    const char = summary[i]
+    if (char === '(') depth++
+    else if (char === ')') depth--
+    else if (depth === 0 && CLAUSE_ENDS.some((end) => summary.startsWith(end, i))) return i
+  }
+  return summary.length
+}
+
+/** The first clause of a summary, at most CLAUSE_MAX characters, ending in "..." when anything was cut. */
+function clauseOf(summary: string): string {
+  const head = summary.slice(0, clauseEnd(summary))
+  if (head.length === summary.length && head.length <= CLAUSE_MAX) return head
+  if (head.length <= CLAUSE_MAX - ELLIPSIS.length) return `${head}${ELLIPSIS}`
+  const fit = head.slice(0, CLAUSE_MAX - ELLIPSIS.length)
+  const at = fit.lastIndexOf(' ')
+  return `${(at > 0 ? fit.slice(0, at) : fit).trimEnd()}${ELLIPSIS}`
+}
+
+/** The commit of the release a deployed executable runs: releases/<sha>/bin/factory (scripts/deploy.sh); undefined anywhere else. */
+const RELEASE_BIN = /\/([0-9a-f]{40})\/bin\/factory$/
+
+function realPath(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
+}
+
+function releaseOf(execPath: string): string | undefined {
+  return RELEASE_BIN.exec(realPath(execPath))?.[1]
 }
 
 /**
@@ -655,7 +699,12 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     const format = formatOf(parsed.values.format)
 
     if (words.length === 1 && words[0] === 'version') {
-      io.out(render(format, { version: pkg.version }, pkg.version))
+      const release = releaseOf(io.execPath?.() ?? process.execPath)
+      io.out(
+        release
+          ? render(format, { version: pkg.version, release }, `${pkg.version} ${release}`)
+          : render(format, { version: pkg.version }, pkg.version),
+      )
       return EXIT.ok
     }
     if (words[0] === 'role') {

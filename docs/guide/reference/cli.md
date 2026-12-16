@@ -325,4 +325,4 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
-| `factory version` | the CLI's version |
+| `factory version` | the CLI's version and, in a deployed release, its commit |

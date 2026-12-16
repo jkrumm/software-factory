@@ -70,7 +70,7 @@ const RELEASE = [
 
 describe('plan templates', () => {
   test('the help of plan new and the format page name every template', async () => {
-    const help = (await cli(['plan', '--help'], dir)).out
+    const help = (await cli(['plan', 'new', '--help'], dir)).out
     const page = (await cli(['plan', 'schema'], dir)).out
     for (const name of Object.keys(TEMPLATES)) {
       expect(help).toContain(name)
