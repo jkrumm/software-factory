@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { giveSlotBack, recordStepCost, touchSlot } from '../../src/app/capacity-slots.ts'
-import { DEFAULT_PRIOR_MIB, stepKindOf, stepNameOf, stepPrior } from '../../src/domains/capacity/costs.ts'
+import {
+  DEFAULT_PRIOR_MIB,
+  namedProjectOf,
+  stepKindOf,
+  stepNameOf,
+  stepPrior,
+} from '../../src/domains/capacity/costs.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 const AT = new Date('2026-11-14T12:00:00Z')
@@ -26,6 +32,23 @@ describe('the name a step is learned under', () => {
     expect(stepNameOf('check-fast quick', WORKTREE, 'p', declared)).toBe('p check-fast quick')
     expect(stepNameOf('red', WORKTREE, 'p', declared)).toBe('red')
     expect(stepNameOf('check-fast', '/src/p', 'p')).toBe('check-fast')
+  })
+
+  test('a hook name of a run made in another directory names its project; any other name does not', () => {
+    const projects = [{ repo: '/src/app' }, { repo: '/src/tools' }]
+    const [app] = projects
+    const named = (name: string, cwd = '/src/app') => namedProjectOf(projects, name, cwd, app)?.repo
+    expect(named('tools make check')).toBe('/src/tools')
+    expect(named('tools make check-fast quick')).toBe('/src/tools')
+    expect(named('tools static')).toBe('/src/tools')
+    expect(named('app make check')).toBe('/src/app')
+    // a lead's own step that happens to start with a project's name, and a directory that is no project
+    expect(named('tools tests')).toBeUndefined()
+    expect(named('tools check')).toBeUndefined()
+    expect(named('other make check')).toBeUndefined()
+    // a subdirectory of the caller's own project that shares a project's name
+    expect(named('tools make check', '/src/app/packages/tools')).toBeUndefined()
+    expect(namedProjectOf(projects, 'tools make check', '/tmp/x', undefined)?.repo).toBe('/src/tools')
   })
 
   test('a step with nothing learned is sized by its kind, then its project, then the default', () => {
@@ -111,6 +134,22 @@ describe('a step is sized from its project', () => {
     expect(guess.why).toContain("a guess: the project's largest step")
     const kind = value(await touchSlot(deps(), { id: 'd', name: 'p more unit', cwd: '/src/p' }))
     expect(kind.why).toContain('a guess: the largest step of this kind')
+  })
+
+  test("a `make -C` run of another project is that project's cost, without the caller's commit", async () => {
+    await world.db.sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('tools', '/src/tools', 'file', '{"apiVersion":"factory/v2","name":"tools"}'::jsonb)`
+    const cost = { cwd: '/src/p', commit: 'e5d497b', branch: 'master', dirty: false, cpuSeconds: 1, durationMs: 1000 }
+    const rest = { waitMs: 0, exitCode: 0 }
+    value(await recordStepCost(deps(), { ...cost, ...rest, name: 'tools make check', peakRssMib: 1002 }))
+    value(await recordStepCost(deps(), { ...cost, ...rest, name: 'p test', peakRssMib: 600 }))
+    const rows = await world.db.sql`
+      SELECT name, repo, vcs_ref_head_revision AS commit, branch FROM factory.step_costs ORDER BY name`
+    expect([...rows]).toEqual([
+      { name: 'p test', repo: '/src/p', commit: 'e5d497b', branch: 'master' },
+      { name: 'tools make check', repo: '/src/tools', commit: null, branch: null },
+    ])
   })
 
   test('waiters of one step name in two repos keep one line order, so a free slot is taken (issue 5678)', async () => {

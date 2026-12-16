@@ -100,6 +100,26 @@ export function stepNameOf(
   return `${project}${space === -1 ? '' : name.slice(space)}`
 }
 
+/** The names the test-slot hook gives a run by the directory it executes in, make's `-C` included. */
+const DIRECTORY_STEP = /^(\S+) (?:make \S+|static)(?: quick)?$/
+
+/**
+ * The project a step's own name names: `dotfiles make check` run with `make -C` from another checkout is dotfiles' step,
+ * though the caller's directory is where its session stands. Undefined for any other shape (`paper tests` in another repo
+ * is that repo's own step), and for a directory of that name inside the caller's own project (`held`).
+ */
+export function namedProjectOf<P extends { repo: string }>(
+  projects: readonly P[],
+  name: string,
+  cwd: string | null | undefined,
+  held: P | undefined,
+): P | undefined {
+  const named = DIRECTORY_STEP.exec(name)?.[1]
+  if (named === undefined) return undefined
+  if (held && cwd?.slice(held.repo.length).split('/').includes(named)) return undefined
+  return projects.find((project) => project.repo.split('/').at(-1) === named)
+}
+
 /** The last word of a step's name: what it runs (`unit`, `make check-fast`'s `check-fast`). */
 export const stepKindOf = (name: string): string => name.slice(name.lastIndexOf(' ') + 1)
 

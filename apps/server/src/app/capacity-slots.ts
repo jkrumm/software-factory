@@ -5,6 +5,7 @@ import {
   learnedCores,
   learnedPeakMib,
   learnedRunMs,
+  namedProjectOf,
   SAMPLE_MAX_AGE_MS,
   stepKindOf,
   stepNameOf,
@@ -98,6 +99,16 @@ async function ownerOf(deps: PlanningDeps, cwd: string | undefined) {
     ),
   )
   return found.ok ? found.value : undefined
+}
+
+/** The project a step counts under: the one its name names (`namedProjectOf`), else the one holding the caller. */
+function stepOwnerIn<P extends { repo: string }>(
+  projects: readonly P[],
+  name: string,
+  cwd: string | null | undefined,
+): P | undefined {
+  const held = ownerIn(projects, cwd ?? undefined)
+  return namedProjectOf(projects, name, cwd, held) ?? held
 }
 
 async function projectsOf(deps: PlanningDeps) {
@@ -559,7 +570,7 @@ export async function touchSlot(
         await capacity.recordSlotWait({
           at: now,
           name: input.name,
-          repo: owner?.repo ?? null,
+          repo: stepOwnerIn(projects, input.name, input.cwd)?.repo ?? null,
           cwd: input.cwd ?? null,
           outcome: 'granted',
           waitMs: waited.ms,
@@ -1100,9 +1111,13 @@ export async function recordStepCost(
   input: Omit<StepCostRow, 'at' | 'repo' | 'cwd'> & { cwd?: string | undefined },
   file?: SignalFiler,
 ): Promise<Result<true, PortError>> {
-  const { cwd, ...cost } = input
-  const owner = await ownerOf(deps, cwd)
+  const { cwd, commit, branch, dirty, ...measured } = input
+  const projects = await projectsOf(deps)
+  const held = ownerIn(projects, cwd)
+  const owner = stepOwnerIn(projects, measured.name, cwd)
   const repo = owner?.repo ?? null
+  // the caller read its git state where it stands: another project's commit is not the step's
+  const cost = held && held !== owner ? measured : { ...measured, commit, branch, dirty }
   const stored = await deps.uow.run(async ({ capacity }) => {
     // a worktree's step is stored under its project's name, so every lead's run teaches the same step
     const name = stepNameOf(cost.name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
@@ -1195,7 +1210,7 @@ export async function giveSlotBack(deps: PlanningDeps, id: string): Promise<Resu
       await capacity.recordSlotWait({
         at: deps.clock.now(),
         name: left.name,
-        repo: ownerIn(projects, left.cwd ?? undefined)?.repo ?? null,
+        repo: stepOwnerIn(projects, left.name, left.cwd)?.repo ?? null,
         cwd: left.cwd,
         outcome: 'gave_up',
         waitMs: Object.values(left.waitSplit).reduce((sum, v) => sum + v, 0),
