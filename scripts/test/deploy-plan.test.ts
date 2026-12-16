@@ -66,8 +66,7 @@ describe.skipIf(!canRun)('the plans', () => {
     expect(out).toMatch(/ln -sf \S+\/bin\/factory \S+\/factory\b/)
     expect(out).toContain('scripts/launch.sh')
     expect(out).toContain('scripts/launch-door.sh')
-    expect(out).toContain('packages/accounts/bin/claude-account.ts')
-    expect(out).toContain('claude-account-next')
+    expect(out).not.toContain('claude-account-next')
     expect(out).toContain('packages/accounts/dist/claude-account')
     expect(out).toMatch(
       /door: apps\/door from (?:[0-9a-f]{12}|<origin\/rewr), launcher .*launch-door\.sh, credentials: FACTORY_DOOR_TOKEN from its \.env\.door\.tpl/,

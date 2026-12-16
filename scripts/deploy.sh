@@ -60,9 +60,8 @@ CLI_BIN="bin/factory"
 BIN_DIR="$HOME/.local/bin"
 CLI_LINK="$BIN_DIR/factory"
 # The Claude account picker (packages/accounts). The live `claude-account` is dotfiles' link into `current` (`make claude-account-link`),
-# so a deploy or a rollback changes what every caller runs. This script links the same entry as `claude-account-next`.
+# so a deploy or a rollback changes what every caller runs.
 ACCOUNTS_ENTRY="packages/accounts/bin/claude-account.ts"
-ACCOUNTS_LINK="$BIN_DIR/claude-account-next"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 HEALTH_URL="http://127.0.0.1:$PORT/health"
 # A cold start migrates the schema first. 60 s was enough on an idle host and not at a load of 200+ (issue 885: the new release
@@ -106,20 +105,6 @@ read_sha() { [[ -f "$1" ]] && tr -d '[:space:]' < "$1"; }
 write_atomic() { # $1 path, $2 content
   local tmp="$1.tmp.$$"
   printf '%s\n' "$2" > "$tmp" && mv -f "$tmp" "$1"
-}
-
-# `claude-account-next` -> the release's picker (packages/accounts). A failure is a warning: the picker is not the service. A regular file
-# there is somebody's own build: left alone.
-link_accounts() {
-  if [[ -e "$ACCOUNTS_LINK" && ! -L "$ACCOUNTS_LINK" ]]; then
-    log "WARNING: $ACCOUNTS_LINK is a regular file; leaving it"
-    return 0
-  fi
-  if [[ ! -e "$CURRENT/$ACCOUNTS_ENTRY" ]]; then
-    log "WARNING: $CURRENT has no $ACCOUNTS_ENTRY (a release from before the picker): $ACCOUNTS_LINK not linked"
-    return 0
-  fi
-  ln -sf "$CURRENT/$ACCOUNTS_ENTRY" "$ACCOUNTS_LINK" || log "WARNING: linking $ACCOUNTS_LINK failed"
 }
 
 # The dotfiles heartbeat pages on every restart of a KeepAlive job; one epoch line marks this one deliberate.
@@ -688,7 +673,6 @@ rollback() {
     act "on failure: boot ${live:-none} again, exit 1"
     act ln -sfn "$release" "$CURRENT"
     act ln -sf "$CURRENT/$CLI_BIN" "$CLI_LINK"
-    act ln -sf "$CURRENT/$ACCOUNTS_ENTRY" "$ACCOUNTS_LINK"
     act "write $SHA_FILE ($prev), $PREV_FILE (${live:-none}) and $STARTED_FILE (the start of this rollback): the two shas trade places"
     log "rendered $DOOR_PLIST (the door of the previous release):"
     render_plist "$(door_template_of "$release")" "$release" "$prev"
@@ -726,7 +710,6 @@ rollback() {
     mark_up
     ln -sfn "$release" "$CURRENT" || die "updating $CURRENT failed"
     ln -sf "$CURRENT/$cli_rel" "$CLI_LINK" || die "linking $CLI_LINK failed"
-    link_accounts
     [[ -z "$live" ]] || write_atomic "$PREV_FILE" "$live"
     write_atomic "$SHA_FILE" "$prev" || die "writing $SHA_FILE failed"
     write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
@@ -787,7 +770,6 @@ main() {
     act "on failure: print the log tails, boot the previous release again (${old:-none}), exit 1"
     act ln -sfn "$RELEASES/$sha" "$CURRENT"
     act ln -sf "$CURRENT/$CLI_BIN" "$CLI_LINK"
-    act ln -sf "$CURRENT/$ACCOUNTS_ENTRY" "$ACCOUNTS_LINK"
     act "write $SHA_FILE ($sha), $PREV_FILE (${old:-none}) and $STARTED_FILE (the start of this switch)"
     log "rendered $DOOR_PLIST (the door, from the same release):"
     render_plist "$(door_template_of "$SELF_DIR/..")" "$RELEASES/$sha" "$sha"
@@ -895,7 +877,6 @@ main() {
   ln -sfn "$release" "$CURRENT" || die "updating $CURRENT failed"
   if [[ -n "$old" && "$old" != "$sha" ]]; then write_atomic "$PREV_FILE" "$old"; fi
   ln -sf "$CURRENT/$CLI_BIN" "$CLI_LINK" || die "linking $CLI_LINK failed"
-  link_accounts
   write_atomic "$SHA_FILE" "$sha" || die "writing $SHA_FILE failed"
   write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
   deploy_door "$release" "$sha"

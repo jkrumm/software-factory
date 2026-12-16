@@ -689,8 +689,7 @@ that a usage sample older than 30 minutes, or a missing one, admits nothing, the
 ## Installing
 
 - **On the mini** `~/.local/bin/claude-account` links to `~/.software-factory/current/packages/accounts/bin/claude-account.ts` (dotfiles
-  `make claude-account-link`), so every `make deploy` and `make rollback` moves it. The deploy also links the same entry as
-  `claude-account-next` (a regular file at that path is left alone). The release holds the dependencies, so the entry runs as it is.
+  `make claude-account-link`), so every `make deploy` and `make rollback` moves it. The release holds the dependencies, so the entry runs as it is.
 - **Without the factory** (the MacBook has no checkout): the deploy builds one file beside the CLI entry, `<release>/packages/accounts/dist/claude-account` (`make accounts-bundle`, `ACCOUNTS_OUT=<path>`,
   builds it from a checkout), that runs with bun alone: no checkout, no `node_modules`, the commit baked in. Copy it to `~/.local/bin/claude-account`.
   The package has no runtime dependency outside itself, so the file runs with bun alone; from an empty directory it answers `--version` and `usage --json` (`test/bundle.test.ts`).
