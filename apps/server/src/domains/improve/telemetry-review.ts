@@ -1,4 +1,4 @@
-import { MAX_TEXT_CHARS, type WaitKind } from '@software-factory/contract'
+import { MAX_TEXT_CHARS, STALL_CAUSES } from '@software-factory/contract'
 import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 
 /**
@@ -180,15 +180,7 @@ const DAY_MS = 86_400_000
 /** A wait this old on the clock, a pause or a machine stall means nobody is working on the fault today. */
 export const ASLEEP_AFTER_MS = DAY_MS
 /** The clock, the owner's pause and the machine stalls; a dependency, decision, review, errand or external wait still covers. */
-export const ASLEEP_REASONS: ReadonlySet<string> = new Set<WaitKind>([
-  'timer',
-  'paused',
-  'wall',
-  'unreported',
-  'blocked',
-  'lead_gone',
-  'regressed',
-])
+export const ASLEEP_REASONS: ReadonlySet<string> = new Set([...STALL_CAUSES, 'timer', 'paused'])
 
 /** Whether an open Issue in this wait no longer counts as covering a fault. */
 export const isAsleep = (wait: { reason: string; since: Date } | null, now: Date): boolean =>

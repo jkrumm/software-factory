@@ -265,13 +265,20 @@ async function askProduct(
         keyFor: (round) => review.keyFor(round),
       })
       if (plan.kind !== 'claimed') return ok({ plan, open: [], left: [] })
-      const issues = await stores.loopReads.openIssues(project.project, NO_ISSUE, TELEMETRY_OPEN_LIMIT, now)
       const waits = await stores.loopReads.waitingSince(project.project)
       const asleep = new Set(waits.filter((wait) => isAsleep(wait, now)).map((wait) => wait.issue))
+      // read past the cap by the asleep ones, so it holds that many Issues which still cover
+      const issues = await stores.loopReads.openIssues(
+        project.project,
+        NO_ISSUE,
+        TELEMETRY_OPEN_LIMIT + asleep.size,
+        now,
+      )
       return ok({
         plan,
         open: issues
           .filter((issue) => !asleep.has(issue.id))
+          .slice(0, TELEMETRY_OPEN_LIMIT)
           .map((issue) => ({ id: issue.id, title: scrub(issue.title).slice(0, 500) || issue.id })),
         left: issues.filter((issue) => asleep.has(issue.id)).map((issue) => issue.id),
       })
