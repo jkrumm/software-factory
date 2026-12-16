@@ -155,6 +155,8 @@ export const ShipAnswer = z
     evidence: z.array(QualityEvidence),
     /** a repeat of the call that states other lines than the first ship stored: the stored lines stand, a stated line is never replaced */
     acceptanceKept: z.boolean().optional(),
+    /** a repeat of the call that states Decided or Idea lines other than the first ship stored: the stored lines stand, a stated line is never replaced */
+    decidedKept: z.boolean().optional(),
   })
   .meta({ id: 'ShipAnswer' })
 export type ShipAnswer = z.infer<typeof ShipAnswer>

@@ -129,7 +129,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
               ? status(409, out.body)
               : status(503, out.body)
         }
-        const { result, detail, issue, evidence, acceptanceKept } = shipped.value
+        const { result, detail, issue, evidence, acceptanceKept, decidedKept } = shipped.value
         if (result === 'refused') return status(409, REFUSED(detail))
         return status(
           200,
@@ -138,6 +138,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
             issue: issueOf(issue),
             evidence: evidence.map(evidenceOf),
             ...(acceptanceKept ? { acceptanceKept } : {}),
+            ...(decidedKept ? { decidedKept } : {}),
           }),
         )
       },

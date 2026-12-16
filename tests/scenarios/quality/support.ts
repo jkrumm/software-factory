@@ -158,7 +158,14 @@ export async function ship(
   server: ServerProcess,
   id: string,
   /** no `commits`: the server finds what the Issue's branches landed */
-  body: { attempt?: number; call: string; commits?: string[]; acceptance?: string[] },
+  body: {
+    attempt?: number
+    call: string
+    commits?: string[]
+    acceptance?: string[]
+    decided?: string[]
+    idea?: string[]
+  },
   /** command-line flags after the body: `--met`, `--not-met`, `--acceptance`, in the order they should be stated */
   flags: string[] = [],
 ): Promise<Answer<ShipAnswer>> {

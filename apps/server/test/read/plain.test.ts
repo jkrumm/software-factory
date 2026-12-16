@@ -273,6 +273,8 @@ describe('the read token', () => {
           commits: ['secret'],
           review: { present: true, note: 'secret' },
           acceptance: [{ status: 'not_met', text: 'secret' }],
+          decided: ['secret. Revert: secret'],
+          idea: ['secret. Why: secret'],
           watch: {
             startedAt: '2026-11-07T10:03:00.000Z',
             windowMs: 60000,
@@ -289,6 +291,8 @@ describe('the read token', () => {
           commits: [],
           review: { present: false, note: null },
           acceptance: null,
+          decided: [],
+          idea: [],
           watch: null,
           checks: [],
         },
@@ -312,7 +316,13 @@ describe('the read token', () => {
     expect(red.triage[0]).toMatchObject({ outcome: 'filed', kind: 'request', origin: 'you', link: null })
     expect(red.notes[0]).toMatchObject({ text: '', delivered: true })
     expect(red.artifacts[0]).toMatchObject({ id: 'artifact_1', revisions: 2, verdict: 'looks_good' })
-    expect(red.shipping[0]).toMatchObject({ result: 'accepted', commits: [], watch: { answer: 'passed' } })
+    expect(red.shipping[0]).toMatchObject({
+      result: 'accepted',
+      commits: [],
+      decided: [],
+      idea: [],
+      watch: { answer: 'passed' },
+    })
     expect(red.shipping[1]?.detail).toBe('')
     expect(red.errands[0]).toMatchObject({
       id: 'errand_1',

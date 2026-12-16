@@ -112,6 +112,37 @@ describe('ship: the gate', () => {
     expect(same.err).not.toContain('the stored lines stand')
   })
 
+  test('a repeat of the call that states other Decided lines keeps the stored ones; issue show lists them', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'repeat-decided')
+    const sha = await commit(it.lw, 'src/decided.ts', 'export const decided = 1\n', 'feat: decided')
+    const first = ['Took A. Revert: git revert it']
+    await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha], decided: first })
+
+    const other = await ship(it.lw.world, it.lw.server, id, {
+      call: 'ship-1',
+      commits: [sha],
+      decided: ['Took B. Revert: drop it'],
+    })
+    expect(other.code).toBe(0)
+    expect(other.json.result).toBe('replayed')
+    expect(other.json.decidedKept).toBe(true)
+    expect(other.err).toContain('decided: this repeat of the call states other')
+
+    const same = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha], decided: first })
+    expect(same.json.decidedKept).toBeUndefined()
+
+    const detail = await factory(it.lw.world, ['issue', 'show', id, '--format', 'json'], {
+      FACTORY_URL: it.lw.server.url,
+    })
+    const stored = JSON.parse(detail.out) as { shipping: { result: string; decided: string[] }[] }
+    expect(stored.shipping.filter((line) => line.result === 'accepted').at(-1)?.decided).toEqual(first)
+    const plain = await factory(it.lw.world, ['issue', 'show', id, '--format', 'plain'], {
+      FACTORY_URL: it.lw.server.url,
+    })
+    expect(plain.out).toContain('decided:\tTook A. Revert: git revert it')
+  })
+
   test('--met and --not-met state lines in the order given; beside them a bare --acceptance line with neither status is refused and nothing is sent', async () => {
     await scriptReview(it.lw.world, 'covered')
     const id = await workingIssue(it.lw, 'met-flags')

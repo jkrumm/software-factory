@@ -87,6 +87,8 @@ export interface ShipAnswer {
   evidence: StoredEvidence[]
   /** a repeat of the call that states other lines than the first ship stored: the stored lines stand */
   acceptanceKept?: boolean
+  /** a repeat of the call that states Decided or Idea lines other than the first ship stored: the stored lines stand */
+  decidedKept?: boolean
 }
 
 /** What an owner gate's ship is refused with until its lead has submitted a Spec. */
@@ -117,6 +119,19 @@ const shipped = (input: Pick<ShipInput, 'attempt' | 'decided' | 'idea'>): AnyIss
 function storedLines(evidence: readonly StoredEvidence[]): readonly { status: string; text: string }[] {
   const line = evidence.find((one): one is Extract<StoredEvidence, { kind: 'acceptance' }> => one.kind === 'acceptance')
   return line?.payload.statements ?? []
+}
+
+const sameTexts = (stored: unknown, stated: readonly string[] | undefined): boolean => {
+  const have = Array.isArray(stored) ? stored : []
+  const want = stated ?? []
+  return have.length === want.length && have.every((text, i) => text === want[i])
+}
+
+/** Whether a repeat states Decided or Idea lines the stored `shipped` event does not hold: an event is never rewritten. */
+function statesOtherLines(payload: unknown, input: Pick<ShipInput, 'decided' | 'idea'>): boolean {
+  const stored = (payload ?? {}) as { decided?: unknown; idea?: unknown }
+  const stated = (input.decided?.length ?? 0) + (input.idea?.length ?? 0) > 0
+  return stated && !(sameTexts(stored.decided, input.decided) && sameTexts(stored.idea, input.idea))
 }
 
 const sameLines = (
@@ -438,12 +453,14 @@ export async function shipIssue(
       const stored = storedLines(evidence)
       const acceptanceKept =
         stored.length > 0 && input.acceptance.statements.length > 0 && !sameLines(stored, input.acceptance.statements)
+      const decidedKept = recorded.value.result === 'replayed' && statesOtherLines(recorded.value.event.payload, input)
       return ok({
         result: resultOf(recorded.value),
         detail: recorded.value.event.detail,
         issue: recorded.value.issue,
         evidence,
         ...(acceptanceKept ? { acceptanceKept } : {}),
+        ...(decidedKept ? { decidedKept } : {}),
       })
     })
   }

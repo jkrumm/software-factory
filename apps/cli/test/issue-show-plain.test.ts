@@ -43,6 +43,23 @@ describe('issue show --format plain', () => {
     )
   })
 
+  test('the stored Decided and Idea lines of the accepted ship are printed, one line each', () => {
+    const shipped = recorded('shipped-5153') as { shipping: object[] }
+    const withLines = {
+      ...shipped,
+      shipping: shipped.shipping.map((ship) => ({
+        ...ship,
+        decided: ['Took A. Revert: git revert it', 'Took B. Revert: drop the flag'],
+        idea: ['Cache it. Why: slow'],
+      })),
+    }
+    const lines = issueShowPlain(withLines).split('\n')
+    expect(lines).toContain('decided:\tTook A. Revert: git revert it')
+    expect(lines).toContain('decided:\tTook B. Revert: drop the flag')
+    expect(lines).toContain('idea:\tCache it. Why: slow')
+    expect(lines.at(-1)).toBe('more:\tsessions, triage, notes and artifacts: --format json')
+  })
+
   test('a shipped Issue has no wait and states its accepted ship in one line', () => {
     const lines = issueShowPlain(recorded('shipped-5153')).split('\n')
     expect(lines[0]).toBe('issue_5153\tclosed\tdone\tsoftware-factory\thaiku high (light)')

@@ -191,6 +191,8 @@ export async function loadShipping(sql: SQL, issue: string): Promise<ReadShipLin
   if (ships.length === 0) return []
   const proof: { source_key: string; kind: string; payload: unknown }[] = await sql`
     SELECT source_key, kind, payload FROM factory.quality_evidence WHERE issue_id = ${issue}`
+  const stated: { key: string; payload: unknown }[] = await sql`
+    SELECT key, payload FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'shipped' AND result = 'applied'`
   const watches: WatchRow[] = await sql`
     SELECT key, started_at, window_ms::text AS window_ms, answer, answered_at FROM factory.quality_watches
     WHERE issue_id = ${issue} ORDER BY started_at, watch`
@@ -210,6 +212,7 @@ export async function loadShipping(sql: SQL, issue: string): Promise<ReadShipLin
       ship.result === 'accepted'
         ? watches.find((w) => w.started_at >= ship.at && (!nextAt || w.started_at < nextAt))
         : undefined
+    const lines = ship.result === 'accepted' ? stated.find((one) => one.key === ship.event_key)?.payload : undefined
     const checks: ReadCheckLine[] = watch ? runs.filter((run) => run.watch_key === watch.key).map(checkLine) : []
     return {
       at: ship.at.toISOString(),
@@ -219,6 +222,8 @@ export async function loadShipping(sql: SQL, issue: string): Promise<ReadShipLin
       commits: isRecord(commits) ? strings(commits.commits) : strings(ship.reported),
       review: reviewOf(own('review')),
       acceptance: acceptanceOf(own('acceptance')),
+      decided: isRecord(lines) ? strings(lines.decided) : [],
+      idea: isRecord(lines) ? strings(lines.idea) : [],
       watch: watch
         ? {
             startedAt: watch.started_at.toISOString(),
