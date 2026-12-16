@@ -221,7 +221,8 @@ export async function checkRetiredWords(root: string, allowText: string): Promis
   const files = (await Promise.all(SCANNED.map((dir) => filesUnder(root, dir)))).flat().sort()
   const out = [...problems, ...(await scan(root, files, exceptions, used))]
   for (const e of exceptions) {
-    if (!used.has(e)) out.push(`retired-words.allow:${e.at}: ${e.file} ${e.term} matches nothing any more; delete it`)
+    if (!used.has(e) && SCANNED.some((dir) => e.file.startsWith(`${dir}/`)))
+      out.push(`retired-words.allow:${e.at}: ${e.file} ${e.term} matches nothing any more; delete it`)
   }
   return out
 }

@@ -181,6 +181,10 @@ describe('--files mode', () => {
   })
 })
 
+test('an exception for a file outside the scanned folders is not reported unused', async () => {
+  expect(await check({ 'docs/a.md': 'the mandate\n' }, 'docs/a.md mandate  # a charter heading')).toEqual([])
+})
+
 test('the repo holds', async () => {
   expect(await checkRetiredWords(ROOT, await readFile(ALLOW_FILE, 'utf8'))).toEqual([])
 })
