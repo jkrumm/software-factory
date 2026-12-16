@@ -33,6 +33,17 @@ function parse(text: string): Record<string, unknown> | null {
   }
 }
 
+/** exit.ts cuts a long message or hint in the line's head and keeps its whole text in details: a scenario reads the whole text. */
+const wholeError = (error: unknown) => {
+  if (!error || typeof error !== 'object') return null
+  const { message, hint, details } = error as {
+    message?: unknown
+    hint?: unknown
+    details?: { message?: unknown; hint?: unknown }
+  }
+  return { ...error, message: details?.message ?? message, hint: details?.hint ?? hint }
+}
+
 export async function startVerbsWorld(env: Record<string, string> = {}): Promise<VerbsWorld> {
   const w = await startLeadsWorld(env)
   // A link inside the root that leads out of it: realpath must see through it.
@@ -45,7 +56,7 @@ export async function startVerbsWorld(env: Record<string, string> = {}): Promise
       return {
         ...raw,
         json: parse(raw.out),
-        error: (failed?.error as Run['error']) ?? null,
+        error: wholeError(failed?.error) as Run['error'],
       }
     },
     async events(issue, kind) {
