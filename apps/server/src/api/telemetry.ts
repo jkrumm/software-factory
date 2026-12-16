@@ -1,12 +1,30 @@
 import { Elysia } from 'elysia'
-import { logEvent, recordServerError, telemetryOn } from '../kernel/telemetry.ts'
+import { errorAttrs, logEvent, recordRequest, telemetryOn } from '../kernel/telemetry.ts'
 
 /** The answers that say the caller sent a bad request: a body or field the contract refuses, a verb the policy refuses. */
 const REFUSED = new Set([400, 403, 422])
 
+/** The `error.type` of what a request's handler threw, by request: `onError` knows it, `onAfterResponse` records it. */
+const threw = new WeakMap<Request, string>()
+
+export function noteThrown(request: Request, error: unknown): void {
+  const type = errorAttrs(error)['error.type']
+  if (typeof type === 'string') threw.set(request, type)
+}
+
+/** No span: a healthy `GET /health` (the monitors' own traffic) and a stream that stays open by design. */
+const unspanned = (request: Request, status: number): boolean => {
+  const { pathname } = new URL(request.url)
+  return (
+    (request.method === 'GET' && pathname === '/health' && status < 500) ||
+    pathname.endsWith('/stream') ||
+    (request.headers.get('accept') ?? '').includes('text/event-stream')
+  )
+}
+
 /**
- * What a request leaves in the telemetry (`kernel/telemetry.ts`): an answer 5xx is one error span and one error log, an
- * answer the contract or the policy refuses (400, 403, 422) one warning. Both carry the method, the route pattern
+ * What a request leaves in the telemetry (`kernel/telemetry.ts`): one server span, in error for a 5xx, and one warning for
+ * an answer the contract or the policy refuses (400, 403, 422). Both carry the method, the route pattern
  * (`/v1/issues/:id/note`, never the path), the status and the time it took: nothing of the body, the token or the caller's words.
  */
 export function requestTelemetry() {
@@ -21,12 +39,13 @@ export function requestTelemetry() {
       began.delete(request)
       // a handler's own `Response.json(…, { status })` never sets `set.status`: its answer is the status
       const status = response instanceof Response ? response.status : Number(set.status ?? 200)
-      const attrs = { method: request.method, route: route || 'unmatched', status }
-      if (status >= 500) recordServerError({ ...attrs, startMs })
-      else if (REFUSED.has(status)) {
+      const { method } = request
+      if (!unspanned(request, status))
+        recordRequest({ method, route: route || null, status, startMs, errorType: threw.get(request) })
+      if (REFUSED.has(status)) {
         logEvent('warn', 'api.request_refused', {
-          'http.method': attrs.method,
-          'http.route': attrs.route,
+          'http.method': method,
+          'http.route': route || 'unmatched',
           'http.status': status,
           'duration.ms': Date.now() - startMs,
         })

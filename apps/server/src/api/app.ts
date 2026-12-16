@@ -26,7 +26,7 @@ import { type TeamApi, teamRoutes } from './team.ts'
 import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
-import { requestTelemetry } from './telemetry.ts'
+import { noteThrown, requestTelemetry } from './telemetry.ts'
 
 export interface ApiDeps {
   /** who may call: absent, no caller exists and every route but `GET /health` answers 401 */
@@ -158,6 +158,7 @@ export function createApp(deps: ApiDeps) {
         default:
           log(`unexpected error (${String(code)}): ${error instanceof Error ? error.message : String(error)}`)
           logEvent('error', 'api.unexpected_error', { ...errorAttrs(error), result: String(code) })
+          noteThrown(request, error)
           set.status = 500
           return failure('internal error', 'internal')
       }

@@ -16,6 +16,8 @@ export type Attrs = Record<string, AttrValue | null | undefined>
 export interface SpanEnd {
   endMs: number
   failed: boolean
+  /** leaves the span's status unset: neither OK nor, for a failure the caller expects, ERROR */
+  status?: 'unset'
   attrs: Record<string, AttrValue>
 }
 
@@ -31,6 +33,8 @@ export interface SpanStart {
   startMs: number
   /** the span it runs under; null starts its own trace */
   parent: OpenSpan | null
+  /** an API request's span; internal otherwise */
+  kind?: 'server'
 }
 
 export interface LogRecord {
@@ -71,6 +75,8 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'http.method',
   'http.route',
   'http.status',
+  'http.request.method',
+  'http.response.status_code',
   'source',
   'site',
 ])
@@ -219,9 +225,9 @@ const open = (start: SpanStart): OpenSpan | null => {
   }
 }
 
-const close = (span: OpenSpan | null, { endMs, failed, attrs }: SpanEnd): void => {
+const close = (span: OpenSpan | null, { endMs, failed, status, attrs }: SpanEnd): void => {
   try {
-    span?.end({ endMs, failed, attrs })
+    span?.end({ endMs, failed, status, attrs })
   } catch {
     // telemetry never reaches a pass
   }
@@ -229,7 +235,7 @@ const close = (span: OpenSpan | null, { endMs, failed, attrs }: SpanEnd): void =
 
 /** A span that is already over: opened and ended at once. */
 const emit = (call: Call, parent: OpenSpan | null): void =>
-  close(open({ name: call.name, startMs: call.startMs, parent }), call)
+  close(open({ name: call.name, kind: call.kind, startMs: call.startMs, parent }), call)
 
 /**
  * One loop pass. The calls inside it buffer; at the end the pass and its calls are recorded when the pass failed, a call in it
@@ -252,9 +258,11 @@ export async function tracePass<E = PortError>(
     if (!result.ok) {
       failed = true
       const kind = (result.error as { kind?: unknown } | null)?.kind
+      const named = typeof kind === 'string' ? kind : 'failed'
       outcome = {
-        result: typeof kind === 'string' ? kind : 'failed',
+        result: named,
         'error.kind': typeof kind === 'string' ? kind : null,
+        'error.type': named,
       }
     }
     return result
@@ -303,7 +311,7 @@ export interface Judged {
  * outcome, and its span opens before it runs: `run` is given that span's traceparent, so the child it starts joins the span's
  * trace. Inside a pass `run` is given the pass span's. A failed call writes one log at its failure level (error, or warn for a
  * failure the caller expects) with the port, what it was, the Result kind, the loop and the Issue when known, and no text.
- * A throw is a failed call of kind `threw` and goes on.
+ * The span of an expected failure is not in error: its status stays unset. A throw is a failed call of kind `threw` and goes on.
  */
 export async function tracePort<T>(
   call: { name: string; port: string; attrs?: Attrs; failureLevel?: 'warn' | 'error'; always?: boolean },
@@ -334,6 +342,7 @@ export async function tracePort<T>(
       ...judged.attrs,
       result,
       'error.kind': failed ? result : null,
+      'error.type': failed ? result : null,
       ...thrown,
       'duration.ms': endMs - startMs,
     }
@@ -349,6 +358,7 @@ export async function tracePort<T>(
       startMs,
       endMs,
       failed,
+      ...(failed && call.failureLevel === 'warn' ? { status: 'unset' as const } : {}),
       attrs: cleanAttrs({ ...(scope ? { loop: scope.loop } : {}), ...attrs }),
     }
     if (scope) {
@@ -358,7 +368,7 @@ export async function tracePort<T>(
         scope.active = true
         actOn(scope, typeof call.attrs?.issue === 'string' ? call.attrs.issue : null)
       }
-    } else if (own) close(own, { endMs, failed, attrs: span.attrs })
+    } else if (own) close(own, span)
     else if (failed || work) emit(span, null)
   }
 }
@@ -367,16 +377,37 @@ export async function tracePort<T>(
 export const judgeResult = (result: Result<unknown, PortError>): Judged =>
   result.ok ? { result: 'ok', failed: false } : { result: result.error.kind, failed: true }
 
-/** The request that ended 5xx: one error span and one error log, by route pattern and status, no path, no body. */
-export function recordServerError(request: { method: string; route: string; status: number; startMs: number }): void {
+/**
+ * One API request: a server span named by method and route pattern (the method alone for no route), never the path. Only a
+ * 5xx is in error, with what the handler threw as `error.type`, else the status; any other answer leaves the status unset.
+ */
+export function recordRequest(request: {
+  method: string
+  route: string | null
+  status: number
+  startMs: number
+  errorType?: string
+}): void {
   if (!sink) return
+  const { method, route, status, startMs, errorType } = request
   const endMs = Date.now()
-  const attrs: Attrs = {
-    'http.method': request.method,
-    'http.route': request.route,
-    'http.status': request.status,
-    'duration.ms': endMs - request.startMs,
-  }
-  logEvent('error', 'api.server_error', attrs)
-  emit({ name: 'http.request', startMs: request.startMs, endMs, failed: true, attrs: cleanAttrs(attrs) }, null)
+  const failed = status >= 500
+  emit(
+    {
+      name: route ? `${method} ${route}` : method,
+      kind: 'server',
+      startMs,
+      endMs,
+      failed,
+      ...(failed ? {} : { status: 'unset' as const }),
+      attrs: cleanAttrs({
+        'http.request.method': method,
+        'http.route': route,
+        'http.response.status_code': status,
+        'duration.ms': endMs - startMs,
+        'error.type': failed ? (errorType ?? String(status)) : null,
+      }),
+    },
+    null,
+  )
 }
