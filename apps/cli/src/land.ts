@@ -577,7 +577,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   // `ship:` follows the same rule: the default branch's file, else the host-local one
   const ship = onBase.file ? onBase.ship : hostLocalShip(repoName)
   // so does the tier that lowers the gate on a rebased head
-  const fastCheck = onBase.file ? onBase.fastCheck : hostLocalFastCheck(repoName)
+  const fastCheck = onBase.stale ? undefined : onBase.file ? onBase.fastCheck : hostLocalFastCheck(repoName)
   // a base read from a copy that may be old fails safe: the approval a person gives is asked for, and no admin merge is granted
   const merger = onBase.stale
     ? 'person'
