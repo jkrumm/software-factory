@@ -317,6 +317,10 @@ export const ReadShipLine = z
     review: z.object({ present: z.boolean(), note: z.string().nullable() }),
     /** what the ship states against the acceptance; empty: it stated nothing; null: no record (a ship before this, or a refused one) */
     acceptance: z.array(z.object({ status: z.enum(['met', 'not_met']), text: z.string() })).nullable(),
+    /** the Decided lines the accepted ship stored, as given; empty: it stored none (or it was refused) */
+    decided: z.array(z.string()),
+    /** the Idea lines the accepted ship stored, as given; empty: it stored none (or it was refused) */
+    idea: z.array(z.string()),
     watch: ReadWatchLine.nullable(),
     checks: z.array(ReadCheckLine),
   })

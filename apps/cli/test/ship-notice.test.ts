@@ -82,6 +82,11 @@ describe('shipNotice of the acceptance', () => {
     expect(shipNotice({ ...stated(), acceptanceKept: undefined })).toBe('')
   })
 
+  test('a repeat that states other Decided lines than the stored ones says so', () => {
+    expect(shipNotice({ ...stated(), decidedKept: true })).toStartWith('decided: this repeat of the call states other')
+    expect(shipNotice({ ...stated(), decidedKept: undefined })).toBe('')
+  })
+
   test('it comes before the review notice', () => {
     const answer = stated([1])
     const notice = shipNotice({

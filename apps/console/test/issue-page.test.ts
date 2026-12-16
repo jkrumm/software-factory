@@ -74,6 +74,8 @@ const ship = (over: Partial<Ship> = {}, watch: Ship['watch'] = null): Ship => ({
   commits: [],
   review: { present: true, note: null },
   acceptance: null,
+  decided: [],
+  idea: [],
   watch,
   checks: [],
   ...over,

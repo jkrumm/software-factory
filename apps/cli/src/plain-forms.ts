@@ -287,6 +287,9 @@ export function issueShowPlain(data: unknown): string {
     lines.push([event.at.slice(0, 16).replace('T', ' '), event.kind, cut(event.text)].join('\t'))
   const ship = shipOf(issue)
   if (ship) lines.push(`ship:\t${ship}`)
+  const stated = issue.shipping.findLast((line) => line.result === 'accepted')
+  for (const text of stated?.decided ?? []) lines.push(`decided:\t${cut(text, 500)}`)
+  for (const text of stated?.idea ?? []) lines.push(`idea:\t${cut(text, 500)}`)
   lines.push('more:\tsessions, triage, notes and artifacts: --format json')
   return lines.join('\n')
 }
@@ -742,13 +745,18 @@ const stateWords = (row: Pick<PlanRowView, 'state' | 'outcome'>): string =>
  * the review does not cover are recorded, never refused, so the answer is the only place the lead hears it. One line per range: the command that reviews it. A review agw could not read is named with its reason.
  */
 export function shipNotice(data: unknown): string {
-  const { evidence, acceptanceKept } = data as ShipAnswer
+  const { evidence, acceptanceKept, decidedKept } = data as ShipAnswer
   const acceptance = evidence.find((line) => line.kind === 'acceptance')
   const unstated = acceptance?.unstated ?? []
   return [
     ...(acceptanceKept
       ? [
           'acceptance: this repeat of the call states other lines than the first ship stored: the stored lines stand, a stated line is never replaced',
+        ]
+      : []),
+    ...(decidedKept
+      ? [
+          'decided: this repeat of the call states other --decided or --idea lines than the first ship stored: the stored lines stand, a stated line is never replaced (`factory issue show <id> --format json` lists them under shipping)',
         ]
       : []),
     ...(acceptance?.statements.length === 0

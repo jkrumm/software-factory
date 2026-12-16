@@ -85,6 +85,8 @@ export function redactIssueDetail(detail: ReadIssueDetail): ReadIssueDetail {
       commits: [],
       review: { ...s.review, note: null },
       acceptance: s.acceptance?.map((a) => ({ ...a, text: '' })) ?? null,
+      decided: [],
+      idea: [],
       checks: s.checks.map((c) => ({ ...c, summary: '' })),
     })),
     sessions,
