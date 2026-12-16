@@ -101,7 +101,7 @@ const DEFAULT_REBASE_POLL_MS = 60_000
 /** How many looks at the pull request for a pushed head (disjoint merge) or for a merge that a server error left open. */
 const SHOWN_READS = 5
 /** gh's words for a server error: the request may have been carried out all the same. */
-const SERVER_ERROR = /HTTP 5\d\d|\b50[0-4]\b|gateway time-?out|bad gateway/i
+const SERVER_ERROR = /HTTP 5\d\d|\b50[0-4]\b|gateway time-?out|bad gateway|internal server error|service unavailable/i
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`). */
 const DEFAULT_CI_MINUTES = 45
 
