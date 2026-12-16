@@ -86,9 +86,10 @@ test('panning and zooming the default view move it without drawing the cards aga
   await networkQuiet(page)
   await page.evaluate(`(() => {
     window.redrawn = 0
+    window.canvas = document.querySelector('[data-slot="chain-canvas"]')
     new MutationObserver((records) => {
       for (const record of records) window.redrawn += record.addedNodes.length + record.removedNodes.length
-    }).observe(document.querySelector('[data-slot="chain-canvas"]'), { childList: true, subtree: true })
+    }).observe(window.canvas, { childList: true, subtree: true })
   })()`)
   const scale = graph(page).locator('[data-slot="chain-graph"]')
   const canvas = graph(page).locator('[data-slot="chain-canvas"]')
@@ -97,6 +98,7 @@ test('panning and zooming the default view move it without drawing the cards aga
   const box = { x: region.x + region.width / 2, y: region.y + region.height / 2 }
   await page.mouse.move(box.x, box.y)
 
+  await expect(scale).toHaveAttribute('data-zoom', /\d/)
   const fitted = (await scale.getAttribute('data-zoom')) ?? ''
   await page.keyboard.down('Control')
   await page.mouse.wheel(0, -120)
@@ -113,6 +115,8 @@ test('panning and zooming the default view move it without drawing the cards aga
   await page.mouse.up()
 
   expect(await page.evaluate<number>('window.redrawn')).toBe(0)
+  // the canvas watched is still the one drawn
+  expect(await page.evaluate<boolean>('window.canvas.isConnected')).toBe(true)
 })
 
 test('the project filter and the schedule keep working', async ({ page }) => {
