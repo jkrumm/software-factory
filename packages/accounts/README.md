@@ -52,7 +52,7 @@ $ claude-account rank --lane bulk                           # every eligible acc
 $ claude-account usage                                      # 5 h and weekly percent per account, login state
 ```
 
-`pick` prints a shell line (`export CLAUDE_CONFIG_DIR=…` or `unset CLAUDE_CONFIG_DIR`) or `spill` (exit 3) when no account has headroom. Quota is read with each account's own login, 0 tokens:
+`pick` prints a shell line (`export CLAUDE_CONFIG_DIR=…` or `unset CLAUDE_CONFIG_DIR`) or `spill` (exit 3) when a bulk lane has no account with headroom; a non-bulk lane lands on the default account and prints a warning on stderr. Quota is read with each account's own login, 0 tokens:
 `claude-account refresh --all` (run it hourly from cron or launchd) keeps idle accounts' samples and logins alive.
 
 **Taking one out.** `claude-account remove second` disables it and lists what it leaves (the registry entry, the directory, the Keychain login, the cache, the pick history).

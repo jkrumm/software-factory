@@ -3,7 +3,7 @@
  * The words `docs/language.md` retires, found in `apps/`, `packages/`, `tests/` and `scripts/`: whole words,
  * case-insensitive, in identifiers (camelCase, snake_case and kebab-case are split into words), strings and comments.
  * `docs/` is not scanned. An exception is a line in `retired-words.allow` with its reason. Run by
- * `make check`; exits 1 on a finding, a reasonless exception or an exception that no longer matches anything.
+ * `make check`; exits 1 on a finding, a reasonless exception or an exception for a file in those folders that matches nothing.
  * `--files <paths…>` scans exactly those files (relative to the repo root, docs included) for the hygiene sweep.
  */
 import { readdir, readFile } from 'node:fs/promises'
@@ -221,7 +221,8 @@ export async function checkRetiredWords(root: string, allowText: string): Promis
   const files = (await Promise.all(SCANNED.map((dir) => filesUnder(root, dir)))).flat().sort()
   const out = [...problems, ...(await scan(root, files, exceptions, used))]
   for (const e of exceptions) {
-    if (!used.has(e)) out.push(`retired-words.allow:${e.at}: ${e.file} ${e.term} matches nothing any more; delete it`)
+    if (!used.has(e) && SCANNED.some((dir) => e.file.startsWith(`${dir}/`)))
+      out.push(`retired-words.allow:${e.at}: ${e.file} ${e.term} matches nothing any more; delete it`)
   }
   return out
 }
