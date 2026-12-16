@@ -10,8 +10,8 @@ export const flowQuery = liveQuery(
   streamFed,
 )
 
-export function useFlow() {
-  return useQuery(flowQuery)
+export function useFlow(enabled = true) {
+  return useQuery({ ...flowQuery, enabled })
 }
 
 /** The flow trend of one window and bucket; a minute is finer than the hourly buckets it plots. */

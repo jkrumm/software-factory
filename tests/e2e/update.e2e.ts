@@ -123,6 +123,15 @@ test('an update that cannot be applied for two minutes says so, and its button l
 
 test('data older than its poll interval is said to be old, and the notice says which reads', async ({ page }) => {
   await page.clock.install()
+  // the screen's two reads answer in either order: here the open cards land first, so they are the older data
+  await page.route(
+    '**/v1/needs',
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      await route.continue()
+    },
+    { times: 1 },
+  )
   await page.goto('/needs-you')
   await expect(nav(page)).toBeVisible()
   await expect(page.locator('article').first()).toBeVisible()
