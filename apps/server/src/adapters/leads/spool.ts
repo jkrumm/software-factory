@@ -1,4 +1,4 @@
-import { readdir, rename, stat, unlink } from 'node:fs/promises'
+import { readdir, rename, rm, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { HookEventBody } from '@software-factory/contract'
 import {
@@ -9,12 +9,20 @@ import {
   summarize,
   tryLock,
 } from '@software-factory/contract/spool'
+import { reportLine } from '../../kernel/telemetry.ts'
 
 /** An acknowledged spool larger than this is rotated once its session has been quiet for `QUIET_MS`. */
 const ROTATE_BYTES = 64 * 1024
 const QUIET_MS = 60_000
 /** How long a rotation waits for a hook that holds a session's lock. */
 const LOCK_WAIT_MS = 500
+/**
+ * A spool no hook has written for this long goes, sums and all: its session cannot be resumed (Claude Code has deleted
+ * the transcript), and its lines are in the database. Without this the directory only grows.
+ */
+const KEEP_MS = 30 * 24 * 3_600_000
+/** The age check stats every file, so it does not run on every pass. */
+const EXPIRE_EVERY_MS = 3_600_000
 
 export interface ReplayResult {
   /** lines read, whether they were new to the database or not */
@@ -22,6 +30,8 @@ export interface ReplayResult {
   /** lines skipped for good: not an event, not valid, or refused by the database as data it can never store */
   rejected: number
   rotated: string[]
+  /** spools removed for age */
+  expired: string[]
 }
 
 /** A statement the database refused because of the data itself (SQLSTATE class 22: a NUL, a lone surrogate, ...): retrying cannot help. */
@@ -41,6 +51,7 @@ function isDataError(error: unknown): boolean {
  */
 export class SpoolReplayer {
   private readonly acked = new Map<string, number>()
+  private expiredAt = 0
 
   /** `sink` stores a batch of lines and throws if it could not: the offset only moves past lines it took. */
   constructor(
@@ -54,7 +65,7 @@ export class SpoolReplayer {
   ) {}
 
   async replay(): Promise<ReplayResult> {
-    const result: ReplayResult = { lines: 0, rejected: 0, rotated: [] }
+    const result: ReplayResult = { lines: 0, rejected: 0, rotated: [], expired: [] }
     const files = await readdir(this.options.dir).catch(() => [] as string[])
     // A rotation that died between moving the file and storing its tail leaves `.retired`: store it, then let it go.
     for (const left of files.filter((f) => f.endsWith('.jsonl.retired'))) await this.recover(left, result)
@@ -66,7 +77,48 @@ export class SpoolReplayer {
         console.error('spool replay failed', { file, error: error instanceof Error ? error.message : String(error) })
       }
     }
+    await this.expireIfDue(result)
     return result
+  }
+
+  private async expireIfDue(result: ReplayResult): Promise<void> {
+    const now = this.options.now().getTime()
+    if (now - this.expiredAt < EXPIRE_EVERY_MS) return
+    this.expiredAt = now
+    const files = await readdir(this.options.dir).catch(() => [] as string[])
+    // A rotated spool is its `.base` alone, so both names count.
+    const spools = new Set(files.map((f) => f.replace(/\.base$/, '')).filter((f) => f.endsWith('.jsonl')))
+    for (const file of spools) {
+      try {
+        await this.expire(file, now, result)
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error)
+        reportLine('error', `spool expiry failed: ${file}: ${why}`, 'leads.spool_expiry_failed')
+      }
+    }
+  }
+
+  private async expire(file: string, now: number, result: ReplayResult): Promise<void> {
+    const path = join(this.options.dir, file)
+    const size = async () => (await stat(path).catch(() => null))?.size
+    const written = await stat(path).catch(() => stat(`${path}.base`))
+    if (now - written.mtimeMs < KEEP_MS) return
+    // Lines the database has not taken stay.
+    const before = await size()
+    if (before !== undefined && this.acked.get(file) !== before) return
+
+    const release = await tryLock(path, LOCK_WAIT_MS)
+    if (!release) return
+    try {
+      // A hook may have written while the lock was awaited.
+      if ((await size()) !== before) return
+      await rm(path, { force: true })
+      await rm(`${path}.base`, { force: true })
+    } finally {
+      release()
+    }
+    this.acked.delete(file)
+    result.expired.push(file)
   }
 
   private async recover(left: string, result: ReplayResult): Promise<void> {

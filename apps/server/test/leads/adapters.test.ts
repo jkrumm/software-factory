@@ -229,6 +229,31 @@ describe('the spool replay', () => {
     expect(next.key).toBe('lead-1-1:turn_started:3')
     expect(existsSync(join(dir, `${spoolFileName('lead-1-1')}.retired`))).toBe(false)
   })
+
+  test('a spool quiet for 30 days goes, sums and all; a younger one and unread lines stay', async () => {
+    const dir = dirOf()
+    let days = 0
+    let fail = false
+    const replayer = new SpoolReplayer({
+      dir,
+      now: () => new Date(Date.now() + days * 24 * 3_600_000),
+      sink: async (lines) => {
+        if (fail && lines.some((l) => l.session === 'lead-3-1')) throw new Error('the database is down')
+      },
+    })
+    const file = (session: string) => join(dir, spoolFileName(session))
+    append(dir, 'lead-1-1', 'session_started')
+    writeFileSync(`${file('lead-2-1')}.base`, JSON.stringify({ turns: 2, lastAt: null, current: {} }))
+    days = 29
+    expect((await replayer.replay()).expired).toEqual([])
+    fail = true
+    append(dir, 'lead-3-1', 'session_started')
+    days = 31
+    expect((await replayer.replay()).expired.toSorted()).toEqual([spoolFileName('lead-1-1'), spoolFileName('lead-2-1')])
+    expect(existsSync(file('lead-1-1'))).toBe(false)
+    expect(existsSync(`${file('lead-2-1')}.base`)).toBe(false)
+    expect(existsSync(file('lead-3-1'))).toBe(true)
+  })
 })
 
 describe('git worktrees', () => {
