@@ -1102,7 +1102,8 @@ function miniOnlySignal(input: {
 }
 
 /**
- * Appends a finished step to the cost ledger; the repo is the project owning the caller's directory. A run on the mini
+ * Appends a finished step to the cost ledger; the repo is the project the step's name names (`namedProjectOf`), else the
+ * one holding the caller's directory. A run on the mini
  * that found a red off the mini green and names a failing test (or, with none named, a test file) the ledger holds a second
  * disagreement for files one signal to the project (after the transaction: a port is never called inside one).
  */
@@ -1116,8 +1117,8 @@ export async function recordStepCost(
   const held = ownerIn(projects, cwd)
   const owner = stepOwnerIn(projects, measured.name, cwd)
   const repo = owner?.repo ?? null
-  // the caller read its git state where it stands: another project's commit is not the step's
-  const cost = held && held !== owner ? measured : { ...measured, commit, branch, dirty }
+  // the caller read its git state where it stands: under a project not holding it, that commit is not the step's
+  const cost = held === owner ? { ...measured, commit, branch, dirty } : measured
   const stored = await deps.uow.run(async ({ capacity }) => {
     // a worktree's step is stored under its project's name, so every lead's run teaches the same step
     const name = stepNameOf(cost.name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))

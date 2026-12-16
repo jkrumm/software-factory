@@ -41,7 +41,8 @@ describe('the name a step is learned under', () => {
     expect(named('tools make check')).toBe('/src/tools')
     expect(named('tools make check-fast quick')).toBe('/src/tools')
     expect(named('tools static')).toBe('/src/tools')
-    expect(named('app make check')).toBe('/src/app')
+    // the caller's own: it stays where it is held
+    expect(named('app make check')).toBeUndefined()
     // a lead's own step that happens to start with a project's name, and a directory that is no project
     expect(named('tools tests')).toBeUndefined()
     expect(named('tools check')).toBeUndefined()
@@ -49,6 +50,10 @@ describe('the name a step is learned under', () => {
     // a subdirectory of the caller's own project that shares a project's name
     expect(named('tools make check', '/src/app/packages/tools')).toBeUndefined()
     expect(namedProjectOf(projects, 'tools make check', '/tmp/x', undefined)?.repo).toBe('/src/tools')
+    // a second directory of a name: its own steps stay with it, and from elsewhere the name says neither
+    const twins = [...projects, { repo: '/work/app' }]
+    expect(namedProjectOf(twins, 'app make check', '/work/app', twins[2])).toBeUndefined()
+    expect(namedProjectOf(twins, 'app make check', '/src/tools', twins[1])).toBeUndefined()
   })
 
   test('a step with nothing learned is sized by its kind, then its project, then the default', () => {
@@ -144,11 +149,13 @@ describe('a step is sized from its project', () => {
     const rest = { waitMs: 0, exitCode: 0 }
     value(await recordStepCost(deps(), { ...cost, ...rest, name: 'tools make check', peakRssMib: 1002 }))
     value(await recordStepCost(deps(), { ...cost, ...rest, name: 'p test', peakRssMib: 600 }))
+    value(await recordStepCost(deps(), { ...cost, ...rest, cwd: '/tmp/x', name: 'tools static', peakRssMib: 1 }))
     const rows = await world.db.sql`
       SELECT name, repo, vcs_ref_head_revision AS commit, branch FROM factory.step_costs ORDER BY name`
     expect([...rows]).toEqual([
       { name: 'p test', repo: '/src/p', commit: 'e5d497b', branch: 'master' },
       { name: 'tools make check', repo: '/src/tools', commit: null, branch: null },
+      { name: 'tools static', repo: '/src/tools', commit: null, branch: null },
     ])
   })
 
