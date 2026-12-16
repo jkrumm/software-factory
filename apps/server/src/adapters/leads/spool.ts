@@ -9,6 +9,7 @@ import {
   summarize,
   tryLock,
 } from '@software-factory/contract/spool'
+import { parseLeadKey } from '../../domains/leads/names.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
 
 /** An acknowledged spool larger than this is rotated once its session has been quiet for `QUIET_MS`. */
@@ -17,8 +18,10 @@ const QUIET_MS = 60_000
 /** How long a rotation waits for a hook that holds a session's lock. */
 const LOCK_WAIT_MS = 500
 /**
- * A spool no hook has written for this long goes, sums and all: its session cannot be resumed (Claude Code has deleted
- * the transcript), and its lines are in the database. Without this the directory only grows.
+ * The lines of a spool no hook has written for this long go: they are in the database, and without this the directory
+ * only grows. A lead's sums go with them, since its name is one attempt's and by then Claude Code has deleted the
+ * transcript a resume would need. Any other name is used again (a team member's `team-<member>`), so its sums stay, or
+ * its next session would reissue keys the database holds.
  */
 const KEEP_MS = 30 * 24 * 3_600_000
 /** The age check stats every file, so it does not run on every pass. */
@@ -30,7 +33,7 @@ export interface ReplayResult {
   /** lines skipped for good: not an event, not valid, or refused by the database as data it can never store */
   rejected: number
   rotated: string[]
-  /** spools removed for age */
+  /** spools whose lines went for age */
   expired: string[]
 }
 
@@ -101,10 +104,13 @@ export class SpoolReplayer {
   private async expire(file: string, now: number, result: ReplayResult): Promise<void> {
     const path = join(this.options.dir, file)
     const size = async () => (await stat(path).catch(() => null))?.size
-    const written = await stat(path).catch(() => stat(`${path}.base`))
+    const lead = parseLeadKey(file.slice(0, -'.jsonl'.length)) !== null
+    const before = await size()
+    // sums that stay: nothing left to remove
+    if (before === undefined && !lead) return
+    const written = await stat(before === undefined ? `${path}.base` : path)
     if (now - written.mtimeMs < KEEP_MS) return
     // Lines the database has not taken stay.
-    const before = await size()
     if (before !== undefined && this.acked.get(file) !== before) return
 
     const release = await tryLock(path, LOCK_WAIT_MS)
@@ -112,8 +118,9 @@ export class SpoolReplayer {
     try {
       // A hook may have written while the lock was awaited.
       if ((await size()) !== before) return
+      if (!lead) await this.sum(path, await Bun.file(path).text())
       await rm(path, { force: true })
-      await rm(`${path}.base`, { force: true })
+      if (lead) await rm(`${path}.base`, { force: true })
     } finally {
       release()
     }
@@ -176,6 +183,17 @@ export class SpoolReplayer {
     console.error('spool line rejected', { file: path, line: before + index + 1, why })
   }
 
+  /** Adds the lines to the sums in `<path>.base`. */
+  private async sum(path: string, text: string): Promise<void> {
+    const base = parseSummary(
+      await Bun.file(`${path}.base`)
+        .text()
+        .catch(() => ''),
+    )
+    await Bun.write(`${path}.base.tmp`, JSON.stringify(summarize(base, parseSpool(text))))
+    await rename(`${path}.base.tmp`, `${path}.base`)
+  }
+
   /** Fully acknowledged, large, and no hook has written for a minute: its sums go to `.base` and the file is retired. */
   private async rotateIfDue(file: string, path: string, result: ReplayResult): Promise<void> {
     const info = await stat(path)
@@ -188,25 +206,14 @@ export class SpoolReplayer {
     if (!release) return
     const retired = `${path}.retired`
     try {
-      const base = parseSummary(
-        await Bun.file(`${path}.base`)
-          .text()
-          .catch(() => ''),
-      )
       const whole = await Bun.file(path).text()
       // Every line in the file is summed; one written since the acknowledgement (by a hook that went without the lock)
       // is stored below, before the file goes.
-      let next = summarize(base, parseSpool(whole))
-      await Bun.write(`${path}.base.tmp`, JSON.stringify(next))
-      await rename(`${path}.base.tmp`, `${path}.base`)
+      await this.sum(path, whole)
       await rename(path, retired)
       // A hook that had the file open when it moved may still have appended: its line is counted too.
       const after = await Bun.file(retired).text()
-      if (after.length > whole.length) {
-        next = summarize(next, parseSpool(after.slice(whole.length)))
-        await Bun.write(`${path}.base.tmp`, JSON.stringify(next))
-        await rename(`${path}.base.tmp`, `${path}.base`)
-      }
+      if (after.length > whole.length) await this.sum(path, after.slice(whole.length))
     } finally {
       release()
     }

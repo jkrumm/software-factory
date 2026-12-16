@@ -397,8 +397,9 @@ proves a branch live before it is merged.
 it there:
 
 - **The archive** takes at most `FACTORY_ARCHIVE_MAX_GIB` (5) of it, the worktrees' untracked files aside.
-- **The spool** loses a session's files 30 days after their last write (`adapters/leads/spool.ts`), once the database has
-  its lines. A session resumed after that would number its events anew; Claude Code has deleted its transcript by then.
+- **The spool** loses a session's lines 30 days after their last write (`adapters/leads/spool.ts`), once the database has
+  them. A lead's turn count (`.base`) goes too: its name is one attempt's, and Claude Code has deleted the transcript a
+  resume would need. Any other name is used again, so its count stays.
 - **One-off material** (`spikes/`, `snapshots/`, or any new measurement or export) is kept compressed, one `.tar.zst` per
   directory, never as loose files: nothing bounds it by itself. Read one back with
   `zstd -dc <name>.tar.zst | tar -xf - -C <an empty directory>`.

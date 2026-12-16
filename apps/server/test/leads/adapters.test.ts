@@ -230,7 +230,7 @@ describe('the spool replay', () => {
     expect(existsSync(join(dir, `${spoolFileName('lead-1-1')}.retired`))).toBe(false)
   })
 
-  test('a spool quiet for 30 days goes, sums and all; a younger one and unread lines stay', async () => {
+  test("a spool quiet for 30 days goes: a lead's with its sums, a reused name keeps them; unread lines stay", async () => {
     const dir = dirOf()
     let days = 0
     let fail = false
@@ -244,12 +244,16 @@ describe('the spool replay', () => {
     const file = (session: string) => join(dir, spoolFileName(session))
     append(dir, 'lead-1-1', 'session_started')
     writeFileSync(`${file('lead-2-1')}.base`, JSON.stringify({ turns: 2, lastAt: null, current: {} }))
+    append(dir, 'team-queue-manager', 'turn_started')
     days = 29
     expect((await replayer.replay()).expired).toEqual([])
     fail = true
     append(dir, 'lead-3-1', 'session_started')
     days = 31
-    expect((await replayer.replay()).expired.toSorted()).toEqual([spoolFileName('lead-1-1'), spoolFileName('lead-2-1')])
+    const gone = ['lead-1-1', 'lead-2-1', 'team-queue-manager'].map((s) => spoolFileName(s))
+    expect((await replayer.replay()).expired.toSorted()).toEqual(gone)
+    expect(existsSync(file('team-queue-manager'))).toBe(false)
+    expect(append(dir, 'team-queue-manager', 'turn_started').key).toBe('team-queue-manager:turn_started:2')
     expect(existsSync(file('lead-1-1'))).toBe(false)
     expect(existsSync(`${file('lead-2-1')}.base`)).toBe(false)
     expect(existsSync(file('lead-3-1'))).toBe(true)
