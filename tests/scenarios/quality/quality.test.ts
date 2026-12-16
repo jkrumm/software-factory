@@ -112,10 +112,19 @@ describe('ship: the gate', () => {
     expect(same.err).not.toContain('the stored lines stand')
   })
 
-  test('--met, --not-met and --acceptance state lines in the order given; a line with neither status is stored as not met, never refused', async () => {
+  test('--met and --not-met state lines in the order given; beside them a bare --acceptance line with neither status is refused and nothing is sent', async () => {
     await scriptReview(it.lw.world, 'covered')
     const id = await workingIssue(it.lw, 'met-flags')
     const sha = await commit(it.lw, 'src/flags.ts', 'export const flags = 1\n', 'feat: flags')
+
+    const mixed = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] }, [
+      '--met',
+      'it shows',
+      '--acceptance',
+      'not proven: key latency on real devices',
+    ])
+    expect(mixed.code).toBe(2)
+    expect(mixed.err).toContain('states neither met nor not met')
 
     const shipped = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] }, [
       '--met',
@@ -123,7 +132,7 @@ describe('ship: the gate', () => {
       '--not-met',
       'later',
       '--acceptance',
-      'not proven: key latency on real devices',
+      'met: third',
     ])
     expect(shipped.code).toBe(0)
     expect(shipped.json.evidence[2]).toEqual({
@@ -131,11 +140,9 @@ describe('ship: the gate', () => {
       statements: [
         { status: 'met', text: 'it shows' },
         { status: 'not_met', text: 'later' },
-        { status: 'not_met', text: 'not proven: key latency on real devices' },
+        { status: 'met', text: 'third' },
       ],
-      unstated: [3],
     })
-    expect(shipped.err).toContain('line 3 stated neither met nor not met: stored as not met')
 
     const proseId = await workingIssue(it.lw, 'met-prose')
     const proseSha = await commit(it.lw, 'src/prose.ts', 'export const prose = 1\n', 'feat: prose')
