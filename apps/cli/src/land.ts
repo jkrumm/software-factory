@@ -91,6 +91,8 @@ const LOCKED_INSTALLS: [lockfile: string, argv: string[]][] = [
 const LOCKFILES = LOCKED_INSTALLS.map(([lockfile]) => lockfile)
 /** The file in the git dir where a rebase that moved a lockfile leaves the install it owes the check, until one succeeds. */
 const INSTALL_OWED = 'factory-install-owed'
+/** The file in the git dir where a push repo's rebase leaves the check it owes the moved head, until it passes or is pushed. */
+const CHECK_OWED = 'factory-check-owed'
 
 /** A head with no check this long after its push has no CI coming, and neither has a CI workflow run still missing this long after every check passed (`FACTORY_LAND_NO_RUN_MS`). */
 const DEFAULT_NO_RUN_MS = 3 * 60_000
@@ -1213,6 +1215,8 @@ class Lander {
       // no merge base reads as a failed comparison: the branch goes back
       if (range.includes(KEEP_MERGES) && old) await this.keptWhatMergesHeld(from ?? '', base, old, driver)
       if (from && old) this.moved ??= { from, head: old }
+      // owed before anything below can refuse: a rerun finds the head already on the base and would push it unchecked
+      if (this.repo.mode === 'push') writeFileSync(await this.owedPath(CHECK_OWED), '')
       // the report names the head the branch sits at, even when the plan check below refuses
       this.head = (await this.sh.read(['git', 'rev-parse', 'HEAD'])) ?? this.head
       const attributes = join(this.repo.root, '.gitattributes')
@@ -1227,7 +1231,7 @@ class Lander {
       }
       this.out(`rebase: onto ${this.origin} (${short(base)})`)
       this.rebaseMoved = true
-      if (await this.lockfileMovedSince(old)) await this.oweInstall()
+      if (await this.lockfileMovedSince(old)) writeFileSync(await this.owedPath(INSTALL_OWED), '')
       const renamedBefore = this.renamed
       await this.renumber(range)
       if ((regenerates || rewritten.length > 0) && from && old) {
@@ -1632,21 +1636,11 @@ class Lander {
     return ran.code !== 0
   }
 
-  /** The file in the git dir that holds the install the rebase owes the check. */
-  private async installOwedPath(): Promise<string> {
-    const path = await this.sh.read(['git', 'rev-parse', '--git-path', INSTALL_OWED])
+  /** A file in the git dir that holds what a rebase owes. */
+  private async owedPath(name: typeof INSTALL_OWED | typeof CHECK_OWED): Promise<string> {
+    const path = await this.sh.read(['git', 'rev-parse', '--git-path', name])
     if (path === null) throw new Refused('rebase', 'the git dir cannot be read', 'git status, then factory land again')
     return resolve(this.repo.root, path.trim())
-  }
-
-  /** A rebase that moved a lockfile owes the check its install; a rerun of a land that stopped before the check still owes it. */
-  private async oweInstall(): Promise<void> {
-    writeFileSync(await this.installOwedPath(), '')
-  }
-
-  /** Whether an earlier run of this land owes the check its install, which a rerun pays on its own check. */
-  private async installOwed(): Promise<boolean> {
-    return existsSync(await this.installOwedPath())
   }
 
   /**
@@ -1655,7 +1649,7 @@ class Lander {
    * runs nothing.
    */
   private async installLocked(): Promise<void> {
-    const owed = await this.installOwedPath()
+    const owed = await this.owedPath(INSTALL_OWED)
     const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
     if (found === undefined) {
       rmSync(owed, { force: true })
@@ -2094,7 +2088,7 @@ class Lander {
     return existsSync(join(root, '.github', 'workflows', ciWorkflow)) ? fastCheck : undefined
   }
 
-  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci`, a rebase moved it, or an earlier run owed its install. */
+  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci`, a rebase moved it, or an earlier run owed its check or install. */
   private async gatePush(): Promise<void> {
     // a remote that is a local path has no CI runs to read (setup refuses the other non-GitHub forges)
     const url = await this.sh.read(['git', 'remote', 'get-url', 'origin'])
@@ -2106,7 +2100,9 @@ class Lander {
       )
     if (/github\.com[:/]/i.test(url)) await this.defaultBranchNotRed()
     else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
-    if (!(this.options.noCi || this.rebaseMoved || (await this.installOwed()))) return
+    const owed = await this.owedPath(CHECK_OWED)
+    const install = await this.owedPath(INSTALL_OWED)
+    if (!(this.options.noCi || this.rebaseMoved || existsSync(owed) || existsSync(install))) return
     const why = this.options.noCi
       ? '--no-ci'
       : this.rebaseMoved
@@ -2115,6 +2111,7 @@ class Lander {
     const fast = this.fastTier()
     if (fast === undefined) await this.check(why)
     else await this.check(`${why}; the fast tier: CI runs ${this.repo.fullCheck} on the push`, fast)
+    rmSync(owed, { force: true })
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
@@ -2428,6 +2425,8 @@ class Lander {
     if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gatePush()
     else if (this.options.noCi && this.proven !== head) await this.check('--no-ci')
     await this.push(head)
+    // a plan-only range runs no check: pushed, it owes none
+    if (this.repo.mode === 'push') rmSync(await this.owedPath(CHECK_OWED), { force: true })
     if (this.repo.mode === 'push' || !pr) {
       this.dropPartial()
       this.landed(head)
