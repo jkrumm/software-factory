@@ -69,10 +69,11 @@ const proven = [closed('done', 1), closed('done', 2), closed('done', 3)]
 /** a finder whose Issues were mostly dropped: muted until two weeks after the last close */
 const noisy = [1, 2, 3, 4].map((n) => ({ ...closed('dropped', n), closedAt: new Date(MONDAY.getTime() - n * DAY) }))
 
-/** A `plan.md` in the template's shape, with a budget and the template's no-gos. */
+/** A `plan.md` in the template's shape, with a budget and the template's no-gos, and a Destination when a Bound is given. */
 const planMd = (
   budget: number | string = 5,
   noGos = ['auth', 'data migrations', "any file an open row of the repo's other plans names"],
+  bound?: string,
 ) =>
   [
     '---',
@@ -80,6 +81,7 @@ const planMd = (
     'title: Upkeep plan',
     '---',
     '',
+    ...(bound === undefined ? [] : ['## Destination', '', '- Figure: p95 of a route.', `- Bound: ${bound}`, '']),
     '## Appetite',
     '',
     `- Issues a week: ${budget}, at most 5. Default: 3.`,
@@ -444,7 +446,12 @@ test('the sixth finding of a week with a budget of 5 is an idea; the next week f
 })
 
 test('the budget, the no-gos and the week of a plan.md', () => {
-  expect(upkeepBoundsOf(planMd(9, ['auth']).split('---')[2] as string)).toEqual({ budget: 5, noGos: ['auth'] })
+  expect(upkeepBoundsOf(planMd(9, ['auth']).split('---')[2] as string)).toEqual({
+    budget: 5,
+    noGos: ['auth'],
+    bound: null,
+    boundUnread: false,
+  })
   expect(upkeepBoundsOf('## Appetite\n\n- Issues a week: 2\n')).toBe('it has no Bounds section')
   expect(noGoOf(['db/migrations/0001.sql'], ['data migrations'], [])).toBe('data migrations')
   expect(noGoOf(['src/api/users.ts'], ['a public API'], [])).toBeNull()
@@ -472,6 +479,44 @@ test('the budget, the no-gos and the week of a plan.md', () => {
     'package.json',
   ])
   expect(isoWeekStart(new Date('2026-12-13T23:00:00Z')).toISOString()).toBe('2026-12-07T00:00:00.000Z')
+})
+
+const ARGO_BOUND =
+  "no route above 5 times its 7-day median for two daily reads. Default, this plan's, 2026-12-06: this value; the owner sets it."
+
+test("the Bound of a plan's Destination is read from the one sentence form", () => {
+  const read = (bound?: string) => upkeepBoundsOf(planMd(3, ['auth'], bound))
+  expect(read(ARGO_BOUND)).toMatchObject({ bound: { factor: 5, medianDays: 7, reads: 2 }, boundUnread: false })
+  expect(read('No route above 3.5 times its 14-day median for 3 daily reads')).toMatchObject({
+    bound: { factor: 3.5, medianDays: 14, reads: 3 },
+  })
+  expect(read('no route above 2 times its 7-day median\n  for one daily read')).toMatchObject({
+    bound: { factor: 2, medianDays: 7, reads: 1 },
+  })
+  for (const none of [undefined, "Default, this plan's, 2026-12-06: none set; the owner sets it."])
+    expect(read(none)).toMatchObject({ bound: null, boundUnread: false })
+  for (const unread of [
+    'p95 under 2 s',
+    'no route above 0.5 times its 7-day median for two daily reads',
+    'no route above 5 times its 7-day median for 9 daily reads',
+    'no route above 5 times its 30-day median for two daily reads',
+  ])
+    expect(read(unread)).toMatchObject({ bound: null, boundUnread: true })
+})
+
+test("the request carries the plan's bound, or null, and an unreadable one is one note of the pass", async () => {
+  const bound = async (line?: string) => {
+    const w = world({ projects: ['argo'], plans: { argo: planMd(3, ['auth'], line) } })
+    const pass = await run(w)
+    return { sent: w.asked[0]?.request.bound, notes: pass.notes, failed: pass.failed }
+  }
+  expect(await bound(ARGO_BOUND)).toEqual({ sent: { factor: 5, medianDays: 7, reads: 2 }, notes: [], failed: [] })
+  expect(await bound()).toEqual({ sent: null, notes: [], failed: [] })
+  expect(await bound('p95 under 2 s')).toEqual({
+    sent: null,
+    notes: ['argo/upkeep: its Bound is not in the form the review reads'],
+    failed: [],
+  })
 })
 
 test('the finding key is the type, the service its query names (else the product) and a slug of the title', () => {
