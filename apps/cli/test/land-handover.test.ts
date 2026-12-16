@@ -37,6 +37,14 @@ describe('factory land before the merge window', () => {
     expect(await calls()).not.toContain('factory issue hand-over')
   })
 
+  test('an answer of another shape is named on stderr and the land goes on as if not handed over', async () => {
+    await writeFile(join(state, 'hand-over'), JSON.stringify({ handedOver: 'yes', why: 'x' }))
+    const result = await land([], { FACTORY_SESSION: 'lead-7-1' }).done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: factory issue hand-over answered a shape this CLI does not read')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
   test('a session of another Issue, or none, is never asked about', async () => {
     await answer(true)
     const result = await land([], { FACTORY_SESSION: 'lead-8-1' }).done
