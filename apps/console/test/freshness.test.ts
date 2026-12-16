@@ -68,6 +68,27 @@ describe('stale reads', () => {
   })
 })
 
+describe('the names in the stale notice', () => {
+  // every declared read, polled or not: a read that starts to poll is named already
+  test('every query root in src has a name, never its raw key', async () => {
+    const src = new URL('../src/', import.meta.url).pathname
+    const roots = new Set<string>()
+    for (const path of new Bun.Glob('**/*.{ts,tsx}').scanSync(src)) {
+      const text = await Bun.file(`${src}${path}`).text()
+      const declared = text.match(/queryOptions\(\{/g)?.length ?? 0
+      const keys = [...text.matchAll(/queryOptions\(\{\s*queryKey: \['([^']+)'/g)].map((match) => String(match[1]))
+      // a root this cannot read would slip through unnamed
+      expect({ path, read: keys.length }).toEqual({ path, read: declared })
+      for (const key of keys) roots.add(key)
+    }
+    expect(roots.size).toBeGreaterThan(20)
+    const unnamed = [...roots].filter(
+      (root) => staleReads([{ key: [root], updatedAt: 1, intervalMs: 1, refreshing: false }], NOW)[0]?.label === root,
+    )
+    expect(unnamed).toEqual([])
+  })
+})
+
 describe('the update phase', () => {
   test('current without a waiting build, updating at first, stuck after two minutes', () => {
     expect(updatePhase(null, NOW)).toBe('current')

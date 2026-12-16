@@ -63,6 +63,16 @@ const LABELS: Record<string, string> = {
   decision: 'Decision',
   artifact: 'Artifact',
   errands: 'Errands',
+  'issue-cards': 'Issues',
+  seats: 'Seats',
+  judgments: 'Judges',
+  runway: 'Runway',
+  team: 'Team',
+  since: 'Since your last visit',
+  'artifact-view': 'Artifact',
+  'artifact-list': 'Artifacts',
+  'artifact-collections': 'Collections',
+  'project-setup': 'Project setup',
 }
 
 const labelOf = (key: readonly unknown[]): string => LABELS[String(key[0])] ?? String(key[0])
