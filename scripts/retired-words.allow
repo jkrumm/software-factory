@@ -1,4 +1,4 @@
-# <path> <term or *>  # <reason>. One line per file and term the check must let through; a stale line fails it.
+# <path> <term or *>  # <reason>. One line per file and term the check must let through; a line for a file in apps/, packages/, tests/ or scripts/ that matches nothing fails it.
 scripts/retired-words.ts *  # the list of retired words itself
 scripts/test/retired-words.test.ts *  # the fixtures that prove each word is caught
 apps/server/migrations/1108_endeavour_words.sql endeavour  # an applied migration is never edited (checksum)
