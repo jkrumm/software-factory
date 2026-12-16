@@ -59,7 +59,8 @@ CLI_ENTRY="apps/cli/bin/factory.ts"
 CLI_BIN="bin/factory"
 BIN_DIR="$HOME/.local/bin"
 CLI_LINK="$BIN_DIR/factory"
-# The Claude account picker (packages/accounts) is installed beside the live `claude-account`, never over it: `claude-account-next`.
+# The Claude account picker (packages/accounts). The live `claude-account` is dotfiles' link into `current` (`make claude-account-link`),
+# so a deploy or a rollback changes what every caller runs. This script links the same entry as `claude-account-next`.
 ACCOUNTS_ENTRY="packages/accounts/bin/claude-account.ts"
 ACCOUNTS_LINK="$BIN_DIR/claude-account-next"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -107,8 +108,8 @@ write_atomic() { # $1 path, $2 content
   printf '%s\n' "$2" > "$tmp" && mv -f "$tmp" "$1"
 }
 
-# `claude-account-next` -> the release's picker (packages/accounts). A failure is a warning: the picker is not the service, and the live
-# `claude-account` is never touched. A regular file there is somebody's own build: left alone.
+# `claude-account-next` -> the release's picker (packages/accounts). A failure is a warning: the picker is not the service. A regular file
+# there is somebody's own build: left alone.
 link_accounts() {
   if [[ -e "$ACCOUNTS_LINK" && ! -L "$ACCOUNTS_LINK" ]]; then
     log "WARNING: $ACCOUNTS_LINK is a regular file; leaving it"

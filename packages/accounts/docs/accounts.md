@@ -5,7 +5,8 @@ accounts, a per-account quota cache, the rule that says which account a new sess
 modes of registry v2 as v1.10: §Modes, and the interactive behind step as v1.11), and the logins' health. It is the port of the dotfiles picker (program "subscriptions", `docs/plan.yaml` row
 `subs-package`), with the same behaviour behind the same CLI contract. The dotfiles CLI is retired (dotfiles removed
 `scripts/claude-account.ts`, issue_3353): the golden outputs in `test/fixtures/parity-golden.json` are its last record.
-The mini links the package as `claude-account-next` until a switch row moves the callers.
+On the mini the live `claude-account` is this package in the factory's live release, so a deploy or a rollback changes what
+every caller runs (§Installing).
 
 ## Contract
 
@@ -687,9 +688,9 @@ that a usage sample older than 30 minutes, or a missing one, admits nothing, the
 
 ## Installing
 
-- **On the mini** the deploy (`make deploy`) links `~/.local/bin/claude-account-next` to the release's `packages/accounts/bin/claude-account.ts`
-  under the name `claude-account-next` until a switch row moves the callers (a regular file at that path is left alone). `make rollback`
-  re-links it. The release holds the dependencies, so the entry runs as it is.
+- **On the mini** `~/.local/bin/claude-account` links to `~/.software-factory/current/packages/accounts/bin/claude-account.ts` (dotfiles
+  `make claude-account-link`), so every `make deploy` and `make rollback` moves it. The deploy also links the same entry as
+  `claude-account-next` (a regular file at that path is left alone). The release holds the dependencies, so the entry runs as it is.
 - **Without the factory** (the MacBook has no checkout): the deploy builds one file beside the CLI entry, `<release>/packages/accounts/dist/claude-account` (`make accounts-bundle`, `ACCOUNTS_OUT=<path>`,
   builds it from a checkout), that runs with bun alone: no checkout, no `node_modules`, the commit baked in. Copy it to `~/.local/bin/claude-account`.
   The package has no runtime dependency outside itself, so the file runs with bun alone; from an empty directory it answers `--version` and `usage --json` (`test/bundle.test.ts`).
@@ -715,7 +716,7 @@ The package's `src` type-checks under the root `noUncheckedIndexedAccess` (the s
 ## Left out on purpose
 
 The spawn integration (`c`, `rd`, `cf`), the keepalive and heartbeat jobs, the statusline hook, the login logistics and the
-attribution of usage stay in dotfiles and call these verbs; the switch row moves them. No new rule, window or account setting
+attribution of usage stay in dotfiles and call these verbs. No new rule, window or account setting
 was added by the port (`subs-package`); registry v2 and the modes came with `subs-model-v2` (§Modes). The history, the forecast and the status verb came with `subs-read-model` (§History, §status); the server reads the accounts in-process from `src/read.ts` since `subs-server` (§The factory server), and the Console reads them through the server's `GET /v1/accounts`. The policy lab (`subs-policy-lab`) added policies, the measured load model, `simulate`,
 `compare` and the shadow log; it does not re-measure the model on a schedule (`measure-load.ts` by hand, and the file is
 committed) and judges no policy on live outcomes, which need weeks of a policy actually live. Onboarding (`subs-onboard`) does not run the login itself (it is a browser the user signs in with: `add` prints the command) and
