@@ -47,7 +47,7 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `checks` | object or null | `null` | check tiers: a fast local check and the full gate (CI's when `ci` is true). Unset: the lead runs `make check` |
 | `checks.fast` | string | required | what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`) |
 | `checks.full` | string | `"make check"` | the complete gate; `factory land` runs it where no CI proves the head |
-| `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head, so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green) |
+| `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`) |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
 | `hygiene` | object | `{"check":true,"holds":[],"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |

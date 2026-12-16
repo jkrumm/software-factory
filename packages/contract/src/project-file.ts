@@ -422,8 +422,8 @@ const Checks = z.strictObject({
     .default(false)
     .meta(
       about(
-        '`true`: CI runs `full` on the pull request head, so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green)',
-        BRIEF,
+        "`true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`)",
+        'the brief and `factory land`',
       ),
     ),
 })
