@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
@@ -21,8 +32,25 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(base, { recursive: true, force: true }))
 
-const store = (retentionDays = 90) =>
-  fileTranscripts({ archiveDir: archive, projectsDirs: async () => [projects], retentionDays, now: () => NOW })
+const store = (retentionDays = 90, maxBytes = 0) =>
+  fileTranscripts({
+    archiveDir: archive,
+    projectsDirs: async () => [projects],
+    retentionDays,
+    maxBytes,
+    now: () => NOW,
+  })
+
+/** An archived attempt of random bytes (they do not compress away), with a subagent's file. */
+function packedArchive(issue: number, ageDays: number) {
+  const dir = join(archive, String(issue), '1')
+  mkdirSync(join(dir, 's1', 'subagents'), { recursive: true })
+  writeFileSync(join(dir, 's1.jsonl.zst'), randomBytes(64 * 1024))
+  writeFileSync(join(dir, 's1', 'subagents', 'agent-a.jsonl.zst'), randomBytes(64 * 1024))
+  const at = new Date(NOW.getTime() - ageDays * DAY)
+  utimesSync(dir, at, at)
+  return dir
+}
 
 const line = (text: string) =>
   `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })}\n`
@@ -192,6 +220,36 @@ describe('tidy', () => {
     expect(existsSync(join(archive, '1', '1'))).toBe(false)
     expect(existsSync(join(archive, '2'))).toBe(false)
     expect(existsSync(join(archive, '1', '2'))).toBe(true)
+  })
+
+  test('over the size bound the older attempts lose their subagents first, then the oldest goes whole', async () => {
+    const old = packedArchive(1, 20)
+    const recent = packedArchive(2, 6)
+    mkdirSync(join(old, 'worktree'))
+    // larger than every bound below: not counted, or it would cost every transcript
+    writeFileSync(join(old, 'worktree', 'notes.md'), randomBytes(512 * 1024))
+    utimesSync(old, new Date(NOW.getTime() - 20 * DAY), new Date(NOW.getTime() - 20 * DAY))
+    const kib = 1024
+    // the two attempts hold 256 KiB of transcripts; the old one's subagent files go first (80 days as counted)
+    const first = await store(90, 210 * kib).tidy()
+    expect(first.ok && first.value?.trimmed).toEqual({ attempts: 0, sessionDirs: 1, bytes: 64 * kib })
+    expect(existsSync(join(old, 's1.jsonl.zst'))).toBe(true)
+    expect(existsSync(join(old, 's1'))).toBe(false)
+    // trimming left the attempt its age
+    expect(statSync(old).mtime).toEqual(new Date(NOW.getTime() - 20 * DAY))
+
+    // six days of subagent files count as 24: they go before the 20-day transcript
+    const second = await store(90, 150 * kib).tidy()
+    expect(second.ok && second.value?.trimmed).toEqual({ attempts: 0, sessionDirs: 1, bytes: 64 * kib })
+    expect(existsSync(join(old, 's1.jsonl.zst'))).toBe(true)
+    expect(existsSync(join(recent, 's1'))).toBe(false)
+
+    // then the old transcript; the worktree's untracked files are not the bound's to take
+    const third = await store(90, 80 * kib).tidy()
+    expect(third.ok && third.value?.trimmed).toEqual({ attempts: 1, sessionDirs: 0, bytes: 64 * kib })
+    expect(existsSync(join(old, 's1.jsonl.zst'))).toBe(false)
+    expect(statSync(join(old, 'worktree', 'notes.md')).size).toBe(512 * 1024)
+    expect(existsSync(join(recent, 's1.jsonl.zst'))).toBe(true)
   })
 
   test('plain files of an older archive are compressed, equal when read back, and keep the attempt its age', async () => {

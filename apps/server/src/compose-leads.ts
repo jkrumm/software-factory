@@ -175,6 +175,7 @@ export function composeLeads(input: {
     transcripts: fileTranscripts({
       archiveDir: s.archiveDir,
       retentionDays: s.archiveRetentionDays,
+      maxBytes: s.archiveMaxGib * 1024 ** 3,
       projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
     }),
     programTraits: (id) => programs.find((program) => program.id === id),

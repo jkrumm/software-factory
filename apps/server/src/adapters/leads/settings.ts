@@ -37,6 +37,8 @@ const Env = z.object({
   FACTORY_ARCHIVE_DIR: z.string().min(1).optional(),
   /** an attempt's archived transcripts are deleted this many days after they were archived; 0 keeps them */
   FACTORY_ARCHIVE_RETENTION_DAYS: z.coerce.number().int().min(0).optional(),
+  /** the oldest archived transcripts (subagents' files first) are deleted while they take more GiB than this; 0 sets no bound */
+  FACTORY_ARCHIVE_MAX_GIB: z.coerce.number().min(0).optional(),
   /** after a restart, how long a live terminal may run no agent before its lead counts as lost */
   FACTORY_GRACE_MS: z.coerce.number().int().min(0).optional(),
   /** how long a lead's turn may read as ended before a note is typed into it anyway */
@@ -90,6 +92,8 @@ export interface LeadSettings {
   archiveDir: string
   /** days an archived attempt is kept; 0 forever */
   archiveRetentionDays: number
+  /** disk the archive may take, GiB; 0 sets no bound */
+  archiveMaxGib: number
   home: string
   graceMs: number
   forceNoteAfterMs: number
@@ -151,6 +155,7 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     socket: e.FACTORY_SOCKET ?? `${e.HOME}/.local/share/factory/hook.sock`,
     archiveDir: e.FACTORY_ARCHIVE_DIR ?? `${e.HOME}/.local/share/factory/archive`,
     archiveRetentionDays: e.FACTORY_ARCHIVE_RETENTION_DAYS ?? 90,
+    archiveMaxGib: e.FACTORY_ARCHIVE_MAX_GIB ?? 5,
     home: e.HOME,
     graceMs: e.FACTORY_GRACE_MS ?? 120_000,
     forceNoteAfterMs: e.FACTORY_FORCE_NOTE_MS ?? 5 * 60_000,
