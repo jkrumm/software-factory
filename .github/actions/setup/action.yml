@@ -1,34 +1,54 @@
 name: setup
-description: Bun, the install (cached by the lockfile) and, when asked, Playwright's Chromium (cached by the lockfile too)
+description: Bun, the install (cached by the lockfile) and, when asked, Playwright's Chromium (cached by its version)
 
 inputs:
   playwright:
     description: Install Chromium for the Console suite
     default: 'false'
 
+# Both caches are restored everywhere and saved on master alone (ci.yml `warm`): a pull request's entry is its own, and
+# the repo's Actions cache has a 10 GB quota.
 runs:
   using: composite
   steps:
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
         bun-version: 1.4.4
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - id: bun-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache
         key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-${{ runner.os }}-
     - run: bun install --frozen-lockfile
       shell: bash
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.ref == 'refs/heads/master' && steps.bun-cache.outputs.cache-hit != 'true'
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+    # The browser follows the @playwright/test pin, not the lock: another dependency's bump keeps the entry.
+    - id: playwright-pin
+      if: inputs.playwright == 'true'
+      run: echo "version=$(jq -er '.devDependencies["@playwright/test"]' package.json)" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - id: playwright-cache
+      if: inputs.playwright == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright-pin.outputs.version }}
+    # On a cache miss only: on a hit the browser is there and the runner image carries Chromium's libraries.
     # Install first: bunx outside node_modules fetches the latest Playwright, whose browser revision is not the one
     # the lockfile's @playwright/test launches. --with-deps needs apt; when the runner's mirror is down (2026-11-11:
     # 'Temporary failure resolving azure.archive.ubuntu.com' for over an hour) the browser alone still installs and the
-    # runner image already carries Chromium's libraries, so a real gap shows up as a red e2e run, not a stuck install.
+    # image's libraries serve, so a real gap shows up as a red e2e run, not a stuck install.
     # The apt attempt is bounded: apt's own retries took ~20 min to give up, the fallback needs seconds.
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: inputs.playwright == 'true'
+    - run: timeout 180 bunx playwright install --with-deps chromium || bunx playwright install chromium
+      if: inputs.playwright == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+      shell: bash
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.playwright == 'true' && github.ref == 'refs/heads/master' && steps.playwright-cache.outputs.cache-hit != 'true'
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-    - run: timeout 180 bunx playwright install --with-deps chromium || bunx playwright install chromium
-      if: inputs.playwright == 'true'
-      shell: bash
+        key: playwright-${{ runner.os }}-${{ steps.playwright-pin.outputs.version }}

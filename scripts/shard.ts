@@ -2,14 +2,16 @@
 /**
  * Which test files one CI shard runs, planned by seconds. Playwright's `--shard` and bun's both cut the file list by
  * COUNT, so the shards of the scenarios ran 227, 111, 132 and 133 s, and one e2e file of 36 slow tests left the last
- * shard at 5 min against 2.5. Here each file's weight (seconds it took in a CI run: the list reporter and bun print
- * each test's time, plus about 4 s a file for the server and Postgres it boots) is in the suite's `shard-weights.json`;
- * the files go heaviest first onto the lightest shard (deterministic, ties by name), and the shard's files are
- * printed one path per line for `make e2e` (E2E_SHARD) and `make test-scenarios` (SHARD).
+ * shard at 5 min against 2.5. Here each file's weight is in the suite's `shard-weights.json`; the files go heaviest
+ * first onto the lightest shard (deterministic, ties by name), and the shard's files are printed one path per line for
+ * `make e2e` (E2E_SHARD) and `make test-scenarios` (SHARD). A weight is the seconds a file took in a CI run, the server
+ * and Postgres it boots included: a scenarios file from its own header line in the job log to the next one (the median of
+ * three green runs); an e2e file from the list reporter's test times, plus about 4 s.
  *
  * `bun scripts/shard.ts scenarios 2/3` prints shard 2 of 3. A file with no weight (a new one) counts as the median of
  * the suite, so a lead adding a test file touches nothing here; the weights are refreshed from a CI log now and then.
- * `bun scripts/shard.ts --check` (in `make check`) exits 1 when a weight names a file that does not exist.
+ * `bun scripts/shard.ts --check` (in `make check`) exits 1 when a weight names a file that does not exist, and names
+ * the files with no weight in a notice that fails nothing.
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -62,6 +64,11 @@ export function staleWeights({ files, weights }: { files: string[]; weights: Rec
   return Object.keys(weights).filter((name) => !files.includes(name))
 }
 
+/** The files with no weight of their own: planned at the median, a notice and never a failure. */
+export function unweightedFiles({ files, weights }: { files: string[]; weights: Record<string, number> }): string[] {
+  return files.filter((name) => !(name in weights))
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.floor(sorted.length / 2)] ?? 10
@@ -103,14 +110,17 @@ if (import.meta.main) {
   if (process.argv[2] === '--check') {
     let failed = false
     for (const [name, suite] of Object.entries<Suite>(SUITES)) {
-      const stale = staleWeights({
-        files: await suiteFiles({ root, suite }),
-        weights: await readWeights({ root, suite }),
-      })
-      for (const file of stale) {
+      const files = await suiteFiles({ root, suite })
+      const weights = await readWeights({ root, suite })
+      for (const file of staleWeights({ files, weights })) {
         console.error(`shard: ${suite.weightsFile} weighs ${file} (${name}), which does not exist: remove the line`)
         failed = true
       }
+      const unweighted = unweightedFiles({ files, weights })
+      if (unweighted.length > 0)
+        console.error(
+          `shard: notice: ${suite.weightsFile} has no weight for ${unweighted.join(', ')} (${name}): planned at the median`,
+        )
     }
     process.exit(failed ? 1 : 0)
   }

@@ -129,7 +129,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   output the step reads that `.gitignore` leaves out. The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
   it can size itself. **`CI=true` is set in a step's container**, also when the step is a lead's own local check, and it stays:
   repos rely on it there (a missing tool fails instead of skipping; Chrome drops its sandbox, which it cannot start in the
-  container). `FACTORY_STEP_CORES` is set in that container and not on GitHub, so work meant for CI alone (coverage, every
+  container). `FACTORY_STEP_CORES` is set in that container and not on GitHub, so work meant for CI alone (every
   test, a time limit) keys on `CI` without it: in a Makefile `$(if $(FACTORY_STEP_CORES),,$(CI))` is empty on a step host and
   is what such a condition tests instead of `$(CI)`. A step on the mini keeps
   the caller's environment, where a lead has no `CI`. A step that compares screenshots or times an animation against
