@@ -159,7 +159,8 @@ export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-road
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
 export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
-export const fetchProjectIndex = (signal?: AbortSignal) => getJson('/v1/projects', ProjectIndexModel, signal)
+export const fetchProjectIndex = (signal?: AbortSignal) =>
+  getJson('/v1/projects', ProjectIndexModel, signal, POLL_HEADERS)
 /** One project's page; an unknown project (404) is an `ApiError`. */
 export const fetchProjectPage = (name: string, signal?: AbortSignal) =>
   getJson(`/v1/projects/${encodeURIComponent(name)}`, ProjectPageModel, signal)

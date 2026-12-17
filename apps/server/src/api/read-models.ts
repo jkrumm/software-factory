@@ -300,6 +300,12 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       await finders(loopReads(deps.sql), now(), { cost: (issues) => costOfIssues(deps.sql, issues) }),
     )
   })
+  const projectsRun = sharedRun(async (_key: string) => {
+    if (!deps) return null
+    const queue = await deps.queueReasons?.().catch(() => null)
+    const groups = await readProjectGroups(deps.projectGroupsFile)
+    return readProjectIndex(deps.sql, { now: now(), groups, queue: queue ?? undefined })
+  }, polled)
   const frictionRun = sharedRun(async (key: string) => {
     if (!deps) return null
     return FrictionModel.parse(
@@ -508,10 +514,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/projects',
       async ({ request }) => {
-        if (!deps) return unavailable
-        const queue = await deps.queueReasons?.().catch(() => null)
-        const groups = await readProjectGroups(deps.projectGroupsFile)
-        const model = await readProjectIndex(deps.sql, { now: now(), groups, queue: queue ?? undefined })
+        const model = await projectsRun(`index|${pollMode(request)}`)
+        if (!model) return unavailable
         // the read token hears no word of a work project, not even that it exists (NL18)
         const redact = caller(request) === 'read'
         if (!redact) return Response.json(ProjectIndexModel.parse(model))

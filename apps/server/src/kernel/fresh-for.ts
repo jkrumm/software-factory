@@ -12,7 +12,7 @@ export function noteWrite(): void {
  * takes seconds, every poll then starts another full run on top of the running ones, and the database and the event loop
  * spend their time on copies of one read (2026-12-09: /v1/needs 33 runs in a minute, 27 s answers, `PUT /slots/:id` slow
  * beside them). With `keepMs`, a finished answer is also reused for that long per key, when `keeps` says so, and no
- * write has been answered since it was computed (`noteWrite`). A run that rejects rejects its waiters and is not kept.
+ * write of a person's side (`noteWrite`) has been answered since it was computed. A run that rejects rejects its waiters and is not kept.
  */
 export function sharedRun<K extends string, T>(
   read: (key: K) => Promise<T>,

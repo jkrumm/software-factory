@@ -97,6 +97,7 @@ const fieldsOf = (all: readonly unknown[]): string[] => [
  * (a settle refetch after his own write must see it) and the people beside him. A lead's hook or slot call, the door and
  * the signal filers answer by the hundred a minute; counting them kept no answer for 30 s and the polls ran in full
  * (2026-12-17: /v1/needs 3 to 13 s at a load of 40, route p95 3.8 s), and what they change a poll may show 30 s late.
+ * The same four callers as `COLLAB` in `policy.ts`; kept apart because that set names who may write a verb, this one whose write a poll must see.
  */
 const PERSON_SIDE: ReadonlySet<Caller> = new Set<Caller>(['owner', 'orchestrator', 'hermes', 'member'])
 

@@ -27,7 +27,7 @@ const bodyOf = async (app: ReturnType<typeof newApp>, path: string, poll: boolea
   expect(response.status).toBe(200)
   return JSON.stringify(await response.json())
 }
-/** a write each polled read sees: an Issue filed and queued, and an errand it raised that reached the owner */
+/** a write each polled read sees: an Issue filed and queued, an errand it raised that reached the owner, and a project */
 const write = async (n: number) => {
   const at = new Date(NOW.getTime() - 60_000)
   const issue = `issue_${n}`
@@ -37,6 +37,8 @@ const write = async (n: number) => {
       'factory', ${at}, 'applied', 1, 'queued')`
   await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at)
     VALUES (${`errand_${n}`}, ${`k${n}`}, ${issue}, 1, 'Probe errand', ${at}, ${at})`
+  await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES (${`project${n}`}, ${`/w/project${n}`}, 'file', '{}'::jsonb)`
 }
 
 beforeAll(async () => {
@@ -44,7 +46,7 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 
-for (const [index, path] of ['/v1/needs', '/v1/flow', '/v1/pulse', '/v1/friction'].entries()) {
+for (const [index, path] of ['/v1/needs', '/v1/flow', '/v1/pulse', '/v1/friction', '/v1/projects'].entries()) {
   test(`GET ${path}: a poll is served the finished answer; a CLI read on the same app and a new app read the write`, async () => {
     const app = newApp()
     const first = await bodyOf(app, path, true)
