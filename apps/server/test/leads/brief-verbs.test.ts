@@ -63,7 +63,7 @@ describe("the brief's verbs", () => {
     expect(named.filter((call) => !listed.some((verb) => call === verb || call.startsWith(`${verb} `)))).toEqual([])
   })
 
-  test("the fixed Issue's brief is at most 1,500 bytes over the one with the typed list", () => {
-    expect(Buffer.byteLength(buildBrief(fixed))).toBeLessThanOrEqual(BYTES_WITH_THE_TYPED_LIST + 1_500)
+  test("the fixed Issue's brief is at most 1,800 bytes over the one with the typed list (the index flags of issue ship, land and signal file take about 250)", () => {
+    expect(Buffer.byteLength(buildBrief(fixed))).toBeLessThanOrEqual(BYTES_WITH_THE_TYPED_LIST + 1_800)
   })
 })
