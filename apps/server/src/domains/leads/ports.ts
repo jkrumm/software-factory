@@ -119,6 +119,8 @@ export interface LeadProgram {
    * `draft` (the same with text in the box: `submitKeys` sends it), `none` (anything else).
    */
   apiErrorPrompt(screen: string): 'empty' | 'draft' | 'none'
+  /** the API error line above the prompt, as the screen words it; null for none or a program that shows none (what kind of error it was is read from its words) */
+  apiErrorLine?(screen: string): string | null
   /** the keys that submit what sits in the input box */
   submitKeys: readonly string[]
   /**

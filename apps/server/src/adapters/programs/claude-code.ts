@@ -119,6 +119,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       if (apiErrorAbove(screen) === null || !atPrompt(screen, { pressOnly: true })) return 'none'
       return inputBoxText(screen) === '' ? 'empty' : 'draft'
     },
+    apiErrorLine: apiErrorAbove,
     submitKeys: ['enter'],
     // Claude Code keeps `caffeinate` below itself while a turn runs, at the wall too: it is no tool at work.
     helpers: ['caffeinate'],

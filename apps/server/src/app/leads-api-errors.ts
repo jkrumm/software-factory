@@ -1,5 +1,5 @@
 import {
-  readResumes,
+  readIncidentResumes,
   kindOfPayload,
   DEFAULT_RESUME_RULES,
   type ErrorPoint,
@@ -61,6 +61,9 @@ export interface ApiErrorPass {
   plansResumed: number
 }
 
+/** A pass that found and did nothing. */
+export const NO_API_ERRORS: ApiErrorPass = { detected: 0, resumed: 0, marked: 0, cleared: 0, edges: 0, plansResumed: 0 }
+
 /** The recent errors that make an edge incident are read over this long. */
 const POINT_HORIZON_MS = 30 * 60_000
 
@@ -77,6 +80,9 @@ export const apiErrorMemory = (): ApiErrorMemory => ({ probed: new Map(), offlin
 
 /** A plan session is resumed only after an offline incident this recent: the line it lost is the line that is back. */
 const PLAN_OFFLINE_HORIZON_MS = 30 * 60_000
+
+/** A plan session is sent one `continue`, and one more a minute on if its screen still shows the error: it is the owner's. */
+const PLAN_RESUMES_MAX = 2
 
 interface Entry {
   row: LeadAttempt
@@ -188,12 +194,10 @@ function pendingOf(
     const prefix = resumePrefix(name, incident.key)
     const mark = marks.find((m) => m.account === row.account)
     // A `continue` is typed, not yet taken: what became of each is read from the session's own hooks.
-    const sent = readResumes({
+    const sent = readIncidentResumes({
+      facts,
       deliveries: resumes.filter((r) => r.key.startsWith(prefix)).map((r) => ({ claimedAt: r.at, typedAt: r.typedAt })),
-      turnStarts: facts.filter((fact) => fact.kind === 'turn_started').map((fact) => fact.at),
-      errors: facts
-        .filter((fact) => fact.kind === 'api_error' && fact.at >= incident.firstAt)
-        .map((fact) => ({ at: fact.at, offline: kindOfPayload(fact.payload).offline === true })),
+      firstAt: incident.firstAt,
       now: at.now,
       rules: at.rules,
     })
@@ -296,7 +300,7 @@ async function clearMarks(deps: LeadDeps, marks: readonly AuthMarkRow[]): Promis
  * Every step finds its own work done, so a pass twice in a row types nothing twice.
  */
 export async function handleApiErrors(deps: LeadDeps, memory: ApiErrorMemory): Promise<ApiErrorPass> {
-  const pass: ApiErrorPass = { detected: 0, resumed: 0, marked: 0, cleared: 0, edges: 0, plansResumed: 0 }
+  const pass: ApiErrorPass = { ...NO_API_ERRORS }
   const ports = deps.apiErrors
   if (!ports) return pass
   let loaded = await load(deps)
@@ -365,8 +369,7 @@ async function resumePlans(
   for (const name of errored.value) {
     const done = memory.plans.get(name)
     const count = done?.count ?? 0
-    const delay = at.rules.delaysMs[count]
-    if (delay === undefined || (done && now - done.at < delay)) continue
+    if (count >= PLAN_RESUMES_MAX || (done && now - done.at < (at.rules.delaysMs[0] ?? 60_000))) continue
     const sent = await deps.terminals.resumePlan({
       name,
       text: resumeText(OFFLINE_KIND, count + 1, at.rules.delaysMs.length),

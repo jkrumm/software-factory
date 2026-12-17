@@ -269,6 +269,34 @@ export interface DeliveryFact {
  *  - `lost`: typed, and no turn began before the next one was claimed, `takeGraceMs` on: the text did not land;
  *  - `voided`: a turn began and failed offline again: the host was still without its line, which says nothing of the backoff.
  */
+/** A hook fact as the reading of an incident's continues needs it (the session's own `HookFact` is one). */
+interface FactOf {
+  kind: string
+  at: Date
+  payload: Record<string, unknown>
+}
+
+/** `readResumes` of one incident from the session's facts: its turn starts and its errors since the incident began. */
+export function readIncidentResumes(input: {
+  facts: readonly FactOf[]
+  deliveries: readonly DeliveryFact[]
+  firstAt: Date
+  now: Date
+  rules: ResumeRules
+}): ReturnType<typeof readResumes> {
+  return readResumes({
+    deliveries: input.deliveries,
+    turnStarts: input.facts.filter((fact) => fact.kind === 'turn_started').map((fact) => fact.at),
+    errors: input.facts.flatMap((fact) =>
+      fact.kind === 'api_error' && fact.at >= input.firstAt
+        ? [{ at: fact.at, offline: kindOfPayload(fact.payload).offline === true }]
+        : [],
+    ),
+    now: input.now,
+    rules: input.rules,
+  })
+}
+
 export function readResumes(input: {
   deliveries: readonly DeliveryFact[]
   /** when each turn of the session began */
@@ -303,23 +331,29 @@ export function readResumes(input: {
  */
 export function dueAt(pending: Pending, rules: ResumeRules): Date | null {
   const delay = rules.delaysMs[pending.resumes.length]
-  if (delay === undefined || sentCount(pending) >= MAX_DELIVERIES) return null
-  const lost = pending.lost ?? []
+  if (delay === undefined || spent(pending, rules)) return null
   const lastResume = pending.resumes.at(-1)
-  const lastLost = lost.at(-1)
-  if (lastLost && lost.length < rules.lostMax && (!lastResume || lastLost > lastResume)) {
-    return new Date(lastLost.getTime() + rules.lostRetryMs)
-  }
+  const lastLost = pending.lost?.at(-1)
+  // Only while the newest continue of all is the lost one: a retry that started a turn (taken, or voided) has its own clock.
+  const lastOther = [lastResume, pending.voided?.at(-1)].reduce<Date | undefined>(
+    (latest, at) => (at && (!latest || at > latest) ? at : latest),
+    undefined,
+  )
+  if (lastLost && (!lastOther || lastLost > lastOther)) return new Date(lastLost.getTime() + rules.lostRetryMs)
   const anchors = [lastResume ?? pending.incident.firstAt]
-  if (lastLost && lost.length >= rules.lostMax) anchors.push(lastLost)
   if (pending.incident.kind.offline) anchors.push(pending.incident.lastAt)
   if (pending.mark?.clearedAt && pending.mark.clearedAt > pending.incident.lastAt) anchors.push(pending.mark.clearedAt)
   return new Date(Math.max(...anchors.map((a) => a.getTime())) + delay)
 }
 
-/** Whether the resumes of a pending session are spent: the steward's nudge is the lead's only help from then on. */
+/**
+ * Whether the resumes of a pending session are spent: the steward's nudge is the lead's only help from then on. Six that did not
+ * land spend them too: a screen a `continue` does not reach is one it will not reach a seventh time.
+ */
 export const spent = (pending: Pick<Pending, 'resumes' | 'lost' | 'voided'>, rules: ResumeRules): boolean =>
-  pending.resumes.length >= rules.delaysMs.length || sentCount(pending) >= MAX_DELIVERIES
+  pending.resumes.length >= rules.delaysMs.length ||
+  (pending.lost?.length ?? 0) >= rules.lostMax ||
+  sentCount(pending) >= MAX_DELIVERIES
 
 /**
  * What a pass does about the sessions that ended a turn on an API error, from facts alone.

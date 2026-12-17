@@ -396,13 +396,24 @@ describe('the plan when the line is lost', () => {
     ])
   })
 
-  test('a continue that did not land is typed again after 30 seconds, then falls back to the backoff after six', () => {
+  test('a continue that did not land is typed again after 30 seconds; six that did not stop the resumes for the steward', () => {
     const lost = (count: number) => Array.from({ length: count }, (_, i) => at(60 + i * 30))
     expect(dueAt(pending(1, 0, { lost: lost(1) }), DEFAULT_RESUME_RULES)).toEqual(at(90))
     expect(dueAt(pending(1, 0, { lost: lost(5) }), DEFAULT_RESUME_RULES)).toEqual(at(60 + 4 * 30 + 30))
-    // six lost: the screen is something a continue does not mend; the 1-minute step runs from the last
-    expect(dueAt(pending(1, 0, { lost: lost(6) }), DEFAULT_RESUME_RULES)).toEqual(at(60 + 5 * 30 + 60))
-    expect(spent(pending(1, 0, { lost: lost(6) }), DEFAULT_RESUME_RULES)).toBe(false)
+    // six lost: the screen is something a continue does not mend; the steward's nudge is what is left
+    expect(dueAt(pending(1, 0, { lost: lost(6) }), DEFAULT_RESUME_RULES)).toBeNull()
+    expect(spent(pending(1, 0, { lost: lost(6) }), DEFAULT_RESUME_RULES)).toBe(true)
+    expect(spent(pending(1, 0, { lost: lost(5) }), DEFAULT_RESUME_RULES)).toBe(false)
+  })
+
+  test('a lost continue whose retry started a turn that failed offline is not retried again at once', () => {
+    const retried = down(1, 0, {
+      lost: [at(60)],
+      voided: [at(90)],
+      incident: { ...down(1, 0).incident, lastAt: at(93) },
+    })
+    // the voided retry has its own clock: the offline step from its error, not 30 seconds from the lost one
+    expect(dueAt(retried, DEFAULT_RESUME_RULES)).toEqual(at(93 + 60))
   })
 
   test('the leads of an offline incident are resumed ten seconds apart once the line is back, not thirty', () => {

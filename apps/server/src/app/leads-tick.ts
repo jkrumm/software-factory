@@ -7,7 +7,7 @@ import { finalizeLead } from './leads-finalize.ts'
 import { followLeads } from './leads-follow.ts'
 import { quiesceLeads } from './leads-quiesce.ts'
 import { endSilentTurns, holdWalledLeads } from './leads-held.ts'
-import { type ApiErrorMemory, handleApiErrors } from './leads-api-errors.ts'
+import { type ApiErrorMemory, handleApiErrors, NO_API_ERRORS } from './leads-api-errors.ts'
 import { type LeadDeps } from './leads.ts'
 import { runOutbox } from './outbox.ts'
 import { startWorktreeSweep, type WorktreeSweepMemory } from './leads-sweep.ts'
@@ -56,7 +56,7 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
   const lost = draining() ? 0 : await followLeads(deps.leads, deps.signal)
   // Before the outbox: a note waiting on a session that ended on an API error is typed in this very pass, not the next.
   const apiErrors = draining()
-    ? { detected: 0, resumed: 0, marked: 0, cleared: 0, edges: 0 }
+    ? NO_API_ERRORS
     : await handleApiErrors(deps.leads, deps.apiErrorMemory).catch((error: unknown) => {
         reportLine(
           'error',
@@ -64,7 +64,7 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
           'leads.api_error_path_failed',
           errorAttrs(error),
         )
-        return { detected: 0, resumed: 0, marked: 0, cleared: 0, edges: 0 }
+        return NO_API_ERRORS
       })
   // A turn the account's wall refused leaves no hook behind: found here, so the Issue stalls as a wall and is woken when the window opens.
   if (!draining()) {

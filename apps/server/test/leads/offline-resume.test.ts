@@ -54,12 +54,15 @@ const secondsNow = (): number => (w.clock.now().getTime() - BASE) / 1000
 let behave: (session: string, seconds: number) => 'taken' | 'lost'
 const typedAt = new Map<string, number[]>()
 const planTyped: number[] = []
+/** whether a plan session's continue starts its turn, which clears its error screen */
+let planTakes = true
 
 beforeEach(async () => {
   await w.reset()
   seq = 0
   typedAt.clear()
   planTyped.length = 0
+  planTakes = true
   memory = apiErrorMemory()
   line = (seconds) => seconds >= BACK
   behave = () => 'taken'
@@ -88,6 +91,7 @@ beforeEach(async () => {
   w.terminals.resumePlan = async (input) => {
     planTyped.push(secondsNow())
     expect(input.text).toStartWith('continue')
+    if (planTakes) w.terminals.planErrored = []
     return ok('continued' as const)
   }
 })
@@ -134,6 +138,15 @@ describe('the line is down eight minutes, then back', () => {
     }
     expect(planTyped).toHaveLength(1)
     expect(planTyped[0] ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(BACK + 120)
+  })
+
+  test('a plan session still on its error screen is sent one more continue a minute on, and no third', async () => {
+    await failedLeads()
+    planTakes = false
+    w.terminals.planErrored = ['plan-rollhook']
+    await run(FAILED, BACK + 600)
+    expect(planTyped).toHaveLength(2)
+    expect((planTyped[1] ?? 0) - (planTyped[0] ?? 0)).toBeGreaterThanOrEqual(60)
   })
 
   test('a continue that did not land is typed again within a minute, and it is no resume of the five', async () => {

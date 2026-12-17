@@ -10,6 +10,7 @@ import {
   type TerminalInfo,
   type Terminals,
 } from '../../domains/leads/ports.ts'
+import { kindOfApiError } from '../../domains/leads/apierror.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
 import { CannotExecute, HcClient, HcError } from './client.ts'
@@ -456,8 +457,11 @@ export class HcTerminals implements Terminals {
       const terminal = listed.terminals.find((t) => t.state === 'live' && t.name === input.name)
       const program = terminal ? this.programOf(terminal) : undefined
       if (!terminal || !program) return ok('busy')
-      // Only the error above an empty prompt: a draft in the box is the owner's, and a send would join it to this text.
-      if ((await this.apiErrorPrompt(program, terminal.address, budget)) !== 'empty') return ok('busy')
+      // Only the lost line, above an empty prompt: any other error is the owner's to answer, and a draft in the box is his too, which a send would join to this text.
+      const screen = (await this.rpc('terminal.read', { terminal: terminal.address }, Screen, budget)).text
+      if (program.apiErrorPrompt(screen) !== 'empty') return ok('busy')
+      const said = program.apiErrorLine?.(screen)
+      if (!said || kindOfApiError({ text: said }).offline !== true) return ok('busy')
       try {
         await this.rpc('terminal.send', { terminal: terminal.address, text: input.text, force: true }, Empty, budget)
         return ok('continued')
