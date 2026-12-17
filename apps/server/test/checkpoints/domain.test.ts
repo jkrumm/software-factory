@@ -965,12 +965,14 @@ describe('the Errand screen', () => {
       'Tap the notification: it has not been sent yet',
       'Answer the question the lead is about to send; the Allow prompt is already on the phone',
       'Tap the ASK notification that is coming in an hour',
+      'Tap the ASK notification once you are back: it is coming in an hour',
     ])
       expect(screenByFuture({ summary: early, detail: null })).not.toBeNull()
     // a prompt already in front of him is shown as today
     for (const now of [
       'Tap the Allow Notifications prompt that is already on screen',
       'Tap Allow on the prompt; once you tap it, the confirmation shows up',
+      'Tap the notification that is already showing for build 1.2, though a second will arrive after it',
       'Answer the ASK notification on the lock screen',
       'Tap the notification that is already showing, though a second will arrive after it',
     ])

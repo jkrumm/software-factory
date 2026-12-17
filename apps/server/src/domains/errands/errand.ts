@@ -483,7 +483,8 @@ const WILL_ARRIVE =
   /\b(?:is|are) (?:coming|being (?:sent|pushed|raised)|on (?:its|their) way)\b|\b(?:the lead|it|he|she|we|they) (?:sends?|pushes|raises?|posts?) (?:it|them|that|the (?:notification|ask|question|prompt))\b|\b(?:will|would|should|is going to|are going to|is about to|are about to|shall)\s+(?:soon\s+|then\s+|only\s+)?(?:arrive|appear|show(?: up)?|pop up|come in|send|raise|push|post|be (?:sent|pushed|raised|delivered|posted|shown)|land|fire|reach (?:you|him|the owner|the phone))\b/
 
 /** The words of what his own tap causes. */
-const OWN_TAP = /\b(?:once|after|when|as soon as) (?:you|he|the owner)\b/
+const OWN_TAP =
+  /\b(?:once|after|when|as soon as) (?:you|he|the owner) (?:tap|taps|tapped|approve|approves|approved|press|presses|pressed|answer|answers|answered|accept|accepts|accepted|confirm|confirms|confirmed|allow|allows|allowed|click|clicks)\b/
 
 /** What says the thing is already in front of him: a will-arrive for another one beside it is then no wait. */
 const ALREADY_THERE =
@@ -516,7 +517,7 @@ export function screenByFuture(input: ErrandInput): { verdict: 'turn_away'; reas
   const waits =
     NOT_YET.some((pattern) => pattern.test(text)) ||
     (!HIS_OWN_ACT.test(text) && WILL_HAPPEN.test(text)) ||
-    (REACTS.test(text) && text.split(/[;.\n]/).some(thingIsComing))
+    (REACTS.test(text) && text.split(/[;\n]|\.(?=\s|$)/).some(thingIsComing))
   return waits ? { verdict: 'turn_away', reason: NOT_YET_REASON } : null
 }
 
