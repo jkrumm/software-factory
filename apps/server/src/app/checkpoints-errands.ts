@@ -7,6 +7,7 @@ import {
   errandScreenFields,
   screenByReview,
   screenByNeed,
+  screenByFuture,
   screenByRule,
 } from '../domains/errands/errand.ts'
 import {
@@ -240,6 +241,8 @@ async function screenErrand(deps: CheckpointLoopDeps, id: ErrandId): Step<Errand
     if (verb) return ok({ verb, errand })
     const shaped = screenByNeed(errand)
     if (shaped) return ok({ reach: shaped.note, need: shaped.need, errand })
+    const future = screenByFuture(errand)
+    if (future) return ok({ rule: future.reason, errand })
     const turned = screenByRule(errand)
     if (turned) return ok({ rule: turned.reason, errand })
     return ok({
@@ -402,6 +405,8 @@ export async function rescreenErrand(deps: CheckpointLoopDeps, id: ErrandId): St
     if (review) return ok({ rule: review.reason, awaits: review.review })
     // a step the shape settles (a secret on his MacBook, an approval) stays with him: the screen model does not know the policy
     if (screenByNeed(errand)) return ok('dropped')
+    const future = screenByFuture(errand)
+    if (future) return ok({ rule: future.reason })
     const turned = screenByRule(errand)
     if (turned) return ok({ rule: turned.reason })
     return ok({

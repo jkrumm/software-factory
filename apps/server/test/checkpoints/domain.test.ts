@@ -26,7 +26,9 @@ import {
   refuseHostClass,
   refuseVaultSecret,
   refuseUndialogable,
+  screenByFuture,
   screenByRule,
+  refuseNotYet,
   screenByNeed,
 } from '../../src/domains/errands/errand.ts'
 import {
@@ -923,6 +925,23 @@ describe('the Errand screen', () => {
       }),
     ).toBe('place')
     expect(screenByNeed({ summary: 'List it', detail: null, command: command, host: 'portal' })).toBeNull()
+  })
+
+  test('an Errand whose words say it cannot be done yet is turned back (2026-12-17: a TestFlight tap before the build)', () => {
+    const summary = 'Tap two ASK notifications on the next TestFlight build'
+    const detail =
+      'The build would start about 12:53 local at the earliest; two ASK notifications will arrive on the phone.'
+    expect(screenByFuture({ summary, detail })).toMatchObject({ verdict: 'turn_away' })
+    expect(screenByFuture({ summary, detail })?.reason.length).toBeLessThanOrEqual(300)
+    expect(refuseNotYet({ summary, detail })).toContain('Nothing was raised')
+    expect(
+      screenByFuture({ summary: 'Wait for it', detail: 'Once the release workflow finishes, tap Approve' }),
+    ).not.toBeNull()
+    expect(screenByFuture({ summary: 'Plug in the phone', detail: 'It is on the desk' })).toBeNull()
+    expect(
+      screenByFuture({ summary: 'Approve the App Store build 41', detail: 'It is processed and live in TestFlight' }),
+    ).toBeNull()
+    expect(refuseNotYet({ summary: 'Enable Push in the portal', detail: null })).toBeNull()
   })
 
   test('a command a token can run is turned away by rule', () => {

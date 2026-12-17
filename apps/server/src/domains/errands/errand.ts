@@ -86,6 +86,7 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
  */
 export function raiseRefusal(read: ErrandRaised, macbook: string | null): { rule: string; detail: string } | null {
   const rules: [string, () => string | null][] = [
+    ['not_yet', () => refuseNotYet(read)],
     ['host_class', () => refuseHostClass(read)],
     ['undialogable', () => refuseUndialogable(read)],
     ['keyless', () => refuseKeyless(read)],
@@ -455,6 +456,38 @@ export function screenByReview(input: ErrandInput): { review: string; reason: st
     review,
     reason: `A pull request's review is a reviewer's, not the owner's: he cannot approve a pull request his own account opened, and a review rule is never bypassed, so this is not a person's hands. The Issue now waits on the review of ${review}: the factory polls it every 15 minutes and tells you when it is approved, gets changes requested or a new review comment, merges or closes. Next time use \`factory issue defer --review <url>\` instead of an Errand.`,
   }
+}
+
+/**
+ * Words that put what the owner would do after something that has not happened: a next build or release, a build that will
+ * start, an event that must land first, a time "at the earliest". An Errand reaches him only when he can do it at that moment
+ * (the owner's complaint of 2026-12-17: a TestFlight tap raised hours before the build). A false positive only bounces a
+ * note to the lead, who defers the Issue to the event and raises the Errand after it.
+ */
+const NOT_YET: readonly RegExp[] = [
+  /\b(?:next|upcoming)\s+(?:\w+\s+){0,2}?(?:build|release|version|deploy(?:ment)?|update)\b/,
+  /\b(?:when|once|after|until|as soon as)\b[^\n.]{0,60}\b(?:builds?|releases?|deploy(?:ment)?s?|workflow|run|pipeline|ci|upload)\b[^\n.]{0,40}\b(?:finish(?:es)?|completes?|lands?|ships?|arrives?|is (?:done|ready|built|released|deployed|available|live|out|processed)|has (?:finished|landed|shipped|arrived))\b/,
+  /\b(?:builds?|releases?|deploy(?:ment)?s?|uploads?|runs?)\b[^\n.]{0,30}\b(?:will|would|is going to|is about to)\s+(?:only\s+)?(?:start|begin|be (?:built|released|available|live|deployed|uploaded|processed)|arrive|land|ship)\b/,
+  /\bat the earliest\b|\bnot yet (?:built|released|available|live|deployed|uploaded|there|out)\b|\bdoes(?: not|n't) exist yet\b/,
+]
+
+/** What the lead is told, whichever place turned the Errand back; within the stored reason's 300 characters. */
+const NOT_YET_REASON =
+  'Not doable yet: its words name a build, release or time that has not come. He gets an Errand only when he can act now. `factory issue defer` until it has happened (`--until`, `--after`, `--gate`), then raise it with the thing he reacts to already there.'
+
+/**
+ * An Errand whose own words say it cannot be done yet: it names a next build, a release that has not landed, a time at the
+ * earliest. Null when it names none.
+ */
+export function screenByFuture(input: ErrandInput): { verdict: 'turn_away'; reason: string } | null {
+  const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
+  return NOT_YET.some((pattern) => pattern.test(text)) ? { verdict: 'turn_away', reason: NOT_YET_REASON } : null
+}
+
+/** The raise-time form of `screenByFuture`: the refusal, with the same route, before an Issue waits. */
+export function refuseNotYet(input: ErrandInput): string | null {
+  const turned = screenByFuture(input)
+  return turned === null ? null : `${turned.reason} Nothing was raised.`
 }
 
 /**
