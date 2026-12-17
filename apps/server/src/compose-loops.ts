@@ -299,8 +299,13 @@ export function composeLoops(ctx: LoopContext) {
     }),
     passLoop(wiring(SEND_LOOP), {
       loop: SEND_LOOP,
-      pass: () => passOf(() => checkpoints.send(), 'the send pass'),
-      summary: (line) => line,
+      pass: async () => {
+        const sent = await checkpoints.send()
+        return sent.ok ? ok(sent.value) : err(portError('refused', JSON.stringify(sent.error)))
+      },
+      // a page that failed (Iris silent, ntfy down) is said once while it stands, with its reason
+      problems: (sent) => sent.failed.map((page) => `${page.key}: ${page.error}`),
+      summary: (sent) => `${sent.sent.length} sent, ${sent.failed.length} failed`,
     }),
     asksLoop(wiring(ASKS_LOOP), async () => {
       const asked = await checkpoints.asks()

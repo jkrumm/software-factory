@@ -12,6 +12,7 @@ import { gateNumber, gateRef } from '../domains/planning/gates.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
 import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
+import { reportLine } from '../kernel/telemetry.ts'
 import {
   type CheckpointDeps,
   type CheckpointError,
@@ -123,6 +124,10 @@ async function place(
     return inserted.ok ? ok({ outcome: 'placed' }) : inserted
   }
   if (placed.error.kind === 'refused') {
+    // the reason is kept nowhere else: the row says refused, this line says why
+    reportLine('warn', `iris refused the question of ${question.checkpoint}: ${placed.error.detail}`, 'iris.refused', {
+      ref: question.checkpoint,
+    })
     const inserted = await deps.uow.run(async ({ checkpoints }) =>
       ok(await checkpoints.insertAsk({ ...row, state: 'refused', irisId: null })),
     )
@@ -203,7 +208,8 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
   for (const decision of decisions.value) {
     const known = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.asksOf(decision.id)))
     if (!known.ok) return known
-    if (known.value.every((ask) => ask.state === 'refused')) continue
+    // a Decision with a default pages no one (`ownerStep`), so it has no ask: nothing to follow
+    if (known.value.length === 0) continue
     const current = await currentQuestion(
       deps,
       { kind: 'decision', checkpoint: decision.id, issueId: decision.issueId },
@@ -211,7 +217,14 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
       now,
     )
     if (!current.ok) return current
-    if (current.value === null || known.value.some((ask) => ask.key === current.value?.key)) continue
+    const standing = known.value.find((ask) => ask.key === current.value?.key)
+    // Iris refused the question it is asked now (or every one it was ever asked): said every pass while that stands, so
+    // the line is never silent about a question the owner does not have on his phone; a refused Decision is not asked again
+    if (standing?.state === 'refused' || known.value.every((ask) => ask.state === 'refused')) {
+      report.problems.push(`iris refused the question of ${decision.id}`)
+      continue
+    }
+    if (current.value === null || standing) continue
     if (await lineHeld(deps, decision.issueId)) continue
     const placed = await place(deps, current.value, now)
     if (placed.ok && placed.value.outcome === 'placed') report.placed += 1
@@ -240,7 +253,11 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
     })
     const known = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.asksOf(question.checkpoint)))
     if (!known.ok) return known
-    if (known.value.some((ask) => ask.key === question.key)) continue
+    const stored = known.value.find((ask) => ask.key === question.key)
+    if (stored) {
+      if (stored.state === 'refused') report.problems.push(`iris refused the question of ${question.checkpoint}`)
+      continue
+    }
     if (await lineHeld(deps, issueId)) continue
     const placed = await place(deps, question, now)
     if (placed.ok && placed.value.outcome === 'placed') report.placed += 1
