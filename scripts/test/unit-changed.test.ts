@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+
+const SCRIPT = join(import.meta.dir, '..', 'unit-changed.sh')
+
+let repo = ''
+
+beforeEach(async () => {
+  repo = await mkdtemp('/tmp/factory-unit-changed-')
+  for (const args of [
+    ['init', '-q'],
+    ['config', 'user.email', 't@example.com'],
+    ['config', 'user.name', 't'],
+  ])
+    Bun.spawnSync(['git', ...args], { cwd: repo })
+  await put('apps/lib/dep.ts', 'export const dep = 1\n')
+  await put(
+    'apps/lib/a.test.ts',
+    "import { test, expect } from 'bun:test'\nimport { dep } from './dep.ts'\ntest('a', () => expect(dep).toBe(1))\n",
+  )
+  Bun.spawnSync(['git', 'add', '.'], { cwd: repo })
+  Bun.spawnSync(['git', 'commit', '-q', '-m', 'base'], { cwd: repo })
+})
+
+afterEach(() => rm(repo, { recursive: true, force: true }))
+
+async function put(path: string, text: string): Promise<void> {
+  await mkdir(dirname(join(repo, path)), { recursive: true })
+  await writeFile(join(repo, path), text)
+}
+
+/** Runs the script in the scratch repo against its first commit, as a lead's check-fast does. */
+async function run(flags: string[] = ['--bail']): Promise<{ code: number; out: string }> {
+  const proc = Bun.spawn(['bash', SCRIPT, 'HEAD', ...flags], {
+    cwd: repo,
+    env: { ...process.env, FACTORY_JUNIT_DIR: '' },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  return { code, out: out + err }
+}
+
+describe('unit-changed.sh', () => {
+  test('a failing test file the branch added runs first and stops the run before the rest', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 2\n') // makes a.test.ts affected: it would fail too
+    await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n")
+    const { code, out } = await run()
+    expect(code).not.toBe(0)
+    expect(out).toContain('the branch itself changed (1 files)')
+    expect(out).toContain('own.test.ts')
+    expect(out).not.toContain('a.test.ts')
+  })
+
+  test('green: the branch’s own file runs first, then the dependents, each file once', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
+    await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(1))\n")
+    const { code, out } = await run()
+    expect(code).toBe(0)
+    expect(out).toContain('the branch itself changed (1 files)')
+    expect(out.match(/Ran 1 test across 1 file/g)?.length).toBe(2) // own.test.ts, then a.test.ts: not own.test.ts again
+  })
+
+  test('without --bail a failing own file does not hide the failures of the rest, and the run stays red', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 2\n') // a.test.ts fails too
+    await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n")
+    const { code, out } = await run([])
+    expect(code).not.toBe(0)
+    expect(out).toContain('(fail) own')
+    expect(out).toContain('(fail) a')
+  })
+
+  test('a changed .test.tsx file goes first like a .test.ts one', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 2\n')
+    await put(
+      'apps/lib/own.test.tsx',
+      "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n",
+    )
+    const { code, out } = await run()
+    expect(code).not.toBe(0)
+    expect(out).toContain('the branch itself changed (1 files)')
+    expect(out).not.toContain('(fail) a')
+  })
+
+  test('without --bail a failing own file keeps the run red when the rest is green', async () => {
+    await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n")
+    const { code, out } = await run([])
+    expect(code).not.toBe(0)
+    expect(out).toContain('(fail) own')
+  })
+
+  test('a changed .spec.ts file goes first like a .test.ts one', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 2\n')
+    await put('apps/lib/own.spec.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n")
+    const { code, out } = await run()
+    expect(code).not.toBe(0)
+    expect(out).toContain('the branch itself changed (1 files)')
+    expect(out).not.toContain('(fail) a')
+  })
+
+  test('no changed test file: only the affected set runs', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
+    const { code, out } = await run()
+    expect(code).toBe(0)
+    expect(out).not.toContain('the branch itself changed')
+    expect(out.match(/Ran 1 test across 1 file/g)?.length).toBe(1)
+  })
+})
