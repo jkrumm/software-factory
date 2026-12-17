@@ -769,6 +769,11 @@ export function shipNotice(data: unknown): string {
           `${unstated.length === 1 ? 'line' : 'lines'} ${unstated.join(', ')} stated neither met nor not met: stored as not met`,
         ]
       : []),
+    ...((acceptance?.unproven ?? []).length > 0
+      ? [
+          `${acceptance?.unproven?.length === 1 ? 'line' : 'lines'} ${acceptance?.unproven?.join(', ')} stated met on a workflow with no successful run on the shipped head: stored as not met, and a stored line is never replaced. File the workflow's repair as its own Issue`,
+        ]
+      : []),
     reviewNotice(evidence.find((line) => line.kind === 'review')),
   ]
     .filter(Boolean)

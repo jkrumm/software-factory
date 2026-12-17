@@ -12,6 +12,7 @@ import {
   type ReviewRead,
   reviewOf,
 } from './evidence.ts'
+import { workflowFiles } from './workflows.ts'
 
 export type ShipVerdict =
   | {
@@ -63,6 +64,7 @@ export function judgeShip(input: {
   const read = input.commits.value
   if (read.commits.length === 0) return refuse('ship names no merged commit')
   const pull = input.ci?.read
+  const workflows = workflowFiles(read.paths)
   const head =
     read.mergedSha && pull?.headSha && pull.base && pull.sameTree !== undefined
       ? { sha: pull.headSha, sameTree: pull.sameTree, branch: pull.base }
@@ -81,6 +83,7 @@ export function judgeShip(input: {
       mergedAt: read.mergedAt?.toISOString() ?? null,
       deploys: deploys(read.paths, input.deployPaths),
       paths: read.paths.slice(0, MAX_RECORDED),
+      ...(workflows.length > 0 ? { workflows } : {}),
     },
     review: reviewOf({ ranges: read.reviewRanges, ...input.review }),
     acceptance: input.acceptance,

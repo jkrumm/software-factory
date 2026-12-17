@@ -345,6 +345,33 @@ test('github CI: the merged pull request of the named commits and the conclusion
   expect(seen.some((path) => path.includes('c3'))).toBe(false)
 })
 
+test('github CI: the Actions runs of the commits, each with its workflow file without the ref it ran at', async () => {
+  const repo = await withOrigin('git@github.com:o/app.git')
+  const fetch = github({
+    '/repos/o/app/actions/runs': {
+      workflow_runs: [
+        {
+          path: '.github/workflows/demo.yml@refs/heads/master',
+          status: 'completed',
+          conclusion: 'cancelled',
+          head_sha: 'm1',
+        },
+        { path: '.github/workflows/ci.yml', status: 'in_progress', conclusion: null, head_sha: 'm1' },
+      ],
+    },
+  })
+  const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch })
+  expect(await ci.workflowRuns({ repo: repo.path, shas: ['m1'] })).toEqual({
+    ok: true,
+    value: [
+      { path: '.github/workflows/demo.yml', status: 'completed', conclusion: 'cancelled', sha: 'm1' },
+      { path: '.github/workflows/ci.yml', status: 'in_progress', conclusion: null, sha: 'm1' },
+    ],
+  })
+  const down = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github({}) })
+  expect(await down.workflowRuns({ repo: repo.path, shas: ['m1'] })).toMatchObject({ ok: false })
+})
+
 test('github CI: no pull request is missing; no token, no github origin and a failing github are errors', async () => {
   const repo = await withOrigin('https://github.com/o/app.git')
   const none = github({ '/repos/o/app/commits/c1/pulls': [] })
@@ -470,6 +497,7 @@ test('the ci check reads the landed commit; a CI that cannot be read does not ho
       asked.push(sha)
       return ok({ status: 'red', url: null, reason: 'build failure' })
     },
+    workflowRuns: async () => err(portError('unreadable', 'github 502')),
     ofParent: async () => err(portError('unreadable', 'github 502')),
     clearedBy: async () => err(portError('unreadable', 'github 502')),
   }
@@ -503,6 +531,7 @@ test('the ci check: a red already on the first parent with the same failing chec
   const ci: Ci = {
     ofShip: async () => err(portError('refused', 'unused')),
     ofCommit: async () => ok({ status: 'red', url: 'https://x/run/2', reason: 'build failure' }),
+    workflowRuns: async () => err(portError('unreadable', 'github 502')),
     ofParent: async ({ sha }) => {
       asked.push(sha)
       return parent

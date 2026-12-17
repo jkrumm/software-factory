@@ -12,6 +12,7 @@ import { reopenIssue } from '../../src/app/quality-reopen.ts'
 import { type QualityUnit, type ShipDeps, shipIssue } from '../../src/app/quality-ship.ts'
 import { checkWatches, startWatchPort, type WatchDeps } from '../../src/app/quality-watch.ts'
 import type { AcceptanceEvidence, CiRead, CiState, CommitRead, ReviewRead } from '../../src/domains/quality/evidence.ts'
+import type { WorkflowRun } from '../../src/domains/quality/workflows.ts'
 import type {
   AttemptCheckout,
   Ci,
@@ -124,7 +125,13 @@ const proof: Proof = {
 let commitCi: Result<CiState> = err(portError('refused', 'no token'))
 let shipCi: Result<CiRead> = err(portError('refused', 'no token'))
 let clearance: Result<string | null> = ok(null)
+let workflowRunsAnswer: Result<WorkflowRun[]> = err(portError('refused', 'no token'))
+let workflowRunsAsked: string[][] = []
 const ci: Ci = {
+  workflowRuns: async ({ shas }) => {
+    workflowRunsAsked.push([...shas])
+    return workflowRunsAnswer
+  },
   ofShip: async () => {
     if (uow.inTransaction()) inside.push('ci')
     return shipCi
@@ -194,6 +201,8 @@ beforeEach(async () => {
   proofInputs = []
   commitCi = err(portError('refused', 'no token'))
   shipCi = err(portError('refused', 'no token'))
+  workflowRunsAnswer = err(portError('refused', 'no token'))
+  workflowRunsAsked = []
   alertsDownNow = []
   duringProof = async () => {}
   project = { windowMs: 30 * 60_000, deployMode: 'none', makeVerify: true, ci: true, probes: [] }
@@ -529,6 +538,83 @@ describe('the ship gate', () => {
     expect(unstated.evidence[2]).toMatchObject({ kind: 'acceptance', payload: { unstated: [1] } })
     const silent = value(await ship(await working(), 'call-2'))
     expect(silent.evidence[2]).toMatchObject({ kind: 'acceptance', payload: { statements: [] } })
+  })
+
+  describe('a met line on a workflow', () => {
+    const FLOW = '.github/workflows/demo-apps.yml'
+    const lines: AcceptanceEvidence = {
+      statements: [
+        { status: 'met', text: 'demo-apps renders every scenario on master' },
+        { status: 'met', text: 'the page shows it' },
+      ],
+    }
+    const run = (conclusion: string | null, sha = 'e'.repeat(40), path = FLOW): WorkflowRun => ({
+      path,
+      status: conclusion ? 'completed' : 'queued',
+      conclusion,
+      sha,
+    })
+    const touching = () => {
+      commitAnswer = ok(landed({ paths: [FLOW, 'src/a.ts'] }))
+    }
+
+    test('without a successful run of the workflow on the head is stored as not met, and the ship is accepted', async () => {
+      touching()
+      workflowRunsAnswer = ok([run('cancelled'), run('cancelled'), run('failure'), run('success', 'd'.repeat(40))])
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      expect(shipped.result).toBe('applied')
+      expect(shipped.evidence[2]).toMatchObject({
+        kind: 'acceptance',
+        payload: {
+          statements: [
+            {
+              status: 'not_met',
+              text: expect.stringContaining(
+                `no successful run of ${FLOW} on the shipped head eeeeeee (cancelled 2, failure 1)`,
+              ),
+            },
+            { status: 'met', text: 'the page shows it' },
+          ],
+          unproven: [1],
+        },
+      })
+      expect(shipped.evidence[0]).toMatchObject({ kind: 'commits', payload: { workflows: [FLOW] } })
+      expect(workflowRunsAsked).toEqual([['e'.repeat(40)]])
+    })
+
+    test('stays met with a successful run of it on the head', async () => {
+      touching()
+      workflowRunsAnswer = ok([run('cancelled'), run('success')])
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      expect(shipped.evidence[2]).toMatchObject({ kind: 'acceptance', payload: lines })
+      expect((shipped.evidence[2] as { payload: AcceptanceEvidence }).payload.unproven).toBeUndefined()
+    })
+
+    test('stands as stated where GitHub cannot be read', async () => {
+      touching()
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      expect(shipped.evidence[2]).toMatchObject({ kind: 'acceptance', payload: lines })
+    })
+
+    test('is not asked for when the ship touches no workflow', async () => {
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      expect(shipped.evidence[2]).toMatchObject({ kind: 'acceptance', payload: lines })
+      expect(workflowRunsAsked).toEqual([])
+    })
+
+    test('is held to the same runs when a repeat of the call fills the lines in', async () => {
+      touching()
+      workflowRunsAnswer = ok([run('failure')])
+      const issueId = await working()
+      value(await ship(issueId))
+      const filled = value(await ship(issueId, 'call-1', 1, [SHA], lines))
+      expect(filled.result).toBe('replayed')
+      expect(filled.acceptanceKept).toBeUndefined()
+      expect(filled.evidence[2]).toMatchObject({
+        kind: 'acceptance',
+        payload: { statements: [{ status: 'not_met' }, { status: 'met' }], unproven: [1] },
+      })
+    })
   })
 
   test('the same call again fills the acceptance of a ship that stated nothing, once', async () => {
