@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { Question } from '../../domains/checkpoints/ask.ts'
-import type { IrisAsk, QuestionPort } from '../../domains/checkpoints/ports.ts'
+import type { IrisAsk, PinBody, PinPort, QuestionPort } from '../../domains/checkpoints/ports.ts'
 import { parseEnv } from '../../kernel/env.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
@@ -60,12 +60,8 @@ const toBody = (question: Question) => ({
   url: question.url,
 })
 
-/**
- * The phone's side of the owner's line: Iris's asks over HTTP with a bearer token. Iris never calls back; the factory
- * posts, then long-polls. The token never appears in an error. A 4xx is `refused` (the question is wrong or the token is
- * not taken: the page goes by ntfy at once); a 5xx, a refused connection and a silent line are `gone` and `timeout`.
- */
-export function irisPort(line: IrisLine, timeoutMs = CALL_TIMEOUT_MS): QuestionPort {
+/** The HTTP caller of one Iris line: a bearer call with a timeout; the token never appears in its errors. */
+function irisCalls(line: IrisLine, timeoutMs: number) {
   const call = async (
     method: string,
     path: string,
@@ -103,6 +99,17 @@ export function irisPort(line: IrisLine, timeoutMs = CALL_TIMEOUT_MS): QuestionP
       `iris answered ${status}${message}`,
     )
   }
+
+  return { call, failure }
+}
+
+/**
+ * The phone's side of the owner's line: Iris's asks over HTTP with a bearer token. Iris never calls back; the factory
+ * posts, then long-polls. The token never appears in an error. A 4xx is `refused` (the question is wrong or the token is
+ * not taken: the page goes by ntfy at once); a 5xx, a refused connection and a silent line are `gone` and `timeout`.
+ */
+export function irisPort(line: IrisLine, timeoutMs = CALL_TIMEOUT_MS): QuestionPort {
+  const { call, failure } = irisCalls(line, timeoutMs)
 
   return {
     async place(question) {
@@ -143,6 +150,22 @@ export function irisPort(line: IrisLine, timeoutMs = CALL_TIMEOUT_MS): QuestionP
       })
       if (!sent.ok) return sent
       if (sent.value.status === 200 || sent.value.status === 404) return ok(undefined)
+      return err(failure(sent.value.status, sent.value.json))
+    },
+  }
+}
+
+/**
+ * The phone's pins: a card under a key, replaced whole by each PUT (`PUT /v1/pins/:key`). A 4xx is `refused`, a 5xx, a
+ * refused connection or a silent line are `gone` and `timeout`, as for the asks.
+ */
+export function irisPinPort(line: IrisLine, timeoutMs = CALL_TIMEOUT_MS): PinPort {
+  const { call, failure } = irisCalls(line, timeoutMs)
+  return {
+    async put(key, pin: PinBody) {
+      const sent = await call('PUT', `/pins/${encodeURIComponent(key)}`, { body: pin })
+      if (!sent.ok) return sent
+      if (sent.value.status === 200 || sent.value.status === 201) return ok(undefined)
       return err(failure(sent.value.status, sent.value.json))
     },
   }

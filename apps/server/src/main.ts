@@ -621,6 +621,7 @@ async function serve(booted: Booted): Promise<void> {
     checkpoints,
     checkpointDeps,
     checkpointSettings,
+    overview: (surface) => readApi.overview(surface),
     repos,
     projects,
     checkout,
@@ -728,6 +729,16 @@ async function serve(booted: Booted): Promise<void> {
       routes: routes.snapshot(),
     })
   }
+  const readApi = composeRead({
+    sql,
+    clock,
+    env,
+    ...lineSources,
+    queueReasons,
+    seatTable,
+    uptime: () => uptime.snapshot(),
+    archiveDir: leadSettings.archiveDir,
+  })
   const app = createApp({
     tokens: settings.tokens,
     draining: draining.signal,
@@ -782,16 +793,7 @@ async function serve(booted: Booted): Promise<void> {
     openProjects: () => loadOpenProjects(sql),
     leads: leads.routes,
     loops: Object.assign(runner, { pushDesk }),
-    read: composeRead({
-      sql,
-      clock,
-      env,
-      ...lineSources,
-      queueReasons,
-      seatTable,
-      uptime: () => uptime.snapshot(),
-      archiveDir: leadSettings.archiveDir,
-    }),
+    read: readApi,
     roadmap: {
       sql,
       projectGroupsFile: settings.projectGroupsFile,

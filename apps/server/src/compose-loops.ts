@@ -36,6 +36,8 @@ import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { ASKS_LOOP, asksLoop } from './app/loops/asks.ts'
+import { PIN_LOOP, pinLoop } from './app/loops/pin.ts'
+import { irisPinPort } from './adapters/iris/iris.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
 import { DESK_LOOP, deskLoop, hasUnpushed } from './app/loops/desk.ts'
@@ -87,7 +89,7 @@ import type { composeIntake } from './compose-intake.ts'
 import type { composeLeads } from './compose-leads.ts'
 import type { composePlanning } from './compose-planning.ts'
 import type { ServerUow } from './compose-store.ts'
-import { type ReadHealthLine, THRESHOLDS } from '@software-factory/contract'
+import { type ReadHealthLine, type ReadOverview, THRESHOLDS } from '@software-factory/contract'
 import { ERRAND_REPEAT_DAYS } from './domains/improve/errand-repeats.ts'
 import { FRICTION_WINDOW_DAYS } from './domains/improve/friction.ts'
 import { confirmedHeartbeat, DEFAULT_PROCESS_CAP } from './domains/improve/selfwatch.ts'
@@ -165,6 +167,8 @@ export interface LoopContext {
   reaperProcesses: ReturnType<typeof reaperProcesses>
   /** the lines of `factory read health`, account lines aside: self-watch files work from the ones that stand */
   healthLines: () => Promise<ReadHealthLine[]>
+  /** `read overview`, the pin's board reads: built after the runner (main.ts), called only once the runner starts */
+  overview: (surface: { redact: boolean }) => Promise<ReadOverview>
   /** the heartbeat `GET /health` answers, read when the self-watch pass asks (the health read is built after the runner) */
   heartbeat: Parameters<typeof confirmedHeartbeat>[0]
 }
@@ -306,6 +310,12 @@ export function composeLoops(ctx: LoopContext) {
       // a page that failed (Iris silent, ntfy down) is said once while it stands, with its reason
       problems: (sent) => sent.failed.map((page) => `${page.key}: ${page.error}`),
       summary: (sent) => `${sent.sent.length} sent, ${sent.failed.length} failed`,
+    }),
+    pinLoop(wiring(PIN_LOOP), {
+      clock: ctx.clock,
+      overview: ctx.overview,
+      doneSince: (since, now) => readClosedSince(sql, { since, now }),
+      pins: ctx.checkpointSettings.iris ? irisPinPort(ctx.checkpointSettings.iris) : null,
     }),
     asksLoop(wiring(ASKS_LOOP), async () => {
       const asked = await checkpoints.asks()

@@ -544,6 +544,7 @@ there with the script; its failure message says what to do.
   never: it has no ask, and the asks loop's "0 placed" is right for it. Only a Decision with no default is asked.
   A refused ask is stored as `refused` and its reason is logged once (`iris.refused`); the asks loop names a refused
   Decision or gate in its problem line on every pass while it stands, and the send loop names a page that failed (Iris silent).
+- **The pin loop** (`pin`, every 5 minutes, `app/loops/pin.ts`, `pin-board.ts`) keeps the factory board on his phone as the pin `factory` (Iris, `PUT /v1/pins/factory`, `staleAfter` 900 s): the same redacted reads as `factory read overview` (four stats, the running Issues, a danger callout when something is red), PUT only when the board changed, so a quiet board sends nothing and reads stale after 15 minutes. No model; off unless `FACTORY_IRIS_URL` and `IRIS_TOKEN` are set.
 - **The asks loop** (`asks`, every 15 seconds, `app/loops/asks.ts`) keeps Iris as the factory is: an ask whose Decision was answered,
   defaulted, withdrawn or amended, whose revision got a verdict or a newer one, or whose gate was answered, is taken back
   (`DELETE`; an amended Decision is asked again in its new form); an owner gate with no ask gets one. Then it long-polls every

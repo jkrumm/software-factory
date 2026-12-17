@@ -334,6 +334,7 @@ docs-check` fails when it is stale):
 | `shifts` | 10 s | none |
 | `letter` | 5 min | none |
 | `asks` | 15 s | none |
+| `pin` | 5 min | none |
 
 <!-- loops-table:end -->
 
