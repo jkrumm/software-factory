@@ -187,8 +187,8 @@ UNIT_PARALLEL ?= --parallel=4
 UNIT_BASE = $(shell git merge-base HEAD origin/master 2>/dev/null)
 test-unit-changed:
 	@if [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \
-	  echo "==> unit tests of the changed files (bun test --changed=$(UNIT_BASE))"; \
-	  $(SLOT) bun test $(call JUNIT,unit-changed) $(UNIT_PARALLEL) $(UNIT_BAIL) --changed=$(UNIT_BASE) --pass-with-no-tests ./apps ./packages ./scripts ./integrations; fi
+	  echo "==> unit tests of the changed files (bun test --changed=$(UNIT_BASE)), the branch's own test files first (scripts/unit-changed.sh)"; \
+	  $(SLOT) bash scripts/unit-changed.sh $(UNIT_BASE) $(UNIT_PARALLEL) $(UNIT_BAIL); fi
 
 # SHARD=1/3 runs the files scripts/shard.ts plans for the first of three shards of the scenarios (CI's matrix; seconds per file in
 # tests/scenarios/shard-weights.json); unset, all of them.
