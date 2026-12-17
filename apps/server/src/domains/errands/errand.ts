@@ -484,7 +484,7 @@ const WILL_ARRIVE =
 
 /** The words of what his own tap causes. */
 const OWN_TAP =
-  /\b(?:once|after|when|as soon as) (?:you|he|the owner) (?:tap|taps|tapped|approve|approves|approved|press|presses|pressed|answer|answers|answered|accept|accepts|accepted|confirm|confirms|confirmed|allow|allows|allowed|click|clicks)\b/g
+  /\b(?:once|after|when|as soon as) (?:you|he|the owner) (?:tap|taps|tapped|approve|approves|approved|press|presses|pressed|answer|answers|answered|accept|accepts|accepted|confirm|confirms|confirmed|allow|allows|allowed|click|clicks) (?:it|this|that|them)\b/g
 
 /** What says the thing is already in front of him: a will-arrive for another one beside it is then no wait. */
 const ALREADY_THERE =
