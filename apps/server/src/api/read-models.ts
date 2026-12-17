@@ -1,4 +1,4 @@
-import { freshFor, sharedRun } from '../kernel/fresh-for.ts'
+import { sharedRun } from '../kernel/fresh-for.ts'
 import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import {
   CapacityLoopModel,
@@ -240,13 +240,22 @@ const noHost = () =>
  */
 const FINDERS_FRESH_MS = 120_000
 
+/**
+ * How long a kept answer is still served, while one background run replaces it, once its keep has ended: the poll after a
+ * keep never waits on the full run (2026-12-17: those waiters were the 2 to 14 s answers of the route p95 after #1636 and #1639).
+ */
+const STALE_SERVE_MS = 300_000
+
+/** `GET /v1/capacity-loop` scans days of host samples (2 to 5 s at a load of 20) and the Console asks every minute or so. */
+const CAPACITY_FRESH_MS = 60_000
+
 /** The polled screens (needs, flow, pulse, friction): a finished answer serves the polls for this long. */
 const POLLED_FRESH_MS = 30_000
-/** A Console poll sends this header and may be served a finished answer; every other reader (the CLI, a script) reads fresh. */
+/** A Console poll sends this header and may be served a finished answer; on the polled screens every other reader (the CLI, a script) reads fresh. `/v1/finders` and `/v1/capacity-loop` serve their kept answer to every caller. */
 const POLL_HEADER = 'x-factory-poll'
 const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
 /** the polled runs keep the answer of a poll only: their keys end in `|poll` */
-const polled = { keepMs: POLLED_FRESH_MS, keeps: (key: string) => key.endsWith('|poll') }
+const polled = { keepMs: POLLED_FRESH_MS, staleMs: STALE_SERVE_MS, keeps: (key: string) => key.endsWith('|poll') }
 
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
@@ -294,12 +303,33 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     const sources = { ...deps, machine: deps.machine, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }
     return PulseModel.parse(await readPulseModel(sources, { now: now(), redact: key.startsWith('redact') }))
   }, polled)
-  const findersRun = freshFor(FINDERS_FRESH_MS, async () => {
-    if (!deps) return null
-    return FindersModel.parse(
-      await finders(loopReads(deps.sql), now(), { cost: (issues) => costOfIssues(deps.sql, issues) }),
-    )
-  })
+  const findersRun = sharedRun(
+    async (_key: string) => {
+      if (!deps) return null
+      return FindersModel.parse(
+        await finders(loopReads(deps.sql), now(), { cost: (issues) => costOfIssues(deps.sql, issues) }),
+      )
+    },
+    { keepMs: FINDERS_FRESH_MS, staleMs: STALE_SERVE_MS },
+  )
+  /** the capacity loop's figures by the days asked: the unredacted model, redacted per caller after the run */
+  const capacityRun = sharedRun(
+    async (key: string) => {
+      if (!deps?.capacityConstants) return null
+      return readCapacityLoop(deps.sql, {
+        now: now(),
+        days: Number(key),
+        constants: deps.capacityConstants,
+        epoch: deps.epoch ?? null,
+        ...(deps.stepHosts === undefined ? {} : { stepHosts: deps.stepHosts.map((host) => host.name) }),
+        ...(deps.stepHostOffers === undefined ? {} : { stepHostOffers: deps.stepHostOffers() }),
+        ...(deps.stepHosts === undefined
+          ? {}
+          : { stepProjects: [...new Set(deps.stepHosts.flatMap((host) => host.projects))] }),
+      })
+    },
+    { keepMs: CAPACITY_FRESH_MS, staleMs: STALE_SERVE_MS },
+  )
   const projectsRun = sharedRun(async (_key: string) => {
     if (!deps) return null
     const queue = await deps.queueReasons?.().catch(() => null)
@@ -1057,17 +1087,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       '/capacity-loop',
       async ({ query, request }) => {
         if (!deps?.capacityConstants) return unavailable
-        const model = await readCapacityLoop(deps.sql, {
-          now: now(),
-          days: days(query),
-          constants: deps.capacityConstants,
-          epoch: deps.epoch ?? null,
-          ...(deps.stepHosts === undefined ? {} : { stepHosts: deps.stepHosts.map((host) => host.name) }),
-          ...(deps.stepHostOffers === undefined ? {} : { stepHostOffers: deps.stepHostOffers() }),
-          ...(deps.stepHosts === undefined
-            ? {}
-            : { stepProjects: [...new Set(deps.stepHosts.flatMap((host) => host.projects))] }),
-        })
+        const model = await capacityRun(String(days(query)))
+        if (!model) return unavailable
         // only the owner and the orchestrator hear a work repo's name: for anyone else its queued hours are summed under one
         const who = caller(request)
         if (who === 'owner' || who === 'orchestrator' || who === 'hermes')
@@ -1124,7 +1145,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/finders',
       async () => {
-        const model = await findersRun()
+        const model = await findersRun('all')
         return model ? Response.json(model) : unavailable
       },
       {

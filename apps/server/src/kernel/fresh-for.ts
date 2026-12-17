@@ -1,3 +1,5 @@
+import { reportLine } from './telemetry.ts'
+
 /** Bumped by `noteWrite`: an answer computed before the latest counted write is never served or kept. */
 const writes = { generation: 0 }
 
@@ -13,28 +15,27 @@ export function noteWrite(): void {
  * spend their time on copies of one read (2026-12-09: /v1/needs 33 runs in a minute, 27 s answers, `PUT /slots/:id` slow
  * beside them). With `keepMs`, a finished answer is also reused for that long per key, when `keeps` says so, and no
  * write of a person's side (`noteWrite`) has been answered since it was computed. A run that rejects rejects its waiters and is not kept.
+ * With `staleMs` (at least `keepMs`), a kept answer older than `keepMs` and younger than `staleMs` is still served at once and one
+ * background run replaces it: a poll never waits for the run that its own age started (2026-12-17: the first poll after each
+ * 30 s keep waited 3 to 14 s on the full run and those waiters were the slow answers of the route p95).
  */
 export function sharedRun<K extends string, T>(
   read: (key: K) => Promise<T>,
-  options: { keepMs?: number; now?: () => number; keeps?: (key: K) => boolean } = {},
+  options: { keepMs?: number; staleMs?: number; now?: () => number; keeps?: (key: K) => boolean } = {},
 ): (key: K) => Promise<T> {
   const keepMs = options.keepMs ?? 0
+  const staleMs = Math.max(options.staleMs ?? keepMs, keepMs)
   const now = options.now ?? Date.now
   const keeps = options.keeps ?? (() => true)
   const running = new Map<string, { run: Promise<T>; generation: number }>()
   const kept = new Map<string, { value: T; at: number; generation: number }>()
-  /** a stored answer is dropped once it is stale: the map holds the keys of the last `keepMs`, not every key ever asked */
+  /** a stored answer is dropped once it is too stale to serve: the map holds the keys of the last `staleMs`, not every key ever asked */
   const keep = (key: string, value: T, generation: number) => {
     const at = now()
-    for (const [other, answer] of kept) if (at - answer.at >= keepMs) kept.delete(other)
+    for (const [other, answer] of kept) if (at - answer.at >= staleMs) kept.delete(other)
     kept.set(key, { value, at, generation })
   }
-  return (key) => {
-    const generation = writes.generation
-    const answer = kept.get(key)
-    if (answer?.generation === generation && now() - answer.at < keepMs) return Promise.resolve(answer.value)
-    const shared = running.get(key)
-    if (shared?.generation === generation) return shared.run
+  const start = (key: K, generation: number): Promise<T> => {
     const run: Promise<T> = read(key)
       .then((value) => {
         if (keepMs > 0 && keeps(key) && generation === writes.generation) keep(key, value, generation)
@@ -45,6 +46,28 @@ export function sharedRun<K extends string, T>(
       })
     running.set(key, { run, generation })
     return run
+  }
+  return (key) => {
+    const generation = writes.generation
+    const answer = kept.get(key)
+    if (answer?.generation === generation) {
+      const age = now() - answer.at
+      if (age < keepMs) return Promise.resolve(answer.value)
+      if (age < staleMs) {
+        if (running.get(key)?.generation !== generation)
+          start(key, generation).catch((error: unknown) =>
+            reportLine(
+              'warn',
+              `background refresh failed, the kept answer is served: ${String(error)}`,
+              'read.refresh_failed',
+            ),
+          )
+        return Promise.resolve(answer.value)
+      }
+    }
+    const shared = running.get(key)
+    if (shared?.generation === generation) return shared.run
+    return start(key, generation)
   }
 }
 

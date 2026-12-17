@@ -93,6 +93,65 @@ test('sharedRun with keepMs: a finished answer serves the polls for that long pe
   expect(await read('bad')).toBe('bad:5')
 })
 
+test('sharedRun with staleMs: an answer past its keep is served at once while one background run replaces it', async () => {
+  let clock = 0
+  let runs = 0
+  const releases: Array<() => void> = []
+  const read = sharedRun(
+    (key: string) =>
+      new Promise<string>((resolve) => {
+        runs += 1
+        const n = runs
+        releases.push(() => resolve(`${key}:${n}`))
+      }),
+    { keepMs: 1_000, staleMs: 5_000, now: () => clock },
+  )
+  const first = read('a')
+  releases[0]?.()
+  expect(await first).toBe('a:1')
+  clock = 2_000
+  // past the keep, inside the stale window: the old answer now, one refresh started, a second poll starts none
+  expect(await read('a')).toBe('a:1')
+  expect(await read('a')).toBe('a:1')
+  expect(runs).toBe(2)
+  releases[1]?.()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(await read('a')).toBe('a:2')
+  // past the stale window the caller waits for the run
+  clock = 10_000
+  const late = read('a')
+  expect(runs).toBe(3)
+  releases[2]?.()
+  expect(await late).toBe('a:3')
+})
+
+test('sharedRun with staleMs: a failed background refresh keeps the old answer and the next poll tries again; a write ends it', async () => {
+  let clock = 0
+  let runs = 0
+  const read = sharedRun(
+    async (key: string) => {
+      runs += 1
+      if (runs === 2) throw new Error('down')
+      return `${key}:${runs}`
+    },
+    { keepMs: 1_000, staleMs: 5_000, now: () => clock },
+  )
+  expect(await read('a')).toBe('a:1')
+  clock = 2_000
+  expect(await read('a')).toBe('a:1')
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(await read('a')).toBe('a:1')
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(runs).toBe(3)
+  expect(await read('a')).toBe('a:3')
+  clock = 4_000
+  noteWrite()
+  expect(await read('a')).toBe('a:4')
+})
+
 test('sharedRun: a write answered (noteWrite) ends a kept answer and a run in flight: neither is served or kept after it', async () => {
   let runs = 0
   const releases: Array<() => void> = []
