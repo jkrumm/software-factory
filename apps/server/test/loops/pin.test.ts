@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import Ajv2020 from 'ajv/dist/2020'
 import schema from '../fixtures/iris/show-spec.schema.json'
-import { type BoardInput, overviewBoard } from '../../src/app/loops/pin-board.ts'
+import { type BoardInput, factoryBoard, lastsWords, type ProgrammeInput } from '../../src/app/loops/pin-board.ts'
 import { PIN_KEY, PIN_LOOP, pinLoop } from '../../src/app/loops/pin.ts'
 import type { PinBody, PinPort } from '../../src/domains/checkpoints/ports.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -9,75 +9,220 @@ import { err, ok, portError } from '../../src/kernel/result.ts'
 
 const NOW = new Date('2026-12-17T10:00:00.000Z')
 
-const runningIssue = (n: number) => ({
-  state: 'working',
-  title: `Issue ${n}`,
-  repoName: 'software-factory',
-  insights: { startedAt: '2026-12-17T09:00:00.123Z' },
-})
+const REDACTED = 'Item of a work repository.'
 
 const quiet: BoardInput = {
-  counts: { work: { notStarted: 0, inWork: 0, running: 0 }, yours: 0 },
-  issues: [],
-  health: [],
-  uptime: null,
+  now: NOW,
+  overview: { counts: { work: { running: 0 }, yours: 0 }, health: [], uptime: null },
+  needs: { items: [] },
+  runway: { shipped24h: 0, all: { days: null } },
+  roadmap: { entries: [] },
 }
 
+const days = (...rows: [string, number][]): ProgrammeInput['closed'] => rows.map(([day, n]) => ({ day, rows: n }))
+
+const programme = (
+  plan: string,
+  state: ProgrammeInput['state'],
+  extra: Partial<ProgrammeInput> = {},
+): ProgrammeInput => ({
+  plan,
+  title: plan.split('/')[1] ?? plan,
+  state,
+  rows: { done: 1, inWork: 0, waiting: 1, held: 0, total: 2 },
+  closed: [],
+  marks: [],
+  ...extra,
+})
+
 const busy: BoardInput = {
-  counts: { work: { notStarted: 2, inWork: 12, running: 12 }, yours: 0 },
-  issues: Array.from({ length: 10 }, (_, i) => runningIssue(i + 1)),
-  health: [],
-  uptime: { down: 0 },
+  ...quiet,
+  overview: { counts: { work: { running: 12 }, yours: 0 }, health: [], uptime: { down: 0, downNames: [] } },
+  runway: { shipped24h: 309, all: { days: { low: 0.04, high: 0.05 } } },
+  roadmap: {
+    entries: [programme('app/one', 'building', { rows: { done: 31, inWork: 1, waiting: 7, held: 0, total: 39 } })],
+  },
 }
 
 const red: BoardInput = {
   ...busy,
-  counts: { work: { ...busy.counts.work, running: 3 }, yours: 1 },
-  health: [{ short: 'Lead ENOTFOUND' }],
-  uptime: { down: 2 },
+  overview: {
+    counts: { work: { running: 3 }, yours: 1 },
+    health: [{ short: 'Lead ENOTFOUND', repo: 'software-factory', visible: false }],
+    uptime: { down: 2, downNames: ['api', 'web'] },
+  },
+  needs: { items: [{ kind: 'gate', title: 'Release the pin?', repo: 'software-factory', redacted: false }] },
 }
 
 const validate = new Ajv2020({ allErrors: true }).compile(schema)
 
-function blocksOf(content: unknown): { type: string; items?: { label: string; value: unknown }[] }[] {
-  return (content as { blocks: { type: string; items?: { label: string; value: unknown }[] }[] }).blocks
+type Block = {
+  type: string
+  title?: string
+  body?: string
+  tone?: string
+  items?: { label?: string; value?: unknown; meter?: number; hint?: string; tone?: string; text?: string }[]
 }
+const blocksOf = (content: unknown): Block[] => (content as { blocks: Block[] }).blocks
+const programmesOf = (board: ReturnType<typeof factoryBoard>) =>
+  blocksOf(board.content).find((block) => block.title === 'Programme')?.items ?? []
+
+describe('the runway in words', () => {
+  test('hours under a day, days from one', () => {
+    expect(lastsWords({ low: 0.09, high: 0.1 })).toBe('2 Std.')
+    expect(lastsWords({ low: 0.01, high: 0.02 })).toBe('unter 1 Std.')
+    expect(lastsWords({ low: 0.9, high: 1 })).toBe('1 Tag')
+    expect(lastsWords({ low: 1.9, high: 2.4 })).toBe('2 Tage')
+    expect(lastsWords({ low: 0, high: 0 })).toBe('0 Std.')
+    expect(lastsWords(null)).toBe('0 Std.')
+  })
+})
 
 describe('the board', () => {
-  test('normal: four stats, at most eight running Issues, no callout', () => {
-    const board = overviewBoard(busy, 3)
+  test('three figures in the order done, running, lasts; the runway in hours', () => {
+    const board = factoryBoard(busy)
     expect(board.summary).toBe('12 laufen, nichts wartet auf dich')
     expect(board.tone).toBe('neutral')
-    const [stats, list, ...rest] = blocksOf(board.content)
+    const [stats, ...rest] = blocksOf(board.content)
     expect(stats?.items?.map((item) => [item.label, item.value])).toEqual([
-      ['in Arbeit', 12],
-      ['wartet', 2],
-      ['heute fertig', 3],
-      ['braucht dich', 0],
+      ['fertig in 24 h', 309],
+      ['laufen gerade', 12],
+      ['Arbeit reicht noch', '1 Std.'],
     ])
-    expect((list as unknown as { items: unknown[] }).items).toHaveLength(8)
-    expect(rest).toEqual([])
+    expect(rest.map((block) => block.title)).toEqual(['Programme'])
   })
 
-  test('empty: nothing runs, the list says so', () => {
-    const board = overviewBoard(quiet, 0)
+  test('the runway in days', () => {
+    const board = factoryBoard({ ...busy, runway: { shipped24h: 5, all: { days: { low: 1.8, high: 2.2 } } } })
+    expect(blocksOf(board.content)[0]?.items?.[2]?.value).toBe('2 Tage')
+  })
+
+  test('no running list: the Issues are not on the board', () => {
+    expect(JSON.stringify(factoryBoard(busy).content)).not.toContain('"list"')
+  })
+
+  test('an empty factory: three zeros, no programmes, no callout', () => {
+    const board = factoryBoard(quiet)
     expect(board.summary).toBe('0 laufen, nichts wartet auf dich')
-    const list = blocksOf(board.content)[1] as unknown as { items: { text: string; tone?: string }[] }
-    expect(list.items).toEqual([{ text: 'Nichts läuft gerade', tone: 'neutral' }])
-    expect(blocksOf(board.content)).toHaveLength(2)
+    expect(board.tone).toBe('neutral')
+    const blocks = blocksOf(board.content)
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]?.items?.map((item) => item.value)).toEqual([0, 0, '0 Std.'])
   })
 
-  test('red: a danger callout names the health line and the monitors down; the owner waits on one', () => {
-    const board = overviewBoard(red, 0)
+  test('a work repo leaves no trace: its redacted health line, need and counts show only as figures', () => {
+    const board = factoryBoard({
+      ...quiet,
+      overview: {
+        counts: { work: { running: 2 }, yours: 1 },
+        health: [{ short: REDACTED, repo: null, visible: true }],
+        uptime: null,
+      },
+      needs: { items: [{ kind: 'gate', title: REDACTED, repo: 'visible', redacted: true }] },
+    })
+    const json = JSON.stringify(board)
+    expect(json).not.toContain('work repository')
+    expect(json).not.toContain('Issue #')
+    expect(board.tone).toBe('warning')
+    expect(board.summary).toBe('2 laufen, 1 wartet auf dich')
+    expect(blocksOf(board.content).map((block) => block.type)).toEqual(['stat'])
+  })
+
+  test('an own problem shows what is broken and where, and turns the card red', () => {
+    const board = factoryBoard(red)
     expect(board.tone).toBe('danger')
-    expect(board.summary).toBe('3 laufen, 1 wartet auf dich')
-    const callout = blocksOf(board.content)[2] as unknown as { type: string; tone: string; body: string }
-    expect(callout).toMatchObject({ type: 'callout', tone: 'danger', body: 'Lead ENOTFOUND · 2 Monitor down' })
+    const callout = blocksOf(board.content).at(-1)
+    expect(callout).toMatchObject({
+      type: 'callout',
+      tone: 'danger',
+      body: 'software-factory: Lead ENOTFOUND · Monitor down: api, web',
+    })
+  })
+
+  test('the card is red only for a problem, not for something that waits on him', () => {
+    const board = factoryBoard({ ...red, overview: { ...red.overview, health: [], uptime: null } })
+    expect(board.tone).toBe('warning')
+    expect(blocksOf(board.content).some((block) => block.tone === 'danger')).toBe(false)
+  })
+
+  test('what waits on him comes first, above the figures, with how many more', () => {
+    const board = factoryBoard({
+      ...red,
+      overview: { ...red.overview, counts: { work: { running: 3 }, yours: 3 } },
+    })
+    expect(board.summary).toBe('3 laufen, 3 wartet auf dich')
+    const [first, second] = blocksOf(board.content)
+    expect(first).toMatchObject({
+      type: 'callout',
+      tone: 'warning',
+      title: 'Wartet auf dich',
+      body: 'Release the pin? · +2 weitere',
+    })
+    expect(second?.type).toBe('stat')
+  })
+
+  test('programmes: his first, then those being built, then the rest by last progress; five, then the fold', () => {
+    const board = factoryBoard({
+      ...busy,
+      needs: { items: [{ kind: 'gate', title: 'Cut over?', repo: 'poker', redacted: false }] },
+      overview: { ...busy.overview, counts: { work: { running: 4 }, yours: 1 } },
+      roadmap: {
+        entries: [
+          programme('shutter/ui', 'runs_dry', { rows: { done: 0, inWork: 0, waiting: 20, held: 0, total: 20 } }),
+          programme('server/lean', 'waiting_for_date', {
+            closed: days(['2026-12-10', 2]),
+            marks: [
+              { kind: 'date', at: '2026-12-28T12:00:00.000Z' },
+              { kind: 'date', at: '2027-01-12T12:00:00.000Z' },
+            ],
+            rows: { done: 43, inWork: 0, waiting: 3, held: 0, total: 46 },
+          }),
+          programme('iris/agents', 'building', {
+            closed: days(['2026-12-16', 4]),
+            rows: { done: 31, inWork: 1, waiting: 7, held: 0, total: 39 },
+          }),
+          programme('poker/v9', 'waits_on_you', { rows: { done: 166, inWork: 0, waiting: 8, held: 0, total: 174 } }),
+          programme('argo/walk', 'next', { closed: days(['2026-12-15', 1]) }),
+          programme('old/retired', 'paused'),
+          programme('x/ghost', 'waits_on_you'),
+          programme('x/finished', 'done'),
+          programme('y/more', 'runs_dry'),
+        ],
+      },
+    })
+    const items = programmesOf(board)
+    expect(items.map((item) => [item.label, item.value, item.hint])).toEqual([
+      ['v9', '166/174', 'wartet auf dich'],
+      ['agents', '31/39', '1 läuft, 7 folgen'],
+      ['walk', '1/2', 'startet als Nächstes'],
+      ['lean', '43/46', 'nächster Schritt 28. Dez.'],
+      ['ui', '0/20', 'wartet auf Vorarbeit'],
+    ])
+    expect(items[0]).toMatchObject({ tone: 'warning', meter: 166 / 174 })
+    const fold = blocksOf(board.content).at(-1)
+    expect(fold).toMatchObject({ type: 'list', items: [{ text: '2 weitere Programme' }] })
+  })
+
+  test('a programme waits on him only where his own list has an item of that project', () => {
+    const board = factoryBoard({
+      ...busy,
+      roadmap: { entries: [programme('poker/v9', 'waits_on_you')] },
+    })
+    expect(programmesOf(board).map((item) => item.hint)).toEqual(['wartet auf Vorarbeit'])
+  })
+
+  test('intake beside his list is not his: a quarantined signal of the project does not make its programme wait on him', () => {
+    const board = factoryBoard({
+      ...busy,
+      needs: { items: [{ kind: 'long_wait', title: 'A quarantined signal', repo: 'poker', redacted: false }] },
+      roadmap: { entries: [programme('poker/v9', 'waits_on_you')] },
+    })
+    expect(programmesOf(board).map((item) => item.hint)).toEqual(['wartet auf Vorarbeit'])
   })
 
   test('each board is a valid show spec under the Iris schema', () => {
     for (const input of [quiet, busy, red]) {
-      const board = overviewBoard(input, 1)
+      const board = factoryBoard(input)
       expect(validate(board.content), JSON.stringify(validate.errors)).toBe(true)
     }
   })
@@ -104,9 +249,11 @@ function loopOver(read: () => BoardInput, pins: PinPort | null) {
       clock: fixedClock(NOW),
       overview: async () => {
         reads.count++
-        return read()
+        return read().overview as never
       },
-      doneSince: async () => 0,
+      needs: async () => read().needs as never,
+      runway: async () => read().runway as never,
+      roadmap: async () => read().roadmap as never,
       pins,
     },
   )

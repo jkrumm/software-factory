@@ -116,7 +116,11 @@ function inspect(facts: PlanRoadmapFacts, now: Date) {
     const node = byId.get(id)
     if (!node || node.closed || seenOnYou.has(id)) return false
     seenOnYou.add(id)
-    return node.gates.includes('owner') || (waits.get(id) ?? []).some((edge) => onYou(edge.from))
+    const ahead = waits.get(id) ?? []
+    // an owner gate asks him only where nothing stands ahead of it: behind a date or a row of work it waits its turn,
+    // and the owner's list (`read needs`) has nothing for him yet
+    if (node.gates.includes('owner') && ahead.length === 0) return true
+    return ahead.some((edge) => onYou(edge.from))
   }
   // a dated read waits on a date alone: its own, or a days wait after a closed blocker, or only on dated reads
   const datedMemo = new Map<string, boolean>()

@@ -1,19 +1,39 @@
+import {
+  type NeedItem,
+  type PlanRoadmapEntry,
+  type PlanRoadmapMark,
+  type ReadHealthLine,
+  type ReadUptime,
+  YOURS_KINDS,
+} from '@software-factory/contract'
+
 /**
- * The Factory board the owner's phone shows as a pin (`app/loops/pin.ts`): four stats, the running Issues and a callout
- * only when something is red. Finished text in the factory's own words, no model. The input is the part of `read overview`
- * the board uses, so a fixed read is a whole test.
+ * The Factory board the owner's phone shows as a pin (`app/loops/pin.ts`): what waits on him first, three figures (done in 24 h,
+ * running now, how long the queued work lasts), the programmes and a red callout only for a problem he can act on. Finished
+ * text in the factory's own words, no model. The input is the part of the reads the board uses, so a fixed read is a whole test.
  */
 
-/** The state a lead works an Issue in now: the Issues `WorkCounts.running` counts. */
-const RUNNING_STATE = 'working'
-/** At most this many running Issues in the list. */
-const RUNNING_LIMIT = 8
+/** At most this many programmes in the card; the rest are one line. */
+const PROGRAMME_LIMIT = 5
+
+export type ProgrammeInput = Pick<PlanRoadmapEntry, 'plan' | 'title' | 'state' | 'rows' | 'closed'> & {
+  marks: readonly Pick<PlanRoadmapMark, 'kind' | 'at'>[]
+}
 
 export interface BoardInput {
-  counts: { work: { notStarted: number; inWork: number; running: number }; yours: number }
-  issues: readonly { state: string; title: string; repoName: string; insights: { startedAt: string } }[]
-  health: readonly { short: string }[]
-  uptime: { down: number } | null
+  now: Date
+  /** `read overview` as the read token sees it: a work repo's health lines carry `visible` and no words of their own */
+  overview: {
+    counts: { work: { running: number }; yours: number }
+    health: readonly Pick<ReadHealthLine, 'short' | 'repo' | 'visible'>[]
+    uptime: Pick<ReadUptime, 'down' | 'downNames'> | null
+  }
+  /** `read needs`, redacted */
+  needs: { items: readonly Pick<NeedItem, 'kind' | 'title' | 'repo' | 'redacted'>[] }
+  /** `read runway` */
+  runway: { shipped24h: number; all: { days: { low: number; high: number | null } | null } }
+  /** `read plan-roadmap`: a work repo is on it for no caller */
+  roadmap: { entries: readonly ProgrammeInput[] }
 }
 
 export type PinTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -28,50 +48,148 @@ export interface Board {
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
-/** A zoned instant with seconds, as the show spec reads it: the milliseconds go. */
-const instant = (iso: string): string => iso.replace(/\.\d+Z$/, 'Z')
+const MONTHS = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.']
+/** "28. Dez.": the day on the server's clock, which is the owner's. */
+const dayWord = (at: Date): string => `${at.getDate()}. ${MONTHS[at.getMonth()]}`
 
-/** What is red: the health lines and the monitors that are down, in plain words. */
-function redWords(read: BoardInput): string[] {
-  const words = read.health.map((line) => line.short)
-  if (read.uptime !== null && read.uptime.down > 0) words.push(`${read.uptime.down} Monitor down`)
-  return words
+/** How long the queued work lasts, in plain words: the slower of the two paces, in hours under a day, else in days. */
+const slowest = (days: { low: number; high: number | null }): number => days.high ?? days.low
+
+export function lastsWords(days: { low: number; high: number | null } | null): string {
+  if (days === null || slowest(days) <= 0) return '0 Std.'
+  const hours = Math.round(slowest(days) * 24)
+  if (hours < 1) return 'unter 1 Std.'
+  if (hours < 24) return `${hours} Std.`
+  const whole = Math.round(slowest(days))
+  return whole === 1 ? '1 Tag' : `${whole} Tage`
 }
 
-export function overviewBoard(read: BoardInput, doneToday: number): Board {
-  const { notStarted, inWork, running } = read.counts.work
-  const yours = read.counts.yours
-  // waiting: every open Issue that no lead works on now (not-started ones included); checking ones are their own count
-  const waiting = notStarted + inWork - running
-  const reds = redWords(read)
-  const working = read.issues.filter((issue) => issue.state === RUNNING_STATE).slice(0, RUNNING_LIMIT)
-  const list =
-    working.length > 0
-      ? working.map((issue) => ({
-          text: cut(issue.title, 500),
-          detail: cut(issue.repoName, 1000),
-          time: instant(issue.insights.startedAt),
-          tone: 'info',
-        }))
-      : [{ text: 'Nichts läuft gerade', tone: 'neutral' }]
-  const blocks: unknown[] = [
-    {
-      type: 'stat',
-      items: [
-        { label: 'in Arbeit', value: running, tone: running > 0 ? 'info' : 'neutral' },
-        { label: 'wartet', value: waiting, tone: 'neutral' },
-        { label: 'heute fertig', value: doneToday, tone: doneToday > 0 ? 'success' : 'neutral' },
-        { label: 'braucht dich', value: yours, tone: yours > 0 ? 'warning' : 'neutral' },
-      ],
-    },
-    { type: 'list', title: 'Läuft', items: list },
+/** What is broken and where: his own repos' health lines and the monitors that are down. A work repo's line is never text here. */
+function problemsOf(read: BoardInput['overview']): string[] {
+  const own = read.health
+    .filter((line) => !line.visible)
+    .map((line) => (line.repo ? `${line.repo}: ${line.short}` : line.short))
+  const { uptime } = read
+  if (uptime === null || uptime.down === 0) return own
+  return [
+    ...own,
+    uptime.downNames.length > 0 ? `Monitor down: ${uptime.downNames.join(', ')}` : `${uptime.down} Monitor down`,
   ]
-  if (reds.length > 0) blocks.push({ type: 'callout', tone: 'danger', title: 'Rot', body: cut(reds.join(' · '), 2000) })
+}
+
+const isYours = (kind: string): boolean => (YOURS_KINDS as readonly string[]).includes(kind)
+
+const projectOf = (plan: string): string => plan.split('/')[0] ?? plan
+
+/** The day a programme last closed a row, '' for none: the order of the rest. */
+const lastProgress = (entry: ProgrammeInput): string => entry.closed.findLast((day) => day.rows > 0)?.day ?? ''
+
+function lineOf(entry: ProgrammeInput, confirmed: boolean, now: Date): string {
+  switch (entry.state) {
+    case 'waits_on_you':
+      return confirmed ? 'wartet auf dich' : 'wartet auf Vorarbeit'
+    case 'building': {
+      const { inWork, waiting } = entry.rows
+      const running = inWork === 1 ? '1 läuft' : `${inWork} laufen`
+      if (waiting === 0) return running
+      return `${running}, ${waiting === 1 ? '1 folgt' : `${waiting} folgen`}`
+    }
+    case 'next':
+      return 'startet als Nächstes'
+    case 'waiting_for_date': {
+      const ahead = entry.marks
+        .flatMap((mark) => (mark.kind === 'date' && mark.at !== null ? [Date.parse(mark.at)] : []))
+        .filter((at) => at > now.getTime())
+      return ahead.length > 0 ? `nächster Schritt ${dayWord(new Date(Math.min(...ahead)))}` : 'wartet auf einen Termin'
+    }
+    default:
+      return 'wartet auf Vorarbeit'
+  }
+}
+
+/**
+ * The programmes the card shows: the ones that wait on him first, then those being built, then the rest by their last
+ * progress; finished, shelved and retired ones are left out. A programme says it waits on him only where the same project
+ * has an item of his in `read needs`.
+ */
+function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
+  const owned = new Set(
+    read.needs.items.filter((item) => item.repo !== null && isYours(item.kind)).map((item) => item.repo),
+  )
+  const live = read.roadmap.entries
+    .filter((entry) => entry.state !== 'paused' && entry.state !== 'done')
+    .map((entry, index) => ({
+      entry,
+      index,
+      confirmed: entry.state === 'waits_on_you' && owned.has(projectOf(entry.plan)),
+    }))
+  const rank = (one: (typeof live)[number]): number => (one.confirmed ? 0 : one.entry.state === 'building' ? 1 : 2)
+  live.sort(
+    (a, b) =>
+      rank(a) - rank(b) || lastProgress(b.entry).localeCompare(lastProgress(a.entry), 'en') || a.index - b.index,
+  )
+  const items = live.slice(0, PROGRAMME_LIMIT).map(({ entry, confirmed }) => ({
+    label: cut(entry.title, 80),
+    value: `${entry.rows.done}/${entry.rows.total}`,
+    meter: entry.rows.total > 0 ? Math.min(1, entry.rows.done / entry.rows.total) : 0,
+    hint: lineOf(entry, confirmed, read.now),
+    tone: confirmed ? 'warning' : entry.state === 'building' ? 'info' : 'neutral',
+  }))
+  return { items, more: live.length - items.length }
+}
+
+export function factoryBoard(read: BoardInput): Board {
+  const running = read.overview.counts.work.running
+  const { yours } = read.overview.counts
+  const problems = problemsOf(read.overview)
+  const { shipped24h } = read.runway
+  const lasts = read.runway.all.days
+
+  const blocks: unknown[] = []
+  // what waits on him comes first; a work repo's item is a count only, never its words
+  const first = read.needs.items.find((item) => !item.redacted && isYours(item.kind))
+  if (yours > 0 && first) {
+    const rest = yours > 1 ? ` · +${yours - 1} weitere` : ''
+    blocks.push({
+      type: 'callout',
+      tone: 'warning',
+      title: 'Wartet auf dich',
+      body: cut(`${first.title}${rest}`, 2000),
+    })
+  }
+  blocks.push({
+    type: 'stat',
+    items: [
+      { label: 'fertig in 24 h', value: shipped24h, tone: shipped24h > 0 ? 'success' : 'neutral' },
+      { label: 'laufen gerade', value: running, tone: running > 0 ? 'info' : 'neutral' },
+      {
+        label: 'Arbeit reicht noch',
+        value: lastsWords(lasts),
+        tone: lasts === null || slowest(lasts) <= 0 ? 'warning' : 'neutral',
+      },
+    ],
+  })
+  const programmes = programmesOf(read)
+  if (programmes.items.length > 0) {
+    blocks.push({ type: 'stat', title: 'Programme', items: programmes.items })
+    if (programmes.more > 0)
+      blocks.push({
+        type: 'list',
+        items: [
+          {
+            text: programmes.more === 1 ? '1 weiteres Programm' : `${programmes.more} weitere Programme`,
+            tone: 'neutral',
+          },
+        ],
+      })
+  }
+  if (problems.length > 0)
+    blocks.push({ type: 'callout', tone: 'danger', title: 'Kaputt', body: cut(problems.join(' · '), 2000) })
 
   const runningWords = running === 1 ? '1 läuft' : `${running} laufen`
   const ownWords = yours > 0 ? `${yours} wartet auf dich` : 'nichts wartet auf dich'
   let tone: PinTone = 'neutral'
   if (yours > 0) tone = 'warning'
-  if (reds.length > 0) tone = 'danger'
+  if (problems.length > 0) tone = 'danger'
   return { summary: `${runningWords}, ${ownWords}`, tone, content: { type: 'board', blocks } }
 }

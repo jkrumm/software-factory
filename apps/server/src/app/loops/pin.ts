@@ -1,13 +1,14 @@
+import type { NeedsModel, PlanRoadmapModel, ReadOverview, RunwayModel } from '@software-factory/contract'
 import type { PinBody, PinPort } from '../../domains/checkpoints/ports.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok } from '../../kernel/result.ts'
-import { type BoardInput, overviewBoard } from './pin-board.ts'
+import { factoryBoard } from './pin-board.ts'
 import { declareLoop, type LoopSpec, type LoopWiring, passLoop } from './runner.ts'
 
 /**
  * The owner's phone shows the factory board as a pin (Iris, `GET /v1/pins/factory`). Every 5 minutes the board is read
- * from the same reads as `factory read overview` and, when its content changed, PUT under the key; an unchanged board sends
- * nothing. No model. Nothing runs while Iris is not set.
+ * from the reads `factory read overview`, `needs`, `runway` and `plan-roadmap` give, all as the read token sees them, and, when
+ * its content changed, PUT under the key; an unchanged board sends nothing. No model. Nothing runs while Iris is not set.
  */
 export const PIN_LOOP = declareLoop({ name: 'pin', fixedMs: 5 * 60_000 })
 
@@ -26,18 +27,13 @@ interface PinPassed {
 export interface PinDeps {
   clock: Clock
   /** `read overview` as the read token sees it (work repos redacted): the board never carries a work repo's words */
-  overview: (surface: { redact: boolean }) => Promise<BoardInput>
-  /** the Issues closed since `since` */
-  doneSince: (since: Date, now: Date) => Promise<number>
+  overview: (surface: { redact: boolean }) => Promise<ReadOverview>
+  /** `read needs`, `read runway` and `read plan-roadmap` as of `now`: redacted, and a work repo is on the last two for no caller */
+  needs: (now: Date) => Promise<NeedsModel>
+  runway: (now: Date) => Promise<RunwayModel>
+  roadmap: (now: Date) => Promise<PlanRoadmapModel>
   /** Iris's pins; null while Iris is not set */
   pins: PinPort | null
-}
-
-/** The start of the local day: the factory's "today" (the server runs on the owner's clock). */
-function startOfDay(now: Date): Date {
-  const day = new Date(now)
-  day.setHours(0, 0, 0, 0)
-  return day
 }
 
 export function pinLoop(wiring: LoopWiring, deps: PinDeps): LoopSpec {
@@ -48,8 +44,13 @@ export function pinLoop(wiring: LoopWiring, deps: PinDeps): LoopSpec {
     pass: async () => {
       if (!deps.pins) return ok<PinPassed>({ sent: false, problems: [], summary: 'iris is off' })
       const now = deps.clock.now()
-      const read = await deps.overview({ redact: true })
-      const board = overviewBoard(read, await deps.doneSince(startOfDay(now), now))
+      const [overview, needs, runway, roadmap] = await Promise.all([
+        deps.overview({ redact: true }),
+        deps.needs(now),
+        deps.runway(now),
+        deps.roadmap(now),
+      ])
+      const board = factoryBoard({ now, overview, needs, runway, roadmap })
       const body: PinBody = {
         title: 'Factory',
         from: 'factory',

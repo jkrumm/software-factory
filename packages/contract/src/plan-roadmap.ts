@@ -12,7 +12,7 @@ export const PLAN_ROADMAP_DAYS = 14
 
 /**
  * Where a plan stands, the first that fits: `paused` (the owner paused or shelved it), `building` (a row is in work), `next`
- * (a row is ready, or waits on work that runs), `waits_on_you` (a row waits on an owner gate, or on a row that does),
+ * (a row is ready, or waits on work that runs), `waits_on_you` (an owner gate stands open with nothing ahead of it, or a row waits on one that does),
  * `waiting_for_date` (what is left waits on a date), `runs_dry` (open rows, and nothing moves them). `done` is a plan with no
  * open row; no entry has it while an entry needs an open row.
  */
