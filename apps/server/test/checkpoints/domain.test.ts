@@ -966,6 +966,7 @@ describe('the Errand screen', () => {
       'Answer the question the lead is about to send; the Allow prompt is already on the phone',
       'Tap the ASK notification that is coming in an hour',
       'Tap the ASK notification once you are back: it is coming in an hour',
+      'Tap the ASK notification that will arrive after you approve the deploy',
     ])
       expect(screenByFuture({ summary: early, detail: null })).not.toBeNull()
     // a prompt already in front of him is shown as today
