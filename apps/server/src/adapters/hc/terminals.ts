@@ -449,6 +449,33 @@ export class HcTerminals implements Terminals {
     }
   }
 
+  async resumePlan(input: { name: string; text: string }): Promise<Result<'continued' | 'busy'>> {
+    const budget = this.budget()
+    try {
+      const listed = await this.rpc('terminal.list', {}, TerminalList, budget)
+      const terminal = listed.terminals.find((t) => t.state === 'live' && t.name === input.name)
+      const program = terminal ? this.programOf(terminal) : undefined
+      if (!terminal || !program) return ok('busy')
+      // Only the error above an empty prompt: a draft in the box is the owner's, and a send would join it to this text.
+      if ((await this.apiErrorPrompt(program, terminal.address, budget)) !== 'empty') return ok('busy')
+      try {
+        await this.rpc('terminal.send', { terminal: terminal.address, text: input.text, force: true }, Empty, budget)
+        return ok('continued')
+      } catch (error) {
+        if (!(error instanceof HcError)) throw error
+        if (error.refusal?.kind === 'status_mismatch') return ok('busy')
+        return err(
+          portError(
+            error.refusal ? 'refused' : 'timeout',
+            error.refusal ? error.message : `uncertain: ${error.message}`,
+          ),
+        )
+      }
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
   async close(key: string): Promise<Result<void>> {
     const budget = this.budget()
     try {

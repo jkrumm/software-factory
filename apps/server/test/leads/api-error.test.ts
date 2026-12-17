@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { EventKind } from '@software-factory/contract/spool'
 import {
   type ApiIncident,
+  readResumes,
   kindOfApiError,
   kindOfPayload,
   DEFAULT_RESUME_RULES,
@@ -34,6 +35,12 @@ describe('reading an API error', () => {
     ['a timeout', { text: 'API Error: Request timed out.' }, 'transient'],
     ['a reset', { text: 'API Error: read ECONNRESET' }, 'transient'],
     ['a refused connection', { text: 'API Error: connect ECONNREFUSED' }, 'transient'],
+    // 2026-12-16: the home line down, typed server_error with no status
+    [
+      'the host offline',
+      { error: 'server_error', text: "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)" },
+      'transient',
+    ],
     // The fields, not the words: `server_error` with no status, and a 403 typed `authentication_failed`.
     [
       'a server error mid-response',
@@ -84,6 +91,15 @@ describe('reading an API error', () => {
     expect(kind).toEqual({ name: 'transient', label: 'server error mid-response', partial: true })
     expect(resumeText(kind, 1, 5)).toContain('may be cut off: re-check what you actually did')
     expect(resumeText(kindOfApiError({ text: CLOUDFLARE }), 1, 5)).not.toContain('cut off')
+  })
+
+  test('an error that is the host losing its line is offline; a timeout or a 503 is not', () => {
+    const offline = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"
+    expect(kindOfApiError({ error: 'server_error', text: offline })).toMatchObject({ name: 'transient', offline: true })
+    expect(kindOfApiError({ text: 'API Error: getaddrinfo EAI_AGAIN api.example.com' }).offline).toBe(true)
+    expect(kindOfApiError({ text: 'API Error: Request timed out.' }).offline).toBeUndefined()
+    expect(kindOfApiError({ text: 'API Error: 503 Service Unavailable' }).offline).toBeUndefined()
+    expect(kindOfPayload({ error: 'server_error', message: offline }).offline).toBe(true)
   })
 
   test('the label names the error', () => {
@@ -291,5 +307,111 @@ describe('the screen of a session that ended on an API error', () => {
     const old = ['⏺ API Error: 529', '⏺ a', '⏺ b', '⏺ c', '⏺ d', '', rule, '❯ ', rule].join('\n')
     expect(apiErrorAbove(old)).toBeNull()
     expect(apiErrorAbove('no box here')).toBeNull()
+  })
+})
+
+describe('what became of the continues', () => {
+  const rules = DEFAULT_RESUME_RULES
+  const sent = (second: number, typed = true) => ({ claimedAt: at(second), typedAt: typed ? at(second) : null })
+
+  test('a continue a turn followed counts; one nothing followed is lost once it is past the grace, not before', () => {
+    const base = { deliveries: [sent(60)], errors: [], rules }
+    expect(readResumes({ ...base, turnStarts: [at(61)], now: at(300) })).toEqual({
+      resumes: [at(60)],
+      lost: [],
+      voided: [],
+    })
+    expect(readResumes({ ...base, turnStarts: [], now: at(60 + 19) })).toEqual({
+      resumes: [at(60)],
+      lost: [],
+      voided: [],
+    })
+    expect(readResumes({ ...base, turnStarts: [], now: at(60 + 20) })).toEqual({
+      resumes: [],
+      lost: [at(60)],
+      voided: [],
+    })
+  })
+
+  test('a later continue that started a turn does not vouch for an earlier one', () => {
+    const plan = readResumes({
+      deliveries: [sent(60), sent(100)],
+      turnStarts: [at(101)],
+      errors: [],
+      now: at(300),
+      rules,
+    })
+    expect(plan).toEqual({ resumes: [at(100)], lost: [at(60)], voided: [] })
+  })
+
+  test('a continue never known to be typed counts as it did, and one whose turn failed offline again counts for nothing', () => {
+    expect(
+      readResumes({ deliveries: [sent(60, false)], turnStarts: [], errors: [], now: at(900), rules }).resumes,
+    ).toEqual([at(60)])
+    const failed = readResumes({
+      deliveries: [sent(60)],
+      turnStarts: [at(61)],
+      errors: [{ at: at(63), offline: true }],
+      now: at(300),
+      rules,
+    })
+    expect(failed).toEqual({ resumes: [], lost: [], voided: [at(60)] })
+    const other = readResumes({
+      deliveries: [sent(60)],
+      turnStarts: [at(61)],
+      errors: [{ at: at(63), offline: false }],
+      now: at(300),
+      rules,
+    })
+    expect(other.resumes).toEqual([at(60)])
+  })
+})
+
+describe('the plan when the line is lost', () => {
+  const OFFLINE = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"
+  const down = (n: number, firstSecond: number, over: Partial<Pending> = {}) =>
+    pending(n, firstSecond, {
+      incident: { ...incident(firstSecond, OFFLINE), key: `lead-${n}-1:api_error:${firstSecond}` },
+      ...over,
+    })
+
+  test('while the line is down nothing is typed and nothing is spent; once it is back the continue is due at once', () => {
+    expect(planResumes({ now: at(900), pending: [down(1, 0)], points: [], online: false }).steps).toEqual([])
+    const back = planResumes({ now: at(900), pending: [down(1, 0)], points: [], online: true })
+    expect(back.steps).toMatchObject([{ kind: 'resume', n: 1 }])
+    // where linewatch says nothing the clock decides, as for any transient error
+    expect(planResumes({ now: at(59), pending: [down(1, 0)], points: [], online: null }).steps).toEqual([])
+    expect(planResumes({ now: at(60), pending: [down(1, 0)], points: [], online: null }).steps).toHaveLength(1)
+  })
+
+  test('another error does not wait for the line', () => {
+    expect(planResumes({ now: at(60), pending: [pending(1, 0)], points: [], online: false }).steps).toHaveLength(1)
+  })
+
+  test('a retry that met the line still down waits a full step from its failure, and a voided one spends no backoff', () => {
+    const voided = down(1, 0, { incident: { ...down(1, 0).incident, lastAt: at(300), errors: 2 }, voided: [at(240)] })
+    expect(dueAt(voided, DEFAULT_RESUME_RULES)).toEqual(at(360))
+    expect(planResumes({ now: at(360), pending: [voided], points: [], online: true }).steps).toMatchObject([
+      { n: 1, key: resumeKey('lead-1-1', 'lead-1-1:api_error:0', 2) },
+    ])
+  })
+
+  test('a continue that did not land is typed again after 30 seconds, then falls back to the backoff after six', () => {
+    const lost = (count: number) => Array.from({ length: count }, (_, i) => at(60 + i * 30))
+    expect(dueAt(pending(1, 0, { lost: lost(1) }), DEFAULT_RESUME_RULES)).toEqual(at(90))
+    expect(dueAt(pending(1, 0, { lost: lost(5) }), DEFAULT_RESUME_RULES)).toEqual(at(60 + 4 * 30 + 30))
+    // six lost: the screen is something a continue does not mend; the 1-minute step runs from the last
+    expect(dueAt(pending(1, 0, { lost: lost(6) }), DEFAULT_RESUME_RULES)).toEqual(at(60 + 5 * 30 + 60))
+    expect(spent(pending(1, 0, { lost: lost(6) }), DEFAULT_RESUME_RULES)).toBe(false)
+  })
+
+  test('the leads of an offline incident are resumed ten seconds apart once the line is back, not thirty', () => {
+    const all = [down(1, 0), down(2, 3), down(3, 6)]
+    const pts: ErrorPoint[] = [1, 2, 3].map((n) => ({ session: `lead-${n}-1`, key: `k${n}`, at: at(n * 3) }))
+    const first = planResumes({ now: at(500), pending: all, points: pts, online: true })
+    expect(first.steps).toHaveLength(1)
+    const afterFirst = [down(1, 0, { resumes: [at(500)] }), down(2, 3), down(3, 6)]
+    expect(planResumes({ now: at(505), pending: afterFirst, points: pts, online: true }).steps).toEqual([])
+    expect(planResumes({ now: at(510), pending: afterFirst, points: pts, online: true }).steps).toHaveLength(1)
   })
 })

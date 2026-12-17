@@ -121,6 +121,11 @@ class FakeTerminals implements Terminals {
   async planErrors() {
     return ok(this.planErrored)
   }
+  planResumed: { name: string; text: string }[] = []
+  async resumePlan(input: { name: string; text: string }) {
+    this.planResumed.push(input)
+    return ok('continued' as const)
+  }
   dormant: string[] = []
   revived: (StartTerminal & { session: string })[] = []
   reviveError: PortError | null = null

@@ -14,6 +14,8 @@ export interface ApiErrorKind {
   label: string
   /** the error came in the middle of a response ("Server error mid-response. The response above may be incomplete."): what the lead did last may be cut off */
   partial?: boolean
+  /** the host could not reach the API at all (ENOTFOUND, EAI_AGAIN): its line or its DNS was down, so a `continue` before it is back only fails again */
+  offline?: boolean
 }
 
 /** What a turn's error left behind. `status` is Claude Code's `apiErrorStatus` when the transcript carries one. */
@@ -31,6 +33,15 @@ const AUTH_TEXT =
 const TRANSIENT_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529])
 const TRANSIENT_TEXT =
   /overloaded|timed? ?out|timeout|etimedout|econnreset|econnrefused|enotfound|eai_again|socket hang up|fetch failed|network (error|connection)|connection (error|reset|refused|closed)|temporarily unavailable|internal server error|bad gateway|service unavailable|gateway time-?out|upstream/i
+/** What an error that is the host's lost line is: the same kind however the text words it. */
+export const OFFLINE_KIND: ApiErrorKind = {
+  name: 'transient',
+  label: 'host offline (no route to the API)',
+  offline: true,
+}
+
+const OFFLINE_TEXT =
+  /enotfound|eai_again|enetunreach|ehostunreach|getaddrinfo|can'?t reach the api server|check your internet or dns/i
 const PARTIAL = /mid-response|response above may be incomplete/i
 const STREAM_EVENT = /invalid [\w./-]+ stream event/i
 const TRANSIENT_TYPES = new Set(['overloaded', 'server_error', 'rate_limit'])
@@ -74,6 +85,8 @@ function sortApiError(facts: ApiErrorText): ApiErrorKind {
   if (facts.error === 'provider.invalid-output' || STREAM_EVENT.test(facts.text)) {
     return { name: 'transient', label: 'malformed stream event' }
   }
+  // 2026-12-16: "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)", typed `server_error` with no status.
+  if (OFFLINE_TEXT.test(facts.text)) return OFFLINE_KIND
   if (TRANSIENT_TEXT.test(facts.text)) return { name: 'transient', label: 'network or server error' }
   if (facts.error && TRANSIENT_TYPES.has(facts.error)) {
     return { name: 'transient', label: PARTIAL.test(facts.text) ? 'server error mid-response' : facts.error }
@@ -132,6 +145,14 @@ export interface ResumeRules {
   staggerMs: number
   edgeWindowMs: number
   edgeMinLeads: number
+  /** a `continue` that no turn followed this long after it was claimed did not land (see `readResumes`) */
+  takeGraceMs: number
+  /** after a `continue` that did not land, the next follows this long after it, whatever the backoff says */
+  lostRetryMs: number
+  /** `continue`s that did not land before the backoff takes them as spent: the screen is something the factory cannot help */
+  lostMax: number
+  /** the stagger between the leads of an offline incident once the line is back: they all failed together and the edge is not the cause */
+  returnStaggerMs: number
 }
 
 export const DEFAULT_RESUME_RULES: ResumeRules = {
@@ -139,7 +160,14 @@ export const DEFAULT_RESUME_RULES: ResumeRules = {
   staggerMs: STAGGER_MS,
   edgeWindowMs: EDGE_WINDOW_MS,
   edgeMinLeads: EDGE_MIN_LEADS,
+  takeGraceMs: 20_000,
+  lostRetryMs: 30_000,
+  lostMax: 6,
+  returnStaggerMs: 10_000,
 }
+
+/** However they were counted, an incident never takes more `continue`s than this. */
+const MAX_DELIVERIES = 30
 
 /** An account's login mark as the plan reads it: closed (`clearedAt` set) once the owner has done the Errand. */
 export interface AuthMark {
@@ -154,8 +182,12 @@ export interface Pending {
   attempt: number
   account: string | null
   incident: ApiIncident
-  /** when each `continue` of this incident was claimed, oldest first */
+  /** when each `continue` of this incident that counts was claimed, oldest first */
   resumes: readonly Date[]
+  /** `continue`s typed that no turn followed: the text did not land. They spend nothing of the backoff (see `readResumes`) */
+  lost?: readonly Date[]
+  /** `continue`s that started a turn which failed offline again: the line was down, so they spend nothing either */
+  voided?: readonly Date[]
   /** the account's mark; null: none was ever set */
   mark: AuthMark | null
 }
@@ -185,7 +217,11 @@ export interface Plan {
   edges: EdgeIncident[]
 }
 
-/** The delivery key of a session's nth `continue` (1-based) of an incident. */
+/** Every `continue` typed to the session in this incident, whatever became of it: the number its delivery key counts. */
+export const sentCount = (pending: Pick<Pending, 'resumes' | 'lost' | 'voided'>): number =>
+  pending.resumes.length + (pending.lost?.length ?? 0) + (pending.voided?.length ?? 0)
+
+/** The delivery key of a session's nth `continue` (1-based, counting every one typed) of an incident. */
 export const resumeKey = (session: string, incident: string, n: number): string => `resume:${session}:${incident}:${n}`
 export const resumePrefix = (session: string, incident: string): string => `resume:${session}:${incident}:`
 
@@ -218,23 +254,72 @@ export function edgeIncidents(points: readonly ErrorPoint[], rules: ResumeRules)
   return found
 }
 
+/** One `continue` the factory typed: when it claimed it, and when the terminal took the text (null: not known to have). */
+export interface DeliveryFact {
+  claimedAt: Date
+  typedAt: Date | null
+}
+
+/**
+ * What became of each `continue` of one incident, from the session's own hooks. Typed is not taken: on 2026-12-16 five leads
+ * had a `continue` typed at their screen 1.5 to 6 minutes after the line returned and none of them started a turn (their
+ * transcripts hold no such message), yet each counted as a resume, so the next one was 3 and then 10 minutes away.
+ *  - `resumes`: counted, spends the backoff: a turn began after it (and did not fail offline), it is too young to judge, or it
+ *    was never known to be typed;
+ *  - `lost`: typed, and no turn began before the next one was claimed, `takeGraceMs` on: the text did not land;
+ *  - `voided`: a turn began and failed offline again: the host was still without its line, which says nothing of the backoff.
+ */
+export function readResumes(input: {
+  deliveries: readonly DeliveryFact[]
+  /** when each turn of the session began */
+  turnStarts: readonly Date[]
+  /** the incident's errors, with whether each one was the host being offline */
+  errors: readonly { at: Date; offline: boolean }[]
+  now: Date
+  rules: ResumeRules
+}): { resumes: Date[]; lost: Date[]; voided: Date[] } {
+  const out = { resumes: [] as Date[], lost: [] as Date[], voided: [] as Date[] }
+  const ordered = [...input.deliveries].sort((a, b) => a.claimedAt.getTime() - b.claimedAt.getTime())
+  for (const [index, delivery] of ordered.entries()) {
+    const from = delivery.claimedAt.getTime()
+    const until = ordered[index + 1]?.claimedAt.getTime() ?? Number.POSITIVE_INFINITY
+    const during = (at: Date): boolean => at.getTime() >= from && at.getTime() < until
+    if (!delivery.typedAt) out.resumes.push(delivery.claimedAt)
+    else if (input.turnStarts.some(during)) {
+      ;(input.errors.some((error) => error.offline && during(error.at)) ? out.voided : out.resumes).push(
+        delivery.claimedAt,
+      )
+    } else if (input.now.getTime() - from >= input.rules.takeGraceMs) out.lost.push(delivery.claimedAt)
+    else out.resumes.push(delivery.claimedAt)
+  }
+  return out
+}
+
 /**
  * When a pending transient session is due its next `continue`, or null once the incident's resumes are spent. The clock
- * starts at the last `continue` (or the first error), and for an account the owner logged in again at the later of that and
- * the login.
+ * starts at the last `continue` that counts (or the first error), and for an account the owner logged in again at the later of
+ * that and the login. A `continue` that did not land is tried again `lostRetryMs` after it, not after the backoff; for an
+ * offline incident the clock also starts at its latest error, so a retry that found the line still down waits a full step.
  */
 export function dueAt(pending: Pending, rules: ResumeRules): Date | null {
-  const n = pending.resumes.length
-  const delay = rules.delaysMs[n]
-  if (delay === undefined) return null
-  const anchors = [pending.resumes.at(-1) ?? pending.incident.firstAt]
+  const delay = rules.delaysMs[pending.resumes.length]
+  if (delay === undefined || sentCount(pending) >= MAX_DELIVERIES) return null
+  const lost = pending.lost ?? []
+  const lastResume = pending.resumes.at(-1)
+  const lastLost = lost.at(-1)
+  if (lastLost && lost.length < rules.lostMax && (!lastResume || lastLost > lastResume)) {
+    return new Date(lastLost.getTime() + rules.lostRetryMs)
+  }
+  const anchors = [lastResume ?? pending.incident.firstAt]
+  if (lastLost && lost.length >= rules.lostMax) anchors.push(lastLost)
+  if (pending.incident.kind.offline) anchors.push(pending.incident.lastAt)
   if (pending.mark?.clearedAt && pending.mark.clearedAt > pending.incident.lastAt) anchors.push(pending.mark.clearedAt)
   return new Date(Math.max(...anchors.map((a) => a.getTime())) + delay)
 }
 
 /** Whether the resumes of a pending session are spent: the steward's nudge is the lead's only help from then on. */
-export const spent = (pending: Pick<Pending, 'resumes'>, rules: ResumeRules): boolean =>
-  pending.resumes.length >= rules.delaysMs.length
+export const spent = (pending: Pick<Pending, 'resumes' | 'lost' | 'voided'>, rules: ResumeRules): boolean =>
+  pending.resumes.length >= rules.delaysMs.length || sentCount(pending) >= MAX_DELIVERIES
 
 /**
  * What a pass does about the sessions that ended a turn on an API error, from facts alone.
@@ -249,6 +334,8 @@ export function planResumes(input: {
   pending: readonly Pending[]
   points: readonly ErrorPoint[]
   rules?: ResumeRules
+  /** whether the host's line is up (linewatch); null: not known. An offline incident is not resumed while it is false. */
+  online?: boolean | null
 }): Plan {
   const rules = input.rules ?? DEFAULT_RESUME_RULES
   const { now } = input
@@ -280,16 +367,20 @@ export function planResumes(input: {
       }
       continue
     }
+    // A host with no line cannot be helped by a `continue`: it waits, and spends nothing, until the line is back.
+    if (incident.kind.offline && input.online === false) continue
     const due = dueAt(pending, rules)
     if (!due || due > now) continue
     const edge = edgeOf.get(pending.session)
     if (edge) {
       // One `continue` per stagger window across the edge's leads: another member's resume claimed a moment ago holds this one.
       const lastMember = ordered
-        .filter((p) => edge.sessions.includes(p.session))
-        .flatMap((p) => p.resumes)
+        .flatMap((p) =>
+          edge.sessions.includes(p.session) ? [...p.resumes, ...(p.lost ?? []), ...(p.voided ?? [])] : [],
+        )
         .reduce((latest, at) => Math.max(latest, at.getTime()), 0)
-      if (now.getTime() - lastMember < rules.staggerMs || stagger.has(edge.key)) continue
+      const gap = incident.kind.offline ? rules.returnStaggerMs : rules.staggerMs
+      if (now.getTime() - lastMember < gap || stagger.has(edge.key)) continue
       stagger.add(edge.key)
     }
     const n = pending.resumes.length + 1
@@ -297,7 +388,7 @@ export function planResumes(input: {
       kind: 'resume',
       pending,
       n,
-      key: resumeKey(pending.session, incident.key, n),
+      key: resumeKey(pending.session, incident.key, sentCount(pending) + 1),
       text: resumeText(incident.kind, n, rules.delaysMs.length),
     })
   }

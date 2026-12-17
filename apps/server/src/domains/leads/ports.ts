@@ -198,9 +198,14 @@ export interface Terminals {
   holdsDraft(key: string, options?: { owner?: boolean }): Promise<Result<boolean>>
   /**
    * The names of the owner's own plan sessions (live terminals named `plan-*`) whose screen shows an API error above the
-   * prompt. Read only: they are counted in an edge incident's friction row, never resumed.
+   * prompt. They are counted in an edge incident's friction row; only a lost line resumes them (`resumePlan`).
    */
   planErrors(): Promise<Result<string[]>>
+  /**
+   * One `continue` into a plan session the screen shows at an API error above an empty prompt: the line was lost and is back.
+   * `busy` (nothing typed) for a screen that is anything else, a draft of the owner's too: his text is never submitted.
+   */
+  resumePlan(input: { name: string; text: string }): Promise<Result<'continued' | 'busy'>>
   /**
    * Ends the key's running agent and keeps its finished terminal: the lead is dormant, its worktree and session stay. Ending
    * twice, or a key with nothing running, is the same as once.
@@ -427,6 +432,11 @@ export interface ApiErrorPorts {
   detectAfterMs: number
   /** a session's transcript is read at most this often */
   probeEveryMs: number
+  /**
+   * Whether the host has its line (linewatch on the same host): false while an outage is on, null when it cannot say. An
+   * offline incident (ENOTFOUND, EAI_AGAIN) is resumed once this is not false, never while it is.
+   */
+  online?: () => Promise<boolean | null>
 }
 
 /** One process of the host as quiescing reads it: a lead's tree is the processes that carry its `FACTORY_SESSION` and what runs below them. */

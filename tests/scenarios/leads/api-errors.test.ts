@@ -117,6 +117,12 @@ async function age(seconds: number): Promise<void> {
     .sql`UPDATE factory.account_auth_marks SET cleared_at = cleared_at - ${seconds} * interval '1 second' WHERE cleared_at IS NOT NULL`
 }
 
+/** A `continue` that was taken: the lead's turn begins, and meets the same error again. */
+async function retake(session: string, message = CLOUDFLARE): Promise<void> {
+  await hook(lab.world, 'user-prompt-submit', session, { session_id: `taken-${session}` })
+  await fail(session, message)
+}
+
 const tickAnswer = async () => {
   const ran = await runLoop(lab, 'leads')
   expect(ran.error).toBeNull()
@@ -154,6 +160,8 @@ test('a Cloudflare 403 is resumed after 1 minute, then 3, 10, 10, 10 and never a
     // the same pass again types nothing twice
     expect((await tickAnswer()).resumed).toBe(0)
     expect(terminalOf(session).sent).toHaveLength(index + 1)
+    // the continue starts a turn, which fails again; only a continue that was taken spends one of the five
+    await retake(session)
   }
   const terminal = terminalOf(session)
   expect(terminal.sent[0]).toStartWith('continue')
@@ -339,11 +347,14 @@ test('three leads that fail within five minutes are one edge incident: resumed s
   const first = await tickAnswer()
   expect(first.resumed).toBe(1)
   expect(first.edges).toBeGreaterThanOrEqual(1)
+  await retake(sessions[0] ?? '')
   expect((await tickAnswer()).resumed).toBe(0)
   await age(31)
   expect((await tickAnswer()).resumed).toBe(1)
+  await retake(sessions[1] ?? '')
   await age(31)
   expect((await tickAnswer()).resumed).toBe(1)
+  await retake(sessions[2] ?? '')
   const sentAfter = sessions.map((s) => terminalOf(s).sent.length)
   expect(sentAfter.map((n, i) => n - (sentBefore[i] ?? 0))).toEqual([1, 1, 1])
 
