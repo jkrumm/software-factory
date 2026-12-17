@@ -447,8 +447,9 @@ describe('admission', () => {
     await minutes([75, 70, 68, 66, 64])
     world.host.loadValue = ok(75)
     const shut = await pass()
+    // the samples are older than half a minute after `nextSample`: the reading now (75) is the newest of the five (Issue 8013)
     expect(shut.queue.find((e) => e.issue === next)?.reason?.message).toBe(
-      'the machine is busy: load over 60 in each of the last 5 minutes (75, 70, 68, 66, 64)',
+      'the machine is busy: load over 60 in each of the last 5 minutes (75, 75, 70, 68, 66)',
     )
     // the reading before the admission is back under the ceiling: the trip holds
     world.host.loadQueue = [ok(75), ok(30)]

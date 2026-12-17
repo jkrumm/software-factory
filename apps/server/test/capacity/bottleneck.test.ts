@@ -202,6 +202,15 @@ describe('the load tripwire', () => {
     expect(loadTrip(samples([48, 45, 40, 39, 30]), 36, T, 48)).toEqual({ tripped: false })
   })
 
+  test('the reading now is the fifth sample when the newest recorded one is 30 seconds old or more (issue 8013)', () => {
+    const lagging = samples([62, 113, 150, 122]).map((s) => ({ ...s, at: new Date(s.at.getTime() - 60_000) }))
+    expect(loadTrip(lagging, 36, T, 36.3)).toEqual({ tripped: true, loads: [36.3, 62, 113, 150, 122] })
+    // a recent sample stands in for the reading now: four samples stay too few
+    expect(loadTrip(samples([62, 113, 150, 122]), 36, T, 36.3)).toBeNull()
+    // the live reading under the ceiling trips nothing
+    expect(loadTrip(lagging, 36, T, 35)).toEqual({ tripped: false })
+  })
+
   test('too few or stale samples are no reading: the caller falls back to the instant', () => {
     expect(loadTrip(samples([41, 40, 39, 38]), 36, T, 42)).toBeNull()
     expect(loadTrip(samples([41, 40, 39, 38, 37], 3), 36, T, 42)).toBeNull()

@@ -4,6 +4,7 @@ import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import {
   type MemoryCeilings,
+  LIVE_READING_AFTER_MS,
   overLoad,
   overMemory,
   sustainedSwapoutMb,
@@ -427,7 +428,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
   // the comparisons admission itself makes (`domains/capacity/host.ts`), so a changed rule moves these conditions with it
   const rules: AdmissionRules = {
     overLoad,
-    sustainedLoad: { samples: SUSTAINED_LOAD_SAMPLES, spanMs: SUSTAINED_SPAN_MS },
+    sustainedLoad: { samples: SUSTAINED_LOAD_SAMPLES, spanMs: SUSTAINED_SPAN_MS, liveAfterMs: LIVE_READING_AFTER_MS },
     overMemory: (reading) => overMemory(reading, deps.memoryCeilings),
     sustainedSwapoutMb,
   }

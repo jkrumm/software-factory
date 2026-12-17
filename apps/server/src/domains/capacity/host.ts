@@ -46,6 +46,13 @@ const LOAD_RELEASE_SHARE = 0.75
 const RELEASE_LOAD_SAMPLES = 3
 /** The minute samples a caller reads for the tripwire: the trip and its release are replayed over them. */
 export const LOAD_TRIP_HISTORY_SAMPLES = 30
+/**
+ * The reading of the instant counts as the newest minute sample when the newest recorded one is at least this old: a lead
+ * admitted just before the host's next minute sample is written read the load of that very minute (issue 8013: 4 samples
+ * over the ceiling and the live reading the 5th, 36.3 against 36, admitted a lead the samples a moment later called a
+ * sustained overshoot). `gatesPassedFindings` applies the same rule, so the two judge one thing.
+ */
+export const LIVE_READING_AFTER_MS = 30_000
 /** Two samples further apart than this are no run: the replay starts after the gap. */
 const HISTORY_GAP_MS = 3 * 60_000
 
@@ -84,15 +91,21 @@ function tripsOver(runOldestFirst: readonly number[], ceiling: number): boolean 
  * first) and still is by the reading now: tripped. A trip then stays (`held`) until the newest `RELEASE_LOAD_SAMPLES`
  * samples are all at `LOAD_RELEASE_SHARE` of the ceiling or under; one reading back under the ceiling does not clear it,
  * since the load of the work a reopened gate admits arrives minutes later. The replay runs over the unbroken run of
- * samples the caller read (`LOAD_TRIP_HISTORY_SAMPLES`); a trip older than that run is not remembered.
+ * samples the caller read (`LOAD_TRIP_HISTORY_SAMPLES`); a trip older than that run is not remembered. The reading now counts
+ * as the newest sample when the newest recorded one is `LIVE_READING_AFTER_MS` old or more.
  * Null when fewer samples are fresh: the caller falls back to the reading of the instant.
  */
 export function loadTrip(
-  samplesNewestFirst: readonly { at: Date; load: number | null }[],
+  recorded: readonly { at: Date; load: number | null }[],
   ceiling: number,
   now: Date,
   loadNow: number | null,
 ): LoadTrip {
+  const newestRecorded = recorded[0]
+  const samplesNewestFirst =
+    loadNow !== null && (!newestRecorded || now.getTime() - newestRecorded.at.getTime() >= LIVE_READING_AFTER_MS)
+      ? [{ at: now, load: loadNow }, ...recorded]
+      : recorded
   const window = samplesNewestFirst.slice(0, SUSTAINED_LOAD_SAMPLES)
   const oldest = window[window.length - 1]
   if (window.length < SUSTAINED_LOAD_SAMPLES || !oldest || now.getTime() - oldest.at.getTime() > SUSTAINED_SPAN_MS)

@@ -25,7 +25,7 @@ const NOW = new Date('2026-11-14T20:00:00Z')
 const ago = (n: number) => new Date(NOW.getTime() - n * 60_000)
 const RULES: AdmissionRules = {
   overLoad: (load, ceiling) => load > ceiling,
-  sustainedLoad: { samples: 5, spanMs: 6 * 60_000 },
+  sustainedLoad: { samples: 5, spanMs: 6 * 60_000, liveAfterMs: 30_000 },
   overMemory: (reading) => reading.swapoutMbPer300s > 2048 || reading.swapUsedPct > 75,
   sustainedSwapoutMb,
 }
@@ -210,6 +210,19 @@ test('gates_passed: the reading admission recorded decides: a lead admitted unde
   expect(
     gatesPassedFindings(loads([10, 10, 10, 10, 10, 51.6, 51.6, 51.6], 36), [{ ...admit(2), load: 51 }], RULES, NOW),
   ).toEqual([])
+})
+
+test('gates_passed: the reading admission took is the fifth sample when the newest recorded one is a minute old (issue 8013)', () => {
+  // four samples over the ceiling, then the next sample is not yet written: admission read 36.3 live, the fifth minute over
+  const rows = [
+    minute({ at: ago(5), load: 10, loadCeiling: 36 }),
+    ...[122, 150, 113, 62].map((load, i) => minute({ at: ago(4 - i), load, loadCeiling: 36 })),
+    minute({ at: ago(0), load: 36.3, loadCeiling: 36 }),
+  ]
+  const admitted = { at: new Date(ago(0).getTime() - 500), issue: 'issue_7956', load: 36.3 }
+  expect(gatesPassedFindings(rows, [admitted], RULES, NOW)).toHaveLength(1)
+  // under the ceiling live: the rule let the lead in
+  expect(gatesPassedFindings(rows, [{ ...admitted, load: 35 }], RULES, NOW)).toEqual([])
 })
 
 test('gates_passed: the memory rule is its own fact of the one signal, and it clears when the window passes', () => {
