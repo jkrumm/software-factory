@@ -1,7 +1,7 @@
-/** Bumped by `noteWrite` for every write the API answers: an answer computed before the latest write is never served or kept. */
+/** Bumped by `noteWrite`: an answer computed before the latest counted write is never served or kept. */
 const writes = { generation: 0 }
 
-/** The API calls this for every answer to a write (any method but GET): the polled screens compute their next answer after it. */
+/** The API calls this for an answered write of a person's side (`PERSON_SIDE` in `api/app.ts`): the polled screens compute their next answer after it. */
 export function noteWrite(): void {
   writes.generation += 1
 }
@@ -12,7 +12,7 @@ export function noteWrite(): void {
  * takes seconds, every poll then starts another full run on top of the running ones, and the database and the event loop
  * spend their time on copies of one read (2026-12-09: /v1/needs 33 runs in a minute, 27 s answers, `PUT /slots/:id` slow
  * beside them). With `keepMs`, a finished answer is also reused for that long per key, when `keeps` says so, and no
- * write has been answered since it was computed (`noteWrite`). A run that rejects rejects its waiters and is not kept.
+ * write of a person's side (`noteWrite`) has been answered since it was computed. A run that rejects rejects its waiters and is not kept.
  */
 export function sharedRun<K extends string, T>(
   read: (key: K) => Promise<T>,

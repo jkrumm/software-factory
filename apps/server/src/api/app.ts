@@ -6,6 +6,7 @@ import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import type { Tokens } from '../settings.ts'
 import { auth, Refusal, resolveCaller } from './auth.ts'
 import { type CapacityApi, capacityRoutes } from './capacity.ts'
+import type { Caller } from './policy.ts'
 import { checkpointRoutes, documentOnlyUses, type OpenProjects } from './checkpoints.ts'
 import { type HealthSource, healthRoutes } from './health.ts'
 import { type QualityWrites, qualityRoutes, unwiredQuality } from './quality.ts'
@@ -92,6 +93,15 @@ const fieldsOf = (all: readonly unknown[]): string[] => [
 ]
 
 /**
+ * The callers whose answered write ends the kept answers of the Console's polled screens: the owner's Console and CLI
+ * (a settle refetch after his own write must see it) and the people beside him. A lead's hook or slot call, the door and
+ * the signal filers answer by the hundred a minute; counting them kept no answer for 30 s and the polls ran in full
+ * (2026-12-17: /v1/needs 3 to 13 s at a load of 40, route p95 3.8 s), and what they change a poll may show 30 s late.
+ * The same four callers as `COLLAB` in `policy.ts`; kept apart because that set names who may write a verb, this one whose write a poll must see.
+ */
+const PERSON_SIDE: ReadonlySet<Caller> = new Set<Caller>(['owner', 'orchestrator', 'hermes', 'member'])
+
+/**
  * The Elysia app: the OpenAPI document from the contract's zod schemas, every failure as an `ErrorBody`, and the route
  * groups. Built without a port, so tests and the CLI generator use it through `app.handle`.
  */
@@ -99,6 +109,12 @@ export function createApp(deps: ApiDeps) {
   const log = deps.log ?? ((message: string) => localLine('error', message))
   /** `<METHOD> <route>` to the operation id, read from the routes once they are registered (below) */
   const operations = new Map<string, string>()
+  /** a write by a caller of `PERSON_SIDE`: the token is read here, before `auth` runs, and `auth` still refuses what it must */
+  const personWrite = (request: Request): boolean => {
+    if (request.method === 'GET') return false
+    const caller = resolveCaller(deps.tokens, request.headers.get('authorization'))
+    return caller !== null && PERSON_SIDE.has(caller)
+  }
   /** how a view reaches the reads it binds to, filled once the routes exist (below) */
   const views: ViewTransport = { paths: new Map() }
   const app = new Elysia()
@@ -114,12 +130,12 @@ export function createApp(deps: ApiDeps) {
     .use(deps.refusals ? refusalCounter({ tokens: deps.tokens, sink: deps.refusals, operations }) : new Elysia())
     .use(requestTelemetry())
     .onRequest(({ request }) => {
-      // a write begins: no answer computed from now on is kept from before it
-      if (request.method !== 'GET') noteWrite()
+      // a write of a person's side begins: no answer computed from now on is kept from before it
+      if (personWrite(request)) noteWrite()
     })
     .onAfterResponse({ as: 'global' }, ({ request }) => {
-      // a write answered: a run that started while it was in flight is not kept either
-      if (request.method !== 'GET') noteWrite()
+      // and answered: a run that started while it was in flight is not kept either
+      if (personWrite(request)) noteWrite()
     })
     .use(
       auth(deps.tokens, async (member) => {
