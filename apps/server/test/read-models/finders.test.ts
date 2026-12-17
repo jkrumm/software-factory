@@ -210,6 +210,24 @@ test('a finder counts moved over the measured Issues, unmeasured apart, and sums
   expect(deps ? deps.moved <= deps.measured : false).toBe(true)
 })
 
+test('GET /v1/finders reuses a finished answer: a finding filed since is not read until the answer is old', async () => {
+  const app = createApp({
+    tokens: TOKENS,
+    health: { read: () => Promise.reject(new Error('unused')) },
+    log: () => {},
+    readModels: { sql: db.sql, now: () => NOW },
+  })
+  const issuesOf = async () => {
+    const response = await app.handle(
+      new Request('http://localhost/v1/finders', { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+    )
+    return FindersModel.parse(await response.json()).finders.find((c) => c.finder === 'links')?.issues
+  }
+  const before = await issuesOf()
+  await finding('hygiene', 'app', 'links', day(11, 6), null)
+  expect(await issuesOf()).toBe(before)
+})
+
 test('once the usage schema answers null no further finder is priced, and the read still answers', async () => {
   let calls = 0
   const model = FindersModel.parse(

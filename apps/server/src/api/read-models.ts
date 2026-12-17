@@ -1,4 +1,4 @@
-import { sharedRun } from '../kernel/fresh-for.ts'
+import { freshFor, sharedRun } from '../kernel/fresh-for.ts'
 import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import {
   CapacityLoopModel,
@@ -239,6 +239,12 @@ const noHost = () =>
  * alone), the routes answer 503.
  */
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
+/**
+ * `GET /v1/finders` prices every finder with its own usage-schema reads (64 finders, about 5 queries each, in turn): 3.6 s at a
+ * load of 14 and up to 18 s at 30, and every Console poll started another full run (2026-12-17: 102 of about 200 slow answers
+ * in 30 minutes lifted the route p95 to 3.2 s). A finished answer is reused this long; the figures move by the day.
+ */
+const FINDERS_FRESH_MS = 120_000
 const FIX_FOLLOW_DAYS = 14
 const READY_SUMMARY =
   "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
@@ -279,7 +285,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     const sources = { ...deps, machine: deps.machine, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }
     return PulseModel.parse(await readPulseModel(sources, { now: now(), redact: redact === 'redact' }))
   })
-  const findersRun = sharedRun(async (_key: string) => {
+  const findersRun = freshFor(FINDERS_FRESH_MS, async () => {
     if (!deps) return null
     return FindersModel.parse(
       await finders(loopReads(deps.sql), now(), { cost: (issues) => costOfIssues(deps.sql, issues) }),
@@ -1098,7 +1104,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/finders',
       async () => {
-        const model = await findersRun('')
+        const model = await findersRun()
         return model ? Response.json(model) : unavailable
       },
       {
