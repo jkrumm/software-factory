@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { freshFor, sharedRun } from '../src/kernel/fresh-for.ts'
+import { freshFor, noteWrite, sharedRun } from '../src/kernel/fresh-for.ts'
 
 test('freshFor: concurrent callers share one run, an answer is reused until it is stale', async () => {
   let clock = 0
@@ -67,4 +67,63 @@ test('sharedRun: a rejected run rejects its waiters and the next call starts aga
   expect(waiters.map((w) => w.status)).toEqual(['rejected', 'rejected'])
   expect(await read('a')).toBe(2)
   expect(runs).toBe(2)
+})
+
+test('sharedRun with keepMs: a finished answer serves the polls for that long per key, a rejected one is not kept', async () => {
+  let clock = 0
+  let runs = 0
+  let badCalls = 0
+  const read = sharedRun(
+    async (key: string) => {
+      runs += 1
+      if (key === 'bad' && (badCalls += 1) === 1) throw new Error('down')
+      return `${key}:${runs}`
+    },
+    { keepMs: 1_000, now: () => clock },
+  )
+  expect(await read('a')).toBe('a:1')
+  clock = 999
+  expect(await read('a')).toBe('a:1')
+  expect(await read('b')).toBe('b:2')
+  clock = 1_000
+  expect(await read('a')).toBe('a:3')
+  expect(runs).toBe(3)
+  expect(await read('bad').catch((error: unknown) => error)).toBeInstanceOf(Error)
+  expect(await read('bad')).toBe('bad:5')
+  expect(await read('bad')).toBe('bad:5')
+})
+
+test('sharedRun: a write answered (noteWrite) ends a kept answer and a run in flight: neither is served or kept after it', async () => {
+  let runs = 0
+  const releases: Array<() => void> = []
+  const read = sharedRun(
+    (key: string) =>
+      new Promise<string>((resolve) => {
+        runs += 1
+        const n = runs
+        releases.push(() => resolve(`${key}:${n}`))
+      }),
+    { keepMs: 60_000, now: () => 0 },
+  )
+  const kept = read('a')
+  releases[0]?.()
+  expect(await kept).toBe('a:1')
+  expect(await read('a')).toBe('a:1')
+  expect(runs).toBe(1)
+  noteWrite()
+  const afterWrite = read('a')
+  expect(runs).toBe(2)
+  releases[1]?.()
+  expect(await afterWrite).toBe('a:2')
+  // a run in flight at the write is not joined after it, and when it lands it does not overwrite the newer answer
+  const inFlight = read('b')
+  noteWrite()
+  const joined = read('b')
+  expect(runs).toBe(4)
+  releases[3]?.()
+  expect(await joined).toBe('b:4')
+  releases[2]?.()
+  expect(await inFlight).toBe('b:3')
+  expect(await read('b')).toBe('b:4')
+  expect(runs).toBe(4)
 })
