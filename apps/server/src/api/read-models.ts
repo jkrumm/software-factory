@@ -234,11 +234,6 @@ const noHost = () =>
   })
 
 /**
- * The Console's computed screens, all `GET /v1/*`: what waits on the owner, the Issues by state, the chain, the KPIs and
- * the friction. `caller` says who is reading; the read token gets work-repo text replaced. Unbound (the OpenAPI document
- * alone), the routes answer 503.
- */
-/**
  * `GET /v1/finders` prices every finder with its own usage-schema reads (64 finders, about 5 queries each, in turn): 3.6 s at a
  * load of 14 and up to 18 s at 30, and every Console poll started another full run (2026-12-17: 102 of about 200 slow answers
  * in 30 minutes lifted the route p95 to 3.2 s). A finished answer is reused this long; the figures move by the day.
@@ -256,6 +251,11 @@ const READY_SUMMARY =
 /** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
 const FOLLOW_UPS_DAYS = 30
 
+/**
+ * The Console's computed screens, all `GET /v1/*`: what waits on the owner, the Issues by state, the chain, the KPIs and
+ * the friction. `caller` says who is reading; the read token gets work-repo text replaced. Unbound (the OpenAPI document
+ * alone), the routes answer 503.
+ */
 export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (request: Request) => Caller = callerOf) => {
   const now = () => (deps?.now ?? (() => new Date()))()
   const days = (query: { days?: string | undefined }) => (query.days === undefined ? DEFAULT_DAYS : Number(query.days))

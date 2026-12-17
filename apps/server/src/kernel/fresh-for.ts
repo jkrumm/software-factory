@@ -15,6 +15,12 @@ export function sharedRun<K extends string, T>(
   const now = options.now ?? Date.now
   const running = new Map<string, Promise<T>>()
   const kept = new Map<string, { value: T; at: number }>()
+  /** a stored answer is dropped once it is stale: the map holds the keys of the last `keepMs`, not every key ever asked */
+  const keep = (key: string, value: T) => {
+    const at = now()
+    for (const [other, answer] of kept) if (at - answer.at >= keepMs) kept.delete(other)
+    kept.set(key, { value, at })
+  }
   return (key) => {
     const answer = kept.get(key)
     if (answer && now() - answer.at < keepMs) return Promise.resolve(answer.value)
@@ -22,7 +28,7 @@ export function sharedRun<K extends string, T>(
     if (shared) return shared
     const run: Promise<T> = read(key)
       .then((value) => {
-        if (keepMs > 0) kept.set(key, { value, at: now() })
+        if (keepMs > 0) keep(key, value)
         return value
       })
       .finally(() => {
