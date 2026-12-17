@@ -223,24 +223,32 @@ describe('the team over the database', () => {
 
   test('the seeded week with each member its figure', async () => {
     for (const row of seededWeek()) await postgresTeamStore(db.sql).append(row)
-    const parts = (fragments: number): DriftParts => ({
+    const parts = (fragments: number, counted = true): DriftParts => ({
       npm: { 'basalt-ui': '3.15.0' },
       pins: {},
       basaltHead: {},
       waivers: { alpha: { total: 5, withUpstream: 1, noGap: 1 }, beta: { total: 2, withUpstream: 2 } },
-      libraries: { 'basalt-ui': { tag: 'v3.15.0', commitsPast: fragments, fragments } },
+      libraries: {
+        'basalt-ui': {
+          tag: 'v3.15.0',
+          commitsPast: fragments,
+          fragments,
+          ...(counted ? { countsSinceTag: true } : {}),
+        },
+      },
       issues: [],
       handoffs: [],
     })
-    for (const [daysAgo, fragments] of [
-      [5, 0],
-      [3, 2],
-      [1, 3],
+    // the 5-day run predates the count since the tag: its 2 are the whole tree's, and the lag walk stops there
+    for (const [daysAgo, fragments, counted] of [
+      [5, 2, false],
+      [3, 2, true],
+      [1, 3, true],
     ] as const) {
       await postgresDriftStore(db.sql).record({
         at: ago(24 * daysAgo),
-        hash: hashOf(parts(fragments)),
-        parts: parts(fragments),
+        hash: hashOf(parts(fragments, counted)),
+        parts: parts(fragments, counted),
         diff: { first: false, changes: [], reasons: [] },
       })
     }
@@ -258,7 +266,7 @@ describe('the team over the database', () => {
 
     // a release since the runs before, with a new change already waiting: the wait starts at the released run
     const released = parts(1)
-    released.libraries['basalt-ui'] = { tag: 'v3.16.0', commitsPast: 1, fragments: 1 }
+    released.libraries['basalt-ui'] = { tag: 'v3.16.0', commitsPast: 1, fragments: 1, countsSinceTag: true }
     await postgresDriftStore(db.sql).record({
       at: ago(2),
       hash: hashOf(released),

@@ -117,7 +117,15 @@ async function fragmentsOf(
         await gitOut(
           tools,
           dir,
-          ['diff', '--name-only', '--diff-filter=A', `${tag}..${ref}`, '--', '.changes/unreleased'],
+          [
+            'diff',
+            '--name-only',
+            '--no-renames',
+            '--diff-filter=A',
+            `${tag}..${ref}`,
+            '--',
+            ':(glob)**/.changes/unreleased/*',
+          ],
           FETCH_TIMEOUT_MS,
         )
       ).split('\n')
@@ -245,7 +253,7 @@ export function createBasaltSources(options: {
         const tag = await newestTagOf(tools, dir, library, ref)
         const past = tag ? (await gitOut(tools, dir, ['rev-list', '--count', `${tag}..${ref}`, '--'])).trim() : '0'
         const fragments = await fragmentsOf(tools, dir, ref, library, tag)
-        return { tag, commitsPast: Number(past) || 0, fragments }
+        return { tag, commitsPast: Number(past) || 0, fragments, countsSinceTag: true }
       })
     },
   }

@@ -40,7 +40,8 @@ export function basaltFigure(
     for (const run of history) {
       const state = run.libraries[library]
       // another tag: a release lies between, so what waited there is out
-      if (!state?.fragments || state.tag !== latest.parts.libraries[library]?.tag) break
+      // a run stored before `fragments` counted since the tag holds the whole tree's count: the walk ends there
+      if (!state?.fragments || !state.countsSinceTag || state.tag !== latest.parts.libraries[library]?.tag) break
       since = run.at
     }
     return since ? Math.floor((now.getTime() - since.getTime()) / DAY_MS) : 0
@@ -75,7 +76,10 @@ export interface TeamFacts {
   /** the drift job's newest run and the libraries of the stored ones, newest first; null before its first run */
   drift: {
     latest: DriftRecord
-    history: readonly { at: Date; libraries: Record<string, { tag: string | null; fragments: number }> }[]
+    history: readonly {
+      at: Date
+      libraries: Record<string, { tag: string | null; fragments: number; countsSinceTag?: boolean }>
+    }[]
   } | null
   cap: number | null
   /** what each member spent; null when the usage record cannot be read */

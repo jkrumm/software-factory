@@ -43,6 +43,8 @@ const LibraryState = z.object({
   commitsPast: z.number().int().min(0),
   /** changie fragments (`.changes/unreleased/*.yaml`) added since the newest tag, of this library's project or of none */
   fragments: z.number().int().min(0),
+  /** set when `fragments` counts those added since the newest tag; a run stored before that count has none */
+  countsSinceTag: z.boolean().optional(),
 })
 export type LibraryState = z.infer<typeof LibraryState>
 
