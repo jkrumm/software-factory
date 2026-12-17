@@ -28,13 +28,14 @@ const bodyOf = async (app: ReturnType<typeof createApp>, path: string) => {
 }
 /** a write each polled read sees: an Issue filed and queued, and an errand it raised that reached the owner */
 const write = async (n: number) => {
+  const at = new Date(NOW.getTime() - 60_000)
   const issue = `issue_${n}`
   await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, 'app', 'queued', 1)`
   await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
     VALUES (${`event_${n}`}, ${issue}, ${`key_${n}`}, 'filed', ${JSON.stringify({ repo: 'app', title: 'Probe', kind: 'feature', origin: 'you' })}::text::jsonb,
-      'factory', now(), 'applied', 1, 'queued')`
+      'factory', ${at}, 'applied', 1, 'queued')`
   await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at)
-    VALUES (${`errand_${n}`}, ${`k${n}`}, ${issue}, 1, 'Probe errand', now(), now())`
+    VALUES (${`errand_${n}`}, ${`k${n}`}, ${issue}, 1, 'Probe errand', ${at}, ${at})`
 }
 
 beforeAll(async () => {
