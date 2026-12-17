@@ -92,3 +92,35 @@ test('sharedRun with keepMs: a finished answer serves the polls for that long pe
   expect(await read('bad')).toBe('bad:5')
   expect(await read('bad')).toBe('bad:5')
 })
+
+test('sharedRun clear: a write drops the kept answers, and a run in flight when it lands is neither joined nor kept', async () => {
+  const clock = 0
+  let runs = 0
+  const releases: Array<() => void> = []
+  const read = sharedRun(
+    (key: string) =>
+      new Promise<string>((resolve) => {
+        runs += 1
+        const n = runs
+        releases.push(() => resolve(`${key}:${n}`))
+      }),
+    { keepMs: 60_000, now: () => clock },
+  )
+  const kept = read('a')
+  releases[0]?.()
+  expect(await kept).toBe('a:1')
+  read.clear()
+  const afterWrite = read('a')
+  expect(runs).toBe(2)
+  releases[1]?.()
+  expect(await afterWrite).toBe('a:2')
+  const inFlight = read('b')
+  read.clear()
+  const joined = read('b')
+  expect(runs).toBe(4)
+  releases[2]?.()
+  releases[3]?.()
+  expect(await inFlight).toBe('b:3')
+  expect(await joined).toBe('b:4')
+  expect(await read('b')).toBe('b:4')
+})

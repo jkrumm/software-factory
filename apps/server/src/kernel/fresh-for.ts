@@ -10,7 +10,7 @@
 export function sharedRun<K extends string, T>(
   read: (key: K) => Promise<T>,
   options: { keepMs?: number; now?: () => number; keeps?: (key: K) => boolean } = {},
-): (key: K) => Promise<T> {
+): ((key: K) => Promise<T>) & { clear: () => void } {
   const keepMs = options.keepMs ?? 0
   const now = options.now ?? Date.now
   const keeps = options.keeps ?? (() => true)
@@ -22,14 +22,16 @@ export function sharedRun<K extends string, T>(
     for (const [other, answer] of kept) if (at - answer.at >= keepMs) kept.delete(other)
     kept.set(key, { value, at })
   }
-  return (key) => {
+  let generation = 0
+  const ask = (key: K): Promise<T> => {
     const answer = kept.get(key)
     if (answer && now() - answer.at < keepMs) return Promise.resolve(answer.value)
     const shared = running.get(key)
     if (shared) return shared
+    const started = generation
     const run: Promise<T> = read(key)
       .then((value) => {
-        if (keepMs > 0 && keeps(key)) keep(key, value)
+        if (keepMs > 0 && keeps(key) && started === generation) keep(key, value)
         return value
       })
       .finally(() => {
@@ -38,6 +40,13 @@ export function sharedRun<K extends string, T>(
     running.set(key, run)
     return run
   }
+  /** a write has landed: no answer computed before it is served, joined or kept */
+  const clear = () => {
+    generation += 1
+    kept.clear()
+    running.clear()
+  }
+  return Object.assign(ask, { clear })
 }
 
 /**

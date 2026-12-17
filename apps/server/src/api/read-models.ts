@@ -343,6 +343,11 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     return { now: now(), queue, productsFile, seatTable: deps?.seatTable }
   }
   return new Elysia({ prefix: '/v1' })
+    .onAfterResponse({ as: 'global' }, ({ request }) => {
+      // a write answered: the owner's next read, the one a settle refetches, is computed after it
+      if (request.method === 'GET') return
+      for (const run of [needsRun, flowRun, pulseRun, frictionRun]) run.clear()
+    })
     .get(
       '/needs',
       async ({ request }) => {
