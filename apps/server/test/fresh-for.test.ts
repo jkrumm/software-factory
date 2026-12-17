@@ -68,3 +68,27 @@ test('sharedRun: a rejected run rejects its waiters and the next call starts aga
   expect(await read('a')).toBe(2)
   expect(runs).toBe(2)
 })
+
+test('sharedRun with keepMs: a finished answer serves the polls for that long per key, a rejected one is not kept', async () => {
+  let clock = 0
+  let runs = 0
+  let badCalls = 0
+  const read = sharedRun(
+    async (key: string) => {
+      runs += 1
+      if (key === 'bad' && (badCalls += 1) === 1) throw new Error('down')
+      return `${key}:${runs}`
+    },
+    { keepMs: 1_000, now: () => clock },
+  )
+  expect(await read('a')).toBe('a:1')
+  clock = 999
+  expect(await read('a')).toBe('a:1')
+  expect(await read('b')).toBe('b:2')
+  clock = 1_000
+  expect(await read('a')).toBe('a:3')
+  expect(runs).toBe(3)
+  expect(await read('bad').catch((error: unknown) => error)).toBeInstanceOf(Error)
+  expect(await read('bad')).toBe('bad:5')
+  expect(await read('bad')).toBe('bad:5')
+})

@@ -1,18 +1,33 @@
 /**
  * One run per key at a time: a caller that asks while a run for its key is in flight waits for that run and gets its
- * answer, and nothing is kept once it ends. For the Console's computed screens, which several tabs and the CLI poll: while
- * the host is loaded each answer takes seconds, every poll then starts another full run on top of the running ones, and
- * the database and the event loop spend their time on copies of one read (2026-12-09: /v1/needs 33 runs in a minute, 27 s
- * answers, `PUT /slots/:id` slow beside them). A run that rejects rejects its waiters; the next call starts again.
+ * answer. For the Console's computed screens, which several tabs and the CLI poll: while the host is loaded each answer
+ * takes seconds, every poll then starts another full run on top of the running ones, and the database and the event loop
+ * spend their time on copies of one read (2026-12-09: /v1/needs 33 runs in a minute, 27 s answers, `PUT /slots/:id` slow
+ * beside them). With `keepMs`, a finished answer is also reused for that long per key (2026-12-17: /v1/needs, /v1/friction
+ * and /v1/pulse polled every few seconds, each poll after the last one's run ended started a new one). A run that rejects
+ * rejects its waiters and is not kept; the next call starts again.
  */
-export function sharedRun<K extends string, T>(read: (key: K) => Promise<T>): (key: K) => Promise<T> {
+export function sharedRun<K extends string, T>(
+  read: (key: K) => Promise<T>,
+  options: { keepMs?: number; now?: () => number } = {},
+): (key: K) => Promise<T> {
+  const keepMs = options.keepMs ?? 0
+  const now = options.now ?? Date.now
   const running = new Map<string, Promise<T>>()
+  const kept = new Map<string, { value: T; at: number }>()
   return (key) => {
+    const answer = kept.get(key)
+    if (answer && now() - answer.at < keepMs) return Promise.resolve(answer.value)
     const shared = running.get(key)
     if (shared) return shared
-    const run: Promise<T> = read(key).finally(() => {
-      if (running.get(key) === run) running.delete(key)
-    })
+    const run: Promise<T> = read(key)
+      .then((value) => {
+        if (keepMs > 0) kept.set(key, { value, at: now() })
+        return value
+      })
+      .finally(() => {
+        if (running.get(key) === run) running.delete(key)
+      })
     running.set(key, run)
     return run
   }
