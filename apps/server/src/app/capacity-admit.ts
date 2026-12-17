@@ -780,7 +780,12 @@ async function recordReadiness(deps: CapacityDeps, queue: readonly QueueEntry[],
 async function withFreshLoad(deps: CapacityDeps, host: HostInputs): Promise<HostInputs> {
   const load = await deps.host.load()
   if (!load.ok) return host
-  return { ...host, load: load.value }
+  // The tripwire counts the reading of the instant as a sample, so it is judged on the load read now, as the finding judges it.
+  const trip =
+    host.samples.length > 0
+      ? loadTrip(host.samples, deps.limits.loadCeiling, deps.clock.now(), load.value)
+      : (host.loadTrip ?? null)
+  return { ...host, load: load.value, loadTrip: trip }
 }
 
 /** The most Issues one pass admits; the rest wait for the next. */

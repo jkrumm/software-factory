@@ -447,8 +447,9 @@ describe('admission', () => {
     await minutes([75, 70, 68, 66, 64])
     world.host.loadValue = ok(75)
     const shut = await pass()
+    // the samples are older than half a minute after `nextSample`: the reading now (75) is the newest of the five (Issue 8013)
     expect(shut.queue.find((e) => e.issue === next)?.reason?.message).toBe(
-      'the machine is busy: load over 60 in each of the last 5 minutes (75, 70, 68, 66, 64)',
+      'the machine is busy: load over 60 in each of the last 5 minutes (75, 75, 70, 68, 66)',
     )
     // the reading before the admission is back under the ceiling: the trip holds
     world.host.loadQueue = [ok(75), ok(30)]
@@ -460,6 +461,21 @@ describe('admission', () => {
     await minutes([40, 44, 30, 66, 64, 70, 75])
     world.host.loadValue = ok(40)
     expect((await pass()).admitted.map((a) => a.issue)).toEqual([next])
+  })
+
+  test('the load read again before an admission is the fifth sample of the tripwire: four recorded minutes over the ceiling and a live reading over it keep a lead out (Issue 8013)', async () => {
+    const issue = await world.queued({ repo: 'app' })
+    const now = world.clock.now()
+    await world.db.sql`DELETE FROM factory.host_samples`
+    for (const [i, load] of [75, 70, 68, 66].entries())
+      await world.db.sql`
+        INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+        VALUES (${new Date(now.getTime() - (i + 1) * 60_000)}, ${load}, 1000, 400, 20, 0, 1)`
+    // the pass reads the host at 20, and the load read again before the admission is 75 (ceiling 60)
+    world.host.loadQueue = [ok(20), ok(75)]
+    const result = await pass()
+    expect(result.admitted).toEqual([])
+    expect(reasons(result)).toEqual({ [issue]: 'load' })
   })
 
   test('a long test line keeps a new lead out and the pass reads it from the slots; it opens when the line drains', async () => {

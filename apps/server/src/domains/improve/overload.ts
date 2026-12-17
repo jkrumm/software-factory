@@ -130,7 +130,7 @@ const GATE_WINDOW_MS = 10 * 60_000
 export interface AdmissionRules {
   overLoad(load: number, ceiling: number): boolean
   /** The load tripwire: admission pulls back only when this many minute samples in a row, the oldest at most `spanMs` old, were over (`loadTrip`). */
-  sustainedLoad: { samples: number; spanMs: number }
+  sustainedLoad: { samples: number; spanMs: number; liveAfterMs: number }
   overMemory(reading: AdmissionMemory): boolean
   /** The swapouts the gate holds against its ceiling: the minute samples of the window before `now` as one figure (`sustainedSwapoutMb`), so one burst minute is not over. */
   sustainedSwapoutMb(samples: readonly { at: Date; swapoutMbPer300s: number | null }[], now: Date): number
@@ -176,8 +176,15 @@ function loadRuleRefused(
       ? loadOver(after, rules)
       : after.loadCeiling !== null && rules.overLoad(recorded, after.loadCeiling)
   if (!instantOver) return false
-  const { samples, spanMs } = rules.sustainedLoad
-  const window = ordered.filter((m) => m.at.getTime() <= t).slice(-samples)
+  const { samples, spanMs, liveAfterMs } = rules.sustainedLoad
+  const upTo = ordered.filter((m) => m.at.getTime() <= t)
+  const newestBefore = upTo[upTo.length - 1]
+  // the reading admission took is the newest sample when the newest recorded one is old enough (`loadTrip` does the same)
+  const live: CapacityMinute[] =
+    recorded !== null && (!newestBefore || t - newestBefore.at.getTime() >= liveAfterMs)
+      ? [{ ...after, at: admission.at, load: recorded }]
+      : []
+  const window = [...upTo, ...live].slice(-samples)
   const oldest = window[0]
   const unknown =
     window.length < samples || !oldest || t - oldest.at.getTime() > spanMs || window.some((m) => m.load === null)

@@ -49,7 +49,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
     const leadBefore = await capacity.leadAim()
     const swapouts =
       fresh && deps.swapoutCeilingMb !== undefined && sustainedSwapoutMb(samples, now) > deps.swapoutCeilingMb
-    const trip = loadTrip(samples, deps.loadCeiling, now, fresh ? newest.load : null)
+    const trip = loadTrip(samples, deps.loadCeiling, now, null) // no live reading: a recorded sample is not the reading of the instant
     const pressuredBefore = await capacity.slotAimPressuredSince(new Date(now.getTime() - AIM_QUIET_MS))
     const step = aimStep(before, {
       at: now,
