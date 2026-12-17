@@ -484,16 +484,16 @@ const WILL_ARRIVE =
 
 /** The words of what his own tap causes. */
 const OWN_TAP =
-  /\b(?:once|after|when|as soon as) (?:you|he|the owner) (?:tap|taps|tapped|approve|approves|approved|press|presses|pressed|answer|answers|answered|accept|accepts|accepted|confirm|confirms|confirmed|allow|allows|allowed|click|clicks) (?:it|this|that|them)\b/
+  /\b(?:once|after|when|as soon as) (?:you|he|the owner) (?:tap|taps|tapped|approve|approves|approved|press|presses|pressed|answer|answers|answered|accept|accepts|accepted|confirm|confirms|confirmed|allow|allows|allowed|click|clicks)\b/g
 
 /** What says the thing is already in front of him: a will-arrive for another one beside it is then no wait. */
 const ALREADY_THERE =
   /\b(?:already|currently|right now|now)\s+(?:on (?:the )?(?:screen|lock screen|phone|iphone)|showing|shown|visible|waiting|open|pending|there|on his)\b|\bis (?:showing|waiting|visible|open) (?:on|in)\b|\bon screen\b/
 
-/** One clause says the thing he reacts to has not reached him; what his own tap causes ("once you tap it, it shows up") and a clause that puts it already on screen are no wait. */
+/** One clause says the thing he reacts to has not reached him. His own act ("once you tap") is cut out first, so what his tap causes is no wait while a will-arrive beside it still is; a clause that puts it already on screen is no wait. */
 function thingIsComing(clause: string): boolean {
-  if (OWN_TAP.test(clause)) return false
-  return NOT_THERE_YET.test(clause) || (WILL_ARRIVE.test(clause) && !ALREADY_THERE.test(clause))
+  const rest = clause.replace(OWN_TAP, ' ')
+  return NOT_THERE_YET.test(rest) || (WILL_ARRIVE.test(rest) && !ALREADY_THERE.test(rest))
 }
 
 /** What a build, release or run is said to do next: a wait, unless the words are about what his own tap causes. */
