@@ -26,7 +26,10 @@ import {
   refuseHostClass,
   refuseVaultSecret,
   refuseUndialogable,
+  screenByFuture,
   screenByRule,
+  raiseRefusal,
+  refuseNotYet,
   screenByNeed,
 } from '../../src/domains/errands/errand.ts'
 import {
@@ -923,6 +926,44 @@ describe('the Errand screen', () => {
       }),
     ).toBe('place')
     expect(screenByNeed({ summary: 'List it', detail: null, command: command, host: 'portal' })).toBeNull()
+  })
+
+  test('an Errand whose words say it cannot be done yet is turned back (2026-12-17: a TestFlight tap before the build)', () => {
+    const summary = 'Tap two ASK notifications on the next TestFlight build'
+    const detail =
+      'The build would start about 12:53 local at the earliest; two ASK notifications will arrive on the phone.'
+    expect(screenByFuture({ summary, detail })).toMatchObject({ verdict: 'turn_away' })
+    expect(screenByFuture({ summary, detail })?.reason.length).toBeLessThanOrEqual(300)
+    expect(refuseNotYet({ summary, detail })).toContain('Nothing was raised')
+    expect(
+      screenByFuture({ summary: 'Wait for it', detail: 'Once the release workflow finishes, tap Approve' }),
+    ).not.toBeNull()
+    expect(screenByFuture({ summary: 'Plug in the phone', detail: 'It is on the desk' })).toBeNull()
+    expect(
+      screenByFuture({ summary: 'Approve the App Store build 41', detail: 'It is processed and live in TestFlight' }),
+    ).toBeNull()
+    expect(refuseNotYet({ summary: 'Enable Push in the portal', detail: null })).toBeNull()
+    // an act word beside a wait does not hide it
+    for (const both of [
+      'Approve the release once the release workflow finishes',
+      'Tap Approve once the next build is live',
+      'The next release is not built yet; when you are back, check it',
+    ])
+      expect(screenByFuture({ summary: both, detail: null })).not.toBeNull()
+    // what his own tap starts is no wait
+    for (const own of [
+      'Approve the release: once you tap it, the release ships to the store',
+      'Tap Approve on the deploy gate: the deploy will start on the mini',
+      'Tap the update prompt on the phone',
+    ])
+      expect(screenByFuture({ summary: own, detail: null })).toBeNull()
+    // the raise path refuses it before an Issue waits
+    expect(
+      raiseRefusal(
+        { summary, detail, tried: 'looked', check: null, command: null, host: null, needKey: null, need: 'hands' },
+        null,
+      ),
+    ).toMatchObject({ rule: 'not_yet' })
   })
 
   test('a command a token can run is turned away by rule', () => {
