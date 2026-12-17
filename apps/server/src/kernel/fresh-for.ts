@@ -1,7 +1,7 @@
-/** Bumped by `noteWrite` for every write the API answers: an answer computed before the latest write is never served or kept. */
+/** Bumped by `noteWrite`: an answer computed before the latest counted write is never served or kept. */
 const writes = { generation: 0 }
 
-/** The API calls this for every answer to a write (any method but GET): the polled screens compute their next answer after it. */
+/** The API calls this for an answered write of a person's side (`PERSON_SIDE` in `api/app.ts`): the polled screens compute their next answer after it. */
 export function noteWrite(): void {
   writes.generation += 1
 }

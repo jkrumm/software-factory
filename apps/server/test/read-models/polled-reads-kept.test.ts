@@ -55,7 +55,23 @@ for (const [index, path] of ['/v1/needs', '/v1/flow', '/v1/pulse', '/v1/friction
   })
 }
 
-test('a write answered through the app ends the kept answer, also for a route mounted before the read models', async () => {
+test('a write of a lead answered through the app leaves the kept answer', async () => {
+  const app = newApp()
+  const path = '/v1/needs'
+  const first = await bodyOf(app, path, true)
+  await write(30)
+  const answered = await app.handle(
+    new Request('http://localhost/v1/issues/issue_probe/defer', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKENS.agent}`, 'content-type': 'application/json' },
+      body: '{}',
+    }),
+  )
+  expect(answered.status).toBeLessThan(500)
+  expect(await bodyOf(app, path, true)).toBe(first)
+})
+
+test('a write of the owner answered through the app ends the kept answer, also for a route mounted before the read models', async () => {
   const app = newApp()
   const path = '/v1/needs'
   const first = await bodyOf(app, path, true)
