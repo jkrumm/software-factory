@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { freshFor, sharedRun } from '../src/kernel/fresh-for.ts'
+import { freshFor, noteWrite, sharedRun } from '../src/kernel/fresh-for.ts'
 
 test('freshFor: concurrent callers share one run, an answer is reused until it is stale', async () => {
   let clock = 0
@@ -93,8 +93,7 @@ test('sharedRun with keepMs: a finished answer serves the polls for that long pe
   expect(await read('bad')).toBe('bad:5')
 })
 
-test('sharedRun clear: a write drops the kept answers, and a run in flight when it lands is neither joined nor kept', async () => {
-  const clock = 0
+test('sharedRun: a write answered (noteWrite) ends a kept answer and a run in flight: neither is served or kept after it', async () => {
   let runs = 0
   const releases: Array<() => void> = []
   const read = sharedRun(
@@ -104,23 +103,27 @@ test('sharedRun clear: a write drops the kept answers, and a run in flight when 
         const n = runs
         releases.push(() => resolve(`${key}:${n}`))
       }),
-    { keepMs: 60_000, now: () => clock },
+    { keepMs: 60_000, now: () => 0 },
   )
   const kept = read('a')
   releases[0]?.()
   expect(await kept).toBe('a:1')
-  read.clear()
+  expect(await read('a')).toBe('a:1')
+  expect(runs).toBe(1)
+  noteWrite()
   const afterWrite = read('a')
   expect(runs).toBe(2)
   releases[1]?.()
   expect(await afterWrite).toBe('a:2')
+  // a run in flight at the write is not joined after it, and when it lands it does not overwrite the newer answer
   const inFlight = read('b')
-  read.clear()
+  noteWrite()
   const joined = read('b')
   expect(runs).toBe(4)
-  releases[2]?.()
   releases[3]?.()
-  expect(await inFlight).toBe('b:3')
   expect(await joined).toBe('b:4')
+  releases[2]?.()
+  expect(await inFlight).toBe('b:3')
   expect(await read('b')).toBe('b:4')
+  expect(runs).toBe(4)
 })

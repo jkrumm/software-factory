@@ -26,6 +26,7 @@ import { type TeamApi, teamRoutes } from './team.ts'
 import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { databaseFault } from '../kernel/database-fault.ts'
+import { noteWrite } from '../kernel/fresh-for.ts'
 import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
 import { noteThrown, requestTelemetry } from './telemetry.ts'
 
@@ -112,6 +113,14 @@ export function createApp(deps: ApiDeps) {
     .use(deps.routes?.plugin ?? new Elysia())
     .use(deps.refusals ? refusalCounter({ tokens: deps.tokens, sink: deps.refusals, operations }) : new Elysia())
     .use(requestTelemetry())
+    .onRequest(({ request }) => {
+      // a write begins: no answer computed from now on is kept from before it
+      if (request.method !== 'GET') noteWrite()
+    })
+    .onAfterResponse({ as: 'global' }, ({ request }) => {
+      // a write answered: a run that started while it was in flight is not kept either
+      if (request.method !== 'GET') noteWrite()
+    })
     .use(
       auth(deps.tokens, async (member) => {
         const lookup = await deps.team?.pausedFor(member)

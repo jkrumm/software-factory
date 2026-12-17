@@ -54,3 +54,20 @@ for (const [index, path] of ['/v1/needs', '/v1/flow', '/v1/pulse', '/v1/friction
     expect(await bodyOf(newApp(), path, true)).not.toBe(first)
   })
 }
+
+test('a write answered through the app ends the kept answer, also for a route mounted before the read models', async () => {
+  const app = newApp()
+  const path = '/v1/needs'
+  const first = await bodyOf(app, path, true)
+  await write(20)
+  expect(await bodyOf(app, path, true)).toBe(first)
+  const answered = await app.handle(
+    new Request('http://localhost/v1/decisions/decision_probe/take-default', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKENS.owner}`, 'content-type': 'application/json' },
+      body: '{}',
+    }),
+  )
+  expect(answered.status).toBeLessThan(500)
+  expect(await bodyOf(app, path, true)).not.toBe(first)
+})
