@@ -727,7 +727,7 @@ const isIdleNote = (record: AppliedRecord): boolean =>
  * for its place (`awaitsPlace`): the factory holds it, so it is not quiet.
  */
 export async function loadIdle(
-  deps: Pick<StewardDeps, 'uow'> & { resume?: ResumeRules },
+  deps: Pick<StewardDeps, 'uow'> & { resume?: ResumeRules; clock?: Clock },
   id: IssueId,
 ): Out<Idle | null> {
   return deps.uow.run<Idle | null, never>(async ({ work, leads, loopReads }) => {
@@ -749,13 +749,13 @@ export async function loadIdle(
       const prefix = resumePrefix(leadKey(id, issue.attempt), incident.key)
       const resumes = (await leads.resumesOf(id, issue.attempt)).filter((delivery) => delivery.key.startsWith(prefix))
       const rules = deps.resume ?? DEFAULT_RESUME_RULES
-      // What the API-error path counts: a continue that no turn followed, or that failed on a lost line, spends nothing of the five.
-      // The latest date: one just typed and not yet seen to land is not counted, so the steward waits for the path rather than typing over it.
+      // What the API-error path counts: a continue that no turn followed, or that failed on a lost line, spends nothing of the five,
+      // and one typed less than the grace ago is not judged yet, so the steward waits for the path rather than typing over it.
       const sent = readIncidentResumes({
         facts,
         deliveries: resumes.map((delivery) => ({ claimedAt: delivery.claimedAt, typedAt: delivery.typedAt })),
         firstAt: incident.firstAt,
-        now: new Date(8.64e15),
+        now: deps.clock?.now() ?? new Date(),
         rules,
       })
       if (!spent(sent, rules)) return ok(null)

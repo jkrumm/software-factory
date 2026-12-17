@@ -372,7 +372,7 @@ async function resumePlans(
     if (count >= PLAN_RESUMES_MAX || (done && now - done.at < (at.rules.delaysMs[0] ?? 60_000))) continue
     const sent = await deps.terminals.resumePlan({
       name,
-      text: resumeText(OFFLINE_KIND, count + 1, at.rules.delaysMs.length),
+      text: resumeText(OFFLINE_KIND, count + 1, PLAN_RESUMES_MAX),
     })
     if (!sent.ok || sent.value !== 'continued') continue
     memory.plans.set(name, { count: count + 1, at: now })
