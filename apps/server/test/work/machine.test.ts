@@ -362,6 +362,39 @@ describe('the paths', () => {
     })
   })
 
+  test('a refused ask is recorded in every open state, moves nothing and tells no lead', () => {
+    const refused = ev(
+      'ask_refused',
+      { checkpoint: 'decision_1', kind: 'decision', reason: 'iris answered 400' },
+      'factory',
+    )
+    const started = [...settledAndWorking, ev('lead_started', { attempt: 1, terminal: 'lead-7-1' }, 'factory')]
+    const waiting = drive([
+      ...started,
+      ev('errand_raised', { attempt: 1, errand: { id: 'errand_1', summary: 'hands' } }, 'lead'),
+    ]).issue
+    const watching = drive([...started, ev('shipped', { attempt: 1 }, 'lead')]).issue
+    for (const issue of [
+      filedIssue(ID),
+      drive([ev('settled', {}, 'factory')]).issue,
+      drive(started).issue,
+      waiting,
+      watching,
+    ]) {
+      const decided = apply(issue, refused, { now: NOW })
+      if (decided.result !== 'applied') throw new Error(`${issue.state}: ${detail(decided)}`)
+      expect(decided.issue.state).toBe(issue.state)
+      expect(decided.issue.wait).toEqual(issue.wait)
+      expect(decided.issue.version).toBe(issue.version + 1)
+      expect(decided.effects).toEqual([])
+    }
+    const closed = drive([...settledAndWorking, ev('cancelled', { reason: 'not now' }, 'owner')]).issue
+    expect(apply(closed, refused, { now: NOW }).result).toBe('ignored')
+    expect(detail(apply(waiting, { ...refused, actor: 'lead' }, { now: NOW }))).toBe(
+      "refused: ask_refused is not the lead's to send",
+    )
+  })
+
   test('the sender rule and the attempt rule', () => {
     const working = drive(settledAndWorking).issue
     expect(detail(apply(working, ev('cancelled', { reason: 'mine' }, 'lead'), { now: NOW }))).toBe(

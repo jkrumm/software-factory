@@ -11,6 +11,7 @@ import { type AskRecord, type IrisAsk, type QuestionPort, statusOf } from '../do
 import { gateNumber, gateRef } from '../domains/planning/gates.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
+import { key } from '../kernel/keys.ts'
 import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import {
@@ -24,6 +25,7 @@ import {
   waitingOn,
 } from './checkpoints.ts'
 import { activeAway } from './checkpoints-away.ts'
+import { recordIn } from './issues.ts'
 import { answerGate } from './planning-gates.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
@@ -128,9 +130,26 @@ async function place(
     reportLine('warn', `iris refused the question of ${question.checkpoint}: ${placed.error.detail}`, 'iris.refused', {
       ref: question.checkpoint,
     })
-    const inserted = await deps.uow.run(async ({ checkpoints }) =>
-      ok(await checkpoints.insertAsk({ ...row, state: 'refused', irisId: null })),
-    )
+    // the Issue's timeline names it too, in the transaction that stores the refusal: once per ask, by its key (a review
+    // ask goes by ntfy, so its Issue has nothing to say)
+    const inserted = await deps.uow.run(async ({ work, checkpoints }) => {
+      await checkpoints.insertAsk({ ...row, state: 'refused', irisId: null })
+      if (question.kind === 'review') return ok(null)
+      const recorded = await recordIn(work, deps, {
+        issueId: question.issueId as IssueId,
+        key: key('ask_refused', question.key),
+        event: {
+          kind: 'ask_refused',
+          payload: {
+            checkpoint: question.checkpoint,
+            kind: question.kind,
+            reason: placed.error.detail.slice(0, 500) || 'no reason given',
+          },
+          actor: 'factory',
+        },
+      })
+      return recorded.ok ? ok(null) : recorded
+    })
     return inserted.ok ? ok({ outcome: 'ntfy' }) : inserted
   }
   // Iris did not answer: it has this long, then the page goes by ntfy as it always did

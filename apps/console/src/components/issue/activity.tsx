@@ -41,6 +41,7 @@ const KIND_ICON: Record<string, Icon> = {
   seated: SlidersIcon,
   noted: NoteIcon,
   amended: NoteIcon,
+  ask_refused: QuestionIcon,
   asked: QuestionIcon,
   answered: ChatCircleIcon,
   submitted: PaperPlaneTiltIcon,
