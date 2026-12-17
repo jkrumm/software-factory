@@ -47,6 +47,9 @@ describe('plain words', () => {
       'Reviewed: needs changes.',
     )
     expect(describeEvent('asked', { decision: { id: 'decision_1' } })).toBe('Asked the owner for a decision.')
+    expect(
+      describeEvent('ask_refused', { checkpoint: 'decision_1', kind: 'decision', reason: 'iris answered 400' }),
+    ).toBe("Iris refused the owner's Decision question: Iris answered 400")
     expect(describeEvent('brand_new_kind', {})).toBe('Brand new kind.')
   })
 

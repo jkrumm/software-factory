@@ -71,7 +71,8 @@ function play(seed: number, seen: Seen, extra?: (issue: Issue) => string | null)
   for (let step = 1; step <= steps; step++) {
     const jump = random()
     now = new Date(now.getTime() + (jump < 0.05 ? 31 * DAY_MS : Math.floor(jump * 2 * 60 * 60_000)))
-    const options = candidates(issue, now)
+    // `ask_refused` is a pure record (the machine test holds its cells): left out, so the walk reaches what it did before
+    const options = candidates(issue, now).filter((option) => option.kind !== 'ask_refused')
     // Half the picks move the Issue, so a sequence gets deep: a third lead gone, a third regression, a reopen.
     const moving = options.filter((option) => apply(issue, option, { now }).result === 'applied')
     const chosen = pick(random, random() < 0.5 && moving.length ? moving : options)

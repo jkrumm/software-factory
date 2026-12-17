@@ -398,6 +398,48 @@ describe('Iris is down or will not take it', () => {
     expect(value(await asksPass(full)).problems).toEqual(named)
   })
 
+  test('a refused Decision or gate is named once in its Issue timeline, with the reason Iris gave; an accepted one is not', async () => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    const timeline = async () =>
+      (await db.sql`SELECT payload, actor FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'ask_refused'`) as {
+        payload: unknown
+        actor: string
+      }[]
+    await askDecisionOf(issueId)
+    await reachOwner()
+    expect(await timeline()).toHaveLength(0)
+    expect(iris.asks.size).toBe(1)
+
+    iris.state.mode = 'refuse'
+    await db.sql`
+      INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at)
+      VALUES (${issueId}, 'owner', 'Which name should the verb have', 'row', ${clock.now()})`
+    value(await asksPass(full))
+    value(await asksPass(full))
+    const rows = await timeline()
+    expect(rows.map((row) => row.payload)).toEqual([
+      { checkpoint: 'gate_1', kind: 'gate', reason: 'iris answered 400' },
+    ])
+    expect(rows[0]?.actor).toBe('factory')
+  })
+
+  test('a refused Decision is recorded on its Issue as the ask is stored', async () => {
+    withIris()
+    iris.state.mode = 'refuse'
+    const issueId = await workingIssue()
+    const decision = await askDecisionOf(issueId)
+    await reachOwner()
+    await reachOwner()
+    const rows =
+      (await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'ask_refused'`) as {
+        payload: unknown
+      }[]
+    expect(rows.map((row) => row.payload)).toEqual([
+      { checkpoint: decision.id, kind: 'decision', reason: 'iris answered 400' },
+    ])
+  })
+
   test('a Decision with a default pages no one: no ask, nothing said', async () => {
     const full = withIris()
     const issueId = await workingIssue()

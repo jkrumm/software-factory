@@ -59,6 +59,7 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
       { text: '', sheet: { body: '', facts: [] }, changed: [], replaces: [], reason: 'nothing new' },
       'owner',
     ),
+    e('ask_refused', { checkpoint: 'decision_1', kind: 'decision', reason: 'too long' }, 'factory'),
     e('asked', { attempt, decision: checkpoint('decision') }, 'lead'),
     e('asked', { attempt: stale, decision: checkpoint('decision') }, 'lead'),
     e('answered', { decision: holds, answer: 'yes' }, 'owner'),

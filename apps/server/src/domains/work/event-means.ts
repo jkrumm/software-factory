@@ -19,6 +19,8 @@ export const EVENT_MEANS: Record<EventKind, string> = {
     'An amend or a note reaches the lead; while it waits, when the wait ends. A note that every alert is up again (`recovered`) is recorded and typed to no watching lead, whose Watch reads the alerts',
   amended:
     'What the Issue was filed with changed (`issue amend`): the whole facts and the free text as they stand, each changed key with its new text, the reason and the filer; the earlier text stays in the log. A brief built afterwards quotes the latest only; a working or watching lead hears the changed keys as a note, a waiting one when the wait ends. The state does not move; one that changes nothing is ignored, a closed Issue refuses it. `steward` is the one key a caller inside the server writes (`amendStewardKey`), shown apart; a filer may only remove it',
+  ask_refused:
+    "Iris refused to put an owner Decision or gate to the owner as a question (`checkpoint`, `kind`, `reason`): recorded once per refused ask, so the Issue's timeline names it; no state moves and no lead is told. A refused review ask is not recorded here: it goes by ntfy",
   asked:
     "A Decision is raised and the Issue waits for its answer; during a review wait the lead's ask is added to that wait (same `since`, same `told`)",
   answered:

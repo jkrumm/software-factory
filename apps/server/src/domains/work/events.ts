@@ -127,6 +127,14 @@ export const PAYLOADS = {
     /** set on a facts note (`issue new`'s first, a plan row's): the facts it carries, as data (old events carry none) */
     sheet: Sheet.optional(),
   }),
+  /** Iris refused to put an owner Decision or gate to the owner as a question: recorded once per refused ask, and no state moves */
+  ask_refused: z.object({
+    /** the Decision or gate the refused question was about */
+    checkpoint: text,
+    kind: z.enum(['decision', 'gate']),
+    /** Iris's own reason */
+    reason: text,
+  }),
   /**
    * the Issue's facts were amended (`issue amend`, or the steward's own key): `sheet` is the whole of them afterwards and
    * `text` the same as the lead reads it; `changed` names each key with its new text in full. The earlier text stays in
@@ -306,6 +314,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   seated: ['owner', 'orchestrator', 'owner:hermes', 'plan-steward', ...MEMBERS],
   noted: ['owner', 'orchestrator', 'owner:hermes', 'factory', 'steward', 'judge', 'plan-steward', ...MEMBERS],
   amended: ['owner', 'orchestrator', 'owner:hermes', 'factory', 'steward', 'plan-steward', ...MEMBERS],
+  ask_refused: ['factory'],
   asked: ['lead'],
   answered: ['owner', 'orchestrator', 'owner:hermes', 'judge', 'factory'],
   submitted: ['lead'],
