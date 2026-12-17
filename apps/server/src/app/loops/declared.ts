@@ -1,3 +1,4 @@
+import { ASKS_LOOP } from './asks.ts'
 import { BASALT_DRIFT_LOOP } from './basalt-drift.ts'
 import { CI_LEDGER_LOOP } from './ci-ledger.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './composed.ts'
@@ -51,4 +52,5 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   TEAM_LOOP,
   SHIFTS_LOOP,
   LETTER_LOOP,
+  ASKS_LOOP,
 ]

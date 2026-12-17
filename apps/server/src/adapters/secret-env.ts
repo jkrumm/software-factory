@@ -22,6 +22,7 @@ export const SECRET_ENV: readonly string[] = [
   'FACTORY_UPTIME_TOKEN',
   'FACTORY_OTEL_KEY',
   'NTFY_TOKEN',
+  'IRIS_TOKEN',
 ]
 
 /**

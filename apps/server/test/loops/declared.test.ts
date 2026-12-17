@@ -38,6 +38,7 @@ test('the default intervals, read from the declarations, are the ones the loops 
     team: 45_000,
     shifts: 10_000,
     letter: 5 * minute,
+    asks: 15_000,
   })
 })
 

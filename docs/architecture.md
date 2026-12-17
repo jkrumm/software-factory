@@ -333,6 +333,7 @@ docs-check` fails when it is stale):
 | `team` | 45 s | none |
 | `shifts` | 10 s | none |
 | `letter` | 5 min | none |
+| `asks` | 15 s | none |
 
 <!-- loops-table:end -->
 

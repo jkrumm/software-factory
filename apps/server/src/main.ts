@@ -22,6 +22,7 @@ import { askQueueDir, queuedAsksIn } from './adapters/checkpoints/queued-asks.ts
 import { shellCheckRunner } from './adapters/shell/check-runner.ts'
 import { macbookCheckRunner } from './adapters/shell/macbook-check-runner.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
+import { irisPort } from './adapters/iris/iris.ts'
 import { makeNotifier } from './adapters/ntfy/ntfy.ts'
 import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
 import { readPulseModel } from './read/pulse-headline.ts'
@@ -406,6 +407,8 @@ async function serve(booted: Booted): Promise<void> {
     commands: shellCheckRunner(undefined, APPROVED_RUN_HANG_GUARD_MS),
     queuedAsks: queuedAsksIn(askQueueDir(env, { home: leadSettings.home })),
     notifier: makeNotifier(checkpointSettings.line),
+    // the owner's questions go to his phone first (Iris), ntfy when it refuses or stays silent; off unless FACTORY_IRIS_URL and IRIS_TOKEN are set
+    ...(checkpointSettings.iris && { asks: { iris: irisPort(checkpointSettings.iris), planning: writes } }),
     // The Errand screen is a workflow of the one agw port.
     agw,
     // an Errand that is exactly a report or a pull of the MacBook's fixed verbs runs through them, with no dialog

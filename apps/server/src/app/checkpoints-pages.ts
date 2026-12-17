@@ -1,8 +1,9 @@
 import { awayStateAt } from '../domains/capacity/away.ts'
 import { isQuiet, PAGE_LEASE_MS, pageBackoffMs } from '../domains/checkpoints/page.ts'
+import type { Page } from '../domains/checkpoints/page.ts'
 import type { Notifier } from '../domains/checkpoints/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
-import { ok, type PortError, type Result } from '../kernel/result.ts'
+import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { reconcileAway } from './away.ts'
 import { type AwayLetterSources, planAwayLetter } from './away-letter.ts'
 import type { PlanningDeps } from './planning-deps.ts'
@@ -13,6 +14,7 @@ import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
 import { recheckOpen, type Rechecked } from './checkpoints-recheck.ts'
 import { recheckReviews, type ReviewLooked } from './checkpoints-reviews.ts'
 import { type CheckpointLoopDeps, tryAnswerOpen, type DecisionOutcome } from './checkpoints-loop.ts'
+import { type AskDeps, askPage } from './checkpoints-asks.ts'
 
 export interface PageDeps extends CheckpointDeps {
   notifier: Notifier
@@ -21,10 +23,21 @@ export interface PageDeps extends CheckpointDeps {
   away?: PlanningDeps
   /** what the away letter reads; absent, none is written (`app/away-letter.ts`) */
   letter?: AwayLetterSources
+  /** the phone's side of the line (Iris): absent, every page goes by ntfy */
+  asks?: AskDeps
 }
 
 /** Most pages one pass sends. */
 const SEND_BATCH = 5
+
+/** One page on its line: Iris's question where it takes one, else ntfy. */
+async function sendOne(deps: PageDeps, page: Page & { plannedAt: Date }): Promise<Result<void>> {
+  if (deps.asks === undefined) return deps.notifier.send(page)
+  const asked = await askPage({ ...deps, asks: deps.asks }, page)
+  if (asked.outcome === 'placed') return ok(undefined)
+  if (asked.outcome === 'hold') return err(portError(asked.error.kind, `iris: ${asked.error.detail}`))
+  return deps.notifier.send(page)
+}
 
 export interface PagesSent {
   sent: string[]
@@ -38,7 +51,8 @@ export interface PagesSent {
  * the owner). A sent page is never sent again; after a crash between a send and its record the
  * next boot gives the claim back and the page goes again (at-least-once). In the quiet hours (`isQuiet`) only an incident's pages go; the
  * rest, a retry among them, go at 07:00. While the owner's away record is active the same holds all day: the pages planned in
- * its window are held, and cancelled once it has ended, so no flood arrives on his return. The one text that does go is the away
+ * its window are held, and cancelled once it has ended, so no flood arrives on his return. A Decision's or a review's page goes
+ * to Iris as a question first (`askPage`) when Iris is set: placed, no ntfy page goes; refused, or silent for two minutes, ntfy sends it. The one text that does go is the away
  * letter, planned here from 07:00 (`planAwayLetter`) and claimed, retried and recorded like any page; a letter that cannot be
  * built is reported under `failed`, never allowed to hold the pages.
  */
@@ -68,7 +82,7 @@ export async function sendDuePages(
   })
   if (!claimed.ok) return claimed
 
-  const sends = await Promise.all(claimed.value.map(async (page) => ({ page, result: await deps.notifier.send(page) })))
+  const sends = await Promise.all(claimed.value.map(async (page) => ({ page, result: await sendOne(deps, page) })))
   for (const { page, result } of sends) {
     const at = deps.clock.now()
     const recorded = await deps.uow.run(async ({ checkpoints }) => {
