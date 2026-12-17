@@ -261,8 +261,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory land --log .land.log',
     callers: ['agent', 'owner', 'orchestrator'],
     index: ['agent'],
-    flags:
-      ' [also --partial "<unmet line>", --pr <n>, --base <branch>, --method squash|rebase|merge, --project <name>]',
+    flags: ' [also --partial "<unmet line>"]',
   },
   'lead get': {
     task: 'read',
@@ -610,8 +609,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'file follow-up work for another lead',
     example: 'factory signal file --from agent:your-repo --title "Fix check" --text @facts.md',
     index: ['agent', 'owner', 'orchestrator', 'hermes', 'signal'],
-    flags:
-      ' [also --repo <name>, --kind request|feedback|remark, --link <url>, --filer <issue-id>, --subject <key> --figure <n> --direction up|down]',
+    flags: ' [also --repo <name>, --kind request|feedback|remark]',
   },
   'signal list': {
     task: 'read',
