@@ -3,11 +3,13 @@
 -- recorded in the factory (applied_at), then reported back (reported_at); a restart resumes whichever step is missing.
 CREATE TABLE factory.checkpoint_asks (
   key text PRIMARY KEY,
-  kind text NOT NULL CHECK (kind IN ('decision', 'review', 'gate')),
+  -- decision, review or gate
+  kind text NOT NULL,
   checkpoint text NOT NULL,
   form text NOT NULL,
   issue_id text NOT NULL,
-  state text NOT NULL CHECK (state IN ('open', 'answered', 'withdrawn', 'lapsed', 'refused')),
+  -- open, answered, withdrawn, lapsed or refused
+  state text NOT NULL,
   iris_id text,
   -- what each option id stands for in the factory's words
   readings jsonb NOT NULL,
