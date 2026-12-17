@@ -758,7 +758,10 @@ export async function loadIdle(
         now: deps.clock?.now() ?? new Date(),
         rules,
       })
-      if (!spent(sent, rules)) return ok(null)
+      // A continue typed less than the grace ago is not judged yet: the path may still count it lost and type another.
+      const now = deps.clock?.now() ?? new Date()
+      const young = resumes.some((delivery) => now.getTime() - delivery.claimedAt.getTime() < rules.takeGraceMs)
+      if (young || !spent(sent, rules)) return ok(null)
     }
     const lastAdmitted = history.findLast((record) => record.kind === 'admitted')?.version ?? 0
     const heard = readIdleHistory(history, lastAdmitted)

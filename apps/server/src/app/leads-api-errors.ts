@@ -374,9 +374,10 @@ async function resumePlans(
       name,
       text: resumeText(OFFLINE_KIND, count + 1, PLAN_RESUMES_MAX),
     })
-    if (!sent.ok || sent.value !== 'continued') continue
+    // A send that may have typed (a timeout) is counted like one that did: the cap and the minute between hold either way.
+    if (sent.ok && sent.value !== 'continued') continue
     memory.plans.set(name, { count: count + 1, at: now })
-    return 1
+    return sent.ok ? 1 : 0
   }
   return 0
 }
