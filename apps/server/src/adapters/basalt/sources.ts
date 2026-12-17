@@ -97,6 +97,50 @@ async function branchOf(tools: Tools, dir: string): Promise<string> {
 const filesOf = async (tools: Tools, dir: string, ref: string): Promise<string[]> =>
   (await gitOut(tools, dir, ['ls-tree', '-r', '--name-only', ref], FETCH_TIMEOUT_MS)).split('\n').filter(Boolean)
 
+const FRAGMENT = /\.changes\/unreleased\/[^/]+\.ya?ml$/
+/** A changie fragment names its package on a `project:` line; a single-project repo's fragments name none. */
+const FRAGMENT_PROJECT = /^project:\s*['"]?([^'"\s]+)/m
+
+/**
+ * The pending fragments of one library: those added since its newest tag (every fragment with no tag), of its own
+ * project or of none. A batch deletes nothing, so the tree's files alone would count what a release already shipped.
+ */
+async function fragmentsOf(
+  tools: Tools,
+  dir: string,
+  ref: string,
+  library: Library,
+  tag: string | null,
+): Promise<number> {
+  const paths = tag
+    ? (
+        await gitOut(
+          tools,
+          dir,
+          [
+            'diff',
+            '--name-only',
+            '--no-renames',
+            '--diff-filter=A',
+            `${tag}..${ref}`,
+            '--',
+            ':(glob)**/.changes/unreleased/*',
+          ],
+          FETCH_TIMEOUT_MS,
+        )
+      ).split('\n')
+    : await filesOf(tools, dir, ref)
+  const texts = await Promise.all(
+    paths
+      .filter((path) => FRAGMENT.test(path))
+      .map((path) => gitOut(tools, dir, ['show', `${ref}:${path}`], FETCH_TIMEOUT_MS)),
+  )
+  return texts.filter((text) => {
+    const project = FRAGMENT_PROJECT.exec(text)?.[1]
+    return project === undefined || project === library
+  }).length
+}
+
 /** `git grep`'s lines; exit 1 is "no match" (no waiver), any other failure is the read's (the last stored value stands). */
 async function grepOut(tools: Tools, dir: string, args: string[]): Promise<string> {
   try {
@@ -208,8 +252,8 @@ export function createBasaltSources(options: {
         const ref = await branchOf(tools, dir)
         const tag = await newestTagOf(tools, dir, library, ref)
         const past = tag ? (await gitOut(tools, dir, ['rev-list', '--count', `${tag}..${ref}`, '--'])).trim() : '0'
-        const fragments = (await filesOf(tools, dir, ref)).filter((f) => /\.changes\/unreleased\/[^/]+\.ya?ml$/.test(f))
-        return { tag, commitsPast: Number(past) || 0, fragments: fragments.length }
+        const fragments = await fragmentsOf(tools, dir, ref, library, tag)
+        return { tag, commitsPast: Number(past) || 0, fragments, countsSinceTag: true }
       })
     },
   }

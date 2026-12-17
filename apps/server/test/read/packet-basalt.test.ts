@@ -58,9 +58,9 @@ function parts(overrides: Partial<DriftParts> = {}): DriftParts {
       'work-repo-1': { total: 9, withUpstream: 0 },
     },
     libraries: {
-      'basalt-ui': { tag: 'v3.13.0', commitsPast: 0, fragments: 0 },
-      'basalt-server': { tag: 'basalt-server@1.7.0', commitsPast: 2, fragments: 1 },
-      'basalt-config': { tag: 'basalt-config@1.1.1', commitsPast: 0, fragments: 0 },
+      'basalt-ui': { tag: 'v3.13.0', commitsPast: 0, fragments: 0, countsSinceTag: true },
+      'basalt-server': { tag: 'basalt-server@1.7.0', commitsPast: 2, fragments: 1, countsSinceTag: true },
+      'basalt-config': { tag: 'basalt-config@1.1.1', commitsPast: 0, fragments: 0, countsSinceTag: true },
     },
     issues: [],
     handoffs: [],

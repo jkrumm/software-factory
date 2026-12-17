@@ -28,7 +28,10 @@ const RunRow = z.object({
   at: z.date(),
   libraries: z.preprocess(
     (value) => (typeof value === 'string' ? JSON.parse(value) : value),
-    z.record(z.string(), z.object({ tag: z.string().nullable(), fragments: z.number() })),
+    z.record(
+      z.string(),
+      z.object({ tag: z.string().nullable(), fragments: z.number(), countsSinceTag: z.boolean().optional() }),
+    ),
   ),
 })
 
