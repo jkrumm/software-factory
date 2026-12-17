@@ -9,10 +9,11 @@
  */
 export function sharedRun<K extends string, T>(
   read: (key: K) => Promise<T>,
-  options: { keepMs?: number; now?: () => number } = {},
+  options: { keepMs?: number; now?: () => number; keeps?: (key: K) => boolean } = {},
 ): (key: K) => Promise<T> {
   const keepMs = options.keepMs ?? 0
   const now = options.now ?? Date.now
+  const keeps = options.keeps ?? (() => true)
   const running = new Map<string, Promise<T>>()
   const kept = new Map<string, { value: T; at: number }>()
   /** a stored answer is dropped once it is stale: the map holds the keys of the last `keepMs`, not every key ever asked */
@@ -28,7 +29,7 @@ export function sharedRun<K extends string, T>(
     if (shared) return shared
     const run: Promise<T> = read(key)
       .then((value) => {
-        if (keepMs > 0) keep(key, value)
+        if (keepMs > 0 && keeps(key)) keep(key, value)
         return value
       })
       .finally(() => {

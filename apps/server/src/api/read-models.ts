@@ -242,6 +242,11 @@ const FINDERS_FRESH_MS = 120_000
 
 /** The polled screens (needs, flow, pulse, friction): a finished answer serves the polls for this long. */
 const POLLED_FRESH_MS = 30_000
+/** A Console poll sends this header and may be served a finished answer; every other reader (the CLI, a script) reads fresh. */
+const POLL_HEADER = 'x-factory-poll'
+const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
+/** the polled runs keep the answer of a poll only: their keys end in `|poll` */
+const polled = { keepMs: POLLED_FRESH_MS, keeps: (key: string) => key.endsWith('|poll') }
 
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
@@ -260,59 +265,52 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
   const now = () => (deps?.now ?? (() => new Date()))()
   const days = (query: { days?: string | undefined }) => (query.days === undefined ? DEFAULT_DAYS : Number(query.days))
   /** the polled screens: concurrent asks for one answer share one run (a key is what the answer depends on) */
-  const needsRun = sharedRun(
-    async (redact: string) => {
-      if (!deps) return null
-      const [queue, groups, productsFile] = await Promise.all([
-        deps.queueReasons?.().catch(() => null),
-        readProjectGroups(deps.projectGroupsFile),
-        readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-      ])
-      const needs = await readNeeds(deps.sql, now(), {
-        longWaitMs: deps.longWaitMs,
-        seatTable: deps.seatTable,
-        epoch: deps.epoch,
-        queue,
-        roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
-      })
-      return NeedsModel.parse(needsModel(needs, { redact: redact === 'redact' }))
-    },
-    { keepMs: POLLED_FRESH_MS },
-  )
-  const flowRun = sharedRun(
-    async (key: string) => {
-      if (!deps) return null
-      const { redact, repo } = JSON.parse(key) as { redact: boolean; repo?: string }
-      const queue = await deps.queueReasons?.().catch(() => null)
-      return FlowModel.parse(
-        await readFlow(deps.sql, { now: now(), repo, queue: queue ?? undefined, redact, seatTable: deps.seatTable }),
-      )
-    },
-    { keepMs: POLLED_FRESH_MS },
-  )
-  const pulseRun = sharedRun(
-    async (redact: string) => {
-      if (!deps) return null
-      const sources = { ...deps, machine: deps.machine, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }
-      return PulseModel.parse(await readPulseModel(sources, { now: now(), redact: redact === 'redact' }))
-    },
-    { keepMs: POLLED_FRESH_MS },
-  )
+  const needsRun = sharedRun(async (key: string) => {
+    if (!deps) return null
+    const [queue, groups, productsFile] = await Promise.all([
+      deps.queueReasons?.().catch(() => null),
+      readProjectGroups(deps.projectGroupsFile),
+      readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+    ])
+    const needs = await readNeeds(deps.sql, now(), {
+      longWaitMs: deps.longWaitMs,
+      seatTable: deps.seatTable,
+      epoch: deps.epoch,
+      queue,
+      roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
+    })
+    return NeedsModel.parse(needsModel(needs, { redact: key.startsWith('redact') }))
+  }, polled)
+  const flowRun = sharedRun(async (key: string) => {
+    if (!deps) return null
+    const { redact, repo } = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as { redact: boolean; repo?: string }
+    const queue = await deps.queueReasons?.().catch(() => null)
+    return FlowModel.parse(
+      await readFlow(deps.sql, { now: now(), repo, queue: queue ?? undefined, redact, seatTable: deps.seatTable }),
+    )
+  }, polled)
+  const pulseRun = sharedRun(async (key: string) => {
+    if (!deps) return null
+    const sources = { ...deps, machine: deps.machine, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }
+    return PulseModel.parse(await readPulseModel(sources, { now: now(), redact: key.startsWith('redact') }))
+  }, polled)
   const findersRun = freshFor(FINDERS_FRESH_MS, async () => {
     if (!deps) return null
     return FindersModel.parse(
       await finders(loopReads(deps.sql), now(), { cost: (issues) => costOfIssues(deps.sql, issues) }),
     )
   })
-  const frictionRun = sharedRun(
-    async (window: string) => {
-      if (!deps) return null
-      return FrictionModel.parse(
-        await readFriction(deps.sql, { now: now(), days: Number(window), compare: true, epoch: deps.epoch ?? null }),
-      )
-    },
-    { keepMs: POLLED_FRESH_MS },
-  )
+  const frictionRun = sharedRun(async (key: string) => {
+    if (!deps) return null
+    return FrictionModel.parse(
+      await readFriction(deps.sql, {
+        now: now(),
+        days: Number(key.split('|')[0]),
+        compare: true,
+        epoch: deps.epoch ?? null,
+      }),
+    )
+  }, polled)
   const redactKey = (request: Request) => (caller(request) === 'read' ? 'redact' : 'full')
   /** `read ready` and `plan ready` are one read under both nouns */
   const ready = async (request: Request, query: ReadyQuery) => {
@@ -348,7 +346,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/needs',
       async ({ request }) => {
-        const model = await needsRun(redactKey(request))
+        const model = await needsRun(`${redactKey(request)}|${pollMode(request)}`)
         return model ? Response.json(model) : unavailable
       },
       {
@@ -363,7 +361,9 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/flow',
       async ({ query, request }) => {
-        const model = await flowRun(JSON.stringify({ redact: caller(request) === 'read', repo: query.repo }))
+        const model = await flowRun(
+          `${JSON.stringify({ redact: caller(request) === 'read', repo: query.repo })}|${pollMode(request)}`,
+        )
         return model ? Response.json(model) : unavailable
       },
       {
@@ -379,7 +379,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     .get(
       '/pulse',
       async ({ request }) => {
-        const model = await pulseRun(redactKey(request))
+        const model = await pulseRun(`${redactKey(request)}|${pollMode(request)}`)
         return model ? Response.json(model) : unavailable
       },
       {
@@ -1010,8 +1010,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     )
     .get(
       '/friction',
-      async ({ query }) => {
-        const model = await frictionRun(String(days(query)))
+      async ({ query, request }) => {
+        const model = await frictionRun(`${days(query)}|${pollMode(request)}`)
         return model ? Response.json(model) : unavailable
       },
       {

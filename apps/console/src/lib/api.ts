@@ -130,15 +130,26 @@ async function fetchOrMark(path: string, init: RequestInit): Promise<Response> {
 }
 
 /** Same-origin GET of a `/v1` path, parsed with the contract's schema: the server's listener adds the credential. */
-async function getJson<T>(path: string, schema: Schema<T>, signal?: AbortSignal): Promise<T> {
-  const response = await fetchOrMark(path, { signal, cache: 'no-store', headers: { accept: 'application/json' } })
+async function getJson<T>(
+  path: string,
+  schema: Schema<T>,
+  signal?: AbortSignal,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  const response = await fetchOrMark(path, {
+    signal,
+    cache: 'no-store',
+    headers: { accept: 'application/json', ...headers },
+  })
   if (!response.ok) throw new ApiError(response.status, path)
   return parseShape(path, schema, await response.json(), () => newerServer?.())
 }
 
-export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal)
+/** A poll of a screen the server keeps a finished answer for (`x-factory-poll`); a CLI read is never served one. */
+const POLL_HEADERS = { 'x-factory-poll': '1' }
+export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal, POLL_HEADERS)
 /** The factory's pulse (`GET /v1/pulse`): pace, limit and the board's lists. */
-export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal)
+export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal, POLL_HEADERS)
 /** Each standing team member and the line of its last shift. */
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** How long the queued work lasts, per project and in all. */
@@ -160,7 +171,7 @@ export const fetchProjectHygiene = (name: string, signal?: AbortSignal) =>
 /** The project's plan rows with their derived state (`done`, `open`, `filable`, `waiting`). */
 export const fetchProjectPlan = (name: string, signal?: AbortSignal) =>
   getJson(`/v1/projects/${encodeURIComponent(name)}/plan`, ProjectPlanModel, signal)
-export const fetchFlow = (signal?: AbortSignal) => getJson('/v1/flow', FlowModel, signal)
+export const fetchFlow = (signal?: AbortSignal) => getJson('/v1/flow', FlowModel, signal, POLL_HEADERS)
 /** The three counts per bucket, peak and average, over a window (`/v1/flow/trend`). */
 export const fetchFlowTrend = (
   window: FlowTrendSeries['window'],
@@ -175,7 +186,7 @@ export const fetchCapacityLoop = (days: number, signal?: AbortSignal) =>
 export const fetchThroughput = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/throughput?hours=${hours}`, ThroughputModel, signal)
 export const fetchFriction = (days: number, signal?: AbortSignal) =>
-  getJson(`/v1/friction?days=${days}`, FrictionModel, signal)
+  getJson(`/v1/friction?days=${days}`, FrictionModel, signal, POLL_HEADERS)
 export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', FindersModel, signal)
 /** What became of each judge's answers over the last `days` days. */
 export const fetchJudgments = (days: number, signal?: AbortSignal) =>

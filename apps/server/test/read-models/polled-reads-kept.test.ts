@@ -19,10 +19,11 @@ const newApp = () =>
     log: () => {},
     readModels: { sql: db.sql, now: () => NOW },
   })
-const bodyOf = async (app: ReturnType<typeof createApp>, path: string) => {
-  const response = await app.handle(
-    new Request(`http://localhost${path}`, { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
-  )
+/** a Console poll sends `x-factory-poll`; a CLI read sends nothing */
+const bodyOf = async (app: ReturnType<typeof newApp>, path: string, poll: boolean) => {
+  const headers: Record<string, string> = { authorization: `Bearer ${TOKENS.owner}` }
+  if (poll) headers['x-factory-poll'] = '1'
+  const response = await app.handle(new Request(`http://localhost${path}`, { headers }))
   expect(response.status).toBe(200)
   return JSON.stringify(await response.json())
 }
@@ -43,13 +44,13 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 
-/** one answer is reused for the polls that follow it on the same app; a new app reads the write */
 for (const [index, path] of ['/v1/needs', '/v1/flow', '/v1/pulse', '/v1/friction'].entries()) {
-  test(`GET ${path} reuses a finished answer: a write is read by a new app, not by the app that kept it`, async () => {
+  test(`GET ${path}: a poll is served the finished answer; a CLI read on the same app and a new app read the write`, async () => {
     const app = newApp()
-    const first = await bodyOf(app, path)
+    const first = await bodyOf(app, path, true)
     await write(10 + index)
-    expect(await bodyOf(app, path)).toBe(first)
-    expect(await bodyOf(newApp(), path)).not.toBe(first)
+    expect(await bodyOf(app, path, true)).toBe(first)
+    expect(await bodyOf(app, path, false)).not.toBe(first)
+    expect(await bodyOf(newApp(), path, true)).not.toBe(first)
   })
 }
