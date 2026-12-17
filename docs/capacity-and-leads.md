@@ -36,6 +36,11 @@ session belongs to another account", then "Copy this session to ...?"); the star
 **API errors** (`domains/leads/apierror.ts`, `kindOfApiError`). A turn that ends on an API error fires `StopFailure`. A transient error (429, 5xx,
 a timeout, a 403 `authentication_failed`, a malformed OpenCode stream event) gets one `continue` after a growing delay, at most five per incident; three leads failing within five
 minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a revoked token) marks the account and raises one login Errand.
+A `continue` is counted only once the session took it: typed with no turn begun 20 s on, it is lost, costs none of the five, and is typed again 30 s after (six
+times at most, then the steward's nudge is what is left). An error that is the host losing its line (ENOTFOUND, EAI_AGAIN, "Can't reach the API server") is resumed only
+while linewatch (loopback, `/api/status`) does not say the line is down; leads of it are resumed 10 s apart once it is back, and a `continue` whose turn failed offline
+again spends nothing either. Where linewatch does not answer, the clock decides. The owner's `plan-*` sessions whose screen shows that error get one `continue`, and one more a minute on if the screen still shows it
+(never over a draft of his, never for another error), once the line is back; the server keeps no record of them, so a restart in the outage may repeat one. A card of a session stopped on an API error says so, not "Idle: its turn is done."
 
 **The lead's life**
 

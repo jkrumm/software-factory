@@ -11,6 +11,7 @@ import { HcTerminals } from './adapters/hc/terminals.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
 import { memberFolder } from './adapters/leads/member-folder.ts'
+import { linewatchOnline } from './adapters/leads/linewatch.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
 import { fileTranscripts, fileTranscriptTails } from './adapters/leads/transcripts.ts'
@@ -41,6 +42,9 @@ import type { TeamUses } from './app/team.ts'
 import type { TeamWakes } from './app/team-wakes.ts'
 import type { ArchiveTidy } from './kernel/transcript-archive.ts'
 import type { PortError, Result } from './kernel/result.ts'
+
+/** linewatch's status on this host (loopback): whether the line is up, which an offline API incident waits for. */
+const LINEWATCH_STATUS_URL = 'http://127.0.0.1:7731/api/status'
 
 /** The light seat's gate off one tripwire reading: triage's `small` starts light only while it is met. */
 export function lightReaders(sql: SQL, clock: Clock): Pick<LeadDeps, 'lightGate'> {
@@ -204,6 +208,7 @@ export function composeLeads(input: {
       staggerMs: s.resumeStaggerMs,
       detectAfterMs: s.apiErrorDetectMs,
       probeEveryMs: s.apiErrorProbeMs,
+      online: linewatchOnline({ url: LINEWATCH_STATUS_URL }),
     }),
   }
   const ports: EffectPorts = { ...leadPorts(deps), start_watch: input.startWatch }

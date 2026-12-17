@@ -117,6 +117,12 @@ async function age(seconds: number): Promise<void> {
     .sql`UPDATE factory.account_auth_marks SET cleared_at = cleared_at - ${seconds} * interval '1 second' WHERE cleared_at IS NOT NULL`
 }
 
+/** A `continue` that was taken: the lead's turn begins, and meets the same error again. */
+async function retake(session: string, message = CLOUDFLARE): Promise<void> {
+  await hook(lab.world, 'user-prompt-submit', session, { session_id: `taken-${session}` })
+  await fail(session, message)
+}
+
 const tickAnswer = async () => {
   const ran = await runLoop(lab, 'leads')
   expect(ran.error).toBeNull()
@@ -154,6 +160,8 @@ test('a Cloudflare 403 is resumed after 1 minute, then 3, 10, 10, 10 and never a
     // the same pass again types nothing twice
     expect((await tickAnswer()).resumed).toBe(0)
     expect(terminalOf(session).sent).toHaveLength(index + 1)
+    // the continue starts a turn, which fails again; only a continue that was taken spends one of the five
+    await retake(session)
   }
   const terminal = terminalOf(session)
   expect(terminal.sent[0]).toStartWith('continue')
@@ -162,6 +170,9 @@ test('a Cloudflare 403 is resumed after 1 minute, then 3, 10, 10, 10 and never a
   // typed with the core's override, and only because the screen showed the error above an empty prompt
   expect(terminal.forced).toEqual([0, 1, 2, 3, 4])
   expect(terminal.keys ?? []).toEqual([])
+
+  // the fifth was typed a moment ago and is not judged yet: the steward does not type over it
+  expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
 
   // five were spent: no sixth, however long it waits
   await age(3_600)
@@ -176,6 +187,29 @@ test('a Cloudflare 403 is resumed after 1 minute, then 3, 10, 10, 10 and never a
   expect(await lab.world.db.sql`SELECT 1 FROM factory.account_auth_marks`).toHaveLength(0)
 
   // with the resumes spent the steward nudges it like any quiet lead
+  expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
+})
+
+test('a continue the terminal never takes is typed again every 30 seconds, six times, spends none of the five, and then the steward nudges', async () => {
+  const issue = await working(lab, 'app', 'the screen takes no text')
+  const session = await open(issue)
+  await showError(session, CLOUDFLARE)
+  await fail(session, CLOUDFLARE)
+  await age(61)
+  expect((await tickAnswer()).resumed).toBe(1)
+  for (let again = 2; again <= 6; again++) {
+    // not yet 30 seconds after the one that did not land: nothing; then the next
+    expect((await tickAnswer()).resumed).toBe(0)
+    await age(31)
+    expect((await tickAnswer()).resumed).toBe(1)
+    expect(terminalOf(session).sent).toHaveLength(again)
+    // five that did not land are not spent: the steward stays out of the way
+    if (again === 5) expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
+  }
+  // six did not land: the path stops and the steward's nudge is what is left
+  await age(3_600)
+  expect((await tickAnswer()).resumed).toBe(0)
+  expect(terminalOf(session).sent).toHaveLength(6)
   expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
 })
 
@@ -339,11 +373,14 @@ test('three leads that fail within five minutes are one edge incident: resumed s
   const first = await tickAnswer()
   expect(first.resumed).toBe(1)
   expect(first.edges).toBeGreaterThanOrEqual(1)
+  await retake(sessions[0] ?? '')
   expect((await tickAnswer()).resumed).toBe(0)
   await age(31)
   expect((await tickAnswer()).resumed).toBe(1)
+  await retake(sessions[1] ?? '')
   await age(31)
   expect((await tickAnswer()).resumed).toBe(1)
+  await retake(sessions[2] ?? '')
   const sentAfter = sessions.map((s) => terminalOf(s).sent.length)
   expect(sentAfter.map((n, i) => n - (sentBefore[i] ?? 0))).toEqual([1, 1, 1])
 

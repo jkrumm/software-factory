@@ -224,6 +224,18 @@ const SESSION_SENTENCE: Record<ReadSessionCard['state'], string> = {
   dead: 'Ended.',
 }
 
+/** The card's sentence: an `idle` session whose turn ended on an API error is not done, it is stopped on that error. */
+export function sentenceOf(state: ReadSessionCard['state'], view: SessionView): string {
+  const incident = view.apiIncident
+  if (state !== 'idle' || !incident) return SESSION_SENTENCE[state]
+  const { kind } = incident
+  if (kind.name === 'transient') {
+    return `Stopped on an API error (${kind.label}): the factory sends a \`continue\`${kind.offline ? ' once the line is back' : ''}.`
+  }
+  if (kind.name === 'auth') return `Stopped on an API error (${kind.label}): waiting for the account's login.`
+  return `Stopped on an API error (${kind.label}).`
+}
+
 function stateOf(attempt: AttemptRow, view: SessionView): ReadSessionCard['state'] {
   if (attempt.gone_at || view.state === 'gone') return 'dead'
   if (view.walled) return 'walled'
@@ -287,7 +299,7 @@ export async function deriveLeads(
           parent: null,
           role: 'lead',
           title: `Issue lead: ${cut(plainText(brief.title), 80)}`,
-          summary: SESSION_SENTENCE[state],
+          summary: sentenceOf(state, view),
           state,
           status: state,
           wait: null,

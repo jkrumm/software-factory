@@ -54,12 +54,26 @@ test('with two resumes configured, the steward takes the lead back once both are
   })
   await hook(lab.world, 'stop-failure', session, { error: 'authentication_failed', last_assistant_message: line })
 
+  // a continue that was taken: the lead's turn begins and meets the same error again
+  const retake = async () => {
+    await hook(lab.world, 'user-prompt-submit', session, { session_id: 'c-1' })
+    await hook(lab.world, 'stop-failure', session, { error: 'authentication_failed', last_assistant_message: line })
+  }
+
   // the path owns it while a resume is left: the steward is silent
   expect((await runLoop(lab, 'leads')).summary).toContain('"resumed":1')
   expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
+  await retake()
   expect((await runLoop(lab, 'leads')).summary).toContain('"resumed":1')
-  // both spent: nothing more is typed, and the lead is a quiet one again
+  await retake()
+  // both spent: nothing more is typed
   expect((await runLoop(lab, 'leads')).summary).toContain('"resumed":0')
   expect(Object.values(readState(path).terminals).find((t) => t.address === address)?.sent).toHaveLength(2)
+  // the second was typed a moment ago and the path has not judged it yet: the steward waits
+  expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
+  // a minute on, the lead is a quiet one again
+  await lab.world.db.sql`UPDATE factory.lead_hook_events SET at = at - interval '60 seconds'`
+  await lab.world.db
+    .sql`UPDATE factory.lead_deliveries SET claimed_at = claimed_at - interval '60 seconds' WHERE kind = 'resume'`
   expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
 })

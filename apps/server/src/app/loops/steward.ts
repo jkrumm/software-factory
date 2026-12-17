@@ -29,7 +29,13 @@ import {
   stallRequest,
   type StewardRules,
 } from '../../domains/planning/stall.ts'
-import { DEFAULT_RESUME_RULES, type ResumeRules, resumePrefix, spent } from '../../domains/leads/apierror.ts'
+import {
+  DEFAULT_RESUME_RULES,
+  readIncidentResumes,
+  type ResumeRules,
+  resumePrefix,
+  spent,
+} from '../../domains/leads/apierror.ts'
 import { leadKey } from '../../domains/leads/names.ts'
 import { movedNote } from '../../domains/leads/note.ts'
 import { deriveSession } from '../../domains/leads/session.ts'
@@ -721,7 +727,7 @@ const isIdleNote = (record: AppliedRecord): boolean =>
  * for its place (`awaitsPlace`): the factory holds it, so it is not quiet.
  */
 export async function loadIdle(
-  deps: Pick<StewardDeps, 'uow'> & { resume?: ResumeRules },
+  deps: Pick<StewardDeps, 'uow'> & { resume?: ResumeRules; clock?: Clock },
   id: IssueId,
 ): Out<Idle | null> {
   return deps.uow.run<Idle | null, never>(async ({ work, leads, loopReads }) => {
@@ -732,7 +738,8 @@ export async function loadIdle(
     const attempt = await leads.attempt(id, issue.attempt)
     // A lead that never started or is gone is the leads loop's: it requeues, the steward only nudges a live terminal.
     if (!attempt?.terminal || attempt.goneAt) return ok(null)
-    const view = deriveSession(await leads.hookFacts(leadKey(id, issue.attempt)))
+    const facts = await leads.hookFacts(leadKey(id, issue.attempt))
+    const view = deriveSession(facts)
     if (!view.idleSince) return ok(null)
     // A session that ended its turn on an API error is the API-error path's: a transient error is resumed on a backoff, an
     // auth error waits for the owner's login, and a nudge typed into it would only meet the same error. Once its resumes are
@@ -741,9 +748,20 @@ export async function loadIdle(
     if (incident && incident.kind.name !== 'other') {
       const prefix = resumePrefix(leadKey(id, issue.attempt), incident.key)
       const resumes = (await leads.resumesOf(id, issue.attempt)).filter((delivery) => delivery.key.startsWith(prefix))
-      if (!spent({ resumes: resumes.map((delivery) => delivery.claimedAt) }, deps.resume ?? DEFAULT_RESUME_RULES)) {
-        return ok(null)
-      }
+      const rules = deps.resume ?? DEFAULT_RESUME_RULES
+      // What the API-error path counts: a continue that no turn followed, or that failed on a lost line, spends nothing of the five,
+      // and one typed less than the grace ago is not judged yet, so the steward waits for the path rather than typing over it.
+      const sent = readIncidentResumes({
+        facts,
+        deliveries: resumes.map((delivery) => ({ claimedAt: delivery.claimedAt, typedAt: delivery.typedAt })),
+        firstAt: incident.firstAt,
+        now: deps.clock?.now() ?? new Date(),
+        rules,
+      })
+      // A continue typed less than the grace ago is not judged yet: the path may still count it lost and type another.
+      const now = deps.clock?.now() ?? new Date()
+      const young = resumes.some((delivery) => now.getTime() - delivery.claimedAt.getTime() < rules.takeGraceMs)
+      if (young || !spent(sent, rules)) return ok(null)
     }
     const lastAdmitted = history.findLast((record) => record.kind === 'admitted')?.version ?? 0
     const heard = readIdleHistory(history, lastAdmitted)
