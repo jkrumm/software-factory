@@ -73,7 +73,7 @@ describe('shipNotice of the acceptance', () => {
     expect(notice).toStartWith(
       'line 1 stated met on a workflow with no successful run on the shipped head: stored as not met',
     )
-    expect(notice).toContain('still queued or in progress is no proof yet')
+    expect(notice).toContain('that has not finished is no proof yet')
   })
 
   test('a ship that states no line says so and how to add them', () => {
