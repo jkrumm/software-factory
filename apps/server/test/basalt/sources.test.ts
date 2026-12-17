@@ -68,7 +68,7 @@ describe('the changie fragments a library read counts', () => {
   })
 
   /** A repo on origin's default branch: each step writes its files, commits them, and tags when it names a tag. */
-  const repoWith = async (steps: { files?: Record<string, string>; tag?: string }[]) => {
+  const repoWith = async (steps: { files?: Record<string, string>; renames?: [string, string][]; tag?: string }[]) => {
     const dir = await mkdtemp(join(tmpdir(), 'factory-basalt-fragments-'))
     dirs.push(dir)
     await git(dir, 'init', '-q', '-b', 'main')
@@ -76,6 +76,10 @@ describe('the changie fragments a library read counts', () => {
       for (const [path, text] of Object.entries(step.files ?? {})) {
         await mkdir(join(dir, dirname(path)), { recursive: true })
         await writeFile(join(dir, path), text)
+      }
+      for (const [from, to] of step.renames ?? []) {
+        await mkdir(join(dir, dirname(to)), { recursive: true })
+        await git(dir, 'mv', from, to)
       }
       await git(dir, 'add', '-A')
       await git(dir, 'commit', '-q', '--allow-empty', '-m', `step ${index}`)
@@ -135,6 +139,29 @@ describe('the changie fragments a library read counts', () => {
     ])
     expect(await sources.library('basalt-server', 'basalt-config')).toEqual(
       ok({ tag: null, commitsPast: 0, fragments: 2, countsSinceTag: true }),
+    )
+  })
+
+  test('a fragment renamed after the tag is counted under its new name', async () => {
+    const sources = await repoWith([
+      { files: { [unreleased('1')]: fragment('basalt-server', 'one') }, tag: 'basalt-server@1.0.0' },
+      { renames: [[unreleased('1'), unreleased('1-fixed')]] },
+    ])
+    expect(await sources.library('basalt-server', 'basalt-server')).toEqual(
+      ok({ tag: 'basalt-server@1.0.0', commitsPast: 1, fragments: 1, countsSinceTag: true }),
+    )
+  })
+
+  test("a fragment in a nested package's changie dir is counted past the tag like a root one", async () => {
+    const sources = await repoWith([
+      {
+        files: { 'packages/server/.changes/unreleased/Added-1.yaml': fragment('basalt-server', 'one') },
+        tag: 'basalt-server@1.0.0',
+      },
+      { files: { 'packages/server/.changes/unreleased/Added-2.yaml': fragment('basalt-server', 'two') } },
+    ])
+    expect(await sources.library('basalt-server', 'basalt-server')).toEqual(
+      ok({ tag: 'basalt-server@1.0.0', commitsPast: 1, fragments: 1, countsSinceTag: true }),
     )
   })
 })
