@@ -300,3 +300,44 @@ describe('a lead program', () => {
     expect(terminal.argv.slice(-4)).toEqual(['--append-system-prompt-file', charter, '--disallowedTools', 'Edit'])
   })
 })
+
+describe('an owner plan session on an API error', () => {
+  const RULE = '─'.repeat(60)
+  const LOST = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"
+  const screenOf = (line: string, draft = '') => ['⏺ Reading', '', `⏺ ${line}`, '', RULE, `❯ ${draft}`, RULE].join('\n')
+
+  async function plan(name: string, screen: string): Promise<void> {
+    await withState(statePath, (state) => {
+      state.terminals[name] = {
+        address: name,
+        labels: {},
+        state: 'live',
+        status: { state: 'blocked' },
+        reported: true,
+        turn: 0,
+        exit_code: null,
+        argv: ['claude'],
+        cwd: dir,
+        env: {},
+        name: `plan-${name}`,
+        screen,
+        sent: [],
+      }
+    })
+  }
+
+  test('a continue goes only into the lost line over an empty prompt: another error and a draft of his get nothing', async () => {
+    await plan('tlost', screenOf(LOST))
+    await plan('tother', screenOf('API Error: 529 {"type":"overloaded_error"}'))
+    await plan('tdraft', screenOf(LOST, 'half a sentence of his'))
+    const hc = terminals()
+    expect(await hc.resumePlan({ name: 'plan-tlost', text: 'continue now' })).toEqual(ok('continued'))
+    expect(await hc.resumePlan({ name: 'plan-tother', text: 'continue now' })).toEqual(ok('busy'))
+    expect(await hc.resumePlan({ name: 'plan-tdraft', text: 'continue now' })).toEqual(ok('busy'))
+    expect(await hc.resumePlan({ name: 'plan-gone', text: 'continue now' })).toEqual(ok('busy'))
+    const sent = (name: string) => readState(statePath).terminals[name]?.sent
+    expect(sent('tlost')).toEqual(['continue now'])
+    expect(sent('tother')).toEqual([])
+    expect(sent('tdraft')).toEqual([])
+  })
+})

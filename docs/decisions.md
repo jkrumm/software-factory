@@ -93,7 +93,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   and raises one Errand. Rejected: a model to triage it (the fields settle it), moving a lead to another account on a 401
   (the lead's session and credentials are the account's; nothing is moved automatically), and `hc send --force` on every blocked
   terminal (a real dialog would take the typed text as its answer: the screen must show the error above an empty prompt). The owner's
-  plan sessions are counted in the edge incident's row, never resumed. Counted after: `api_blocked_minutes_per_day`, `api_transient` rows.
+  plan sessions are counted in the edge incident's row, never resumed by the edge's own errors; only a lost line (Issue 7807, 2026-12-17) has a `continue` typed into them, twice at most, never over a draft of his. Counted after: `api_blocked_minutes_per_day`, `api_transient` rows.
 
 - **NL31 A deploy's restart is waited out, measured and coalesced; a gapless handover is not built (Issue 1112, 2026-11-14).**
   The owner found the factory "often down": `deploys.log` held 19, 17 and 13 deploys on 11-12, -13 and -14, each a full stop and

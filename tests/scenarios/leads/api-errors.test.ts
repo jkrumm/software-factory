@@ -187,6 +187,29 @@ test('a Cloudflare 403 is resumed after 1 minute, then 3, 10, 10, 10 and never a
   expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
 })
 
+test('a continue the terminal never takes is typed again every 30 seconds, six times, spends none of the five, and then the steward nudges', async () => {
+  const issue = await working(lab, 'app', 'the screen takes no text')
+  const session = await open(issue)
+  await showError(session, CLOUDFLARE)
+  await fail(session, CLOUDFLARE)
+  await age(61)
+  expect((await tickAnswer()).resumed).toBe(1)
+  for (let again = 2; again <= 6; again++) {
+    // not yet 30 seconds after the one that did not land: nothing; then the next
+    expect((await tickAnswer()).resumed).toBe(0)
+    await age(31)
+    expect((await tickAnswer()).resumed).toBe(1)
+    expect(terminalOf(session).sent).toHaveLength(again)
+    // five that did not land are not spent: the steward stays out of the way
+    if (again === 5) expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
+  }
+  // six did not land: the path stops and the steward's nudge is what is left
+  await age(3_600)
+  expect((await tickAnswer()).resumed).toBe(0)
+  expect(terminalOf(session).sent).toHaveLength(6)
+  expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
+})
+
 test('a resumed turn that starts ends the incident: the next error is a new one with a fresh count', async () => {
   const issue = await working(lab, 'app', 'the queue stalls on a long job')
   const session = await open(issue)

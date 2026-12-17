@@ -260,15 +260,6 @@ export interface DeliveryFact {
   typedAt: Date | null
 }
 
-/**
- * What became of each `continue` of one incident, from the session's own hooks. Typed is not taken: on 2026-12-16 five leads
- * had a `continue` typed at their screen 1.5 to 6 minutes after the line returned and none of them started a turn (their
- * transcripts hold no such message), yet each counted as a resume, so the next one was 3 and then 10 minutes away.
- *  - `resumes`: counted, spends the backoff: a turn began after it (and did not fail offline), it is too young to judge, or it
- *    was never known to be typed;
- *  - `lost`: typed, and no turn began before the next one was claimed, `takeGraceMs` on: the text did not land;
- *  - `voided`: a turn began and failed offline again: the host was still without its line, which says nothing of the backoff.
- */
 /** A hook fact as the reading of an incident's continues needs it (the session's own `HookFact` is one). */
 interface FactOf {
   kind: string
@@ -297,6 +288,15 @@ export function readIncidentResumes(input: {
   })
 }
 
+/**
+ * What became of each `continue` of one incident, from the session's own hooks. Typed is not taken: on 2026-12-16 five leads
+ * had a `continue` typed at their screen 1.5 to 6 minutes after the line returned and none of them started a turn (their
+ * transcripts hold no such message), yet each counted as a resume, so the next one was 3 and then 10 minutes away.
+ *  - `resumes`: counted, spends the backoff: a turn began after it (and did not fail offline), it is too young to judge, or it
+ *    was never known to be typed;
+ *  - `lost`: typed, and no turn began before the next one was claimed, `takeGraceMs` on: the text did not land;
+ *  - `voided`: a turn began and failed offline again: the host was still without its line, which says nothing of the backoff.
+ */
 export function readResumes(input: {
   deliveries: readonly DeliveryFact[]
   /** when each turn of the session began */
