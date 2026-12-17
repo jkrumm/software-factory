@@ -3,7 +3,8 @@ import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { reviewSeat } from '../domains/leads/reviewer.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
-import type { AcceptanceEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
+import type { AcceptanceEvidence, CommitsEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
+import { proveWorkflows } from '../domains/quality/workflows.ts'
 import type { BranchCut, Ci, Commits, LeadCheckout, Projects, Proof, Review } from '../domains/quality/ports.ts'
 import {
   addsNoCommit,
@@ -259,6 +260,46 @@ async function shippedIn(
   return ok({ elsewhere: { name: input.repo, repo: named.value } })
 }
 
+/**
+ * A met line on a workflow cites a successful run of it on the shipped head: GitHub is asked for the Actions runs of the
+ * head (the commit that merged the change, and the pull request's head, which a workflow filtered to pull requests ran
+ * for), and a met line that names a workflow the ship touched with none is stored as not met (`proveWorkflows`). Asked
+ * only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
+ */
+async function provenAcceptance(
+  deps: ShipDeps,
+  input: { repo: string; acceptance: AcceptanceEvidence; commits: CommitsEvidence; prHead?: string | null },
+): Promise<AcceptanceEvidence> {
+  const workflows = input.commits.workflows ?? []
+  if (workflows.length === 0 || !input.acceptance.statements.some((line) => line.status === 'met'))
+    return input.acceptance
+  const heads = [
+    ...new Set(
+      [input.commits.mergedSha ?? input.commits.landedAt, input.commits.head?.sha, input.prHead].filter(
+        (sha): sha is string => typeof sha === 'string' && sha.length > 0,
+      ),
+    ),
+  ]
+  if (heads.length === 0) return input.acceptance
+  const runs = await deps.ci.workflowRuns({ repo: input.repo, shas: heads })
+  return proveWorkflows({ acceptance: input.acceptance, workflows, runs: runs.ok ? runs.value : null, heads })
+}
+
+/** The directory of the repo a stored ship's commits are in: the one it named, or the lead's checkout's. */
+async function repoOfShip(
+  deps: ShipDeps,
+  issue: Issue,
+  input: ShipInput,
+  commits: CommitsEvidence,
+): Promise<string | null> {
+  if (commits.repo) {
+    const named = await deps.repos.locate(commits.repo)
+    return named.ok ? named.value : null
+  }
+  const checkout = await checkoutOf(deps.checkout, issue, input.attempt)
+  return checkout.ok ? checkout.value.repo : null
+}
+
 /** The gate's verdict, and the commits the ship stands for: the ones named, or the ones git found landed. */
 interface Judged {
   verdict: ShipVerdict
@@ -380,6 +421,12 @@ async function judge(
   }
   return answer({
     ...verdict,
+    acceptance: await provenAcceptance(deps, {
+      repo,
+      acceptance: verdict.acceptance,
+      commits: verdict.commits,
+      prHead: ci?.read?.headSha,
+    }),
     review: await withThreads(deps, { repo, review: verdict.review, jobs: review.read?.jobs ?? [], reviewer }),
   })
 }
@@ -418,10 +465,12 @@ export async function shipIssue(
     const issue = replay(input.issueId, history)
     const eventKey = await shipKey(work, input)
     const view = await quality.view(input.issueId)
+    const stored = view.ships.find((ship) => ship.eventKey === eventKey)?.evidence.find((one) => one.kind === 'commits')
     return ok({
       eventKey,
       issue,
       accepted: await quality.shipAccepted(eventKey),
+      storedCommits: stored?.kind === 'commits' ? stored.payload : null,
       specOwed: issue.checkpoint === 'gate' && !(await quality.specSubmitted(input.issueId)),
       annotationsOwed: await quality.undisposedAnnotations(input.issueId),
       reviewer: assignedReviewer(history, input.attempt),
@@ -435,6 +484,7 @@ export async function shipIssue(
     eventKey,
     issue,
     accepted,
+    storedCommits,
     specOwed,
     annotationsOwed: owed,
     reviewer,
@@ -444,15 +494,23 @@ export async function shipIssue(
   } = loaded.value
 
   if (accepted) {
+    // The lines a repeat fills in are held to the same runs as the first ship's: its stored commits say which workflows it touched.
+    const repoOf =
+      storedCommits && input.acceptance.statements.length > 0
+        ? await repoOfShip(deps, issue, input, storedCommits)
+        : null
+    const stated =
+      storedCommits && repoOf
+        ? await provenAcceptance(deps, { repo: repoOf, acceptance: input.acceptance, commits: storedCommits })
+        : input.acceptance
     return deps.uow.run(async ({ work, quality }) => {
       const recorded = await recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
       if (!recorded.ok) return recorded
-      if (input.acceptance.statements.length > 0) await quality.stateAcceptance(eventKey, input.acceptance)
+      if (stated.statements.length > 0) await quality.stateAcceptance(eventKey, stated)
       const ship = (await quality.view(input.issueId)).ships.find((one) => one.eventKey === eventKey)
       const evidence = ship?.evidence ?? []
       const stored = storedLines(evidence)
-      const acceptanceKept =
-        stored.length > 0 && input.acceptance.statements.length > 0 && !sameLines(stored, input.acceptance.statements)
+      const acceptanceKept = stored.length > 0 && stated.statements.length > 0 && !sameLines(stored, stated.statements)
       const decidedKept = recorded.value.result === 'replayed' && statesOtherLines(recorded.value.event.payload, input)
       return ok({
         result: resultOf(recorded.value),

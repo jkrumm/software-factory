@@ -39,6 +39,8 @@ const CommitsEvidence = z.object({
   /** whether any path is one a deploy carries: docs, text and tests are not */
   deploys: z.boolean(),
   paths: z.array(z.string()),
+  /** every workflow file (`.github/workflows/*.yml`) the commits touched, all of them where `paths` is a sample; absent: none, or recorded before it existed */
+  workflows: z.array(z.string()).optional(),
 })
 
 /**
@@ -93,6 +95,8 @@ const AcceptanceEvidence = z.object({
   statements: z.array(z.object({ status: z.enum(['met', 'not_met']), text: z.string() })),
   /** the 1-based lines that stated neither met nor not met and were stored as not met; absent when there were none */
   unstated: z.array(z.number().int().min(1)).optional(),
+  /** the 1-based lines stated met that name a workflow of the ship with no successful run on its head, stored as not met; absent when there were none */
+  unproven: z.array(z.number().int().min(1)).optional(),
 })
 
 const CiEvidence = z.object({

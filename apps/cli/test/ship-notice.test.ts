@@ -64,6 +64,18 @@ describe('shipNotice of the acceptance', () => {
     expect(shipNotice(stated())).toBe('')
   })
 
+  test('a met line on a workflow with no successful run is named by number, with what to read in it', () => {
+    const answer = stated()
+    const notice = shipNotice({
+      ...answer,
+      evidence: answer.evidence.map((line) => (line.kind === 'acceptance' ? { ...line, unproven: [1] } : line)),
+    })
+    expect(notice).toStartWith(
+      'line 1 stated met on a workflow with no successful run on the shipped head: stored as not met',
+    )
+    expect(notice).toContain('that has not finished is no proof yet')
+  })
+
   test('a ship that states no line says so and how to add them', () => {
     const silent = shipped(review({}))
     const notice = shipNotice({

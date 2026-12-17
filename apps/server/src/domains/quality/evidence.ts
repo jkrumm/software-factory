@@ -102,6 +102,8 @@ export interface CommitsEvidence {
   deploys: boolean
   /** a sample, as `commits` is; `deploys` was worked out from all of them */
   paths: string[]
+  /** every workflow file the commits touched (`workflowFiles`), where `paths` is a sample; absent: none, or recorded before it existed */
+  workflows?: string[]
 }
 
 /**
@@ -138,6 +140,8 @@ export interface AcceptanceEvidence {
   statements: AcceptanceStatement[]
   /** the 1-based lines that stated neither met nor not met and were stored as not met; absent when there were none */
   unstated?: number[]
+  /** the 1-based lines stated met that name a workflow of the ship with no successful run on its head, stored as not met (`proveWorkflows`); absent when there were none */
+  unproven?: number[]
 }
 
 /** The most characters of one statement kept; a longer line is cut, never refused. */

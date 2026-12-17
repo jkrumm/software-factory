@@ -1,6 +1,7 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Result } from '../../kernel/result.ts'
 import type { CiRead, CiState, CommitRead, LedgerThread, ReviewRange, ReviewRead } from './evidence.ts'
+import type { WorkflowRun } from './workflows.ts'
 import type { Check, ProjectChecks } from './watch.ts'
 
 /**
@@ -67,6 +68,11 @@ export interface Ci {
    * the checks it ran count for the commit (`standingOnHead`, `byHead`); one that cannot be read changes nothing
    */
   ofCommit(input: { repo: string; sha: string; head?: string }): Promise<Result<CiState>>
+  /**
+   * every Actions run GitHub lists for the commits, whatever the event (`head_sha`), each with its workflow's file and how
+   * it ended: what a met line on a workflow is held against (`proveWorkflows`)
+   */
+  workflowRuns(input: { repo: string; shas: readonly string[] }): Promise<Result<WorkflowRun[]>>
   /** the CI of the first parent of one commit: the default branch as it stood before that commit landed */
   ofParent(input: { repo: string; sha: string }): Promise<Result<CiState>>
   /**

@@ -8,6 +8,7 @@ import {
   standingOnHead,
 } from '../../domains/quality/evidence.ts'
 import type { Ci } from '../../domains/quality/ports.ts'
+import type { WorkflowRun } from '../../domains/quality/workflows.ts'
 import { statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { commitChecks } from '../github/commit-checks.ts'
@@ -32,6 +33,17 @@ const Branch = z.array(
 )
 
 const Commit = z.looseObject({ parents: z.array(z.looseObject({ sha: z.string().min(1) })) })
+
+const Runs = z.looseObject({
+  workflow_runs: z.array(
+    z.looseObject({
+      path: z.string().min(1),
+      status: z.string().nullish(),
+      conclusion: z.string().nullish(),
+      head_sha: z.string().min(1),
+    }),
+  ),
+})
 
 const Tree = z.looseObject({ commit: z.looseObject({ tree: z.looseObject({ sha: z.string().min(1) }) }) })
 
@@ -186,6 +198,30 @@ export function githubCi(options: GithubCiOptions): Ci {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
       return stateOf(slug.value, sha, head)
+    },
+
+    async workflowRuns({ repo, shas }): Promise<Result<WorkflowRun[]>> {
+      const slug = await slugOf(repo)
+      if (!slug.ok) return slug
+      const found: WorkflowRun[] = []
+      for (const sha of shas) {
+        const listed = await read(
+          `${api}/repos/${slug.value}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=${PAGE_SIZE}`,
+          Runs,
+        )
+        if (!listed.ok) return listed
+        if (listed.value.workflow_runs.length >= PAGE_SIZE)
+          log(`github ci: ${slug.value} a full page of workflow runs, more may be unseen`)
+        for (const run of listed.value.workflow_runs)
+          // a run's path may carry the ref it ran at: `.github/workflows/ci.yml@refs/heads/main`
+          found.push({
+            path: run.path.replace(/@.*$/, ''),
+            status: run.status ?? 'unknown',
+            conclusion: run.conclusion ?? null,
+            sha: run.head_sha,
+          })
+      }
+      return ok(found)
     },
 
     async ofParent({ repo, sha }): Promise<Result<CiState>> {
