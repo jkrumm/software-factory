@@ -480,11 +480,20 @@ const NOT_THERE_YET =
 
 /** The thing he reacts to is said to be coming: a will-arrive beside it. A prompt already on screen is no wait. */
 const WILL_ARRIVE =
-  /\b(?:will|would|should|is going to|are going to|is about to|are about to|shall)\s+(?:soon\s+|then\s+|only\s+)?(?:arrive|appear|show(?: up)?|pop up|come in|send|raise|push|post|be (?:sent|pushed|raised|delivered|posted|shown)|land|fire|reach (?:you|him|the owner|the phone))\b/
+  /\b(?:is|are) (?:coming|being (?:sent|pushed|raised)|on (?:its|their) way)\b|\b(?:the lead|it|he|she|we|they) (?:sends?|pushes|raises?|posts?) (?:it|them|that|the (?:notification|ask|question|prompt))\b|\b(?:will|would|should|is going to|are going to|is about to|are about to|shall)\s+(?:soon\s+|then\s+|only\s+)?(?:arrive|appear|show(?: up)?|pop up|come in|send|raise|push|post|be (?:sent|pushed|raised|delivered|posted|shown)|land|fire|reach (?:you|him|the owner|the phone))\b/
+
+/** The words of what his own tap causes. */
+const OWN_TAP = /\b(?:once|after|when|as soon as) (?:you|he|the owner)\b/
 
 /** What says the thing is already in front of him: a will-arrive for another one beside it is then no wait. */
 const ALREADY_THERE =
   /\b(?:already|currently|right now|now)\s+(?:on (?:the )?(?:screen|lock screen|phone|iphone)|showing|shown|visible|waiting|open|pending|there|on his)\b|\bis (?:showing|waiting|visible|open) (?:on|in)\b|\bon screen\b/
+
+/** One clause says the thing he reacts to has not reached him; what his own tap causes ("once you tap it, it shows up") and a clause that puts it already on screen are no wait. */
+function thingIsComing(clause: string): boolean {
+  if (OWN_TAP.test(clause)) return false
+  return NOT_THERE_YET.test(clause) || (WILL_ARRIVE.test(clause) && !ALREADY_THERE.test(clause))
+}
 
 /** What a build, release or run is said to do next: a wait, unless the words are about what his own tap causes. */
 const WILL_HAPPEN =
@@ -504,11 +513,10 @@ const HIS_OWN_ACT = /\bapprov(?:e|al)\b|\b(?:once|after|when) (?:you|he|the owne
  */
 export function screenByFuture(input: ErrandInput): { verdict: 'turn_away'; reason: string } | null {
   const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
-  const reacts = REACTS.test(text)
   const waits =
     NOT_YET.some((pattern) => pattern.test(text)) ||
     (!HIS_OWN_ACT.test(text) && WILL_HAPPEN.test(text)) ||
-    (reacts && (NOT_THERE_YET.test(text) || (WILL_ARRIVE.test(text) && !ALREADY_THERE.test(text))))
+    (REACTS.test(text) && text.split(/[;.\n]/).some(thingIsComing))
   return waits ? { verdict: 'turn_away', reason: NOT_YET_REASON } : null
 }
 
