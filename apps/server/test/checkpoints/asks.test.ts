@@ -302,6 +302,8 @@ describe('a Decision on the phone', () => {
     iris.state.mode = 'refuse'
     const passed = value(await asksPass(full))
     expect(passed.problems).toEqual(['iris refused the amended question of decision_1'])
+    // and it stays named on the passes after, though no page stands behind it
+    expect(value(await asksPass(full)).problems).toEqual(['iris refused the question of decision_1'])
   })
 
   test('answered in the Console first, its ask is taken back and his later tap changes nothing', async () => {
@@ -383,6 +385,27 @@ describe('Iris is down or will not take it', () => {
     await reachOwner()
     expect(sent).toEqual([key('page', 'decision', decision.id)])
     expect((await asksTable()).map((row) => row.state)).toEqual(['refused'])
+  })
+
+  test('a refused Decision is named in the asks pass every pass while it stands', async () => {
+    const full = withIris()
+    iris.state.mode = 'refuse'
+    const issueId = await workingIssue()
+    const decision = await askDecisionOf(issueId)
+    await reachOwner()
+    const named = [`iris refused the question of ${decision.id}`]
+    expect(value(await asksPass(full)).problems).toEqual(named)
+    expect(value(await asksPass(full)).problems).toEqual(named)
+  })
+
+  test('a Decision with a default pages no one: no ask, nothing said', async () => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    await askDecisionOf(issueId, { noAnswer: { default: 'pino', waitMinutes: 240, consequence: 'pino is taken.' } })
+    await reachOwner()
+    expect(iris.asks.size).toBe(0)
+    expect(sent).toEqual([])
+    expect(value(await asksPass(full)).problems).toEqual([])
   })
 
   test('a silent Iris is waited for two minutes, then ntfy sends the page as before', async () => {
@@ -533,6 +556,8 @@ describe('the answer after a crash and the token not yet taken', () => {
     iris.state.mode = 'refuse'
     expect(value(await asksPass(full)).problems).toEqual(['iris refused the question of gate_1'])
     expect((await asksTable()).map((row) => row.state)).toEqual(['refused'])
+    // a second pass still names it: the line is never silent about a question the owner never got on his phone
+    expect(value(await asksPass(full)).problems).toEqual(['iris refused the question of gate_1'])
   })
 })
 

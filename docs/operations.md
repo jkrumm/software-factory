@@ -540,7 +540,10 @@ there with the script; its failure message says what to do.
   than five, takes his typed answer. The quiet hours and the away record hold an ask as they hold a page, because a page is
   claimed first (`askPage`): while Iris takes the ask no ntfy page goes for it; Iris refusing it (a 4xx) sends the page by
   ntfy at once, and Iris silent (5xx, no answer) for two minutes after the page was planned sends it by ntfy as before. A
-  gate's ask has no ntfy page to fall back to.
+  gate's ask has no ntfy page to fall back to. A Decision with a default is never paged (`ownerStep`), so it reaches Iris
+  never: it has no ask, and the asks loop's "0 placed" is right for it. Only a Decision with no default is asked.
+  A refused ask is stored as `refused` and its reason is logged once (`iris.refused`); the asks loop names a refused
+  Decision or gate in its problem line on every pass while it stands, and the send loop names a page that failed (Iris silent).
 - **The asks loop** (`asks`, every 15 seconds, `app/loops/asks.ts`) keeps Iris as the factory is: an ask whose Decision was answered,
   defaulted, withdrawn or amended, whose revision got a verdict or a newer one, or whose gate was answered, is taken back
   (`DELETE`; an amended Decision is asked again in its new form); an owner gate with no ask gets one. Then it long-polls every
