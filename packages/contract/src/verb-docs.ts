@@ -36,6 +36,8 @@ export interface VerbEntry {
   line: string
   /** one real command line, starting `factory <command>` */
   example: string
+  /** more flags of the verb, shown after its line in the index */
+  flags?: string
   /** the caller classes whose index lists it; a class not named never sees it, however policy reads */
   index?: readonly CallerClass[]
   /**
@@ -84,14 +86,14 @@ export const listedVerbs = ({ caller, docs, callers }: IndexInput): VerbDoc[] =>
 
 /**
  * One caller's index by task, one line per verb: its example call without the leading `factory` (which shows the usage with
- * real values), then `# ` and its line.
+ * real values), then `# ` and its line, then its flags.
  */
 export function verbIndex(input: IndexInput): string[] {
   const listed = listedVerbs(input)
   return VERB_TASKS.flatMap((task) => {
     const own = listed.filter((doc) => doc.task === task).sort((a, b) => a.command.localeCompare(b.command))
     return own.length
-      ? [`${task}:`, ...own.map((doc) => `  ${doc.example.slice('factory '.length)}  # ${doc.line}`)]
+      ? [`${task}:`, ...own.map((doc) => `  ${doc.example.slice('factory '.length)}  # ${doc.line}${doc.flags ?? ''}`)]
       : []
   })
 }

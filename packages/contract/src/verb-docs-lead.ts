@@ -240,6 +240,8 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'ship with one line per acceptance',
     example: 'factory issue ship 5128 --call ship-1 --met "Check passed" --not-met "Not live"',
     index: ['agent'],
+    flags:
+      ' [also --met|--not-met "<proof|why>" once per acceptance line, --decided "<choice>. Revert: <how>", --idea "<idea>. Why: <evidence>", --repo <name> --commit <sha>]',
   },
   'issue show': {
     task: 'read',
@@ -259,6 +261,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory land --log .land.log',
     callers: ['agent', 'owner', 'orchestrator'],
     index: ['agent'],
+    flags: ' [also --partial "<unmet line>"]',
   },
   'lead get': {
     task: 'read',
@@ -606,6 +609,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'file follow-up work for another lead',
     example: 'factory signal file --from agent:your-repo --title "Fix check" --text @facts.md',
     index: ['agent', 'owner', 'orchestrator', 'hermes', 'signal'],
+    flags: ' [also --repo <name>, --kind request|feedback|remark]',
   },
   'signal list': {
     task: 'read',

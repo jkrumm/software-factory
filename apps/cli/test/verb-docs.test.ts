@@ -181,6 +181,14 @@ describe('verbIndex', () => {
     }
   })
 
+  test('the agent index shows the more flags of issue ship, land and signal file within its budget', () => {
+    const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
+    const shown = lines.filter((line) => /^ {2}(issue ship|land|signal file) /.test(line))
+    expect(shown.length).toBe(3)
+    expect(shown.every((line) => line.includes('[also '))).toBe(true)
+    expect(Buffer.byteLength(lines.join('\n'))).toBeLessThanOrEqual(4000)
+  })
+
   test('every agent-callable stop, wait, decide and file verb is in the agent index', () => {
     const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
     const commands = listedVerbs({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
