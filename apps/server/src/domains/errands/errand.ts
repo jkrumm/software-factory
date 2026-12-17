@@ -470,24 +470,45 @@ const NOT_YET: readonly RegExp[] = [
   /\bat the earliest\b|\bnot yet (?:built|released|available|live|deployed|uploaded|there|out)\b|\bdoes(?: not|n't) exist yet\b/,
 ]
 
+/** A reaction: he is asked to tap, answer or approve something that reaches him (a notification, an ASK, a question, a prompt). */
+const REACTS =
+  /\b(?:tap|taps|answer|answers|approve|approves|accept|reply|respond|confirm|dismiss|allow|press|react)\b[^\n.]{0,80}\b(?:notifications?|pushes|push messages?|asks?|prompts?|questions?|dialogs?|alerts?|banners?)\b|\b(?:notifications?|pushes|push messages?|asks?|prompts?|questions?|dialogs?|alerts?|banners?)\b[^\n.]{0,60}\b(?:tap|answer|approve|accept|reply|respond|confirm|dismiss|allow|press)\b/
+
+/** What a reaction Errand says about the thing it reacts to: it has not reached him (the notification is not there yet). */
+const NOT_THERE_YET =
+  /\b(?:not yet|has not|have not|hasn't|haven't|is not|isn't|are not|aren't|not)\s+(?:been\s+)?(?:sent|arrived|shown|pushed|raised|delivered|there|here|visible|appeared|fired|posted)\b[^\n.]{0,20}\byet\b|\bnot (?:there|here|sent|arrived|visible|raised|pushed) yet\b|\b(?:once|when|as soon as|after)\b[^\n.]{0,40}\b(?:arrives?|appears?|shows? up|pops? up|is (?:sent|pushed|raised|delivered|posted))\b/
+
+/** The thing he reacts to is said to be coming: a will-arrive beside it. A prompt already on screen is no wait. */
+const WILL_ARRIVE =
+  /\b(?:will|would|should|is going to|are going to|is about to|are about to|shall)\s+(?:soon\s+|then\s+|only\s+)?(?:arrive|appear|show(?: up)?|pop up|come in|send|raise|push|post|be (?:sent|pushed|raised|delivered|posted|shown)|land|fire|reach (?:you|him|the owner|the phone))\b/
+
+/** What says the thing is already in front of him: a will-arrive for another one beside it is then no wait. */
+const ALREADY_THERE =
+  /\b(?:already|currently|right now|now)\s+(?:on (?:the )?(?:screen|lock screen|phone|iphone)|showing|shown|visible|waiting|open|pending|there|on his)\b|\bis (?:showing|waiting|visible|open) (?:on|in)\b|\bon screen\b/
+
 /** What a build, release or run is said to do next: a wait, unless the words are about what his own tap causes. */
 const WILL_HAPPEN =
   /\b(?:builds?|releases?|deploy(?:ment)?s?|uploads?|runs?)\b[^\n.]{0,30}\b(?:will|would|is going to|is about to)\s+(?:only\s+)?(?:start|begin|be (?:built|released|available|live|deployed|uploaded|processed)|arrive|land)\b/
 
 /** What the lead is told, whichever place turned the Errand back; within the stored reason's 300 characters. */
 const NOT_YET_REASON =
-  'Not doable yet: its words name a build, release or time that has not come. He gets an Errand only when he can act now. `factory issue defer` until it has happened (`--until`, `--after`, `--gate`), then raise it with the thing he reacts to already there.'
+  'Not doable yet: its words name a build, release, time or notification that has not come. He gets an Errand only when he can act now. `factory issue defer` until it has happened (`--until`, `--after`, `--gate`), then raise it with the thing he reacts to already there.'
 
 /** The words of his own act: a "will start" beside them describes what his tap causes, not a wait. */
 const HIS_OWN_ACT = /\bapprov(?:e|al)\b|\b(?:once|after|when) (?:you|he|the owner)\b/
 
 /**
  * An Errand whose own words say it cannot be done yet: it names a next build, a release that has not landed, a time at the
- * earliest. Null when it names none.
+ * earliest, or it asks him to react (tap, answer, approve) to a notification, ask or question that is said to arrive later.
+ * Null when it names none.
  */
 export function screenByFuture(input: ErrandInput): { verdict: 'turn_away'; reason: string } | null {
   const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
-  const waits = NOT_YET.some((pattern) => pattern.test(text)) || (!HIS_OWN_ACT.test(text) && WILL_HAPPEN.test(text))
+  const reacts = REACTS.test(text)
+  const waits =
+    NOT_YET.some((pattern) => pattern.test(text)) ||
+    (!HIS_OWN_ACT.test(text) && WILL_HAPPEN.test(text)) ||
+    (reacts && (NOT_THERE_YET.test(text) || (WILL_ARRIVE.test(text) && !ALREADY_THERE.test(text))))
   return waits ? { verdict: 'turn_away', reason: NOT_YET_REASON } : null
 }
 

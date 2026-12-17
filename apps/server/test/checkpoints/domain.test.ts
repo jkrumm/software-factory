@@ -957,6 +957,21 @@ describe('the Errand screen', () => {
       'Tap the update prompt on the phone',
     ])
       expect(screenByFuture({ summary: own, detail: null })).toBeNull()
+    // a reaction Errand is raised with the thing it reacts to, not before it exists
+    for (const early of [
+      'Tap the ASK notification on the phone: it will arrive in a minute',
+      'Answer the question the lead is about to send',
+      'Approve the notification once it arrives on the phone',
+      'Tap the notification: it has not been sent yet',
+    ])
+      expect(screenByFuture({ summary: early, detail: null })).not.toBeNull()
+    // a prompt already in front of him is shown as today
+    for (const now of [
+      'Tap the Allow Notifications prompt that is already on screen',
+      'Answer the ASK notification on the lock screen',
+      'Tap the notification that is already showing; the next one will arrive after it',
+    ])
+      expect(screenByFuture({ summary: now, detail: null })).toBeNull()
     // the raise path refuses it before an Issue waits
     expect(
       raiseRefusal(
