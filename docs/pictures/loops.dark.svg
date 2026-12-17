@@ -72,6 +72,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <text class="sub" x="50" y="187">on a timer</text>
   <text class="name" data-loop="planning" x="479" y="150" text-anchor="middle">planning</text>
   <text class="name" data-loop="host" x="479" y="167" text-anchor="middle">host</text>
+  <text class="name" data-loop="asks" x="479" y="184" text-anchor="middle">asks</text>
   <text class="name" data-loop="leads" x="609" y="150" text-anchor="middle">leads</text>
   <text class="name" data-loop="send" x="609" y="167" text-anchor="middle">send</text>
   <text class="name" data-loop="reviews" x="609" y="184" text-anchor="middle">reviews</text>

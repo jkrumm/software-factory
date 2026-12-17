@@ -411,6 +411,7 @@ export const LOOP_NAMES = [
   'team',
   'shifts',
   'letter',
+  'asks',
 ] as const
 export type LoopName = (typeof LOOP_NAMES)[number]
 

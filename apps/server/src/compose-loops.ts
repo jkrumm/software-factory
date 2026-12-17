@@ -35,6 +35,7 @@ import { resumeRulesOf } from './app/leads-api-errors.ts'
 import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
+import { ASKS_LOOP, asksLoop } from './app/loops/asks.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
 import { DESK_LOOP, deskLoop, hasUnpushed } from './app/loops/desk.ts'
@@ -300,6 +301,10 @@ export function composeLoops(ctx: LoopContext) {
       loop: SEND_LOOP,
       pass: () => passOf(() => checkpoints.send(), 'the send pass'),
       summary: (line) => line,
+    }),
+    asksLoop(wiring(ASKS_LOOP), async () => {
+      const asked = await checkpoints.asks()
+      return asked.ok ? ok(asked.value) : err(portError('refused', JSON.stringify(asked.error)))
     }),
     stewardLoop(wiring(STEWARD_LOOP), {
       ...writes,

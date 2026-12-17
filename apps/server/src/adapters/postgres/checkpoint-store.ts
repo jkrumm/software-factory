@@ -11,12 +11,14 @@ import {
   VERDICTS,
 } from '../../domains/checkpoints/artifact.ts'
 import { type DecisionId, ANSWERERS, STEPS } from '../../domains/checkpoints/decision.ts'
+import type { AskKind } from '../../domains/checkpoints/ask.ts'
 import type { Page } from '../../domains/checkpoints/page.ts'
 import type { ChangeFact, SeenMark } from '../../domains/checkpoints/seen.ts'
 import {
   type AnnotationRecord,
   type ArtifactRecord,
   type ArtifactStats,
+  type AskRecord,
   type CheckpointStore,
   type DecisionRecord,
   type PageRecord,
@@ -157,6 +159,43 @@ const PageRow = z.object({
   cancelled_at: z.date().nullable(),
   error: z.string().nullable(),
 })
+
+const AskRow = z.object({
+  key: z.string(),
+  kind: z.enum(['decision', 'review', 'gate']),
+  checkpoint: z.string(),
+  form: z.string(),
+  issue_id: z.string(),
+  state: z.enum(['open', 'answered', 'withdrawn', 'lapsed', 'refused']),
+  iris_id: z.string().nullable(),
+  readings: z.record(z.string(), z.string()),
+  placed_at: z.date(),
+  closed_at: z.date().nullable(),
+  answer: z.object({ option: z.string().nullable(), text: z.string().nullable() }).nullable(),
+  applied_at: z.date().nullable(),
+  applied: z.string().nullable(),
+  reported_at: z.date().nullable(),
+})
+
+const askRecord = (raw: unknown): AskRecord => {
+  const row = AskRow.parse(raw)
+  return {
+    key: row.key,
+    kind: row.kind satisfies AskKind,
+    checkpoint: row.checkpoint,
+    form: row.form,
+    issueId: row.issue_id,
+    state: row.state,
+    irisId: row.iris_id,
+    readings: row.readings,
+    placedAt: row.placed_at,
+    closedAt: row.closed_at,
+    answer: row.answer,
+    appliedAt: row.applied_at,
+    applied: row.applied,
+    reportedAt: row.reported_at,
+  }
+}
 
 const decisionOf = (raw: unknown, steps: Step[]): DecisionRecord => {
   const row = DecisionRow.parse(raw)
@@ -925,6 +964,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           link: row.link,
           actions: row.actions ?? [],
           attempts: row.attempts,
+          plannedAt: row.planned_at,
         }))
     },
 
@@ -957,6 +997,50 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async pageOf(key) {
       const [raw]: unknown[] = await tx`SELECT * FROM factory.checkpoint_pages WHERE key = ${key}`
       return raw === undefined ? null : pageRecord(PageRow.parse(raw))
+    },
+
+    async insertAsk(ask) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.checkpoint_asks (key, kind, checkpoint, form, issue_id, state, iris_id, readings, placed_at)
+        VALUES (${ask.key}, ${ask.kind}, ${ask.checkpoint}, ${ask.form}, ${ask.issueId}, ${ask.state}, ${ask.irisId},
+                ${ask.readings}, ${ask.placedAt})
+        ON CONFLICT (key) DO NOTHING
+        RETURNING key`
+      return rows.length === 1
+    },
+
+    async asksOf(checkpoint) {
+      const rows: unknown[] =
+        await tx`SELECT * FROM factory.checkpoint_asks WHERE checkpoint = ${checkpoint} ORDER BY placed_at, key`
+      return rows.map(askRecord)
+    },
+
+    async openAsks() {
+      const rows: unknown[] =
+        await tx`SELECT * FROM factory.checkpoint_asks WHERE state = 'open' ORDER BY placed_at, key`
+      return rows.map(askRecord)
+    },
+
+    async unsettledAsks() {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.checkpoint_asks
+        WHERE state = 'answered' AND (applied_at IS NULL OR reported_at IS NULL)
+        ORDER BY placed_at, key`
+      return rows.map(askRecord)
+    },
+
+    async updateAsk(key, change) {
+      const [raw]: unknown[] = await tx`SELECT * FROM factory.checkpoint_asks WHERE key = ${key} FOR UPDATE`
+      if (raw === undefined) return false
+      const ask = askRecord(raw)
+      if (ask.state !== change.from) return false
+      await tx`
+        UPDATE factory.checkpoint_asks SET
+          state = ${change.state ?? ask.state}, closed_at = ${change.closedAt ?? ask.closedAt},
+          answer = ${change.answer ?? ask.answer}, applied_at = ${change.appliedAt ?? ask.appliedAt},
+          applied = ${change.applied ?? ask.applied}, reported_at = ${change.reportedAt ?? ask.reportedAt}
+        WHERE key = ${key}`
+      return true
     },
   }
 }

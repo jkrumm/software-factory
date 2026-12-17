@@ -29,3 +29,4 @@ Every loop, its default interval and the agw workflows its code asks. Generated 
 | `team` | 45 s | none |
 | `shifts` | 10 s | none |
 | `letter` | 5 min | none |
+| `asks` | 15 s | none |

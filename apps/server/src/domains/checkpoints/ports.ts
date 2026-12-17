@@ -6,6 +6,7 @@ import type { PortError, Result } from '../../kernel/result.ts'
 import type { ArtifactId, ArtifactKind, CollectionId, Disposition, Format, Verdict } from './artifact.ts'
 import type { ChangeFact, SeenMark } from './seen.ts'
 import type { DecisionForm, DecisionId, Answerer, StepName } from './decision.ts'
+import type { AskKind, Question } from './ask.ts'
 import type { Message, Page } from './page.ts'
 import type { Recheck, RecheckCandidate, ReviewWait } from './recheck.ts'
 
@@ -328,7 +329,7 @@ export interface CheckpointStore {
     until: Date
     limit: number
     incidentsOnly: boolean
-  }): Promise<(Page & { attempts: number })[]>
+  }): Promise<(Page & { attempts: number; plannedAt: Date })[]>
   recordPage(key: Key, run: PageRun): Promise<void>
   /**
    * Boot only: gives back every claim on a page neither sent nor cancelled, and answers how many; the process lock makes
@@ -338,6 +339,17 @@ export interface CheckpointStore {
   pages(limit: number): Promise<PageRecord[]>
   /** the page stored under `key`, whatever its status; null when none */
   pageOf(key: Key): Promise<PageRecord | null>
+
+  /** false when the ask's key is stored already */
+  insertAsk(ask: NewAsk): Promise<boolean>
+  /** every ask of a checkpoint, whatever its state, oldest first */
+  asksOf(checkpoint: string): Promise<AskRecord[]>
+  /** the asks Iris still holds open, oldest first */
+  openAsks(): Promise<AskRecord[]>
+  /** the answered asks whose answer is not yet recorded in the factory or not yet reported back, oldest first */
+  unsettledAsks(): Promise<AskRecord[]>
+  /** false when the ask is not in the state the change expects (`from`): another pass moved it */
+  updateAsk(key: string, change: AskChange): Promise<boolean>
 }
 
 /** The collections of artifacts, inside one transaction (`CheckpointStore` holds the artifacts themselves). */
@@ -375,4 +387,63 @@ export interface Notifier {
 /** The same line for any message, the daily letter among them: every `Line` is a `Notifier`. */
 export interface Line {
   send(message: Message): Promise<Result<void>>
+}
+
+/**
+ * The asks put to the owner on his phone. `open`: Iris holds it; `answered`: Iris has his answer; `withdrawn`: the factory
+ * settled it first; `lapsed`: its time ran out in Iris; `refused`: Iris would not take it, so the page goes by ntfy.
+ */
+export type AskState = 'open' | 'answered' | 'withdrawn' | 'lapsed' | 'refused'
+
+export interface AskRecord {
+  key: string
+  kind: AskKind
+  checkpoint: string
+  form: string
+  issueId: string
+  state: AskState
+  /** Iris's id; null on a refused ask */
+  irisId: string | null
+  readings: Record<string, string>
+  placedAt: Date
+  closedAt: Date | null
+  /** his answer as Iris reported it */
+  answer: { option: string | null; text: string | null } | null
+  /** when his answer was recorded in the factory, and what came of it (one sentence) */
+  appliedAt: Date | null
+  applied: string | null
+  /** when that sentence was reported to Iris */
+  reportedAt: Date | null
+}
+
+export type NewAsk = Pick<AskRecord, 'key' | 'kind' | 'checkpoint' | 'form' | 'issueId' | 'readings' | 'placedAt'> & {
+  state: 'open' | 'refused'
+  irisId: string | null
+}
+
+export interface AskChange {
+  from: AskState
+  state?: AskState
+  closedAt?: Date
+  answer?: { option: string | null; text: string | null }
+  appliedAt?: Date
+  applied?: string
+  reportedAt?: Date
+}
+
+/** What the phone's side of the owner's line does: put a question, hold for the answer, take it back, say what came of it. */
+export interface QuestionPort {
+  /** `refused`: Iris will not take this question (the line is then ntfy's); `gone` and `timeout`: it did not answer */
+  place(question: Question): Promise<Result<{ id: string }>>
+  /** the ask as it stands; held up to `waitSeconds` while it is open */
+  read(id: string, waitSeconds: number): Promise<Result<IrisAsk>>
+  /** the factory settled it first: a missing or already closed ask is no failure */
+  withdraw(id: string): Promise<Result<void>>
+  /** one sentence on the closed card */
+  report(id: string, outcome: { text: string; tone: 'success' | 'warning' }): Promise<Result<void>>
+}
+
+export interface IrisAsk {
+  state: 'open' | 'answered' | 'lapsed' | 'withdrawn'
+  answer: { option: string | null; text: string | null } | null
 }

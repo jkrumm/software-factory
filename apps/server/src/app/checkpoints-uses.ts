@@ -30,6 +30,8 @@ import { routeSpecs } from './checkpoints-specs.ts'
 import { recheckOpen } from './checkpoints-recheck.ts'
 import { recheckReviews } from './checkpoints-reviews.ts'
 import { type CheckpointLoopDeps, tryAnswerOpen } from './checkpoints-loop.ts'
+import { asksPass, NO_ASKS } from './checkpoints-asks.ts'
+import { ok } from '../kernel/result.ts'
 
 /** The checkpoints use cases bound to their dependencies: what the routes call. `main.ts` builds it once. */
 export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
@@ -75,6 +77,8 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
       return errands.ok ? specs : errands
     },
     send: () => sendDuePages(deps),
+    /** the asks loop's pass: his phone's questions follow the checkpoints and his answers come in; nothing while Iris is not set */
+    asks: async () => (deps.asks ? asksPass({ ...deps, asks: deps.asks }) : ok(NO_ASKS)),
   } satisfies Record<string, (input: never) => Promise<CheckpointResult<unknown>>>
 }
 

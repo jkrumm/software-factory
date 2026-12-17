@@ -11,3 +11,5 @@ FACTORY_UPTIME_TOKEN=op://common/api/SECRET
 # The capacity figures pushed to ClickStack (adapters/otel/), off without the endpoint. The same two refs Argo's exporter reads: the ingest URL and key.
 FACTORY_OTEL_ENDPOINT=op://mini/agent-workflows/OTEL_EXPORTER_OTLP_ENDPOINT
 FACTORY_OTEL_KEY=op://vps/argo/HYPERDX_API_KEY_PROD
+# The owner's questions on his phone (Iris): the factory's own caller token, off without it and without FACTORY_IRIS_URL (a non-secret setting in ~/.config/factory/env). Must be one of the tokens Iris's IRIS_DEVICE_TOKENS names.
+IRIS_TOKEN=op://mini/software-factory/IRIS_TOKEN

@@ -528,6 +528,29 @@ there with the script; its failure message says what to do.
   redaction would change, there is no button and the lines in the body still say the options.
 - From 23:00 to 07:00 in the host's local time only a page of an Issue of kind `incident` is sent; every other one, a
   retry among them, goes at 07:00. There is no setting. A held page reads `pending`.
+- **Questions on his phone (Iris).** With `FACTORY_IRIS_URL` (`~/.config/factory/env`) and `IRIS_TOKEN` (`.env.server.tpl`, optional) set, a
+  Decision's page and a Concept's or Spec's review page go to Iris as one ask each (`domains/checkpoints/ask.ts`,
+  `adapters/iris/iris.ts`, `app/checkpoints-asks.ts`), and an owner gate, which never had a page, gets one. The ask's key
+  is the page's key plus the digest of the form (a Decision's `formDigest`, a revision `r<n>`, a gate's terms), so an amended
+  Decision is another ask. It carries the question (at most 160 characters, ending in `?`), each option with what it does
+  (`leadsTo`, a gate's `does`), the recommended one, `destructive` on an irreversible option and on every option of a
+  `spend` Decision, the default and its date as Iris's fallback (only a reversible one, and only while its time lies ahead),
+  at most three sentences of context and the Console page as its `url`. A Decision's and a gate's ask takes an option only; a
+  review's takes an option or a typed note (a note alone is a request for changes); a gate with no listed answers, or more
+  than five, takes his typed answer. The quiet hours and the away record hold an ask as they hold a page, because a page is
+  claimed first (`askPage`): while Iris takes the ask no ntfy page goes for it; Iris refusing it (a 4xx) sends the page by
+  ntfy at once, and Iris silent (5xx, no answer) for two minutes after the page was planned sends it by ntfy as before. A
+  gate's ask has no ntfy page to fall back to.
+- **The asks loop** (`asks`, every 15 seconds, `app/loops/asks.ts`) keeps Iris as the factory is: an ask whose Decision was answered,
+  defaulted, withdrawn or amended, whose revision got a verdict or a newer one, or whose gate was answered, is taken back
+  (`DELETE`; an amended Decision is asked again in its new form); an owner gate with no ask gets one. Then it long-polls every
+  open ask (20 seconds, side by side). His answer is stored in `factory.checkpoint_asks` first, recorded second through the
+  code the Console's answer runs (`answerDecision` with the ask's form digest, `giveVerdict` with its revision, `answerGate`; all as
+  `owner`), reported third as one sentence on the closed card (`Recorded: <answer>. Issue N goes on.`, or `Not recorded: <why>.
+  Answer it in the Console.` when the form changed or it was answered first); each step is its own column
+  (`answer`, `applied_at`, `reported_at`), so a restart resumes at the step missing and neither loses nor doubles an answer.
+  An ask Iris lapsed (its fallback time passed) is closed; the factory's own default is what acts. Rollback: unset `FACTORY_IRIS_URL`;
+  an open ask on the phone is then left to lapse, and the pages go by ntfy again.
 - A Report that asks for his comments (`artifact new|submit --comments-within <hours>`) sends no page. It is a line of
   Needs you with the time from which its defaults may be taken, counted in `counts.yours`, and a line of the morning
   letter, until he opens it (`artifact read`, or its page in the Console) or it is retired. Nothing waits on it and the
