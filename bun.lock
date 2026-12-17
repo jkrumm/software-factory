@@ -96,6 +96,7 @@
       },
       "devDependencies": {
         "@software-factory/tests": "workspace:*",
+        "ajv": "8.20.0",
       },
     },
     "packages/accounts": {

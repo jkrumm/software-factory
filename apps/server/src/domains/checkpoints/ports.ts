@@ -443,6 +443,22 @@ export interface QuestionPort {
   report(id: string, outcome: { text: string; tone: 'success' | 'warning' }): Promise<Result<void>>
 }
 
+/** A card on the phone under a key: its title, the line under it, its tone and its content (a show spec or a document). */
+export interface PinBody {
+  title: string
+  from: string
+  summary?: string
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+  content: unknown
+  /** seconds without a PUT after which the card reads stale */
+  staleAfter?: number
+}
+
+/** The phone's pins: a PUT replaces the card under the key. */
+export interface PinPort {
+  put(key: string, pin: PinBody): Promise<Result<void, PortError>>
+}
+
 export interface IrisAsk {
   state: 'open' | 'answered' | 'lapsed' | 'withdrawn'
   answer: { option: string | null; text: string | null } | null
