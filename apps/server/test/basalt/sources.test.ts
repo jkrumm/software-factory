@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createBasaltSources } from '../../src/adapters/basalt/sources.ts'
 import { ok } from '../../src/kernel/result.ts'
 
@@ -54,5 +54,87 @@ describe('a library read of a repo that publishes two packages', () => {
   test('basalt-config counts its commits from its own newest tag', async () => {
     const read = await sources.library('basalt-server', 'basalt-config')
     expect(read).toEqual(ok({ tag: 'basalt-config@1.1.2', commitsPast: 1, fragments: 0 }))
+  })
+})
+
+const fragment = (project: string | null, body: string) =>
+  `${project === null ? '' : `project: ${project}\n`}kind: Added\nbody: ${body}\n`
+
+describe('the changie fragments a library read counts', () => {
+  const dirs: string[] = []
+
+  afterAll(async () => {
+    await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })))
+  })
+
+  /** A repo on origin's default branch: each step writes its files, commits them, and tags when it names a tag. */
+  const repoWith = async (steps: { files?: Record<string, string>; tag?: string }[]) => {
+    const dir = await mkdtemp(join(tmpdir(), 'factory-basalt-fragments-'))
+    dirs.push(dir)
+    await git(dir, 'init', '-q', '-b', 'main')
+    for (const [index, step] of steps.entries()) {
+      for (const [path, text] of Object.entries(step.files ?? {})) {
+        await mkdir(join(dir, dirname(path)), { recursive: true })
+        await writeFile(join(dir, path), text)
+      }
+      await git(dir, 'add', '-A')
+      await git(dir, 'commit', '-q', '--allow-empty', '-m', `step ${index}`)
+      if (step.tag) await git(dir, 'tag', step.tag)
+    }
+    await git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    await git(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+    return createBasaltSources({ repos: { locate: async () => ok(dir) } })
+  }
+
+  const unreleased = (name: string) => `.changes/unreleased/Added-${name}.yaml`
+
+  test('a fragment committed before the tag is not counted, one after it is', async () => {
+    const sources = await repoWith([
+      {
+        files: {
+          [unreleased('1')]: fragment('basalt-server', 'one'),
+          [unreleased('2')]: fragment('basalt-server', 'two'),
+          [unreleased('3')]: fragment('basalt-server', 'three'),
+        },
+        tag: 'basalt-server@1.0.0',
+      },
+      { files: { [unreleased('4')]: fragment('basalt-server', 'four') } },
+    ])
+    const read = await sources.library('basalt-server', 'basalt-server')
+    expect(read).toEqual(ok({ tag: 'basalt-server@1.0.0', commitsPast: 1, fragments: 1 }))
+  })
+
+  test('after the tag, each library counts its own fragments past its own tag', async () => {
+    const sources = await repoWith([
+      { files: { [unreleased('1')]: fragment('basalt-server', 'one') }, tag: 'basalt-server@1.0.0' },
+      { files: { [unreleased('2')]: fragment('basalt-config', 'config') }, tag: 'basalt-config@1.0.0' },
+      {
+        files: {
+          [unreleased('3')]: fragment('basalt-server', 'server'),
+          [unreleased('4')]: fragment('basalt-config', 'config again'),
+        },
+      },
+    ])
+    expect(await sources.library('basalt-server', 'basalt-server')).toEqual(
+      ok({ tag: 'basalt-server@1.0.0', commitsPast: 2, fragments: 1 }),
+    )
+    expect(await sources.library('basalt-server', 'basalt-config')).toEqual(
+      ok({ tag: 'basalt-config@1.0.0', commitsPast: 1, fragments: 1 }),
+    )
+  })
+
+  test('a repo with no tag counts every fragment of its project and every fragment naming none', async () => {
+    const sources = await repoWith([
+      {
+        files: {
+          [unreleased('1')]: fragment('basalt-server', 'server'),
+          [unreleased('2')]: fragment('basalt-config', 'config'),
+          [unreleased('3')]: fragment(null, 'single project'),
+        },
+      },
+    ])
+    expect(await sources.library('basalt-server', 'basalt-config')).toEqual(
+      ok({ tag: null, commitsPast: 0, fragments: 2 }),
+    )
   })
 })
