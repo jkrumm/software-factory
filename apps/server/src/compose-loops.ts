@@ -37,6 +37,7 @@ import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { ASKS_LOOP, asksLoop } from './app/loops/asks.ts'
 import { PIN_LOOP, pinLoop } from './app/loops/pin.ts'
+import type { PinReads } from './compose-pin.ts'
 import { irisPinPort } from './adapters/iris/iris.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
@@ -169,6 +170,8 @@ export interface LoopContext {
   healthLines: () => Promise<ReadHealthLine[]>
   /** `read overview`, the pin's board reads: built after the runner (main.ts), called only once the runner starts */
   overview: (surface: { redact: boolean }) => Promise<ReadOverview>
+  /** `read needs`, `runway` and `plan-roadmap`, redacted: the rest of what the pin reads (`compose-pin.ts`) */
+  pinReads: PinReads
   /** the heartbeat `GET /health` answers, read when the self-watch pass asks (the health read is built after the runner) */
   heartbeat: Parameters<typeof confirmedHeartbeat>[0]
 }
@@ -314,7 +317,7 @@ export function composeLoops(ctx: LoopContext) {
     pinLoop(wiring(PIN_LOOP), {
       clock: ctx.clock,
       overview: ctx.overview,
-      doneSince: (since, now) => readClosedSince(sql, { since, now }),
+      ...ctx.pinReads,
       pins: ctx.checkpointSettings.iris ? irisPinPort(ctx.checkpointSettings.iris) : null,
     }),
     asksLoop(wiring(ASKS_LOOP), async () => {

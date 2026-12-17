@@ -114,6 +114,7 @@ import { queueReasonMap } from './api/read-models.ts'
 import { loadEpoch } from './adapters/throughput-epoch.ts'
 import { loadSettings, type Settings } from './settings.ts'
 import { composeLoops } from './compose-loops.ts'
+import { pinReads } from './compose-pin.ts'
 import { retroFiling } from './app/retro-findings.ts'
 import { RETRO_SUBJECT } from './app/loops/friction.ts'
 import { figureOf, readRetro } from './read/retro.ts'
@@ -622,6 +623,16 @@ async function serve(booted: Booted): Promise<void> {
     checkpointDeps,
     checkpointSettings,
     overview: (surface) => readApi.overview(surface),
+    // built after the runner like `readApi`: called only once the pin loop runs
+    pinReads: pinReads({
+      sql,
+      queueReasons: () => queueReasons(),
+      seatTable,
+      projectGroupsFile: settings.projectGroupsFile,
+      longWaitMs: needsSettings.longWaitMs,
+      epoch,
+      roadmapPlans: () => plansOfRoadmap(),
+    }),
     repos,
     projects,
     checkout,

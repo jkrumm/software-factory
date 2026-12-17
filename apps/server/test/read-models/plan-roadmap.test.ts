@@ -207,6 +207,40 @@ describe('planRoadmapOf: state words', () => {
     expect(model.folded.count).toBe(0)
   })
 
+  test('an owner gate behind a date or a row of work asks nothing of him yet: free-planning-poker/v9, 17 December', () => {
+    const behind = (blocker: PlanGraphNode) =>
+      withEdges(
+        facts('p', {
+          nodes: [
+            blocker,
+            issue(2, 'a-b-ask', { gates: ['owner'], root: { class: 'gate', why: 'waits for a-b-first' } }),
+          ],
+          gates: new Map([
+            [
+              'issue_1',
+              [{ kind: 'date', ref: '2027-03-01', at: at('2027-03-01T00:00:00Z'), default: null } as GateFact],
+            ],
+          ]),
+        }),
+        [needs('issue_1', 'issue_2')],
+      )
+    const dateFirst = only(behind(issue(1, 'a-b-first', { gates: ['date'], root: { class: 'gate', why: 'date' } })))
+    expect(dateFirst.entries[0]?.state).toBe('waiting_for_date')
+    // the owner gate stays a mark ahead: it is what comes after the date
+    expect(dateFirst.entries[0]?.marks.map((mark) => mark.kind)).toEqual(['date', 'owner'])
+    // a gate that stands open with nothing ahead of it is his; so is a row that waits behind one
+    const open = withEdges(
+      facts('p', {
+        nodes: [
+          issue(1, 'a-b-ask', { gates: ['owner'], root: { class: 'owner', why: 'owner gate' } }),
+          issue(2, 'a-b-after', { root: { class: 'gate', why: 'waits for a-b-ask' } }),
+        ],
+      }),
+      [needs('issue_1', 'issue_2')],
+    )
+    expect(only(open).entries[0]?.state).toBe('waits_on_you')
+  })
+
   test('a days wait: dated when its blocker closed, the days only while it is open', () => {
     const closedBlocker = withEdges(
       facts('p', {
