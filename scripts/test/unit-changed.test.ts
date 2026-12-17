@@ -87,6 +87,22 @@ describe('unit-changed.sh', () => {
     expect(out).not.toContain('(fail) a')
   })
 
+  test('without --bail a failing own file keeps the run red when the rest is green', async () => {
+    await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n")
+    const { code, out } = await run([])
+    expect(code).not.toBe(0)
+    expect(out).toContain('(fail) own')
+  })
+
+  test('a changed .spec.ts file goes first like a .test.ts one', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 2\n')
+    await put('apps/lib/own.spec.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n")
+    const { code, out } = await run()
+    expect(code).not.toBe(0)
+    expect(out).toContain('the branch itself changed (1 files)')
+    expect(out).not.toContain('(fail) a')
+  })
+
   test('no changed test file: only the affected set runs', async () => {
     await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
     const { code, out } = await run()
