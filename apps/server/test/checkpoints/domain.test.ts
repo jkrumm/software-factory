@@ -936,13 +936,20 @@ describe('the Errand screen', () => {
     expect(screenByFuture({ summary, detail })?.reason.length).toBeLessThanOrEqual(300)
     expect(refuseNotYet({ summary, detail })).toContain('Nothing was raised')
     expect(
-      screenByFuture({ summary: 'Wait for it', detail: 'Once the release workflow finishes, check the phone' }),
+      screenByFuture({ summary: 'Wait for it', detail: 'Once the release workflow finishes, tap Approve' }),
     ).not.toBeNull()
     expect(screenByFuture({ summary: 'Plug in the phone', detail: 'It is on the desk' })).toBeNull()
     expect(
       screenByFuture({ summary: 'Approve the App Store build 41', detail: 'It is processed and live in TestFlight' }),
     ).toBeNull()
     expect(refuseNotYet({ summary: 'Enable Push in the portal', detail: null })).toBeNull()
+    // an act word beside a wait does not hide it
+    for (const both of [
+      'Approve the release once the release workflow finishes',
+      'Tap Approve once the next build is live',
+      'The next release is not built yet; when you are back, check it',
+    ])
+      expect(screenByFuture({ summary: both, detail: null })).not.toBeNull()
     // what his own tap starts is no wait
     for (const own of [
       'Approve the release: once you tap it, the release ships to the store',

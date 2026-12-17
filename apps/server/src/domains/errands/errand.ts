@@ -467,15 +467,18 @@ export function screenByReview(input: ErrandInput): { review: string; reason: st
 const NOT_YET: readonly RegExp[] = [
   /\b(?:next|upcoming)\s+(?:\w+\s+){0,2}?(?:build|release|version|deploy(?:ment)?)\b/,
   /\b(?:when|once|after|until|as soon as)\b[^\n.]{0,60}\b(?:builds?|releases?|deploy(?:ment)?s?|workflow|run|pipeline|ci|upload)\b[^\n.]{0,40}\b(?:finish(?:es)?|completes?|lands?|arrives?|is (?:done|ready|built|released|deployed|available|live|out|processed)|has (?:finished|landed|shipped|arrived))\b/,
-  /\b(?:builds?|releases?|deploy(?:ment)?s?|uploads?|runs?)\b[^\n.]{0,30}\b(?:will|would|is going to|is about to)\s+(?:only\s+)?(?:start|begin|be (?:built|released|available|live|deployed|uploaded|processed)|arrive|land)\b/,
   /\bat the earliest\b|\bnot yet (?:built|released|available|live|deployed|uploaded|there|out)\b|\bdoes(?: not|n't) exist yet\b/,
 ]
+
+/** What a build, release or run is said to do next: a wait, unless the words are about what his own tap causes. */
+const WILL_HAPPEN =
+  /\b(?:builds?|releases?|deploy(?:ment)?s?|uploads?|runs?)\b[^\n.]{0,30}\b(?:will|would|is going to|is about to)\s+(?:only\s+)?(?:start|begin|be (?:built|released|available|live|deployed|uploaded|processed)|arrive|land)\b/
 
 /** What the lead is told, whichever place turned the Errand back; within the stored reason's 300 characters. */
 const NOT_YET_REASON =
   'Not doable yet: its words name a build, release or time that has not come. He gets an Errand only when he can act now. `factory issue defer` until it has happened (`--until`, `--after`, `--gate`), then raise it with the thing he reacts to already there.'
 
-/** The words of his own act: what follows them is what his tap or answer causes, never a wait. */
+/** The words of his own act: a "will start" beside them describes what his tap causes, not a wait. */
 const HIS_OWN_ACT = /\bapprov(?:e|al)\b|\b(?:once|after|when) (?:you|he|the owner)\b/
 
 /**
@@ -484,8 +487,8 @@ const HIS_OWN_ACT = /\bapprov(?:e|al)\b|\b(?:once|after|when) (?:you|he|the owne
  */
 export function screenByFuture(input: ErrandInput): { verdict: 'turn_away'; reason: string } | null {
   const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
-  if (HIS_OWN_ACT.test(text)) return null
-  return NOT_YET.some((pattern) => pattern.test(text)) ? { verdict: 'turn_away', reason: NOT_YET_REASON } : null
+  const waits = NOT_YET.some((pattern) => pattern.test(text)) || (!HIS_OWN_ACT.test(text) && WILL_HAPPEN.test(text))
+  return waits ? { verdict: 'turn_away', reason: NOT_YET_REASON } : null
 }
 
 /** The raise-time form of `screenByFuture`: the refusal, with the same route, before an Issue waits. */
