@@ -28,6 +28,7 @@ import {
   refuseUndialogable,
   screenByFuture,
   screenByRule,
+  raiseRefusal,
   refuseNotYet,
   screenByNeed,
 } from '../../src/domains/errands/errand.ts'
@@ -935,13 +936,27 @@ describe('the Errand screen', () => {
     expect(screenByFuture({ summary, detail })?.reason.length).toBeLessThanOrEqual(300)
     expect(refuseNotYet({ summary, detail })).toContain('Nothing was raised')
     expect(
-      screenByFuture({ summary: 'Wait for it', detail: 'Once the release workflow finishes, tap Approve' }),
+      screenByFuture({ summary: 'Wait for it', detail: 'Once the release workflow finishes, check the phone' }),
     ).not.toBeNull()
     expect(screenByFuture({ summary: 'Plug in the phone', detail: 'It is on the desk' })).toBeNull()
     expect(
       screenByFuture({ summary: 'Approve the App Store build 41', detail: 'It is processed and live in TestFlight' }),
     ).toBeNull()
     expect(refuseNotYet({ summary: 'Enable Push in the portal', detail: null })).toBeNull()
+    // what his own tap starts is no wait
+    for (const own of [
+      'Approve the release: once you tap it, the release ships to the store',
+      'Tap Approve on the deploy gate: the deploy will start on the mini',
+      'Tap the update prompt on the phone',
+    ])
+      expect(screenByFuture({ summary: own, detail: null })).toBeNull()
+    // the raise path refuses it before an Issue waits
+    expect(
+      raiseRefusal(
+        { summary, detail, tried: 'looked', check: null, command: null, host: null, needKey: null, need: 'hands' },
+        null,
+      ),
+    ).toMatchObject({ rule: 'not_yet' })
   })
 
   test('a command a token can run is turned away by rule', () => {

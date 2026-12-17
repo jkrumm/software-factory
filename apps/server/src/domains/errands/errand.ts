@@ -465,9 +465,9 @@ export function screenByReview(input: ErrandInput): { review: string; reason: st
  * note to the lead, who defers the Issue to the event and raises the Errand after it.
  */
 const NOT_YET: readonly RegExp[] = [
-  /\b(?:next|upcoming)\s+(?:\w+\s+){0,2}?(?:build|release|version|deploy(?:ment)?|update)\b/,
-  /\b(?:when|once|after|until|as soon as)\b[^\n.]{0,60}\b(?:builds?|releases?|deploy(?:ment)?s?|workflow|run|pipeline|ci|upload)\b[^\n.]{0,40}\b(?:finish(?:es)?|completes?|lands?|ships?|arrives?|is (?:done|ready|built|released|deployed|available|live|out|processed)|has (?:finished|landed|shipped|arrived))\b/,
-  /\b(?:builds?|releases?|deploy(?:ment)?s?|uploads?|runs?)\b[^\n.]{0,30}\b(?:will|would|is going to|is about to)\s+(?:only\s+)?(?:start|begin|be (?:built|released|available|live|deployed|uploaded|processed)|arrive|land|ship)\b/,
+  /\b(?:next|upcoming)\s+(?:\w+\s+){0,2}?(?:build|release|version|deploy(?:ment)?)\b/,
+  /\b(?:when|once|after|until|as soon as)\b[^\n.]{0,60}\b(?:builds?|releases?|deploy(?:ment)?s?|workflow|run|pipeline|ci|upload)\b[^\n.]{0,40}\b(?:finish(?:es)?|completes?|lands?|arrives?|is (?:done|ready|built|released|deployed|available|live|out|processed)|has (?:finished|landed|shipped|arrived))\b/,
+  /\b(?:builds?|releases?|deploy(?:ment)?s?|uploads?|runs?)\b[^\n.]{0,30}\b(?:will|would|is going to|is about to)\s+(?:only\s+)?(?:start|begin|be (?:built|released|available|live|deployed|uploaded|processed)|arrive|land)\b/,
   /\bat the earliest\b|\bnot yet (?:built|released|available|live|deployed|uploaded|there|out)\b|\bdoes(?: not|n't) exist yet\b/,
 ]
 
@@ -475,12 +475,16 @@ const NOT_YET: readonly RegExp[] = [
 const NOT_YET_REASON =
   'Not doable yet: its words name a build, release or time that has not come. He gets an Errand only when he can act now. `factory issue defer` until it has happened (`--until`, `--after`, `--gate`), then raise it with the thing he reacts to already there.'
 
+/** The words of his own act: what follows them is what his tap or answer causes, never a wait. */
+const HIS_OWN_ACT = /\bapprov(?:e|al)\b|\b(?:once|after|when) (?:you|he|the owner)\b/
+
 /**
  * An Errand whose own words say it cannot be done yet: it names a next build, a release that has not landed, a time at the
  * earliest. Null when it names none.
  */
 export function screenByFuture(input: ErrandInput): { verdict: 'turn_away'; reason: string } | null {
   const text = `${input.summary}\n${input.detail ?? ''}`.toLowerCase()
+  if (HIS_OWN_ACT.test(text)) return null
   return NOT_YET.some((pattern) => pattern.test(text)) ? { verdict: 'turn_away', reason: NOT_YET_REASON } : null
 }
 
