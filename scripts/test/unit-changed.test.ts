@@ -31,8 +31,8 @@ async function put(path: string, text: string): Promise<void> {
 }
 
 /** Runs the script in the scratch repo against its first commit, as a lead's check-fast does. */
-async function run(): Promise<{ code: number; out: string }> {
-  const proc = Bun.spawn(['bash', SCRIPT, 'HEAD', '--bail'], {
+async function run(flags: string[] = ['--bail']): Promise<{ code: number; out: string }> {
+  const proc = Bun.spawn(['bash', SCRIPT, 'HEAD', ...flags], {
     cwd: repo,
     env: { ...process.env, FACTORY_JUNIT_DIR: '' },
     stdout: 'pipe',
@@ -64,6 +64,27 @@ describe('unit-changed.sh', () => {
     expect(code).toBe(0)
     expect(out).toContain('the branch itself changed (1 files)')
     expect(out.match(/Ran 1 test across 1 file/g)?.length).toBe(2) // own.test.ts, then a.test.ts: not own.test.ts again
+  })
+
+  test('without --bail a failing own file does not hide the failures of the rest, and the run stays red', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 2\n') // a.test.ts fails too
+    await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n")
+    const { code, out } = await run([])
+    expect(code).not.toBe(0)
+    expect(out).toContain('(fail) own')
+    expect(out).toContain('(fail) a')
+  })
+
+  test('a changed .test.tsx file goes first like a .test.ts one', async () => {
+    await put('apps/lib/dep.ts', 'export const dep = 2\n')
+    await put(
+      'apps/lib/own.test.tsx',
+      "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(2))\n",
+    )
+    const { code, out } = await run()
+    expect(code).not.toBe(0)
+    expect(out).toContain('the branch itself changed (1 files)')
+    expect(out).not.toContain('(fail) a')
   })
 
   test('no changed test file: only the affected set runs', async () => {

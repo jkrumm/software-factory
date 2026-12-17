@@ -21,15 +21,26 @@ own=()
 while IFS= read -r file; do
   if [ -f "$file" ]; then own+=("$file"); fi
 done < <({ git diff --name-only --diff-filter=d "$base"; git ls-files --others --exclude-standard; } |
-  { grep -E '^(apps|packages|scripts|integrations)/.*\.test\.ts$' || true; } | sort -u)
+  { grep -E '^(apps|packages|scripts|integrations)/.*\.(test|spec)\.[cm]?[jt]sx?$' || true; } | sort -u)
+
+bail=0
+for arg in "$@"; do
+  case "$arg" in --bail*) bail=1 ;; esac
+done
 
 ignore=()
+own_rc=0
 if [ "${#own[@]}" -gt 0 ]; then
   echo "==> unit tests the branch itself changed (${#own[@]} files), before the rest"
   junit unit-changed-own
-  bun test ${flags[@]+"${flags[@]}"} "$@" "${own[@]/#/./}"
+  bun test ${flags[@]+"${flags[@]}"} "$@" "${own[@]/#/./}" || own_rc=$?
+  # A bailing run stops at its first failure; one that lists every failure (UNIT_BAIL=) goes on to the rest.
+  if [ "$own_rc" -ne 0 ] && [ "$bail" -eq 1 ]; then exit "$own_rc"; fi
   for file in "${own[@]}"; do ignore+=("--path-ignore-patterns=$file"); done
 fi
 
 junit unit-changed
-exec bun test ${flags[@]+"${flags[@]}"} "$@" "--changed=$base" --pass-with-no-tests ${ignore[@]+"${ignore[@]}"} ./apps ./packages ./scripts ./integrations
+rest_rc=0
+bun test ${flags[@]+"${flags[@]}"} "$@" "--changed=$base" --pass-with-no-tests ${ignore[@]+"${ignore[@]}"} ./apps ./packages ./scripts ./integrations || rest_rc=$?
+if [ "$own_rc" -ne 0 ]; then exit "$own_rc"; fi
+exit "$rest_rc"
