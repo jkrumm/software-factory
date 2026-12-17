@@ -171,6 +171,9 @@ test('a Cloudflare 403 is resumed after 1 minute, then 3, 10, 10, 10 and never a
   expect(terminal.forced).toEqual([0, 1, 2, 3, 4])
   expect(terminal.keys ?? []).toEqual([])
 
+  // the fifth was typed a moment ago and is not judged yet: the steward does not type over it
+  expect((await runLoop(lab, 'steward')).summary).toContain('woken 0')
+
   // five were spent: no sixth, however long it waits
   await age(3_600)
   expect((await tickAnswer()).resumed).toBe(0)

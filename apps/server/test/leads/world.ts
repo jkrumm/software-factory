@@ -122,7 +122,7 @@ class FakeTerminals implements Terminals {
     return ok(this.planErrored)
   }
   planResumed: { name: string; text: string }[] = []
-  async resumePlan(input: { name: string; text: string }) {
+  async resumePlan(input: { name: string; text: string }): Promise<Result<'continued' | 'busy'>> {
     this.planResumed.push(input)
     return ok('continued' as const)
   }

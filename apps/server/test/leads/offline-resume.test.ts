@@ -7,7 +7,7 @@ import { DEFAULT_RESUME_RULES } from '../../src/domains/leads/apierror.ts'
 import { leadKey } from '../../src/domains/leads/names.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { startLead as startEffect } from '../../src/domains/work/effects.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
 import { sentenceOf } from '../../src/read/sessions.ts'
 import { BASE, startWorld, type World } from './world.ts'
 
@@ -56,6 +56,8 @@ const typedAt = new Map<string, number[]>()
 const planTyped: number[] = []
 /** whether a plan session's continue starts its turn, which clears its error screen */
 let planTakes = true
+/** what the plan send answers instead of typing, once; null: it types */
+let planFails: ReturnType<typeof portError> | null = null
 
 beforeEach(async () => {
   await w.reset()
@@ -63,6 +65,7 @@ beforeEach(async () => {
   typedAt.clear()
   planTyped.length = 0
   planTakes = true
+  planFails = null
   memory = apiErrorMemory()
   line = (seconds) => seconds >= BACK
   behave = () => 'taken'
@@ -91,6 +94,7 @@ beforeEach(async () => {
   w.terminals.resumePlan = async (input) => {
     planTyped.push(secondsNow())
     expect(input.text).toStartWith('continue')
+    if (planFails) return err(planFails)
     if (planTakes) w.terminals.planErrored = []
     return ok('continued' as const)
   }
@@ -138,6 +142,21 @@ describe('the line is down eight minutes, then back', () => {
     }
     expect(planTyped).toHaveLength(1)
     expect(planTyped[0] ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(BACK + 120)
+  })
+
+  test('a plan send that was refused spends nothing and is tried again; one that may have typed counts', async () => {
+    await failedLeads()
+    w.terminals.planErrored = ['plan-rollhook']
+    planFails = portError('refused', 'the core refused the send')
+    await run(FAILED, BACK + 30)
+    // refused on every pass: nothing typed, nothing counted, so the pass after it still tries
+    const refused = planTyped.length
+    expect(refused).toBeGreaterThan(1)
+    planFails = portError('timeout', 'uncertain: the send timed out')
+    planTakes = false
+    await run(BACK + 35, BACK + 400)
+    // may have typed: counted, so the cap of two and the minute between hold
+    expect(planTyped.length - refused).toBe(2)
   })
 
   test('a plan session still on its error screen is sent one more continue a minute on, and no third', async () => {

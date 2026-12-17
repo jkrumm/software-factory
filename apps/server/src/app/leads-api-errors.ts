@@ -374,8 +374,10 @@ async function resumePlans(
       name,
       text: resumeText(OFFLINE_KIND, count + 1, PLAN_RESUMES_MAX),
     })
-    // A send that may have typed (a timeout) is counted like one that did: the cap and the minute between hold either way.
-    if (sent.ok && sent.value !== 'continued') continue
+    // A send that may have typed (the adapter's "uncertain" timeout) is counted like one that did, so the cap and the minute between
+    // hold; a refusal or a failure before it typed anything is not.
+    const mayHaveTyped = !sent.ok && sent.error.kind === 'timeout' && sent.error.detail.startsWith('uncertain')
+    if (sent.ok ? sent.value !== 'continued' : !mayHaveTyped) continue
     memory.plans.set(name, { count: count + 1, at: now })
     return sent.ok ? 1 : 0
   }
