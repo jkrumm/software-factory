@@ -238,13 +238,14 @@ const noHost = () =>
  * the friction. `caller` says who is reading; the read token gets work-repo text replaced. Unbound (the OpenAPI document
  * alone), the routes answer 503.
  */
-/** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 /**
  * `GET /v1/finders` prices every finder with its own usage-schema reads (64 finders, about 5 queries each, in turn): 3.6 s at a
  * load of 14 and up to 18 s at 30, and every Console poll started another full run (2026-12-17: 102 of about 200 slow answers
  * in 30 minutes lifted the route p95 to 3.2 s). A finished answer is reused this long; the figures move by the day.
  */
 const FINDERS_FRESH_MS = 120_000
+
+/** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
 const READY_SUMMARY =
   "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
