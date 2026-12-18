@@ -19,7 +19,9 @@ export interface CommandFacts {
 
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/
 const SESSION = /(?:^|\s)FACTORY_SESSION=(lead-\d+-\d+)(?:\s|$)/
-const SLOT_ACTIVE = /(?:^|\s)FACTORY_SLOT_ACTIVE=1(?:\s|$)/
+// in the environment (appended last, as `NAME=value` words): the next word is another entry or the line's end, so a prompt
+// that quotes the variable in prose (a lead's brief, an Issue's text) never files its claude session as a step
+const SLOT_ACTIVE = /(?:^|\s)FACTORY_SLOT_ACTIVE=1(?=\s+[A-Za-z_][A-Za-z0-9_]*=|\s*$)/
 // the program itself, run as `factory slot run ...` or `bun <path>/factory slot run ...`: never a shell or a prompt quoting it
 const SLOT_HOLDER =
   /^(?:\S*bun\s+)?(?:\S*\/)?factory slot run(?:\s+--quick)?(?:\s+--name\s+(.+?))?(?:\s+--quick)?\s+--\s/

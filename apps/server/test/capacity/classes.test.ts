@@ -62,6 +62,7 @@ const PS = [
   '20622 20621 me               sh -c bun run test:layout FACTORY_SLOT_ACTIVE=1 FACTORY_SESSION=lead-1009-1',
   '33013   888 me               claude --model sonnet # inside a slot (`factory slot run -- <command>`) and more FACTORY_SESSION=lead-1044-1',
   '69768 69761 me               /usr/local/bin/factory slot run -- make check',
+  '33014   888 me               claude --model sonnet # a file files a process as a step when it has FACTORY_SLOT_ACTIVE=1 or sits under a holder FACTORY_SESSION=lead-1045-1',
 ].join('\n')
 
 test('ps -E: user, executable (a bundle keeps its spaces), session, slot holder and name, slot child, Lima instance', () => {
@@ -76,6 +77,8 @@ test('ps -E: user, executable (a bundle keeps its spaces), session, slot holder 
   expect(facts.get(20622)).toMatchObject({ slot: null, slotActive: true })
   // a prompt that quotes the command is not a holder
   expect(facts.get(33013)).toMatchObject({ name: 'claude', slot: null, session: 'lead-1044-1' })
+  // a prompt that quotes FACTORY_SLOT_ACTIVE=1 in prose is no slot child either: a lead stays a lead
+  expect(facts.get(33014)).toMatchObject({ name: 'claude', slotActive: false, session: 'lead-1045-1' })
   expect(facts.get(69768)?.slot).toBe('')
   const quick = parseCommandPs(
     '  1     0 me               factory slot run --quick --name app layout -- bun test a.test.ts',
