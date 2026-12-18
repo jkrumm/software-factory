@@ -154,6 +154,55 @@ export function runsMake(script: string, target: string): boolean {
   return new RegExp(`(?:^|[\\s;&|(])make(?:\\s+[^\\n;&|]*?)?\\s${escaped}(?=$|[\\s;&|)])`, 'm').test(script)
 }
 
+interface Rule {
+  prerequisites: string[]
+  recipe: boolean
+}
+
+/** The rules of a Makefile by target: its prerequisites and whether any rule of it has a recipe. Variables and pattern rules are not followed. */
+function rulesOf(makefile: string): Map<string, Rule> {
+  const rules = new Map<string, Rule>()
+  const lines = makefile.replace(/\\\r?\n/g, ' ').split(/\r?\n/)
+  for (const [index, line] of lines.entries()) {
+    const match = /^([^\s#:=$%\t][^:=#$%]*?)\s*::?(?!=)([^#]*)/.exec(line)
+    if (!match?.[1]) continue
+    const [deps = '', ...inline] = (match[2] ?? '').split(';')
+    const prerequisites = (deps.split('|')[0] ?? '').split(/\s+/).filter(Boolean)
+    const next = lines.slice(index + 1).find((later) => later.trim() !== '' && !later.startsWith('#'))
+    const recipe = inline.length > 0 || next?.startsWith('\t') === true
+    for (const name of match[1].split(/\s+/)) {
+      if (!name || name.startsWith('.')) continue
+      const known = rules.get(name)
+      rules.set(name, {
+        prerequisites: [...(known?.prerequisites ?? []), ...prerequisites],
+        recipe: recipe || known?.recipe === true,
+      })
+    }
+  }
+  return rules
+}
+
+/**
+ * The targets of `target` no step runs. A target CI does not run itself but whose Makefile rule only aggregates
+ * prerequisites (no recipe) is judged by those, so a gate split into lane jobs (`make check-js`, `make check-go`)
+ * is met when every part runs; a target with a recipe, or none a rule names, stands for itself.
+ */
+function uncoveredTargets(makefile: string | undefined, target: string, runs: string[]): string[] {
+  const rules = makefile ? rulesOf(makefile) : new Map<string, Rule>()
+  const missing = new Set<string>()
+  const walk = (name: string, seen: string[]): void => {
+    if (runs.some((script) => runsMake(script, name))) return
+    const rule = rules.get(name)
+    if (!rule || rule.recipe || !rule.prerequisites.length || seen.includes(name)) {
+      missing.add(name)
+      return
+    }
+    for (const part of rule.prerequisites) walk(part, [...seen, name])
+  }
+  walk(target, [])
+  return [...missing]
+}
+
 const read = (path: string, file: string): string | undefined => {
   try {
     return readFileSync(join(path, file), 'utf8')
@@ -220,16 +269,15 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
     notes.push('gate rule skipped: a step runs a templated make target')
     unjudged.push('ci:gate')
   }
-  if (target && !templated && !runs.some((script) => runsMake(script, target))) {
-    findings.push(
-      finding(
-        'ci',
-        'ci:gate',
-        "Hygiene: CI does not run the project's full check",
-        [`project.yaml says CI runs \`make ${target}\`, but no workflow step does`],
-        1,
-      ),
-    )
+  const missing = target && !templated ? uncoveredTargets(read(path, 'Makefile'), target, runs) : []
+  if (target && missing.length) {
+    const line =
+      missing.length === 1 && missing[0] === target
+        ? `project.yaml says CI runs \`make ${target}\`, but no workflow step does`
+        : `project.yaml says CI runs \`make ${target}\`, but no workflow step runs it or all its parts; not run: ${missing
+            .map((name) => `\`make ${name}\``)
+            .join(', ')}`
+    findings.push(finding('ci', 'ci:gate', "Hygiene: CI does not run the project's full check", [line], 1))
   }
 
   const suffix = notes.length ? ` (${notes.join('; ')})` : ''

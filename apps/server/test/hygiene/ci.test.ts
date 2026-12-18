@@ -130,6 +130,68 @@ describe('ciProbe', () => {
     expect(out.findings.map((f) => f.key)).toEqual(['ci:gate'])
   })
 
+  describe('a gate split into lane jobs', () => {
+    const MAKEFILE = [
+      '.PHONY: check check-full check-js check-go e2e image-smoke',
+      'check: check-js check-go ## the local gate',
+      '',
+      'check-full: check image-smoke e2e ## everything',
+      '',
+      'check-js: ## lane js',
+      '\tbun test',
+      'check-go:',
+      '\tgo test ./...',
+      'e2e:',
+      '\tbun run e2e',
+      'image-smoke: image',
+      '\tdocker run image',
+      '',
+    ].join('\n')
+    const PROJECT = 'checks:\n  fast: make check\n  full: make check-full\n  ci: true\n'
+    const lane = (...targets: string[]): string =>
+      workflow('[self-hosted, vps]', targets.map((target) => `      - run: make ${target}\n`).join(''))
+
+    test('green: every part of the full target runs in some step', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js', 'check-go', 'image-smoke', 'e2e'),
+        Makefile: MAKEFILE,
+        'project.yaml': PROJECT,
+      })
+      expect((await run(dir)).outcome).toBe('clean')
+    })
+
+    test('red: names the part no step runs', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js', 'check-go', 'e2e'),
+        Makefile: MAKEFILE,
+        'project.yaml': PROJECT,
+      })
+      const out = await run(dir)
+      expect(out.findings.map((f) => f.key)).toEqual(['ci:gate'])
+      expect(out.findings[0]?.lines.join('\n')).toContain('not run: `make image-smoke`')
+      expect(out.findings[0]?.lines.join('\n')).not.toContain('make e2e')
+    })
+
+    test('red: a target with a recipe is not judged by its prerequisites', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js', 'check-go', 'e2e', 'image'),
+        Makefile: MAKEFILE,
+        'project.yaml': PROJECT,
+      })
+      expect((await run(dir)).findings[0]?.lines.join('\n')).toContain('not run: `make image-smoke`')
+    })
+
+    test('red: without a Makefile rule the target itself is named', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js'),
+        'project.yaml': PROJECT,
+      })
+      expect((await run(dir)).findings[0]?.lines).toEqual([
+        'project.yaml says CI runs `make check-full`, but no workflow step does',
+      ])
+    })
+  })
+
   test('green: a caller of the reusable check workflow runs the default command', async () => {
     const dir = repo({
       '.github/workflows/ci.yml': CALLER(''),

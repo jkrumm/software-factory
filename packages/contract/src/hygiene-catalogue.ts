@@ -145,7 +145,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'ci',
     summary:
-      'The workflow files: a private repo runs on `[self-hosted, vps]` and never a hosted runner, `uses:` lines are pinned to a version or a sha, and, for a project whose `checks` says `ci: true`, a workflow calls the same `make` target the project names as its full check (judged where that check is one `make <target>`).',
+      'The workflow files: a private repo runs on `[self-hosted, vps]` and never a hosted runner, `uses:` lines are pinned to a version or a sha, and, for a project whose `checks` says `ci: true`, a workflow calls the same `make` target the project names as its full check (judged where that check is one `make <target>`), or, where the Makefile rule of that target only lists prerequisites, each of them (a gate split into lane jobs); the finding names the parts no step runs.',
     enabled: 'auto',
     detect: 'the repo has `.github/workflows/*.yml`',
     cost: 'file',
