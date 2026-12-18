@@ -610,7 +610,7 @@ describe('the GitHub red checks source', () => {
 
   describe('a check of a workflow that only runs by hand', () => {
     const WORKFLOWS = `${API}/repos/o/r/actions/workflows?per_page=100`
-    const RELEASE_RUNS = `${API}/repos/o/r/actions/workflows/7/runs?branch=main&status=completed&per_page=30`
+    const RELEASE_RUNS = `${API}/repos/o/r/actions/workflows/7/runs?branch=main&per_page=30`
     const release = (conclusion: string, sha = SHA1) => ({
       name: 'Semantic Release',
       head_sha: sha,
@@ -619,7 +619,7 @@ describe('the GitHub red checks source', () => {
       html_url: 'https://github.com/o/r/actions/runs/99/job/990',
       workflow_name: 'Make Release',
     })
-    /** the head carries no check run; the newest completed run of the workflow on the branch is one dispatched earlier */
+    /** the head carries no check run; the newest run of the workflow on the branch is one dispatched earlier */
     function dispatched(...jobs: Record<string, unknown>[]) {
       const { world, answer } = checksWorld()
       world.sha = SHA2
@@ -661,7 +661,7 @@ describe('the GitHub red checks source', () => {
 
     test('a red newest run of another workflow keeps the name down, whatever a green of one says', async () => {
       const { answer } = dispatched(release('success'))
-      const otherRuns = `${API}/repos/o/r/actions/workflows/8/runs?branch=main&status=completed&per_page=30`
+      const otherRuns = `${API}/repos/o/r/actions/workflows/8/runs?branch=main&per_page=30`
       const gh = setup({
         projects: [WITH_CHECKS],
         answer: (url) => {
@@ -753,6 +753,45 @@ describe('the GitHub red checks source', () => {
       const gh = setup({ projects: [WITH_CHECKS], answer: proven(release('failure')), subjects })
       await gh.poller.pass()
       expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
+    })
+
+    test('a green job of a run still open heals it: a job is judged by its own conclusion', async () => {
+      const { answer } = dispatched(release('success'))
+      const open =
+        (jobs: Record<string, unknown>[]) =>
+        (url: string): Response | undefined => {
+          if (url === RELEASE_RUNS) {
+            return Response.json({
+              workflow_runs: [
+                { id: 101, workflow_id: 7, event: 'push', status: 'in_progress', run_attempt: 1 },
+                { id: 99, workflow_id: 7, event: 'push', status: 'completed', run_attempt: 1 },
+              ],
+            })
+          }
+          if (url === `${API}/repos/o/r/actions/runs/101/jobs?filter=latest&per_page=100`)
+            return Response.json({ jobs })
+          if (url === `${API}/repos/o/r/actions/runs/99/jobs?filter=latest&per_page=100`) {
+            return Response.json({ jobs: [release('failure')] })
+          }
+          return answer(url)
+        }
+      const running = { ...release('success'), name: 'uitest', status: 'in_progress', conclusion: null }
+      const gh = setup({ projects: [WITH_CHECKS], answer: open([release('success'), running]), subjects })
+      await gh.poller.pass()
+      const checks = gh.received.filter((r) => r.signal.source === 'checks')
+      expect(checks.map((r) => [r.alert?.subject, r.alert?.status])).toEqual([['o/r:Semantic Release', 'up']])
+      // a job of an open run changes: it is read again on the next pass
+      await gh.poller.pass()
+      expect(gh.calls.filter((c) => c.url.includes('/actions/runs/101/jobs'))).toHaveLength(2)
+
+      // a job still running says nothing: the older run's red keeps the subject down
+      const waiting = setup({
+        projects: [WITH_CHECKS],
+        answer: open([{ ...running, name: 'Semantic Release' }]),
+        subjects,
+      })
+      await waiting.poller.pass()
+      expect(waiting.received.filter((r) => r.signal.source === 'checks')).toEqual([])
     })
 
     test('a completed run is read once across passes', async () => {
@@ -953,6 +992,27 @@ describe('the GitHub red checks source', () => {
       const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
       await gh.poller.pass()
       expect(sent(gh)).toEqual([])
+    })
+
+    test('a queued job of an open run under the status name does not block its heal', async () => {
+      const base = behind({ [SHA1]: [{ context: 'nightly-matrix', state: 'success' }] })
+      const answer = (url: string): Response | undefined => {
+        if (url === WORKFLOWS) return Response.json({ workflows: [{ id: 7 }] })
+        if (url === `${API}/repos/o/r/actions/workflows/7/runs?branch=main&per_page=30`) {
+          return Response.json({
+            workflow_runs: [{ id: 101, workflow_id: 7, event: 'push', status: 'queued', run_attempt: 1 }],
+          })
+        }
+        if (url === `${API}/repos/o/r/actions/runs/101/jobs?filter=latest&per_page=100`) {
+          return Response.json({
+            jobs: [{ name: 'nightly-matrix', head_sha: SHA2, status: 'queued', conclusion: null, html_url: null }],
+          })
+        }
+        return base(url)
+      }
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(sent(gh)).toEqual([['o/r:nightly-matrix', `up@${SHA1}:nightly-matrix`, 'up']])
     })
 
     test('a pending newest status does not heal it, whatever an older green says', async () => {
