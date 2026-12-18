@@ -21,6 +21,8 @@ export interface HealthRow {
 interface UsageAcct {
   id: string
   auth_ok: boolean
+  /** Present only while the usage endpoint refuses the subscription with HTTP 403 (`usage --json`'s `blocked`). */
+  blocked?: { since_s: number; detail: string | null } | null
   age_s: number | null
   /** How the last usage-endpoint call of this machine ended (`usage --json`'s `endpoint`); absent or null = not recorded (an older peer). */
   endpoint?: { outcome: string; status: number | null } | null
@@ -124,7 +126,17 @@ export function gradeMachine(
         fix: null,
       })
     }
-    if (a.auth_ok && a.age_s !== null && a.age_s > STALE_QUOTA_S) {
+    if (a.auth_ok && a.blocked) {
+      // the account is closed to every lane here: a login is fine, the subscription behind it is not (a re-login does not help)
+      rows.push({
+        machine,
+        id: a.id,
+        check: 'quota',
+        state: 'fail',
+        detail: `subscription blocked: usage endpoint HTTP 403${a.blocked.detail ? ` (${a.blocked.detail})` : ''}, closed to every lane${hint}`,
+        fix: null,
+      })
+    } else if (a.auth_ok && a.age_s !== null && a.age_s > STALE_QUOTA_S) {
       const { why, relogin: reloginHelps } = whyNoSample(a.endpoint)
       rows.push({
         machine,

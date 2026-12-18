@@ -445,6 +445,7 @@ describe('closure', () => {
           })
         }
         if (rnd() > 0.9) cache.auth_failed[id] = true
+        if (rnd() > 0.9) (cache.blocked ??= {})[id] = { since: NOW - HMS, detail: null }
         if (rnd() > 0.9) cache.exhausted[id] = (NOW + rnd() * 5 * HMS) / 1000
       }
       cache.samples = samples

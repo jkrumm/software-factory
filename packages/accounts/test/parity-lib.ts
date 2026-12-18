@@ -250,7 +250,13 @@ export const pool = async <T, R>(items: T[], f: (x: T) => Promise<R>, width = 8)
 
 /** The additive files of the package (packages/accounts/docs/accounts.md §Health): the dotfiles CLI never wrote them, so a parity state leaves them out. */
 const ADDITIVE_FILES = new Set(['health.json', 'feeds.jsonl'])
-const ADDITIVE_FILE_SUFFIXES = ['.endpoint.json', '.backoff.json', 'peer-streak.json', 'peer-push.json']
+const ADDITIVE_FILE_SUFFIXES = [
+  '.endpoint.json',
+  '.backoff.json',
+  '.blocked.json',
+  'peer-streak.json',
+  'peer-push.json',
+]
 
 /** Every file under a directory, relative path to content, sorted: the state a stateful verb left behind. */
 const tree = (dir: string): Record<string, string> => {
@@ -325,6 +331,7 @@ const ADDITIVE_ROW = [
   'seven_day_source',
   'seven_day_disagreement',
   'endpoint',
+  'blocked',
   'sampled_at',
   'freshness',
 ]

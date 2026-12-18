@@ -62,6 +62,29 @@ export function retryAfterSeconds(header: string | null, nowMs: number): number 
   return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - nowMs) / 1000))
 }
 
+const EXCERPT_MAX = 200
+
+/**
+ * A short, non-secret excerpt of an error body of the shape `{"error":{"type","message"}}`: `type: message`, the message cut at
+ * 200 characters, control characters made spaces, the account's own token (should a body echo it) removed. Null when the
+ * body has neither.
+ */
+export function errorExcerpt(json: unknown, token: string): string | null {
+  const e = (json as { error?: unknown } | null)?.error
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return null
+  const { type, message } = e as { type?: unknown; message?: unknown }
+  const clean = (v: unknown) =>
+    typeof v === 'string'
+      ? Array.from(v.replaceAll(token, '[token]'), (c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c))
+          .join('')
+          .replace(/ {2,}/g, ' ')
+          .trim()
+      : ''
+  const t = clean(type).slice(0, 60)
+  const m = clean(message).slice(0, EXCERPT_MAX)
+  return t && m ? `${t}: ${m}` : t || m || null
+}
+
 /** The real HttpGet: a hard timeout, no redirects, an unreadable body is just "no sample". */
 export const httpGet: HttpGet = async (url, headers, timeoutMs) => {
   const r = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
@@ -85,14 +108,16 @@ export async function fetchUsage(
   d: UsageDeps,
   id: string,
   token: string,
-): Promise<{ sample: Sample | null; status: number | null; retryAfterS: number | null }> {
+): Promise<{ sample: Sample | null; status: number | null; retryAfterS: number | null; detail: string | null }> {
   try {
     const r = await d.httpGet(OAUTH_USAGE_URL, oauthUsageHeaders(token), OAUTH_TIMEOUT_MS)
     const sample = r.status === 200 ? sampleFromOAuthUsage(r.json, d.now()) : null
-    if (!sample) d.log?.(`refresh ${id}: usage endpoint gave no sample (HTTP ${r.status})`)
-    return { sample, status: r.status, retryAfterS: r.retryAfterS ?? null }
+    const detail = r.status === 200 ? null : errorExcerpt(r.json, token)
+    if (!sample)
+      d.log?.(`refresh ${id}: usage endpoint gave no sample (HTTP ${r.status}${detail ? `: ${detail}` : ''})`)
+    return { sample, status: r.status, retryAfterS: r.retryAfterS ?? null, detail }
   } catch (e) {
     d.log?.(`refresh ${id}: usage endpoint failed: ${e instanceof Error ? e.name : typeof e}`) // name only: never echo a message that could carry request details
-    return { sample: null, status: null, retryAfterS: null }
+    return { sample: null, status: null, retryAfterS: null, detail: null }
   }
 }

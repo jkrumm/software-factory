@@ -131,7 +131,7 @@ claude-account remove <id>
 ## Quota sources
 
 **Quota sources: read-only use of the account's own token for one GET, plus a peer import.** Four feeds; **one weekly figure per account** (§One weekly figure; no usable reading from any source is still `no-sample`), all
-written into `~/.cache/claude-accounts/` as one small file per account and kind (`<id>.sample.json`, `<id>.exhausted.json`, `<id>.auth.json`, `<id>.backoff.json`, `<id>.refresh.claim`; no lock, each writer replaces only its own file atomically, windows carry their own timestamps):
+written into `~/.cache/claude-accounts/` as one small file per account and kind (`<id>.sample.json`, `<id>.exhausted.json`, `<id>.auth.json`, `<id>.backoff.json`, `<id>.blocked.json`, `<id>.refresh.claim`; no lock, each writer replaces only its own file atomically, windows carry their own timestamps):
 
 1. **Statusline (live, free):** every render gets native `rate_limits` for the
    session's own account; a hook feeds them in with `claude-account record`. While any session runs on an account,
@@ -148,8 +148,8 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    never become co-owner of the login). `utilization` / `resets_at` of `five_hour` / `seven_day` become the sample
    (`src: oauth`). A body with no `seven_day` (the ultra plan's, seen 2026-11-22) carries its weekly figure in the
    `weekly_all` entry of `limits[]` (`percent`, ISO `resets_at`): that becomes the weekly window (`w_src: limits`), so an
-   answered call is a sample. Each refresh also writes `<id>.endpoint.json` (`{at, status, outcome}`; outcome `ok`, `auth` for
-   HTTP 401/403, `no-weekly`, `http`, `unreachable` or `no-token`): what `health` reads to say why a sample is old. Any failure (Keychain locked or denied, HTTP 401/429/5xx, unparseable body) means *no sample* and
+   answered call is a sample. Each refresh also writes `<id>.endpoint.json` (`{at, status, outcome, detail?}`; outcome `ok`, `auth` for
+   HTTP 401/403, `no-weekly`, `http`, `unreachable` or `no-token`; `detail` the excerpt of a non-200 error body, `error.type: error.message`, the message cut at 200 characters, control characters made spaces, the account's own token removed): what `health` reads to say why a sample is old. Any failure (Keychain locked or denied, HTTP 401/429/5xx, unparseable body) means *no sample* and
    never an auth mark: a locked Keychain or a 429 proves nothing about the login, so the run falls through to the
    `claude auth status` verdict (§Operate, Login keepalive). One failure is repaired instead: **HTTP 401**. The Keychain
    access token of an idle account expires and nothing renews it (seen live 2026-10-25: `me` idle 01:01 to 08:27, sample
@@ -159,7 +159,7 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    `me` idle 8 h, every GET 401, the sample aged out and the keepalive went red hourly), so it stays the run's login verdict
    only (never run twice) and the auth mark logic is unchanged: only a verdict, a sample or a statusline record moves it, and no token reaches a log or a file. A refresh (a poller attempt and `--all` aside, §The poller) runs
    only when an account's newest sample is older than 10 minutes, or a feed holds the weekly figure above the endpoint's last read, or a held-out reading newer than it (§One weekly figure), at most once every 5 minutes per account (the claim,
-   unchanged), because the endpoint rate-limits per token. A 429 is remembered per account (`<id>.backoff.json`, `{until, step}`): no GET before `until`,
+   unchanged), because the endpoint rate-limits per token. **HTTP 403** (the subscription cannot serve requests: a payment problem, a suspended plan; seen 2026-12-18 on `iu`, every GET 403 while `claude auth status` still passed and a peer sample kept the weekly figure fresh) closes the account: the refresh writes `<id>.blocked.json` (`{since, detail}`: the first 403's time and the excerpt) and the account is closed to every lane as `blocked` (§status) while its login verdict is ok (a failed login stays `auth`). Only this machine's own endpoint ends it: a 200 deletes the file; another answer (a 5xx, a 429, no answer) or a peer or statusline sample never does. A blocked account is not skipped for a fresh peer sample: its GET still runs, so the reopening is noticed, at the poller's cadence. A 401 is not this case (it renews the token, above) and a 429 never closes an account. The first 403 of a closure (not the repeats) runs the host block's `push` command once with the account and the excerpt. A 429 is remembered per account (`<id>.backoff.json`, `{until, step}`): no GET before `until`,
    which is the `Retry-After` (seconds or HTTP date, cut to 60 minutes) or, without one, 15, 30, then 60 minutes per consecutive 429; any 200 clears it. A backed-off
    account is not due, a `--all` run still imports the peer and asks `claude auth status`, and `refresh --ids` (the manual retry) asks anyway. `claude -p "/usage"` was the source until Claude
    Code 2.1.310; it now prints an analysis and no longer updates `cachedUsageUtilization`, so it is gone.
@@ -458,12 +458,12 @@ meaning and check (one account cannot be both).
 `usage --json` rows gain `mode` (`{kind, for, hold, until, until_at, why, source, set_at, set_on}`, the mode in force; `hold` is `account` or `allowance` for a reserve, else null), `mode_override`
 (the raw record, a tombstone included, or null), `limits` and `weekly_scoped_shares` (as the endpoint gave them, each with
 `age_s`, or null; the `weekly_all` entry also `in_force`: true when it is the `seven_day` figure, false when a newer or higher reading superseded it),
-`seven_day_source` (the feed the `seven_day` figure came from), `seven_day_disagreement` (§One weekly figure) and `endpoint` (`{outcome, status, age_s}` of this machine's last usage-endpoint call, or null).
+`seven_day_source` (the feed the `seven_day` figure came from), `seven_day_disagreement` (§One weekly figure) and `endpoint` (`{outcome, status, age_s, detail?}` of this machine's last usage-endpoint call, or null; `detail` only when the body of a non-200 answer gave one). A row of a blocked account (§Quota sources) also carries `blocked` (`{since_s, detail}`); no other row has the key.
 Rows also carry `sampled_at` (epoch seconds of the newest window, the instant `age_s` counts from; null with no window) and
 `freshness`, the one staleness rule for every reader, computed from the row's `age_s`: `fresh` up to 600 s (10 min), `aging` up to
 1800 s (30 min), `stale` beyond, `none` with no sample. It is not the picker's eligibility (6 h). `session_limit` is false for a
 weekly-only plan (Ultra), whose `five_hour` is null.
-`health`'s quota row names that outcome: "token rejected" only for `auth`, and a re-login is its fix only for `auth` and `no-token`. Every other field is unchanged, and the plain text but for a disagreement.
+`health` grades a row with `blocked` as a `fail` quota row naming the account and the excerpt (no fix: a re-login does not help). Otherwise its quota row names that outcome: "token rejected" only for `auth`, and a re-login is its fix only for `auth` and `no-token`. Every other field is unchanged, and the plain text but for a disagreement.
 
 `claude-account status [--json] [--resets]` is the read model (§status). `usage --json` stays as it is.
 
@@ -556,7 +556,7 @@ machine's local time); a forecast that does not fill the week says `ends at 88 %
 
 - `lanes` is `interactive`, `bulk`, every exact home lane and `other` (a lane no account claims). `position` and `reason` are `rank --lane`'s
   (test: the order of every lane equals rank's); an account `rank` does not list is closed there.
-- `closed` (top level and per lane) is one of `disabled`, `paused`, `auth`, `no-sample`, `session-max`, `weekly-ceiling`, `exhausted`,
+- `closed` (top level and per lane) is one of `disabled`, `paused`, `auth`, `blocked` (the usage endpoint refuses the subscription with 403 while the login stands: §Quota sources; `why` carries the excerpt, `opens_at` is null, it opens when this machine's endpoint answers 200), `no-sample`, `session-max`, `weekly-ceiling`, `exhausted`,
   `reserve-budget`: the first that applies, the same checks as `eligible` plus the reserve budget (`closure` in `policy.ts`, tested against `rank`
   over random registries of 1 to 8 accounts). `why` says it in words and `opens_at` when it takes work again as far as the sample says: the 5 h
   reset, the moment the weekly ceiling rises (98 in the last 24 h, 100 in the last 3 h) or the reset, the end of an exhausted mark, the release

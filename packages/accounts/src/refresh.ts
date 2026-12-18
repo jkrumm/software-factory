@@ -3,6 +3,7 @@ import { loginVerdict, refreshEnv, renewToken, type LoginVerdict } from './claud
 import { type KeychainDeps, keychainToken } from './keychain.ts'
 import { fetchUsage } from './oauth.ts'
 import {
+  type Blocked,
   type Cache,
   type EndpointCall,
   type Registry,
@@ -32,6 +33,8 @@ import {
   markExhausted,
   markVerified,
   clearBackoff,
+  clearBlocked,
+  writeBlocked,
   recordEndpoint,
   writeBackoff,
   readVerified,
@@ -54,6 +57,8 @@ export interface RefreshDeps extends KeychainDeps {
   manualRetry?: boolean
   /** The peer machine's `claude-account usage --json` body (parsed), fetched once per run; throws or answers null when unreachable. Absent = no import. */
   peerUsage?: PeerUsage
+  /** The host block's `push` command as a function: told once when an account enters the `blocked` closure. A courtesy: its failure is a log line. */
+  push?: (message: string) => void
   /** The mode override state file (default: modesPath()); the peer's newer overrides are adopted into it. */
   modesPath?: string
   /** This machine's name for the audit line of an adopted override. */
@@ -69,7 +74,8 @@ export interface RefreshDeps extends KeychainDeps {
  * account expires and nothing renews it, but `claude mcp list` (0 tokens; `claude auth status` no longer does) makes
  * the binary renew it in the Keychain, so a 401 runs it under the account's `env`, re-reads the token and retries the
  * GET once. The login verdict stays `claude auth status`. The token is never logged or stored. A 429 is remembered: until
- * its backoff ends no GET is made and the call answers as last recorded; a 200 forgets it.
+ * its backoff ends no GET is made and the call answers as last recorded; a 200 forgets it. A 403 is the other exception: the
+ * subscription cannot serve requests, so it is remembered as `blocked` (the first one pushes once) until a 200 forgets it.
  */
 async function oauthSample(
   d: RefreshDeps,
@@ -88,8 +94,19 @@ async function oauthSample(
   if (!token) return noToken
   const done = (r: Awaited<ReturnType<typeof fetchUsage>>) => {
     if (r.status === 429) writeBackoff(id, nextBackoff(backoff, r.retryAfterS, d.now()), d.dir)
-    else if (r.status === 200) clearBackoff(id, d.dir)
-    return { sample: r.sample, call: { at, status: r.status, outcome: endpointOutcome(r.status, r.sample) } }
+    else if (r.status === 200) {
+      clearBackoff(id, d.dir)
+      clearBlocked(id, d.dir)
+    } else if (r.status === 403) enterBlocked(d, id, cache.blocked?.[id], r.detail, at)
+    return {
+      sample: r.sample,
+      call: {
+        at,
+        status: r.status,
+        outcome: endpointOutcome(r.status, r.sample),
+        ...(r.detail ? { detail: r.detail } : {}),
+      },
+    }
   }
   const first = await fetchUsage(d, id, token)
   if (first.status !== 401) return done(first)
@@ -97,6 +114,22 @@ async function oauthSample(
   if (renewToken(d, env).startFailed) return done(first)
   const renewed = keychainToken(d, id)
   return renewed ? done(await fetchUsage(d, id, renewed)) : done(first)
+}
+
+/** A 403 of the endpoint: the closure is written (it keeps the time of the first one) and the owner hears of it once, when it is new. */
+function enterBlocked(d: RefreshDeps, id: string, prev: Blocked | undefined, detail: string | null, at: number): void {
+  writeBlocked(id, { since: prev?.since ?? at, detail }, d.dir)
+  d.log?.(
+    `refresh ${id}: usage endpoint HTTP 403${detail ? ` (${detail})` : ''}: the subscription is closed to every lane until it answers 200`,
+  )
+  if (prev || !d.push) return
+  try {
+    d.push(
+      `Account ${id}: its subscription cannot serve requests (usage endpoint HTTP 403${detail ? `: ${detail}` : ''}). The picker has closed it until the endpoint answers again.`,
+    )
+  } catch (e) {
+    d.log?.(`refresh ${id}: blocked push failed: ${(e as Error).message}`)
+  }
 }
 
 /**
@@ -209,6 +242,7 @@ export async function runRefresh(d: RefreshDeps): Promise<Record<string, Refresh
     if (
       imported.has(id) &&
       sampleAge(afterImport.samples[id], d.now()) < FRESH_MS &&
+      !afterImport.blocked?.[id] && // a blocked account's closure ends only by this machine's own 200
       !scopedDue(d.reg, afterImport, id, d.now()) && // a reserve still needs its scoped limit, which only the endpoint gives
       !weeklyNeedsEndpoint(afterImport.samples[id], d.now()) // a feed-held weekly figure is settled by the endpoint's read
     ) {
