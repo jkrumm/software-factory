@@ -266,7 +266,9 @@ export function postgresLeadStore(tx: SQL): LeadStore {
 
     async followed() {
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.lead_attempts WHERE started_at IS NOT NULL AND gone_at IS NULL ORDER BY issue_id, attempt`
+        SELECT a.* FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
+        WHERE a.started_at IS NOT NULL AND a.gone_at IS NULL AND i.state <> 'closed'
+        ORDER BY a.issue_id, a.attempt`
       return rows.map(attemptOf)
     },
 
