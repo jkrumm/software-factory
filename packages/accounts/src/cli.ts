@@ -352,7 +352,7 @@ const limitsWithAge = (x: Sample | undefined, now: number) =>
     ? x.limits.map((l) => ({
         ...l,
         age_s: Math.round((now - x.limits_ts!) / 1000),
-        ...(l.kind === 'weekly_all' ? { in_force: x.w === l.percent && x.w_ts === x.limits_ts } : {}),
+        ...(l.kind === 'weekly_all' ? { in_force: x.w === l.percent && weeklySource(x) === 'oauth' } : {}),
       }))
     : null
 

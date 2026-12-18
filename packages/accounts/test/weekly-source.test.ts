@@ -383,6 +383,14 @@ describe('usage --json says which weekly figure is in force', () => {
       in_force: true,
     })
   })
+  test('a feed one point under the endpoint figure dates it and the limit stays in force', () => {
+    const row = usage((dir, now) => {
+      saveSample('iu', sampleFromOAuthUsage(ULTRA_BODY, now - 3 * H)!, dir, false, now)
+      saveSample('iu', { ...statusline(96, 0), w_ts: now - 13_000 }, dir, false, now)
+    })
+    expect(row).toMatchObject({ seven_day: 97, seven_day_source: 'oauth', freshness: 'fresh' })
+    expect(row.limits.find((l) => l.kind === 'weekly_all')).toMatchObject({ percent: 97, in_force: true })
+  })
   test('an older limit is marked as not in force when the statusline is newer', () => {
     const row = usage((dir, now) => {
       saveSample('iu', sampleFromOAuthUsage(ULTRA_BODY, now - 3 * H)!, dir, false, now)
