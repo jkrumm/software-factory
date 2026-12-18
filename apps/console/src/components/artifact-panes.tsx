@@ -92,7 +92,7 @@ const STEP_LETTER: Record<ReadingSize, string> = { smaller: 'text-xs', default: 
 export function ReadingSizeControl({ size, onChange }: { size: ReadingSize; onChange: (next: ReadingSize) => void }) {
   return (
     <div className="flex items-center gap-1.5">
-      {/* oxlint-disable-next-line basalt/control-home -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch */}
+      {/* oxlint-disable-next-line basalt/control-home -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch; no basalt-ui gap */}
       <Segmented<ReadingSize> aria-label="Reading size" value={size} onValueChange={onChange}>
         {READING_SIZES.map((step) => (
           <Tooltip key={step} label={READING_LABEL[step]}>

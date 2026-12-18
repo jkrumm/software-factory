@@ -111,7 +111,7 @@ function ProjectTabs({ name }: { name: string }) {
 export function ProjectChrome({ page }: { page: ProjectPageModel }) {
   const switched = projectSwitchWords(page.queue)
   return (
-    // oxlint-disable-next-line basalt/page-root -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route.
+    // oxlint-disable-next-line basalt/page-root -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route; no basalt-ui gap
     <div className="grid gap-4 pb-6">
       <PageBar title={page.name} identity={{ tags: <ProjectSwitcher name={page.name} /> }} />
       {switched ? <p className={cn('text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}

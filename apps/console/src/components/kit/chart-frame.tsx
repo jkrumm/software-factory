@@ -118,7 +118,7 @@ export function ChartFrame({
 
   const row = active === null ? undefined : rows[active]
   return (
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, basalt/primitive-bypass -- the whole frame is the chart's hit target (the pointer and the arrow keys walk its points) at the height its chart asks for, not a bar sized by a value
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, basalt/primitive-bypass -- the whole frame is the chart's hit target (the pointer and the arrow keys walk its points) at the height its chart asks for, not a bar sized by a value; no basalt-ui gap
     <div
       ref={ref}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a named group of a chart's drawing, tooltip and table, not a set of form fields
@@ -147,7 +147,7 @@ export function ChartFrame({
           <Table>
             <TableCaption>{summary}</TableCaption>
             <TableBody>
-              {/* oxlint-disable-next-line basalt/primitive-bypass -- the screen-reader reading of the chart's points, hidden from sight: nothing to sort, page or open */}
+              {/* oxlint-disable-next-line basalt/primitive-bypass -- the screen-reader reading of the chart's points, hidden from sight: nothing to sort, page or open; no basalt-ui gap */}
               {rows.map((r, i) => (
                 <TableRow key={i}>
                   <TableHead scope="row">{r.label}</TableHead>

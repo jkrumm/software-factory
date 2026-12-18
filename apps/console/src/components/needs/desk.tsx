@@ -94,7 +94,7 @@ function DeskItem({ item, onSent }: { item: NeedItem; onSent: (message: string) 
         </div>
         {item.screenWait ? <p className="text-sm text-muted-foreground">{item.screenWait}</p> : null}
         {item.tried ? (
-          // oxlint-disable-next-line basalt/tw-off-law -- what the last try said, in red as part of the errand; Alert would announce it as an alert at every load and Status takes one verdict word
+          // oxlint-disable-next-line basalt/tw-off-law -- what the last try said, in red as part of the errand; Alert would announce it as an alert at every load and Status takes one verdict word; no basalt-ui gap
           <p className="text-sm wrap-anywhere text-destructive">{item.tried}</p>
         ) : null}
         {item.command ? <Command command={item.command} /> : null}

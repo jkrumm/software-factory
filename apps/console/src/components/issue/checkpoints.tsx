@@ -98,7 +98,7 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
                 <Link
                   to="/artifacts/$id"
                   params={{ id: artifact.id }}
-                  // oxlint-disable-next-line basalt/app-spacing -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading
+                  // oxlint-disable-next-line basalt/app-spacing -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading; no basalt-ui gap
                   className="-mx-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-md px-2 py-2.5 outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <span className="w-20 shrink-0 text-xs text-muted-foreground">

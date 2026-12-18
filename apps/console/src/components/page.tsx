@@ -35,7 +35,7 @@ export function PageHeader({
 }) {
   const empty = !loading && !note
   return (
-    // oxlint-disable-next-line basalt/page-root -- a page header, not a page: it is drawn inside Page, which holds the bar
+    // oxlint-disable-next-line basalt/page-root -- a page header, not a page: it is drawn inside Page, which holds the bar; no basalt-ui gap
     <>
       <PageBar
         title={title}

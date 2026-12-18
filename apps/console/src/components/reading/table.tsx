@@ -49,7 +49,7 @@ function TitleCell({ row }: { row: TableRow }) {
         data-unread={row.unread ? '' : undefined}
         className={cn(
           'size-2 shrink-0 rounded-full',
-          // oxlint-disable-next-line basalt/tw-off-law -- the unread dot beside a title, whose own bold and "Unread" words carry the state: a Status would add a second word
+          // oxlint-disable-next-line basalt/tw-off-law -- the unread dot beside a title, whose own bold and "Unread" words carry the state: a Status would add a second word; no basalt-ui gap
           row.unread && 'bg-brand',
         )}
       />

@@ -69,7 +69,7 @@ export function CollectionPane({
     <ScrollArea aria-label={collection.title} className="max-h-full">
       <div className="flex flex-col gap-4 p-4 @regular:px-8 @regular:py-6">
         <header className="flex flex-col gap-3">
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the title reads like the artifact's beside it; the one PageBar is the list's */}
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the title reads like the artifact's beside it; the one PageBar is the list's; no basalt-ui gap */}
           <h1 className="font-heading text-xl font-semibold tracking-tight">{collection.title}</h1>
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">

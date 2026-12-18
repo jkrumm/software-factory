@@ -95,7 +95,7 @@ export function Dot({ lit }: { lit: boolean }) {
     <span
       aria-hidden="true"
       className={
-        // oxlint-disable-next-line basalt/tw-off-law -- the dot beside a line's title, whose own words carry the state: a Status would add a second word
+        // oxlint-disable-next-line basalt/tw-off-law -- the dot beside a line's title, whose own words carry the state: a Status would add a second word; no basalt-ui gap
         lit ? 'size-2 shrink-0 rounded-full bg-brand' : 'size-2 shrink-0 rounded-full bg-border'
       }
     />
