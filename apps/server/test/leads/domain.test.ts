@@ -371,7 +371,7 @@ describe('the brief', () => {
     expect(decide).toContain('would a revert undo it?')
     expect(decide).toContain('"Decided: <choice>. Revert: <how>"')
     expect(decide).toContain(
-      'spend, product direction where none is stated, something irreversible, other people, security policy, a look he will see with two variants',
+      "The owner's are five kinds: spend, product direction where none is stated, something irreversible, other people, security policy.",
     )
     expect(decide).toContain('`factory issue ask`')
     expect(decide).toContain('A default taken is no ruling')
@@ -406,6 +406,8 @@ describe('the brief', () => {
     ]) {
       expect(STANDING_ORDERS).not.toContain(gone)
     }
+    expect(STANDING_ORDERS).not.toContain('@implementer')
+    expect(STANDING_ORDERS).not.toContain('Explore')
     // `spec` is read as none (NL64); the gate's Checkpoint section keeps its wait
     expect(buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'spec' } })).toBe(buildBrief(input))
     const gate = buildBrief({ ...input, issue: { ...input.issue, checkpoint: 'gate' } })
@@ -425,7 +427,7 @@ describe('the brief', () => {
       'factory land --log .land.log',
       'factory slot run',
       'factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy',
-      'make check',
+      'Test what you touch while building. Run the fast gate once before the first review, and again after your last fix.',
       // The HerdrCore constraint: its source and the commands it forbids or reserves.
       'dotfiles/docs/incident-2026-11-13-mini-panic.md',
       'hc server restart',
@@ -535,11 +537,14 @@ describe('the brief', () => {
     const sharded = buildBrief({ ...input, checks: { fast: 'make check-fast', full: 'make check', ci: true } })
     expect(sharded).toContain('`make check-fast`')
     expect(sharded).toContain('green CI run on the exact head')
+    expect(sharded).toContain('run it once before the first review and again after your last fix')
     expect(sharded).not.toContain('is several steps')
     expect(sharded).toContain('never the whole gate')
     const local = buildBrief({ ...input, checks: { fast: 'make quick', full: 'make check', ci: false } })
     expect(local).toContain('`make quick`')
     expect(local).not.toContain('green CI run on the exact head')
+    expect(local).toContain('run it once before the first review and again after your last fix')
+    expect(local).not.toContain('CI does not run')
     const chained = buildBrief({
       ...input,
       checks: { fast: 'npm test', full: 'npm run typecheck && npm test', ci: true },
