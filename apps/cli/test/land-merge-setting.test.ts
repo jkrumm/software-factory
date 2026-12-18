@@ -182,9 +182,9 @@ exec ${real} "$@"
     expect(await calls()).not.toContain('--admin')
   })
 
-  test('a fetch that fails once and then succeeds says nothing of a stale read', async () => {
+  test.each(['1', '2'])('a fetch that fails %s time(s) and then succeeds says nothing of a stale read', async (failures) => {
     await flakyFetch()
-    await writeFile(join(state, 'fetch-fails'), '1')
+    await writeFile(join(state, 'fetch-fails'), failures)
     const result = await land().done
     expect(result.err).not.toContain('could not be fetched')
     expect(result.code).toBe(0)
