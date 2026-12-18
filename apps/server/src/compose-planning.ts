@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 import { npmRegistry } from './adapters/npm/registry.ts'
 import { deskAccountSource, packageAccountDesk } from './adapters/planning/accounts-source.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
-import { ADMISSION_RATE_WINDOW_MS, hostReader } from './adapters/planning/host.ts'
+import { hostReader } from './adapters/planning/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
 import { REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
@@ -120,7 +120,7 @@ export function composePlanning(input: {
   const host = hostReader({
     sysctlBin: settings.sysctlBin,
     minSampleMs: settings.memorySampleMs,
-    minRateWindowMs: ADMISSION_RATE_WINDOW_MS,
+    minRateWindowMs: settings.memoryRateWindowMs,
   })
   const capacity = {
     ...writes,

@@ -3,7 +3,6 @@ import { homedir, loadavg } from 'node:os'
 import {
   bootTimeSeconds,
   memoryReadingOf,
-  MIN_RATE_WINDOW_MS,
   type MemoryReading,
   type SwapSample,
   swapUsedBytes,
@@ -11,9 +10,6 @@ import {
 import type { HostReader } from '../../domains/capacity/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { CannotExecute, runProcess } from '../process.ts'
-
-/** The rate window of the admission's reader (`MIN_RATE_WINDOW_MS`): the host loop's reader has none. */
-export const ADMISSION_RATE_WINDOW_MS = MIN_RATE_WINDOW_MS
 
 export interface HostOptions {
   /** `sysctl`, the macOS tool whose counters the readings are */

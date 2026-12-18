@@ -10,6 +10,7 @@ import {
   loadCeilingOf,
   DEFAULT_SWAP_CEILING_PCT,
   DEFAULT_SWAPOUT_CEILING_MB,
+  MIN_RATE_WINDOW_MS,
   type MemoryCeilings,
 } from '../domains/capacity/host.ts'
 import { DEFAULT_TENANT_BUDGET_MIB, DEFAULT_TENANT_PROJECT } from '../kernel/throughput-limits.ts'
@@ -54,6 +55,8 @@ const Env = z.object({
   FACTORY_VM_VOLUME: z.string().min(1).optional(),
   /** a swapout rate is the delta between two readings; readings closer than this return the last one */
   FACTORY_MEMORY_SAMPLE_MS: whole(0, 3_600_000).optional(),
+  /** the admission's swapout rate is taken against a reading at least this old (0: the last reading) */
+  FACTORY_MEMORY_RATE_WINDOW_MS: whole(0, 3_600_000).optional(),
 })
 
 export interface PlanningSettings {
@@ -72,6 +75,8 @@ export interface PlanningSettings {
   launchctlBin: string
   vmVolume: string
   memorySampleMs: number
+  /** the swapout rate of the admission's reader counts from a reading at least this old; 0: from the last reading */
+  memoryRateWindowMs: number
   loadPerCore: number
   /** the host's cores: the load ceiling is a multiple of them, and the slot aim adds no slot above twice them in load */
   cores: number
@@ -191,6 +196,7 @@ export function planningSettings(
     launchctlBin: e.FACTORY_LAUNCHCTL_BIN ?? '/bin/launchctl',
     vmVolume: e.FACTORY_VM_VOLUME ?? '/System/Volumes/VM',
     memorySampleMs: e.FACTORY_MEMORY_SAMPLE_MS ?? 30_000,
+    memoryRateWindowMs: e.FACTORY_MEMORY_RATE_WINDOW_MS ?? MIN_RATE_WINDOW_MS,
     loadPerCore: e.FACTORY_LOAD_PER_CORE ?? DEFAULT_LOAD_PER_CORE,
     cores: options.cores ?? availableParallelism(),
     memoryCeilings: {
