@@ -168,9 +168,9 @@ const amendHelp = [
 const planLimitsHelp = `docs/plan.yaml limits: at most ${PLAN_LIMITS.maxBytes / 1024} KiB, at most ${PLAN_LIMITS.maxAliases} YAML aliases, at most ${PLAN_LIMITS.maxAfter} "after" keys per row (a plan over any is broken; format in docs/plan.md)`
 
 const decisionHelp = [
-  'No model answers a Decision: an ask in one of six classes goes to the owner. With no --class, or with own_surface or owner_fact, nothing is stored and nothing waits: the reply is {"decision": null, "yours": true, "say": "..."} (exit 0) and the choice is yours: take the option a revert undoes and write "Decided: <choice>. Revert: <how>" into the pull request description (a fact that takes an act of his hands is `factory errand raise`).',
+  'No model answers a Decision: an ask in one of five classes goes to the owner. With no --class, or with own_surface, owner_fact or look, nothing is stored and nothing waits: the reply is {"decision": null, "yours": true, "say": "..."} (exit 0) and the choice is yours: take the option a revert undoes and write "Decided: <choice>. Revert: <how>" into the pull request description (a fact that takes an act of his hands is `factory errand raise`).',
   'A Decision is one question with its case, refused as a whole with every violation named at once; nothing is raised.',
-  "  --class is why the choice is his, one of: spend (money, or a platform that locks in), direction (what a product does for its users where no direction is stated), irreversible (a change that cannot be undone), people (other people's or company data), security (who is trusted or let in), look (a choice of taste on what he will see, with two built variants or a described pair). Any other word is refused.",
+  "  --class is why the choice is his, one of: spend (money, or a platform that locks in), direction (what a product does for its users where no direction is stated), irreversible (a change that cannot be undone), people (other people's or company data), security (who is trusted or let in). Any other word is refused; a choice of taste on what he will see is yours.",
   '  --why-yours is one line of at most 140 characters: why this is his and not yours.',
   '  --question is one sentence of at most 200 characters that ends in a question mark: he answers it in ten seconds. "Is this plan right?" is not a question.',
   '  --options is a JSON array of 2 to 4 objects {"label","leadsTo","cost","reversible"}: label at most 80, leadsTo what gets built if it is chosen (at most 160), cost what changing it later costs (at most 160), reversible true or false; every label different.',
@@ -178,7 +178,7 @@ const decisionHelp = [
   '  --checked is what you looked at before asking: at most three lines of 160 characters.',
   '  --no-answer is {"consequence","default","waitMinutes"}: the default is the label of a reversible option and needs waitMinutes (1 or more; over 1440 is read as 1440). A Decision with a default is listed for him, pages no one and takes the default after the wait; with neither, he is paged and it waits for his answer.',
   '  --artifact is the Spec this question belongs to (its id): the card shows its Build and Decided under the question.',
-  '  --exhibit is one optional JSON object that shows the change where prose would narrate it; prose is not an exhibit. A look takes pictures, a flow or a structure a diagram, a trade-off a table, spend numbers:',
+  '  --exhibit is one optional JSON object that shows the change where prose would narrate it; prose is not an exhibit. A visual choice takes pictures, a flow or a structure a diagram, a trade-off a table, spend numbers:',
   '    {"kind":"before_after","today":[<1 to 3 lines>],"after":[<1 to 3 lines>]}  lines of at most 160 characters',
   '    {"kind":"pictures","pictures":[{"option":<label>,"image":<https link as written in the Spec>}]}  one per option, same viewport and crop; needs --artifact, and each link must be in the Spec\'s latest revision',
   '    {"kind":"diagram","caption":<one line>,"mermaid":<source>}  at most 12 nodes and 2000 characters; the figure `apps/console/scripts/diagram.ts` draws for an artifact',
@@ -418,7 +418,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   },
   'issue.ask': {
     rules: [
-      'Only --class spend|direction|irreversible|people|security|look reaches the owner; any other choice is yours.',
+      'Only --class spend|direction|irreversible|people|security reaches the owner; any other choice is yours.',
       "--question ends in '?', --recommendation is one option's label, --no-answer's default a reversible one with waitMinutes.",
       "Ask only if the answer changes the build; a person's chore is `errand raise`, a wait is `issue defer`.",
     ],

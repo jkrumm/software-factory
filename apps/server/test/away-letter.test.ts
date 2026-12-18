@@ -238,8 +238,17 @@ const FORM = {
 }
 
 const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) => {
-  const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, ...patch } }))
+  // a look can no longer be asked: seed one as a spend Decision, then store it as the look an earlier lead raised
+  const { class: wanted = 'look', ...rest } = patch
+  const asked = value(
+    await askDecision(deps, {
+      issueId,
+      attempt: 1,
+      form: { ...FORM, ...rest, class: wanted === 'look' ? 'spend' : wanted },
+    }),
+  )
   if (asked.decision === null) throw new Error(`expected a Decision, got: ${asked.say}`)
+  if (wanted === 'look') await db.sql`UPDATE factory.decisions SET class = 'look' WHERE id = ${asked.decision.id}`
   return asked.decision
 }
 

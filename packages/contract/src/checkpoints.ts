@@ -16,14 +16,14 @@ const iso = z.iso.datetime({ offset: true })
  * the order "Decide and note it"); the exhibit shows the change where prose would narrate it. The limits are the form's:
  * `apps/server/src/domains/checkpoints/decision.ts` refuses each by name, `factory issue ask --help --full` states them.
  */
-export const DECISION_CLASSES = ['spend', 'direction', 'irreversible', 'people', 'security', 'look'] as const
+export const DECISION_CLASSES = ['spend', 'direction', 'irreversible', 'people', 'security'] as const
 export type DecisionClass = (typeof DECISION_CLASSES)[number]
 
 /**
  * Classes that reached the owner once: stored Decisions still hold them, and an ask in one of them, as in none, is the
  * lead's to decide. Only a reader of stored Decisions takes a `StoredDecisionClass`.
  */
-export const RETIRED_DECISION_CLASSES = ['own_surface', 'owner_fact'] as const
+export const RETIRED_DECISION_CLASSES = ['own_surface', 'owner_fact', 'look'] as const
 export const STORED_DECISION_CLASSES = [...DECISION_CLASSES, ...RETIRED_DECISION_CLASSES] as const
 export type StoredDecisionClass = (typeof STORED_DECISION_CLASSES)[number]
 

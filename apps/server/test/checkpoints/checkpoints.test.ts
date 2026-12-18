@@ -367,6 +367,7 @@ describe('whose question it is', () => {
     ['no class', undefined],
     ['own_surface', 'own_surface'],
     ['owner_fact', 'owner_fact'],
+    ['look', 'look'],
   ])(
     "an ask with %s is the lead's: it answers yours, stores nothing and records no asked event",
     async (_, claimed) => {
@@ -404,7 +405,7 @@ describe('whose question it is', () => {
     expect(await rows('decisions')).toBe(0)
   })
 
-  test.each(['spend', 'direction', 'irreversible', 'people', 'security', 'look'])(
+  test.each(['spend', 'direction', 'irreversible', 'people', 'security'])(
     'an ask in the class %s with no default goes straight to the owner: paged, and it waits',
     async (claimed) => {
       const issueId = await workingIssue()
