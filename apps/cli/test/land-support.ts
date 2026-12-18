@@ -217,6 +217,7 @@ export function land(args: string[] = [], env: Record<string, string> = {}, cwd 
       FACTORY_PROJECTS_DIR: join(dir, 'projects'),
       FACTORY_DEPLOY_LOCK_POLL_MS: '20',
       FACTORY_LAND_POLL_MS: '20',
+      FACTORY_LAND_FETCH_PAUSE_MS: '1',
       FACTORY_URL: 'http://127.0.0.1:1',
       FACTORY_TOKEN: 'test-token',
       ...env,
