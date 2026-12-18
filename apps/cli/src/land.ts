@@ -76,6 +76,8 @@ const USAGE =
 type Method = MergeMethod
 /** How often the CI wait first looks again (`FACTORY_LAND_POLL_MS`); the gap then grows to `POLL_CAP` times it. */
 const DEFAULT_POLL_MS = 15_000
+/** The first pause between the three fetches of the default branch (`FACTORY_LAND_FETCH_PAUSE_MS`); the second is 2.5 times it (2 s, then 5 s). */
+const DEFAULT_FETCH_PAUSE_MS = 2_000
 /** The longest CI poll gap, in poll intervals: every land shares the host's one GitHub token, so a long wait must cost few reads. */
 const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
@@ -397,19 +399,24 @@ interface Project {
 async function projectOnBase(
   sh: Shell,
   base: string,
-): Promise<{ file: boolean; merge?: Merger; ship?: Ship; fastCheck?: string; stale: boolean }> {
-  const fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
+): Promise<{ file: boolean; merge?: Merger; ship?: Ship; fastCheck?: string; stale: boolean; staleWhy?: string }> {
+  // one failed fetch of a busy checkout is transient: three tries, a pause between each, before the read counts as stale
+  const pause = number(sh.io.env.FACTORY_LAND_FETCH_PAUSE_MS, DEFAULT_FETCH_PAUSE_MS)
+  let fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
+  for (const wait of [pause, pause * 2.5]) {
+    if (fetched.code === 0) break
+    await sleep(wait)
+    fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
+  }
   // a base that cannot be read must not read as a file that grants nothing (the default would be the looser one); the
   // last fetched copy of it stands in for a fetch that failed, and a copy that may be old never grants the admin merge
   const stale = fetched.code !== 0
+  const staleWhy = lastLines(fetched.err || fetched.out) || `exit ${fetched.code}`
   if (stale && (await sh.run(['git', 'rev-parse', '--verify', '--quiet', `origin/${base}`])).code !== 0)
-    throw new Refused(
-      'setup',
-      `origin/${base} cannot be fetched to read who merges: ${lastLines(fetched.err || fetched.out) || `exit ${fetched.code}`}`,
-      'factory land again',
-    )
+    throw new Refused('setup', `origin/${base} cannot be fetched to read who merges: ${staleWhy}`, 'factory land again')
   const ref = `origin/${base}:project.yaml`
-  if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0) return { file: false, stale }
+  if ((await sh.run(['git', 'cat-file', '-e', ref])).code !== 0)
+    return { file: false, stale, ...(stale ? { staleWhy } : {}) }
   const text = await sh.read(['git', 'show', ref])
   if (text === null) throw new Refused('setup', `${ref} cannot be read`, 'factory land again')
   const doc = parse(text) as { merge?: unknown; ship?: unknown; checks?: Checks } | null
@@ -422,6 +429,7 @@ async function projectOnBase(
     ...(ship ? { ship } : {}),
     ...(fastCheck ? { fastCheck } : {}),
     stale,
+    ...(stale ? { staleWhy } : {}),
   }
 }
 
@@ -581,10 +589,16 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const ship = onBase.file ? onBase.ship : hostLocalShip(repoName)
   // so does the tier that lowers the gate on a rebased head
   const fastCheck = onBase.stale ? undefined : onBase.file ? onBase.fastCheck : hostLocalFastCheck(repoName)
-  // a base read from a copy that may be old fails safe: the approval a person gives is asked for, and no admin merge is granted
-  const merger = onBase.stale
-    ? 'person'
-    : projectMerger({ merge: stated }, onBase.file ? 'file' : hasHostFile ? 'local' : 'defaults')
+  // a base read from a copy that may be old never grants the admin merge (`mergeStated` is false). A committed file in that
+  // copy still says who merges (an unset `merge` is the factory); with no committed file in it, a person's review holds
+  const merger =
+    onBase.stale && !onBase.file
+      ? 'person'
+      : projectMerger({ merge: stated }, onBase.file ? 'file' : hasHostFile ? 'local' : 'defaults')
+  if (onBase.stale)
+    sh.io.err(
+      `land: merge: origin/${base} could not be fetched after 3 tries (${onBase.staleWhy}): who merges (${merger}) is read from the last fetched copy\n`,
+    )
   // a person's approval merges, and only a pull request holds one; `--pr` names a pull request, so an unstated mode is
   // that; a remote that is a local path has no rules to ask
   const mode =

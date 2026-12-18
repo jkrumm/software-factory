@@ -149,6 +149,66 @@ describe("factory land follows the project's merge setting", () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
+  /** A git that fails its next N `fetch` calls (N is the content of `fetch-fails`) and is git otherwise. */
+  async function flakyFetch(): Promise<void> {
+    const real = Bun.which('git')
+    await writeFile(
+      join(dir, 'bin', 'git'),
+      `#!/bin/sh
+if [ "$1" = fetch ]; then
+  left=$(cat "$LAND_STATE/fetch-fails" 2>/dev/null || echo 0)
+  if [ "$left" -gt 0 ]; then
+    echo $((left - 1)) > "$LAND_STATE/fetch-fails"
+    echo "fatal: unable to access origin: connection reset" >&2
+    exit 128
+  fi
+fi
+exec ${real} "$@"
+`,
+      { mode: 0o755 },
+    )
+  }
+
+  test('a fetch that fails on all three tries reads who merges from the last fetched copy: an unset merge is the factory, and no wait is recorded', async () => {
+    await flakyFetch()
+    await writeFile(join(state, 'fetch-fails'), '3')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.err).toContain(
+      'land: merge: origin/master could not be fetched after 3 tries (fatal: unable to access origin: connection reset): who merges (factory) is read from the last fetched copy',
+    )
+    expect(result.code).toBe(0)
+    expect(await calls()).not.toContain('factory issue defer')
+    expect(await calls()).not.toContain('--admin')
+  })
+
+  test('a fetch that fails once and then succeeds says nothing of a stale read', async () => {
+    await flakyFetch()
+    await writeFile(join(state, 'fetch-fails'), '1')
+    const result = await land().done
+    expect(result.err).not.toContain('could not be fetched')
+    expect(result.code).toBe(0)
+    expect(await calls()).not.toContain('factory issue defer')
+  })
+
+  test('a fetch that fails where the base has no committed file stays a person: the wait is recorded', async () => {
+    await git(work, 'checkout', '--quiet', 'master')
+    await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
+    await git(work, 'rm', '--quiet', 'project.yaml')
+    await git(work, 'commit', '--quiet', '-m', 'chore: host-local')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'checkout', '--quiet', BRANCH)
+    await git(work, 'rebase', '--quiet', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await writeFile(join(dir, 'projects', 'work.yaml'), 'name: work\nship:\n  - { via: pr }\n')
+    await flakyFetch()
+    await writeFile(join(state, 'fetch-fails'), '3')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.err).toContain('who merges (person) is read from the last fetched copy')
+    expect(await calls()).toContain('factory issue defer issue_7 --attempt 1')
+  })
+
   test("a branch that deletes the default branch's project.yaml does not drop its merge: person", async () => {
     await setMerge('merge: person\n')
     await git(work, 'rm', '--quiet', 'project.yaml')
