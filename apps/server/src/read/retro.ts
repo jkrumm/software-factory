@@ -10,6 +10,7 @@ import {
   type RetroSample,
   type RetroSession,
   type RetroThroughput,
+  type RetroToolErrors,
   THRESHOLDS,
 } from '@software-factory/contract'
 import { isFlat } from '../kernel/flat.ts'
@@ -29,6 +30,8 @@ import { readTaste } from './retro-taste.ts'
 import { readWorkers } from './retro-workers.ts'
 import { REGRESSION_CAUSES, regressionCause } from './kpis-flow.ts'
 import { windowOf } from './stats.ts'
+import { boundedRead } from './bounded.ts'
+import { USAGE_TIMEOUT_MS } from './usage.ts'
 import { plain } from './words.ts'
 
 /** Issues listed per sample. */
@@ -313,6 +316,63 @@ async function capacityOf(
   }
 }
 
+const ToolOutcomeRow = z.object({
+  lane: z.string(),
+  outcome: z.string().nullable(),
+  kind: z.string().nullable(),
+  n: z.coerce.number(),
+})
+
+/** The calls of a set of tool outcomes, their errors by kind and their calls and errors per lane. */
+function summarizeToolErrors(rows: readonly z.infer<typeof ToolOutcomeRow>[]): RetroToolErrors {
+  const kinds = new Map<string, number>()
+  const lanes = new Map<string, { calls: number; errors: number }>()
+  let calls = 0
+  let errors = 0
+  for (const row of rows) {
+    const lane = lanes.get(row.lane) ?? { calls: 0, errors: 0 }
+    lanes.set(row.lane, lane)
+    lane.calls += row.n
+    calls += row.n
+    if (row.outcome !== 'error') continue
+    const kind = row.kind ?? 'other'
+    lane.errors += row.n
+    errors += row.n
+    kinds.set(kind, (kinds.get(kind) ?? 0) + row.n)
+  }
+  return {
+    calls,
+    errors,
+    kinds: [...kinds].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count),
+    byLane: [...lanes].map(([lane, counts]) => ({ lane, ...counts })).sort((a, b) => b.calls - a.calls),
+  }
+}
+
+/**
+ * The tool calls of the window and how many errored, from the usage side's tool outcomes (usage.tool_outcomes): every lead
+ * session, its subagents and the interactive ones, which the transcripts never held. A call with no result is not counted.
+ * Null when the view is not in this database, the role may not read it or the read runs past its timeout: unmeasured, never zero.
+ */
+export async function toolErrorsOf(sql: SQL, w: Window): Promise<RetroToolErrors | null> {
+  try {
+    return await boundedRead(sql, USAGE_TIMEOUT_MS, async (tx) => {
+      // inside the try: `to_regclass` raises "permission denied for schema usage" when the factory's role has no USAGE on it
+      const [present] = await tx`SELECT to_regclass('usage.tool_outcomes') IS NOT NULL AS present`
+      if (!z.object({ present: z.boolean() }).parse(present).present) return null
+      const rows = await tx`
+        SELECT coalesce(lane, 'unknown') AS lane, outcome,
+          CASE WHEN outcome = 'error' THEN coalesce(error_kind, 'other') END AS kind,
+          count(*) AS n
+        FROM usage.tool_outcomes
+        WHERE ts >= ${w.from} AND ts < ${w.to}
+        GROUP BY 1, 2, 3`
+      return summarizeToolErrors(z.array(ToolOutcomeRow).parse(rows))
+    })
+  } catch {
+    return null
+  }
+}
+
 /**
  * What the weekly retro reads from the database over the last `days` days: the KPI table (with its history, so the window
  * before is in it), the friction counts, the lead sessions with their transcript paths (the CLI reads those), samples of
@@ -375,6 +435,7 @@ export async function readRetro(
     taste: await readTaste(sql, w),
     capacity,
     build,
+    toolErrors: await toolErrorsOf(sql, w),
     throughput: await throughputOf(sql, { now, days, epoch: options.epoch ?? null, queue: options.queue ?? null }),
     settings: await readRetroSettings(sql, w, options.epoch ?? null),
     ...(await readWaste(sql, options.epoch && options.epoch > w.from ? { from: options.epoch, to: w.to } : w)),

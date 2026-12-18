@@ -170,8 +170,8 @@ a breakdown (touches by kind, queued time by reason, why first watches regressed
 that explain it without adding up to it (the asks, the Spec rate, the working share, the dollars per Issue) are `beside`
 it. Its history starts at the counting epoch. The friction counts (`factory read friction`) are not KPIs: each is a count
 of waste with a rule from the same threshold table that files a signal (`domains/improve/friction.ts`). The light-seat
-gate reads its own figures (`factory read seats`). What no table holds (tool calls by category, idle gaps, tool errors, `make check` runs)
-is the transcript pass of `factory retro`. The friction loop's weekly pass files one Issue whose lead reads that bundle,
+gate reads its own figures (`factory read seats`). What no table holds (tool calls by category, idle gaps, `make check` runs)
+is the transcript pass of `factory retro`. The tool errors are the usage side's (`usage.tool_outcomes`, the bundle's `toolErrors`). The friction loop's weekly pass files one Issue whose lead reads that bundle,
 writes a Report (the numbers against last week, the patterns in a sample of transcripts, the ledger of earlier retro
 signals with what each number did) and files one marked signal per change (`docs/architecture.md`, the `friction` loop). The bundle's `workers` hold each model worker's answers over 30 days (`read/retro-workers.ts`): the weekly retro files one signal on agent-workflows for the prompt whose decided answers stood least, from at least ten decided, with its newest five cases.
 

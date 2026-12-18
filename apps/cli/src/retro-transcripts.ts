@@ -22,18 +22,12 @@ export interface IdleKind {
   count: number
   example: string
 }
-export interface ErrorKind {
-  kind: string
-  count: number
-  example: string
-}
 export interface SessionDigestStats {
   issue: string
   attempt: number
   wallSeconds: number
   thinkSeconds: number
   idleSeconds: number
-  toolErrors: number
   makeCheckRuns: number
   userTurns: number
   requests: number
@@ -46,7 +40,6 @@ export interface TranscriptReport {
   idleSeconds: number
   byCategory: Record<string, CategoryCalls>
   idle: IdleKind[]
-  toolErrors: { total: number; perSession: number | null; kinds: ErrorKind[] }
   makeCheckRuns: { total: number; perIssue: number | null }
   perSession: SessionDigestStats[]
   cli: CliReport
@@ -77,22 +70,8 @@ const BASH_CATEGORIES: readonly (readonly [string, RegExp])[] = [
   ['install/build', /\bbun\s+(install|run build)|npm (ci|install)|make\s+build/],
 ]
 
-// Tool-error kinds, first match wins; anything unmatched is 'other'.
-const ERROR_KINDS: readonly (readonly [string, RegExp])[] = [
-  ['blocked sleep', /Blocked: sleep\b/],
-  ['hook denied', /hook error|hook denied|denied by (a )?hook|permission (to use|denied)|doesn't want to proceed/i],
-  ['file not read yet / not found', /File has not been read yet|No such file or directory|File does not exist|ENOENT/i],
-  ['edit string not found', /String to replace not found|old_string|Could not find oldString|found \d+ matches/i],
-  ['input validation', /InputValidationError|tool_use_error/],
-  ['timeout', /timed out|timeout/i],
-  ['command exit non-zero', /^Exit code \d+/],
-]
-const OTHER_ERROR = 'other'
-
 const bashCategory = (command: string): string =>
   BASH_CATEGORIES.find(([, re]) => re.test(command))?.[0] ?? 'bash other'
-
-const errorKindOf = (text: string): string => ERROR_KINDS.find(([, re]) => re.test(text))?.[0] ?? OTHER_ERROR
 
 const clip = (text: string, max = EXAMPLE_CHARS): string => text.slice(0, max).replaceAll('\n', ' ')
 
@@ -130,7 +109,6 @@ interface Analysis {
   header: string
   categories: Map<string, CategoryCalls>
   idleGaps: { kind: string; seconds: number; example: string }[]
-  errors: { kind: string; example: string }[]
   cli: CliInvocation[]
 }
 
@@ -160,7 +138,6 @@ const toolUse = (b: Json): { category: string; short: string } => {
 class Tally {
   readonly categories = new Map<string, CategoryCalls>()
   readonly idleGaps: Analysis['idleGaps'] = []
-  readonly errors: Analysis['errors'] = []
   readonly requests = new Set<string>()
   readonly lines: string[] = []
   readonly cli = new CliLog()
@@ -170,7 +147,6 @@ class Tally {
   think = 0
   idle = 0
   userTurns = 0
-  toolErrors = 0
   makeCheckRuns = 0
 
   touch(at: number): void {
@@ -192,15 +168,13 @@ class Tally {
     this.lines.push(`${stamp(at)} LEAD: ${text.trim().slice(0, 500)}`)
   }
 
-  /** A finished tool call: its time lands in its category, an error in the error kinds. */
+  /** A finished tool call: its time lands in its category; an error keeps its text in the digest line. */
   toolDone(call: { start: number; category: string; short: string; text: string; error: boolean }): void {
     const entry = this.categories.get(call.category) ?? { calls: 0 }
     entry.calls++
     this.categories.set(call.category, entry)
     let tail = ''
     if (call.error) {
-      this.toolErrors++
-      this.errors.push({ kind: errorKindOf(call.text), example: clip(call.text) })
       tail = ` ERR: ${call.text.slice(0, 300).replaceAll('\n', ' ')}`
     } else if (/^(make|factory|gh|merge|agw|subagent)/.test(call.category)) {
       tail = ` -> ${call.text.slice(-160).replaceAll('\n', ' ')}`
@@ -385,7 +359,7 @@ function analyze(session: TranscriptSession): Analysis | null {
   const tally = new Tally()
   if (isOpenCodeExport(raw)) readOpenCode(raw, tally)
   else readClaude(raw, tally)
-  const { categories, idleGaps, errors, requests, lines, think, idle, userTurns, toolErrors, makeCheckRuns } = tally
+  const { categories, idleGaps, requests, lines, think, idle, userTurns, makeCheckRuns } = tally
   const { first, last } = tally
 
   if (first === null) return null
@@ -397,7 +371,6 @@ function analyze(session: TranscriptSession): Analysis | null {
     wallSeconds,
     thinkSeconds: think,
     idleSeconds: idle,
-    toolErrors,
     makeCheckRuns,
     userTurns,
     requests: requests.size,
@@ -410,9 +383,9 @@ function analyze(session: TranscriptSession): Analysis | null {
   const min = (s: number): string => (s / 60).toFixed(0)
   const header =
     `# ${session.issue} attempt ${session.attempt} model=${session.model} wall=${min(wallSeconds)}min ` +
-    `think=${min(think)}min idle=${min(idle)}min errors=${toolErrors} ` +
+    `think=${min(think)}min idle=${min(idle)}min ` +
     `prompts=${userTurns} requests=${requests.size}\n# calls by category: ${top}`
-  return { stats, lines, header, categories, idleGaps, errors, cli: tally.cli.invocations }
+  return { stats, lines, header, categories, idleGaps, cli: tally.cli.invocations }
 }
 
 const digestText = (a: Analysis): string => `${a.header}\n${a.lines.join('\n')}\n`
@@ -423,7 +396,6 @@ const emptyStats = (s: TranscriptSession): SessionDigestStats => ({
   wallSeconds: 0,
   thinkSeconds: 0,
   idleSeconds: 0,
-  toolErrors: 0,
   makeCheckRuns: 0,
   userTurns: 0,
   requests: 0,
@@ -444,14 +416,12 @@ export function transcriptPass(
   const seen = new Set<string>()
   const byCategory = new Map<string, CategoryCalls>()
   const idle = new Map<string, IdleKind>()
-  const kinds = new Map<string, ErrorKind>()
   const perSession: SessionDigestStats[] = []
   const cliSessions: CliInvocation[][] = []
   const makeCheckIssues = new Set<string>()
   let read = 0
   let unreadable = 0
   let wallSeconds = 0
-  let toolErrors = 0
   let makeCheckRuns = 0
   let thinkSeconds = 0
   let idleSeconds = 0
@@ -467,7 +437,6 @@ export function transcriptPass(
     }
     read++
     wallSeconds += a.stats.wallSeconds
-    toolErrors += a.stats.toolErrors
     makeCheckRuns += a.stats.makeCheckRuns
     thinkSeconds += a.stats.thinkSeconds
     idleSeconds += a.stats.idleSeconds
@@ -485,11 +454,6 @@ export function transcriptPass(
       entry.count++
       idle.set(g.kind, entry)
     }
-    for (const e of a.errors) {
-      const entry = kinds.get(e.kind) ?? { kind: e.kind, count: 0, example: e.example }
-      entry.count++
-      kinds.set(e.kind, entry)
-    }
     if (options.digestDir && (!options.digestIssues || options.digestIssues.includes(session.issue))) {
       appendFileSync(join(options.digestDir, `${session.issue}.txt`), digestText(a))
     }
@@ -503,11 +467,6 @@ export function transcriptPass(
     idleSeconds,
     byCategory: Object.fromEntries(byCategory),
     idle: [...idle.values()].sort((a, b) => b.seconds - a.seconds),
-    toolErrors: {
-      total: toolErrors,
-      perSession: orNull(toolErrors, read),
-      kinds: [...kinds.values()].sort((a, b) => b.count - a.count),
-    },
     makeCheckRuns: {
       total: makeCheckRuns,
       perIssue: orNull(makeCheckRuns, new Set(perSession.map((s) => s.issue)).size),

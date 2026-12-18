@@ -54,6 +54,7 @@ beforeAll(() => {
     ledger: [],
     taste: { verdicts: [], decisions: [], annotations: [] },
     capacity: null,
+    toolErrors: null,
     build: { repos: [], unreadable: [], figures: [] },
     throughput: {
       hours: 168,
@@ -137,6 +138,17 @@ beforeAll(() => {
   }
 })
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+test('the bundle carries the usage side tool errors with or without the transcript pass', () => {
+  const toolErrors = {
+    calls: 4,
+    errors: 1,
+    kinds: [{ kind: 'timeout', count: 1 }],
+    byLane: [{ lane: 'lead', calls: 4, errors: 1 }],
+  }
+  expect(bundleOf({ ...model, toolErrors }, { transcripts: false }).toolErrors).toEqual(toolErrors)
+  expect(bundleOf({ ...model, toolErrors }, { transcripts: true }).toolErrors).toEqual(toolErrors)
+})
 
 test('the bundle adds the transcript pass to the database half, counts a session with no transcript, and writes a digest per sampled Issue', () => {
   expect(sampledIssues(model.samples)).toEqual(['issue_7'])

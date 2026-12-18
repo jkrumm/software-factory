@@ -2679,6 +2679,17 @@ export const RetroSetting = z
   .meta({ id: 'RetroSetting' })
 export type RetroSetting = z.infer<typeof RetroSetting>
 
+/** The tool calls of the window and how many errored, from the usage side: every lead session, its subagents and the interactive ones. */
+export const RetroToolErrors = z.strictObject({
+  calls: z.number().int(),
+  errors: z.number().int(),
+  /** the error kinds (usage-tracker's error_kind; an error with none counts as `other`), most frequent first */
+  kinds: z.array(z.strictObject({ kind: z.string(), count: z.number().int() })),
+  /** calls and errors per lane, busiest first */
+  byLane: z.array(z.strictObject({ lane: z.string(), calls: z.number().int(), errors: z.number().int() })),
+})
+export type RetroToolErrors = z.infer<typeof RetroToolErrors>
+
 /**
  * What the weekly retro reads, all of it from the event log and the tables (no model): the KPI table with its history, the
  * friction counts, the lead sessions with their transcripts (the CLI reads those: `factory retro`), samples of Issues worth
@@ -2706,6 +2717,8 @@ export const RetroModel = z
     capacity: RetroCapacity.nullable(),
     /** what each repo's local checks and CI cost over the window */
     build: RetroBuild,
+    /** the tool calls of the window and their errors from the usage side; null when the usage view is not in this database */
+    toolErrors: RetroToolErrors.nullable(),
     /** where the host's memory and the leads' hours went over the window */
     throughput: RetroThroughput,
     /** the owner's caps that held Issues back, the most binding minutes first */
