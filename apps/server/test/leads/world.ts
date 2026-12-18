@@ -246,11 +246,8 @@ export interface World {
   mergeGuard: boolean | null
   /** who merges and the rules paths the stored project answers with; null: it states neither */
   mergePolicy: MergePolicy | null
-  /** whether the role table has the cheap reviewer row, and whether the tripwire has handed it every review */
-  reviewerCheap: boolean
   /** the `stub` role row is gone from the table (refused) */
   stubGone: boolean
-  reviewerTakesAll: boolean
   seatError: PortError | null
   /** the account the fake capacity gives every attempt */
   seatAccount: string
@@ -326,9 +323,7 @@ export async function startWorld(): Promise<World> {
     workProject: false,
     mergeGuard: null,
     mergePolicy: null,
-    reviewerCheap: false,
     stubGone: false,
-    reviewerTakesAll: false,
     seatError: null,
     seatAccount: 'default',
     windowReset: null,
@@ -363,17 +358,15 @@ export async function startWorld(): Promise<World> {
         ? ok({ tier: 'sonnet' as const, effort: 'high' as const })
         : name === 'light'
           ? ok({ tier: 'haiku' as const, effort: 'high' as const })
-          : name === 'reviewer-cheap' && world.reviewerCheap
-            ? ok({ tier: 'haiku' as const, effort: 'high' as const })
-            : name === 'strong'
-              ? ok({ tier: 'opus' as const, effort: 'high' as const })
-              : name === 'deep'
-                ? ok({ tier: 'opus' as const, effort: 'max' as const })
-                : name === 'open-light' || name === 'open-lead' || name === 'open-strong'
-                  ? ok({ tier: name, effort: 'high' as const, program: 'opencode' })
-                  : name === 'stub' && !world.stubGone
-                    ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
-                    : err(portError('refused', `no role "${name}"`)),
+          : name === 'strong'
+            ? ok({ tier: 'opus' as const, effort: 'high' as const })
+            : name === 'deep'
+              ? ok({ tier: 'opus' as const, effort: 'max' as const })
+              : name === 'open-light' || name === 'open-lead' || name === 'open-strong'
+                ? ok({ tier: name, effort: 'high' as const, program: 'opencode' })
+                : name === 'stub' && !world.stubGone
+                  ? ok({ tier: 'open' as const, effort: 'high' as const, program: 'stub' })
+                  : err(portError('refused', `no role "${name}"`)),
   }
   const seats: Seats = {
     seat: async () => (world.seatError ? err(world.seatError) : ok({ account: world.seatAccount })),
@@ -410,7 +403,6 @@ export async function startWorld(): Promise<World> {
       work: async () => ok(world.workProject),
     },
     mergeGuard: { has: async () => world.mergeGuard },
-    reviewerTakesAll: async () => world.reviewerTakesAll,
     roles,
     seats,
     claims: world.claims,
@@ -465,9 +457,7 @@ export async function startWorld(): Promise<World> {
     world.workProject = false
     world.mergeGuard = null
     world.mergePolicy = null
-    world.reviewerCheap = false
     world.stubGone = false
-    world.reviewerTakesAll = false
     world.seatError = null
     world.seatAccount = 'default'
     world.windowReset = null

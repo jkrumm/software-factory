@@ -70,7 +70,6 @@ export * from './generated-drift.ts'
 export { conflictOnly, type ConflictOnly } from './conflict-resolution.ts'
 export * from './landing.ts'
 export * from './plan-only.ts'
-export * from './reviewer.ts'
 export * from './lane.ts'
 export * from './merge-line.ts'
 export { Health, HealthLine, HealthLoop, Heartbeat } from './health.ts'
@@ -89,13 +88,6 @@ export {
   ROLE_NAME,
   RoleEntry,
   RoleList,
-  REVIEWER_CHEAP_ROLE,
-  REVIEWER_ROLE,
-  REVIEWER_START_SHARE,
-  REVIEWER_TRIPWIRE_DAYS,
-  REVIEWER_TRIPWIRE_POINTS,
-  REVIEWER_TRIPWIRE_REVIEWS,
-  REVIEWER_WINDOW_MIN_ISSUES,
   RoleName,
   type RoleRow,
   type RoleTable,

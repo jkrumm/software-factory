@@ -89,8 +89,6 @@ export interface BriefInput {
   light?: string | null
   /** a filed seat that asked for the move-up: the lead is told how to say it is out of its depth, without a claim about the work */
   moveUp?: boolean
-  /** the reviewer seat section (`domains/leads/reviewer.ts`); absent when the role table has no cheap reviewer row, and on a program whose reviewer takes no seat */
-  reviewer?: string | null
   /** the section a lead program adds to the orders (`LeadProgram.brief`); absent on Claude Code */
   program?: string | null
   /** a lead-row seat filed with the move-up: if its lead is out of its depth, its `--reason` is the handover to the strong row */
@@ -298,7 +296,6 @@ You run on the lead row, filed with the move-up: work as you would on any Issue.
 ${seat} Keep the change as small as the finding. A red check hands over only when your own change causes it: before you hand over for one, run the failing step without your change. Red there too is not depth: file it for the repo it belongs to (\`factory signal file\`) unless an open Issue already holds it, wait with \`factory issue defer ${issue.id}\` (\`--after\` that Issue, else \`--until\` an hour from now), then rebase and run the check again. If it needs a design choice or more than a few files, or your change makes the check red and you cannot make it pass, do not push on: run \`factory issue block ${issue.id} --attempt ${input.attempt} --out-of-depth --reason "<what makes it bigger than it looked>"\`, push your branch first, and end the turn. A stronger lead takes it over from your branch. A second stall or a second refused ship moves it up too.`)
   }
   if (input.program) parts.push(input.program)
-  if (input.reviewer) parts.push(input.reviewer)
   if (input.movedUp) {
     const { attempt, why, lastWords, handover, step } = input.movedUp
     if (step === 'lead') {

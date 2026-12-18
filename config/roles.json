@@ -5,8 +5,6 @@
     "strong": { "tier": "opus", "effort": "high" },
     "implementer": { "tier": "haiku", "effort": "high" },
     "verifier": { "tier": "haiku", "effort": "high" },
-    "reviewer": { "tier": "sonnet", "effort": "medium" },
-    "reviewer-cheap": { "tier": "haiku", "effort": "high" },
     "Explore": { "tier": "haiku", "effort": "high" },
     "member-queue-manager": { "tier": "opus", "effort": "high" },
     "member-basalt-maintainer": { "tier": "sonnet", "effort": "high" },

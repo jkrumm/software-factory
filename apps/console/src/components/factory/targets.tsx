@@ -40,9 +40,6 @@ import {
   MEANING,
   targetStatus,
   targetTally,
-  reviewerCells,
-  reviewerTripwireWords,
-  REVIEWER_LABEL,
   tripwireWords,
   deliveryRows,
   WINDOW_DAYS,
@@ -363,18 +360,6 @@ const SEAT_COLUMNS = [
   { key: 'movedUp', label: 'Moved up' },
 ] as const
 
-const REVIEWER_COLUMNS = [
-  { key: 'seat', label: 'Seat' },
-  { key: 'reviews', label: 'Reviews' },
-  { key: 'findings', label: 'Findings per review' },
-  { key: 'applied', label: 'Applied' },
-  { key: 'rounds', label: 'Rounds until clean' },
-  { key: 'firstPass', label: 'First verification pass' },
-  { key: 'regressions', label: 'Regressed Issues' },
-  { key: 'cost', label: 'Cost per review' },
-  { key: 'wall', label: 'Wall time p50' },
-] as const
-
 /** A panel holding one table: its name for screen readers, the column heads (the first reads left, the rest right) and the body rows. */
 function PanelTable({
   caption,
@@ -406,42 +391,6 @@ function PanelTable({
     </Table>
   )
   return <Card>{wrap ? table : <ScrollArea orientation="horizontal">{table}</ScrollArea>}</Card>
-}
-
-function ReviewerSection({ model }: { model: SeatsModel }) {
-  return (
-    <div>
-      <Section level={3} title="Reviewers" aside="The two reviewer seats over the reviews recorded in the window">
-        <div className="grid gap-2">
-          <PanelTable
-            caption="Reviews recorded in the window, by the seat they ran on"
-            heads={['Reviewer', ...REVIEWER_COLUMNS.map((c) => c.label)]}
-          >
-            {model.reviewers.rows.map((row) => {
-              const cells = reviewerCells(row)
-              return (
-                <tr key={row.seat} className="border-t">
-                  <th scope="row" className={ROW_HEAD}>
-                    {REVIEWER_LABEL[row.seat]}
-                  </th>
-                  {REVIEWER_COLUMNS.map((column) => (
-                    <td key={column.key} className={CELL}>
-                      {cells[column.key]}
-                    </td>
-                  ))}
-                </tr>
-              )
-            })}
-          </PanelTable>
-          {reviewerTripwireWords(model.reviewers).map((line) => (
-            <p key={line} className="text-sm text-muted-foreground">
-              {line}
-            </p>
-          ))}
-        </div>
-      </Section>
-    </div>
-  )
 }
 
 function SeatSection({ model }: { model: SeatsModel }) {
@@ -528,7 +477,7 @@ function useDays() {
 
 /**
  * The six KPIs against their targets in one band, with the window's choice and "N of M targets met" beside the heading,
- * and under them, closed, what the seats, the reviewers, the finders and the judges did in the window.
+ * and under them, closed, what the seats, the finders and the judges did in the window.
  */
 export function TargetsSection() {
   const { days, setDays } = useDays()
@@ -558,14 +507,9 @@ export function TargetsSection() {
           <ImproveSkeleton />
         )}
         {model ? (
-          <Fold title="Seats, reviewers, finders and judges">
+          <Fold title="Seats, finders and judges">
             <div className="grid gap-8">
-              {seats.data ? (
-                <>
-                  <SeatSection model={seats.data} />
-                  <ReviewerSection model={seats.data} />
-                </>
-              ) : null}
+              {seats.data ? <SeatSection model={seats.data} /> : null}
               <FindersTable model={finders.data} />
               <JudgmentsSection model={judgments.data} />
               <FindersSection model={finders.data} />

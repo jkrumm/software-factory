@@ -1,7 +1,6 @@
-import { type Effort, type Tier } from '@software-factory/contract'
+import { EFFORTS, type Effort, TIERS, type Tier } from '@software-factory/contract'
 import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
-import { reviewSeat } from '../domains/leads/reviewer.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
 import type { AcceptanceEvidence, CommitsEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
 import { proveWorkflows } from '../domains/quality/workflows.ts'
@@ -17,7 +16,7 @@ import {
 import type { QualityStore, StoredEvidence, UndisposedAnnotation } from '../domains/quality/store.ts'
 import type { AnyIssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
-import { type AppliedRecord, replay } from '../domains/work/machine.ts'
+import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { type IdSource, type IssueId, issueNumber } from '../kernel/ids.ts'
@@ -53,11 +52,6 @@ export interface ShipDeps {
   signal: AbortSignal
   /** the names of the Issue's alerts that are down now; unset: none is read and no ship is held for an alert */
   alertsDown?: (issueId: IssueId) => Promise<readonly string[]>
-  /** the role table's `reviewer` and `reviewer-cheap` rows, for the seat a review's record names; unset or null: no review is recorded with a seat */
-  reviewerRows?: () => Promise<{
-    cheap: { tier: Tier; effort: Effort }
-    reviewer: { tier: Tier; effort: Effort }
-  } | null>
 }
 
 export interface ShipInput {
@@ -202,37 +196,38 @@ async function shipCommits(
   )
 }
 
-/** The reviewer row the attempt's lead was assigned when it started (`lead_started`'s payload), or null: none was recorded. */
-function assignedReviewer(history: readonly AppliedRecord[], attempt: number): string | null {
-  const started = history.findLast(
-    (record) => record.kind === 'lead_started' && (record.payload as { attempt?: number }).attempt === attempt,
-  )
-  const reviewer = (started?.payload as { reviewer?: unknown } | undefined)?.reviewer
-  return typeof reviewer === 'string' ? reviewer : null
+const tierWord = (word: string): Tier | null => TIERS.find((tier) => tier === word) ?? null
+const effortWord = (word: string): Effort | null => EFFORTS.find((effort) => effort === word) ?? null
+
+/**
+ * The seat a review ran on, as agw's own `routed` answer names it: the tier and effort words of its route table. Where
+ * agw named a model id or no seat, the review has none: the factory records what agw said and chooses nothing.
+ */
+function seatOfRouted(
+  routed: { model: string; effort: string } | null,
+): { role: 'reviewer'; tier: Tier; effort: Effort } | null {
+  const tier = routed ? tierWord(routed.model) : null
+  const effort = routed ? effortWord(routed.effort) : null
+  return tier && effort ? { role: 'reviewer', tier, effort } : null
 }
 
 /**
- * The review evidence with its reviews' records: each covering thread of agw's ledger, with the seat it ran on (the
- * assigned row's, or agw's own for a deep review), and the row the lead was assigned. A ledger that cannot be read leaves
- * the evidence as it is; a record is a measure and never a gate.
+ * The review evidence with its reviews' records: each covering thread of agw's ledger, with the seat agw named for it. A
+ * ledger that cannot be read leaves the evidence as it is; a record is a measure and never a gate.
  */
 async function withThreads(
   deps: ShipDeps,
-  input: { repo: string; review: ReviewEvidence; jobs: readonly string[]; reviewer: string | null },
+  input: { repo: string; review: ReviewEvidence; jobs: readonly string[] },
 ): Promise<ReviewEvidence> {
-  if (!input.reviewer) return input.review
-  const rows = deps.reviewerRows ? await deps.reviewerRows() : null
-  if (!rows || !deps.review.threads || input.jobs.length === 0) return { ...input.review, reviewer: input.reviewer }
+  if (!deps.review.threads || input.jobs.length === 0) return input.review
   const read = await deps.review.threads({ repo: input.repo, jobs: input.jobs })
-  if (!read.ok) return { ...input.review, reviewer: input.reviewer }
-  const reviewer = input.reviewer
+  if (!read.ok) return input.review
   return {
     ...input.review,
-    reviewer,
-    threads: read.value.map((thread) => ({
-      ...thread,
-      seat: reviewSeat({ assigned: reviewer, tier: thread.tier, routed: thread.routed, rows }),
-    })),
+    threads: read.value.map(({ routed, ...thread }) => {
+      const seat = seatOfRouted(routed)
+      return { ...thread, routed, ...(seat ? { seat } : {}) }
+    }),
   }
 }
 
@@ -312,13 +307,11 @@ async function judge(
   issue: Issue,
   input: ShipInput,
   context: {
-    reviewer: string | null
     afterCiRegression: boolean
     afterAlert: readonly string[] | null
     filedAt: Date | null
   },
 ): Promise<Judged> {
-  const { reviewer } = context
   const refuse = (why: string): Judged => ({
     verdict: { accepted: false, error: `ship refused: ${why}` },
     reported: input.commits,
@@ -427,7 +420,7 @@ async function judge(
       commits: verdict.commits,
       prHead: ci?.read?.headSha,
     }),
-    review: await withThreads(deps, { repo, review: verdict.review, jobs: review.read?.jobs ?? [], reviewer }),
+    review: await withThreads(deps, { repo, review: verdict.review, jobs: review.read?.jobs ?? [] }),
   })
 }
 
@@ -473,7 +466,6 @@ export async function shipIssue(
       storedCommits: stored?.kind === 'commits' ? stored.payload : null,
       specOwed: issue.checkpoint === 'gate' && !(await quality.specSubmitted(input.issueId)),
       annotationsOwed: await quality.undisposedAnnotations(input.issueId),
-      reviewer: assignedReviewer(history, input.attempt),
       afterCiRegression: regressedOnCi(view.watches),
       afterAlert: afterAlertRegression(history, view.watches, view.ships),
       filedAt: history[0]?.at ?? null,
@@ -487,7 +479,6 @@ export async function shipIssue(
     storedCommits,
     specOwed,
     annotationsOwed: owed,
-    reviewer,
     afterCiRegression,
     afterAlert,
     filedAt,
@@ -527,7 +518,7 @@ export async function shipIssue(
     ? { verdict: { accepted: false, error: SPEC_OWED }, reported: input.commits }
     : owed.length > 0
       ? { verdict: { accepted: false, error: annotationsOwed(owed) }, reported: input.commits }
-      : await judge(deps, issue, input, { reviewer, afterCiRegression, afterAlert, filedAt })
+      : await judge(deps, issue, input, { afterCiRegression, afterAlert, filedAt })
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality }) => {
     const at = deps.clock.now()
     const ship = {

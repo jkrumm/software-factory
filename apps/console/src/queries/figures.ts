@@ -21,7 +21,7 @@ export function useKpis(days: number) {
   return useQuery(kpisQuery(days))
 }
 
-/** The light-seat and cheap-reviewer gates' figures over the last `days` days. */
+/** The light-seat gate's figures over the last `days` days. */
 const seatsQuery = (days: number) =>
   liveQuery(queryOptions({ queryKey: ['seats', days], queryFn: ({ signal }) => fetchSeats(days, signal) }), streamFed)
 

@@ -18,7 +18,7 @@ import { QUEUE_GROUPS, admissionWaits, hoursByKind, isWait, queuedHours } from '
 import { cycleBesideFigures, SHIPPED_OUTCOMES } from './kpis-cycle.ts'
 import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from './kpis-flow.ts'
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
-import { costBySeat, recordsOfSessions, spawnSessionIds, USAGE_TIMEOUT_MS, type SeatCost } from './usage.ts'
+import { recordsOfSessions, spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
 
 /** The owner's actions on an Issue that the factory should have settled; the events that count are these kinds. */
 export const TOUCH_EVENTS = ['noted', 'woken', 'cancelled', 'reopened'] as const
@@ -515,35 +515,6 @@ export async function costOfIssues(sql: SQL, issues: readonly string[], timeoutM
         SELECT coalesce(sum(r.cost_usd), 0)::float8 AS cost FROM ${recordsOfSessions(tx, ids, spawned)}`
       return z.object({ cost: z.coerce.number() }).parse(sum).cost
     })
-  } catch {
-    return null
-  }
-}
-
-/**
- * The reviewer-agent dollars (the usage side's tool `reviewer`) of these Issues' sessions, split by the seat that ran
- * them: the haiku tier is the cheap seat, any other the rest. Null when the usage schema cannot be read.
- */
-export async function reviewerCostOfIssues(
-  sql: SQL,
-  issues: readonly string[],
-  timeoutMs = USAGE_TIMEOUT_MS,
-): Promise<{ cheap: number; plain: number } | null> {
-  if (issues.length === 0) return { cheap: 0, plain: 0 }
-  try {
-    const sessions = await boundedRead(sql, timeoutMs, async (tx) => {
-      const [row] =
-        await tx`SELECT to_regclass('usage.sessions') IS NOT NULL AND to_regclass('usage.records_unique') IS NOT NULL AS present`
-      return z.object({ present: z.boolean() }).parse(row).present ? await sessionsOfIssues(tx, [...issues]) : null
-    })
-    if (sessions === null) return null
-    const seats = await costBySeat(sql, { sessions, timeoutMs })
-    const reviewer = seats.filter((seat) => seat.tool === 'reviewer')
-    const sum = (rows: SeatCost[]) => rows.reduce((total, seat) => total + seat.cost, 0)
-    return {
-      cheap: sum(reviewer.filter((seat) => seat.model.includes('haiku'))),
-      plain: sum(reviewer.filter((seat) => !seat.model.includes('haiku'))),
-    }
   } catch {
     return null
   }

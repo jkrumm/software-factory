@@ -65,8 +65,6 @@ import {
   ProjectPageModel,
   ProjectSetupModel,
   type QueueReason as QueueReasonSchema,
-  type Effort,
-  type Tier,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
@@ -144,11 +142,6 @@ export interface ReadModelDeps {
   seatTable?: SeatTable
   /** the accounts' reset ledger for the figure `quota_at_reset` beside `queue_wait_p90` (`packages/accounts`); absent, that figure is left out */
   quotaAtReset?: QuotaAtResetReader
-  /** the role table's reviewer rows, for the Improve screen's reviewer table; absent or null, its numbers have no tier words */
-  reviewerRows?: () => Promise<{
-    cheap: { tier: Tier; effort: Effort }
-    reviewer: { tier: Tier; effort: Effort }
-  } | null>
   /** when the open seat takes work and whether the Claude accounts are short now (`claudeShort`, null: unread); absent, the seats read says `always` */
   openState?: () => Promise<SeatsModel['open']>
   /** the host's load and memory with the admission ceilings; null when the capacity use case cannot read them */
@@ -996,7 +989,6 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
               now: now(),
               days: days(query),
               epoch: deps.epoch ?? null,
-              reviewerRows: await deps.reviewerRows?.().catch(() => null),
               open: (await deps.openState?.().catch(() => null)) ?? { when: 'always', claudeShort: null },
             }),
           ),
@@ -1008,7 +1000,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.seats',
           summary:
-            "the light-seat and cheap-reviewer gates over the last days (1 to 90, default 7): Issues by the seat their first lead ran on, each row with its fix-follow share, the seat mix (share by tier, the light row's move-ups by size) and the five windows before it, the reviewer seats side by side, and the two tripwires that decide on them",
+            "the light-seat gate over the last days (1 to 90, default 7): Issues by the seat their first lead ran on, each row with its fix-follow share, the seat mix (share by tier, the light row's move-ups by size) and the five windows before it, and the tripwire that decides on it",
         },
       },
     )

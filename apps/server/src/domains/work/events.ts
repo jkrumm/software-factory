@@ -101,7 +101,7 @@ export const PAYLOADS = {
         landing: z.literal(true).optional(),
       })
       .optional(),
-    /** the reviewer row the lead's reviews were assigned (`reviewer` or `reviewer-cheap`, `domains/leads/reviewer.ts`); old events carry none */
+    /** the reviewer row the lead's reviews were assigned (`reviewer` or `reviewer-cheap`); events of 2026-11-17 to 2026-12-18 carry it, nothing writes it now */
     reviewer: text.optional(),
   }),
   /** the attempt's lead was refused at its start, or ended */

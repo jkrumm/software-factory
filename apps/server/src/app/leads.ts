@@ -77,8 +77,6 @@ export interface LeadDeps {
     /** every Claude account is closed on its weekly window now; read only under `claude-short`, and unset reads as false */
     claudeShort?(): Promise<boolean>
   }
-  /** whether the cheap reviewer row takes every non-deep review (`domains/leads/reviewer.ts`'s tripwire); unset: the starting share */
-  reviewerTakesAll?: () => Promise<boolean>
   /** what a lead's program says about its processes and hooks; unset or undefined: no helpers, every event */
   programTraits?: (program: string) => Pick<LeadProgram, 'helpers' | 'events' | 'backgroundIsProcess'> | undefined
   /** the section of the brief a program adds (`LeadProgram.brief`); unset or null: none */

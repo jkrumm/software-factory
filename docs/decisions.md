@@ -214,7 +214,11 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   three, else `s`). At the first reading `l` is about 0.15 and `s` 2.7, so `m*` is about 94 %: cost alone allows almost any
   share, and (a) and (c) carry the gate. Cost: a first-watch regression on light still counts in (a) and (c) and moves the
   Issue up; the figures are over three days, so a quiet stretch of rule-class Issues leaves the gate closed.
-- **NL39 The reviewer runs on the cheap tier for a share of real reviews (Issue 2027, 2026-11-17).** The owner asked to
+- **NL39 The reviewer runs on the cheap tier for a share of real reviews (Issue 2027, 2026-11-17).** *Retired 2026-12-18
+  (Issue 8134): agw's `SEATS` table alone sets a review's seat (standard on haiku); the factory assigns no reviewer row,
+  keeps no tripwire and shows no reviewer card, and records each review's seat from agw's own `routed` answer. Events
+  of 2026-11-17 to 2026-12-18 keep their optional `reviewer` fields. Revert: restore `domains/leads/reviewer.ts` and the
+  brief section from git. What follows is the record of that time.* The owner asked to
   try haiku at high effort as the reviewer: the model picker's table of 2026-11-16 puts it at 29.9 against 30.8 for
   sonnet at medium, at about a fifth of the cost per task. The one offline eval against it (agent-workflows, late October,
   12 paired cases) decides nothing, and the rule is no offline eval: ship it and measure. Leads run `/review` themselves

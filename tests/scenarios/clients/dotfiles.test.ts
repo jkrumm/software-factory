@@ -124,7 +124,6 @@ describe('rd', () => {
     implementer: ['haiku', 'high'],
     light: ['haiku', 'high'],
     verifier: ['haiku', 'high'],
-    reviewer: ['sonnet', 'medium'],
     Explore: ['haiku', 'high'],
   } as const
 
