@@ -20,7 +20,7 @@ A `--` flag its verb does not declare (in its usage line, or at the start of a d
 | What | Where |
 |-|-|
 | Registry | `$CLAUDE_ACCOUNTS_REGISTRY`, else `~/.config/claude-accounts/registry.json` when it exists, else the dotfiles checkout's `config/claude-accounts.json` |
-| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.backoff.json`, `.refresh.claim`, `.relogin-ask.json`, `.relogin-push.json`; `peer-streak.json` and `peer-push.json` (the peer import, one per machine); `feeds.jsonl` (one line per statusline feed: account, the config dir and how it resolved, session id and pid, the figures, `w_refused`; 256 KiB, then `feeds.jsonl.1`) |
+| Quota cache | `~/.cache/claude-accounts/` (`$CLAUDE_ACCOUNTS_CACHE_DIR`): `<id>.sample.json`, `.exhausted.json`, `.auth.json`, `.verified.json`, `.statusline.json`, `.endpoint.json`, `.backoff.json`, `.blocked.json`, `.refresh.claim`, `.relogin-ask.json`, `.relogin-push.json`; `peer-streak.json` and `peer-push.json` (the peer import, one per machine); `feeds.jsonl` (one line per statusline feed: account, the config dir and how it resolved, session id and pid, the figures, `w_refused`; 256 KiB, then `feeds.jsonl.1`) |
 | Pick log | `~/.local/share/claude-accounts/picks.jsonl` (`$CLAUDE_ACCOUNTS_PICKS`); usage tracker, the browser extension and the dashboards read it |
 | History | `~/.local/share/claude-accounts/` (`$CLAUDE_ACCOUNTS_HISTORY` is the directory): `samples-YYYY-MM.jsonl` and `resets.jsonl` (§History) |
 | Mode overrides | `~/.local/share/claude-accounts/modes.json` (`$CLAUDE_ACCOUNTS_MODES`) and its audit `modes.jsonl` (§Modes) |

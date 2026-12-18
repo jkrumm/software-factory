@@ -58,7 +58,7 @@ export function writeAtomic(path: string, data: string): void {
 }
 
 // ── Per-account cache files ────────────────────────────────────────────────────────────────────────────────────
-// <id>.sample.json · <id>.exhausted.json · <id>.auth.json · <id>.statusline.json (last statusline feed) · <id>.backoff.json · <id>.refresh.claim. Every writer replaces only its own
+// <id>.sample.json · <id>.exhausted.json · <id>.auth.json · <id>.statusline.json (last statusline feed) · <id>.backoff.json · <id>.blocked.json · <id>.refresh.claim. Every writer replaces only its own
 // small file atomically, so there is no lock: two accounts or two kinds never contend, and a lost update on one
 // file only costs freshness (the next feed rewrites it).
 
