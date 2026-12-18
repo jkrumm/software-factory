@@ -11,6 +11,7 @@ import {
   readChecks,
   type NamedRun,
   redRunOnBase,
+  type RunJob,
   workflowNameOf,
 } from '@software-factory/contract'
 import { readdir } from 'node:fs/promises'
@@ -202,7 +203,7 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
   const contains = await exec([tools.git, 'merge-base', '--is-ancestor', `origin/${base}`, 'HEAD'], GIT_TIMEOUT_MS, cwd)
   if (contains.exitCode !== 0) return [`the branch does not contain origin/${base}`]
   const runs = await exec(
-    [tools.gh, 'run', 'list', '--branch', base, '--limit', '10', '--json', 'status,conclusion,workflowName'],
+    [tools.gh, 'run', 'list', '--branch', base, '--limit', '10', '--json', 'status,conclusion,url,workflowName'],
     GH_TIMEOUT_MS,
     cwd,
   ).catch(() => undefined)
@@ -210,7 +211,16 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
   const live = await workflowNamesOn(tools, cwd, base)
   if (live === undefined) return [`the workflow files of ${base} could not be read`]
   try {
-    const red = redRunOnBase(JSON.parse(runs.stdout) as NamedRun[], live)
+    const red = await redRunOnBase({
+      runs: JSON.parse(runs.stdout) as NamedRun[],
+      liveNames: live,
+      jobsOf: async (id) => {
+        const viewed = await exec([tools.gh, 'run', 'view', id, '--json', 'jobs'], GH_TIMEOUT_MS, cwd).catch(
+          () => undefined,
+        )
+        return viewed?.exitCode === 0 ? ((JSON.parse(viewed.stdout) as { jobs?: RunJob[] }).jobs ?? null) : null
+      },
+    })
     if (red) return [`the last finished run of ${base} is ${red.conclusion}`]
   } catch {
     return [`the runs of ${base} could not be read`]

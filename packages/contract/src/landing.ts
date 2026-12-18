@@ -181,10 +181,36 @@ export function lastJudgedRun(runs: readonly BranchRun[]): BranchRun | undefined
   )
 }
 
-/** The run that makes the branch red (its last judged run is not a success), undefined when the branch is not red. */
-export function redRun(runs: readonly BranchRun[]): BranchRun | undefined {
-  const last = lastJudgedRun(runs)
-  return last && last.conclusion !== 'success' ? last : undefined
+/** A job as `gh run view <id> --json jobs` lists it. */
+export interface RunJob {
+  conclusion?: string | null
+  steps?: readonly unknown[] | null
+}
+
+/**
+ * Whether a run that did not succeed judged nothing: every job that neither succeeded nor was skipped was cancelled before
+ * its first step. A hosted runner that never takes a job ends the run `failure` that way. A job that failed, or one
+ * cancelled after a step, keeps the run red; so do a run with no job (a startup failure) and jobs that cannot be read.
+ */
+export function neverRan(jobs: readonly RunJob[] | null | undefined): boolean {
+  const open = (jobs ?? []).filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped')
+  return open.length > 0 && open.every((job) => job.conclusion === 'cancelled' && job.steps?.length === 0)
+}
+
+/**
+ * The run that makes the branch red (its last judged run is not a success), undefined when the branch is not red.
+ * `passedOver` names a red run that judged nothing (`neverRan`): the one before it then says.
+ */
+export function redRun<R extends BranchRun>(
+  runs: readonly R[],
+  passedOver: (run: R) => boolean = () => false,
+): R | undefined {
+  for (const run of runs) {
+    if (lastJudgedRun([run]) === undefined) continue
+    if (run.conclusion === 'success') return undefined
+    if (!passedOver(run)) return run
+  }
+  return undefined
 }
 
 /** A run as `gh run list --json workflowName` lists it; a run whose workflow name is not read has none. */
@@ -202,10 +228,23 @@ export function workflowNameOf(file: string, text: string): string {
 
 /**
  * The red run among the runs of workflows whose file is on the default branch (`liveNames`, named by `workflowNameOf`): a
- * deleted workflow's old red run judges nothing; a run without a workflow name still counts.
+ * deleted workflow's old red run judges nothing; a run without a workflow name still counts. A red run that `neverRan` (its
+ * jobs read by `jobsOf` under the id its url names) judges nothing either and is told to `passed`.
  */
-export function redRunOnBase(runs: readonly NamedRun[], liveNames: ReadonlySet<string>): BranchRun | undefined {
-  return redRun(runs.filter((run) => !run.workflowName || liveNames.has(run.workflowName)))
+export async function redRunOnBase(input: {
+  runs: readonly NamedRun[]
+  liveNames: ReadonlySet<string>
+  jobsOf: (runId: string) => Promise<readonly RunJob[] | null>
+  passed?: (run: NamedRun) => void
+}): Promise<NamedRun | undefined> {
+  let rest = input.runs.filter((run) => !run.workflowName || input.liveNames.has(run.workflowName))
+  for (;;) {
+    const red = redRun(rest)
+    const id = runIdIn(red?.url)
+    if (!red || id === undefined || !neverRan(await input.jobsOf(id))) return red
+    input.passed?.(red)
+    rest = rest.slice(rest.indexOf(red) + 1)
+  }
 }
 
 /** The Makefile names `make` reads, first found wins (GNU make's order). */

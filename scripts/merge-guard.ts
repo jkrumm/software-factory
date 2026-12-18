@@ -9,7 +9,8 @@
  *     itself, `--renumber`),
  *   - the head (`git rev-parse HEAD`) has no finished green CI run: none for that exact sha, one still running or one
  *     red (`--allow-red` never skips this; a merge needs green CI on the exact head),
- *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). A master run
+ *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). A red run
+ *     none of whose open jobs reached a step (`neverRan`: no runner took them) judged nothing. A master run
  *     still running is no refusal: the head contains origin/master and its green CI proved that exact combination.
  * The CI is the runs of the workflow `MERGE_GUARD_WORKFLOW` names (`factory land` sets it from `project.yaml` `ciWorkflow`; default ci.yml).
  * A head's runs are `gh run list --workflow --commit`, and where that answers empty the runs the head's own checks link
@@ -32,9 +33,12 @@ import {
   CI_WORKFLOW,
   DEFAULT_CI_WORKFLOW,
   ciRunsReadById,
+  neverRan,
   redRun,
+  runIdIn,
   runIdsIn,
   type RunById,
+  type RunJob,
 } from '../packages/contract/src/landing.ts'
 
 const MIGRATIONS_PATH = 'apps/server/migrations'
@@ -63,6 +67,8 @@ export interface GuardPorts {
   ciRuns(): CiRun[] | null
   /** the CI workflow's runs for exactly this commit, newest first; null when they cannot be read */
   headRuns(sha: string): CiRun[] | null
+  /** the jobs of one run; null when they cannot be read */
+  jobs(runId: string): RunJob[] | null
 }
 
 export interface Verdict {
@@ -95,13 +101,16 @@ export function nextFree(ports: GuardPorts, ref = `origin/${BASE}`): string {
 }
 
 /**
- * master's latest judged CI run (`redRun`: cancelled runs were superseded and skipped ones judged nothing). A refusal reason, or null when green.
+ * master's latest judged CI run (`redRun`: cancelled runs were superseded, skipped ones and ones that `neverRan` judged nothing). A refusal reason, or null when green.
  * A run still running or no finished run is not a refusal: the head's own green CI proved the combination.
  */
-export function masterRed(runs: CiRun[] | null): string | null {
+export function masterRed(runs: CiRun[] | null, jobs: GuardPorts['jobs'] = () => null): string | null {
   if (runs === null)
     return "master's CI runs cannot be read (gh failed): refusing, a merge needs to know master is green"
-  const last = redRun(runs)
+  const last = redRun(runs, (run) => {
+    const id = runIdIn(run.url)
+    return id !== undefined && neverRan(jobs(id))
+  })
   if (!last) return null
   return `master's last CI run is ${last.conclusion} (${last.url}): fix master first, a merge onto red hides the next break (--allow-red only for the change that fixes it)`
 }
@@ -268,7 +277,7 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean; prove
   }
 
   if (!options.allowRed) {
-    const red = masterRed(ports.ciRuns())
+    const red = masterRed(ports.ciRuns(), (id) => ports.jobs(id))
     if (red) refusals.push(red)
   }
   return { refusals, nextMigration: next }
@@ -342,6 +351,8 @@ function realPorts(): GuardPorts {
     },
     ciRuns: () => ghRuns(['--branch', BASE]),
     headRuns: (sha) => headRunsOf(sha),
+    jobs: (runId) =>
+      (jsonOf(ghRead(['run', 'view', runId, '--json', 'jobs'])) as { jobs?: RunJob[] } | null)?.jobs ?? null,
   }
 }
 

@@ -44,6 +44,7 @@ import {
   readsAfterFailedMerge,
   type MergeMethod,
   type RunById,
+  type RunJob,
   allowedMethod,
   attemptOfBranch,
   ciWorkflowAmong,
@@ -57,7 +58,7 @@ import {
   nextGreens,
   probeGuard,
   readChecks,
-  redRun,
+  redRunOnBase,
   runIdsIn,
   scanGuard,
   type AcceptedReview,
@@ -2073,7 +2074,15 @@ class Lander {
       )
     // a run without its workflow's name cannot be told apart, so it counts
     const live = await this.workflowNamesOnBase()
-    const red = redRun(runs.filter((run) => run.workflowName === undefined || live.has(run.workflowName)))
+    const red = await redRunOnBase({
+      runs,
+      liveNames: live,
+      jobsOf: async (id) => {
+        const viewed = await this.sh.run(['gh', 'run', 'view', id, '--json', 'jobs'])
+        return viewed.code === 0 ? (json<{ jobs?: RunJob[] }>(viewed.out)?.jobs ?? null) : null
+      },
+      passed: (run) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`),
+    })
     if (red)
       throw new Refused(
         'guard',

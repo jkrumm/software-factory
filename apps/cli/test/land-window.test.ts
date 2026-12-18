@@ -146,6 +146,17 @@ exec "$LAND_REAL_GIT" "$@"
     expect(allowed.code).toBe(0)
   })
 
+  test('a red master run no runner took is not counted', async () => {
+    await writeFile(
+      join(state, 'master-runs'),
+      '[{"status":"completed","conclusion":"failure","url":"https://github.com/o/r/actions/runs/9"}]',
+    )
+    await writeFile(join(state, 'run-jobs'), '{"jobs":[{"conclusion":"cancelled","steps":[]}]}')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('actions/runs/9 never ran')
+  })
+
   test('a branch with no pull request gets one after its push, and lands', async () => {
     await writeFile(join(state, 'no-pr'), '')
     const result = await land().done
