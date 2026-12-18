@@ -757,21 +757,24 @@ describe('the GitHub red checks source', () => {
 
     test('a green job of a run still open heals it: a job is judged by its own conclusion', async () => {
       const { answer } = dispatched(release('success'))
-      const open = (jobs: Record<string, unknown>[]) => (url: string): Response | undefined => {
-        if (url === RELEASE_RUNS) {
-          return Response.json({
-            workflow_runs: [
-              { id: 101, workflow_id: 7, event: 'push', status: 'in_progress', run_attempt: 1 },
-              { id: 99, workflow_id: 7, event: 'push', status: 'completed', run_attempt: 1 },
-            ],
-          })
+      const open =
+        (jobs: Record<string, unknown>[]) =>
+        (url: string): Response | undefined => {
+          if (url === RELEASE_RUNS) {
+            return Response.json({
+              workflow_runs: [
+                { id: 101, workflow_id: 7, event: 'push', status: 'in_progress', run_attempt: 1 },
+                { id: 99, workflow_id: 7, event: 'push', status: 'completed', run_attempt: 1 },
+              ],
+            })
+          }
+          if (url === `${API}/repos/o/r/actions/runs/101/jobs?filter=latest&per_page=100`)
+            return Response.json({ jobs })
+          if (url === `${API}/repos/o/r/actions/runs/99/jobs?filter=latest&per_page=100`) {
+            return Response.json({ jobs: [release('failure')] })
+          }
+          return answer(url)
         }
-        if (url === `${API}/repos/o/r/actions/runs/101/jobs?filter=latest&per_page=100`) return Response.json({ jobs })
-        if (url === `${API}/repos/o/r/actions/runs/99/jobs?filter=latest&per_page=100`) {
-          return Response.json({ jobs: [release('failure')] })
-        }
-        return answer(url)
-      }
       const running = { ...release('success'), name: 'uitest', status: 'in_progress', conclusion: null }
       const gh = setup({ projects: [WITH_CHECKS], answer: open([release('success'), running]), subjects })
       await gh.poller.pass()
@@ -782,7 +785,11 @@ describe('the GitHub red checks source', () => {
       expect(gh.calls.filter((c) => c.url.includes('/actions/runs/101/jobs'))).toHaveLength(2)
 
       // a job still running says nothing: the older run's red keeps the subject down
-      const waiting = setup({ projects: [WITH_CHECKS], answer: open([{ ...running, name: 'Semantic Release' }]), subjects })
+      const waiting = setup({
+        projects: [WITH_CHECKS],
+        answer: open([{ ...running, name: 'Semantic Release' }]),
+        subjects,
+      })
       await waiting.poller.pass()
       expect(waiting.received.filter((r) => r.signal.source === 'checks')).toEqual([])
     })

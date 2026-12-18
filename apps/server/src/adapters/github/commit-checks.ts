@@ -6,7 +6,7 @@ import { CheckRuns, CommitStatus, forbidden } from './checks.ts'
 const CHECKS_PAGE_SIZE = 100
 /** the commits behind the head read for a commit status the head does not carry */
 const RECENT_COMMITS = 10
-/** the completed runs of a workflow read back for a job its newest run did not run */
+/** the runs of any status of a workflow read back for a job its newest run did not run */
 const BRANCH_RUNS = 30
 const FULL_SHA = /^[0-9a-f]{40}$/
 const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
