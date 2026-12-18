@@ -466,15 +466,15 @@ test('a seat is resolved at filing: tier and effort are kept, a role is stored w
     '--key',
     'seat-2',
     '--seat',
-    '{"role":"reviewer"}',
+    '{"role":"implementer"}',
   ])
   expect(byRole.code).toBe(0)
   const [a] = await v.events(String(direct.json?.issue), 'filed')
   const [b] = await v.events(String(byRole.json?.issue), 'filed')
   expect(a?.payload.seat).toEqual({ tier: 'opus', effort: 'max', why: 'a design the next Issues build on' })
-  expect(b?.payload.seat).toEqual({ tier: 'sonnet', effort: 'medium', role: 'reviewer' })
+  expect(b?.payload.seat).toEqual({ tier: 'haiku', effort: 'high', role: 'implementer' })
   const shown = await v.run(['issue', 'show', String(byRole.json?.issue)])
-  expect(shown.json).toMatchObject({ seat: { tier: 'sonnet', effort: 'medium', role: 'reviewer' }, ranOn: null })
+  expect(shown.json).toMatchObject({ seat: { tier: 'haiku', effort: 'high', role: 'implementer' }, ranOn: null })
   // a repeated key files nothing and never reads the role table, so a role the table no longer has changes nothing
   const replay = await v.run([
     'issue',
@@ -515,10 +515,10 @@ test('issue seat: an Issue no lead has started takes a seat or a role; a started
     seat: { tier: 'opus', effort: 'high', why: 'the claim race needs a design' },
   })
 
-  const byRole = await v.run(['issue', 'seat', id, '--role', 'reviewer'], 'orchestrator')
+  const byRole = await v.run(['issue', 'seat', id, '--role', 'implementer'], 'orchestrator')
   expect(byRole.json).toMatchObject({ result: 'applied' })
   expect((await v.run(['issue', 'show', id])).json).toMatchObject({
-    seat: { tier: 'sonnet', effort: 'medium', role: 'reviewer' },
+    seat: { tier: 'haiku', effort: 'high', role: 'implementer' },
   })
 
   const refusals: [string[], string][] = [
@@ -534,14 +534,14 @@ test('issue seat: an Issue no lead has started takes a seat or a role; a started
   }
   // a tier outside the list never leaves the CLI: the body schema is the contract's
   expect((await v.run(['issue', 'seat', id, '--tier', 'gpt', '--effort', 'high'])).code).not.toBe(0)
-  expect((await v.run(['issue', 'seat', id, '--role', 'reviewer'], 'agent')).code).not.toBe(0)
-  expect((await v.run(['issue', 'seat', 'issue_999', '--role', 'reviewer'])).code).toBe(4)
+  expect((await v.run(['issue', 'seat', id, '--role', 'implementer'], 'agent')).code).not.toBe(0)
+  expect((await v.run(['issue', 'seat', 'issue_999', '--role', 'implementer'])).code).toBe(4)
 
   // The lead starts on the seat set, and once it has the seat is refused with the machine's reason.
   await admitted(v.w, id)
   await v.w.tick()
   const [started] = await v.events(id, 'lead_started')
-  expect(started?.payload.seat).toEqual({ tier: 'sonnet', effort: 'medium', role: 'reviewer' })
+  expect(started?.payload.seat).toEqual({ tier: 'haiku', effort: 'high', role: 'implementer' })
   const late = await v.run(['issue', 'seat', id, '--tier', 'opus', '--effort', 'max', ...why])
   expect(late.code).toBe(5)
   expect(late.error?.message).toContain('settling or queued')
