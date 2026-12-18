@@ -608,7 +608,11 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   // plan files and prose need no pull request and no CI wait where the factory merges (a person's approval needs one);
   // `--pr` names a pull request, so it keeps that route
   const planOnly =
-    mode === 'pr' && merger === 'factory' && !onBase.stale && !options.pr && isPlanOnly(await rangePaths(sh, `origin/${base}`))
+    mode === 'pr' &&
+    merger === 'factory' &&
+    !onBase.stale &&
+    !options.pr &&
+    isPlanOnly(await rangePaths(sh, `origin/${base}`))
   if (mode === 'pr' && !planOnly && branch === base)
     throw new Refused(
       'setup',

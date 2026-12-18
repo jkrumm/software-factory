@@ -182,14 +182,17 @@ exec ${real} "$@"
     expect(await calls()).not.toContain('--admin')
   })
 
-  test.each(['1', '2'])('a fetch that fails %s time(s) and then succeeds says nothing of a stale read', async (failures) => {
-    await flakyFetch()
-    await writeFile(join(state, 'fetch-fails'), failures)
-    const result = await land().done
-    expect(result.err).not.toContain('could not be fetched')
-    expect(result.code).toBe(0)
-    expect(await calls()).not.toContain('factory issue defer')
-  })
+  test.each(['1', '2'])(
+    'a fetch that fails %s time(s) and then succeeds says nothing of a stale read',
+    async (failures) => {
+      await flakyFetch()
+      await writeFile(join(state, 'fetch-fails'), failures)
+      const result = await land().done
+      expect(result.err).not.toContain('could not be fetched')
+      expect(result.code).toBe(0)
+      expect(await calls()).not.toContain('factory issue defer')
+    },
+  )
 
   test('a fetch that fails where the base has no committed file stays a person: the wait is recorded', async () => {
     await git(work, 'checkout', '--quiet', 'master')
