@@ -5,7 +5,6 @@ import {
   type NeedKind,
   type NeedsModel,
   type SetByYou,
-  YOURS_KINDS,
 } from '@software-factory/contract'
 import { plainExcerpt } from './plain.ts'
 
@@ -111,7 +110,7 @@ export function alsoWaiting(item: Pick<NeedItem, 'joined' | 'joinedIssues'>): st
   return `Issue${numbers.length === 1 ? '' : 's'} ${list}`
 }
 
-export const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 const both = (issues: number, rows: number): string =>
   [
@@ -144,9 +143,6 @@ export function decisionParts(
 }
 
 const among = (kinds: readonly NeedKind[], item: Pick<NeedItem, 'kind'>): boolean => kinds.includes(item.kind)
-/** The items that are the owner's, in their order. */
-export const yoursOf = <T extends Pick<NeedItem, 'kind'>>(items: readonly T[]): T[] =>
-  items.filter((item) => among(YOURS_KINDS, item))
 /** The items that wait in intake, in their order. */
 export const intakeOf = <T extends Pick<NeedItem, 'kind'>>(items: readonly T[]): T[] =>
   items.filter((item) => among(INTAKE_KINDS, item))
