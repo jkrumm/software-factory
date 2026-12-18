@@ -13,9 +13,6 @@ export interface HeldRow {
   by: readonly { row: string; issue: string; outcome: string }[]
 }
 
-/** How long a head waits on the owner, with work behind it, before the plan steward is asked about it. */
-export const OWNER_WAIT_MS = 2 * 3_600_000
-
 /** What an owner wait is: an open Decision, a Spec or Concept under his review (an owner gate's), or an Errand. */
 export type OwnerWaitKind = 'decision' | 'review' | 'errand'
 

@@ -73,10 +73,3 @@ export function reasonsOf(
     checking: sorted(tally.checking),
   }
 }
-
-/** "your switch: argo set to drain 18, the host 2": the largest reasons of a count. */
-export const reasonWords = (reasons: readonly Reason[], limit = 2): string =>
-  reasons
-    .slice(0, limit)
-    .map((reason) => `${reason.word} ${reason.count}`)
-    .join(', ')

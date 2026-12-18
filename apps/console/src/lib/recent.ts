@@ -42,7 +42,7 @@ export function readRecent(): RecentEntry[] {
 }
 
 /** Puts a visit first, replacing an earlier visit of the same thing; keeps the last eight. A full or blocked storage keeps them for this page. */
-export function recordVisit(entry: RecentEntry): void {
+function recordVisit(entry: RecentEntry): void {
   const rest = readRecent().filter((old) => old.type !== entry.type || old.id !== entry.id)
   recent.set([entry, ...rest].slice(0, LIMIT))
 }
