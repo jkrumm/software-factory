@@ -6,6 +6,7 @@ import { githubGet } from '../../github/checks.ts'
 import { GITHUB_API } from '../../github/reader.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
+import { type MakeRule, makeTargets } from './readme.ts'
 
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/
 const LOOKUP_TIMEOUT_MS = 30_000
@@ -154,6 +155,43 @@ export function runsMake(script: string, target: string): boolean {
   return new RegExp(`(?:^|[\\s;&|(])make(?:\\s+[^\\n;&|]*?)?\\s${escaped}(?=$|[\\s;&|)])`, 'm').test(script)
 }
 
+/** A prerequisite that is a target name as written; a variable, a function call or its fragments are not. */
+const PLAIN_TARGET = /^[A-Za-z0-9_][\w./+-]*$/
+
+/**
+ * The targets of `target` no step runs (`missing`), and whether the Makefile left a part unsaid (`unknown`: an include
+ * that may define a rule, a prerequisite written as a variable or a function call). A target CI does not run itself but whose rule only
+ * lists prerequisites (no recipe) is judged by those, so a gate split into lane jobs (`make check-js`, `make check-go`)
+ * is met when every part runs; a target with a recipe, or none a rule names, stands for itself.
+ */
+function uncoveredTargets(
+  makefile: string | undefined,
+  target: string,
+  runs: string[],
+): { missing: string[]; unknown: boolean } {
+  const { rules, includes } = makefile ? makeTargets(makefile) : { rules: new Map<string, MakeRule>(), includes: false }
+  const missing = new Set<string>()
+  let unknown = false
+  const walk = (name: string, seen: string[]): void => {
+    if (runs.some((script) => runsMake(script, name))) return
+    const rule = rules.get(name)
+    if (!rule && includes) {
+      unknown = true
+      return
+    }
+    if (!rule || rule.recipe || !rule.prerequisites.length || seen.includes(name)) {
+      missing.add(name)
+      return
+    }
+    for (const part of rule.prerequisites) {
+      if (PLAIN_TARGET.test(part)) walk(part, [...seen, name])
+      else unknown = true
+    }
+  }
+  walk(target, [])
+  return { missing: [...missing], unknown }
+}
+
 const read = (path: string, file: string): string | undefined => {
   try {
     return readFileSync(join(path, file), 'utf8')
@@ -220,16 +258,22 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
     notes.push('gate rule skipped: a step runs a templated make target')
     unjudged.push('ci:gate')
   }
-  if (target && !templated && !runs.some((script) => runsMake(script, target))) {
-    findings.push(
-      finding(
-        'ci',
-        'ci:gate',
-        "Hygiene: CI does not run the project's full check",
-        [`project.yaml says CI runs \`make ${target}\`, but no workflow step does`],
-        1,
-      ),
+  const { missing, unknown } =
+    target && !templated ? uncoveredTargets(read(path, 'Makefile'), target, runs) : { missing: [], unknown: false }
+  if (unknown) {
+    notes.push(
+      'gate rule not fully judged: the Makefile names a part of the full check through an include or a variable',
     )
+    unjudged.push('ci:gate')
+  }
+  if (target && missing.length) {
+    const line =
+      missing.length === 1 && missing[0] === target
+        ? `project.yaml says CI runs \`make ${target}\`, but no workflow step does`
+        : `project.yaml says CI runs \`make ${target}\`, but no workflow step runs it or all its parts; not run: ${missing
+            .map((name) => `\`make ${name}\``)
+            .join(', ')}`
+    findings.push(finding('ci', 'ci:gate', "Hygiene: CI does not run the project's full check", [line], 1))
   }
 
   const suffix = notes.length ? ` (${notes.join('; ')})` : ''
