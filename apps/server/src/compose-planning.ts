@@ -117,7 +117,11 @@ export function composePlanning(input: {
     leadPace: settings.leadPace,
   }
   const desk = packageAccountDesk()
-  const host = hostReader({ sysctlBin: settings.sysctlBin, minSampleMs: settings.memorySampleMs })
+  const host = hostReader({
+    sysctlBin: settings.sysctlBin,
+    minSampleMs: settings.memorySampleMs,
+    minRateWindowMs: settings.memoryRateWindowMs,
+  })
   const capacity = {
     ...writes,
     limits,

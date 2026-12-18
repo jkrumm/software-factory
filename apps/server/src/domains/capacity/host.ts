@@ -181,6 +181,15 @@ export const swapUsedBytes = (swapusage: string): number | null => swapField(swa
 /** The swap's size, in bytes, from the same text; null when not understood. */
 export const swapTotalBytes = (swapusage: string): number | null => swapField(swapusage, 'total')
 
+/**
+ * The shortest span a swapout rate is taken over. The admission reader samples every 30 s, and a rate over 30 s is scaled
+ * tenfold to the 300 s the ceiling is in: a 205 MiB burst (one lead starting) read as 2048 and shut the gate for a pass,
+ * while the minute samples the heartbeat and the aim judge scale it fivefold and never saw it. Over 7 to 18 December 2026,
+ * 407 memory waits of 319 queued minutes were mostly such one-pass blips: judged at the minute samples' grain (a delta
+ * over 60 s, or the 5-minute total) about 142 of the 319 minutes stay.
+ */
+export const MIN_RATE_WINDOW_MS = 60_000
+
 /** One sample of the counters, for the next reading's rate. */
 export interface SwapSample {
   swapoutPages: number

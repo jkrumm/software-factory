@@ -16,6 +16,8 @@ export interface HostOptions {
   sysctlBin: string
   /** readings closer than this return the last one: many admissions in one pass cost one sample */
   minSampleMs: number
+  /** the rate is taken against the newest sample at least this old; absent or 0: against the last sample (the host loop's minute samples) */
+  minRateWindowMs?: number
   timeoutMs?: number
   now?: () => number
   /** a path on the volume the worktrees live on (disk is read there); absent: the home directory */
@@ -32,13 +34,18 @@ const count = (name: string, value: string): Result<number, PortError> => {
 /**
  * The machine the server runs on. Memory is the swapout RATE (the delta of the cumulative swapout counter between two
  * readings, scaled to 300 s) and swap in use as a share of RAM: the two numbers the dev-host heartbeat grades. The
- * first reading has no rate, and the previous sample lives in memory only. A reading that cannot be taken is an error
+ * first reading has no rate, and the previous samples live in memory only. With `minRateWindowMs` the delta is taken against
+ * the newest sample at least that old, so one short burst is not scaled up tenfold into a rate over the ceiling; until a
+ * sample that old exists the rate is 0. Without it the baseline is the last sample. A reading that cannot be taken is an error
  * result, and admission goes on without it.
  */
 export function hostReader(options: HostOptions): HostReader {
   const now = options.now ?? Date.now
   const timeoutMs = options.timeoutMs ?? 5_000
+  const minRateWindowMs = options.minRateWindowMs ?? 0
   let last: SwapSample | null = null
+  // the baseline of the rate (the newest sample at least minRateWindowMs old, or the last sample when that is 0) and the younger ones after it
+  let history: SwapSample[] = []
   let reading: MemoryReading | null = null
 
   const sysctl = async (name: string): Promise<Result<string, PortError>> => {
@@ -77,8 +84,12 @@ export function hostReader(options: HostOptions): HostReader {
       if (used === null) return err(portError('unreadable', `vm.swapusage not understood: ${texts[3]}`))
       if (ram.value <= 0) return err(portError('unreadable', 'hw.memsize is 0'))
       const sample: SwapSample = { swapoutPages: pages.value, at }
+      const baselineIndex =
+        minRateWindowMs > 0 ? history.findLastIndex((s) => at - s.at >= minRateWindowMs) : history.length - 1
+      const before = baselineIndex === -1 ? null : (history[baselineIndex] ?? null)
+      history = [...history.slice(Math.max(baselineIndex, 0)), sample]
       reading = memoryReadingOf({
-        before: last,
+        before,
         now: sample,
         pageSize: pageSize.value,
         ramBytes: ram.value,

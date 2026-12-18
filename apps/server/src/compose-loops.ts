@@ -246,7 +246,8 @@ export function composeLoops(ctx: LoopContext) {
   // The host loop's readers: one metered runner for every helper, so the CPU they take is the collector's cost, stored each minute.
   const hostRunner = textRunner(5_000)
   const { lsofBin, psBin } = planningEnv
-  // Its own reader: the swapout rate of a minute sample counts from the last sample, not from an admission's reading.
+  // Its own reader: the swapout rate of a minute sample counts from the last sample, not from an admission's reading
+  // (no `minRateWindowMs`: a baseline older than the last sample would overlap the sample before it in the 5-minute sum).
   const hostSamples = hostWatch({
     host: hostReader({ sysctlBin: planningEnv.sysctlBin, minSampleMs: 0 }),
     sysctlBin: planningEnv.sysctlBin,

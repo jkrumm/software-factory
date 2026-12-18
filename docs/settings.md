@@ -57,6 +57,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_LOOP_THROUGHPUT_MS` | unset | how often the throughput loop runs | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_LOOP_TRIAGE_MS` | unset | how often the triage loop runs | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_LSOF_BIN` | `'/usr/sbin/lsof'` | the lsof binary the host probe calls | `apps/server/src/app/planning-settings.ts` |
+| `FACTORY_MEMORY_RATE_WINDOW_MS` | `MIN_RATE_WINDOW_MS` | the admission's swapout rate is taken against a reading at least this old, 60 s unless set, so a short burst is not scaled up past the ceiling (0: the last reading) | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_MEMORY_SAMPLE_MS` | `30_000` | a swapout rate is the delta between two readings; readings closer than this return the last one | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_NTFY_TOPIC` | `'factory'` | the ntfy topic the owner's line posts to (letters, digits, - and _) | `apps/server/src/adapters/ntfy/ntfy.ts` |
 | `FACTORY_NTFY_URL` | unset | the ntfy server the owner's line posts to; unset, nothing is pushed | `apps/server/src/adapters/ntfy/ntfy.ts` |

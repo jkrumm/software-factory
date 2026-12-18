@@ -88,6 +88,7 @@ export const hostEnv = (bin: string): Record<string, string> => ({
   FACTORY_LAUNCHCTL_BIN: join(dir(bin), 'launchctl'),
   FACTORY_VM_VOLUME: dir(bin),
   FACTORY_MEMORY_SAMPLE_MS: '0',
+  FACTORY_MEMORY_RATE_WINDOW_MS: '0',
   CLAUDE_ACCOUNTS_REGISTRY: join(dir(bin), 'registry.json'),
   CLAUDE_ACCOUNTS_CACHE_DIR: join(dir(bin), 'cache'),
   CLAUDE_ACCOUNTS_MODES: join(dir(bin), 'modes.json'),
