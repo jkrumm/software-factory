@@ -107,11 +107,13 @@ export function commitChecks(deps: CommitChecksDeps) {
 
   return {
     /**
-     * The jobs of the newest completed run of each workflow on a branch, wherever the branch head stands now: a workflow
-     * only dispatched by hand has no run on the head. For each of `names` none of those has a verdict for (a push proven
+     * The jobs of the newest run of each workflow on a branch, wherever the branch head stands now: a workflow
+     * only dispatched by hand has no run on the head. A run still open speaks by the jobs it has finished (a job is judged
+     * by its own conclusion, not its run's state); a job still running or queued says nothing. For each of `names` none of those has a verdict for (a push proven
      * by its pull request skips the matrix), each workflow's older runs are read back, and the verdicts of the newest that
      * ran a job of the name are added. Asked per workflow, so a busy branch (over a page of runs) still answers for each.
-     * Always Actions jobs, so a token that may not read check runs sees the same; a completed run's jobs are read once.
+     * Always Actions jobs, so a token that may not read check runs sees the same; a completed run's jobs are read once, an
+     * open run's again on every pass.
      * A full page of workflows is no whole answer (a workflow beyond it may have the name red): none.
      */
     async branchJobsOf(
@@ -127,10 +129,10 @@ export function commitChecks(deps: CommitChecksDeps) {
       }
       const before = branchJobs.get(repo)
       const kept = new Map<string, CheckRunItem[]>()
-      const jobsOnce = async (run: { id: number; run_attempt: number }): Promise<CheckRunItem[]> => {
+      const jobsOnce = async (run: { id: number; run_attempt: number; status: string }): Promise<CheckRunItem[]> => {
         const attempt = `${run.id}:${run.run_attempt}`
         const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
-        kept.set(attempt, jobs)
+        if (run.status === 'completed') kept.set(attempt, jobs)
         return jobs
       }
       const spokenFor = (jobs: CheckRunItem[], wanted: ReadonlySet<string>): CheckRunItem[] =>
@@ -141,7 +143,7 @@ export function commitChecks(deps: CommitChecksDeps) {
       for (const { id } of workflows.workflows) {
         // GitHub lists the newest run first
         const listed = await read(
-          `${api}/repos/${repo}/actions/workflows/${id}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=${BRANCH_RUNS}`,
+          `${api}/repos/${repo}/actions/workflows/${id}/runs?branch=${encodeURIComponent(branch)}&per_page=${BRANCH_RUNS}`,
           WorkflowRuns,
         )
         const [newest, ...older] = listed.workflow_runs
