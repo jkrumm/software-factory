@@ -196,6 +196,8 @@ export interface Cache {
   endpoint?: Record<string, EndpointCall>
   /** The rate-limit backoff of each id (`<id>.backoff.json`); absent when none is recorded. */
   backoff?: Record<string, Backoff>
+  /** Accounts whose subscription the usage endpoint refuses with 403 (`<id>.blocked.json`); absent when none is. */
+  blocked?: Record<string, Blocked>
 }
 /** No usage GET before `until` (epoch ms); `step` is the rung of `BACKOFF_MS` this 429 took. */
 export interface Backoff {
@@ -652,11 +654,36 @@ export interface EndpointCall {
   at: number
   status: number | null
   outcome: EndpointOutcome
+  /** a short, non-secret excerpt of the error body of a non-200 answer (`error.type: error.message`); absent when there is none */
+  detail?: string
 }
 const OUTCOMES: readonly unknown[] = ['ok', 'auth', 'no-weekly', 'http', 'unreachable', 'no-token']
 export const isEndpointCall = (v: unknown): v is EndpointCall => {
   const x = v as EndpointCall | null
-  return !!x && typeof x === 'object' && isNum(x.at) && numOrNull(x.status) && OUTCOMES.includes(x.outcome)
+  return (
+    !!x &&
+    typeof x === 'object' &&
+    isNum(x.at) &&
+    numOrNull(x.status) &&
+    OUTCOMES.includes(x.outcome) &&
+    (x.detail === undefined || typeof x.detail === 'string')
+  )
+}
+/**
+ * The usage endpoint refused this machine's token with HTTP 403 while the login stood: the subscription cannot serve requests
+ * (a payment problem, a suspended plan). Kept in `<id>.blocked.json` from the first 403 to the next 200 of this machine's
+ * endpoint, whatever other call lands between (a 5xx, a 429, no answer proves nothing); a peer or statusline sample never
+ * clears it. A 401 is a different case: an expired token, renewed by the refresh.
+ */
+export interface Blocked {
+  /** epoch ms of the first 403 of this closure */
+  since: number
+  /** the endpoint's excerpt of the refusal, null when its body gave none */
+  detail: string | null
+}
+export const isBlocked = (v: unknown): v is Blocked => {
+  const x = v as Blocked | null
+  return !!x && typeof x === 'object' && isNum(x.since) && (x.detail === null || typeof x.detail === 'string')
 }
 export function endpointOutcome(status: number | null, sample: Sample | null): EndpointOutcome {
   if (sample && sample.w !== null) return 'ok'
@@ -850,7 +877,7 @@ export function sessionPct(reg: Registry, cache: Cache, id: string, nowMs: numbe
 /** Enabled, logged in, not exhausted, and every window young enough to judge (< 6 h) is below its threshold. Each window is judged by its own timestamp. */
 export function eligible(reg: Registry, cache: Cache, id: string, nowMs: number): boolean {
   const a = Object.hasOwn(reg.accounts, id) ? reg.accounts[id] : undefined
-  if (!a?.enabled || cache.auth_failed[id] || isPaused(reg, id, nowMs)) return false
+  if (!a?.enabled || cache.auth_failed[id] || cache.blocked?.[id] || isPaused(reg, id, nowMs)) return false
   const x = cache.samples[id]
   if (!x || !usable(x, nowMs)) return false
   if ((sessionPct(reg, cache, id, nowMs) ?? 0) >= SESSION_MAX) return false
@@ -866,6 +893,7 @@ export const CLOSED_CODES = [
   'disabled',
   'paused',
   'auth',
+  'blocked',
   'no-sample',
   'session-max',
   'weekly-ceiling',
@@ -889,6 +917,7 @@ export function closure(reg: Registry, cache0: Cache, id: string, nowMs: number)
   const a = Object.hasOwn(reg.accounts, id) ? reg.accounts[id] : undefined
   if (!a?.enabled) return { closed: 'disabled', opens_at: null }
   if (cache.auth_failed[id]) return { closed: 'auth', opens_at: null }
+  if (cache.blocked?.[id]) return { closed: 'blocked', opens_at: null }
   if (isPaused(reg, id, nowMs)) {
     const t = modeOf(reg, id, nowMs).until
     const at = t && t !== 'reset' ? Date.parse(t) : Number.NaN

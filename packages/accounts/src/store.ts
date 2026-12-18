@@ -17,6 +17,7 @@ import {
 import { dirname, join } from 'node:path'
 import {
   type Backoff,
+  type Blocked,
   type Cache,
   type EndpointCall,
   type ObservedReset,
@@ -27,6 +28,7 @@ import {
   dueIds,
   pollIds,
   emptyCache,
+  isBlocked,
   isEndpointCall,
   isNum,
   isSample,
@@ -56,7 +58,7 @@ export function writeAtomic(path: string, data: string): void {
 }
 
 // ── Per-account cache files ────────────────────────────────────────────────────────────────────────────────────
-// <id>.sample.json · <id>.exhausted.json · <id>.auth.json · <id>.statusline.json (last statusline feed) · <id>.backoff.json · <id>.refresh.claim. Every writer replaces only its own
+// <id>.sample.json · <id>.exhausted.json · <id>.auth.json · <id>.statusline.json (last statusline feed) · <id>.backoff.json · <id>.blocked.json · <id>.refresh.claim. Every writer replaces only its own
 // small file atomically, so there is no lock: two accounts or two kinds never contend, and a lost update on one
 // file only costs freshness (the next feed rewrites it).
 
@@ -81,7 +83,8 @@ export function loadCache(dir = cacheDir()): Cache {
     return c
   }
   for (const name of names) {
-    const [, id, kind] = /^([A-Za-z0-9_-]+)\.(sample|exhausted|auth|reset|endpoint|backoff)\.json$/.exec(name) ?? []
+    const [, id, kind] =
+      /^([A-Za-z0-9_-]+)\.(sample|exhausted|auth|reset|endpoint|backoff|blocked)\.json$/.exec(name) ?? []
     if (!id || !kind) continue
     const j = readJson(join(dir, name)) as Record<string, unknown> | null
     if (!j) continue
@@ -89,6 +92,8 @@ export function loadCache(dir = cacheDir()): Cache {
       if (isSample(j)) c.samples[id] = settleWeekly(j) // a malformed file is dropped, the next feed rewrites it
     } else if (kind === 'endpoint') {
       if (isEndpointCall(j)) (c.endpoint ??= {})[id] = j
+    } else if (kind === 'blocked') {
+      if (isBlocked(j)) (c.blocked ??= {})[id] = j
     } else if (kind === 'backoff') {
       if (isNum(j.until) && isNum(j.step)) (c.backoff ??= {})[id] = { until: j.until, step: j.step }
     } else if (kind === 'reset') {
@@ -255,6 +260,19 @@ export function markVerified(id: string, nowMs: number, dir = cacheDir()): void 
 /** How this machine's last usage-endpoint call for `id` ended: what `usage --json` and `health` say instead of guessing at the token. */
 export function recordEndpoint(id: string, call: EndpointCall, dir = cacheDir()): void {
   writeAtomic(file(dir, id, 'endpoint.json'), JSON.stringify(call))
+}
+
+/** The closure of a refused subscription (`<id>.blocked.json`): the first 403 keeps its time, a later one only refreshes the excerpt. */
+export function writeBlocked(id: string, b: Blocked, dir = cacheDir()): void {
+  writeAtomic(file(dir, id, 'blocked.json'), JSON.stringify(b))
+}
+
+export function clearBlocked(id: string, dir = cacheDir()): void {
+  try {
+    unlinkSync(file(dir, id, 'blocked.json'))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
 }
 
 export function writeBackoff(id: string, b: Backoff, dir = cacheDir()): void {

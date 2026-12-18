@@ -203,6 +203,7 @@ async function refresh(
               push: reg.host?.push ? pushNotice(reg.host.push) : undefined,
               log: (m) => console.error(m),
             }),
+    push: reg.host?.push ? pushNotice(reg.host.push) : undefined,
     machine: resolveMachine(reg.host).name,
     history: historyTarget(() => reg),
   })
@@ -389,9 +390,14 @@ function usage(reg0: Registry, json: boolean): void {
             outcome: cache.endpoint[id].outcome,
             status: cache.endpoint[id].status,
             age_s: Math.round((now - cache.endpoint[id].at) / 1000),
+            ...(cache.endpoint[id].detail ? { detail: cache.endpoint[id].detail } : {}),
           }
         : null,
       auth_ok: !cache.auth_failed[id],
+      /** present only while the usage endpoint refuses the subscription with 403 (§status, `blocked`) */
+      ...(cache.blocked?.[id]
+        ? { blocked: { since_s: Math.round((now - cache.blocked[id].since) / 1000), detail: cache.blocked[id].detail } }
+        : {}),
       exhausted_until: until && until * 1000 > now ? until : null,
       // additive (registry v2): the mode in force, the raw override the peer imports, the endpoint's limits with their age
       mode: modeWithHold(views[id]),
@@ -404,7 +410,7 @@ function usage(reg0: Registry, json: boolean): void {
   const reset = (e: number | null) => (e ? new Date(e * 1000).toISOString().slice(5, 16).replace('T', ' ') : '-')
   for (const r of rows) {
     console.log(
-      `${r.id} ${r.plan}${r.enabled ? '' : ' (disabled)'}  ${r.session_limit ? `5h ${r.five_hour ?? '-'}%${r.five_hour_resets_at !== null && r.five_hour_resets_at * 1000 <= now ? ' (window over)' : ''} ↺${reset(r.five_hour_resets_at)}  ` : ''}7d ${r.seven_day ?? '-'}%${r.seven_day_disagreement ? ` (${r.seven_day_disagreement.source} also reads ${r.seven_day_disagreement.percent}%)` : ''} ↺${reset(r.seven_day_resets_at)}  age ${r.age_s ?? '-'}s  auth ${r.auth_ok ? 'ok' : 'FAILED'}${r.exhausted_until ? '  EXHAUSTED' : ''}`,
+      `${r.id} ${r.plan}${r.enabled ? '' : ' (disabled)'}  ${r.session_limit ? `5h ${r.five_hour ?? '-'}%${r.five_hour_resets_at !== null && r.five_hour_resets_at * 1000 <= now ? ' (window over)' : ''} ↺${reset(r.five_hour_resets_at)}  ` : ''}7d ${r.seven_day ?? '-'}%${r.seven_day_disagreement ? ` (${r.seven_day_disagreement.source} also reads ${r.seven_day_disagreement.percent}%)` : ''} ↺${reset(r.seven_day_resets_at)}  age ${r.age_s ?? '-'}s  auth ${r.auth_ok ? 'ok' : 'FAILED'}${r.blocked ? '  BLOCKED (usage endpoint 403)' : ''}${r.exhausted_until ? '  EXHAUSTED' : ''}`,
     )
   }
 }

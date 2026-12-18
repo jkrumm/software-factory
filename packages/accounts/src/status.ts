@@ -80,7 +80,7 @@ const pct = (n: number | null) => (n === null ? '?' : `${Math.round(n * 10) / 10
 function closedWhy(
   code: (typeof CLOSED_CODES)[number],
   x: Sample | undefined,
-  a: { ceiling: number; model?: string | null; mode?: string },
+  a: { ceiling: number; model?: string | null; mode?: string; blocked?: string | null },
 ): string {
   switch (code) {
     case 'disabled':
@@ -89,6 +89,8 @@ function closedWhy(
       return 'paused by its mode: sampled and checked, takes no work'
     case 'auth':
       return 'its login failed the last check on this machine'
+    case 'blocked':
+      return `its subscription cannot serve requests: the usage endpoint refuses it with HTTP 403${a.blocked ? ` (${a.blocked})` : ''}; it opens when the endpoint answers 200`
     case 'no-sample':
       return 'no quota sample younger than 6 h to judge it by'
     case 'session-max':
@@ -201,6 +203,7 @@ export function buildStatus(i: StatusInput): Status {
       ceiling: weeklyCeiling(x?.w_reset ?? null, nowMs, drain),
       model: view.mode.for ?? null,
       mode: view.mode.kind,
+      blocked: cache.blocked?.[id]?.detail ?? null,
     }
     const why = (code: (typeof CLOSED_CODES)[number]) => closedWhy(code, x, ctx)
     const until = cache.exhausted[id]
