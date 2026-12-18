@@ -614,7 +614,7 @@ export interface LeadStore {
   ): Promise<void>
   /** a resume of the dormant session failed; the count of failures including this one */
   reviveFailed(issue: IssueId, attempt: number): Promise<number>
-  /** attempts with a terminal that are not marked gone: the ones to look at */
+  /** attempts with a terminal that are not marked gone, of Issues that are not closed: the ones to look at */
   followed(): Promise<LeadAttempt[]>
   /** the lead's terminal runs no agent: a loss is opened (one open at a time, a second call keeps the first) */
   markAgentLost(issue: IssueId, attempt: number, at: Date): Promise<void>
