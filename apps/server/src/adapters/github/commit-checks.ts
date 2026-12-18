@@ -152,7 +152,9 @@ export function commitChecks(deps: CommitChecksDeps) {
       // a run id grows with time: the newest run's jobs come first, so the green healFromBranch takes is the newest one
       histories.sort((a, b) => b.newest.id - a.newest.id)
       const found: CheckRunItem[] = []
-      for (const { newest } of histories) found.push(...(await jobsOnce(newest)))
+      // a job of an open run that has not finished says nothing, and names nothing a commit status could be named by
+      for (const { newest } of histories)
+        found.push(...(await jobsOnce(newest)).filter((job) => job.status === 'completed'))
       const unsaid = new Set(names)
       for (const job of spokenFor(found, names)) unsaid.delete(nameOf(job.name))
       for (const { older } of histories) {

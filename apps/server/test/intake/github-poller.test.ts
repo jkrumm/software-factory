@@ -994,6 +994,27 @@ describe('the GitHub red checks source', () => {
       expect(sent(gh)).toEqual([])
     })
 
+    test('a queued job of an open run under the status name does not block its heal', async () => {
+      const base = behind({ [SHA1]: [{ context: 'nightly-matrix', state: 'success' }] })
+      const answer = (url: string): Response | undefined => {
+        if (url === WORKFLOWS) return Response.json({ workflows: [{ id: 7 }] })
+        if (url === `${API}/repos/o/r/actions/workflows/7/runs?branch=main&per_page=30`) {
+          return Response.json({
+            workflow_runs: [{ id: 101, workflow_id: 7, event: 'push', status: 'queued', run_attempt: 1 }],
+          })
+        }
+        if (url === `${API}/repos/o/r/actions/runs/101/jobs?filter=latest&per_page=100`) {
+          return Response.json({
+            jobs: [{ name: 'nightly-matrix', head_sha: SHA2, status: 'queued', conclusion: null, html_url: null }],
+          })
+        }
+        return base(url)
+      }
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      expect(sent(gh)).toEqual([['o/r:nightly-matrix', `up@${SHA1}:nightly-matrix`, 'up']])
+    })
+
     test('a pending newest status does not heal it, whatever an older green says', async () => {
       const answer = behind({
         [SHA1]: [{ context: 'nightly-matrix', state: 'pending' }],
