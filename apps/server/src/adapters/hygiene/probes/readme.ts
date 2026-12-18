@@ -204,19 +204,43 @@ export function readmeClaims(text: string, siblings: string[] = []): Claim[] {
   return claims
 }
 
-/** The targets a Makefile defines as rules. `.PHONY` and other special targets, assignments, recipes and patterns do not count. */
-export function makeTargets(makefile: string): { targets: Set<string>; includes: boolean } {
-  const targets = new Set<string>()
+/** A target's rules together: what it lists as prerequisites (order-only ones too) and whether any of them has a recipe. */
+export interface MakeRule {
+  prerequisites: string[]
+  recipe: boolean
+}
+
+/**
+ * The targets a Makefile defines as rules, each with its `rules` entry. `.PHONY` and other special targets, assignments,
+ * recipes and patterns do not count. A prerequisite written as a variable is kept as written (it holds `$`).
+ */
+export function makeTargets(makefile: string): {
+  targets: Set<string>
+  includes: boolean
+  rules: Map<string, MakeRule>
+} {
+  const rules = new Map<string, MakeRule>()
   let includes = false
-  for (const raw of makefile.split('\n')) {
+  const lines = makefile.replace(/\\\r?\n/g, ' ').split('\n')
+  for (const [index, raw] of lines.entries()) {
     if (/^-?include\s/.test(raw)) includes = true
     if (!raw || /^[\t #]/.test(raw) || /^[\w.-]+\s*[:+?!]?=/.test(raw)) continue
-    const rule = /^([^\s:=#][^:=#]*?)\s*::?(?!=)/.exec(raw)
-    for (const name of (rule?.[1] ?? '').split(/\s+/)) {
-      if (name && !name.startsWith('.') && !/[%$()]/.test(name)) targets.add(name)
+    const rule = /^([^\s:=#][^:=#]*?)\s*::?(?!=)([^#]*)/.exec(raw)
+    if (!rule) continue
+    const [deps = '', ...inline] = (rule[2] ?? '').split(';')
+    const prerequisites = deps.split(/[\s|]+/).filter(Boolean)
+    const next = lines.slice(index + 1).find((later) => later.trim() !== '' && !later.startsWith('#'))
+    const recipe = inline.length > 0 || next?.startsWith('\t') === true
+    for (const name of (rule[1] ?? '').split(/\s+/)) {
+      if (!name || name.startsWith('.') || /[%$()]/.test(name)) continue
+      const known = rules.get(name)
+      rules.set(name, {
+        prerequisites: [...(known?.prerequisites ?? []), ...prerequisites],
+        recipe: recipe || known?.recipe === true,
+      })
     }
   }
-  return { targets, includes }
+  return { targets: new Set(rules.keys()), includes, rules }
 }
 
 const readText = (root: string, file: string): string | undefined => {

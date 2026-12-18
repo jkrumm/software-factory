@@ -181,6 +181,26 @@ describe('ciProbe', () => {
       expect((await run(dir)).findings[0]?.lines.join('\n')).toContain('not run: `make image-smoke`')
     })
 
+    test('unjudged: the full target comes from an include', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js'),
+        Makefile: 'include mk/checks.mk\n',
+        'project.yaml': PROJECT,
+      })
+      const out = await run(dir)
+      expect(out.findings).toEqual([])
+      expect(out.unjudged).toContain('ci:gate')
+    })
+
+    test('unjudged: a prerequisite written as a variable', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js'),
+        Makefile: 'check-full: $(LANES) check-js\n',
+        'project.yaml': PROJECT,
+      })
+      expect((await run(dir)).findings).toEqual([])
+    })
+
     test('red: without a Makefile rule the target itself is named', async () => {
       const dir = repo({
         '.github/workflows/ci.yml': lane('check-js'),
