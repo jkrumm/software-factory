@@ -21,7 +21,7 @@ function ProjectSetup() {
   const now = useNow(30_000)
   if (!setup.data || !page.data) return <ProjectTabSkeleton />
   return (
-    // oxlint-disable-next-line basalt/page-root -- a project tab inside its page's own Page; rebuilt by its own row
+    // oxlint-disable-next-line basalt/page-root -- a project tab inside its page's own Page; rebuilt by its own row; no basalt-ui gap
     <div className="@container grid gap-10" data-shot="setup">
       <RepoFacts page={page.data} now={now} />
       <MonitorsSection page={page.data} />

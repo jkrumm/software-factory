@@ -134,7 +134,7 @@ function ReadingMenu({
           {others && others.length > 0 ? (
             <label className="flex items-center justify-between gap-3">
               <span className="whitespace-nowrap text-muted-foreground">Compare with</span>
-              {/* oxlint-disable-next-line basalt/control-home -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it */}
+              {/* oxlint-disable-next-line basalt/control-home -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it; no basalt-ui gap */}
               <NativeSelect
                 aria-label="Compare with"
                 size="sm"
@@ -400,7 +400,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       >
         <ArtifactMeta detail={detail} now={now} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's */}
+          {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's; no basalt-ui gap */}
           <h1
             className="min-w-0 flex-1 basis-80 font-heading text-xl font-semibold tracking-tight text-balance"
             title={artifact.title}
@@ -415,7 +415,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
                   key={n}
                   to="/artifacts/$id"
                   params={{ id }}
-                  // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them
+                  // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
                   search={{ revision: n, compare }}
                   aria-current={n === detail.revision ? 'page' : undefined}
                   className="min-w-6 rounded-md px-2 py-0.5 text-center tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"

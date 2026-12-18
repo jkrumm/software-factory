@@ -3,13 +3,13 @@ export type Tone = 'good' | 'warn' | 'bad' | 'accent' | 'neutral'
 
 /** Text in a tone: used on a tint of the same tone, never as a series colour. */
 export const TONE_TEXT: Record<Tone, string> = {
-  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
   good: 'text-good',
-  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
   warn: 'text-warn',
-  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
   bad: 'text-bad',
-  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws
+  // oxlint-disable-next-line basalt/tw-off-law -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
   accent: 'text-brand',
   neutral: 'text-foreground',
 }

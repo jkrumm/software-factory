@@ -1,4 +1,4 @@
-// oxlint-disable-next-line basalt/import-boundary -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens
+// oxlint-disable-next-line basalt/import-boundary -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens; no basalt-ui gap
 import { render } from 'pele'
 import type { Exhibit } from '@software-factory/contract'
 import { StatCell, StatGroup } from 'basalt-ui/cards'
@@ -89,7 +89,7 @@ export function ExhibitFigure({ exhibit, className }: { exhibit: Exhibit; classN
               role="img"
               aria-label={exhibit.caption}
               className="pele rounded-xl bg-muted/40 p-4 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
-              // oxlint-disable-next-line basalt/untrusted-markdown -- an SVG, not text: Pele escapes the lead's labels and `drawn` refuses one that holds anything that runs
+              // oxlint-disable-next-line basalt/untrusted-markdown -- an SVG, not text: Pele escapes the lead's labels and `drawn` refuses one that holds anything that runs; no basalt-ui gap
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           )}
@@ -113,7 +113,7 @@ export function ExhibitFigure({ exhibit, className }: { exhibit: Exhibit; classN
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {/* oxlint-disable-next-line basalt/primitive-bypass -- the few rows a lead wrote into the exhibit, one per option: fixed content with nothing to sort or page */}
+                {/* oxlint-disable-next-line basalt/primitive-bypass -- the few rows a lead wrote into the exhibit, one per option: fixed content with nothing to sort or page; no basalt-ui gap */}
                 {exhibit.rows.map((row) => (
                   <TableRow key={row.option}>
                     <TableHead scope="row">

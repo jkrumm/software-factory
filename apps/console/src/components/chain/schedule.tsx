@@ -126,7 +126,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                 } as CSSProperties
               }
             >
-              {/* oxlint-disable-next-line basalt/primitive-bypass -- the plot of the time axis, as tall as its lanes of chips need: a box for them, not a bar sized by a value */}
+              {/* oxlint-disable-next-line basalt/primitive-bypass -- the plot of the time axis, as tall as its lanes of chips need: a box for them, not a bar sized by a value; no basalt-ui gap */}
               <div className="relative h-(--height) min-w-0 flex-1">
                 <div className="absolute right-0 bottom-(--axis) left-6 h-px bg-foreground/60" />
                 <div ref={box} aria-hidden="true" className="absolute inset-y-0 right-(--room) left-8">
@@ -161,12 +161,12 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                         } as CSSProperties
                       }
                     >
-                      {/* oxlint-disable-next-line basalt/primitive-bypass -- the stem from the axis up to a chip: as long as its lane is high, it states no quantity */}
+                      {/* oxlint-disable-next-line basalt/primitive-bypass -- the stem from the axis up to a chip: as long as its lane is high, it states no quantity; no basalt-ui gap */}
                       <div className="absolute bottom-(--axis) left-(--at) h-(--stem) w-px bg-foreground/45" />
                       <div
                         className={cn(
                           'absolute bottom-(--axis) left-(--at) size-2 -translate-x-1/2 translate-y-1/2 rounded-full',
-                          // oxlint-disable-next-line basalt/tw-off-law -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry
+                          // oxlint-disable-next-line basalt/tw-off-law -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry; no basalt-ui gap
                           item.due ? 'bg-warn' : 'bg-brand',
                         )}
                       />
@@ -189,7 +189,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                 </div>
               </div>
               {later.length > 0 ? (
-                // oxlint-disable-next-line basalt/primitive-bypass -- the Later cell stands as tall as the plot beside it, not sized by a value
+                // oxlint-disable-next-line basalt/primitive-bypass -- the Later cell stands as tall as the plot beside it, not sized by a value; no basalt-ui gap
                 <div
                   aria-hidden="true"
                   className="relative flex min-h-(--height) w-60 shrink-0 flex-col gap-2 p-3 pb-13"
@@ -220,7 +220,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {/* oxlint-disable-next-line basalt/primitive-bypass -- the screen-reader reading of the axis above, hidden from sight: nothing to sort, page or open */}
+              {/* oxlint-disable-next-line basalt/primitive-bypass -- the screen-reader reading of the axis above, hidden from sight: nothing to sort, page or open; no basalt-ui gap */}
               {schedule.items.map((item) => (
                 <TableRow key={item.node.id}>
                   <TableCell>{item.node.title}</TableCell>
