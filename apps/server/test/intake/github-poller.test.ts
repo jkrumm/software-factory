@@ -619,7 +619,7 @@ describe('the GitHub red checks source', () => {
       html_url: 'https://github.com/o/r/actions/runs/99/job/990',
       workflow_name: 'Make Release',
     })
-    /** the head carries no check run; the newest completed run of the workflow on the branch is one dispatched earlier */
+    /** the head carries no check run; the newest run of the workflow on the branch is one dispatched earlier */
     function dispatched(...jobs: Record<string, unknown>[]) {
       const { world, answer } = checksWorld()
       world.sha = SHA2
