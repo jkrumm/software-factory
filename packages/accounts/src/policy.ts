@@ -31,6 +31,8 @@ export const SAME_WINDOW_S = 120
 const ENDPOINT_SOURCE = 'oauth'
 /** Points two readings of one weekly window may differ before the read model says they disagree. */
 export const DISAGREE_POINTS = 5
+/** The endpoint rounds a weekly percent up and the statusline to nearest: a feed this many points under the figure confirms it. */
+export const ROUNDING_POINTS = 1
 /** Seconds of one 5 h window. */
 const SESSION_WINDOW_S = 5 * 3600
 /**
@@ -449,7 +451,8 @@ const mergedSession = (prev: Sample, inc: Sample): { s: number | null; s_reset: 
  * below it the reading falls (me2 read 93 % from the endpoint and 29, 35 and 71 % from idle sessions of the same week); a
  * reading of a window that is already over is such a session's too. The endpoint (`oauth`) alone may lower the figure: a
  * reset that kept its reset time shows once the endpoint reads it. A reading held out more than `DISAGREE_POINTS` below
- * is kept as `w_held`, so the read model says the sources disagree.
+ * is kept as `w_held`, so the read model says the sources disagree. A same-window feed reading at most `ROUNDING_POINTS` below,
+ * not older, is rounding (the endpoint rounds up, the statusline to nearest): it confirms the figure and dates it, `w` stays.
  * A feed's weekly reading far above the endpoint's last read of the same window, more than the 5 h usage since that read can
  * have cost, is never taken either (weeklyImpossible): a session holding the figure of before an early weekly reset.
  */
@@ -472,6 +475,7 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
     inc.w_reset < prev.w_reset &&
     inc.w_reset * 1000 <= (inc.w_ts ?? 0)
   const impossibleW = hasW(inc) && weeklyImpossible(newerLimits(prev, inc), inc, mergedSession(prev, inc))
+  const confirmsW = lowerW && !closedW && !olderW && inc.w_ts !== null && prev.w! - inc.w! <= ROUNDING_POINTS
   const takeW = hasW(inc) && !lowerW && !closedW && !olderW && !impossibleW
   const dropS = inc.src === 'oauth' && !hasS(inc) && hasW(inc) && (inc.w_ts ?? 0) >= (prev.s_ts ?? 0)
   const src = takeS || takeW ? inc.src : prev.src
@@ -482,7 +486,7 @@ export function mergeSample(prev: Sample | null, inc: Sample): Sample {
     s_ts: takeS ? inc.s_ts : dropS ? null : prev.s_ts,
     w: takeW ? inc.w : prev.w,
     w_reset: takeW ? inc.w_reset : prev.w_reset,
-    w_ts: takeW ? inc.w_ts : prev.w_ts,
+    w_ts: takeW || confirmsW ? inc.w_ts : prev.w_ts,
     src,
     ...newerLimits(prev, inc),
     ...(wSrc ? { w_src: wSrc } : {}),

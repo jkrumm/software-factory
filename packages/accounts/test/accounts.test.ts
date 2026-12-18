@@ -1134,6 +1134,18 @@ describe('helpers', () => {
     expect(mergeSample(prev, { ...lag, src: 'oauth' })).toMatchObject({ w: 59, w_ts: NOW })
     expect(mergeSample(prev, { ...lag, w_reset: prev.w_reset! + 7 * 86400 })).toMatchObject({ w: 59, w_ts: NOW })
   })
+  test('mergeSample: a weekly feed one point under the endpoint figure (rounding) dates it; further under or older stays refused', () => {
+    const prev = { ...sample(10, 24), w_ts: NOW - 60 * 60_000, src: 'oauth' }
+    const feed = { ...prev, w: 23, w_ts: NOW, src: 'statusline' }
+    const m = mergeSample(prev, feed)
+    expect(m).toMatchObject({ w: 24, w_ts: NOW, w_reset: prev.w_reset, w_src: 'oauth' })
+    expect(freshnessOf((NOW - m.w_ts!) / 1000)).toBe('fresh')
+    expect(mergeSample(prev, { ...feed, w: 22 })).toMatchObject({ w: 24, w_ts: NOW - 60 * 60_000 })
+    expect(mergeSample(prev, { ...feed, w_ts: NOW - 2 * 60 * 60_000 })).toMatchObject({
+      w: 24,
+      w_ts: NOW - 60 * 60_000,
+    })
+  })
   test('a 5h window whose reset has passed reads 0 for the picker and for usage, not the number it ended on', () => {
     const old = { ...sample(32, 50), s_reset: NOW / 1000 - 3600, s_ts: NOW - 2 * 3600_000, w_ts: NOW - 2 * 3600_000 }
     expect(sessionRolled(old, NOW)).toBe(true)
