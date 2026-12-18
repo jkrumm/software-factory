@@ -154,3 +154,10 @@ test('the retro text names the workers part, its one signal on agent-workflows a
   expect(text).toContain('--repo agent-workflows')
   expect(text).toContain('If every worker is `tooFew`')
 })
+
+test('the retro text sorts a mechanical preference to a check and a judgment one to prose', () => {
+  const text = retroText({ to: NOW.toISOString(), days: 7 })
+  expect(text).toContain('a MECHANICAL one is a mistake a script can decide')
+  expect(text).toContain('shown red on once')
+  expect(text).toContain('a JUDGMENT one')
+})
