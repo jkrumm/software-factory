@@ -61,6 +61,30 @@ esac`,
     expect(value(await reader.memory())).toEqual({ swapoutMbPer300s: 2048, swapUsedPct: 3.1 })
   })
 
+  test('a burst shorter than a minute is not scaled up past the minute: the rate waits for a baseline 60 s old', async () => {
+    let clock = 0
+    const bin = await script(
+      'sysctl-burst',
+      `case "$2" in
+  hw.pagesize) echo 16384;;
+  vm.compressor.swapper.swapouts_total) cat ${dir}/counter;;
+  hw.memsize) echo 34359738368;;
+  vm.swapusage) echo "total = 10240.00M  used = 1024.00M  free = 1.00M";;
+esac`,
+    )
+    const write = (n: number) => writeFile(join(dir, 'counter'), String(n))
+    await write(1000)
+    const reader = hostReader({ sysctlBin: bin, minSampleMs: 30_000, now: () => clock })
+    expect(value(await reader.memory()).swapoutMbPer300s).toBe(0)
+    await write(1000 + 19_200) // 300 MiB of swapouts
+    clock = 30_000
+    expect(value(await reader.memory()).swapoutMbPer300s).toBe(0) // 30 s old baseline is none: it was 3000 over a 30 s delta
+    clock = 60_000
+    expect(value(await reader.memory()).swapoutMbPer300s).toBe(1500) // 300 MiB over 60 s
+    clock = 90_000
+    expect(value(await reader.memory()).swapoutMbPer300s).toBe(0) // the baseline moved to the 30 s sample: the burst is behind it
+  })
+
   test('a reading that cannot be taken is an error result naming why, never a throw', async () => {
     const missing = hostReader({ sysctlBin: join(dir, 'no-such-sysctl'), minSampleMs: 0 })
     expect(await missing.memory()).toMatchObject({ ok: false, error: { kind: 'gone' } })

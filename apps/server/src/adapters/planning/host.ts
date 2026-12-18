@@ -3,6 +3,7 @@ import { homedir, loadavg } from 'node:os'
 import {
   bootTimeSeconds,
   memoryReadingOf,
+  MIN_RATE_WINDOW_MS,
   type MemoryReading,
   type SwapSample,
   swapUsedBytes,
@@ -32,13 +33,17 @@ const count = (name: string, value: string): Result<number, PortError> => {
 /**
  * The machine the server runs on. Memory is the swapout RATE (the delta of the cumulative swapout counter between two
  * readings, scaled to 300 s) and swap in use as a share of RAM: the two numbers the dev-host heartbeat grades. The
- * first reading has no rate, and the previous sample lives in memory only. A reading that cannot be taken is an error
+ * first reading has no rate, and the previous samples live in memory only. The delta is taken against the newest sample at
+ * least `MIN_RATE_WINDOW_MS` old, so one short burst is not scaled up tenfold into a rate over the ceiling; until a sample
+ * that old exists the rate is 0. A reading that cannot be taken is an error
  * result, and admission goes on without it.
  */
 export function hostReader(options: HostOptions): HostReader {
   const now = options.now ?? Date.now
   const timeoutMs = options.timeoutMs ?? 5_000
   let last: SwapSample | null = null
+  // the newest sample at least MIN_RATE_WINDOW_MS old (the baseline of the rate) and the younger ones after it
+  let history: SwapSample[] = []
   let reading: MemoryReading | null = null
 
   const sysctl = async (name: string): Promise<Result<string, PortError>> => {
@@ -77,8 +82,11 @@ export function hostReader(options: HostOptions): HostReader {
       if (used === null) return err(portError('unreadable', `vm.swapusage not understood: ${texts[3]}`))
       if (ram.value <= 0) return err(portError('unreadable', 'hw.memsize is 0'))
       const sample: SwapSample = { swapoutPages: pages.value, at }
+      const baselineIndex = history.findLastIndex((s) => at - s.at >= MIN_RATE_WINDOW_MS)
+      const before = baselineIndex === -1 ? null : (history[baselineIndex] ?? null)
+      history = [...history.slice(Math.max(baselineIndex, 0)), sample]
       reading = memoryReadingOf({
-        before: last,
+        before,
         now: sample,
         pageSize: pageSize.value,
         ramBytes: ram.value,
