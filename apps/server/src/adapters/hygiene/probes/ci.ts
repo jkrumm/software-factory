@@ -156,30 +156,37 @@ export function runsMake(script: string, target: string): boolean {
 }
 
 /**
- * The targets of `target` no step runs, or undefined where the Makefile cannot say (an include, a prerequisite written
- * as a variable). A target CI does not run itself but whose rule only lists prerequisites (no recipe) is judged by those,
- * so a gate split into lane jobs (`make check-js`, `make check-go`) is met when every part runs; a target with a recipe,
- * or none a rule names, stands for itself.
+ * The targets of `target` no step runs (`missing`), and whether the Makefile left a part unsaid (`unknown`: an include
+ * that may define a rule, a prerequisite written as a variable). A target CI does not run itself but whose rule only
+ * lists prerequisites (no recipe) is judged by those, so a gate split into lane jobs (`make check-js`, `make check-go`)
+ * is met when every part runs; a target with a recipe, or none a rule names, stands for itself.
  */
-function uncoveredTargets(makefile: string | undefined, target: string, runs: string[]): string[] | undefined {
+function uncoveredTargets(
+  makefile: string | undefined,
+  target: string,
+  runs: string[],
+): { missing: string[]; unknown: boolean } {
   const { rules, includes } = makefile ? makeTargets(makefile) : { rules: new Map<string, MakeRule>(), includes: false }
   const missing = new Set<string>()
-  let dynamic = false
+  let unknown = false
   const walk = (name: string, seen: string[]): void => {
     if (runs.some((script) => runsMake(script, name))) return
     const rule = rules.get(name)
-    if (!rule && includes) dynamic = true
+    if (!rule && includes) {
+      unknown = true
+      return
+    }
     if (!rule || rule.recipe || !rule.prerequisites.length || seen.includes(name)) {
       missing.add(name)
       return
     }
     for (const part of rule.prerequisites) {
-      if (part.includes('$')) dynamic = true
+      if (part.includes('$')) unknown = true
       else walk(part, [...seen, name])
     }
   }
   walk(target, [])
-  return dynamic && missing.size ? undefined : [...missing]
+  return { missing: [...missing], unknown }
 }
 
 const read = (path: string, file: string): string | undefined => {
@@ -248,12 +255,15 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
     notes.push('gate rule skipped: a step runs a templated make target')
     unjudged.push('ci:gate')
   }
-  const missing = target && !templated ? uncoveredTargets(read(path, 'Makefile'), target, runs) : []
-  if (target && !templated && !missing) {
-    notes.push('gate rule skipped: the Makefile names the full check through an include or a variable')
+  const { missing, unknown } =
+    target && !templated ? uncoveredTargets(read(path, 'Makefile'), target, runs) : { missing: [], unknown: false }
+  if (unknown) {
+    notes.push(
+      'gate rule not fully judged: the Makefile names a part of the full check through an include or a variable',
+    )
     unjudged.push('ci:gate')
   }
-  if (target && missing?.length) {
+  if (target && missing.length) {
     const line =
       missing.length === 1 && missing[0] === target
         ? `project.yaml says CI runs \`make ${target}\`, but no workflow step does`

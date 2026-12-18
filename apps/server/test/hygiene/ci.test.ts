@@ -198,7 +198,20 @@ describe('ciProbe', () => {
         Makefile: 'check-full: $(LANES) check-js\n',
         'project.yaml': PROJECT,
       })
-      expect((await run(dir)).findings).toEqual([])
+      const out = await run(dir)
+      expect(out.findings).toEqual([])
+      expect(out.unjudged).toContain('ci:gate')
+    })
+
+    test('red: a variable prerequisite does not hide a part no step runs', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js'),
+        Makefile: 'check-full: $(LANES) check-js e2e\n',
+        'project.yaml': PROJECT,
+      })
+      const out = await run(dir)
+      expect(out.findings[0]?.lines.join('\n')).toContain('not run: `make e2e`')
+      expect(out.unjudged).toContain('ci:gate')
     })
 
     test('red: without a Makefile rule the target itself is named', async () => {
