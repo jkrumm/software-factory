@@ -55,7 +55,7 @@ const Env = z.object({
   FACTORY_VM_VOLUME: z.string().min(1).optional(),
   /** a swapout rate is the delta between two readings; readings closer than this return the last one */
   FACTORY_MEMORY_SAMPLE_MS: whole(0, 3_600_000).optional(),
-  /** the admission's swapout rate is taken against a reading at least this old (0: the last reading) */
+  /** the admission's swapout rate is taken against a reading at least this old, 60 s unless set, so a short burst is not scaled up past the ceiling (0: the last reading) */
   FACTORY_MEMORY_RATE_WINDOW_MS: whole(0, 3_600_000).optional(),
 })
 
