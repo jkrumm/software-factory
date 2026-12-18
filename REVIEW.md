@@ -10,7 +10,7 @@ sensitive:   [apps/server/migrations/**, apps/server/src/adapters/postgres/**, a
               apps/cli/src/hook.ts, apps/door/src/**, config/roles.json,
               scripts/deploy.sh, scripts/launch*.sh, scripts/env-file.sh, .env.tpl, .env.server.tpl, deploy/*.plist.template,
               .github/**]
-nits: 3
+nits: 1
 ---
 # REVIEW.md — software-factory
 
