@@ -11,6 +11,8 @@ import {
   readChecks,
   redRun,
   redRunOnBase,
+  neverRan,
+  type BranchRun,
   workflowNameOf,
   reviewDecisionOf,
   runIdIn,
@@ -58,10 +60,20 @@ test('a branch is red when its newest judged run is not a success; cancelled, sk
   const done = (conclusion: string) => ({ status: 'completed', conclusion })
   expect(redRun([])).toBeUndefined()
   expect(redRun([{ status: 'in_progress' }, done('success')])).toBeUndefined()
-  expect(redRun([{ status: 'in_progress' }, done('failure')])?.conclusion).toBe('failure')
+  expect(redRun<BranchRun>([{ status: 'in_progress' }, done('failure')])?.conclusion).toBe('failure')
   expect(redRun([done('cancelled'), done('failure')])?.conclusion).toBe('failure')
   expect(redRun([done('cancelled'), done('success')])).toBeUndefined()
   expect(lastJudgedRun([done('skipped'), done('success')])?.conclusion).toBe('success')
+})
+
+test('a run never ran when every open job was cancelled before its first step', () => {
+  const unacquired = { conclusion: 'cancelled', steps: [] }
+  expect(neverRan([unacquired])).toBe(true)
+  expect(neverRan([{ conclusion: 'success', steps: [{}] }, { conclusion: 'skipped' }, unacquired])).toBe(true)
+  expect(neverRan([{ conclusion: 'cancelled', steps: [{}] }])).toBe(false)
+  expect(neverRan([{ conclusion: 'failure', steps: [] }, unacquired])).toBe(false)
+  expect(neverRan([])).toBe(false)
+  expect(neverRan(null)).toBe(false)
 })
 
 test('a check links to the run it belongs to, and a run is the CI of the head only by its workflow file and sha', () => {
@@ -140,15 +152,31 @@ test('reviewDecisionOf: the forge decision wins; with none, an approval of someo
   expect(reviewDecisionOf({})).toBe('none')
 })
 
-test('a red run counts only when its workflow is on the default branch, or it has no workflow name', () => {
+test('a red run counts only when its workflow is on the default branch, or it has no workflow name', async () => {
   expect(workflowNameOf('.github/workflows/ci.yml', 'name: build\non: push\n')).toBe('build')
   expect(workflowNameOf('.github/workflows/ci.yml', 'on: push\n')).toBe('.github/workflows/ci.yml')
   expect(workflowNameOf('.github/workflows/x.yml', ': : not yaml [')).toBe('.github/workflows/x.yml')
   expect(workflowNameOf('.github/workflows/n.yml', 'name: 123\n')).toBe('.github/workflows/n.yml')
   const live = new Set(['build'])
   const run = (conclusion: string, workflowName?: string) => ({ status: 'completed', conclusion, workflowName })
-  expect(redRunOnBase([run('failure', 'retired'), run('success', 'build')], live)).toBeUndefined()
-  expect(redRunOnBase([run('failure', 'build')], live)).toEqual(run('failure', 'build'))
-  expect(redRunOnBase([run('failure')], live)).toEqual(run('failure'))
-  expect(redRunOnBase([run('failure', '')], live)).toEqual(run('failure', ''))
+  const red = (runs: ReturnType<typeof run>[]) => redRunOnBase({ runs, liveNames: live, jobsOf: async () => null })
+  expect(await red([run('failure', 'retired'), run('success', 'build')])).toBeUndefined()
+  expect(await red([run('failure', 'build')])).toEqual(run('failure', 'build'))
+  expect(await red([run('failure')])).toEqual(run('failure'))
+  expect(await red([run('failure', '')])).toEqual(run('failure', ''))
+})
+
+test('a red run that never ran is passed over for the run before it', async () => {
+  const run = (id: number, conclusion: string) => ({
+    status: 'completed',
+    conclusion,
+    url: `https://github.com/o/r/actions/runs/${id}`,
+  })
+  const jobsOf = async (id: string) => [{ conclusion: 'cancelled', steps: id === '3' ? [{}] : [] }]
+  const passed: string[] = []
+  const red = (runs: ReturnType<typeof run>[]) =>
+    redRunOnBase({ runs, liveNames: new Set(), jobsOf, passed: (r) => passed.push(r.url ?? '') })
+  expect(await red([run(1, 'failure'), run(2, 'success')])).toBeUndefined()
+  expect(passed).toEqual(['https://github.com/o/r/actions/runs/1'])
+  expect((await red([run(1, 'failure'), run(3, 'failure')]))?.url).toBe(run(3, 'failure').url)
 })

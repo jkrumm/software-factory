@@ -54,6 +54,7 @@ function portsFor(cwd: string, runs: CiRun[] | null, head: CiRun[] | null = [GRE
     },
     ciRuns: () => runs,
     headRuns: () => head,
+    jobs: (runId) => (runId === '9' ? [{ conclusion: 'cancelled', steps: [] }] : null),
   }
 }
 
@@ -224,6 +225,19 @@ describe('master red', () => {
     expect(masterRed([])).toBeNull()
     expect(masterRed([CANCELLED, GREEN])).toBeNull()
     expect(masterRed([CANCELLED, RED])).toContain('failure')
+  })
+
+  test('a failed run no runner took is passed over; one whose jobs cannot be read stays red', () => {
+    const unacquired: CiRun = {
+      status: 'completed',
+      conclusion: 'failure',
+      url: 'https://github.com/o/r/actions/runs/9',
+    }
+    const unread: CiRun = { ...unacquired, url: 'https://github.com/o/r/actions/runs/8' }
+    const jobs: GuardPorts['jobs'] = (id) => (id === '9' ? [{ conclusion: 'cancelled', steps: [] }] : null)
+    expect(masterRed([unacquired, GREEN], jobs)).toBeNull()
+    expect(masterRed([unacquired, RED], jobs)).toContain('https://ci/red')
+    expect(masterRed([unread, GREEN], jobs)).toContain('runs/8')
   })
 
   test('a running master with a green head clears; allow-red skips master only', async () => {
