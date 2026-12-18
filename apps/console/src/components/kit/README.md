@@ -5,7 +5,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 `index.ts` is the barrel. The anatomy and the rules are `DESIGN.md`.
 
 - **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
-  `EmptyState` (`page`), `InfoHint` (`ui/info-hint`) and `SegmentBar` (`ui/meter`): each keeps only the
+  `EmptyState` (`page`) and `InfoHint` (`ui/info-hint`): each keeps only the
   Console's rule. `Section` and the peek stay
   the Console's own: the shipped parts do not carry their anatomy (`DESIGN.md`).
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
@@ -25,9 +25,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   `ChartCard` (Pulse, Throughput) or in the host popover, where one `useChartFocus` drives all three charts. Series
   colours are `SERIES` (`series.ts`), over `src/basalt.tokens.ts` (the dataviz skill's palette; slot 9 is the quiet
   ink-muted): a series keeps its colour whatever else is shown. `no-raw-colour.test.ts` lets that one file hold literals.
-- **In a table row** a chart is basalt-ui's `Sparkline` with no `axisLabels` (an image, no Tab stop) and **`SegmentBar`**,
-  one thin horizontal bar of parts in their states' tones (`LOZENGE_TONES`) on a shared `scale`, so rows compare (the
-  parts form of `Meter`, with a hover tooltip); its accessible name lists every part.
+- **In a table row** a chart is basalt-ui's `Sparkline` with no `axisLabels` (an image, no Tab stop).
 - **`StatCard`** (`stat-card.tsx`) feeds basalt-ui's card with the Console's figures: `hint` and `about` become its ⓘ,
   `delta` takes `higherIsBetter` or a `tone` (a KPI's tone comes from its target), and its title is basalt-ui's `h3`.
   `value: null` is a figure nobody counted: a dash, no delta pill, `valueNote` as the sub line and in the ⓘ. A footer pair

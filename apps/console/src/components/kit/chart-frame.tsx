@@ -11,15 +11,15 @@ import { cn } from 'basalt-ui/core/cn'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 
 /** One point of a chart as the tooltip and the hidden table say it. */
-export interface ChartRow {
+interface ChartRow {
   label: string
   value: string
-  /** More lines under the label in the tooltip (a segment bar's parts). */
+  /** More lines under the label in the tooltip. */
   lines?: string[]
 }
 
 /** Value first and strong, label second. React text nodes only. */
-export function ChartTooltip({
+function ChartTooltip({
   row,
   left,
   top = -6,
