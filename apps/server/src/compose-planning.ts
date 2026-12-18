@@ -4,6 +4,7 @@ import { npmRegistry } from './adapters/npm/registry.ts'
 import { deskAccountSource, packageAccountDesk } from './adapters/planning/accounts-source.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
+import { MIN_RATE_WINDOW_MS } from './domains/capacity/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
 import { REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
@@ -117,7 +118,11 @@ export function composePlanning(input: {
     leadPace: settings.leadPace,
   }
   const desk = packageAccountDesk()
-  const host = hostReader({ sysctlBin: settings.sysctlBin, minSampleMs: settings.memorySampleMs })
+  const host = hostReader({
+    sysctlBin: settings.sysctlBin,
+    minSampleMs: settings.memorySampleMs,
+    minRateWindowMs: MIN_RATE_WINDOW_MS,
+  })
   const capacity = {
     ...writes,
     limits,

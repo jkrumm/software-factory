@@ -771,8 +771,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   30 s and scaled that delta tenfold to the 300 s of its ceiling, so one lead starting (205 MiB in 30 s) read as 2048 and shut the
   gate for a pass, while the minute samples the heartbeat and the aim judge scale fivefold and never saw it. The `memory` waits of
   7 to 18 December were 407 intervals of 319 queued minutes, most of them one pass long; replayed against the stored minute samples
-  (`host_samples`), about 142 of those minutes stay. Now `hostReader` takes the rate against the newest sample at least
-  `MIN_RATE_WINDOW_MS` (60 s) old, and reads 0 until one exists; the 5-minute window (`sustainedSwapoutMb`), the swap ceiling and the
+  (`host_samples`), about 142 of those minutes stay. Now the admission's `hostReader` takes the rate against the newest sample at least
+  `MIN_RATE_WINDOW_MS` (60 s) old, and reads 0 until one exists (the host loop's reader keeps the last sample, so the stored minute samples stay disjoint deltas); the 5-minute window (`sustainedSwapoutMb`), the swap ceiling and the
   lead aim's 30 quiet minutes are unchanged, so a real storm still holds the gate for its length. Decided: the window is the
   minute samples' grain, not a hold-down shortened (a quiet-tail release saved nothing on the same replay). Revert: the one commit.
   Count after three days: `memory` queued minutes per day in `factory read capacity-loop` (45.6 before, aim 22.8), and no more

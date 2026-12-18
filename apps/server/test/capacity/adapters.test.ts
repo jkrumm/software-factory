@@ -74,7 +74,7 @@ esac`,
     )
     const write = (n: number) => writeFile(join(dir, 'counter'), String(n))
     await write(1000)
-    const reader = hostReader({ sysctlBin: bin, minSampleMs: 30_000, now: () => clock })
+    const reader = hostReader({ sysctlBin: bin, minSampleMs: 30_000, minRateWindowMs: 60_000, now: () => clock })
     expect(value(await reader.memory()).swapoutMbPer300s).toBe(0)
     await write(1000 + 19_200) // 300 MiB of swapouts
     clock = 30_000
@@ -83,6 +83,14 @@ esac`,
     expect(value(await reader.memory()).swapoutMbPer300s).toBe(1500) // 300 MiB over 60 s
     clock = 90_000
     expect(value(await reader.memory()).swapoutMbPer300s).toBe(0) // the baseline moved to the 30 s sample: the burst is behind it
+    // the host loop's reader has no window: its baseline is the last sample, so its minute samples stay disjoint deltas
+    const loop = hostReader({ sysctlBin: bin, minSampleMs: 0, now: () => clock })
+    clock = 100_000
+    await write(1000)
+    expect(value(await loop.memory()).swapoutMbPer300s).toBe(0)
+    await write(1000 + 19_200)
+    clock = 130_000
+    expect(value(await loop.memory()).swapoutMbPer300s).toBe(3000) // 300 MiB over 30 s, from the last sample
   })
 
   test('a reading that cannot be taken is an error result naming why, never a throw', async () => {
