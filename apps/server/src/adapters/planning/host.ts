@@ -48,7 +48,7 @@ export function hostReader(options: HostOptions): HostReader {
   const timeoutMs = options.timeoutMs ?? 5_000
   const minRateWindowMs = options.minRateWindowMs ?? 0
   let last: SwapSample | null = null
-  // the newest sample at least MIN_RATE_WINDOW_MS old (the baseline of the rate) and the younger ones after it
+  // the baseline of the rate (the newest sample at least minRateWindowMs old, or the last sample when that is 0) and the younger ones after it
   let history: SwapSample[] = []
   let reading: MemoryReading | null = null
 
