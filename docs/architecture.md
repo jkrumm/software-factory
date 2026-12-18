@@ -226,8 +226,8 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. Paths are under `ap
 **Decisions** (`domains/checkpoints/decision.ts`)
 
 - A form that breaks a rule is refused with 422 `missing_field` and every violation named; nothing is stored (`readDecisionForm`).
-- No model answers a Decision. An ask in `DECISION_CLASSES` (spend, direction, irreversible, people, security, look) is the owner's. One with no class,
-  or a retired one (`own_surface`, `owner_fact`), is answered `{decision: null, yours: true, say}` and stores nothing (`yoursSay`). A wait over 1440 minutes is read as 1440.
+- No model answers a Decision. An ask in `DECISION_CLASSES` (spend, direction, irreversible, people, security) is the owner's. One with no class,
+  or a retired one (`own_surface`, `owner_fact`, `look`), is answered `{decision: null, yours: true, say}` and stores nothing (`yoursSay`). A wait over 1440 minutes is read as 1440.
 - A lead's recommendation to keep waiting is refused (`refuseNoOpDefault`). With a default a revert undoes, a Decision is in Needs you at once and takes
   the default after its wait (`defaultStep`); with none it pages the owner (`ownerStep`). A lead that built on its default settles it with
   `factory decision take-default` (`takeDefault`).

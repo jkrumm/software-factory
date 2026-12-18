@@ -82,7 +82,7 @@ Code: [`artifact.ts`](https://github.com/jkrumm/software-factory/blob/master/app
 
 A Decision is one question with its case, and the only way a lead asks you. No model answers it.
 
-- **A reason it is yours:** spend, direction, irreversible, people, security or look (a choice of taste on what you will see). An ask without one stores nothing and tells the lead to decide it itself.
+- **A reason it is yours:** spend, direction, irreversible, people or security (a choice of taste on what you will see is the lead's). An ask without one stores nothing and tells the lead to decide it itself.
 - **One question,** two to four options with what each leads to and costs, a recommendation, what was checked, and what happens with no answer. One figure may show the change: prose does not count.
 - **A default is reversible** and carries its wait, at most a day. Without one, the Decision pages you and waits.
 - **Waiting is not an option.** "Keep waiting" is refused: a wait is a defer, and a chore is an Errand.

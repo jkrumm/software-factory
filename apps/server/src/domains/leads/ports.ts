@@ -303,7 +303,7 @@ export interface CheckTiers {
 
 /** What a lead's start reads of the stored project a repo belongs to (the one in force, not a worktree's copy). */
 export interface Checks {
-  /** the check tiers; `null` for a project with none: its lead runs `make check` as before */
+  /** the check tiers; `null` for a project with none: the brief states no check tiers, and the gate is whatever the repo's AGENTS.md names */
   of(repo: string): Promise<Result<CheckTiers | null>>
   /** the project's `env`: variables exported into every lead of the repo; empty for a repo with no project */
   env(repo: string): Promise<Result<Readonly<Record<string, string>>>>

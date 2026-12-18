@@ -152,16 +152,17 @@ describe('the form of a Decision', () => {
   const long = (n: number) => 'x'.repeat(n)
   const opts = RAW.options.slice(0, 2)
 
-  test("a class that reaches him is one of six; any other word is refused, and says the choice is the lead's", () => {
+  test("a class that reaches him is one of five; any other word is refused, and says the choice is the lead's", () => {
     const { class: _gone, ...without } = RAW
     const missing = readDecisionForm(without)
     expect(!missing.ok && missing.error.fields[0]).toContain(
-      'class (one of spend | direction | irreversible | people | security | look',
+      'class (one of spend | direction | irreversible | people | security',
     )
     expect(!missing.ok && missing.error.fields[0]).toContain('is yours')
     expect(fields({ class: 'taste' })[0]).toContain('"taste" is none')
-    for (const known of ['spend', 'direction', 'irreversible', 'people', 'security', 'look'])
+    for (const known of ['spend', 'direction', 'irreversible', 'people', 'security'])
       expect(fields({ class: known })).toEqual([])
+    expect(fields({ class: 'look' })[0]).toContain('"look" is none')
   })
 
   test('why it is his is one line of at most 140 characters', () => {
