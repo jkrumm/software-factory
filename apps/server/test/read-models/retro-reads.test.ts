@@ -46,6 +46,7 @@ test('tool errors of the window: calls, errors, kinds and lanes from the usage s
     (3, 'interactive', ${ago(2)}, 'error', 'timeout'),
     (3, 'interactive', ${ago(1)}, 'ok', NULL),
     (3, 'interactive', ${ago(0.5)}, 'error', 'timeout'),
+    (5, 'lead', ${ago(2.5)}, NULL, NULL),
     (4, 'lead', ${ago(30)}, 'error', 'timeout')`
   const found = await toolErrorsOf(db.sql, w)
   expect(found?.calls).toBe(6)

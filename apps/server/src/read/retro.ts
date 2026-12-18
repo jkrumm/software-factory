@@ -330,6 +330,7 @@ function summarizeToolErrors(rows: readonly z.infer<typeof ToolOutcomeRow>[]): R
   let calls = 0
   let errors = 0
   for (const row of rows) {
+    if (row.outcome === null) continue
     const lane = lanes.get(row.lane) ?? { calls: 0, errors: 0 }
     lanes.set(row.lane, lane)
     lane.calls += row.n
