@@ -192,6 +192,17 @@ describe('ciProbe', () => {
       expect(out.unjudged).toContain('ci:gate')
     })
 
+    test('unjudged: a sinclude may define the full target', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js'),
+        Makefile: 'sinclude mk/checks.mk\n',
+        'project.yaml': PROJECT,
+      })
+      const out = await run(dir)
+      expect(out.findings).toEqual([])
+      expect(out.unjudged).toContain('ci:gate')
+    })
+
     test('unjudged: a prerequisite written as a variable', async () => {
       const dir = repo({
         '.github/workflows/ci.yml': lane('check-js'),
@@ -203,10 +214,10 @@ describe('ciProbe', () => {
       expect(out.unjudged).toContain('ci:gate')
     })
 
-    test('unjudged: a function call in the prerequisites is no part named by its fragments', async () => {
+    test('unjudged: a function call in the prerequisites is one unknown part, never a word of it', async () => {
       const dir = repo({
         '.github/workflows/ci.yml': lane('check-js', 'check-go', 'e2e'),
-        Makefile: 'check-full: $(addprefix check-,js go) e2e\n',
+        Makefile: 'check-full: $(addprefix check-, js go) e2e\n',
         'project.yaml': PROJECT,
       })
       const out = await run(dir)

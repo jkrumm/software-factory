@@ -204,6 +204,23 @@ export function readmeClaims(text: string, siblings: string[] = []): Claim[] {
   return claims
 }
 
+/** The words of a prerequisite list, an order-only `|` apart; a `$(...)` or `${...}` group is one word, whatever spaces it holds. */
+function prerequisiteWords(list: string): string[] {
+  const out: string[] = []
+  let word = ''
+  let depth = 0
+  for (const char of list) {
+    if (char === '(' || char === '{') depth++
+    else if ((char === ')' || char === '}') && depth > 0) depth--
+    if (depth === 0 && /[\s|]/.test(char)) {
+      if (word) out.push(word)
+      word = ''
+    } else word += char
+  }
+  if (word) out.push(word)
+  return out
+}
+
 /** A target's rules together: what it lists as prerequisites (order-only ones too) and whether any of them has a recipe. */
 export interface MakeRule {
   prerequisites: string[]
@@ -223,12 +240,12 @@ export function makeTargets(makefile: string): {
   let includes = false
   const lines = makefile.replace(/\\\r?\n/g, ' ').split('\n')
   for (const [index, raw] of lines.entries()) {
-    if (/^-?include\s/.test(raw)) includes = true
+    if (/^[-s]?include\s/.test(raw)) includes = true
     if (!raw || /^[\t #]/.test(raw) || /^[\w.-]+\s*[:+?!]?=/.test(raw)) continue
     const rule = /^([^\s:=#][^:=#]*?)\s*::?(?!=)([^#]*)/.exec(raw)
     if (!rule) continue
     const [deps = '', ...inline] = (rule[2] ?? '').split(';')
-    const prerequisites = deps.split(/[\s|]+/).filter(Boolean)
+    const prerequisites = prerequisiteWords(deps)
     const next = lines.slice(index + 1).find((later) => later.trim() !== '' && !later.startsWith('#'))
     const recipe = inline.length > 0 || next?.startsWith('\t') === true
     for (const name of (rule[1] ?? '').split(/\s+/)) {
