@@ -155,9 +155,12 @@ export function runsMake(script: string, target: string): boolean {
   return new RegExp(`(?:^|[\\s;&|(])make(?:\\s+[^\\n;&|]*?)?\\s${escaped}(?=$|[\\s;&|)])`, 'm').test(script)
 }
 
+/** A prerequisite that is a target name as written; a variable, a function call or its fragments are not. */
+const PLAIN_TARGET = /^[A-Za-z0-9_][\w./+-]*$/
+
 /**
  * The targets of `target` no step runs (`missing`), and whether the Makefile left a part unsaid (`unknown`: an include
- * that may define a rule, a prerequisite written as a variable). A target CI does not run itself but whose rule only
+ * that may define a rule, a prerequisite written as a variable or a function call). A target CI does not run itself but whose rule only
  * lists prerequisites (no recipe) is judged by those, so a gate split into lane jobs (`make check-js`, `make check-go`)
  * is met when every part runs; a target with a recipe, or none a rule names, stands for itself.
  */
@@ -181,8 +184,8 @@ function uncoveredTargets(
       return
     }
     for (const part of rule.prerequisites) {
-      if (part.includes('$')) unknown = true
-      else walk(part, [...seen, name])
+      if (PLAIN_TARGET.test(part)) walk(part, [...seen, name])
+      else unknown = true
     }
   }
   walk(target, [])

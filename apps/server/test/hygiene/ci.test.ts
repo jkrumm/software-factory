@@ -203,6 +203,17 @@ describe('ciProbe', () => {
       expect(out.unjudged).toContain('ci:gate')
     })
 
+    test('unjudged: a function call in the prerequisites is no part named by its fragments', async () => {
+      const dir = repo({
+        '.github/workflows/ci.yml': lane('check-js', 'check-go', 'e2e'),
+        Makefile: 'check-full: $(addprefix check-,js go) e2e\n',
+        'project.yaml': PROJECT,
+      })
+      const out = await run(dir)
+      expect(out.findings).toEqual([])
+      expect(out.unjudged).toContain('ci:gate')
+    })
+
     test('red: a variable prerequisite does not hide a part no step runs', async () => {
       const dir = repo({
         '.github/workflows/ci.yml': lane('check-js'),
