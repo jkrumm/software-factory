@@ -57,7 +57,7 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('transcriptPass', () => {
-  test('counts categories, idle, errors and make check runs; skips sidechain and malformed lines', () => {
+  test('counts categories, idle and make check runs; skips sidechain and malformed lines', () => {
     const report = transcriptPass([session, session, missing])
     expect(report.sessions).toBe(1)
     expect(report.unreadable).toBe(1)
@@ -69,16 +69,12 @@ describe('transcriptPass', () => {
     expect(report.thinkSeconds).toBe(19)
     expect(report.idle).toHaveLength(1)
     expect(report.idle[0]).toMatchObject({ kind: 'factory note', seconds: 390, count: 1 })
-    expect(report.toolErrors.total).toBe(1)
-    expect(report.toolErrors.perSession).toBe(1)
-    expect(report.toolErrors.kinds[0]).toMatchObject({ kind: 'blocked sleep', count: 1 })
     expect(report.makeCheckRuns).toEqual({ total: 1, perIssue: 1 })
     expect(report.perSession[0]).toMatchObject({ userTurns: 2, requests: 5 })
   })
 
   test('an empty list yields null averages', () => {
     const report = transcriptPass([])
-    expect(report.toolErrors.perSession).toBeNull()
     expect(report.makeCheckRuns.perIssue).toBeNull()
   })
 
@@ -155,11 +151,6 @@ describe('an archived OpenCode lead transcript', () => {
     expect(report.thinkSeconds).toBe(6)
     expect(report.idleSeconds).toBe(100)
     expect(report.idle[0]).toMatchObject({ kind: 'notify:background-bash/monitor', count: 1 })
-    expect(report.toolErrors.total).toBe(2)
-    expect(report.toolErrors.kinds.map((k) => k.kind).sort()).toEqual([
-      'command exit non-zero',
-      'edit string not found',
-    ])
     expect(report.makeCheckRuns).toEqual({ total: 1, perIssue: 1 })
     expect(report.perSession[0]).toMatchObject({ userTurns: 2, requests: 2 })
   })
@@ -175,9 +166,8 @@ describe('an archived OpenCode lead transcript', () => {
 })
 
 describe('digestOf', () => {
-  test('returns stats and a text with a header and tool lines', () => {
-    const { stats, text } = digestOf(session)
-    expect(stats.toolErrors).toBe(1)
+  test('returns a text with a header and tool lines', () => {
+    const { text } = digestOf(session)
     expect(text).toContain('[make check] make -C apps/x check')
     expect(text).toContain('ERR: Blocked: sleep 60')
   })

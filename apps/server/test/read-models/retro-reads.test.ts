@@ -7,6 +7,7 @@ import { readClosedSince, readRetroOutcomes } from '../../src/read/retro-outcome
 import { WAITS } from '../../src/domains/work/issue.ts'
 import { admissionWaits } from '../../src/read/queue-time.ts'
 import { OWNER_REASONS, readWaste, STALL_REASONS, wasteOf } from '../../src/read/retro-waste.ts'
+import { toolErrorsOf } from '../../src/read/retro.ts'
 
 /** The sources of waste and the retro's outcomes over a real Postgres, restated in plain rows. */
 let db: TestCluster
@@ -32,6 +33,31 @@ beforeAll(async () => {
   db = await startMigratedCluster()
 })
 afterAll(() => db.stop())
+
+test('tool errors of the window: calls, errors, kinds and lanes from the usage side', async () => {
+  const w = { from: ago(24), to: NOW }
+  expect(await toolErrorsOf(db.sql, w)).toBeNull()
+  await db.sql`CREATE SCHEMA usage`
+  await db.sql`CREATE TABLE usage.tool_outcomes (session_id bigint, lane text, ts timestamptz, outcome text, error_kind text)`
+  await db.sql`INSERT INTO usage.tool_outcomes VALUES
+    (1, 'lead', ${ago(5)}, 'ok', NULL),
+    (1, 'lead', ${ago(4)}, 'error', 'edit string not found'),
+    (2, 'lead', ${ago(3)}, 'error', NULL),
+    (3, 'interactive', ${ago(2)}, 'error', 'timeout'),
+    (3, 'interactive', ${ago(1)}, 'ok', NULL),
+    (3, 'interactive', ${ago(0.5)}, 'error', 'timeout'),
+    (5, 'lead', ${ago(2.5)}, NULL, NULL),
+    (4, 'lead', ${ago(30)}, 'error', 'timeout')`
+  const found = await toolErrorsOf(db.sql, w)
+  expect(found?.calls).toBe(6)
+  expect(found?.errors).toBe(4)
+  expect(found?.kinds[0]).toEqual({ kind: 'timeout', count: 2 })
+  expect(found?.kinds.map((k) => k.kind).sort()).toEqual(['edit string not found', 'other', 'timeout'])
+  expect(found?.byLane.slice().sort((a, b) => a.lane.localeCompare(b.lane))).toEqual([
+    { lane: 'interactive', calls: 3, errors: 2 },
+    { lane: 'lead', calls: 3, errors: 2 },
+  ])
+})
 
 test('the sources of waste in hours, largest first, each restated from its rows', async () => {
   const w = { from: ago(24), to: NOW }
