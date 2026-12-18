@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { listedVerbs, VERB_CALLERS, VERB_DOCS, verbIndex } from '@software-factory/contract'
 import { buildBrief } from '../../src/domains/leads/brief.ts'
-import { reviewerBrief } from '../../src/domains/leads/reviewer.ts'
 import { issueId } from '../../src/kernel/ids.ts'
 
 // The brief's verbs are the contract's index of the lead's caller class: nothing typed, and no order to read help first.
@@ -28,7 +27,6 @@ const full = buildBrief({
   reopened: { at: new Date(0), reason: 'red again' },
   filedReport: { artifact: 'artifact_1', title: 'findings' },
   light: 'mechanical',
-  reviewer: reviewerBrief('reviewer-cheap', { tier: 'haiku', effort: 'high' }),
   notesMore: 2,
   notes: [{ at: new Date(0), text: 'a note' }],
 })

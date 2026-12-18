@@ -1,7 +1,6 @@
 import {
   type Effort,
   isOpenTier,
-  REVIEWER_CHEAP_ROLE,
   STRONG_ROLE,
   type Tier,
   VERB_CALLERS,
@@ -21,7 +20,6 @@ import {
   type Rung,
   startsOpen,
 } from '../domains/leads/light.ts'
-import { reviewerBrief, reviewerRoleFor } from '../domains/leads/reviewer.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
 import {
@@ -311,11 +309,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const movedUp = movedFrom?.landing ? null : brought
     const landing = movedFrom?.landing && brought ? { ...brought, back: movedFrom.landing === 'back' } : null
 
-    // Another program's reviewer fixes its own model (OpenCode): no reviewer row is assigned and none is told.
     const otherProgram = role.value.program && role.value.program !== DEFAULT_PROGRAM ? role.value.program : null
-    const reviewer = otherProgram
-      ? null
-      : await reviewerOf(deps, issue, role.value.rule !== null || !!role.value.landing)
     const amended = amendedBrief(history)
     const notes = notesBefore(history, attempt, amended?.replaced)
     // A project's check tiers change what the brief tells the lead to run; a read that fails is the brief of today.
@@ -352,7 +346,6 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       moveUp: role.value.moveUp === true,
       // a lead-row seat filed with the move-up: its handover goes to the strong row
       handoverTo: role.value.moveUp === true && (role.value.role === LEAD_ROLE || role.value.role === OPEN_LEAD_ROLE),
-      reviewer: reviewer ? reviewerBrief(reviewer.role, reviewer.cheap) : null,
       program: otherProgram
         ? (deps.programBrief?.(otherProgram, { issue: issueNumber(issue), worktree }) ?? null)
         : null,
@@ -393,30 +386,18 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       ) {
         await leads.markTyped(brief, at, false)
       }
-      const first = await recordStarted(
-        work,
-        deps,
-        issue,
-        attempt,
-        started.value.address,
-        role.value,
-        // the reviewer table measures the seat that built the change, never the session that only landed it
-        role.value.landing ? null : (reviewer?.role ?? null),
-      )
+      const first = await recordStarted(work, deps, issue, attempt, started.value.address, role.value)
       return first.ok ? recordSeatNote(work, deps, issue, attempt, role.value.note) : first
     })
     return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))
   }
 
   // Attached: the terminal runs already. The fact is recorded again if a crash came between the two transactions, with
-  // the seat decided again (the rule reads stored facts); a table that cannot be read leaves the filed seat, or none. The
-  // reviewer row is not decided again: the brief was typed under a decision this path cannot read back, and a row that
-  // differs from the brief would be measured as a seat the lead was never told to use. None is recorded: the reviews of
-  // that lead are left out of the reviewer table.
+  // the seat decided again (the rule reads stored facts); a table that cannot be read leaves the filed seat, or none.
   const decided = await seatFor(deps, current, origin, { repo: row.repoPath ?? current.repo, attempt })
   const seat = decided.ok ? decided.value : current.seat
   const recorded = await deps.uow.run(async ({ work }) => {
-    const first = await recordStarted(work, deps, issue, attempt, row.terminal ?? name, seat, null)
+    const first = await recordStarted(work, deps, issue, attempt, row.terminal ?? name, seat)
     return first.ok ? recordSeatNote(work, deps, issue, attempt, decided.ok ? decided.value.note : undefined) : first
   })
   return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))
@@ -648,22 +629,6 @@ async function recordSeatNote(
   return result.ok ? ok(undefined) : result
 }
 
-/**
- * The reviewer row this lead's reviews run on and the cheap row's seat (`domains/leads/reviewer.ts`), or null when the
- * role table cannot say (a table without the cheap row leaves reviews on agw's seat, as before Issue 2027). The tripwire
- * is read here, once, outside any transaction; with no reader every Issue is on its starting share.
- */
-async function reviewerOf(
-  deps: LeadDeps,
-  issue: IssueId,
-  light: boolean,
-): Promise<{ role: string; cheap: { tier: Tier; effort: Effort } } | null> {
-  const cheap = await deps.roles.role(REVIEWER_CHEAP_ROLE)
-  if (!cheap.ok) return null
-  const takesAll = deps.reviewerTakesAll ? await deps.reviewerTakesAll() : false
-  return { role: reviewerRoleFor({ issueNumber: issueNumber(issue), light, takesAll }), cheap: cheap.value }
-}
-
 /** The carried worktree, made again at its path when something removed it meanwhile (a landed branch reads as done). */
 async function goOnIn(deps: LeadDeps, carried: Carried): Promise<Result<{ path: string; sha: string }, PortError>> {
   const restored = await deps.worktrees.restore({ repo: carried.repoPath, branch: carried.branch, path: carried.path })
@@ -731,7 +696,6 @@ async function recordStarted(
         landing?: true | undefined
       }
     | undefined,
-  reviewer: string | null,
 ) {
   const result = await recordIn(work, deps, {
     issueId: issue,
@@ -742,7 +706,6 @@ async function recordStarted(
         attempt,
         terminal,
         ...(seat ? { seat: seatPayload(seat) } : {}),
-        ...(reviewer ? { reviewer } : {}),
       },
       actor: 'factory',
     },

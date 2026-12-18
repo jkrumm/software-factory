@@ -16,7 +16,7 @@ below say whether the factory gets better.
    beside the mini's CPU and memory together; closed folds with the host over time, the queue over time, the queue's
    reasons, the cost and the capacity loop. The window (24 h, 7 d, 14 d) is in the section's head.
 4. Targets: the six KPIs against their targets, compact, with the window (7, 30, 90 days) in the section's head; the seats,
-   reviewers, finders and judges in a closed fold.
+   finders and judges in a closed fold.
 5. Friction: the ranked list.
 6. Team: each standing member and the line its last shift ended on.
 

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { REVIEWER_CHEAP_ROLE } from '@software-factory/contract'
 import type { EventKind } from '@software-factory/contract/spool'
 import {
   buildBrief,
@@ -10,7 +9,6 @@ import {
   MAX_SIGNAL_TEXT_CHARS,
   STANDING_ORDERS,
 } from '../../src/domains/leads/brief.ts'
-import { reviewerBrief } from '../../src/domains/leads/reviewer.ts'
 import type { HistoryRecord } from '../../src/domains/leads/history.ts'
 import { leadBranch, leadKey, parseLeadKey } from '../../src/domains/leads/names.ts'
 import { MAX_NOTE_CHARS, noteText } from '../../src/domains/leads/note.ts'
@@ -472,7 +470,6 @@ describe('the brief', () => {
       ...input,
       checks: { fast: 'make check-fast', full: 'make check', ci: true },
       mergeGuard: true,
-      reviewer: reviewerBrief(REVIEWER_CHEAP_ROLE, { tier: 'haiku', effort: 'high' }),
       notes: [{ at: new Date(T0), text: 'x'.repeat(2_000) }],
       notesMore: 0,
     }
@@ -487,7 +484,6 @@ describe('the brief', () => {
       mergeGuard: true,
       signals: [{ source: 'kuma', title: 'API down', text: 'down', facts: { monitor: 'api' }, at: new Date(T0) }],
       light: 'mechanical',
-      reviewer: reviewerBrief(REVIEWER_CHEAP_ROLE, { tier: 'haiku', effort: 'high' }),
       movedUp: { attempt: 1, why: 'two stalls', lastWords: null },
       previous: { attempt: 1, branch: 'factory/7-1', worktree: '/w/factory-7-1', why: 'kept', ended: null },
       notes: [
@@ -506,7 +502,6 @@ describe('the brief', () => {
       '## Merge guard in this repo',
       '## The signals it was filed from',
       '## Your seat',
-      '## Your reviewer seat',
       '## Moved up from the light seat',
       '## The previous attempt',
       '## Notes from the owner, recorded before you started',

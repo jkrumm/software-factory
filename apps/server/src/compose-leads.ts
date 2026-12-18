@@ -2,7 +2,6 @@ import type { SQL } from 'bun'
 import type { OpenWhen, TickAnswer } from '@software-factory/contract'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { readClaudeShort } from './app/open-seat.ts'
-import { reviewerTakesAll } from './read/kpis-reviewers.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
@@ -153,7 +152,6 @@ export function composeLeads(input: {
       'leads.token_missing',
     )
   const deps: LeadDeps = {
-    reviewerTakesAll: () => reviewerTakesAll(input.sql, input.clock.now()).catch(() => false),
     uow: input.uow,
     clock: input.clock,
     ids: input.ids,

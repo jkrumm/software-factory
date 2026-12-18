@@ -235,42 +235,6 @@ export async function loadUsage(
   return result
 }
 
-/** One slice of cost: what a kind of seat spent. */
-export interface SeatCost {
-  tool: string
-  model: string
-  effort: string
-  cost: number
-}
-
-/**
- * Cost of these sessions' records by seat: the tool (lead, worker, reviewer, a subagent type), the model and the effort,
- * biggest first. Its own bounded read, so a column the usage side lacks leaves the seats empty and the cost standing.
- */
-export async function costBySeat(
-  sql: SQL,
-  input: { sessions: ReadonlyArray<string | number | bigint>; timeoutMs: number },
-): Promise<SeatCost[]> {
-  if (input.sessions.length === 0) return []
-  try {
-    return await boundedRead(sql, input.timeoutMs, async (tx) =>
-      z
-        .object({ tool: z.string(), model: z.string(), effort: z.string(), cost: z.coerce.number() })
-        .array()
-        .parse(
-          await tx`
-            SELECT coalesce(r.tool, 'other') AS tool, coalesce(r.model, 'unknown') AS model, coalesce(r.effort, 'none') AS effort,
-              sum(r.cost_usd)::float8 AS cost
-            FROM usage.records_unique r
-            WHERE r.session_id = ANY(${tx.array([...input.sessions], 'BIGINT')}) AND r.cost_usd IS NOT NULL
-            GROUP BY 1, 2, 3 ORDER BY cost DESC`,
-        ),
-    )
-  } catch {
-    return []
-  }
-}
-
 /** One session lane to price: its terminal's `USAGE_LANE` and its `FACTORY_ROLE`. */
 export interface LaneKey {
   lane: string

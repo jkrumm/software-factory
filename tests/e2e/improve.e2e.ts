@@ -11,8 +11,6 @@ import {
   subWords,
   targetTally,
   tripwireWords,
-  REVIEWER_LABEL,
-  reviewerTripwireWords,
   deliveryRows,
   windowWords,
 } from '../../apps/console/src/lib/improve.ts'
@@ -66,7 +64,7 @@ const sections = (page: Page): Locator =>
 const openFolds = async (page: Page) => {
   await expect(page.getByRole('heading', { name: 'Targets', level: 2 })).toBeVisible()
   // the fold arrives with the key figures
-  await expect(sections(page).getByRole('button', { name: /^Seats, reviewers, finders and judges/ })).toBeVisible()
+  await expect(sections(page).getByRole('button', { name: /^Seats, finders and judges/ })).toBeVisible()
   const closed = sections(page)
     // a Fold (basalt-ui's collapsible) names its panel only while open
     .locator('button[aria-controls][aria-expanded="false"], [data-slot="collapsible-trigger"][aria-expanded="false"]')
@@ -142,7 +140,6 @@ test('one card per KPI in the order the Console shows, each the figures the API 
     ...cardKpis(kpis).map((k) => k.label),
     'By seat',
     'What the light seat delivers',
-    'Reviewers',
     'Finders',
     'Judges checked against what happened',
     'Muted finders',
@@ -370,28 +367,4 @@ test('the light seat delivery table shows the four figures, each with its defini
     await expect(section.getByRole('rowheader', { name: new RegExp(row.label) })).toBeVisible()
     await expect(section.getByText(row.definition)).toBeVisible()
   }
-})
-
-test('the reviewers table shows both seats with the five measures, and the tripwire with its inputs', async ({
-  page,
-  apiUrl,
-}) => {
-  const kpis = await readSeats(apiUrl)
-  await page.goto('/factory')
-  await openFolds(page)
-  const section = partOf(page, 'Reviewers')
-  await expect(section.getByRole('heading', { name: 'Reviewers' })).toBeVisible()
-  for (const row of kpis.reviewers.rows)
-    await expect(section.getByRole('rowheader', { name: REVIEWER_LABEL[row.seat], exact: true })).toBeVisible()
-  for (const name of [
-    'Findings per review',
-    'Applied',
-    'Rounds until clean',
-    'First verification pass',
-    'Regressed Issues',
-    'Cost per review',
-    'Wall time p50',
-  ])
-    await expect(section.getByRole('columnheader', { name })).toBeVisible()
-  for (const line of reviewerTripwireWords(kpis.reviewers)) await expect(section.getByText(line)).toBeVisible()
 })

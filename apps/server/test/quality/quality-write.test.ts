@@ -140,7 +140,6 @@ const ci: Ci = {
   ofParent: async () => err(portError('refused', 'unused')),
   clearedBy: async () => clearance,
 }
-let reviewerRows: ShipDeps['reviewerRows']
 let alertsDownNow: string[] = []
 /** Every repo name sits under one root; `/repo/<name>` is its directory. */
 const repos: ShipDeps['repos'] = {
@@ -161,7 +160,6 @@ const deps = (): ShipDeps => ({
   ci,
   projects: watch(),
   checkout,
-  reviewerRows,
   proof,
   signal: new AbortController().signal,
 })
@@ -220,7 +218,7 @@ const record = async (issueId: IssueId, name: string, event: AnyIssueEvent) =>
   value(await recordIssueEvent({ uow, clock, ids }, { issueId, key: key(name, issueId), event }))
 
 /** An Issue whose attempt 1 has a lead working. */
-async function working(extra: { checkpoint?: 'spec' | 'gate'; reviewer?: string } = {}): Promise<IssueId> {
+async function working(extra: { checkpoint?: 'spec' | 'gate' } = {}): Promise<IssueId> {
   const filed = ev(
     'filed',
     {
@@ -236,15 +234,7 @@ async function working(extra: { checkpoint?: 'spec' | 'gate'; reviewer?: string 
   const { issue } = value(await fileIssue({ uow, clock, ids }, { key: key('filed', ids.next('signal')), event: filed }))
   await record(issue.id, 'settled', ev('settled', {}, 'factory'))
   await record(issue.id, 'admitted', ev('admitted', {}, 'factory'))
-  await record(
-    issue.id,
-    'lead_started',
-    ev(
-      'lead_started',
-      { attempt: 1, terminal: 'lead-1', ...(extra.reviewer ? { reviewer: extra.reviewer } : {}) },
-      'factory',
-    ),
-  )
+  await record(issue.id, 'lead_started', ev('lead_started', { attempt: 1, terminal: 'lead-1' }, 'factory'))
   return issue.id
 }
 
@@ -447,11 +437,7 @@ describe('the ship gate', () => {
     expect(view.ships.map((s) => [s.result, s.attempt, s.evidence.length])).toEqual([['accepted', 1, 4]])
   })
 
-  test('a review is recorded with the seat it ran on: the assigned row for a non-deep thread, agw’s seat for a deep one', async () => {
-    reviewerRows = async () => ({
-      cheap: { tier: 'haiku', effort: 'high' },
-      reviewer: { tier: 'sonnet', effort: 'medium' },
-    })
+  test('a review is recorded with the seat agw routed it to, in tier and effort words; a model id leaves the thread without a seat', async () => {
     const thread = (over: object) => ({
       thread: 't1',
       key: 'factory-1',
@@ -459,51 +445,43 @@ describe('the ship gate', () => {
       tier: 'standard',
       rounds: 2,
       outcome: 'clean',
-      routed: { model: 'sonnet', effort: 'medium' },
+      routed: { model: 'haiku', effort: 'high' },
       wallMs: 30_000,
       findings: { total: 3, important: 1, applied: 2, declined: 1, open: 0 },
       ...over,
     })
-    reviewAnswer = ok({ tier: 'deep', covered: true, uncovered: [], jobs: ['rv_1', 'rv_2'] })
+    reviewAnswer = ok({ tier: 'deep', covered: true, uncovered: [], jobs: ['rv_1', 'rv_2', 'rv_3'] })
     threadsAnswer = ok([
       thread({}),
       thread({ thread: 't2', job: 'rv_2', tier: 'deep', routed: { model: 'sonnet', effort: 'high' } }),
+      thread({ thread: 't3', job: 'rv_3', routed: { model: 'claude-x-9', effort: 'x' } }),
     ])
     try {
-      const issueId = await working({ reviewer: 'reviewer-cheap' })
-      const shipped = value(await ship(issueId))
-      expect(shipped.evidence[1]).toMatchObject({
-        payload: {
-          status: 'covered',
-          reviewer: 'reviewer-cheap',
-          threads: [
-            { thread: 't1', seat: { role: 'reviewer-cheap', tier: 'haiku', effort: 'high' } },
-            { thread: 't2', seat: { role: 'reviewer', tier: 'sonnet', effort: 'high' } },
-          ],
-        },
-      })
+      const shipped = value(await ship(await working()))
+      const payload = shipped.evidence[1]?.payload as {
+        threads: { thread: string; seat?: object }[]
+        reviewer?: string
+      }
+      expect(payload).not.toHaveProperty('reviewer')
+      expect(payload.threads.map((t) => [t.thread, t.seat])).toEqual([
+        ['t1', { role: 'reviewer', tier: 'haiku', effort: 'high' }],
+        ['t2', { role: 'reviewer', tier: 'sonnet', effort: 'high' }],
+        ['t3', undefined],
+      ])
     } finally {
       threadsAnswer = ok([])
-      reviewerRows = undefined
     }
   })
 
-  test('a ship of a lead with no recorded reviewer row records no threads, and a ledger that cannot be read leaves the review as it is', async () => {
-    reviewerRows = async () => ({
-      cheap: { tier: 'haiku', effort: 'high' },
-      reviewer: { tier: 'sonnet', effort: 'medium' },
-    })
+  test('a ledger that cannot be read leaves the review as it is', async () => {
     reviewAnswer = ok({ tier: 'standard', covered: true, uncovered: [], jobs: ['rv_1'] })
     threadsAnswer = err(portError('unreadable', 'agw is down'))
     try {
-      const plain = value(await ship(await working()))
-      expect(plain.evidence[1]?.payload).not.toHaveProperty('threads')
-      const down = value(await ship(await working({ reviewer: 'reviewer' })))
-      expect(down.evidence[1]).toMatchObject({ payload: { status: 'covered', reviewer: 'reviewer' } })
+      const down = value(await ship(await working()))
+      expect(down.evidence[1]).toMatchObject({ payload: { status: 'covered' } })
       expect(down.evidence[1]?.payload).not.toHaveProperty('threads')
     } finally {
       threadsAnswer = ok([])
-      reviewerRows = undefined
     }
   })
 

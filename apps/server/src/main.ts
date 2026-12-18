@@ -1,4 +1,3 @@
-import { REVIEWER_CHEAP_ROLE, REVIEWER_ROLE } from '@software-factory/contract'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { connect } from './adapters/postgres/connection.ts'
 import { agwAmend } from './adapters/agw/amend.ts'
@@ -349,11 +348,6 @@ async function serve(booted: Booted): Promise<void> {
   const open = openReaders(sql, systemClock, leadSettings.openWhen)
   // The planned seat is what the lead's start would choose now: the `lead` row, or the `light` row when the light rule names the Issue.
   const seatTable = plannedSeatTable({ roles, light })
-  // The two reviewer rows as the table stands: the seat a review's record names, and the words beside the Improve numbers.
-  const reviewerRows = async () => {
-    const [cheap, reviewer] = await Promise.all([roles.role(REVIEWER_CHEAP_ROLE), roles.role(REVIEWER_ROLE)])
-    return cheap.ok && reviewer.ok ? { cheap: cheap.value, reviewer: reviewer.value } : null
-  }
   // One reader for admission and hygiene: a reading one took is the other's, and a project's doctor runs once at a time.
   const doctor = createDoctorReader({ now: () => writes.clock.now() })
   const disagreementSignals: { file?: SignalFiler } = {}
@@ -524,7 +518,6 @@ async function serve(booted: Booted): Promise<void> {
       const open = await loadOpenProjects(sql)
       return isWorkRepo(repo, open) && isWorkRepo(directory, open) && !isWorkRepo(issueRepo, open)
     },
-    reviewerRows,
     proof: new MakeAndProbes({ ci }),
     signal: draining.signal,
     // an alert that cannot be read is not down: the gate never refuses on it
@@ -832,7 +825,6 @@ async function serve(booted: Booted): Promise<void> {
       packet,
       slots,
       seatTable,
-      reviewerRows,
       queueOrder: async () => (await queueView())?.map((entry) => entry.issue) ?? null,
       openState: async () => ({
         when: leadSettings.openWhen,

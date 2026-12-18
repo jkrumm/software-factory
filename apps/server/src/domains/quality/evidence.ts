@@ -59,7 +59,7 @@ export interface ReviewRead {
   jobs?: string[]
 }
 
-/** What agw's ledger holds of one review thread at the ship: no seat yet, which the factory's assignment names. */
+/** What agw's ledger holds of one review thread at the ship: the seat agw routed it to, which the record keeps as it says. */
 export interface LedgerThread {
   thread: string
   key: string
@@ -120,9 +120,7 @@ export interface ReviewEvidence {
   uncovered: UncoveredCommit[]
   /** why there is no review: what agw said, or why it could not be asked */
   reason: string | null
-  /** the reviewer row the Issue's lead was assigned (`domains/leads/reviewer.ts`); absent when none was recorded */
-  reviewer?: string
-  /** the covering reviews with the seat each ran on; absent when none was read */
+  /** the covering reviews with the seat agw named for each; absent when none was read */
   threads?: ReviewThread[]
 }
 

@@ -45,8 +45,9 @@ const CommitsEvidence = z.object({
 
 /**
  * One review of a range, a thread of agw's ledger from its first round to the one that covered the commits: what it
- * found, what the lead did with it, and the seat it ran on. `seat` is the seat the factory assigned (the brief told the
- * lead to run the reviewer agent on it; a deep review stays on `reviewer`), `routed` what agw's own route table named.
+ * found, what the lead did with it, and the seat it ran on. `routed` is what agw's own route table named; `seat` is that
+ * answer as a role, tier and effort, absent where agw named no tier and effort word (and on a record of 2026-11-17 to
+ * 2026-12-18, where the factory assigned it).
  */
 const ReviewThread = z.object({
   thread: z.string(),
@@ -56,7 +57,7 @@ const ReviewThread = z.object({
   tier: z.string(),
   rounds: z.number().int(),
   outcome: z.string().nullable(),
-  seat: z.object({ role: z.string(), tier: z.enum(TIERS), effort: z.enum(EFFORTS) }),
+  seat: z.object({ role: z.string(), tier: z.enum(TIERS), effort: z.enum(EFFORTS) }).optional(),
   routed: z.object({ model: z.string(), effort: z.string() }).nullable(),
   /** the covering round's creation to its submit; null when agw did not say */
   wallMs: z.number().nullable(),
@@ -83,9 +84,9 @@ const ReviewEvidence = z.object({
     z.object({ sha: z.string(), subject: z.string(), required: z.string(), reason: z.string().optional() }),
   ),
   reason: z.string().nullable(),
-  /** the reviewer row the factory assigned the Issue's lead at its start (`reviewer` or `reviewer-cheap`); absent before Issue 2027 */
+  /** the reviewer row the factory assigned the Issue's lead (`reviewer` or `reviewer-cheap`), on a record of 2026-11-17 to 2026-12-18; nothing writes it now */
   reviewer: z.string().optional(),
-  /** each covering review with its seat; absent on a ship recorded before Issue 2027, empty when agw could not say */
+  /** each covering review with the seat agw named; absent on a ship recorded before Issue 2027, empty when agw could not say */
   threads: z.array(ReviewThread).optional(),
 })
 

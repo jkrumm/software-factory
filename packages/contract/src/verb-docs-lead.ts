@@ -547,7 +547,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read seats': {
     task: 'read',
-    line: 'seat mix and reviewer gates',
+    line: 'seat mix and the light-seat gate',
     example: 'factory read seats --days 7 --format plain',
     index: ['read', 'hermes'],
   },
