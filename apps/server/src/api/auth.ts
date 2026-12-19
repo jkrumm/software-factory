@@ -77,6 +77,9 @@ export function callerOf(request: Request): Caller {
   return principal.caller
 }
 
+/** The caller class of an answered request, or null where `auth` let none through (a public route, a refusal): for the telemetry, never a handler. */
+export const knownCallerOf = (request: Request): Caller | null => resolved.get(request)?.caller ?? null
+
 /** The member `auth` let through, or null for any other caller. */
 export function memberOf(request: Request): MemberName | null {
   callerOf(request)

@@ -188,7 +188,12 @@ test('routeTimer: an answer at the slow limit is logged with its route pattern, 
       {
         level: 'warn',
         event: 'api.slow_answer',
-        attrs: { 'http.method': 'GET', 'http.route': '/v1/projects/:name', 'duration.ms': SLOW_ANSWER_MS },
+        attrs: {
+          'http.method': 'GET',
+          'factory.caller': 'none',
+          'http.route': '/v1/projects/:name',
+          'duration.ms': SLOW_ANSWER_MS,
+        },
       },
     ])
   } finally {

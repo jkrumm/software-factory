@@ -199,7 +199,7 @@ export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', Mac
 export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */
 export const fetchIssueCards = (signal?: AbortSignal, scope: 'all' | 'open' = 'all') =>
-  getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal)
+  getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal, POLL_HEADERS)
 /** The artifacts, newest first: what the command palette searches. */
 export const fetchArtifacts = (signal?: AbortSignal) => getJson('/v1/artifacts?limit=500', ArtifactList, signal)
 /** The collections of artifacts, pinned first. */

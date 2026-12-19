@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia'
 import type { RouteLatency } from '../domains/improve/selfwatch-model.ts'
 import { reportLine } from '../kernel/telemetry.ts'
+import { knownCallerOf } from './auth.ts'
 
 /** The window the p95 is read over: `GET /health`'s `routeP95Ms`. */
 export const ROUTE_WINDOW_MS = 5 * 60_000
@@ -128,11 +129,19 @@ export function routeTimer(options: { windowMs?: number; warmupMs?: number; now?
         if (ms >= SLOW_ANSWER_MS) {
           // the route pattern, never the path: a path may name a work repo, and the record leaves the host
           const pattern = route || 'unmatched'
-          reportLine('warn', `slow answer: ${request.method} ${pattern} took ${ms} ms`, 'api.slow_answer', {
-            'http.method': request.method,
-            'http.route': pattern,
-            'duration.ms': ms,
-          })
+          // the caller class (owner, agent, read, ...), never a token or a name: it says who the slow route's traffic is
+          const caller = knownCallerOf(request) ?? 'none'
+          reportLine(
+            'warn',
+            `slow answer: ${request.method} ${pattern} took ${ms} ms (caller ${caller})`,
+            'api.slow_answer',
+            {
+              'http.method': request.method,
+              'factory.caller': caller,
+              'http.route': pattern,
+              'duration.ms': ms,
+            },
+          )
         }
         if (answered.length > MAX_SAMPLES * 2) prune(at)
       }),
