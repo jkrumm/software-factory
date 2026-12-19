@@ -79,7 +79,7 @@ export const PlanRoadmapEntry = z.strictObject({
   /**
    * What the plan waits on while no row of it is being built: `watch` (every row in work is an Issue in its Watch), `date` (every
    * open row is a dated read) or `programme` (an open row waits on a row outside the plan); null while a row is in work or ready,
-   * for a plan that waits on the owner or is paused, and for one that runs dry with no reason named.
+   * for a plan that waits on the owner or is paused, and for any other plan (one that runs dry with no reason named, a dated read beside a held row).
    */
   pending: z.enum(['watch', 'date', 'programme']).nullable(),
   /** the gates and dates ahead, the dated ones first by date */
