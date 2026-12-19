@@ -299,11 +299,11 @@ never on the page.
 - **A label is an action:** verb and object ("Send verdict", "Open Work"), never "Submit", "OK" or "Click here".
 - **An error says what happened and what to do next:** "The server cannot be reached. This page retries by itself; check that the
   factory is running." Never a bare "Error" or "Failed", never blame.
-- **An empty state says why it is empty and gives the first step:** a title and one `cause` line under it, and at most one
-  button. The line says why, with the next step when there is one; it is not a second title.
-- **Every StatCard has a `hint`** (never `undefined`): the glossary word for what the figure counts. A figure of the host, an
-  Issue, a project or the queue (Capacity, the Issue and project pages, the Pulse's Shipped) uses a word of "The host" or "The figures
-  on a card" in `docs/language.md`, whose definition ends in "What to do:" and the step. A Targets KPI is a measure against a
+- **An empty state says why it is empty and gives the first step:** a title and at most one button. A `cause` line under the
+  title is optional: give one where the title does not say why, with the next step when there is one; it is not a second title.
+- **A StatCard may take a `hint`** (never `undefined`) where its figure needs a definition: the glossary word for what the figure
+  counts. None is required. A figure of the host, an Issue, a project or the queue (Capacity, the Issue and project pages, the Pulse's
+  Shipped) uses a word of "The host" or "The figures on a card" in `docs/language.md`, whose definition ends in "What to do:" and the step. A Targets KPI is a measure against a
   target: its hint is the glossary word, and the same ⓘ says what it counts and which way is good. An `InfoHint` beside a word
   with a definition longer than two sentences carries "Read more in the language guide"; a Section's or a RowList's `info` takes the same link through `infoOf`; a StatCard's ⓘ holds words only.
 - **One word per glossary term:** repo (not repository), artifact (not document), Issue (not item or task), lead (not worker).

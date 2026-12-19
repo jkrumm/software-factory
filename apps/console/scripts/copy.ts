@@ -8,8 +8,6 @@
  *   for an Issue are drift, not synonyms.
  * - **A label is an action**: a button that reads `Submit`, `OK` or `Click here` says nothing.
  * - **An error says what to do next**: a bare `Error`, `Failed` or `Something went wrong` is refused.
- * - **A card explains its figure**: every `<StatCard>` carries a `hint`, the glossary word whose definition says what the
- *   figure counts and what to do about it. An `<EmptyState>` carries a `cause`: why it is empty.
  *
  * What counts as text a person reads is `scripts/vocabulary.ts`'s rule: a JSX text node, and a string literal with a space in it
  * or a capital first letter. An exception is a line in `copy.allow` with its reason; one that matches nothing fails too.
@@ -177,35 +175,7 @@ export function openingTags(source: string, name: string): { at: number; tag: st
   return out
 }
 
-const hasProp = (tag: string, prop: string): boolean => new RegExp(`\\s${prop}(=|\\s|/|>)`).test(tag)
-
-/** The `<StatCard>` of a source that has no `hint`, and each `<EmptyState>` whose `cause` says nothing. */
-export function structureFindings(file: string, source: string): Finding[] {
-  const out: Finding[] = []
-  for (const { at, tag } of openingTags(source, 'StatCard')) {
-    if (hasProp(tag, 'hint') && !/\shint=\{[^}]*\bundefined\b/.test(tag)) continue
-    out.push({
-      file,
-      line: lineOf(source, at),
-      rule: 'card:hint',
-      text: squash(tag).slice(0, 80),
-      use: 'a hint: the glossary word that says what the figure counts and what to do about it',
-    })
-  }
-  for (const { at, tag } of openingTags(source, 'EmptyState')) {
-    if (hasProp(tag, 'cause') && !/\scause=(""|''|\{(""|''|undefined)\})/.test(tag)) continue
-    out.push({
-      file,
-      line: lineOf(source, at),
-      rule: 'empty:next',
-      text: squash(tag).slice(0, 80),
-      use: 'a cause: the line that says why it is empty, and the next step when there is one',
-    })
-  }
-  return out
-}
-
-/** Banned words, drift, empty labels and bare errors in the text of one file, plus its structure findings. */
+/** Banned words, drift, empty labels and bare errors in the text of one file. */
 export function findingsIn(file: string, source: string): Finding[] {
   const out: Finding[] = []
   for (const reading of readings(file, source)) {
@@ -233,7 +203,7 @@ export function findingsIn(file: string, source: string): Finding[] {
       })
     }
   }
-  return [...out, ...structureFindings(file, source)].sort((a, b) => a.line - b.line)
+  return out.sort((a, b) => a.line - b.line)
 }
 
 export interface Exception {
