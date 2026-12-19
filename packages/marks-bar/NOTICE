@@ -1,0 +1,8 @@
+The toolbar bundled by this package is Agentation (npm: agentation, exact pin 3.1.2),
+licensed PolyForm Shield 1.0.0 (https://polyformproject.org/licenses/shield/1.0.0): source-available, free to use for any purpose that does not compete
+with its licensor. This repository uses it for its own and its owner's development pages only.
+
+Agentation is a dependency of this package alone. It is never imported by apps/console or by basalt-ui, and the built
+script (dist/toolbar.js) is never committed: a release builds it.
+
+React and React DOM (MIT) are bundled into the same script.

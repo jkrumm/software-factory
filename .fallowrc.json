@@ -10,6 +10,8 @@
     "scripts/*.ts",
     "tests/support/test-timeout.ts",
     "packages/accounts/scripts/*.ts",
+    "packages/marks-bar/src/entry.tsx",
+    "packages/marks-bar/scripts/build.ts",
     "apps/console/public/frame/*.js",
     "apps/console/public/theme-init.js",
     "apps/console/public/sw-skip-waiting.js",

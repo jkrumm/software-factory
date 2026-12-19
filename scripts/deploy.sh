@@ -308,6 +308,7 @@ build_release() { # $1 sha
   git -C "$REPO_DIR" archive --format=tar "$1" | tar -x -C "$dir" || { remove_release "$1"; die "exporting $1 failed"; }
   (cd "$dir" && bun install --frozen-lockfile) || { remove_release "$1"; die "bun install failed; the live release is untouched"; }
   build_console "$1" || { remove_release "$1"; die "the Console build failed; the live release is untouched"; }
+  build_marks_bar "$1" || { remove_release "$1"; die "the marks toolbar build failed; the live release is untouched"; }
   build_cli "$1" || { remove_release "$1"; die "compiling the CLI failed; the live release is untouched"; }
   # The picker as one file beside the CLI entry: a machine with no checkout (the MacBook) pulls it from the live release (packages/accounts/docs/accounts.md). Not the service: a failure is a warning.
   (cd "$dir" && BUILD_COMMIT="${1:0:12}" bun packages/accounts/scripts/build.ts "$dir/packages/accounts/dist/claude-account" >/dev/null) || log "WARNING: building the single-file claude-account failed; the release has none"
@@ -339,6 +340,16 @@ build_console() { # $1 sha
   [[ -f "$dir/apps/console/dist/index.html" ]] && return 0
   log "building the Console of ${1:0:12}"
   (cd "$dir" && bun run --cwd apps/console build)
+}
+
+# Builds the toolbar script of a release (packages/marks-bar/dist/toolbar.js, which the marks listener serves). Like the Console:
+# a release without the package has nothing to build, a build that is there is kept, and 1 means the caller removes the release.
+build_marks_bar() { # $1 sha
+  local dir="$RELEASES/$1"
+  [[ -f "$dir/packages/marks-bar/package.json" ]] || return 0
+  [[ -f "$dir/packages/marks-bar/dist/toolbar.js" ]] && return 0
+  log "building the marks toolbar of ${1:0:12}"
+  (cd "$dir" && bun run --cwd packages/marks-bar build)
 }
 
 # Keeps the newest $KEEP_RELEASES completed releases plus the ones named in the arguments; removes older ones.
@@ -755,6 +766,7 @@ main() {
     act git -C "$REPO_DIR" fetch --prune origin "$REF"
     act "export $sha to $RELEASES/$sha and bun install --frozen-lockfile there"
     act "build the Console there (bun run --cwd apps/console build); a failed build removes the release and stops the deploy, the live release untouched"
+    act "build the marks toolbar there (bun run --cwd packages/marks-bar build); a failed build removes the release and stops the deploy, the live release untouched"
     act "compile the CLI there (bun build --compile --bytecode --format=esm --minify $CLI_ENTRY to $CLI_BIN, then run it once); a failure removes the release and stops the deploy, the live release untouched, and nothing falls back to the source entry"
     act "build the single-file claude-account there (packages/accounts/scripts/build.ts to packages/accounts/dist/claude-account); a failure is a warning"
     act "check every ref of .env.tpl through secrets-run (those of .env.server.tpl only warn)"
@@ -828,6 +840,11 @@ main() {
   if ! build_console "$sha"; then
     [[ "$(read_sha "$SHA_FILE")" == "$sha" ]] || remove_release "$sha"
     die "the Console build failed; the live release is untouched"
+  fi
+  # Likewise the marks toolbar.
+  if ! build_marks_bar "$sha"; then
+    [[ "$(read_sha "$SHA_FILE")" == "$sha" ]] || remove_release "$sha"
+    die "the marks toolbar build failed; the live release is untouched"
   fi
   # Likewise the CLI executable (the copy that built the release may predate it).
   if ! build_cli "$sha"; then

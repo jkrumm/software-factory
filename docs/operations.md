@@ -70,6 +70,10 @@ and no OpenAPI route.
   closed) and `/events` (SSE: a mark written after `Last-Event-ID`, read each second, pinged every 30 s; the first frame carries the cursor as its `id:`);
   `POST sessions/:id/annotations` (a re-posted mark is the stored one); `PATCH` and `DELETE annotations/:id` (a draft
   only: a sent mark stays as it was sent); `GET answers?path=` (closed in the last 14 days, at most 50).
+- `GET /marks/toolbar.js` (outside `/marks/r/`) is the one script that puts the toolbar on a page: `packages/marks-bar`'s `dist/toolbar.js`,
+  built by `make marks-bar` and by `scripts/deploy.sh` into the release, never committed. It answers with an ETag (the file's sha-256),
+  `no-cache` and 304, br or gzip, and 503 `the toolbar is not built` when the release has no build. The script's tag names the
+  project: `<script src="/marks/toolbar.js" data-repo="<project>">`.
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
   is at most 256 KiB (413).
 
