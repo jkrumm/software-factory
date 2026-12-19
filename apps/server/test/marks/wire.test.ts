@@ -345,3 +345,17 @@ describe('Send', () => {
     expect((await answer(call('GET', `${REPO}/submit`))).status).toBe(405)
   })
 })
+
+describe('a mark that reopens another', () => {
+  test('a mark on the element of one closed lately stores it as the mark it reopens', async () => {
+    const session = await openSession()
+    const old = await addMark(session)
+    await close(session, old.id, 'declined')
+    const again = await addMark(session, { comment: 'still not calm enough' })
+    const [row] = await db.sql`SELECT reopens FROM factory.marks WHERE n = ${numberOf(again.id)}`
+    expect(Number(row.reopens)).toBe(numberOf(old.id))
+    const other = await addMark(session, { comment: 'another element', elementPath: 'main > aside' })
+    const [none] = await db.sql`SELECT reopens FROM factory.marks WHERE n = ${numberOf(other.id)}`
+    expect(none.reopens).toBeNull()
+  })
+})

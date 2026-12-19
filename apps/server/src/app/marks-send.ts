@@ -175,6 +175,19 @@ export function marksSend(deps: MarksSendDeps) {
         const routed = await routeBatch({ batch, marks: taken, issueKey: key('marks', batch), hold: true })
         return routed.ok ? ok(answerOf(batch, taken.length, routed.value)) : routed
       }
+      // a batch whose first routing failed has no Issue and no holder yet: the repeat takes it again, under the same keys
+      const waiting = earlier.filter((mark) => mark.issueId === null && mark.holder === null)
+      const earlierBatch = earlier[0]?.batch
+      if (earlierBatch && waiting.length > 0) {
+        const routed = await routeBatch({
+          batch: earlierBatch,
+          marks: waiting,
+          issueKey: key('marks', earlierBatch),
+          hold: true,
+        })
+        if (!routed.ok) return routed
+        if (routed.value.routed !== 'none') return ok(answerOf(earlierBatch, 0, routed.value))
+      }
       const issue = earlier.find((mark) => mark.issueId !== null)?.issueId ?? null
       const routed: Routed = issue
         ? { routed: 'issue', issue }

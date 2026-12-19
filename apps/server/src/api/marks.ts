@@ -60,7 +60,8 @@ async function got<T>(result: Promise<Result<T, PortError>>): Promise<T> {
   const answer = await result
   if (answer.ok) return answer.value
   reportLine('warn', `marks: ${answer.error.detail}`, 'marks.unavailable', { kind: answer.error.kind })
-  throw new Refused(503, 'the database did not answer')
+  // a filing the factory refused is no database failure: the toolbar's next Send takes the batch again
+  throw new Refused(503, answer.error.kind === 'refused' ? 'the Issue was not filed' : 'the database did not answer')
 }
 
 /** `got` for what may not exist: a session or a mark that is not this repo's. */

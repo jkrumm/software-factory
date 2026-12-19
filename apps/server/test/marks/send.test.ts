@@ -24,6 +24,7 @@ let filed: NewIssueInput[]
 let typed: { terminal: string; text: string; force: boolean }[]
 let typing: () => Result<'typed' | 'busy'>
 let send: ReturnType<typeof marksSend>
+let refusing: boolean
 
 const must = <T>(value: T | null | undefined): T => {
   if (value === null || value === undefined) throw new Error('expected a value')
@@ -44,6 +45,7 @@ beforeEach(async () => {
   filed = []
   typed = []
   typing = () => ok('typed')
+  refusing = false
   const issues = new Map<string, IssueId>()
   send = marksSend({
     uow: composeUow(db.sql),
@@ -51,6 +53,7 @@ beforeEach(async () => {
     ids: sequentialIds(),
     // the recording filer: a repeated key answers its Issue, as the real filing does
     file: async (input) => {
+      if (refusing) return err({ kind: 'repo_outside_roots' })
       const before = issues.get(String(input.key))
       if (before) return ok({ issue: { id: before }, filed: false })
       const id = `issue_${issues.size + 1}` as IssueId
@@ -134,6 +137,17 @@ describe('a Send with no hold', () => {
     const again = value(await submit())
     expect(filed).toHaveLength(1)
     expect(again).toEqual({ batch: first.batch, marks: 0, routed: 'issue', issue: 1 })
+  })
+
+  test('a Send whose Issue was refused is routed again by the next Send', async () => {
+    refusing = true
+    const [mark] = await draftsOn('/', 'make it smaller')
+    expect((await submit()).ok).toBe(false)
+    expect(must(await store.get(must(mark).n))).toMatchObject({ issueId: null, holder: null })
+    refusing = false
+    expect(value(await submit())).toMatchObject({ marks: 0, routed: 'issue', issue: 1 })
+    expect(filed).toHaveLength(1)
+    expect(must(await store.get(must(mark).n)).issueId).toBe(issueId(1))
   })
 
   test('a page with no sent mark answers no batch', async () => {
