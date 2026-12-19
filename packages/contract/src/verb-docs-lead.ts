@@ -149,7 +149,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'errand raise': {
     task: 'stop',
     line: "ask for the owner's hands",
-    example: 'factory errand raise 5128 --need hands --summary "Approve prompt" --tried "Looked"',
+    example: 'factory errand raise 5128 --need hands --host portal --summary "Approve prompt" --tried "Looked"',
     index: ['agent'],
   },
   'errand request': {

@@ -119,20 +119,27 @@ export async function seed(lab: Lab): Promise<void> {
       '<div class="callout"><div class="callout-title">TLDR</div><p>We cache reads for ten seconds.</p></div></body></html>',
     'html',
   )
-  const raise = (issue: string, summary: string, detail: string) =>
+  const raise = (issue: string, summary: string, detail: string, host: 'portal' | 'iphone') =>
     api(url, `/v1/issues/${issue}/errands`, {
       attempt: 1,
       summary,
       detail,
       need: 'hands',
+      host,
       tried: 'looked for a command or token route: none',
     })
   await raise(
     key,
     'Rotate the argo deploy key in the portal',
     'Settings > Keys > Rotate, then paste the new key into 1Password.',
+    'portal',
   )
-  await raise(phone, 'Plug in the test phone and run the smoke suite', 'USB, trust the computer, run the suite once.')
+  await raise(
+    phone,
+    'Plug in the test phone and run the smoke suite',
+    'USB, trust the computer, run the suite once.',
+    'iphone',
+  )
   // an Errand is screened before it reaches the owner (the fake agw passes it)
   await api(url, '/v1/checkpoints/pass', {})
 

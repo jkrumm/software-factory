@@ -135,6 +135,8 @@ test('the lead calls its verbs in the forms the brief lists, with the agent toke
       'the cable',
       '--need',
       'hands',
+      '--host',
+      'iphone',
       '--tried',
       'a command',
     ],

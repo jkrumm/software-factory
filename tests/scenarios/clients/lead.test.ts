@@ -213,6 +213,8 @@ test('artifact submit, show and revise; errand raise; defer; signal file', async
     'x',
     '--need',
     'hands',
+    '--host',
+    'iphone',
     '--tried',
     'a command',
   ])
