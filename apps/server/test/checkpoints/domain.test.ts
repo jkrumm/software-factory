@@ -60,6 +60,8 @@ const RAW = {
   noAnswer: { consequence: 'The lead logs with console until someone answers.', default: 'pino', waitMinutes: 30 },
 }
 
+const NO_DEFAULT = { consequence: RAW.noAnswer.consequence }
+
 const form = (): DecisionForm => {
   const read = readDecisionForm(RAW)
   if (!read.ok) throw new Error(read.error.detail)
@@ -161,8 +163,48 @@ describe('the form of a Decision', () => {
     expect(!missing.ok && missing.error.fields[0]).toContain('is yours')
     expect(fields({ class: 'taste' })[0]).toContain('"taste" is none')
     for (const known of ['spend', 'direction', 'irreversible', 'people', 'security'])
-      expect(fields({ class: known })).toEqual([])
+      expect(
+        fields({ class: known, ...(known === 'people' || known === 'security' ? { noAnswer: NO_DEFAULT } : {}) }),
+      ).toEqual([])
     expect(fields({ class: 'look' })[0]).toContain('"look" is none')
+  })
+
+  test('a Decision about people or security takes no default and waits for his answer', () => {
+    for (const held of ['people', 'security']) {
+      const refused = fields({ class: held })
+      expect(refused).toHaveLength(1)
+      expect(refused[0]).toContain('noAnswer.default (a Decision of class people or security takes no default')
+      expect(fields({ class: held, noAnswer: { ...NO_DEFAULT, waitMinutes: 30 } })[0]).toContain('takes no default')
+      const open = readDecisionForm({ ...RAW, class: held, noAnswer: NO_DEFAULT })
+      expect(open).toMatchObject({ ok: true, value: { noAnswer: { default: null, waitMinutes: null } } })
+    }
+    for (const kept of ['spend', 'direction', 'irreversible']) expect(fields({ class: kept })).toEqual([])
+  })
+
+  test('the question and the labels say what he sees: no backtick, path or code name', () => {
+    const named = (patch: Record<string, unknown>) =>
+      fields(patch).filter((field) => !field.startsWith('recommendation'))
+    expect(named({ question: 'Keep the StatCard inset, or fixed heights?' })[0]).toContain(
+      'question (holds the code name StatCard: say what he sees, or show it in an exhibit)',
+    )
+    expect(named({ question: 'Does focusNotObscured fail the card?' })[0]).toContain('focusNotObscured')
+    expect(named({ question: 'Keep `make check` red?' })[0]).toContain('question (holds a backtick')
+    for (const path of ['Move apps/server/src/a.ts?', 'Is /scenarios/x fine?', 'Is ~/notes ok?', 'Use ./run now?'])
+      expect(named({ question: path })[0]).toContain('holds the path')
+    const labelled = named({
+      options: [{ ...opts[0], label: 'Keep StatCard' }, opts[1]],
+      recommendation: 'Keep StatCard',
+      noAnswer: { ...RAW.noAnswer, default: 'Keep StatCard' },
+    })
+    expect(labelled[0]).toContain('options[0].label (holds the code name StatCard')
+    // words he reads pass: the listed product names, one slash without an extension, a hump and an acronym
+    for (const question of [
+      'Does the iPhone app on iOS and macOS use GitHub and TypeScript?',
+      'Does the MacBook dialog or the TestFlight build need Touch ID?',
+      'Should contact messages go through an outside AI filter, yes/no?',
+      'Does the PR need an API key from OpenAI?',
+    ])
+      expect(named({ question })).toEqual([])
   })
 
   test('why it is his is one line of at most 140 characters', () => {
@@ -647,12 +689,30 @@ describe('artifacts', () => {
 describe('errands', () => {
   test('an Errand needs its summary', () => {
     expect(readErrand({ detail: 'x', tried: 'y', need: 'hands' }).ok).toBe(false)
-    expect(readErrand({ summary: ' Approve the portal ', tried: ' looked for a token ', need: 'hands' })).toMatchObject(
-      {
-        ok: true,
-        value: { summary: 'Approve the portal', tried: 'looked for a token' },
-      },
-    )
+    expect(
+      readErrand({ summary: ' Approve the portal ', tried: ' looked for a token ', need: 'hands', host: 'portal' }),
+    ).toMatchObject({
+      ok: true,
+      value: { summary: 'Approve the portal', tried: 'looked for a token' },
+    })
+  })
+
+  test('an Errand for his hands or a secret carries the command he runs, or names the portal or the phone', () => {
+    const base = { summary: 'Approve the build', tried: 'looked for a token' }
+    const refused = (raw: Record<string, unknown>) => {
+      const read = readErrand({ ...base, ...raw })
+      return read.ok ? [] : read.error.fields.filter((field) => field.startsWith('cmd'))
+    }
+    for (const need of ['hands', 'secret']) {
+      expect(refused({ need })[0]).toContain("--cmd '<command>' --host macbook")
+      expect(refused({ need, host: 'macbook' })).toHaveLength(1)
+      expect(refused({ need, host: 'any' })).toHaveLength(1)
+      expect(refused({ need, cmd: 'make secrets-seed', host: 'macbook' })).toEqual([])
+      expect(refused({ need, host: 'portal' })).toEqual([])
+      expect(refused({ need, host: 'iphone' })).toEqual([])
+    }
+    // a place Errand is held by its own rule, not by this one
+    expect(refused({ need: 'place' })).toEqual([])
   })
 
   test('an Errand names what was tried, and the refusal says so', () => {

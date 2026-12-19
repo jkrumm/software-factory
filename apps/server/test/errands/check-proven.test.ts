@@ -82,7 +82,13 @@ const raise = async (issueId: IssueId, call?: string) =>
       issueId,
       attempt: 1,
       ...(call ? { call } : {}),
-      raw: { need: 'hands', tried: 'looked for a route: none', summary: 'Plug in the drive', check: 'drive-missing' },
+      raw: {
+        need: 'hands',
+        host: 'iphone',
+        tried: 'looked for a route: none',
+        summary: 'Plug in the drive',
+        check: 'drive-missing',
+      },
     }),
   )
 const row = async (id: string) => (await db.sql`SELECT * FROM factory.errands WHERE id = ${id}`)[0]

@@ -233,6 +233,44 @@ export function yoursSay(raw: unknown): string | null {
   return 'Decide it yourself: take the option a revert undoes, and write "Decided: <choice>. Revert: <how>" into the pull request description. An act of his hands is `factory errand raise`.'
 }
 
+/** Product names that are camelCase or PascalCase and still words he reads. */
+const KNOWN_NAMES: ReadonlySet<string> = new Set([
+  'iPhone',
+  'iPad',
+  'iPadOS',
+  'iOS',
+  'macOS',
+  'tvOS',
+  'watchOS',
+  'iCloud',
+  'GitHub',
+  'GitLab',
+  'JavaScript',
+  'TypeScript',
+  'PostgreSQL',
+  'YouTube',
+  'LinkedIn',
+  'OpenAI',
+  'MacBook',
+  'TestFlight',
+])
+
+/** A path: a start of `/`, `~/` or `./`, or a word with a slash and a file extension. */
+const PATH_IN_WORDS = /(?:^|\s)(?:\/|~\/|\.\/)\S|\S*\/\S*\.[A-Za-z][A-Za-z0-9]{0,5}\b/
+
+/** The humps of a word: capitals at its start or after a lowercase letter or digit (`focusNotObscured` has 2, `iPhone` 1). */
+const humps = (word: string) => (word.match(/(?:^|[a-z0-9])[A-Z]/g) ?? []).length
+
+/** Refuses what he cannot read: a backtick, a path, a code name of two humps. He reads what he sees, not the code. */
+function codeNameIn(problem: Problems, name: string, words: string): void {
+  const said = 'say what he sees, or show it in an exhibit'
+  if (words.includes('`')) problem(`${name} (holds a backtick: ${said})`)
+  const path = PATH_IN_WORDS.exec(words)?.[0].trim()
+  if (path !== undefined) problem(`${name} (holds the path ${path}: ${said})`)
+  const code = (words.match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).find((word) => humps(word) >= 2 && !KNOWN_NAMES.has(word))
+  if (code !== undefined) problem(`${name} (holds the code name ${code}: ${said})`)
+}
+
 /**
  * Reads a Decision form. A form that breaks a rule is refused with every violation named, so the lead fixes it in one go:
  * `class`, `options[1].leadsTo`, `exhibit.today[0]`, `noAnswer.consequence`.
@@ -255,6 +293,7 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
 
   const question = bounded(problem, 'question', body.question, L.question, { oneLine: true })
   if (question !== '' && !question.endsWith('?')) problem('question (one sentence that ends in a question mark)')
+  codeNameIn(problem, 'question', question)
   const recommendation = bounded(problem, 'recommendation', body.recommendation, L.label)
   const checked = checkedOf(problem, body.checked)
 
@@ -266,6 +305,7 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
   for (const [i, rawOption] of rawOptions.slice(0, hi).entries()) {
     const option = isRecord(rawOption) ? rawOption : {}
     const label = bounded(problem, `options[${i}].label`, option.label, L.label, { oneLine: true })
+    codeNameIn(problem, `options[${i}].label`, label)
     const cost = bounded(problem, `options[${i}].cost`, option.cost, L.cost)
     const leadsTo = bounded(problem, `options[${i}].leadsTo`, option.leadsTo, L.leadsTo)
     if (typeof option.reversible !== 'boolean') problem(`options[${i}].reversible`)
@@ -305,7 +345,11 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
     } else waitMinutes = Math.min(wait, MAX_WAIT_MINUTES)
   }
   let chosen: string | null = null
-  if (fallback !== null) {
+  if ((decisionClass === 'people' || decisionClass === 'security') && (fallback !== null || waitMinutes !== null)) {
+    problem(
+      'noAnswer.default (a Decision of class people or security takes no default: it waits for his answer and stands on Needs you and in the first line of the daily letter)',
+    )
+  } else if (fallback !== null) {
     const option = find(fallback)
     if (!option) problem(`noAnswer.default (not one of the options: it is the label of a reversible one, ${labelList})`)
     else if (!option.reversible)
