@@ -1,6 +1,13 @@
 import { lineRefusal, type TestLine } from './admission.ts'
 import { describeTrip, type LoadTrip, sustainedSwapoutMb } from './host.ts'
 
+/**
+ * How long memory shows no trouble before a memory episode is over and the lead aim may climb to the count it began at
+ * again. Read from `factory.slot_shadow`, 2 to 5 December 2026: trouble came back 8, 11, 13, 16 and 29 minutes after it
+ * ended, then 33 and over an hour (NL70). The slot aim forgets the count it was lowered from after the same stretch
+ * without a new lowering (NL77).
+ */
+export const LEAD_MEMORY_QUIET_MS = 30 * 60_000
 /** How long the host stays at pressure level 1 with swap steady before the aim adds a slot. */
 export const AIM_QUIET_MS = 5 * 60_000
 /** Samples (one a minute, newest first) the swap in use is judged over. */
@@ -13,8 +20,13 @@ export interface AimState {
   target: number
   /** since when the host has been quiet (level 1, swap steady); null while it is not */
   quietSince: Date | null
-  /** the count the aim stood at before it was lowered, kept until it is back there; absent while it is not below */
+  /**
+   * the count the aim stood at before it was lowered, kept until it is back there or `LEAD_MEMORY_QUIET_MS` pass with no
+   * new lowering; absent otherwise
+   */
   depressedFrom?: number
+  /** the last minute that lowered the count, kept as long as `depressedFrom` is */
+  loweredAt?: Date
 }
 
 export interface AimSignals {
@@ -85,15 +97,20 @@ export function sameMemoryEvent(
 }
 
 /**
- * One minute of the aim: `aimMove`, and the count it stood at before it was first lowered, kept until it is back
- * there (the lead aim waits for that, `leadAimStep`).
+ * One minute of the aim: `aimMove`, and the count it stood at before it was first lowered, kept until it is back there or
+ * the quiet stretch passes with no new lowering (the lead aim waits for it, `leadAimStep`). A count stored without the
+ * time of its lowering starts its stretch now.
  */
 export function aimStep(state: AimState, signals: AimSignals): AimStep {
   const step = aimMove(state, signals)
+  const { at } = signals
   const { target } = step.state
-  const from = state.depressedFrom ?? (target < state.target ? state.target : undefined)
+  const lowered = target < state.target
+  const expired = state.loweredAt !== undefined && at.getTime() - state.loweredAt.getTime() >= LEAD_MEMORY_QUIET_MS
+  const from = (expired ? undefined : state.depressedFrom) ?? (lowered ? state.target : undefined)
   if (from === undefined || target >= from) return step
-  return { ...step, state: { ...step.state, depressedFrom: from } }
+  const loweredAt = lowered ? at : (state.loweredAt ?? at)
+  return { ...step, state: { ...step.state, depressedFrom: from, loweredAt } }
 }
 
 /**
@@ -155,13 +172,6 @@ function aimMove(state: AimState, signals: AimSignals): AimStep {
 /** How long both signals stay clear before the lead aim adds a lead, and again after each one (a lead's burst shows within two samples). */
 export const LEAD_AIM_STEP_MS = 2 * 60_000
 
-/**
- * How long memory shows no trouble before a memory episode is over and the lead aim may climb to the count it began at
- * again. Read from `factory.slot_shadow`, 2 to 5 December 2026: trouble came back 8, 11, 13, 16 and 29 minutes after it
- * ended, then 33 and over an hour (NL70).
- */
-export const LEAD_MEMORY_QUIET_MS = 30 * 60_000
-
 /** The count of leads the host takes, and since when both signals have been clear (null while an episode is open). */
 export interface LeadAim {
   target: number
@@ -209,7 +219,7 @@ export function memoryTrouble(memory: LeadAimSignals['memory']): string | null {
   return signs.length > 0 ? signs.join(' and ') : null
 }
 
-/** The slot aim's count before it was lowered, while it is still below it; null once it is back. */
+/** The slot aim's count before it was lowered, while it is still below it and keeps it; null once back or forgotten. */
 const slotsBelow = (slots: LeadAimSignals['slots']): number | null => {
   const from = slots?.aim.depressedFrom
   return slots && from !== undefined && slots.aim.target < from ? from : null

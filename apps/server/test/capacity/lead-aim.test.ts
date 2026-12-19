@@ -326,6 +326,18 @@ describe('the lead aim', () => {
     expect(leadAimStep(state, signals({ running: 12, slots })).state).toMatchObject({ target: 13, returnTo: 18 })
   })
 
+  test('once the slot aim has forgotten its earlier count, the lead aim goes back to its own', () => {
+    const state = { ...clear(15), returnTo: 16 }
+    const over = { running: 15, waiting: 1 }
+    const forgot = { aim: { target: 112, quietSince: null }, waiters: 0 }
+    const back = leadAimStep(state, signals({ ...over, slots: forgot }))
+    expect(back.state).toEqual({ target: 16, since: AT })
+    const kept = { aim: { target: 112, quietSince: null, depressedFrom: 181 }, waiters: 0 }
+    const held = leadAimStep(state, signals({ ...over, slots: kept }))
+    expect(held.state).toMatchObject({ target: 15, returnTo: 16 })
+    expect(held.reason).toBe('clear, but the slot aim is 112 of 181, and the count goes back to 16 only after it: held')
+  })
+
   test('a line that turns long sets the count to one less than runs, once', () => {
     const first = leadAimStep(clear(30), signals({ tests: LONG_LINE }))
     expect(first.state).toEqual({ target: 17, since: null })
@@ -379,6 +391,6 @@ describe('the lead aim', () => {
       waiters: 1,
       swapouts: true,
     })
-    expect(step.state).toEqual({ target: 3, quietSince: null, depressedFrom: 6 })
+    expect(step.state).toEqual({ target: 3, quietSince: null, depressedFrom: 6, loweredAt: AT })
   })
 })

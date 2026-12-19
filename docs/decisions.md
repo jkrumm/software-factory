@@ -777,3 +777,17 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   minute samples' grain, not a hold-down shortened (a quiet-tail release saved nothing on the same replay). Revert: the one commit.
   Count after three days: `memory` queued minutes per day in `factory read capacity-loop` (45.6 before, aim 22.8), and no more
   swap-growth episodes than the week before.
+- **NL77 The slot aim forgets the count it fell from after 30 quiet minutes (Issue 8485, 2026-12-19).** The filing's decision; it
+  amends NL69's "kept until it is back". The lead aim had not passed 15 since 16 December on a quiet host: on 19 December from
+  20:45 to 21:30 (Berlin) every minute of `factory.slot_shadow` read pressure level 1, swap at 7 to 10 % of RAM with no swapouts,
+  load mostly 6 to 15 against a ceiling of 36, 15 leads running and 22 queued Issues held only by the aim. The slot aim stood at
+  112 and kept `depressed_from` 181, a count reached on 16 December, and the lead aim kept `lead_return_to` 16. The slot aim adds
+  one per five quiet minutes and a level 2 blip takes one off, so from 112 to 181 is about six hours of unbroken quiet, which the
+  host never gives: the daily maximum of `lead_aim` was 25, 23, 15, 10, 20, 20 and 30 from 10 to 16 December, then 15, 15 and 15.
+  NL69 was decided when the slot aim stood near 10 and the way back took minutes. Now the slot aim drops `depressedFrom` 30
+  minutes after its last lowering (`lowered_at`, the stretch `LEAD_MEMORY_QUIET_MS` of NL70), so both holds of `slotHold` end and
+  the lead aim drops `returnTo`. The halving, the level 2 step, the five quiet minutes per slot, the lead aim's memory episode and
+  the missing ceiling of the slot aim (NL68) are unchanged. Decided: the hold ends after 30 quiet minutes, not when the slot aim is
+  back; a count stored before the column existed starts its stretch at the first minute read. Revert: the one commit (the
+  `lowered_at` column stays). Count after a day: whether `lead_aim` passes 15 on a quiet host, and no more swap-growth episodes
+  than the day before.
