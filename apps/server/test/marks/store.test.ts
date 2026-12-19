@@ -124,7 +124,10 @@ describe('a mark through its states', () => {
     const back = await store.returnToSent(added.n)
     expect(back).toMatchObject({ refiled: 1, disposition: null, note: null, answeredAt: null, closedAt: null })
     expect(stateOf(must(back))).toBe('sent')
-    expect(await store.returnToSent(added.n)).toBeNull()
+    // a sent mark nobody answered is refiled too: that is what counts it lost after the second time
+    expect(await store.returnToSent(added.n)).toMatchObject({ refiled: 2, disposition: null })
+    const unsent = await store.add(draft(session.id, 'still a draft', { elementPath: 'main > p' }))
+    expect(await store.returnToSent(unsent.n)).toBeNull()
   })
 
   test('a draft can be edited and deleted; a sent mark cannot be deleted', async () => {

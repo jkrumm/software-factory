@@ -74,6 +74,12 @@ and no OpenAPI route.
   built by `make marks-bar` and by `scripts/deploy.sh` into the release, never committed. It answers with an ETag (the file's sha-256),
   `no-cache` and 304, br or gzip, and 503 `the toolbar is not built` when the release has no build. The script's tag names the
   project: `<script src="/marks/toolbar.js" data-repo="<project>">`.
+- `POST submit` is Send: the page's drafts become one batch (`app/marks-send.ts`). Where a planning session holds the repo
+  (`mark_holds`) it is typed one note (forced, so a working session queues it); with no live hold, a hold that is gone or a
+  note that does not arrive, the factory files one Issue itself (actor `factory`, kind chore, lead seat, key `marks:<batch>`) with
+  his comments verbatim. A `[probe]` mark is never routed. `routeUnrouted` (a batch unrouted for 60 s, or held by a hold that
+  ended with the mark unanswered) and `refileMarks` (an Issue's marks that ended unanswered: filed again once, then lost)
+  are called by the checkpoints loop's marks pass, not by Send.
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
   is at most 256 KiB (413).
 

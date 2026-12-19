@@ -60,13 +60,15 @@ export interface MarkStore {
   send(sessionId: string, input: { batch: string; viewport: Viewport; at: Date }): Promise<MarkRecord[]>
   /** a batch's sent marks go to an Issue or a holder */
   route(batch: string, to: MarkRoute): Promise<MarkRecord[]>
+  /** the given marks that are sent and unanswered go to an Issue or a holder; the rest of their batch stays as it is */
+  routeMarks(ns: readonly number[], to: MarkRoute): Promise<MarkRecord[]>
   /** the lead's answer on a sent or answered mark */
   dispose(
     n: number,
     answer: { disposition: MarkDisposition; note: string | null; at: Date },
   ): Promise<MarkRecord | null>
   close(n: number, at: Date): Promise<MarkRecord | null>
-  /** the answer is turned back: the mark is sent again and counts one more refiling */
+  /** a sent mark, answered or not: the answer (if any) is turned back, it is sent again and counts one more refiling */
   returnToSent(n: number): Promise<MarkRecord | null>
   /** its element is no longer found on the page */
   markLost(n: number, at: Date): Promise<MarkRecord | null>
