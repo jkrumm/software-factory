@@ -281,7 +281,9 @@ const charsOf = (value: unknown): number =>
 const isBlank = (value: unknown): boolean =>
   value === undefined ||
   value === null ||
-  (Array.isArray(value) ? value.length === 0 : textOf(value).trim() === '' || textOf(value) === '{}')
+  (Array.isArray(value)
+    ? value.every((item) => textOf(item).trim() === '')
+    : textOf(value).trim() === '' || textOf(value) === '{}')
 
 /** The advice on one row's facts: the filer's, then a missing `why` and facts over the 3,000-character limit. */
 const factsAdvice = (facts: Readonly<Record<string, unknown>>): string[] => {
