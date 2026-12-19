@@ -68,10 +68,15 @@ describe('need probe', () => {
       'README.md': 'ok\n',
       'site/page.mdx': '[NEED: a]\n',
       'public/llms.txt': '[NEED: b]\n',
+      'docs/llms-draft.txt': '[NEED: z]\n',
       'docs/research/a.md': '[NEED: c]\n',
       'src/app.ts': '[NEED: d]\n',
     })
     expect((await run(dir)).findings.map((f) => f.key)).toEqual(['need:public/llms.txt', 'need:site/page.mdx'])
+  })
+
+  test('a fence indented under a list item passes', async () => {
+    expect((await run(repo({ 'README.md': '- step\n\n    ```md\n    [NEED: x]\n    ```\n' }))).outcome).toBe('clean')
   })
 
   test('an Astro site is gated by its config and its pages are read', async () => {

@@ -16,7 +16,7 @@ const archived = (file: string): boolean => ARCHIVE_DIRS.some((dir) => file.star
 /** Every tracked file a reader takes as published text: Markdown, MDX, Astro, HTML and every `llms.txt`. */
 export async function trackedPublished(tools: Tools, path: string): Promise<string[]> {
   const out = await gitOut(tools, path, ['ls-files', '-z', '*.md', '*.mdx', '*.astro', '*.html', '*llms*.txt'])
-  return out.split('\0').filter(Boolean)
+  return out.split('\0').filter((file) => file !== '' && (!file.endsWith('.txt') || LLMS_FILE.test(file)))
 }
 
 /** The documents that describe the code as it is: not a record (`ARCHIVE_DIRS`), not a dependency. */

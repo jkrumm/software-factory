@@ -2,9 +2,11 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LLMS_FILE } from '../../../domains/hygiene/hygiene.ts'
 import { type Outcome, clean, finding, found, skipped } from './finding.ts'
-import { FENCE, INLINE_CODE } from './links.ts'
+import { INLINE_CODE } from './links.ts'
 
 const MARK = /\[NEED\b/
+// Any indent: a fence inside a list item sits past the three spaces a top-level fence allows.
+const FENCE = /^\s*(`{3,}|~{3,})/
 
 interface Line {
   line: number
