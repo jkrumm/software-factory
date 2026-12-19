@@ -10,7 +10,15 @@ import {
 import type { HygieneJudgment, HygienePassRecord } from './ports.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
-import { isIdle, MAX_EVIDENCE_LINES, PROBES, type ProbeFinding, type Scope, type SweepReport } from './hygiene-model.ts'
+import {
+  isIdle,
+  MAX_EVIDENCE_LINES,
+  PROBES,
+  type ProbeFinding,
+  type Scope,
+  type SweepReport,
+  type SweptCandidate,
+} from './hygiene-model.ts'
 
 /** Slots the judgment keeps: the deterministic findings may take `MAX_SIGNALS_PER_PASS - JUDGMENT_RESERVE`. */
 const JUDGMENT_RESERVE = 2
@@ -107,13 +115,41 @@ const MAX_CANDIDATES = 20
 
 /** The documents handed to the workflow: each path once (stale first), at most 20 of each list. */
 function candidatesOf(report: Pick<SweepReport, 'stale' | 'slop'>): {
-  stale: HygieneCandidate[]
-  slop: HygieneCandidate[]
+  stale: SweptCandidate[]
+  slop: SweptCandidate[]
 } {
   const stale = report.stale.slice(0, MAX_CANDIDATES)
   const seen = new Set(stale.map((c) => c.path))
   const slop = report.slop.filter((c) => !seen.has(c.path)).slice(0, MAX_CANDIDATES)
   return { stale, slop }
+}
+
+/** Where another project's tree is put inside the checkout. */
+export const againstDir = (project: string): string => `against-${project}`
+
+/** The other projects the documents of a judgment make claims about, each once. */
+export const claimedProjects = (report: Pick<SweepReport, 'stale' | 'slop'>): string[] => {
+  const { stale, slop } = candidatesOf(report)
+  return [...new Set([...stale, ...slop].flatMap((candidate) => candidate.against ?? []))].sort(byKey)
+}
+
+/**
+ * The documents to ask about once the other projects' trees are in the checkout: a document with claims about an `exported`
+ * project says where its code is, one whose project could not be exported is not asked about (its claims would be read
+ * against the wrong code).
+ */
+export function withClaims(
+  report: Pick<SweepReport, 'stale' | 'slop'>,
+  exported: ReadonlySet<string>,
+): Pick<SweepReport, 'stale' | 'slop'> {
+  const claimed = (list: SweptCandidate[]): HygieneCandidate[] =>
+    list.flatMap(({ against, path, why }) => {
+      if (against === undefined) return [{ path, why }]
+      if (!exported.has(against)) return []
+      return [{ path, why: `${why}; claims about ${against}: its code is under ${againstDir(against)}/` }]
+    })
+  const { stale, slop } = candidatesOf(report)
+  return { stale: claimed(stale), slop: claimed(slop) }
 }
 
 /** The request for `factory-hygiene`; null when there is nothing to read or no budget left. */
@@ -130,8 +166,8 @@ export function requestOf(input: {
     repo: input.repo,
     cwd: input.cwd,
     ref: input.ref,
-    stale,
-    slop,
+    stale: stale.map(({ path, why }) => ({ path, why })),
+    slop: slop.map(({ path, why }) => ({ path, why })),
     max: Math.min(input.max, 10),
   }
 }
@@ -228,6 +264,11 @@ export function probeSection(finding: ProbeFinding, last: string | null = null, 
   }
 }
 
+/** An `llms.txt` is a generator's output where the repo has one, so its fix is never a rewrite by hand. */
+const LLMS_FIX =
+  "regenerate it with the repo's generator; where none exists, edit the false claim only, never rewrite the file"
+const LLMS_FILE = /(^|\/)llms(-full)?\.txt$/
+
 /** A judgment finding's section: where it was read, the evidence, the fix. */
 export function judgmentSection(finding: HygieneFinding, swept: Swept): Section {
   return {
@@ -238,7 +279,7 @@ export function judgmentSection(finding: HygieneFinding, swept: Swept): Section 
       `Judgment: ${finding.kind} document ${finding.path}`,
       `Finding: ${finding.title}`,
       `Evidence: ${finding.evidence}`,
-      `Fix: ${finding.fix}`,
+      ...(LLMS_FILE.test(finding.path) ? [`Fix: ${LLMS_FIX}`, `To fix: ${finding.fix}`] : [`Fix: ${finding.fix}`]),
       `Reproduce: read ${finding.path} at ${shortRef(swept.ref)} against the code it describes`,
     ],
   }

@@ -17,12 +17,20 @@ interface DocHistory {
   recentLines: number
 }
 
-/** One `git log` over the markdown: the last edit of each living document and the lines edited lately. */
+/** One `git log` over the documents: the last edit of each living document and the lines edited lately. */
 async function histories(tools: Tools, path: string, docs: Set<string>, now: Date): Promise<Map<string, DocHistory>> {
   const out = await gitOut(
     tools,
     path,
-    ['log', '--no-renames', '--format=%x00%H%x09%cI', '--numstat', '--', '*.md'],
+    [
+      'log',
+      '--no-renames',
+      '--format=%x00%H%x09%cI',
+      '--numstat',
+      '--',
+      '*.md',
+      ...[...docs].filter((file) => !file.endsWith('.md')).map((file) => `:(literal)${file}`),
+    ],
     120_000,
   )
   const history = new Map<string, DocHistory>()

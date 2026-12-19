@@ -75,11 +75,12 @@ describe('project.yaml', () => {
   test('hygiene.check defaults on; false needs a reason, and an unknown key is an error', () => {
     const parse = (hygiene: string) =>
       parseProject(yaml(`apiVersion: factory/v2\nname: lab\nhygiene: ${hygiene}`), 'lab')
-    expect(defaultProject('lab').hygiene).toEqual({ check: true, holds: [], skip: [], probes: [] })
+    expect(defaultProject('lab').hygiene).toEqual({ check: true, pages: [], holds: [], skip: [], probes: [] })
     const off = parse('{ check: false, reason: needs the owner library }')
     expect(off.ok && off.project.hygiene).toEqual({
       check: false,
       reason: 'needs the owner library',
+      pages: [],
       holds: [],
       skip: [],
       probes: [],

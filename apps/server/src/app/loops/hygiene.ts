@@ -7,10 +7,12 @@ import {
   planLifecycle,
 } from '../../domains/hygiene/hygiene-lifecycle.ts'
 import {
+  againstDir,
   batchSignalText,
   batchSubject,
   batchTitle,
   checkAnswer,
+  claimedProjects,
   judgmentBudget,
   judgmentKey,
   judgmentSection,
@@ -24,6 +26,7 @@ import {
   resolveOwners,
   type OwnerRef,
   skipped,
+  withClaims,
   NO_REF,
   type Section,
   type Swept,
@@ -52,7 +55,7 @@ import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
 import { watchOwnsRed } from '../../domains/planning/signals.ts'
 import { repoTextOf, type StoredProject } from '../../domains/planning/sync.ts'
-import type { DependencyHold } from '@software-factory/contract/project'
+import type { DependencyHold, HygienePage } from '@software-factory/contract/project'
 import type { Clock } from '../../kernel/clock.ts'
 import type { IdSource, IssueId } from '../../kernel/ids.ts'
 import { key } from '../../kernel/keys.ts'
@@ -248,6 +251,10 @@ interface Target {
   probes?: readonly DeclaredProbe[]
   /** every project a declared probe's finding line may name, by its name and by its repo text */
   owners?: ReadonlyMap<string, OwnerRef>
+  /** the pages the judgment reads beside the Markdown documents (`hygiene.pages`) */
+  pages?: readonly HygienePage[]
+  /** the projects a page may be judged `against`, name to repo text: those with a project.yaml that are not work */
+  readable: ReadonlyMap<string, string>
   /** the built-in probes the project opts out of (`hygiene.skip`) */
   skip?: readonly SkippedProbe[]
   /** the bar the `deps` refresh must clear: the catalogue's defaults, with the project's own keys over them */
@@ -267,6 +274,35 @@ interface Target {
 }
 
 /**
+ * Puts the trees of the projects the documents make claims about into the checkout and returns the documents to ask about
+ * (`withClaims`); a project that cannot be exported is a failure of the pass record.
+ */
+async function claimedDocuments(
+  deps: HygieneDeps,
+  target: Target,
+  checkout: Checkout,
+  report: SweepReport,
+  added: Added,
+): Promise<Pick<SweepReport, 'stale' | 'slop'>> {
+  const exported = new Set<string>()
+  for (const project of claimedProjects(report)) {
+    const repo = target.readable.get(project)
+    const done =
+      repo === undefined
+        ? err(portError('refused', 'no project of that name may be read'))
+        : await deps.checker.exportTree(checkout, repo, againstDir(project))
+    throwIfStopping()
+    if (done.ok) exported.add(project)
+    else
+      added.failed.push({
+        key: 'against',
+        reason: `${project}: ${done.error.kind}: ${done.error.detail}`.slice(0, 300),
+      })
+  }
+  return withClaims(report, exported)
+}
+
+/**
  * The judgment over one checkout: asks `factory-hygiene` for the candidates the report names (none, or no budget left, is
  * `skipped`, final), checks the answer again and returns the findings that stand as sections for the pass's one Issue
  * (`sections`). Runs inside the checkout and never inside a transaction.
@@ -281,14 +317,21 @@ async function judge(
   added: Added,
   sections: Section[],
 ): Promise<HygieneJudgment> {
+  const documents = await claimedDocuments(deps, target, checkout, report, added)
   const request = requestOf({
     repo: target.repoText,
     cwd: checkout.path,
     ref: checkout.ref,
-    report,
+    report: documents,
     max: judgmentBudget(input.probeFiled),
   })
-  if (!request) return skipped(nothingToRead(report))
+  if (!request) {
+    const unread = added.failed.find((entry) => entry.key === 'against')
+    // every document waited for another project's tree: asked again, not settled as "nothing to read"
+    return unread
+      ? { outcome: 'failed', attempts: input.attempt, judgedAt: deps.clock.now(), reason: unread.reason, findings: [] }
+      : skipped(nothingToRead(report))
+  }
 
   // No call starts after the stop, and at one the pass gives up the wait: the next boot sweeps again.
   throwIfStopping()
@@ -418,6 +461,7 @@ async function sweepPass(
       holds: target.holds,
       idleAfterDays: target.idleAfterDays,
       readme: target.readme,
+      pages: target.pages,
       plan: target.plan,
     }
     let report = await deps.checker.sweep(checkout, sweepOptions)
@@ -739,6 +783,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
     }),
   )
   const byText = new Map(projects.map((p) => [repoTextOf(p), p]))
+  const readable = new Map(projects.map((p) => [p.name, repoTextOf(p)]))
   const allowed =
     deps.repos === null
       ? null
@@ -759,7 +804,13 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
   if (work.kind === 'retry') {
     return retryPass(
       deps,
-      { repoText: work.repo, name: project.name, passId: work.row.id, ciWorkflow: project.project.ciWorkflow },
+      {
+        repoText: work.repo,
+        name: project.name,
+        passId: work.row.id,
+        ciWorkflow: project.project.ciWorkflow,
+        readable,
+      },
       work.row,
     )
   }
@@ -781,6 +832,8 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       skipCheck,
       probes: hygiene.probes,
       owners,
+      readable,
+      pages: hygiene.pages,
       skip: hygiene.skip,
       holds: hygiene.holds,
       deps: {

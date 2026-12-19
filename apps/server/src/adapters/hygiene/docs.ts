@@ -1,4 +1,5 @@
-import { ARCHIVE_DIRS } from '../../domains/hygiene/hygiene-model.ts'
+import type { HygienePage } from '@software-factory/contract/project'
+import { ARCHIVE_DIRS, type SweptCandidate } from '../../domains/hygiene/hygiene-model.ts'
 import { gitOut, type Tools } from './git.ts'
 
 /** Every tracked markdown file, relative to the checkout, forward slashes. */
@@ -14,3 +15,27 @@ const archived = (file: string): boolean => ARCHIVE_DIRS.some((dir) => file.star
 /** The documents that describe the code as it is: not a record (`ARCHIVE_DIRS`), not a dependency. */
 export const livingDocs = (markdown: string[]): string[] =>
   markdown.filter((file) => !archived(file) && !underNodeModules(file))
+
+const LLMS_NAMES = new Set(['llms.txt', 'llms-full.txt'])
+
+const pageOf = (pages: readonly HygienePage[], file: string): HygienePage | undefined =>
+  pages.find((page) => new Bun.Glob(page.glob).match(file))
+
+/** The documents the judgment picks from: the Markdown ones, every `llms.txt`, and what `hygiene.pages` matches. */
+export async function judgedDocs(
+  tools: Tools,
+  path: string,
+  markdown: string[],
+  pages: readonly HygienePage[],
+): Promise<string[]> {
+  const tracked = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0').filter(Boolean)
+  const extra = tracked.filter((file) => LLMS_NAMES.has(file.split('/').at(-1) ?? '') || pageOf(pages, file))
+  return livingDocs([...new Set([...markdown, ...extra])])
+}
+
+/** Says which project each picked page makes claims about (`hygiene.pages` `against`). */
+export const claiming = (candidates: SweptCandidate[], pages: readonly HygienePage[]): SweptCandidate[] =>
+  candidates.map((candidate) => {
+    const against = pageOf(pages, candidate.path)?.against
+    return against === undefined ? candidate : { ...candidate, against }
+  })
