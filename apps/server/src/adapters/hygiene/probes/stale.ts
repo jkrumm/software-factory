@@ -126,6 +126,15 @@ async function pullRequestHeads(
 }
 
 /**
+ * Whether `name` is the head of an open pull request: such a branch is in use, not untouched. Unreadable gh counts as no,
+ * so the finding stays.
+ */
+async function headsOpenPullRequest(tools: Tools, path: string, name: string): Promise<boolean> {
+  const open = await pullRequestHeads(tools, path, 'open', undefined, name)
+  return [...(open ?? [])].some((key) => key.startsWith(`${name} `))
+}
+
+/**
  * Whether the remote branch `name` at `tip` is the head of a pull request closed unmerged and of no open one, so the fix may
  * delete it and lose no commit. Asked for this branch alone: a bulk read of the newest closed pull requests misses an old one,
  * and its branch would stay a finding forever. Unreadable gh counts as no.
@@ -200,19 +209,20 @@ export async function scanStale(tools: Tools, path: string): Promise<StaleScan |
   const squashed = remote.length
     ? ((await pullRequestHeads(tools, path, 'merged', defaultName)) ?? new Set<string>())
     : new Set<string>()
-  const branches = remote
-    .map((b) => ({
-      name: b.name,
-      tip: b.tip,
-      ts: b.ts,
-      why: reason(
-        (mergedRemote.has(b.name) || squashed.has(`${b.name} ${b.tip}`)) &&
-          (b.tip !== defaultTip || now - b.ts >= QUIET_S),
-        Math.floor((now - b.ts) / DAY_S),
-      ),
-    }))
-    .flatMap((b) => (b.why ? [{ ...b, why: b.why }] : []))
-    .sort((a, b) => Number(b.why === 'merged') - Number(a.why === 'merged') || a.ts - b.ts)
+  const flagged = remote.flatMap((b) => {
+    const why = reason(
+      (mergedRemote.has(b.name) || squashed.has(`${b.name} ${b.tip}`)) &&
+        (b.tip !== defaultTip || now - b.ts >= QUIET_S),
+      Math.floor((now - b.ts) / DAY_S),
+    )
+    return why ? [{ ...b, why }] : []
+  })
+  const branches: StaleBranch[] = []
+  for (const b of flagged) {
+    if (b.why !== 'merged' && (await headsOpenPullRequest(tools, path, b.name))) continue
+    branches.push(b)
+  }
+  branches.sort((a, b) => Number(b.why === 'merged') - Number(a.why === 'merged') || a.ts - b.ts)
 
   const worktrees: StaleWorktree[] = []
   for (const w of linked) {
@@ -232,7 +242,7 @@ export async function scanStale(tools: Tools, path: string): Promise<StaleScan |
   return { defaultName, remoteCount: remote.length, linkedCount: linked.length, branches, worktrees }
 }
 
-/** Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days, and leftover worktrees (prunable, merged or untouched). */
+/** Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and leftover worktrees (prunable, merged or untouched). */
 export async function staleProbe(tools: Tools, path: string): Promise<Outcome> {
   const scan = await scanStale(tools, path)
   if (typeof scan === 'string') return skipped(scan)
