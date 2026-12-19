@@ -116,11 +116,15 @@ async function* frames(
   const { sessionId, cursor, signal, pollMs, pingMs } = input
   const sent = new Set<number>()
   let pingedAt = Date.now()
-  yield ': connected\n\n'
+  // the id alone sets the client's Last-Event-ID: a stream that ends before its first event resumes from here
+  yield `: connected\nid: ${cursor}\n\n`
   while (!signal.aborted) {
     const changed = await uses.changes(sessionId, cursor)
     // the stream ends and the toolbar's EventSource connects again with its last id
-    if (!changed.ok) return
+    if (!changed.ok) {
+      reportLine('warn', `marks: ${changed.error.detail}`, 'marks.unavailable', { kind: changed.error.kind })
+      return
+    }
     for (const mark of changed.value) {
       if (sent.has(mark.rev)) continue
       sent.add(mark.rev)

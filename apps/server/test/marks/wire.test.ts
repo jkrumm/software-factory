@@ -114,7 +114,7 @@ const eventsOf = async (session: string, headers: Record<string, string> = {}) =
   expect(response.status).toBe(200)
   expect(response.headers.get('content-type')).toContain('text/event-stream')
   const reader = readerOf(response)
-  await readUntil(reader, ': connected\n\n')
+  await readUntil(reader, ': connected\nid: ')
   return reader
 }
 
@@ -290,7 +290,8 @@ describe('the answers and the stream', () => {
 
     const ended = marksHandler({ uses, signal: AbortSignal.abort() })
     const response = await ended(new Request(`http://marks.test/marks/r/${REPO}/sessions/${session}/events`))
-    expect(await response.text()).toBe(': connected\n\n')
+    // the cursor comes with the first frame, so a reconnect misses nothing written in between
+    expect(await response.text()).toMatch(/^: connected\nid: [1-9][0-9]*\n\n$/)
     await reader.cancel()
   })
 

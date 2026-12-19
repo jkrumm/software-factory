@@ -67,7 +67,7 @@ port refuses the boot. It has no auth and no CORS: a page reaches it only throug
 and no OpenAPI route.
 
 - `GET health`; `POST sessions` (one session per repo, origin and pathname); `GET sessions/:id` (its marks that are not
-  closed) and `/events` (SSE: a mark written after `Last-Event-ID`, read each second, pinged every 30 s);
+  closed) and `/events` (SSE: a mark written after `Last-Event-ID`, read each second, pinged every 30 s; the first frame carries the cursor as its `id:`);
   `POST sessions/:id/annotations` (a re-posted mark is the stored one); `PATCH` and `DELETE annotations/:id` (a draft
   only: a sent mark stays as it was sent); `GET answers?path=` (closed in the last 14 days, at most 50).
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
