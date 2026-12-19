@@ -6,6 +6,7 @@ import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { postgresDeskStore } from './adapters/postgres/desk-store.ts'
 import { postgresErrandStore } from './adapters/postgres/errand-store.ts'
 import { postgresLoopStore } from './adapters/postgres/loop-store.ts'
+import { postgresMarkStore } from './adapters/postgres/mark-store.ts'
 import { postgresPlanningStore } from './adapters/postgres/planning-store.ts'
 import { postgresReviewStore } from './adapters/postgres/review-store.ts'
 import { postgresTeamStore } from './adapters/postgres/team-store.ts'
@@ -42,6 +43,7 @@ export const composeUow = (sql: SQL) =>
     letters: postgresLetterStore(tx),
     basalt: postgresDriftStore(tx),
     basaltIssues: basaltIssuesReader(tx),
+    marks: postgresMarkStore(tx),
   }))
 
 export type ServerUow = ReturnType<typeof composeUow>
