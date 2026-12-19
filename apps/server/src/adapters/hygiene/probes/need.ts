@@ -6,8 +6,8 @@ import { INLINE_CODE } from './links.ts'
 
 const MARK = /\[NEED\b/
 /** Indent-aware: a fence inside a list item sits past three spaces. links.ts reads top-level fences only, so the two differ on such a file. */
-const FENCE = /^(\s*)(`{3,}|~{3,})/
-/** A closing fence sits at most this many spaces past its opener's indent (CommonMark). */
+const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/
+/** A closing fence sits at most this deep, or at its opener's depth when that is deeper (a fence in a list item), and carries no info string (CommonMark). */
 const CLOSE_INDENT = 3
 
 interface Line {
@@ -25,8 +25,14 @@ function proseOf(text: string): Line[] {
     if (match) {
       const indent = (match[1] ?? '').length
       const run = match[2] ?? ''
+      const info = (match[3] ?? '').trim()
       if (!fence) fence = { char: run.charAt(0), length: run.length, indent }
-      else if (run.charAt(0) === fence.char && run.length >= fence.length && indent - fence.indent <= CLOSE_INDENT)
+      else if (
+        info === '' &&
+        run.charAt(0) === fence.char &&
+        run.length >= fence.length &&
+        indent <= Math.max(CLOSE_INDENT, fence.indent)
+      )
         fence = undefined
       return
     }
