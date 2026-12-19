@@ -4,7 +4,9 @@ import {
   outcomeLine,
   readAnswer,
   reviewQuestion,
+  type PictureLink,
   type Question,
+  withPictures,
 } from '../domains/checkpoints/ask.ts'
 import { deepLink, isQuiet, type Page } from '../domains/checkpoints/page.ts'
 import { type AskRecord, type IrisAsk, type QuestionPort, statusOf } from '../domains/checkpoints/ports.ts'
@@ -94,6 +96,27 @@ async function questionOfPage(
 }
 
 /**
+ * Each picture of a Decision uploaded to Iris, in the order given. One that Iris or its link will not take is left out and
+ * logged: the ask still goes, a Decision is never refused for a picture.
+ */
+async function showPictures(
+  iris: QuestionPort,
+  checkpoint: string,
+  pictures: readonly PictureLink[],
+): Promise<{ label: string; ref: string | null }[]> {
+  return Promise.all(
+    pictures.map(async (picture) => {
+      const uploaded = await iris.upload(picture.link)
+      if (uploaded.ok) return { label: picture.label, ref: uploaded.value.ref }
+      reportLine('warn', `iris took no picture of ${checkpoint}: ${uploaded.error.detail}`, 'iris.picture_left_out', {
+        ref: checkpoint,
+      })
+      return { label: picture.label, ref: null }
+    }),
+  )
+}
+
+/**
  * Puts one question to Iris and stores the ask, no transaction open across the call. Idempotent by its key: an ask stored
  * already is not put again, and Iris answers a repeat of the same key with the stored one (a crash between the call and
  * the record puts nothing twice). A question Iris refuses is stored as refused, so the line is ntfy's at once.
@@ -108,7 +131,8 @@ async function place(
   const stored = known.value.find((ask) => ask.key === question.key)
   if (stored) return ok({ outcome: stored.state === 'refused' ? 'ntfy' : 'placed' })
 
-  const placed = await deps.asks.iris.place(question)
+  const shown = await showPictures(deps.asks.iris, question.checkpoint, question.pictures)
+  const placed = await deps.asks.iris.place(withPictures(question, shown))
   const at = deps.clock.now()
   const row = {
     key: question.key,
@@ -356,7 +380,13 @@ async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Applied> {
     if (reading.kind !== 'option') return { text: outcomeLine.refused('no option was chosen'), tone: 'warning' }
     const id = idOf('decision', ask.checkpoint)
     if (!id) return refusal({ kind: 'not_found' })
-    const answered = await answerDecision(deps, { decisionId: id, answer: reading.value, form: ask.form, by: 'owner' })
+    const answered = await answerDecision(deps, {
+      decisionId: id,
+      answer: reading.value,
+      form: ask.form,
+      by: 'owner',
+      ...(reading.note !== null && { note: reading.note }),
+    })
     // a crash after his answer was recorded and before the row said so: the replay finds his own answer standing
     if (
       !answered.ok &&
