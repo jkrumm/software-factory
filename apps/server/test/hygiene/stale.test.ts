@@ -103,10 +103,13 @@ describe('parseWorktrees', () => {
 })
 
 describe('staleProbe', () => {
-  /** A gh whose `pr list` prints `json` and exits `exit`. */
-  const fakeGh = (json = '[]', exit = 0): string => {
+  /** A gh whose merged `pr list` prints `json` and exits `exit`, and whose open one prints `open` and exits `openExit`. */
+  const fakeGh = (json = '[]', exit = 0, open = '[]', openExit = 0): string => {
     const script = join(base, `gh-${++counter}`)
-    writeFileSync(script, `#!/bin/sh\necho "$*" >> '${script}.args'\nprintf '%s' '${json}'\nexit ${exit}\n`)
+    writeFileSync(
+      script,
+      `#!/bin/sh\necho "$*" >> '${script}.args'\ncase "$*" in\n  *"--state open"*) printf '%s' '${open}'; exit ${openExit} ;;\n  *) printf '%s' '${json}'; exit ${exit} ;;\nesac\n`,
+    )
     chmodSync(script, 0o755)
     return script
   }
@@ -131,6 +134,33 @@ describe('staleProbe', () => {
     const out = await staleProbe({ ...tools, gh: fakeGh(JSON.stringify([row])) }, throwaway)
     expect(out.findings.find((f) => f.key === 'stale:branches')?.lines).toEqual([
       'origin/reused-one (untouched 90 days)',
+    ])
+  })
+
+  test('green: an untouched branch that heads an open pull request is not flagged', async () => {
+    const { work, throwaway } = fixture()
+    branch(work, 'kept-one', 80)
+    git(throwaway, ['fetch', '-q', 'origin'])
+    const row = { headRefName: 'kept-one', headRefOid: headOf(work, 'kept-one'), isCrossRepository: false }
+    const out = await staleProbe({ ...tools, gh: fakeGh('[]', 0, JSON.stringify([row])) }, throwaway)
+    expect(out.findings.find((f) => f.key === 'stale:branches')).toBeUndefined()
+  })
+
+  test('red: the same untouched branch with no open pull request is flagged', async () => {
+    const { work, throwaway } = fixture()
+    branch(work, 'kept-two', 80)
+    git(throwaway, ['fetch', '-q', 'origin'])
+    const out = await staleProbe({ ...tools, gh: fakeGh() }, throwaway)
+    expect(out.findings.find((f) => f.key === 'stale:branches')?.lines).toEqual(['origin/kept-two (untouched 80 days)'])
+  })
+
+  test('green: an unreadable open-pull-request read keeps the untouched finding', async () => {
+    const { work, throwaway } = fixture()
+    branch(work, 'kept-three', 80)
+    git(throwaway, ['fetch', '-q', 'origin'])
+    const out = await staleProbe({ ...tools, gh: fakeGh('[]', 0, '', 1) }, throwaway)
+    expect(out.findings.find((f) => f.key === 'stale:branches')?.lines).toEqual([
+      'origin/kept-three (untouched 80 days)',
     ])
   })
 
