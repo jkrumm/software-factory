@@ -536,7 +536,7 @@ there with the script; its failure message says what to do.
   Decision is another ask. It carries the question (at most 160 characters, ending in `?`), each option with what it does
   (`leadsTo`, a gate's `does`), the recommended one, `destructive` on an irreversible option and on every option of a
   `spend` Decision, the default and its date as Iris's fallback (only a reversible one, and only while its time lies ahead),
-  at most three sentences of context and the Console page as its `url`. A Decision's and a gate's ask takes an option only; a
+  at most three sentences of text and the Console page as its `url`. A Decision's context carries its exhibit's pictures: each is uploaded to Iris (`POST /v1/uploads`) and shown under its option's label in option order, and one that Iris or its link will not take is named in a sentence while the ask goes on. A gate's ask takes an option only; a Decision's takes an option with an optional typed sentence beside it; a
   review's takes an option or a typed note (a note alone is a request for changes); a gate with no listed answers, or more
   than five, takes his typed answer. The quiet hours and the away record hold an ask as they hold a page, because a page is
   claimed first (`askPage`): while Iris takes the ask no ntfy page goes for it; Iris refusing it (a 4xx) sends the page by

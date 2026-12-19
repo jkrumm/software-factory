@@ -16,6 +16,12 @@ export interface AskOption {
   destructive?: boolean
 }
 
+/** A picture of a Decision's exhibit: the label of its option and the link the Spec gives it. */
+export interface PictureLink {
+  label: string
+  link: string
+}
+
 export interface Question {
   /** Iris's idempotency key: the checkpoint's page key plus the digest of the form it was written for */
   key: string
@@ -27,7 +33,12 @@ export interface Question {
   /** the Issue it is about */
   issueId: string
   question: string
+  /** the text Iris shows before the pictures: why it is the owner's, and what happens with no answer */
   context: string
+  /** a Decision's exhibit pictures in option order; Iris gets each as an upload (`withPictures`) */
+  pictures: PictureLink[]
+  /** the last sentence of the context, after the pictures: the Issue the question is about */
+  tail: string
   options: AskOption[]
   text: 'none' | 'optional' | 'required'
   /** what Iris shows as taken without an answer: only a reversible option whose time has not come */
@@ -105,14 +116,15 @@ export function decisionQuestion(about: {
     checkpoint: about.decision,
     form: about.digest,
     issueId: about.issue.id,
-    question: fitQuestion(`${head}: ${form.question}`),
+    question: fitQuestion(form.question),
     context: [
-      sentence(`${head} waits for your answer`),
       ...(form.whyYours ? [sentence(`Yours because ${form.whyYours}`)] : []),
       ...(form.noAnswer.consequence ? [sentence(`With no answer: ${form.noAnswer.consequence}`)] : []),
     ].join(' '),
+    pictures: picturesIn(form, labels),
+    tail: sentence(`${head} waits for your answer`),
     options,
-    text: 'none',
+    text: 'optional',
     fallback:
       due !== null && due.getTime() > about.now.getTime() && taken && !taken.destructive
         ? { option: taken.id, at: due }
@@ -153,6 +165,8 @@ export function reviewQuestion(about: {
       },
       { id: 'changes', label: 'Needs changes', detail: 'Sends it back; the lead writes a new revision.' },
     ],
+    pictures: [],
+    tail: '',
     text: 'optional',
     fallback: null,
     url: about.link,
@@ -200,6 +214,8 @@ export function gateQuestion(about: {
         : sentence('Nothing else ends the wait'),
     ].join(' '),
     options,
+    pictures: [],
+    tail: '',
     text: options.length > 0 ? 'none' : 'required',
     fallback:
       taken && about.due !== null && about.due.getTime() > about.now.getTime()
@@ -208,6 +224,33 @@ export function gateQuestion(about: {
     url: about.link,
     readings: Object.fromEntries(options.map((option, at) => [option.id, about.answers[at]?.answer ?? option.label])),
   }
+}
+
+/** The exhibit's pictures in the form's option order, each under its option's label; none for any other exhibit. */
+function picturesIn(form: DecisionForm, labels: readonly string[]): PictureLink[] {
+  if (form.exhibit?.kind !== 'pictures') return []
+  const { pictures } = form.exhibit
+  return form.options.flatMap((option, at) =>
+    pictures
+      .filter((picture) => picture.option === option.label)
+      .map((picture) => ({ label: labels[at] ?? option.label, link: picture.image })),
+  )
+}
+
+/**
+ * The question once Iris holds its pictures: the text, then each picture under its option's label in option order, a
+ * picture that did not reach Iris named in a sentence, and the Issue's head last.
+ */
+export function withPictures(question: Question, shown: readonly { label: string; ref: string | null }[]): Question {
+  const notShown = shown
+    .filter((picture) => picture.ref === null)
+    .map((picture) => sentence(`The picture of "${picture.label}" is on the Console page`))
+  const images = shown.flatMap((picture) =>
+    picture.ref === null ? [] : [`${picture.label}\n\n![${picture.label}](${picture.ref})`],
+  )
+  const lead = [question.context, ...notShown].filter((text) => text !== '').join(' ')
+  const context = [lead, ...images, question.tail].filter((text) => text !== '').join('\n\n')
+  return { ...question, context }
 }
 
 /** What an answer from Iris says, in the factory's words. */

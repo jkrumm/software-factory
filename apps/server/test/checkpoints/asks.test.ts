@@ -45,6 +45,8 @@ interface FakeAsk {
 function fakeIris(inTransaction: () => boolean) {
   const asks = new Map<string, FakeAsk>()
   const state = { mode: 'up' as 'up' | 'refuse' | 'down' }
+  const uploads: string[] = []
+  const refused = new Set<string>()
   const port: QuestionPort = {
     place: async (question) => {
       expect(inTransaction()).toBe(false)
@@ -66,6 +68,12 @@ function fakeIris(inTransaction: () => boolean) {
       if (ask?.state === 'open') ask.state = 'withdrawn'
       return ok(undefined)
     },
+    upload: async (link) => {
+      expect(inTransaction()).toBe(false)
+      uploads.push(link)
+      if (refused.has(link)) return err(portError('refused', 'picture is not a PNG, JPEG or WebP'))
+      return ok({ ref: `ref_${link.split('/').pop()?.replace('.png', '')}` })
+    },
     report: async (id, outcome) => {
       const ask = asks.get(id)
       if (ask) ask.outcome = outcome
@@ -76,6 +84,8 @@ function fakeIris(inTransaction: () => boolean) {
     port,
     asks,
     state,
+    uploads,
+    refused,
     only: (): FakeAsk => {
       expect(asks.size).toBe(1)
       return [...asks.values()][0] as FakeAsk
@@ -168,6 +178,17 @@ const FORM = {
   noAnswer: { consequence: 'The lead logs with console.' },
 }
 
+/** A Spec that shows one picture per option of the Decision, each at the link `linkOf` gives it. */
+const linkOf = (option: string): string => `https://img.example.com/${option.replaceAll(' ', '-')}.png`
+const pictureSpec = (): string =>
+  `## Build\n\n${['pino', 'winston', 'wipe the table'].map((option) => `![${option}](${linkOf(option)})`).join('\n')}\n\n## Decided\n\nIt: why.\n`
+const pictureExhibit = (options: string[]) => ({
+  kind: 'pictures',
+  pictures: options.map((option) => ({ option, image: linkOf(option) })),
+})
+const submit = async (issueId: IssueId, title: string, content: string): Promise<string> =>
+  value(await submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'spec', title, content } })).artifact.id
+
 const askDecisionOf = async (issueId: IssueId, patch: Record<string, unknown> = {}) => {
   const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, ...patch } }))
   if (asked.decision === null) throw new Error(`expected a Decision, got: ${asked.say}`)
@@ -210,18 +231,49 @@ describe('a Decision on the phone', () => {
     expect(ask.question).toMatchObject({
       kind: 'decision',
       checkpoint: decision.id,
-      text: 'none',
+      text: 'optional',
       url: `https://console.example.test/checkpoints/${decision.id}`,
     })
-    expect(ask.question.question).toMatch(/^Issue \d+ \(example\): Which logging library should the server use\?$/)
+    expect(ask.question.question).toBe('Which logging library should the server use?')
     expect(ask.question.question.length).toBeLessThanOrEqual(160)
     expect(ask.question.options.map((option) => option.label)).toEqual(['pino', 'winston', 'wipe the table'])
     expect(ask.question.options[0]).toMatchObject({ recommended: true, detail: 'JSON lines on stdout' })
     expect(ask.question.options[2]).toMatchObject({ destructive: true })
     expect(ask.question.options[1]?.destructive).toBeUndefined()
-    expect(ask.question.context.split('. ').length).toBeLessThanOrEqual(3)
+    expect(ask.question.context).toMatch(/Issue \d+ \(example\) waits for your answer\.$/)
     const [page] = await db.sql`SELECT sent_at FROM factory.checkpoint_pages`
     expect(page.sent_at).not.toBeNull()
+  })
+
+  test('its pictures go to Iris as uploads and sit in the context under their options, in option order', async () => {
+    withIris()
+    const issueId = await workingIssue()
+    const spec = await submit(issueId, 'Logging', pictureSpec())
+    await askDecisionOf(issueId, { artifact: spec, exhibit: pictureExhibit(['wipe the table', 'winston', 'pino']) })
+    await reachOwner()
+
+    const ask = iris.only()
+    expect(iris.uploads).toEqual(['pino', 'winston', 'wipe the table'].map(linkOf))
+    const { context } = ask.question
+    expect(context).toContain('![pino](ref_pino)')
+    expect(context.indexOf('![pino]')).toBeLessThan(context.indexOf('![winston]'))
+    expect(context.indexOf('![winston]')).toBeLessThan(context.indexOf('![wipe the table]'))
+    expect(context).toMatch(/Issue \d+ \(example\) waits for your answer\.$/)
+  })
+
+  test('a picture Iris will not take is named on the Console page, and the ask still goes', async () => {
+    withIris()
+    const issueId = await workingIssue()
+    const spec = await submit(issueId, 'Logging', pictureSpec())
+    iris.refused.add(linkOf('winston'))
+    await askDecisionOf(issueId, { artifact: spec, exhibit: pictureExhibit(['pino', 'winston', 'wipe the table']) })
+    await reachOwner()
+
+    const { context } = iris.only().question
+    expect(context).toContain('The picture of "winston" is on the Console page.')
+    expect(context).not.toContain('![winston]')
+    expect(context).toContain('![pino](ref_pino)')
+    expect(sent).toEqual([])
   })
 
   test('four options are four options on the phone', async () => {
@@ -660,6 +712,8 @@ describe('the Iris adapter', () => {
         issueId: 'issue_1',
         question: 'Which one?',
         context: 'It waits.',
+        pictures: [],
+        tail: '',
         options: [
           { id: 'o1', label: 'a' },
           { id: 'o2', label: 'b', destructive: true },
@@ -705,5 +759,36 @@ describe('the Iris adapter', () => {
     const stopped = await irisPort({ url: 'http://127.0.0.1:1', token: 'secret-token' }).withdraw('ask_9')
     expect(!stopped.ok && stopped.error.kind).toBe('gone')
     expect(!stopped.ok && stopped.error.detail).not.toContain('secret-token')
+  })
+})
+
+describe('the Iris line uploads a picture', () => {
+  test('its bytes go up as the picture type, and a link that is not a picture is refused', async () => {
+    const seen: string[] = []
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: async (request) => {
+        const url = new URL(request.url)
+        if (url.pathname === '/pic.png') {
+          return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'content-type': 'image/png' } })
+        }
+        if (url.pathname === '/page.html')
+          return new Response('<p>no</p>', { headers: { 'content-type': 'text/html' } })
+        seen.push(`${request.method} ${url.pathname} ${request.headers.get('content-type')}`)
+        return Response.json({ ref: 'ref_pic', width: 1, height: 1 })
+      },
+    })
+    try {
+      const origin = server.url.href.replace(/\/$/, '')
+      const port = irisPort({ url: origin, token: 'secret-token' })
+      expect(value(await port.upload(`${origin}/pic.png`))).toEqual({ ref: 'ref_pic' })
+      expect(seen).toEqual(['POST /v1/uploads image/png'])
+      const refused = await port.upload(`${origin}/page.html`)
+      expect(refused.ok).toBe(false)
+      expect(seen).toHaveLength(1)
+    } finally {
+      void server.stop(true)
+    }
   })
 })

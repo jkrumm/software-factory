@@ -46,6 +46,7 @@ const AskReply = z.object({
   answer: z.object({ option: z.string().nullable(), text: z.string().nullable() }).nullable(),
 })
 const Created = z.object({ id: z.string() })
+const Uploaded = z.object({ ref: z.string() })
 
 const toBody = (question: Question) => ({
   key: question.key,
@@ -60,21 +61,45 @@ const toBody = (question: Question) => ({
   url: question.url,
 })
 
+/** The formats Iris takes as a picture, and its size limit (Iris's docs/integrations.md, "Send a picture"). */
+const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const PICTURE_BYTES = 10 * 1024 * 1024
+
+/** A picture at its link as raw bytes with its type. A link that does not load, a type Iris does not take or a file over 10 MB is `refused`; the link never enters an error. */
+async function fetchPicture(
+  link: string,
+  timeoutMs: number,
+): Promise<Result<{ bytes: ArrayBuffer; type: string }, PortError>> {
+  try {
+    const response = await fetch(link, { signal: AbortSignal.timeout(timeoutMs) })
+    if (!response.ok) return err(portError('refused', `picture answered ${response.status}`))
+    const type = (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    if (!PICTURE_TYPES.includes(type)) return err(portError('refused', 'picture is not a PNG, JPEG or WebP'))
+    const bytes = await response.arrayBuffer()
+    if (bytes.byteLength > PICTURE_BYTES) return err(portError('refused', 'picture is over 10 MB'))
+    return ok({ bytes, type })
+  } catch {
+    return err(portError('refused', 'picture could not be fetched'))
+  }
+}
+
 /** The HTTP caller of one Iris line: a bearer call with a timeout; the token never appears in its errors. */
 function irisCalls(line: IrisLine, timeoutMs: number) {
   const call = async (
     method: string,
     path: string,
-    options: { body?: unknown; waitMs?: number } = {},
+    options: { body?: unknown; raw?: { bytes: ArrayBuffer; type: string }; waitMs?: number } = {},
   ): Promise<Result<{ status: number; json: unknown }, PortError>> => {
     try {
       const response = await fetch(`${line.url}/v1${path}`, {
         method,
         headers: {
           authorization: `Bearer ${line.token}`,
-          ...(options.body !== undefined && { 'content-type': 'application/json' }),
+          ...(options.raw && { 'content-type': options.raw.type }),
+          ...(options.raw === undefined && options.body !== undefined && { 'content-type': 'application/json' }),
         },
-        ...(options.body !== undefined && { body: JSON.stringify(options.body) }),
+        ...(options.raw && { body: options.raw.bytes }),
+        ...(options.raw === undefined && options.body !== undefined && { body: JSON.stringify(options.body) }),
         signal: AbortSignal.timeout(timeoutMs + (options.waitMs ?? 0)),
       })
       const json: unknown = await response.json().catch(() => null)
@@ -134,6 +159,19 @@ export function irisPort(line: IrisLine, timeoutMs = CALL_TIMEOUT_MS): QuestionP
       if (sent.value.status !== 200) return err(failure(sent.value.status, sent.value.json))
       const reply = AskReply.safeParse(sent.value.json)
       return reply.success ? ok(reply.data) : err(portError('unreadable', 'iris answered an ask in no known shape'))
+    },
+
+    async upload(link) {
+      const picture = await fetchPicture(link, timeoutMs)
+      if (!picture.ok) return picture
+      const sent = await call('POST', '/uploads', { raw: picture.value })
+      if (!sent.ok) return sent
+      if (sent.value.status !== 200 && sent.value.status !== 201)
+        return err(failure(sent.value.status, sent.value.json))
+      const uploaded = Uploaded.safeParse(sent.value.json)
+      return uploaded.success
+        ? ok({ ref: uploaded.data.ref })
+        : err(portError('unreadable', 'iris answered an upload with no ref'))
     },
 
     async withdraw(id) {
