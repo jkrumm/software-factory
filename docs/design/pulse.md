@@ -58,3 +58,9 @@ Pass criteria: the headline, every plan's state and what is next for him read wi
 and at 1180 by 820; no element ends past the viewport at 390, 1180 or 1800. At 1180 by 820 this holds up to twelve live
 plans in six products; past that the last plans are a scroll away, since the lists stay above them and a row is already as
 low as its touch targets.
+
+## What the line says
+
+**Waits on you.** The card holds at most five lines: four at the desk and three on a tablet, then how many more of yours there are. They are the owner's Errands, Decisions, reviews and gates and the holds he set, the one that holds the most first, then the product that runs dry first. A line opens its card on Needs you.
+
+**To read.** Reports written for him, and collections of them, that are new or revised since he read them, the newest change first. A line opens it; Reading lists them all.

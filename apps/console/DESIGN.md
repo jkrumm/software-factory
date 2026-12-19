@@ -310,6 +310,7 @@ never on the page.
   The count words are Not started, In work and Checking, and Planned for a plan row that is no Issue yet (the table in `packages/contract/src/reasons.ts`; `scripts/vocabulary.ts`).
 - **Cut what the layout says,** and every word on the voice guide's ban list (leverage, robust, seamless, harness, ...).
 - **Not a guide tab.** The concepts are explained in the guide; the Console explains a word where it shows, in two sentences.
+- **A tooltip is at most 25 words and a caption at most 5;** the rule behind a figure goes to the page's design doc.
 - An exception is a line with its reason in `scripts/copy.allow`.
 
 ## Done means

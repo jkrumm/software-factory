@@ -116,7 +116,7 @@ export function ProjectsSection({ now }: { now: number }) {
   return (
     <Section
       title="Projects"
-      info="Worst first: an open incident, a regression, a finding older than 7 days, then the most Issues left. Held by your switch: you stopped the project's queue. Red dot: an incident or such a finding. Amber: a regression whose fix has not shipped. Grey: its fix is in Watch, shipped and still being checked. Hygiene is what the newest full check of the repo found. Issues left are not started or in work. A line opens the project's Health tab."
+      info="Worst first. Red: an incident. Amber: a regression not fixed yet. Grey: a fix being checked."
     >
       <div className="grid min-w-0 gap-3 @container">
         {model ? (

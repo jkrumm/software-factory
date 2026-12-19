@@ -139,7 +139,7 @@ export function PlanKeys({ name }: { name: string }) {
   // a project with no plan has no keys to show
   if (planned === 0) return null
   return (
-    <Fold title="Plan keys" summary="Row keys and what each waits for, for agents" open={open} onOpenChange={setOpen}>
+    <Fold title="Plan keys" open={open} onOpenChange={setOpen}>
       <div className="pt-3">{open ? <PlanKeyRows name={name} /> : null}</div>
     </Fold>
   )

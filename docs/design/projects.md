@@ -17,6 +17,10 @@ The question: which projects have something, and what. The answer is a list, the
 
 A line reads Project, Production, Hygiene, Issues left: why it stands high is beside its name. Exceptions come first: an incident, a regression (fix not started before in work before in Watch), a finding standing for over 7 days, then the project with the most Issues left. A project under the owner's switch shows its Issues as behind it. A project with nothing but Issues in Watch stays folded. The index's sparklines, cycle, queue wait, leads and command footer are gone: the factory's figures live on the Factory page, a project's own on its page.
 
+## What the line says
+
+**Projects.** Worst first: an open incident, a regression, a finding older than 7 days, then the most Issues left. Held by your switch means the owner stopped the project's queue. The red dot is an incident or a finding older than 7 days; amber is a regression whose fix has not shipped; grey is a fix in Watch, shipped and still being checked. Hygiene is what the newest full check of the repo found. Issues left are those not started or in work. A line opens the project's Health tab.
+
 ## The project page
 
 The operator opens one project to investigate. Each tab makes one kind of evidence easier to read. Four tabs: Overview,
