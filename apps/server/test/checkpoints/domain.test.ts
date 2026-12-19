@@ -378,6 +378,10 @@ describe('the default', () => {
 })
 
 describe('what leaves for a model', () => {
+  test('a factory id is no secret, however long', () => {
+    const id = 'errand_01a28e50-e812-772a-be22-88da60fd90ff'
+    expect(scrub(`superseded by ${id}`)).toContain(id)
+  })
   test('secrets are scrubbed from what leaves for the model', () => {
     expect(scrub('use token=abcd1234efgh and Bearer abcdefghijkl1234 at https://u:p@host/x')).not.toMatch(
       /abcd1234efgh|abcdefghijkl1234|u:p@/,

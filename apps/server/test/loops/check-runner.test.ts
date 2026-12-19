@@ -23,6 +23,11 @@ test('a trailing comment does not break the check, and one that does not parse n
   expect(await verdictOf('if then fi (')).toBe('unrunnable')
 })
 
+test('a credential the command prints does not leave the runner', async () => {
+  const run = await runner.run('printf "applicationKey=%s\\n" "$(printf "a%.0s" 1 2 3 4 5 6 7 8)"; exit 1')
+  expect(run.output).toBe('applicationKey=[redacted]')
+})
+
 test('a missing command is a broken check, and a timeout says nothing about the need', async () => {
   expect(await verdictOf('a-command-that-does-not-exist-967')).toBe('broken')
   const slow = shellCheckRunner(undefined, 300)

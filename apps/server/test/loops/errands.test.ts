@@ -395,6 +395,24 @@ describe('done', () => {
     expect(await errandRow(going.errand.id)).toMatchObject({ done_at: null, run_status: 'running', run_exit: null })
   })
 
+  test('a credential a command printed is stored redacted, in the note and in the run it left', async () => {
+    const appKey = `K005${'a1B2'.repeat(7)}`.slice(0, 31)
+    const token = `4_005_${'x9'.repeat(30)}_acct`
+    const printed = `{\n  "accountAuthToken": "${token}"\n}\n0051234567890abcdef000001 ${appKey}`
+    const closed = await request({ text: 'Create the bucket key', command: 'b2 key create' })
+    await done(closed.errand.id, { note: `answered on the MacBook (exit 0): ${printed}` })
+    const failed = await request({ text: 'Create another key', command: 'b2 key create draw' })
+    await done(failed.errand.id, { run: { status: 'failed', exit: 1, output: printed } })
+
+    const rows = [await errandRow(closed.errand.id), await errandRow(failed.errand.id)]
+    expect(rows[0]?.done_note).toContain('"accountAuthToken": "[redacted]"')
+    expect(rows[1]?.run_head).toContain('[redacted]')
+    for (const stored of [rows[0]?.done_note, rows[1]?.run_head]) {
+      expect(stored).not.toContain(token)
+      expect(stored).not.toContain(appKey)
+    }
+  })
+
   test('a run that succeeded closes it as before', async () => {
     const made = await request({ text: 'Renew the cache' })
     const result = await done(made.errand.id, {

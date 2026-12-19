@@ -49,6 +49,12 @@ describe('the MacBook fixed verbs', () => {
     ])
   })
 
+  test('a credential a verb prints does not leave the port', async () => {
+    const printed = `applicationKey=${'a1B2'.repeat(4)}`
+    const port = askHumanVerbs({ host: 'h', run: () => Promise.resolve({ exitCode: 1, stdout: printed }) })
+    expect(await port.run({ verb: 'dotfiles-sync' })).toMatchObject({ value: { output: 'applicationKey=[redacted]' } })
+  })
+
   test('a call may bound the ssh run tighter than the verb default', async () => {
     const limits: number[] = []
     const port = askHumanVerbs({
