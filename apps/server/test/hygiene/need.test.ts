@@ -79,6 +79,10 @@ describe('need probe', () => {
     expect((await run(repo({ 'README.md': '- step\n\n    ```md\n    [NEED: x]\n    ```\n' }))).outcome).toBe('clean')
   })
 
+  test('a fence closes only at its own indent: an indented fence line inside a top-level fence does not end it', async () => {
+    expect((await run(repo({ 'README.md': '```md\nexample:\n    ```\n[NEED: x]\n```\n' }))).outcome).toBe('clean')
+  })
+
   test('an Astro site is gated by its config and its pages are read', async () => {
     const dir = repo({ 'astro.config.mjs': 'export default {}\n', 'src/pages/index.astro': '<p>[NEED: a]</p>\n' })
     expect((await run(dir)).findings.map((f) => f.key)).toEqual(['need:src/pages/index.astro'])

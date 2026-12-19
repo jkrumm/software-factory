@@ -5,8 +5,10 @@ import { type Outcome, clean, finding, found, skipped } from './finding.ts'
 import { INLINE_CODE } from './links.ts'
 
 const MARK = /\[NEED\b/
-// Any indent: a fence inside a list item sits past the three spaces a top-level fence allows.
-const FENCE = /^\s*(`{3,}|~{3,})/
+/** Indent-aware: a fence inside a list item sits past three spaces. links.ts reads top-level fences only, so the two differ on such a file. */
+const FENCE = /^(\s*)(`{3,}|~{3,})/
+/** A closing fence sits at most this many spaces past its opener's indent (CommonMark). */
+const CLOSE_INDENT = 3
 
 interface Line {
   line: number
@@ -17,12 +19,15 @@ interface Line {
 /** The lines of `text` a reader takes as prose: outside fenced code, inline code spans blanked. */
 function proseOf(text: string): Line[] {
   const lines: Line[] = []
-  let fence: string | undefined
+  let fence: { char: string; length: number; indent: number } | undefined
   text.split('\n').forEach((raw, index) => {
-    const opening = FENCE.exec(raw)?.[1]
-    if (opening) {
-      if (!fence) fence = opening
-      else if (opening[0] === fence[0] && opening.length >= fence.length) fence = undefined
+    const match = FENCE.exec(raw)
+    if (match) {
+      const indent = (match[1] ?? '').length
+      const run = match[2] ?? ''
+      if (!fence) fence = { char: run.charAt(0), length: run.length, indent }
+      else if (run.charAt(0) === fence.char && run.length >= fence.length && indent - fence.indent <= CLOSE_INDENT)
+        fence = undefined
       return
     }
     if (fence) return
