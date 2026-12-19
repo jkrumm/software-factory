@@ -68,6 +68,7 @@ import {
   runSuccessOf,
   STILL_NEEDED_NOTE,
 } from '../kernel/run.ts'
+import { scrub } from '../kernel/scrub.ts'
 import { deepLink, reviewPage } from '../domains/checkpoints/page.ts'
 import type {
   AnnotationRecord,
@@ -1736,7 +1737,7 @@ const isDelegate = (by: ErrandCloser | undefined): boolean =>
  */
 export async function finishErrand(
   deps: CheckpointDeps,
-  input: {
+  given: {
     errandId: ErrandId
     note: string | null
     outcome?: ErrandOutcome
@@ -1748,6 +1749,12 @@ export async function finishErrand(
     issue?: IssueId
   },
 ): Promise<CheckpointResult<ErrandWritten>> {
+  // a done can quote what a command printed (`b2 account authorize` prints the master key's token): none of it is kept as it came
+  const input = {
+    ...given,
+    note: given.note === null ? null : scrub(given.note),
+    ...(given.run?.output === undefined ? {} : { run: { ...given.run, output: scrub(given.run.output) } }),
+  }
   const outcome = input.outcome ?? 'done'
   const delegate = isDelegate(input.by)
   const who = input.by === 'orchestrator' ? 'the orchestrator' : input.by
