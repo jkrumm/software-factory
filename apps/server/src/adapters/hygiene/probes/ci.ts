@@ -6,6 +6,7 @@ import { githubGet } from '../../github/checks.ts'
 import { GITHUB_API } from '../../github/reader.ts'
 import { exec, gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
+import { type GithubRepo, githubRepoOf } from './github-repo.ts'
 import { type MakeRule, makeTargets } from './readme.ts'
 
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/
@@ -17,19 +18,6 @@ const PINNED = /^(?:v?\d+(?:\.\d+){0,2}(?:[-+][\w.]+)?|[0-9a-f]{40})$/
 const REUSABLE_CHECK_REPO = 'jkrumm/basalt-server'
 const REUSABLE_CHECK_PATH = '/.github/workflows/check.yml@'
 const REUSABLE_CHECK_COMMAND = 'make check'
-
-export interface GithubRepo {
-  owner: string
-  repo: string
-}
-
-/** `owner/repo` of a github.com remote (https or ssh), else undefined. */
-export function githubRepoOf(remote: string): GithubRepo | undefined {
-  const match = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
-    remote.trim(),
-  )
-  return match?.[1] && match[2] ? { owner: match[1], repo: match[2] } : undefined
-}
 
 /** Whether the repo is private; undefined when it cannot be established. Injected so tests never touch the network. */
 export type PrivacyLookup = (query: { tools: Tools; path: string; repo: GithubRepo }) => Promise<boolean | undefined>

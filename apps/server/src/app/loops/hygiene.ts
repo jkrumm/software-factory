@@ -256,6 +256,8 @@ interface Target {
   holds?: readonly DependencyHold[]
   /** the project's own `hygiene.idleAfterDays`; absent is the catalogue's */
   idleAfterDays?: number
+  /** `hygiene.readme`: the repo sells, so its README is asked for a picture before the first command */
+  readme?: 'sells'
   /** the row states of the project's stored plan, for the `project` probe (`SweepOptions.plan`) */
   plan?: PlanRowsRead
   /** how the project's changes land (`ship`): a scripted fix pushes where the repo ships by push and merges a pull request where it ships by pull request */
@@ -415,6 +417,7 @@ async function sweepPass(
       deps: target.deps,
       holds: target.holds,
       idleAfterDays: target.idleAfterDays,
+      readme: target.readme,
       plan: target.plan,
     }
     let report = await deps.checker.sweep(checkout, sweepOptions)
@@ -785,6 +788,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
         behindRows: hygiene.deps?.behindRows ?? HYGIENE_DEFAULTS.deps.behindRows,
       },
       idleAfterDays: hygiene.idleAfterDays,
+      readme: hygiene.readme,
       plan: rows.value,
       landing: project.project.ship.some((rule) => rule.via === 'pr') ? 'pr' : 'push',
       ciWorkflow: project.project.ciWorkflow,

@@ -203,6 +203,8 @@ export interface SweepOptions {
   skip?: readonly SkippedProbe[]
   /** how much of the catalogue runs; absent is `full` */
   scope?: Scope
+  /** `hygiene.readme`: the repo sells, so its README shows a picture before the first command; absent asks for none */
+  readme?: 'sells'
   /** the bar the `deps` refresh must clear; absent is the catalogue's defaults */
   deps?: DepsThresholds
   /** the versions the project records as not taken (`hygiene.holds`) */

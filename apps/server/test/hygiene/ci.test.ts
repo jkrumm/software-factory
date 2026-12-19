@@ -3,14 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { defaultTools } from '../../src/adapters/hygiene/git.ts'
-import {
-  type PrivacyLookup,
-  ciProbe,
-  githubRepoOf,
-  pinBreach,
-  runnerBreach,
-  runsMake,
-} from '../../src/adapters/hygiene/probes/ci.ts'
+import { type PrivacyLookup, ciProbe, pinBreach, runnerBreach, runsMake } from '../../src/adapters/hygiene/probes/ci.ts'
+import { githubRepoOf } from '../../src/adapters/hygiene/probes/github-repo.ts'
 
 let base: string
 let counter = 0

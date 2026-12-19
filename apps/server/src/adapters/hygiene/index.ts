@@ -105,7 +105,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       deps: () => depsProbe(tools, path, registryLookup(tools), released),
       ci: () => ciProbe(tools, path),
       agentsmd: () => agentsmdProbe(tools, path),
-      readme: () => readmeProbe(tools, path),
+      readme: () => readmeProbe(tools, path, { sells: options.readme === 'sells' }),
       stale: () => staleProbe(tools, path),
       runrules: () => runrulesProbe(tools, path),
       browser: () => browserProbe(tools, path),

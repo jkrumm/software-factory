@@ -57,6 +57,7 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `hygiene.deps` | object | — | the bar the `deps` refresh must clear before it is filed; a key left out keeps its default |
 | `hygiene.deps.runtimeStaleDays` | integer 1–365 | — | a runtime dependency a minor or more behind whose latest version is at least this many days old files the `deps` refresh (default 30); needs `reason` |
 | `hygiene.deps.behindRows` | integer 1–1000 | — | this many dependencies behind in all (after their cooldown, patches and dev tools included) file the `deps` refresh (default 10); needs `reason` |
+| `hygiene.readme` | `sells` | — | the repo sells: the `readme` probe also refuses a README with no picture before its first command (absent: no picture is asked for) |
 | `hygiene.holds` | list of object | `[]` | dependency versions the repo cannot take, each with its reason: held rows never count toward the `deps` bar and the scripted fix leaves them. A high advisory with a fixed version still files. An installed package's exact peer dependency holds without an entry |
 | `hygiene.holds[].name` | string | required | the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action, `bun` or `node` for a runtime |
 | `hygiene.holds[].version` | string | required | the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either |

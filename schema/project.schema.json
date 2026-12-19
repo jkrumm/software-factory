@@ -536,6 +536,12 @@
           },
           "additionalProperties": false
         },
+        "readme": {
+          "description": "the repo sells: the `readme` probe also refuses a README with no picture before its first command (absent: no picture is asked for)",
+          "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
+          "type": "string",
+          "const": "sells"
+        },
         "holds": {
           "default": [],
           "description": "dependency versions the repo cannot take, each with its reason: held rows never count toward the `deps` bar and the scripted fix leaves them. A high advisory with a fixed version still files. An installed package's exact peer dependency holds without an entry",
