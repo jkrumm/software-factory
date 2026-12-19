@@ -123,7 +123,7 @@ const PROBE = new RegExp(PROBE_PATTERN)
 
 export const isProbe = (comment: string): boolean => PROBE.test(comment)
 
-const markId = (n: number): string => `mark_${n}`
+export const markId = (n: number): string => `mark_${n}`
 
 /** A mark as every surface reads it. */
 export function markView(mark: MarkRecord): MarkView {

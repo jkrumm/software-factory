@@ -174,6 +174,8 @@ export async function startServer(
       FACTORY_READ_TOKEN: TOKENS.read,
       // No Console build in this dir: the listener (a fixed port on the host) stays off unless a scenario asks for it.
       FACTORY_CONSOLE_DIR: join(ROOT, 'tests', 'scenarios', '.no-console'),
+      // The marks listener always starts: each server takes a port of its own, never the host's.
+      FACTORY_MARKS_PORT: String(await freePort()),
       // A scenario's and a seeded Console's leads start at once; the pace has its own tests (apps/server).
       FACTORY_LEAD_PACE: '0',
       ...(options.clockOffsetMs

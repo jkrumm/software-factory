@@ -52,6 +52,54 @@ export const MarkView = z
   .meta({ id: 'MarkView' })
 export type MarkView = z.infer<typeof MarkView>
 
+// The toolbar's calls on the marks listener (plan marks D3): its wire shapes, not the factory's.
+
+/** `POST sessions`: the page the toolbar is mounted on. */
+export const MarkSessionBody = z.object({ url: z.string().max(1500) })
+
+/**
+ * `POST sessions/:id/annotations`: the whole annotation. Only what the factory reads is named; the mark keeps every other
+ * key as sent, and a named optional key of another shape is read as absent.
+ */
+export const MarkAnnotationBody = z.looseObject({
+  comment: z.string().min(1),
+  element: z.string().min(1),
+  /** bounded: it is indexed */
+  elementPath: z.string().min(1).max(1000),
+  /** the client's time of the mark, milliseconds: part of what makes a re-posted mark the same one */
+  timestamp: z.number().optional().catch(undefined),
+  fullPath: z.string().optional().catch(undefined),
+  /** `<App> <StatCard>` as the toolbar writes it, or a list */
+  reactComponents: z
+    .union([z.string(), z.array(z.string())])
+    .optional()
+    .catch(undefined),
+  boundingBox: z
+    .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+    .optional()
+    .catch(undefined),
+  attributes: z.record(z.string(), z.unknown()).optional().catch(undefined),
+})
+export type MarkAnnotationBody = z.infer<typeof MarkAnnotationBody>
+
+/** `PATCH annotations/:id`: new words on a draft. */
+export const MarkCommentBody = z.object({ comment: z.string().min(1) })
+
+/** `GET answers?path=`: what became of a page's marks closed lately, newest first. */
+export const MarkAnswers = z.object({
+  answers: z.array(
+    z.object({
+      id: z.string(),
+      comment: z.string(),
+      disposition: z.enum(DISPOSITIONS).nullable(),
+      note: z.string().nullable(),
+      issue: z.number().int().nullable(),
+      closedAt: Iso,
+    }),
+  ),
+})
+export type MarkAnswers = z.infer<typeof MarkAnswers>
+
 /** `mark_12` or the bare `12`: the way a lead names a mark. */
 export const MarkRef = z
   .string()

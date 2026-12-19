@@ -202,10 +202,11 @@ export function postgresMarkStore(tx: SQL): MarkStore {
       return rows.map(markOf)
     },
 
-    async editComment(n, comment, at) {
+    async editComment(n, comment, at, key) {
       return first(
         await tx`
-          UPDATE factory.marks SET comment = ${comment}, edited_at = ${at}, rev = nextval('factory.marks_rev')
+          UPDATE factory.marks
+          SET comment = ${comment}, key = coalesce(${key ?? null}, key), edited_at = ${at}, rev = nextval('factory.marks_rev')
           WHERE n = ${n} AND closed_at IS NULL AND comment IS DISTINCT FROM ${comment}
           RETURNING *`,
       )

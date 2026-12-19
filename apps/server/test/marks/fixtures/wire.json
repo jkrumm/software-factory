@@ -1,0 +1,39 @@
+{
+  "session": {
+    "url": "http://127.0.0.1:5173/?tab=log"
+  },
+  "annotation": {
+    "id": "1797681707006",
+    "x": 17.03125,
+    "y": 195,
+    "comment": "Proto annotation one",
+    "element": "button \"Refresh Revenue 0\"",
+    "elementPath": ".app-shell > .dashboard > .stat-card > .stat-refresh[data-testid=\"refresh-Revenue\"]",
+    "timestamp": 1797681710450,
+    "boundingBox": {
+      "x": 153.4375,
+      "y": 184.6875,
+      "width": 130.890625,
+      "height": 21
+    },
+    "nearbyText": "[before: \"1,234\"] Refresh Revenue 0",
+    "cssClasses": "stat-refresh",
+    "isFixed": false,
+    "fullPath": "body > div#root > main.app-shell > section.dashboard > div.stat-card > button.stat-refresh",
+    "reactComponents": "<App> <Dashboard> <StatCard>",
+    "accessibility": "focusable",
+    "computedStyles": "display: inline-block",
+    "nearbyElements": "span.stat-label, strong.stat-value",
+    "sourceFile": "src/StatCard.jsx:7:30",
+    "attributes": {
+      "data-testid": "refresh-Revenue",
+      "data-src-file": "apps/web/src/StatCard.jsx",
+      "data-src-loc": "7:30"
+    },
+    "url": "http://127.0.0.1:5173/?tab=log",
+    "status": "pending"
+  },
+  "comment": {
+    "comment": "Proto annotation one, edited"
+  }
+}
