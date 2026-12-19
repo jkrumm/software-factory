@@ -254,6 +254,42 @@ test('a read moves nothing for any caller; the owner mark alone moves the visit 
   expect(await markerRows()).toEqual(marker)
 })
 
+test("a mark naming a letter's day logs its first open once; no day or an unknown day logs nothing", async () => {
+  await db.sql`INSERT INTO factory.letters (day, text, at, sent_at) VALUES ('2026-11-09', 'text', ${T0}, ${T0}), ('2026-11-08', 'old', ${T0}, ${T0})`
+  const mark = (body: string, token = TOKENS.owner) =>
+    app.handle(
+      new Request('http://localhost/v1/since/visit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body,
+      }),
+    )
+  const opened = async () => {
+    const rows = await db.sql`SELECT day, opened_at FROM factory.letters ORDER BY day`
+    return rows.map((row: { day: string; opened_at: Date | null }) => [row.day, row.opened_at?.toISOString() ?? null])
+  }
+  clock = min(400)
+  expect((await mark('{}')).status).toBe(200)
+  expect((await mark('{"letter":"2026-12-31"}')).status).toBe(200)
+  expect(await opened()).toEqual([
+    ['2026-11-08', null],
+    ['2026-11-09', null],
+  ])
+  expect((await mark('{"letter":"2026-11-09"}')).status).toBe(200)
+  expect(await opened()).toEqual([
+    ['2026-11-08', null],
+    ['2026-11-09', min(400).toISOString()],
+  ])
+  // the first open stands
+  clock = min(500)
+  expect((await mark('{"letter":"2026-11-09"}')).status).toBe(200)
+  expect(await opened()).toContainEqual(['2026-11-09', min(400).toISOString()])
+  // a malformed day is refused, and nobody but the owner marks
+  expect([400, 422]).toContain((await mark('{"letter":"yesterday"}')).status)
+  expect((await mark('{"letter":"2026-11-08"}', TOKENS.agent)).status).toBe(403)
+  expect(await opened()).toContainEqual(['2026-11-08', null])
+})
+
 test('`from` is a fixed window: an instant no later than now and at most 31 days back', async () => {
   clock = min(300)
   const read = (from: string) =>

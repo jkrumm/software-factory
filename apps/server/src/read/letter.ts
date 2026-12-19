@@ -25,6 +25,7 @@ export async function readLetter(sql: SQL, day: string | undefined): Promise<Let
       day: letter.day,
       at: letter.at.toISOString(),
       sentAt: letter.sentAt?.toISOString() ?? null,
+      openedAt: letter.openedAt?.toISOString() ?? null,
       text: letter.text,
     },
   }

@@ -56,6 +56,7 @@ import {
   SinceModel,
   SinceQuery,
   SinceVisit,
+  SinceVisitRequest,
   THRESHOLDS,
   NeedsModel,
   ChainModel,
@@ -74,6 +75,7 @@ import { PROJECT_SCHEMA } from '../app/project-schema.ts'
 import { teamOf } from '../app/team-read.ts'
 import type { PacketRead } from '../compose-packet.ts'
 import { registerVisit, type VisitStore } from '../app/visit.ts'
+import { postgresLetterStore } from '../adapters/postgres/letter-store.ts'
 import type { CiTimes } from '../domains/improve/ports.ts'
 import { finders } from '../app/loops/finders.ts'
 import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.ts'
@@ -764,7 +766,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     )
     .post(
       '/since/visit',
-      async () => {
+      async ({ body }) => {
         if (!deps) return unavailable
         if (!deps.visits) {
           return Response.json(
@@ -780,15 +782,18 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         }
         // his return is an event: the desk pass starts now, not at the loop's next tick
         if (visit.value.returned) deps.onReturn?.()
+        // the tap on the letter's link: the first open of a day stands, an unknown day changes nothing
+        if (body?.letter) await postgresLetterStore(deps.sql).opened(body.letter, at)
         const band = await readSince(deps.sql, { now: at, since: visit.value.since, redact: false })
         return Response.json(SinceVisit.parse({ ...band, returned: visit.value.returned }))
       },
       {
+        body: SinceVisitRequest,
         response: { 200: SinceVisit, ...errorResponses(503) },
         detail: {
           operationId: 'read.since-visit',
           summary:
-            "the owner's visit mark: he looked at the Console just now. Moves the visit marker (a new visit after 30 quiet minutes; two hours or more away is a return and starts the desk pass) and answers the band of the visit with whether it was a return. His hands alone: no read of any kind moves the marker",
+            "the owner's visit mark: he looked at the Console just now. Moves the visit marker (a new visit after 30 quiet minutes; two hours or more away is a return and starts the desk pass) and answers the band of the visit with whether it was a return. Its body may name `letter`, the day of the daily letter he opened the Console from: that day's first open is logged (`opened_at`), an unknown day changes nothing. His hands alone: no read of any kind moves the marker",
         },
       },
     )

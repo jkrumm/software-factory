@@ -9,6 +9,9 @@ import { ALL, BUDGET, idleShifts, lastLines, openReferrals, pauseState, type Tea
  * adding the facts it reads to `LetterFacts`, and `letterOf` stays as it is. Pure: the same facts give the same text.
  */
 
+/** Where a tap on the day's letter goes: the Console's Needs-you page, with the day so the first visit by it is logged as the letter's open. */
+export const letterLink = (base: string, day: string): string => `${base.replace(/\/+$/, '')}/needs-you?letter=${day}`
+
 /** The most lines a letter has; the last one counts what did not fit. */
 export const LETTER_MAX_LINES = 10
 /** The longest line; a longer one is cut with `…`. */
