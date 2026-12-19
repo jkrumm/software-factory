@@ -91,6 +91,7 @@ test('a static check of a workflow file needs no run, a line that claims the run
     'rg finds every uses: line of publish.yml pinned to a SHA',
     'the SHA pins in publish.yml are on master',
     'publish.yml parses and the file reads as intended',
+    'actionlint passes on publish.yml',
   ]
   for (const text of statics) {
     expect(isStaticCheck(text, [publish])).toBe(true)
@@ -102,6 +103,9 @@ test('a static check of a workflow file needs no run, a line that claims the run
     'publish.yml is green',
     'the run of publish.yml succeeded, grep shows its log',
     'publish.yml renders it',
+    'publish.yml passed on the head; actionlint exit 0',
+    'the publish workflow passed, lint clean',
+    'publish.yml deploys the image; the diff is clean',
   ]) {
     expect(isStaticCheck(text, [publish])).toBe(false)
     const proven = proveWorkflows({

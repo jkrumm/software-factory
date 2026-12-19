@@ -29,9 +29,9 @@ export function namesWorkflow(text: string, path: string): boolean {
 
 const MAX_STATEMENT_CHARS = 500
 
-/** A word that says the workflow ran: green, a run, a trigger. */
+/** A word that says the workflow ran or what it did: green, a run, a pass, a deploy, a trigger. */
 const RUN_CLAIM =
-  /(?<![\w.-])(?:runs?|ran|running|green|succe(?:ss|ed|eds|ssful|ssfully)|completes?|completed|triggers?|triggered|fires?|executes?|executed)(?![\w-])/i
+  /(?<![\w.-])(?:runs?|ran|running|green|succe(?:ss|ed|eds|ssful|ssfully)|succeeds|pass(?:es|ed|ing)?|finish(?:es|ed)?|deploy(?:s|ed|ing)?|completes?|completed|triggers?|triggered|fires?|executes?|executed)(?![\w-])/i
 
 /** A word that says how a workflow file was checked without running it: a linter, a grep, a pin, a file read. */
 const STATIC_CHECK =
@@ -40,7 +40,7 @@ const STATIC_CHECK =
 /**
  * Whether a line is a static check of a workflow file (actionlint, a grep, the SHA pins on master, a file read) and claims
  * no run: such a line is proven by its own output, so it needs no run. A line that also says the workflow ran, passed as a
- * run or is green still does. `workflows` are removed first, so a file named `run.yml` or `publish.yml` is no claim.
+ * run, deployed or is green still does. `workflows` are removed first, so a file named `run.yml` or `publish.yml` is no claim.
  */
 export function isStaticCheck(text: string, workflows: readonly string[]): boolean {
   let bare = text
@@ -48,7 +48,9 @@ export function isStaticCheck(text: string, workflows: readonly string[]): boole
     const file = path.slice(path.lastIndexOf('/') + 1)
     bare = bare.replace(new RegExp(`${escaped(path)}|${escaped(file)}`, 'gi'), ' ')
   }
-  return STATIC_CHECK.test(bare) && !RUN_CLAIM.test(bare)
+  // a linter or grep that passes is still a static check: the tool's own verdict is no claim about the workflow's run
+  const claim = bare.replace(/(?<![\w.-])(?:action|yaml)?lint\s+(?:passes|passed|clean)(?![\w-])/gi, ' ')
+  return STATIC_CHECK.test(bare) && !RUN_CLAIM.test(claim)
 }
 
 /** What the runs of one workflow on the head said, for the line that stored a lack: `none`, or `cancelled 2, failure 1`. */

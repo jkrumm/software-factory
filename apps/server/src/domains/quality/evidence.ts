@@ -138,7 +138,7 @@ export interface AcceptanceEvidence {
   statements: AcceptanceStatement[]
   /** the 1-based lines that stated neither met nor not met and were stored as not met; absent when there were none */
   unstated?: number[]
-  /** the 1-based lines stated met that name a workflow of the ship with no successful run on its head, stored as not met (`proveWorkflows`); absent when there were none */
+  /** the 1-based lines stated met that name a workflow of the ship, are no static check of it and have no successful run on its head, stored as not met (`proveWorkflows`); absent when there were none */
   unproven?: number[]
 }
 
