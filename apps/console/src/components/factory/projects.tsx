@@ -116,7 +116,7 @@ export function ProjectsSection({ now }: { now: number }) {
   return (
     <Section
       title="Projects"
-      info="Worst first. Red: an incident. Amber: a regression not fixed yet. Grey: a fix being checked."
+      info="Worst first. Red: an incident or a finding older than 7 days. Amber: a regression not fixed yet. Grey: a fix being checked."
     >
       <div className="grid min-w-0 gap-3 @container">
         {model ? (
