@@ -166,7 +166,8 @@ export const HYGIENE_CATALOGUE = [
   },
   {
     name: 'readme',
-    summary: 'Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo.',
+    summary:
+      'Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo. The root `README.md` also has no shields licence badge that names a licence other than the one in `LICENSE` (MIT, GPL-3.0 or Apache-2.0; any other text is not judged), and a public GitHub repo has an About line; with `hygiene.readme: sells` it shows a picture (not a badge) before its first shell command or inline `make`/`bun` command. The detail line gives the words outside code of each README; length is reported, never refused.',
     enabled: 'auto',
     detect: 'the repo has a `README.md`',
     cost: 'file',

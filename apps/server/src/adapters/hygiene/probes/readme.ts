@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, posix } from 'node:path'
-import { gitOut, gitTry, type Tools } from '../git.ts'
-import { type Outcome, clean, finding, found, skipped } from './finding.ts'
+import { exec, gitOut, gitTry, type Tools } from '../git.ts'
+import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
+import { githubRepoOf } from './github-repo.ts'
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)(.*)$/
 const SHELL_LANGS = new Set(['sh', 'bash', 'console', 'shell', 'zsh'])
@@ -324,29 +325,222 @@ async function missing(
   return out
 }
 
-/** Every command and path a tracked `README.md` names exists: Makefile targets, package scripts, script files, repo paths. */
-export async function readmeProbe(tools: Tools, path: string): Promise<Outcome> {
-  const readmes = (await gitOut(tools, path, ['ls-files', '-z']))
-    .split('\0')
-    .filter((f) => basename(f) === 'README.md' && !f.split('/').some((s) => s === 'node_modules' || FROZEN_DIRS.has(s)))
+const FRONT_DOOR_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING']
+const LOOKUP_TIMEOUT_MS = 30_000
+const IMAGE = /!\[[^\]]*\]\(([^)\s]*)|<img\b[^>]*?\bsrc\s*=\s*["']([^"']*)|<picture\b/gi
+const COMMAND_SPAN = /^(?:make|bun)\s/
+/** An image that is a badge (shields, a status badge), not a picture of the product. */
+const BADGE = /img\.shields\.io|badgen\.net|badge\.svg|\/badges?\/|badge\.fury\.io|codecov\.io\/.*graph\/badge/i
+
+export type Licence = 'MIT' | 'GPL-3.0' | 'Apache-2.0'
+
+/** The licence the first lines of a LICENSE file name; any other text is not judged. */
+export function licenceOf(text: string): Licence | undefined {
+  const top = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 20)
+    .join('\n')
+  if (/GNU GENERAL PUBLIC LICENSE/i.test(top) && /Version 3\b/i.test(top)) return 'GPL-3.0'
+  if (/Apache License/i.test(top) && /Version 2\.0/i.test(top)) return 'Apache-2.0'
+  if (/\bMIT License\b/i.test(top)) return 'MIT'
+  return undefined
+}
+
+/** The licence a badge's text names (its alt text and its address, decoded), if it is one of the three judged. */
+export function badgeLicence(text: string): Licence | undefined {
+  let decoded = text
+  try {
+    decoded = decodeURIComponent(text)
+  } catch {
+    // a stray % stays as written
+  }
+  const words = decoded.toLowerCase().replace(/[^a-z0-9.]+/g, ' ')
+  if (/\bapache\b/.test(words)) return 'Apache-2.0'
+  if (/\bgpl(?:v?3(?:\.0)?\b| 3\b)/.test(words) || /\bgnu gpl 3\b/.test(words)) return 'GPL-3.0'
+  if (/\bmit\b/.test(words)) return 'MIT'
+  return undefined
+}
+
+/** The words the author put in a shields address: a `/badge/<label>-<message>` path, or the `label` and `message` of `/static/v1`; any other badge shows what a service says. */
+function writtenOf(target: string): string {
+  const path = /shields\.io\/badge\/([^?]*)/i.exec(target)?.[1]
+  if (path !== undefined) return path
+  if (!/shields\.io\/static\/v1\b/i.test(target)) return ''
+  const query = new URLSearchParams(target.split('?')[1] ?? '')
+  return `${query.get('label') ?? ''} ${query.get('message') ?? ''}`
+}
+
+interface Shape {
+  /** the line of each image outside fences, badges apart */
+  pictures: number[]
+  /** the line of the first shell command: a line of a shell fence or an inline `make`/`bun` span */
+  command?: number
+  /** the licence badges: the line, and the licence each names */
+  badges: { line: number; names: Licence }[]
+  /** the words outside code */
+  words: number
+}
+
+/** What the front door of a README shows: images, its first command, licence badges and its length. */
+export function readmeShape(text: string): Shape {
+  const shape: Shape = { pictures: [], badges: [], words: 0 }
+  let fence: { mark: string; shell: boolean } | undefined
+  const prose: string[] = []
+  text.split('\n').forEach((raw, index) => {
+    const line = index + 1
+    const opening = FENCE.exec(raw)
+    if (opening) {
+      const mark = opening[1] ?? '```'
+      if (!fence) fence = { mark, shell: SHELL_LANGS.has((opening[2] ?? '').toLowerCase()) }
+      else if (mark[0] === fence.mark[0] && mark.length >= fence.mark.length && !opening[2] && !opening[3])
+        fence = undefined
+      return
+    }
+    if (fence) {
+      const command = raw.trim()
+      if (fence.shell && command && !command.startsWith('#') && shape.command === undefined) shape.command = line
+      return
+    }
+    for (const match of raw.matchAll(IMAGE)) {
+      const target = match[1] ?? match[2] ?? ''
+      const alt =
+        /^!\[([^\]]*)\]/.exec(match[0])?.[1] ?? /\balt\s*=\s*["']([^"']*)/i.exec(raw.slice(match.index))?.[1] ?? ''
+      if (BADGE.test(target)) {
+        // Only text the author wrote is judged: the alt text and a static `/badge/<label>` address. A `/github/license/<owner>/<repo>` badge shows what GitHub says, whatever the repo is called.
+        const label = `${alt} ${writtenOf(target)}`
+        const names =
+          /licen[sc]e/i.test(`${alt} ${target}`) || /^\s*(?:MIT|GPL|Apache)\b/i.test(alt)
+            ? badgeLicence(label)
+            : undefined
+        if (names && /shields\.io/i.test(target)) shape.badges.push({ line, names })
+      } else shape.pictures.push(line)
+    }
+    for (const span of raw.matchAll(INLINE_CODE)) {
+      if (shape.command === undefined && COMMAND_SPAN.test((span[2] ?? '').trim())) shape.command = line
+    }
+    prose.push(raw)
+  })
+  const bare = prose
+    .join('\n')
+    .replace(INLINE_CODE, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
+    .replace(/https?:\/\/\S+/g, ' ')
+  shape.words = bare.match(/[\p{L}\p{N}][\p{L}\p{N}'\u2019-]*/gu)?.length ?? 0
+  return shape
+}
+
+/** What GitHub says of a repo's About line; undefined when it could not be asked. Injected so tests never touch the network. */
+export type AboutLookup = (query: {
+  tools: Tools
+  path: string
+  slug: string
+}) => Promise<{ description: string; isPrivate: boolean } | undefined>
+
+const githubAbout: AboutLookup = async ({ tools, path, slug }) => {
+  const viaGh = await exec(
+    [tools.gh, 'repo', 'view', slug, '--json', 'description,isPrivate'],
+    LOOKUP_TIMEOUT_MS,
+    path,
+  ).catch(() => undefined)
+  if (viaGh?.exitCode !== 0) return undefined
+  try {
+    const value = JSON.parse(viaGh.stdout) as { description?: unknown; isPrivate?: unknown }
+    if (typeof value.isPrivate !== 'boolean') return undefined
+    return { description: typeof value.description === 'string' ? value.description : '', isPrivate: value.isPrivate }
+  } catch {
+    return undefined
+  }
+}
+
+export interface ReadmeOptions {
+  /** `project.yaml` `hygiene.readme: sells`: the repo's README opens with a picture */
+  sells?: boolean
+  about?: AboutLookup
+}
+
+const LICENCE_FILE = (file: string): boolean => FRONT_DOOR_FILES.includes(file)
+
+/** The lines a root README breaks on its front door: a licence badge against LICENSE, and, where the repo sells, no picture before the first command. */
+function frontDoor(shape: Shape, licence: Licence | undefined, sells: boolean): string[] {
+  const lines: string[] = []
+  for (const badge of shape.badges) {
+    if (licence && badge.names !== licence)
+      lines.push(`${badge.line}: the licence badge says ${badge.names}, LICENSE says ${licence}: change the badge`)
+  }
+  if (!sells) return lines
+  const first = shape.pictures[0]
+  if (first === undefined) {
+    lines.push(
+      shape.command === undefined
+        ? '1: no image: add a screenshot or diagram of the product'
+        : `${shape.command}: no image before the first command: add a screenshot or diagram above line ${shape.command}`,
+    )
+  } else if (shape.command !== undefined && first > shape.command) {
+    lines.push(`${first}: the first image comes after the first command (line ${shape.command}): move it above`)
+  }
+  return lines
+}
+
+/**
+ * Every command and path a tracked `README.md` names exists: Makefile targets, package scripts, script files, repo paths. The
+ * root README is also read for its front door: a licence badge that contradicts LICENSE, an empty About line on a public GitHub
+ * repo, and, with `sells`, a picture before the first command. The detail line gives the words outside code of each README.
+ */
+export async function readmeProbe(tools: Tools, path: string, options: ReadmeOptions = {}): Promise<Outcome> {
+  const tracked = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0')
+  const readmes = tracked.filter(
+    (f) => basename(f) === 'README.md' && !f.split('/').some((s) => s === 'node_modules' || FROZEN_DIRS.has(s)),
+  )
   if (!readmes.length) return skipped('no README.md')
   const siblings = await siblingNames(tools, path)
   const findings = []
+  const sizes: string[] = []
+  let aboutUnjudged = false
   for (const readme of readmes) {
     const text = readText(path, readme)
     if (text === undefined) continue
     const lines = await missing(tools, path, readme, text, siblings)
-    if (!lines.length) continue
+    const shape = readmeShape(text)
+    sizes.push(`${readme}: ${shape.words} words`)
+    const front: string[] = []
+    if (readme === 'README.md') {
+      const licenceFile = tracked.find(LICENCE_FILE)
+      const licence = licenceFile ? licenceOf(readText(path, licenceFile) ?? '') : undefined
+      front.push(...frontDoor(shape, licence, options.sells === true))
+      const remote = (await gitOut(tools, path, ['remote', 'get-url', 'origin']).catch(() => '')).trim()
+      const repo = githubRepoOf(remote)
+      if (repo) {
+        const about = await (options.about ?? githubAbout)({ tools, path, slug: `${repo.owner}/${repo.repo}` }).catch(
+          () => undefined,
+        )
+        if (!about) aboutUnjudged = true
+        else if (!about.isPrivate && !about.description.trim())
+          front.push('1: the GitHub About line is empty: set the repo description (gh repo edit --description)')
+      }
+    }
+    const all = [...lines, ...front]
+    if (!all.length) continue
     findings.push(
       finding(
         'readme',
         `readme:${readme}`,
-        `Hygiene: README names things that do not exist in ${readme}`,
-        lines,
-        lines.length,
+        !front.length
+          ? `Hygiene: README names things that do not exist in ${readme}`
+          : lines.length
+            ? `Hygiene: ${readme} names things that do not exist and breaks the README rules`
+            : `Hygiene: ${readme} breaks the README rules`,
+        all,
+        all.length,
       ),
     )
   }
-  const detail = `${readmes.length} README files`
-  return findings.length ? found(detail, findings) : clean(detail)
+  const shown = sizes.length > 6 ? [...sizes.slice(0, 6), `${sizes.length - 6} more`] : sizes
+  const notes = aboutUnjudged ? ' (About line not judged: GitHub did not answer)' : ''
+  const detail = `${readmes.length} README files: ${shown.join(', ')}${notes}`
+  const outcome = findings.length ? found(detail, findings) : clean(detail)
+  return aboutUnjudged ? unjudging({ ...outcome, partlyRun: true }, ['readme:README.md']) : outcome
 }

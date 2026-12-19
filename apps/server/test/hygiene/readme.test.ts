@@ -40,11 +40,15 @@ beforeAll(() => {
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 import {
+  type AboutLookup,
+  badgeLicence,
   commandClaims,
+  licenceOf,
   makeTargets,
   pathClaim,
   readmeClaims,
   readmeProbe,
+  readmeShape,
   siblingNames,
 } from '../../src/adapters/hygiene/probes/readme.ts'
 
@@ -168,5 +172,187 @@ describe('readmeProbe', () => {
     expect(await siblingNames(tools, own)).toEqual(['sibling-tools'])
     const out = await readmeProbe(tools, own)
     expect(out.findings[0]?.lines).toEqual(['3: make missing (no such target)'])
+  })
+})
+
+const MIT = 'MIT License\n\nCopyright (c) 2026 Example\n'
+const GPL = '                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n'
+const GRAPHIC = '![Screenshot](docs/shot.png)'
+const BADGE = '[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)'
+const publicAbout =
+  (description: string): AboutLookup =>
+  async () => ({ description, isPrivate: false })
+
+/** A GitHub origin on a committed repo, so the About line is asked for. */
+function withOrigin(dir: string): string {
+  git(dir, ['remote', 'add', 'origin', 'git@github.com:example/demo.git'])
+  return dir
+}
+
+describe('licences', () => {
+  test('LICENSE: the first lines decide, other text is not judged', () => {
+    expect(licenceOf(MIT)).toBe('MIT')
+    expect(licenceOf(GPL)).toBe('GPL-3.0')
+    expect(licenceOf('Apache License\nVersion 2.0, January 2004\n')).toBe('Apache-2.0')
+    expect(licenceOf('GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3\n')).toBeUndefined()
+    expect(licenceOf('All rights reserved.')).toBeUndefined()
+  })
+
+  test('badge text: the licence it names', () => {
+    expect(badgeLicence('License: MIT https://img.shields.io/badge/license-MIT-blue.svg')).toBe('MIT')
+    expect(badgeLicence('https://img.shields.io/badge/License-GPL%203.0-blue')).toBe('GPL-3.0')
+    expect(badgeLicence('https://img.shields.io/badge/license-GPLv3-blue')).toBe('GPL-3.0')
+    expect(badgeLicence('https://img.shields.io/badge/License-Apache_2.0-blue')).toBe('Apache-2.0')
+    expect(badgeLicence('https://img.shields.io/github/license/o/r')).toBeUndefined()
+    expect(badgeLicence('https://img.shields.io/badge/license-AGPL--3.0-blue')).toBeUndefined()
+  })
+})
+
+describe('readmeShape', () => {
+  test('images outside fences, badges apart; the first command; the words outside code', () => {
+    const text = [
+      BADGE,
+      '',
+      '# Demo',
+      'A small tool that does one thing well.',
+      '```sh',
+      '# a comment',
+      'make run',
+      '![in a fence](x.png)',
+      '```',
+      '<img src="docs/b.png" alt="shot">',
+    ].join('\n')
+    const shape = readmeShape(text)
+    expect(shape.pictures).toEqual([10])
+    expect(shape.command).toBe(7)
+    expect(shape.badges).toEqual([{ line: 1, names: 'MIT' }])
+    expect(shape.words).toBe(9)
+  })
+
+  test('an inline make or bun command is the first command', () => {
+    expect(readmeShape('# T\n\nRun `bun run dev`.\n').command).toBe(3)
+  })
+})
+
+describe('readmeProbe: the front door', () => {
+  const run = (dir: string, about = publicAbout('A demo'), sells = false) => readmeProbe(tools, dir, { about, sells })
+
+  test('red: a licence badge against LICENSE; green once the badge agrees', async () => {
+    const wrong = withOrigin(repo({ LICENSE: GPL, 'README.md': `# Demo\n${BADGE}\n` }))
+    const out = await run(wrong)
+    expect(out.outcome).toBe('found')
+    expect(out.findings.map((f) => f.key)).toEqual(['readme:README.md'])
+    expect(out.findings[0]?.lines).toEqual(['2: the licence badge says MIT, LICENSE says GPL-3.0: change the badge'])
+    const fixed = withOrigin(
+      repo({ LICENSE: GPL, 'README.md': '# Demo\n![License](https://img.shields.io/badge/license-GPL--3.0-blue)\n' }),
+    )
+    expect((await run(fixed)).outcome).toBe('clean')
+  })
+
+  test('no badge, a LICENSE of other text, or no LICENSE is no finding', async () => {
+    expect((await run(withOrigin(repo({ LICENSE: GPL, 'README.md': '# Demo\n' })))).outcome).toBe('clean')
+    expect((await run(withOrigin(repo({ LICENSE: 'Custom terms\n', 'README.md': `${BADGE}\n` })))).outcome).toBe(
+      'clean',
+    )
+    expect((await run(withOrigin(repo({ 'README.md': `${BADGE}\n` })))).outcome).toBe('clean')
+  })
+
+  test('red: an empty About line on a public repo; green once set; private and unreachable are no finding', async () => {
+    const dir = withOrigin(repo({ 'README.md': '# Demo\n' }))
+    const empty = await run(dir, publicAbout('  '))
+    expect(empty.outcome).toBe('found')
+    expect(empty.findings[0]?.lines[0]).toMatch(/^1: the GitHub About line is empty/)
+    expect((await run(dir, publicAbout('A demo'))).outcome).toBe('clean')
+    expect((await run(dir, async () => ({ description: '', isPrivate: true }))).outcome).toBe('clean')
+    const dark = await run(dir, async () => undefined)
+    expect(dark.outcome).toBe('clean')
+    expect(dark.partlyRun).toBe(true)
+    expect(dark.unjudged).toEqual(['readme:README.md'])
+  })
+
+  test('a repo with no GitHub origin is not asked for an About line', async () => {
+    const out = await run(repo({ 'README.md': '# Demo\n' }), async () => {
+      throw new Error('asked')
+    })
+    expect(out.outcome).toBe('clean')
+    expect(out.partlyRun).toBeUndefined()
+  })
+
+  test('sells: red with the picture after the command or nowhere; green with it first', async () => {
+    const after = withOrigin(repo({ 'README.md': `# Demo\n\n\`\`\`sh\nmake run\n\`\`\`\n\n${GRAPHIC}\n` }))
+    const late = await run(after, publicAbout('A demo'), true)
+    expect(late.findings[0]?.lines).toEqual([
+      '7: the first image comes after the first command (line 4): move it above',
+    ])
+    const none = await run(withOrigin(repo({ 'README.md': 'Run `make run`.\n' })), publicAbout('A demo'), true)
+    expect(none.findings[0]?.lines).toEqual([
+      '1: no image before the first command: add a screenshot or diagram above line 1',
+    ])
+    const nowhere = await run(withOrigin(repo({ 'README.md': '# Demo\n\nSome words.\n' })), publicAbout('A demo'), true)
+    expect(nowhere.findings[0]?.lines).toEqual(['1: no image: add a screenshot or diagram of the product'])
+    const fixed = withOrigin(repo({ 'README.md': `# Demo\n\n${GRAPHIC}\n\n\`\`\`sh\nmake run\n\`\`\`\n` }))
+    expect((await run(fixed, publicAbout('A demo'), true)).outcome).toBe('clean')
+  })
+
+  test('a dynamic licence badge is judged by its alt text, never by the owner or repo in its address', async () => {
+    const dir = withOrigin(
+      repo({
+        LICENSE: MIT,
+        'README.md': '[![License](https://img.shields.io/github/license/acme/apache-bridge)](LICENSE)\n',
+      }),
+    )
+    expect((await run(dir)).outcome).toBe('clean')
+  })
+
+  test('a static/v1 licence badge is judged by its label and message', async () => {
+    const wrong = withOrigin(
+      repo({
+        LICENSE: MIT,
+        'README.md':
+          '[![License](https://img.shields.io/static/v1?label=license&message=GPL-3.0-only&color=blue)](LICENSE)\n',
+      }),
+    )
+    expect((await run(wrong)).findings[0]?.lines).toEqual([
+      '1: the licence badge says GPL-3.0, LICENSE says MIT: change the badge',
+    ])
+    const right = withOrigin(
+      repo({
+        LICENSE: MIT,
+        'README.md': '[![License](https://img.shields.io/static/v1?label=license&message=MIT&color=blue)](LICENSE)\n',
+      }),
+    )
+    expect((await run(right)).outcome).toBe('clean')
+  })
+
+  test('npm and yarn spans are not the first command of the picture rule', async () => {
+    const dir = withOrigin(repo({ 'README.md': `Install with \`npm install\`.\n\n${GRAPHIC}\n` }))
+    expect((await run(dir, publicAbout('A demo'), true)).outcome).toBe('clean')
+  })
+
+  test('a missing command and a wrong badge share one finding with both kinds named', async () => {
+    const dir = withOrigin(repo({ LICENSE: GPL, Makefile: 'check:\n', 'README.md': `${BADGE}\n\n\`make ship\`\n` }))
+    const out = await run(dir)
+    expect(out.findings).toHaveLength(1)
+    expect(out.findings[0]?.title).toBe('Hygiene: README.md names things that do not exist and breaks the README rules')
+    expect(out.findings[0]?.lines).toHaveLength(2)
+  })
+
+  test('a badge row is no picture', async () => {
+    const dir = withOrigin(repo({ 'README.md': `${BADGE}\n\n\`make run\`\n` }))
+    expect((await run(dir, publicAbout('A demo'), true)).outcome).toBe('found')
+  })
+
+  test('not sells: no picture is asked for', async () => {
+    const dir = withOrigin(repo({ 'README.md': 'Run `make run`.\n' }))
+    expect((await run(dir)).outcome).toBe('clean')
+  })
+
+  test('the detail line gives the words outside code per README; length is never a finding', async () => {
+    const long = Array.from({ length: 400 }, () => 'word').join(' ')
+    const out = await run(
+      repo({ 'README.md': `${long}\n\`\`\`sh\nmake a b c d e f\n\`\`\`\n`, 'apps/x/README.md': 'Two words\n' }),
+    )
+    expect(out.outcome).toBe('clean')
+    expect(out.detail).toBe('2 README files: README.md: 400 words, apps/x/README.md: 2 words')
   })
 })

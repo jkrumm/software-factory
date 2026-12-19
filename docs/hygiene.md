@@ -251,7 +251,7 @@ The repo contract for agent files (dotfiles `docs/agents-md.md`): no `CLAUDE.md`
 
 ### readme
 
-Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo.
+Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo. The root `README.md` also has no shields licence badge that names a licence other than the one in `LICENSE` (MIT, GPL-3.0 or Apache-2.0; any other text is not judged), and a public GitHub repo has an About line; with `hygiene.readme: sells` it shows a picture (not a badge) before its first shell command or inline `make`/`bun` command. The detail line gives the words outside code of each README; length is reported, never refused.
 
 - **Default:** on when detection finds what it reads: the repo has a `README.md`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.

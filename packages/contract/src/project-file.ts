@@ -560,6 +560,15 @@ const Hygiene = z
     deps: DepsBar.optional().meta(
       about('the bar the `deps` refresh must clear before it is filed; a key left out keeps its default', HYGIENE),
     ),
+    readme: z
+      .literal('sells')
+      .optional()
+      .meta(
+        about(
+          'the repo sells: the `readme` probe also refuses a README with no picture before its first command (absent: no picture is asked for)',
+          HYGIENE,
+        ),
+      ),
     holds: z
       .array(DependencyHoldEntry)
       .max(MAX_HOLDS)
