@@ -267,13 +267,39 @@ export function parsePlan(
   }
 }
 
+/** The most characters a row's facts may hold before `plan check` says to cut them. */
+const FACTS_CHARS = 3000
+
+/** A value's text: a string as it is, anything else as its JSON. */
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : (JSON.stringify(value) ?? ''))
+
+/** The characters of one facts value: an array counts its items, a key is left out. */
+const charsOf = (value: unknown): number =>
+  Array.isArray(value) ? value.reduce<number>((sum, item) => sum + textOf(item).length, 0) : textOf(value).length
+
+/** A value that says nothing: missing, null, blank, or an empty list or object. */
+const isBlank = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  (Array.isArray(value) ? value.every((item) => isBlank(item)) : textOf(value).trim() === '' || textOf(value) === '{}')
+
+/** The advice on one row's facts: the filer's, then a missing `why` and facts over the 3,000-character limit. */
+const factsAdvice = (facts: Readonly<Record<string, unknown>>): string[] => {
+  const advice = filingAdvice(facts)
+  if (isBlank(facts.why)) advice.push("facts.why is missing: say why in the owner's words and the evidence")
+  const chars = Object.values(facts).reduce<number>((sum, value) => sum + charsOf(value), 0)
+  if (chars > FACTS_CHARS)
+    advice.push(`the facts hold ${chars} characters (over ${FACTS_CHARS}): cut to the outcome and the check`)
+  return advice
+}
+
 /**
  * What `factory plan check` says about rows whose facts leave their lead short. The filer's alone: the server's
  * `warnings` (`parsePlan`) head every `plan show` a lead reads. An adopted row has no facts of its own.
  */
 export const planAdvice = (plan: PlanFile): string[] =>
   plan.rows.flatMap((row) =>
-    row.facts === undefined ? [] : filingAdvice(row.facts).map((line) => `row ${row.key}: ${line}`),
+    row.facts === undefined ? [] : factsAdvice(row.facts).map((line) => `row ${row.key}: ${line}`),
   )
 
 /** The options of the hardened YAML read: YAML 1.2 core, no merge keys, duplicate keys refused, few aliases. */

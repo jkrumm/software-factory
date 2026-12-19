@@ -95,6 +95,38 @@ test("plan check's advice names the row, and the server's own warnings carry non
   ])
 })
 
+test('plan check warns on facts with no why and on facts over 3,000 characters', () => {
+  const base = { what: 'src/a.ts', acceptance: 'passes' } // 14 characters
+  const row = (key: string, facts: Record<string, unknown>) => ({ key, title: 't', facts })
+  const parsed = parsePlan({
+    version: 1,
+    rows: [
+      row('nowhy', base),
+      row('blank', { ...base, why: '  ' }),
+      row('null', { ...base, why: null }),
+      row('empty', { ...base, why: [] }),
+      row('blanks', { ...base, why: ['  ', ''] }),
+      row('nested', { ...base, why: [null, {}] }),
+      row('full', { ...base, why: 'w', change: 'x'.repeat(3000 - 15) }),
+      row('over', { ...base, why: 'w', change: 'x'.repeat(3001 - 15) }),
+      row('both', { ...base, change: 'x'.repeat(3000) }),
+    ],
+  })
+  if (!parsed.ok) throw new Error(parsed.message)
+  const advice = planAdvice(parsed.plan).filter((line) => !line.includes('one edit from the light seat'))
+  expect(advice).toEqual([
+    "row nowhy: facts.why is missing: say why in the owner's words and the evidence",
+    "row blank: facts.why is missing: say why in the owner's words and the evidence",
+    "row null: facts.why is missing: say why in the owner's words and the evidence",
+    "row empty: facts.why is missing: say why in the owner's words and the evidence",
+    "row blanks: facts.why is missing: say why in the owner's words and the evidence",
+    "row nested: facts.why is missing: say why in the owner's words and the evidence",
+    'row over: the facts hold 3001 characters (over 3000): cut to the outcome and the check',
+    "row both: facts.why is missing: say why in the owner's words and the evidence",
+    'row both: the facts hold 3014 characters (over 3000): cut to the outcome and the check',
+  ])
+})
+
 describe('textFacts', () => {
   test('reads key lines with what follows each, and ignores the prose before the first', () => {
     const text = 'Seen today.\nwhy: it fails\nwhat: src/a.ts\nchange:\n1. one\n2. two\nNote: kept\nacceptance: passes'
