@@ -261,6 +261,7 @@ const project = (
     reason?: string
     probes?: { name: string; target: string }[]
     holds?: { name: string; version: string; reason: string; ecosystem: string }[]
+    pages?: { glob: string; against?: string }[]
   } = { check: true },
   signals?: { github?: { checks: boolean } },
 ) =>
@@ -288,7 +289,7 @@ interface Extra {
   /** the commit each checkout is at, in the order they are made (the last repeats); absent: one commit throughout */
   refs?: string[]
   /** the documents the sweep offers the judgment */
-  stale?: { path: string; why: string }[]
+  stale?: { path: string; why: string; against?: string }[]
   /** what a sweep reports once the first has run: the findings and runs of a second reading of `only` probes */
   again?: { findings: ProbeFinding[]; runs: ProbeRun[] }
   /** how each closed Issue closed, by id: a planned row's after Issue read as closed in this outcome */
@@ -337,6 +338,7 @@ function world(
   const onlys: (readonly Probe[] | undefined)[] = []
   let made = 0
   const checker: HygieneChecker = {
+    exportTree: async () => ok(undefined),
     withCheckout: async (repo, _ref, use) => {
       if (broken.has(repo)) return err(portError('gone', 'fetch failed'))
       const refs = extra.refs ?? ['abcdef1234abcdef']
@@ -948,6 +950,38 @@ test('a document finding with no figure is flat when the next full pass raises i
   expect(w.verdicts).toEqual([
     { issue: 'issue_3', key: 'judgment:stale:docs/x.md', verdict: 'flat', measured: null },
     { issue: 'issue_4', key: 'judgment:stale:docs/y.md', verdict: 'moved', measured: null },
+  ])
+})
+
+test("a document with claims about another project is asked about with that project's tree; one that cannot be read is left out and named", async () => {
+  const w = world([], new Set(), [project('site'), project('app')], {
+    findings: [],
+    stale: [
+      { path: 'facts.ts', why: 'behind', against: 'app' },
+      { path: 'gone.ts', why: 'behind', against: 'nobody' },
+      { path: 'README.md', why: 'behind' },
+    ],
+  })
+  const exported: string[] = []
+  w.deps.checker.exportTree = async (_checkout, repo, dir) => {
+    exported.push(`${repo} ${dir}`)
+    return ok(undefined)
+  }
+  const asked: unknown[] = []
+  w.deps.agw = fakeAgw({
+    hygiene: async (request) => {
+      asked.push(...request.stale)
+      return ok({ read: 2, reason: 'read', findings: [] })
+    },
+  })
+  expect((await hygienePass(w.deps)).ok).toBe(true)
+  expect(exported).toEqual(['app against-app'])
+  expect(asked).toEqual([
+    { path: 'facts.ts', why: 'behind; claims about app: its code is under against-app/' },
+    { path: 'README.md', why: 'behind' },
+  ])
+  expect(w.rows[0]?.failed).toEqual([
+    { key: 'against', reason: 'nobody: refused: no project of that name may be read' },
   ])
 })
 

@@ -486,6 +486,7 @@
     "hygiene": {
       "default": {
         "check": true,
+        "pages": [],
         "holds": [],
         "skip": [],
         "probes": []
@@ -541,6 +542,35 @@
           "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
           "type": "string",
           "const": "sells"
+        },
+        "pages": {
+          "default": [],
+          "description": "pages beyond the Markdown documents that make claims about code, at most 8; a file two globs match takes the first",
+          "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "glob": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "tracked files (a glob from the repo root) the weekly document judgment reads with the Markdown ones; every `llms.txt` and `llms-full.txt` is read without a declaration",
+                "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)"
+              },
+              "against": {
+                "description": "the project whose product these files make claims about: they are judged against that project's code at its default branch; never a work project",
+                "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,64}$"
+              }
+            },
+            "required": [
+              "glob"
+            ],
+            "additionalProperties": false
+          }
         },
         "holds": {
           "default": [],

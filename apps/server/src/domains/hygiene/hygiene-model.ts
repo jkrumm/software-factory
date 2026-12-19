@@ -5,7 +5,7 @@ import {
   type HygieneCandidate,
   type DepsThresholds,
 } from '@software-factory/contract'
-import type { DependencyEcosystem, DependencyHold } from '@software-factory/contract/project'
+import type { DependencyEcosystem, DependencyHold, HygienePage } from '@software-factory/contract/project'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { Comparison } from './finding-lines.ts'
 import type { UpgradeRow } from './upgrades.ts'
@@ -148,9 +148,9 @@ export interface SweepReport {
   runs: ProbeRun[]
   findings: ProbeFinding[]
   /** living documents whose code moved on since they were last edited, most behind first */
-  stale: HygieneCandidate[]
+  stale: SweptCandidate[]
   /** living documents edited lately, most recent first */
-  slop: HygieneCandidate[]
+  slop: SweptCandidate[]
   /** why the candidates could not be read (the history scan failed); absent when they were */
   candidatesError?: string
 }
@@ -193,6 +193,9 @@ export interface SkippedProbe {
   reason: string
 }
 
+/** A document picked for the judgment; `against` is the project its claims are about (`hygiene.pages`), when it is not the swept one. */
+export type SweptCandidate = HygieneCandidate & { against?: string }
+
 /** What the project's project.yaml lets a sweep run. */
 export interface SweepOptions {
   /** the project's own words for why `make check` is not run here (its check needs a lab this host lacks, or its doctor says so); absent runs it */
@@ -203,6 +206,8 @@ export interface SweepOptions {
   skip?: readonly SkippedProbe[]
   /** how much of the catalogue runs; absent is `full` */
   scope?: Scope
+  /** `hygiene.pages`: tracked files the judgment reads beside the Markdown documents */
+  pages?: readonly HygienePage[]
   /** `hygiene.readme`: the repo sells, so its README shows a picture before the first command; absent asks for none */
   readme?: 'sells'
   /** the bar the `deps` refresh must clear; absent is the catalogue's defaults */
@@ -271,6 +276,8 @@ export interface HygieneChecker {
     use: (checkout: Checkout) => Promise<T>,
   ): Promise<Result<T, PortError>>
   sweep(checkout: Checkout, options?: SweepOptions): Promise<SweepReport>
+  /** Puts `repo`'s tracked files at its default branch into `<checkout>/<dir>/` as plain files, no link among them; `dir` must be new. */
+  exportTree(checkout: Checkout, repo: string, dir: string): Promise<Result<void, PortError>>
   commitsSince(checkout: Checkout, ref: string): Promise<number | null>
   /**
    * Runs the scripted fix of each red finding of `report` that has one (`HYGIENE_CATALOGUE` `fix`), in the checkout, then asks

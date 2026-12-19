@@ -12,9 +12,9 @@ import {
   type SweepOptions,
   type SweepReport,
 } from '../../domains/hygiene/hygiene-model.ts'
-import { type RepoLocator, withCheckout } from './checkout.ts'
+import { exportTree, type RepoLocator, withCheckout } from './checkout.ts'
 import { runFixes } from './fixes/index.ts'
-import { livingDocs, trackedMarkdown } from './docs.ts'
+import { claiming, judgedDocs, livingDocs, trackedMarkdown } from './docs.ts'
 import { defaultTools, gitTry, type Tools } from './git.ts'
 import { candidates } from './history.ts'
 import { advisoriesProbe } from './probes/advisories.ts'
@@ -116,10 +116,13 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       (probe) => runsIn(probe, scope) && wanted(probe),
     )
     // The documents the agent judges are read in the weekly pass only: the daily one files no judgment.
+    const pages = options.pages ?? []
     const history =
       scope === 'full' && !only
-        ? docs
+        ? markdown
+            .then((list) => judgedDocs(tools, path, list, pages))
             .then((list) => candidates(tools, path, list))
+            .then(({ stale, slop }) => ({ stale: claiming(stale, pages), slop: claiming(slop, pages) }))
             .catch((error: unknown) => ({
               stale: [],
               slop: [],
@@ -224,6 +227,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
   return {
     withCheckout: (repo, ref, use) => withCheckout(tools, options.repos, options.workDir, repo, ref, use),
     sweep,
+    exportTree: (checkout, repo, dir) => exportTree(tools, options.repos, checkout, repo, dir),
     commitsSince,
     fix: (checkout, report, fixOptions) =>
       runFixes({

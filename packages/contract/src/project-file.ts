@@ -460,6 +460,34 @@ const SkippedProbe = z.strictObject({
     .meta(about('why: a probe is never switched off without one; the pass shows it', HYGIENE)),
 })
 
+/** The most page globs a project may declare. */
+const MAX_PAGES = 8
+
+const HygienePageEntry = z.strictObject({
+  glob: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .meta(
+      about(
+        'tracked files (a glob from the repo root) the weekly document judgment reads with the Markdown ones; every `llms.txt` and `llms-full.txt` is read without a declaration',
+        HYGIENE,
+      ),
+    ),
+  against: z
+    .string()
+    .regex(/^[A-Za-z0-9._-]{1,64}$/, 'the name of another project')
+    .optional()
+    .meta(
+      about(
+        "the project whose product these files make claims about: they are judged against that project's code at its default branch; never a work project",
+        HYGIENE,
+      ),
+    ),
+})
+export type HygienePage = z.output<typeof HygienePageEntry>
+
 /** The ecosystems the `deps` probe reads. */
 const DEPENDENCY_ECOSYSTEMS = ['npm', 'cargo', 'python', 'swift', 'docker', 'actions', 'runtime'] as const
 export type DependencyEcosystem = (typeof DEPENDENCY_ECOSYSTEMS)[number]
@@ -566,6 +594,16 @@ const Hygiene = z
       .meta(
         about(
           'the repo sells: the `readme` probe also refuses a README with no picture before its first command (absent: no picture is asked for)',
+          HYGIENE,
+        ),
+      ),
+    pages: z
+      .array(HygienePageEntry)
+      .max(MAX_PAGES)
+      .default([])
+      .meta(
+        about(
+          `pages beyond the Markdown documents that make claims about code, at most ${MAX_PAGES}; a file two globs match takes the first`,
           HYGIENE,
         ),
       ),

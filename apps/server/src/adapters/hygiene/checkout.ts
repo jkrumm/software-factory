@@ -5,9 +5,10 @@ import type { Checkout } from '../../domains/hygiene/hygiene-model.ts'
 import { stopping } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
-import { gitOut, gitTry, ProcessFailed, type Tools } from './git.ts'
+import { exec, gitOut, gitTry, ProcessFailed, type Tools } from './git.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
+const EXPORT_TIMEOUT_MS = 120_000
 /** A killed process leaves its worktree behind; the longest sweep is far shorter, so anything older is abandoned. */
 const STALE_AFTER_MS = 6 * 3_600_000
 
@@ -55,6 +56,48 @@ async function removeStale(tools: Tools, repo: string, hygieneDir: string): Prom
     // the next pass tries again
   }
   await gitTry(tools, repo, ['worktree', 'prune'])
+}
+
+async function removeLinks(dir: string): Promise<void> {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isSymbolicLink()) await rm(path, { force: true })
+    else if (entry.isDirectory()) await removeLinks(path)
+  }
+}
+
+/**
+ * Another repo's tracked files at its default branch, after a fetch, as plain files under `<checkout>/<dir>/`. Links are
+ * removed: the workflow refuses a tree with one that leaves it. A `dir` the checkout already has is refused.
+ */
+export async function exportTree(
+  tools: Tools,
+  repos: RepoLocator,
+  checkout: Checkout,
+  repo: string,
+  dir: string,
+): Promise<Result<void, PortError>> {
+  const located = await repos.locate(repo)
+  if (!located.ok) return located
+  const source = located.value
+  // beside the checkout, never in it: no tracked name can collide, and a leftover is reaped with the checkouts
+  const archive = `${checkout.path}-${dir}.tar`
+  try {
+    await gitOut(tools, source, ['fetch', '-q', '--prune', 'origin'], FETCH_TIMEOUT_MS)
+    const sha = await resolve(tools, source, null)
+    const into = join(checkout.path, dir)
+    await mkdir(into)
+    await gitOut(tools, source, ['archive', '--format=tar', `--output=${archive}`, sha], EXPORT_TIMEOUT_MS)
+    const unpacked = await exec(['tar', '-xf', archive, '-C', into], EXPORT_TIMEOUT_MS)
+    if (unpacked.exitCode !== 0) return err(portError('gone', `tar failed (exit ${unpacked.exitCode}) on ${repo}`))
+    await removeLinks(into)
+    return ok(undefined)
+  } catch (error) {
+    if (error instanceof ProcessFailed) return err(portError(error.kind, error.message))
+    return err(portError('gone', `the export of ${repo} failed: ${String(error)}`))
+  } finally {
+    await rm(archive, { force: true }).catch(() => {})
+  }
 }
 
 /**

@@ -4,9 +4,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -14,13 +16,20 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { rootedRepos } from '../../src/adapters/git/repos.ts'
 import { HYGIENE_CATALOGUE } from '@software-factory/contract'
+import type { HygienePage } from '@software-factory/contract/project'
 import { createHygieneChecker } from '../../src/adapters/hygiene/index.ts'
 import { brokenLinks } from '../../src/adapters/hygiene/probes/links.ts'
 import { sections } from '../../src/adapters/hygiene/probes/context.ts'
 import { type Released, parseOutdated, severity } from '../../src/adapters/hygiene/probes/deps.ts'
 import { MAX_SIGNAL_TEXT_CHARS, signalLines } from '../../src/domains/leads/brief.ts'
 import { FINDING_PREFIX } from '../../src/domains/hygiene/finding-lines.ts'
-import { batchSignalText, probeSection } from '../../src/domains/hygiene/hygiene.ts'
+import {
+  batchSignalText,
+  judgmentSection,
+  probeSection,
+  requestOf,
+  withClaims,
+} from '../../src/domains/hygiene/hygiene.ts'
 import { retiredScope } from '../../src/adapters/hygiene/probes/retired.ts'
 import { publishedHost } from '../../src/adapters/hygiene/probes/runrules.ts'
 import { staleProbe } from '../../src/adapters/hygiene/probes/stale.ts'
@@ -119,12 +128,13 @@ async function sweep(
     scope?: 'full' | 'steady' | 'daily'
     deps?: { runtimeStaleDays: number; behindRows: number }
     idleAfterDays?: number
+    pages?: HygienePage[]
   } = {},
 ): Promise<SweepReport> {
-  const { skipCheck, probes, skip, scope, deps, idleAfterDays, ...tools } = options
+  const { skipCheck, probes, skip, scope, deps, idleAfterDays, pages, ...tools } = options
   const c = checker(tools)
   const result = await c.withCheckout(name, null, (checkout) =>
-    c.sweep(checkout, { skipCheck, probes, skip, scope, deps, idleAfterDays }),
+    c.sweep(checkout, { skipCheck, probes, skip, scope, deps, idleAfterDays, pages }),
   )
   if (!result.ok) throw new Error(result.error.detail)
   return result.value
@@ -1370,5 +1380,101 @@ describe('stale and slop candidates', () => {
     const report = await sweep(name)
     expect(report.stale).toEqual([{ path: 'README.md', why: 'last edited 2020-01-01; 20 commits to code since' }])
     expect(report.slop).toEqual([{ path: 'docs/notes.md', why: 'edited 0 days ago; 20 lines' }])
+  })
+})
+
+describe('pages beyond the Markdown documents', () => {
+  const old = '2020-01-01T00:00:00Z'
+  const aged = () => {
+    const repo = makeRepo(
+      { 'README.md': 'old\n', 'llms.txt': 'old\n', 'docs/llms-full.txt': 'old\n', 'src/facts.ts': 'old\n' },
+      old,
+    )
+    for (let i = 1; i <= 20; i++) commit(repo.work, { 'code.ts': `${i}` }, `c${i}`, old)
+    push(repo.work)
+    return repo
+  }
+  const paths = (report: SweepReport) => report.stale.map((c) => c.path).sort()
+
+  test('an llms.txt and an llms-full.txt join without a declaration, a page only when a glob matches it', async () => {
+    const { name } = aged()
+    expect(paths(await sweep(name))).toEqual(['README.md', 'docs/llms-full.txt', 'llms.txt'])
+    const report = await sweep(name, { pages: [{ glob: 'src/*.ts', against: 'other' }] })
+    expect(paths(report)).toEqual(['README.md', 'docs/llms-full.txt', 'llms.txt', 'src/facts.ts'])
+    expect(report.stale.find((c) => c.path === 'src/facts.ts')).toMatchObject({
+      why: 'last edited 2020-01-01; 20 commits to code since',
+      against: 'other',
+    })
+  })
+
+  test('a page edited lately is read for filler', async () => {
+    const { name, work } = makeRepo({ 'code.ts': '0' })
+    commit(work, { 'site/index.html': Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n') })
+    push(work)
+    expect((await sweep(name, { pages: [{ glob: 'site/**' }] })).slop).toEqual([
+      { path: 'site/index.html', why: 'edited 0 days ago; 20 lines' },
+    ])
+  })
+
+  test("another project's tracked files are exported into the checkout as plain files, no link among them", async () => {
+    const own = makeRepo({ 'README.md': 'x\n' })
+    const other = makeRepo({ 'src/code.ts': 'export const port = 1\n' })
+    symlinkSync('/etc/hosts', join(other.work, 'out'))
+    git(other.work, ['add', '-A'])
+    git(other.work, ['commit', '-q', '-m', 'link'])
+    push(other.work)
+    const c = checker()
+    const result = await c.withCheckout(own.name, null, async (checkout) => {
+      const exported = await c.exportTree(checkout, other.name, 'against-other')
+      const again = await c.exportTree(checkout, other.name, 'against-other')
+      return {
+        exported: exported.ok,
+        again: again.ok,
+        code: readFileSync(join(checkout.path, 'against-other/src/code.ts'), 'utf8'),
+        link: readdirSync(join(checkout.path, 'against-other')),
+        leftover: existsSync(`${checkout.path}-against-other.tar`),
+      }
+    })
+    if (!result.ok) throw new Error(result.error.detail)
+    expect(result.value).toEqual({
+      exported: true,
+      again: false,
+      code: 'export const port = 1\n',
+      link: ['src'],
+      leftover: false,
+    })
+  })
+
+  test('a claim about another project says where its code is, and is not asked about without it; the export is no candidate', () => {
+    const report = {
+      stale: [
+        { path: 'src/facts.ts', why: 'old', against: 'other' },
+        { path: 'README.md', why: 'old' },
+      ],
+      slop: [],
+    }
+    expect(withClaims(report, new Set(['other'])).stale).toEqual([
+      { path: 'src/facts.ts', why: 'old; claims about other: its code is under against-other/' },
+      { path: 'README.md', why: 'old' },
+    ])
+    expect(withClaims(report, new Set()).stale).toEqual([{ path: 'README.md', why: 'old' }])
+    // with no page declared the request is what it was: path and why alone
+    expect(requestOf({ repo: 'a', cwd: '/c', ref: 'abcdef1', report, max: 5 })?.stale).toEqual([
+      { path: 'src/facts.ts', why: 'old' },
+      { path: 'README.md', why: 'old' },
+    ])
+  })
+
+  test('a finding on an llms.txt says to regenerate it, never to rewrite it', () => {
+    const of = (path: string) =>
+      judgmentSection(
+        { kind: 'stale', path, title: 't', evidence: 'e', fix: 'name the new flag' },
+        { repo: 'a', ref: 'abcdef1234' },
+      ).lines
+    expect(of('docs/llms.txt')).toContain(
+      "Fix: regenerate it with the repo's generator; where none exists, edit the false claim only, never rewrite the file",
+    )
+    expect(of('docs/llms.txt')).toContain('To fix: name the new flag')
+    expect(of('docs/a.md')).toContain('Fix: name the new flag')
   })
 })

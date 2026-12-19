@@ -250,7 +250,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'judgment',
     summary:
-      'One agent reads the living documents whose code moved on since they were last edited, and those edited lately, and files `stale` and `slop` findings; the factory checks every answer again.',
+      "One agent reads the living documents whose code moved on since they were last edited, and those edited lately, and files `stale` and `slop` findings; the factory checks every answer again. The documents are the Markdown ones, every `llms.txt` and `llms-full.txt`, and the files `hygiene.pages` names, a page `against` another project read beside that project's code.",
     enabled: 'on',
     detect: null,
     cost: 'agent',

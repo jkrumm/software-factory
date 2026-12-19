@@ -379,7 +379,7 @@ list's entry, `<name>` a map's key.
 | `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`) |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
-| `hygiene` | object | `{"check":true,"holds":[],"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
+| `hygiene` | object | `{"check":true,"pages":[],"holds":[],"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
 | `hygiene.check` | boolean | `true` | `false`: the repo's `make check` needs a lab the factory host does not have, so the weekly pass skips its `check` probe (with `reason`) |
 | `hygiene.reason` | string | — | why `check` is false, or why `idleAfterDays` or `deps` depart from the defaults; required then |
 | `hygiene.idleAfterDays` | integer 0–3650 | — | days without a commit on the default branch after which the repo is idle: its `deps` refresh and document judgment run monthly instead of weekly (default 30); 0 is never idle; needs `reason` |
@@ -387,6 +387,9 @@ list's entry, `<name>` a map's key.
 | `hygiene.deps.runtimeStaleDays` | integer 1–365 | — | a runtime dependency a minor or more behind whose latest version is at least this many days old files the `deps` refresh (default 30); needs `reason` |
 | `hygiene.deps.behindRows` | integer 1–1000 | — | this many dependencies behind in all (after their cooldown, patches and dev tools included) file the `deps` refresh (default 10); needs `reason` |
 | `hygiene.readme` | `sells` | — | the repo sells: the `readme` probe also refuses a README with no picture before its first command (absent: no picture is asked for) |
+| `hygiene.pages` | list of object | `[]` | pages beyond the Markdown documents that make claims about code, at most 8; a file two globs match takes the first |
+| `hygiene.pages[].glob` | string | required | tracked files (a glob from the repo root) the weekly document judgment reads with the Markdown ones; every `llms.txt` and `llms-full.txt` is read without a declaration |
+| `hygiene.pages[].against` | string | — | the project whose product these files make claims about: they are judged against that project's code at its default branch; never a work project |
 | `hygiene.holds` | list of object | `[]` | dependency versions the repo cannot take, each with its reason: held rows never count toward the `deps` bar and the scripted fix leaves them. A high advisory with a fixed version still files. An installed package's exact peer dependency holds without an entry |
 | `hygiene.holds[].name` | string | required | the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action, `bun` or `node` for a runtime |
 | `hygiene.holds[].version` | string | required | the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either |

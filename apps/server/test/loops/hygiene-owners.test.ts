@@ -85,6 +85,7 @@ function world(input: {
     closedFindings: async () => [],
   } as unknown as LoopReads
   const checker: HygieneChecker = {
+    exportTree: async () => ok(undefined),
     withCheckout: async (_repo, _ref, use) =>
       ok(await use({ path: '/tmp/x', ref: 'abcdef1234abcdef', source: '/tmp/src' })),
     commitsSince: async () => null,
