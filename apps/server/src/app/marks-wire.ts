@@ -102,14 +102,10 @@ export function marksWire({ uow, clock, ids }: MarksWireDeps) {
 
     /** removes a draft; a sent mark stays. null: no such mark */
     remove: (repo: string, n: number) =>
-      run(async ({ marks }) =>
-        (await markOf(marks, repo, n)) ? { deleted: await marks.deleteDraft(n) } : null,
-      ),
+      run(async ({ marks }) => ((await markOf(marks, repo, n)) ? { deleted: await marks.deleteDraft(n) } : null)),
 
     answers: (repo: string, pathname: string) =>
-      run(async ({ marks }) =>
-        (await marks.answersFor({ repo, pathname, now: clock.now() })).slice(0, ANSWERS_LIMIT),
-      ),
+      run(async ({ marks }) => (await marks.answersFor({ repo, pathname, now: clock.now() })).slice(0, ANSWERS_LIMIT)),
 
     /** a session's marks written after `rev`, in the order written */
     changes: (sessionId: string, rev: number) => run(({ marks }) => marks.changesAfter(sessionId, rev)),

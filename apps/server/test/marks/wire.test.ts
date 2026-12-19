@@ -62,16 +62,20 @@ function call(method: string, path: string, body?: unknown, headers: Record<stri
   )
 }
 
-const answer = async (response: Promise<Response>): Promise<{ status: number; body: any }> => {
+type Body = Record<string, unknown>
+
+const answer = async (response: Promise<Response>): Promise<{ status: number; body: Body }> => {
   const got = await response
-  return { status: got.status, body: await got.json() }
+  return { status: got.status, body: (await got.json()) as Body }
 }
 
 const openSession = async (url = PAGE): Promise<string> =>
-  (await answer(call('POST', `${REPO}/sessions`, { url }))).body.id
+  (await answer(call('POST', `${REPO}/sessions`, { url }))).body.id as string
 
-const addMark = async (session: string, over: object = {}): Promise<any> =>
-  (await answer(call('POST', `${REPO}/sessions/${session}/annotations`, { ...posted, ...over }))).body
+const addMark = async (session: string, over: object = {}): Promise<Body & { id: string }> =>
+  (await answer(call('POST', `${REPO}/sessions/${session}/annotations`, { ...posted, ...over }))).body as Body & {
+    id: string
+  }
 
 const numberOf = (id: string): number => Number(id.replace('mark_', ''))
 
@@ -86,6 +90,11 @@ async function close(session: string, id: string, disposition: 'applied' | 'decl
 interface Reader {
   read(): Promise<{ value?: Uint8Array; done: boolean }>
   cancel(): Promise<void>
+}
+
+function readerOf(response: Response): Reader {
+  if (!response.body) throw new Error('the answer has no stream')
+  return response.body.getReader()
 }
 
 /** The stream's text until it holds `part`. */
@@ -104,12 +113,13 @@ const eventsOf = async (session: string, headers: Record<string, string> = {}) =
   const response = await call('GET', `${REPO}/sessions/${session}/events`, undefined, headers)
   expect(response.status).toBe(200)
   expect(response.headers.get('content-type')).toContain('text/event-stream')
-  const reader = response.body!.getReader()
+  const reader = readerOf(response)
   await readUntil(reader, ': connected\n\n')
   return reader
 }
 
-const dataOf = (frame: string): any => JSON.parse(/^data: (.*)$/m.exec(frame)?.[1] ?? 'null')
+const dataOf = (frame: string): { sequence: number; payload: { id: string } } =>
+  JSON.parse(/^data: (.*)$/m.exec(frame)?.[1] ?? 'null')
 
 describe('the paths', () => {
   test('the port defaults to 7796 and FACTORY_MARKS_PORT overrides it', () => {
@@ -288,7 +298,7 @@ describe('the answers and the stream', () => {
     const session = await openSession()
     const pinging = marksHandler({ uses, signal: drain.signal, pollMs: 5, pingMs: 1 })
     const response = await pinging(new Request(`http://marks.test/marks/r/${REPO}/sessions/${session}/events`))
-    const reader = response.body!.getReader()
+    const reader = readerOf(response)
     await readUntil(reader, ': ping\n\n')
     await reader.cancel()
   })

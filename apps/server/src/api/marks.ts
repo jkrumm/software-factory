@@ -179,9 +179,7 @@ export function marksHandler(options: MarksHandlerOptions): (request: Request) =
     await found(uses.session(repo, id))
     const last = request.headers.get('last-event-id')
     const cursor =
-      last !== null && /^\d{1,15}$/.test(last)
-        ? Number(last)
-        : ((await got(uses.changes(id, 0))).at(-1)?.rev ?? 0)
+      last !== null && /^\d{1,15}$/.test(last) ? Number(last) : ((await got(uses.changes(id, 0))).at(-1)?.rev ?? 0)
     const gone = new AbortController()
     const signal = AbortSignal.any([options.signal, request.signal, gone.signal])
     const stream = frames(uses, { sessionId: id, cursor, signal, pollMs, pingMs })
