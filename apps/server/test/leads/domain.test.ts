@@ -552,7 +552,8 @@ describe('the brief', () => {
   test('a repo with checks is told a new worktree installs its locked dependencies before its first check', () => {
     const brief = buildBrief({ ...input, checks: { fast: 'make check-fast', full: 'make check', ci: true } })
     expect(brief).toContain('A new worktree has no installed dependencies: before the first `make check-fast`')
-    expect(brief).toContain('under `factory slot run`')
+    expect(brief).toContain("install the repo's locked dependencies with no slot")
+    expect(brief).not.toContain('locked dependencies under `factory slot run`')
   })
 
   test('a repo with checks is told to reproduce a flake by slowing the test, never by loading the host', () => {
