@@ -229,6 +229,17 @@ function inspect(facts: PlanRoadmapFacts, now: Date) {
         ]
       }),
   )
+  // what holds it while nothing of it is being built: rows in their Watch, dated reads, or a row of another plan
+  const watching = open.filter(({ node }) => node.state === 'watching').length
+  const building = classes.inWork - watching
+  const allDated = open.every(({ node }) => dated(node.id))
+  const behindAnother = open.some(({ node }) => (waits.get(node.id) ?? []).some((edge) => !byId.has(edge.from)))
+  let pending: PlanRoadmapEntry['pending'] = null
+  if (state !== 'paused' && state !== 'waits_on_you' && state !== 'next' && building === 0) {
+    if (watching > 0) pending = 'watch'
+    else if (allDated) pending = 'date'
+    else if (behindAnother) pending = 'programme'
+  }
   const finish = pathDaysOf(pathNodes)
   const unknown =
     facts.status !== 'active' || classes.held > 0 || marks.some((mark) => mark.kind === 'owner' && mark.at === null)
@@ -250,12 +261,13 @@ function inspect(facts: PlanRoadmapFacts, now: Date) {
     chunks: [...chunks.values()],
     closed: closesOf(now, closed),
     estimateDays,
+    pending,
     marks,
   }
   const next = marks.flatMap((mark) => (mark.kind === 'date' && mark.at ? [Date.parse(mark.at)] : []))
   return {
     entry,
-    allDated: open.every(({ node }) => dated(node.id)),
+    allDated,
     next: next.length === 0 ? null : Math.min(...next),
   }
 }
@@ -263,12 +275,22 @@ function inspect(facts: PlanRoadmapFacts, now: Date) {
 /** The roadmap of the plans given, in their order: entries for those with an open row, the date-only ones folded. */
 export function planRoadmapOf(input: { now: Date; plans: readonly PlanRoadmapFacts[] }): PlanRoadmapModel {
   const entries: PlanRoadmapEntry[] = []
-  const folded: { plans: string[]; next: number | null } = { plans: [], next: null }
+  const folded: { plans: string[]; items: PlanRoadmapModel['folded']['items']; next: number | null } = {
+    plans: [],
+    items: [],
+    next: null,
+  }
   for (const facts of input.plans) {
     const seen = inspect(facts, input.now)
     if (!seen) continue
     if (seen.allDated && facts.status === 'active') {
       folded.plans.push(facts.plan)
+      folded.items.push({
+        plan: facts.plan,
+        title: seen.entry.title,
+        rows: { done: seen.entry.rows.done, total: seen.entry.rows.total },
+        next: seen.next === null ? null : new Date(seen.next).toISOString(),
+      })
       if (seen.next !== null) folded.next = Math.min(folded.next ?? Infinity, seen.next)
       continue
     }
@@ -279,6 +301,7 @@ export function planRoadmapOf(input: { now: Date; plans: readonly PlanRoadmapFac
     entries,
     folded: {
       count: folded.plans.length,
+      items: folded.items,
       next: folded.next === null ? null : new Date(folded.next).toISOString(),
       plans: folded.plans,
     },

@@ -109,7 +109,14 @@ describe('planRoadmapOf: four plans of 9 December', () => {
 
   test('the date-only plan is folded, not an entry; the rest keep their order', () => {
     expect(model.entries.map((entry) => entry.plan)).toEqual(['app/build', 'app/gated', 'app/shelved'])
-    expect(model.folded).toEqual({ count: 1, next: '2027-03-02T00:00:00.000Z', plans: ['app/dated'] })
+    expect(model.folded).toEqual({
+      count: 1,
+      items: [
+        { plan: 'app/dated', title: 'The dated plan', rows: { done: 0, total: 2 }, next: '2027-03-02T00:00:00.000Z' },
+      ],
+      next: '2027-03-02T00:00:00.000Z',
+      plans: ['app/dated'],
+    })
     expect(PlanRoadmapModel.parse(model)).toEqual(model)
   })
 
@@ -253,7 +260,12 @@ describe('planRoadmapOf: state words', () => {
       [needs('issue_1', 'row:app:a-b-read', { kind: 'after', days: 14 })],
     )
     // only a dated read is left: folded, with the date it waits for
-    expect(only(closedBlocker).folded).toEqual({ count: 1, next: '2026-12-21T12:00:00.000Z', plans: ['app/p'] })
+    expect(only(closedBlocker).folded).toEqual({
+      count: 1,
+      items: [{ plan: 'app/p', title: 'The p plan', rows: { done: 1, total: 2 }, next: '2026-12-21T12:00:00.000Z' }],
+      next: '2026-12-21T12:00:00.000Z',
+      plans: ['app/p'],
+    })
     const openBlocker = withEdges(
       facts('p', {
         nodes: [
@@ -269,6 +281,29 @@ describe('planRoadmapOf: state words', () => {
     ])
     // an hour of work, then the fourteen days after it
     expect(entry?.estimateDays).toBe(14.1)
+  })
+
+  test('pending: what a plan waits on while nothing of it is built', () => {
+    // every row in work is in its Watch: it waits on the check
+    const watching = only(facts('p', { nodes: [issue(1, 'a-b-c', { state: 'watching' }), closedIssue(2, 'a-b-d')] }))
+    expect(watching.entries[0]).toMatchObject({ state: 'building', pending: 'watch' })
+    // a row in work beside the Watch is still being built
+    const both = only(
+      facts('p', { nodes: [issue(1, 'a-b-c', { state: 'watching' }), issue(2, 'a-b-d', { state: 'working' })] }),
+    )
+    expect(both.entries[0]?.pending).toBeNull()
+    // a row ready to start, or a plan that waits on the owner, is not pending
+    expect(only(facts('p', { nodes: [issue(1, 'a-b-c')] })).entries[0]?.pending).toBeNull()
+    // a row behind another plan's row
+    const behind = withEdges(
+      facts('p', { nodes: [node('a-b-c', { root: { class: 'gate', why: 'waits for another plan' } })] }),
+      [needs('issue_77', 'row:app:a-b-c')],
+    )
+    expect(only(behind).entries[0]).toMatchObject({ state: 'runs_dry', pending: 'programme' })
+    // a plan that runs dry for no reason named is none either
+    expect(
+      only(facts('p', { nodes: [issue(1, 'a-b-c', { root: { class: 'held', why: 'blocked' } })] })).entries[0]?.pending,
+    ).toBeNull()
   })
 
   test('a plan with no open row is no entry and not folded', () => {

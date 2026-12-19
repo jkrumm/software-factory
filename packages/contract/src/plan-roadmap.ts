@@ -76,6 +76,12 @@ export const PlanRoadmapEntry = z.strictObject({
   closed: z.array(z.strictObject({ day: z.string().describe('a UTC day, YYYY-MM-DD'), rows: z.number().int().min(0) })),
   /** the remaining critical path in days: the longest chain of the open rows by the median working time of each seat, with the dates and days waits on it; null when unknown (paused, a row held, an owner gate with no default date) */
   estimateDays: z.number().min(0).nullable(),
+  /**
+   * What the plan waits on while no row of it is being built: `watch` (every row in work is an Issue in its Watch), `date` (every
+   * open row is a dated read) or `programme` (an open row waits on a row outside the plan); null while a row is in work or ready,
+   * for a plan that waits on the owner or is paused, and for one that runs dry.
+   */
+  pending: z.enum(['watch', 'date', 'programme']).nullable(),
   /** the gates and dates ahead, the dated ones first by date */
   marks: z.array(PlanRoadmapMark),
 })
@@ -89,6 +95,16 @@ export const PlanRoadmapModel = z
     /** the plans whose every open row waits on a date, not drawn */
     folded: z.strictObject({
       count: z.number().int().min(0),
+      /** each of them, with its title and rows, for a card that names it */
+      items: z.array(
+        z.strictObject({
+          plan: z.string(),
+          title: z.string(),
+          rows: z.strictObject({ done: z.number().int().min(0), total: z.number().int().min(0) }),
+          /** its next date; null when none is known */
+          next: z.string().nullable().describe('an ISO timestamp'),
+        }),
+      ),
       /** the earliest date any of them waits for; null when none is known */
       next: z.string().nullable().describe('an ISO timestamp'),
       plans: z.array(z.string()),
