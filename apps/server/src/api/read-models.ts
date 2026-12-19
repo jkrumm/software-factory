@@ -246,9 +246,9 @@ const CAPACITY_FRESH_MS = 60_000
 const POLLED_FRESH_MS = 30_000
 /** A Console poll sends this header and may be served a finished answer; on the polled screens every other reader (the CLI, a script) reads fresh. `/v1/finders` and `/v1/capacity-loop` serve their kept answer to every caller. */
 const POLL_HEADER = 'x-factory-poll'
-const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
+export const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
 /** the polled runs keep the answer of a poll only: their keys end in `|poll` */
-const polled = { keepMs: POLLED_FRESH_MS, staleMs: STALE_SERVE_MS, keeps: (key: string) => key.endsWith('|poll') }
+export const polled = { keepMs: POLLED_FRESH_MS, staleMs: STALE_SERVE_MS, keeps: (key: string) => key.endsWith('|poll') }
 
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14

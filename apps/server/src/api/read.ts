@@ -13,8 +13,10 @@ import * as z from 'zod'
 import { type ReadApi } from '../read/reader.ts'
 import { issueRefOf } from '../read/sessions.ts'
 import { CursorGone, streamResponse } from '../read/stream.ts'
+import { sharedRun } from '../kernel/fresh-for.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
+import { pollMode, polled } from './read-models.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -32,8 +34,22 @@ const surfaceOf = (request: Request) => ({ redact: callerOf(request) === 'read' 
  * The read API (`/v1`, `docs/architecture.md`) and the change stream. GET only; the policy lets the owner, an
  * agent and the read token through (`api/policy.ts`, `GET /v1/*`). Unbound (the OpenAPI document alone), the routes answer 503.
  */
-export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
-  new Elysia({ prefix: '/v1' })
+export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) => {
+  /**
+   * `GET /v1/issues` builds every card of the list (the stored events, the quota, the queue reasons): 1,178 of the 4,672
+   * slow answers of 2026-12-19, p95 5.8 s at a load of 41. Identical concurrent asks share one run; a Console poll
+   * (`x-factory-poll`) is also served a finished answer for 30 s, never one older than a person's write (`noteWrite`).
+   * Every other reader (the CLI, a script) reads fresh.
+   */
+  const issuesRun = sharedRun(
+    async (key: string) => {
+      if (!read) return null
+      const ask = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as Parameters<ReadApi['issues']>[0]
+      return ReadIssueCards.parse({ issues: await read.issues(ask) })
+    },
+    polled,
+  )
+  return new Elysia({ prefix: '/v1' })
     .get(
       '/overview',
       async ({ request }) =>
@@ -50,15 +66,17 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
       '/issues',
       async ({ request, query }) => {
         if (!read) return unavailable()
-        const issues = await read.issues({
+        const ask = {
           ...surfaceOf(request),
           // a session asks what became of what it filed, so its list holds the closed ones too
           scope: query.state ?? (query['filer-session'] === undefined ? 'open' : 'all'),
           filerSession: query['filer-session'],
           limit: query.limit,
           repo: query.repo,
-        })
-        return Response.json(ReadIssueCards.parse({ issues }))
+        }
+        // JSON drops the undefined fields, so equal asks make one key
+        const cards = await issuesRun(`${JSON.stringify(ask)}|${pollMode(request)}`)
+        return cards ? Response.json(cards) : unavailable()
       },
       {
         query: z.object({
@@ -185,3 +203,4 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
         detail: { hide: true },
       },
     )
+}
