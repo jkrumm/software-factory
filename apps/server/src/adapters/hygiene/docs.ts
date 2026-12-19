@@ -1,4 +1,5 @@
 import type { HygienePage } from '@software-factory/contract/project'
+import { LLMS_FILE } from '../../domains/hygiene/hygiene.ts'
 import { ARCHIVE_DIRS, type SweptCandidate } from '../../domains/hygiene/hygiene-model.ts'
 import { gitOut, type Tools } from './git.ts'
 
@@ -16,8 +17,6 @@ const archived = (file: string): boolean => ARCHIVE_DIRS.some((dir) => file.star
 export const livingDocs = (markdown: string[]): string[] =>
   markdown.filter((file) => !archived(file) && !underNodeModules(file))
 
-const LLMS_NAMES = new Set(['llms.txt', 'llms-full.txt'])
-
 const pageOf = (pages: readonly HygienePage[], file: string): HygienePage | undefined =>
   pages.find((page) => new Bun.Glob(page.glob).match(file))
 
@@ -29,7 +28,7 @@ export async function judgedDocs(
   pages: readonly HygienePage[],
 ): Promise<string[]> {
   const tracked = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0').filter(Boolean)
-  const extra = tracked.filter((file) => LLMS_NAMES.has(file.split('/').at(-1) ?? '') || pageOf(pages, file))
+  const extra = tracked.filter((file) => LLMS_FILE.test(file) || pageOf(pages, file))
   return livingDocs([...new Set([...markdown, ...extra])])
 }
 

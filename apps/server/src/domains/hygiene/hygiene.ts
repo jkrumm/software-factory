@@ -267,7 +267,7 @@ export function probeSection(finding: ProbeFinding, last: string | null = null, 
 /** An `llms.txt` is a generator's output where the repo has one, so its fix is never a rewrite by hand. */
 const LLMS_FIX =
   "regenerate it with the repo's generator; where none exists, edit the false claim only, never rewrite the file"
-const LLMS_FILE = /(^|\/)llms(-full)?\.txt$/
+export const LLMS_FILE = /(^|\/)llms(-full)?\.txt$/
 
 /** A judgment finding's section: where it was read, the evidence, the fix. */
 export function judgmentSection(finding: HygieneFinding, swept: Swept): Section {
