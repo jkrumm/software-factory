@@ -58,6 +58,21 @@ request's own `Host`, so a page rebound to loopback in a browser on the mini pas
 The Console (`apps/console`, its README) holds no logic the API could hold, and `apps/console/test/no-raw-colour.test.ts`
 fails on any raw colour.
 
+## The marks listener
+
+`apps/server/src/api/marks.ts` is a third loopback listener (`FACTORY_MARKS_PORT`, default 7796): what the Agentation
+toolbar on a dev page calls, under `/marks/r/<repo>/`, `<repo>` a factory project's name. It always starts, and a taken
+port refuses the boot. It has no auth and no CORS: a page reaches it only through its dev server's own pass-through of
+`/marks`, and whoever reaches it reads and writes marks. It calls the use cases itself, so it has no row in `policy.ts`
+and no OpenAPI route.
+
+- `GET health`; `POST sessions` (one session per repo, origin and pathname); `GET sessions/:id` (its marks that are not
+  closed) and `/events` (SSE: a mark written after `Last-Event-ID`, read each second, pinged every 30 s);
+  `POST sessions/:id/annotations` (a re-posted mark is the stored one); `PATCH` and `DELETE annotations/:id` (a draft
+  only: a sent mark stays as it was sent); `GET answers?path=` (closed in the last 14 days, at most 50).
+- A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
+  is at most 256 KiB (413).
+
 ## The CLI
 
 - Help and body validation derive from the contract schemas (`--schema` prints one).

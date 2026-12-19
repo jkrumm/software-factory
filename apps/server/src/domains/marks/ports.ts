@@ -52,8 +52,8 @@ export interface MarkStore {
   get(n: number): Promise<MarkRecord | null>
   /** a session's marks that are not closed, oldest first */
   ofSession(sessionId: string): Promise<MarkRecord[]>
-  /** new words on a mark that is not closed */
-  editComment(n: number, comment: string, at: Date): Promise<MarkRecord | null>
+  /** new words on a mark that is not closed; `key` is the one the new words give, absent: the key stays */
+  editComment(n: number, comment: string, at: Date, key?: Key): Promise<MarkRecord | null>
   /** removes a draft; false for a sent mark or none */
   deleteDraft(n: number): Promise<boolean>
   /** every draft of the session becomes sent, as one batch, with the viewport it was sent from */

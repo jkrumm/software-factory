@@ -142,15 +142,15 @@ const isWrite = (request: Request, path: string): boolean =>
 const MAX_BODY = 64 * 1024
 
 /** The body, or null when it is over the cap (counted as it arrives, whatever `content-length` claims). */
-async function boundedBody(request: Request): Promise<Uint8Array | null> {
+export async function boundedBody(request: Request, max = MAX_BODY): Promise<Uint8Array | null> {
   const declared = Number(request.headers.get('content-length') ?? 0)
-  if (declared > MAX_BODY) return null
+  if (declared > max) return null
   const chunks: Uint8Array[] = []
   let size = 0
   if (request.body) {
     for await (const chunk of request.body) {
       size += chunk.byteLength
-      if (size > MAX_BODY) return null
+      if (size > max) return null
       chunks.push(chunk)
     }
   }

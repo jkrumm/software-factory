@@ -401,6 +401,9 @@ delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no
 Issue; promote files one only from a signal already held, dismiss files nothing. The artifact frame (`/frame.html`,
 `/frame/*`) is served under its own CSP (scripts, no network, sandboxed); the page's `script-src` stays `'self'`.
 
+The marks listener (loopback, port 7796) has no identity and no CORS: a dev server's pass-through of `/marks` is the only
+way a page reaches it, and it holds no token (`docs/operations.md` "The marks listener").
+
 ## Data
 
 One database, schema `factory`. Migrations in `apps/server/migrations/` apply under an advisory lock with a checksum.

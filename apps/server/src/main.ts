@@ -42,6 +42,9 @@ import { AgwReview } from './adapters/quality/review.ts'
 import { createApp } from './api/app.ts'
 import { apiForward, consoleHandler } from './api/console.ts'
 import { loadConsoleSettings } from './console-settings.ts'
+import { marksHandler } from './api/marks.ts'
+import { marksWire } from './app/marks-wire.ts'
+import { loadMarksSettings } from './marks-settings.ts'
 import { loadNeedsSettings } from './read/needs-settings.ts'
 import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
 import { startTelemetry } from 'basalt-server/telemetry'
@@ -852,6 +855,7 @@ async function serve(booted: Booted): Promise<void> {
   // complete on their own, close at once. Then the listeners stop accepting and the requests in flight may answer. The
   // lock is let go before the pool closes, so a copy waiting for it boots as soon as the work is done.
   let consoleServer: ReturnType<typeof Bun.serve> | null = null
+  let marksServer: ReturnType<typeof Bun.serve> | null = null
   let stopUptime: ((graceMs: number) => Promise<unknown>) | null = null
   onDrainSteps(lifecycle, [
     { name: 'draining', run: () => draining.abort() },
@@ -859,7 +863,7 @@ async function serve(booted: Booted): Promise<void> {
       name: 'server.stop',
       run: () =>
         Promise.all(
-          [consoleServer, app.server].flatMap((server) =>
+          [consoleServer, marksServer, app.server].flatMap((server) =>
             server
               ? [
                   drainListener(
@@ -918,6 +922,15 @@ async function serve(booted: Booted): Promise<void> {
     : null
   if (consoleServer) console.log(`console listening on http://${HOSTNAME}:${consoleServer.port}`)
   else console.log(`console not started: ${join(consoleSettings.dir, 'index.html')} is not built`)
+  // The marks listener: loopback, no auth and no CORS, reached through a dev server's own pass-through of `/marks`
+  // (docs/operations.md "The marks listener"). Bound before the loops, like the Console's.
+  marksServer = Bun.serve({
+    hostname: HOSTNAME,
+    port: loadMarksSettings(env).port,
+    idleTimeout: IDLE_TIMEOUT_S,
+    fetch: marksHandler({ uses: marksWire(writes), signal: draining.signal }),
+  })
+  console.log(`marks listening on http://${HOSTNAME}:${marksServer.port}`)
   await lifecycle.boot('schedules', async () => {
     intake.start(draining.signal)
     if (uptime.enabled)

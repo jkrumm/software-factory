@@ -218,7 +218,11 @@ const SSE_HEADERS = {
 } as const
 
 /** The SSE response of a followed stream; closing the connection aborts the follow. */
-export function streamResponse(events: AsyncGenerator<StreamEvent>, abort: AbortController): Response {
+export function streamResponse<E>(
+  events: AsyncGenerator<E>,
+  abort: AbortController,
+  encode: (event: E) => string,
+): Response {
   const encoder = new TextEncoder()
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -228,7 +232,7 @@ export function streamResponse(events: AsyncGenerator<StreamEvent>, abort: Abort
       })
       if (!next) return
       if (next.done) return controller.close()
-      controller.enqueue(encoder.encode(encodeFrame(next.value)))
+      controller.enqueue(encoder.encode(encode(next.value)))
     },
     cancel() {
       abort.abort()

@@ -12,7 +12,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { type ReadApi } from '../read/reader.ts'
 import { issueRefOf } from '../read/sessions.ts'
-import { CursorGone, streamResponse } from '../read/stream.ts'
+import { CursorGone, encodeFrame, streamResponse } from '../read/stream.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
@@ -192,7 +192,7 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
               // the stream also ends at the server's stop: it would never answer by itself
               signal: draining ? AbortSignal.any([abort.signal, draining]) : abort.signal,
             })
-            return streamResponse(events, abort)
+            return streamResponse(events, abort, encodeFrame)
           } catch (error) {
             if (error instanceof CursorGone) return gone(error)
             throw error
