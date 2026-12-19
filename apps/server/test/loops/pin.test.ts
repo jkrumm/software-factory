@@ -16,7 +16,8 @@ const quiet: BoardInput = {
   overview: { counts: { work: { running: 0 }, yours: 0 }, health: [], uptime: null },
   needs: { items: [] },
   runway: { shipped24h: 0, all: { days: null } },
-  roadmap: { entries: [] },
+  roadmap: { entries: [], folded: { items: [] } },
+  finished: [],
 }
 
 const days = (...rows: [string, number][]): ProgrammeInput['closed'] => rows.map(([day, n]) => ({ day, rows: n }))
@@ -41,6 +42,7 @@ const busy: BoardInput = {
   runway: { shipped24h: 309, all: { days: { low: 0.04, high: 0.05 } } },
   roadmap: {
     entries: [programme('app/one', 'building', { rows: { done: 31, inWork: 1, waiting: 7, held: 0, total: 39 } })],
+    folded: { items: [] },
   },
 }
 
@@ -188,6 +190,7 @@ describe('the board', () => {
           programme('x/finished', 'done'),
           programme('y/more', 'runs_dry'),
         ],
+        folded: { items: [] },
       },
     })
     const items = programmesOf(board)
@@ -206,7 +209,7 @@ describe('the board', () => {
   test('a programme waits on him only where his own list has an item of that project', () => {
     const board = factoryBoard({
       ...busy,
-      roadmap: { entries: [programme('poker/v9', 'waits_on_you')] },
+      roadmap: { entries: [programme('poker/v9', 'waits_on_you')], folded: { items: [] } },
     })
     expect(programmesOf(board).map((item) => item.hint)).toEqual(['wartet auf Vorarbeit'])
   })
@@ -215,13 +218,119 @@ describe('the board', () => {
     const board = factoryBoard({
       ...busy,
       needs: { items: [{ kind: 'long_wait', title: 'A quarantined signal', repo: 'poker', redacted: false }] },
-      roadmap: { entries: [programme('poker/v9', 'waits_on_you')] },
+      roadmap: { entries: [programme('poker/v9', 'waits_on_you')], folded: { items: [] } },
     })
     expect(programmesOf(board).map((item) => item.hint)).toEqual(['wartet auf Vorarbeit'])
   })
 
+  test('a programme built as far as it goes says what it waits for, and sorts below the ones being built', () => {
+    const board = factoryBoard({
+      ...busy,
+      roadmap: {
+        entries: [
+          // only its checks are left: every row in work is in the Watch
+          programme('app/check', 'building', {
+            pending: 'watch',
+            rows: { done: 38, inWork: 1, waiting: 0, held: 0, total: 39 },
+            closed: days(['2026-12-17', 9]),
+          }),
+          programme('app/other', 'runs_dry', { pending: 'programme' }),
+          programme('app/run', 'building', { rows: { done: 3, inWork: 2, waiting: 1, held: 0, total: 6 } }),
+        ],
+        // only a dated read is open: folded by the roadmap
+        folded: {
+          items: [{ plan: 'app/read', title: 'read', rows: { done: 12, total: 13 }, next: '2027-01-01T09:00:00.000Z' }],
+        },
+      },
+    })
+    expect(programmesOf(board).map((item) => [item.label, item.hint, item.tone])).toEqual([
+      ['run', '2 laufen, 1 folgt', 'info'],
+      ['check', 'wartet auf Prüfung', 'neutral'],
+      ['other', 'wartet auf ein anderes Programm', 'neutral'],
+      ['read', 'fertig gebaut, Auswertung am 1. Jan.', 'neutral'],
+    ])
+    expect(programmesOf(board)[3]).toMatchObject({ value: '12/13', meter: 12 / 13 })
+  })
+
+  test('a programme with only a dated read open names the date; one with the date in the past says it waits', () => {
+    const only = (marks: ProgrammeInput['marks']) =>
+      programmesOf(
+        factoryBoard({
+          ...busy,
+          roadmap: {
+            entries: [programme('app/read', 'waiting_for_date', { pending: 'date', marks })],
+            folded: { items: [] },
+          },
+        }),
+      )[0]?.hint
+    expect(only([{ kind: 'date', at: '2027-01-01T09:00:00.000Z' }])).toBe('fertig gebaut, Auswertung am 1. Jan.')
+    expect(only([{ kind: 'date', at: '2026-12-01T09:00:00.000Z' }])).toBe('fertig gebaut, wartet auf einen Termin')
+    expect(only([])).toBe('fertig gebaut, wartet auf einen Termin')
+  })
+
+  test('a programme with only watches open says it waits for the check, and the date too where there is one', () => {
+    const only = (marks: ProgrammeInput['marks']) =>
+      programmesOf(
+        factoryBoard({
+          ...busy,
+          roadmap: {
+            entries: [programme('app/check', 'building', { pending: 'watch', marks })],
+            folded: { items: [] },
+          },
+        }),
+      )[0]?.hint
+    expect(only([])).toBe('wartet auf Prüfung')
+    expect(only([{ kind: 'date', at: '2026-12-28T12:00:00.000Z' }])).toBe('wartet auf Prüfung, Auswertung am 28. Dez.')
+  })
+
+  test('the last three finished in the last 24 h, newest first, by title', () => {
+    const at = (hoursAgo: number) => new Date(NOW.getTime() - hoursAgo * 3_600_000)
+    const board = factoryBoard({
+      ...busy,
+      finished: [
+        { title: 'Oldest of four', at: at(5), redacted: false },
+        { title: 'Newest', at: at(1), redacted: false },
+        { title: 'Day-old news', at: at(25), redacted: false },
+        { title: 'Third', at: at(4), redacted: false },
+        { title: 'Second', at: at(2), redacted: false },
+      ],
+    })
+    const [, finished] = blocksOf(board.content)
+    expect(finished).toMatchObject({ type: 'list', title: 'Zuletzt fertig' })
+    expect(finished?.items?.map((item) => item.text)).toEqual(['Newest', 'Second', 'Third'])
+  })
+
+  test('nothing finished in the last 24 h: no Zuletzt fertig block', () => {
+    const at = new Date(NOW.getTime() - 30 * 3_600_000)
+    const board = factoryBoard({ ...busy, finished: [{ title: 'Yesterday', at, redacted: false }] })
+    expect(blocksOf(board.content).some((block) => block.title === 'Zuletzt fertig')).toBe(false)
+    expect(blocksOf(factoryBoard(busy).content).some((block) => block.title === 'Zuletzt fertig')).toBe(false)
+  })
+
+  test('a work repo finish is counted in the figures, and leaves no title or line on the card', () => {
+    const at = new Date(NOW.getTime() - 3_600_000)
+    const board = factoryBoard({
+      ...busy,
+      finished: [
+        { title: 'Work in a private repository', at, redacted: true },
+        { title: 'Own change', at: new Date(at.getTime() - 60_000), redacted: false },
+      ],
+    })
+    const json = JSON.stringify(board)
+    expect(json).not.toContain('private repository')
+    const finished = blocksOf(board.content).find((block) => block.title === 'Zuletzt fertig')
+    expect(finished?.items?.map((item) => item.text)).toEqual(['Own change'])
+    const onlyWork = factoryBoard({
+      ...busy,
+      finished: [{ title: 'Work in a private repository', at, redacted: true }],
+    })
+    expect(blocksOf(onlyWork.content).some((block) => block.title === 'Zuletzt fertig')).toBe(false)
+    expect(blocksOf(onlyWork.content)[0]?.items?.[0]?.value).toBe(309)
+  })
+
   test('each board is a valid show spec under the Iris schema', () => {
-    for (const input of [quiet, busy, red]) {
+    const finished = [{ title: 'Own change', at: new Date(NOW.getTime() - 3_600_000), redacted: false }]
+    for (const input of [quiet, busy, red, { ...busy, finished }]) {
       const board = factoryBoard(input)
       expect(validate(board.content), JSON.stringify(validate.errors)).toBe(true)
     }
@@ -254,6 +363,7 @@ function loopOver(read: () => BoardInput, pins: PinPort | null) {
       needs: async () => read().needs as never,
       runway: async () => read().runway as never,
       roadmap: async () => read().roadmap as never,
+      finished: async () => read().finished as never,
       pins,
     },
   )
@@ -280,6 +390,38 @@ describe('the pin loop', () => {
     await spec.run()
     expect(fake.puts).toHaveLength(2)
     expect(fake.puts[1]?.pin.tone).toBe('danger')
+  })
+
+  test('an unchanged board is PUT again before the card reads stale, never emptied or deleted in between', async () => {
+    const fake = fakePins()
+    const clock = { now: NOW }
+    const reads = { current: busy }
+    const spec = pinLoop(
+      { intervalMs: 300_000, said: () => {} },
+      {
+        clock: { now: () => clock.now },
+        overview: async () => reads.current.overview as never,
+        needs: async () => reads.current.needs as never,
+        runway: async () => reads.current.runway as never,
+        roadmap: async () => reads.current.roadmap as never,
+        finished: async () => [],
+        pins: fake.port,
+      },
+    )
+    const minute = 60_000
+    await spec.run()
+    for (const later of [5, 9]) {
+      clock.now = new Date(NOW.getTime() + later * minute)
+      await spec.run()
+    }
+    expect(fake.puts).toHaveLength(1)
+    // 10 minutes on: 5 minutes of a 15-minute card left, the next pass would be too late
+    clock.now = new Date(NOW.getTime() + 10 * minute)
+    await spec.run()
+    expect(fake.puts).toHaveLength(2)
+    expect(fake.puts[1]?.pin).toEqual(fake.puts[0]?.pin)
+    // every request is a PUT of the whole card
+    expect(fake.puts.every((put) => put.key === PIN_KEY && put.pin.content !== null)).toBe(true)
   })
 
   test('a failed PUT is said and tried again on the next pass', async () => {

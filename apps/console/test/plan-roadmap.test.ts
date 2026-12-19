@@ -32,6 +32,7 @@ const entry = (over: Partial<PlanRoadmapEntry> = {}): PlanRoadmapEntry => ({
     rows: back === 13 ? 3 : 0,
   })),
   estimateDays: null,
+  pending: null,
   marks: [],
   ...over,
 })
@@ -56,7 +57,7 @@ test('a lone close is drawn at least 15 percent of the busiest day, a zero stays
   const model = {
     at: '',
     entries: [entry(), entry({ closed: [{ day: '2026-12-09', rows: 6 }] })],
-    folded: { count: 0, next: null, plans: [] },
+    folded: { count: 0, items: [], next: null, plans: [] },
   }
   expect(busiestClose(model, axis)).toBe(6)
   // a busy day before the axis starts sets no scale
@@ -153,10 +154,10 @@ test('products group in the order of their first plan, and only paused and waits
 })
 
 test('the folded line names the count and the next read, or is absent', () => {
-  const none: PlanRoadmapModel['folded'] = { count: 0, next: null, plans: [] }
+  const none: PlanRoadmapModel['folded'] = { count: 0, items: [], next: null, plans: [] }
   expect(foldedLine(none)).toBeNull()
-  expect(foldedLine({ count: 2, next: '2026-12-14T09:00:00Z', plans: ['a/x', 'b/y'] })).toMatch(
+  expect(foldedLine({ count: 2, items: [], next: '2026-12-14T09:00:00Z', plans: ['a/x', 'b/y'] })).toMatch(
     /^2 plans wait for a date, the next read is on /,
   )
-  expect(foldedLine({ count: 1, next: null, plans: ['a/x'] })).toBe('1 plan waits for a date')
+  expect(foldedLine({ count: 1, items: [], next: null, plans: ['a/x'] })).toBe('1 plan waits for a date')
 })
