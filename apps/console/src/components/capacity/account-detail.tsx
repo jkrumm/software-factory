@@ -160,7 +160,7 @@ function Actions({ account }: { account: AccountRow }) {
         <span className={QUIET}>Spend it first, {EXPIRIES['fill-first'][0].label.toLowerCase()}.</span>
       </div>
       <div className="grid gap-2">
-        <FormField label="Model it is held for" control={model}>
+        <FormField label="Model held for" control={model}>
           {(bind) => <Input {...bind} />}
         </FormField>
         <FormField label="Hold for" control={hold}>

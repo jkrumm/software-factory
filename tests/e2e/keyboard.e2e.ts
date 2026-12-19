@@ -80,7 +80,7 @@ test("? opens the shortcut list, with the Console's keys in it", async ({ page }
     const chord = new RegExp(`^Go to ${item.label}\\s*g.*${item.key}$`, 'i')
     await expect(overlay(page).getByRole('listitem').filter({ hasText: chord })).toHaveCount(1)
   }
-  await expect(overlay(page).getByText("Focus the page's filter, or search where it has none")).toBeVisible()
+  await expect(overlay(page).getByText('Focus search or filter')).toBeVisible()
   await expect(overlay(page).getByText('Command palette')).toBeVisible()
   // the list has the keys: J steps no row behind it
   await page.keyboard.press('j')

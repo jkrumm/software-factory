@@ -113,13 +113,13 @@ export function splitRows(split: ThroughputModel['lead']['split']): SplitRow[] {
 
 /** What each finding kind measures, in words, and how a figure of it reads. */
 const KPI_WORDS: Record<string, { label: string; format: (value: number) => string }> = {
-  failed_run_minutes: { label: 'Failed run minutes per day', format: (v) => `${Math.round(v)} min` },
-  slot_minutes_per_issue: { label: 'Slot minutes per closed Issue', format: (v) => `${Math.round(v)} min` },
-  step_peak_mib: { label: 'Peak memory of a step', format: mibWords },
+  failed_run_minutes: { label: 'Failed minutes per day', format: (v) => `${Math.round(v)} min` },
+  slot_minutes_per_issue: { label: 'Slot minutes per Issue', format: (v) => `${Math.round(v)} min` },
+  step_peak_mib: { label: 'Step peak memory', format: mibWords },
   process_growth_mib: { label: 'Growth of a process', format: mibWords },
-  queued_minutes: { label: 'Minutes Issues waited in the queue', format: (v) => minutesWords(v) },
-  tenant_class_mib: { label: 'Standing memory of the tenant class', format: mibWords },
-  tenant_growth_mib: { label: 'Standing memory of a tenant that grew', format: mibWords },
+  queued_minutes: { label: 'Queue wait minutes', format: (v) => minutesWords(v) },
+  tenant_class_mib: { label: 'Tenant class memory', format: mibWords },
+  tenant_growth_mib: { label: 'Growing tenant memory', format: mibWords },
 }
 
 export const kpiLabel = (kpi: string): string => KPI_WORDS[kpi]?.label ?? kpi

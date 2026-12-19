@@ -479,7 +479,7 @@ export function deliveryRows(delivery: SeatKpis['delivery']) {
   return [
     {
       key: 'finishedPass',
-      label: 'First pass of what finished',
+      label: 'First pass finished',
       light: passWords(light),
       lead: passWords(lead),
       definition: definitions.finishedPass,

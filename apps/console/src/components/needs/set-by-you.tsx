@@ -43,7 +43,7 @@ export function SetByYouList({ settings, now }: { settings: readonly SetByYou[];
         actions={[
           {
             id: 'copy-lift',
-            label: 'Copy the command that lifts it',
+            label: 'Copy the lifting command',
             icon: CopyIcon,
             enabled: (row) => liftOf(settings, row.key) !== null,
             run: (row) => {
