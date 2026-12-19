@@ -176,6 +176,17 @@ export const HYGIENE_CATALOGUE = [
     silence: SKIP,
   },
   {
+    name: 'need',
+    summary:
+      'A published file (Markdown, MDX, Astro, HTML or an `llms.txt`, outside the archive directories) that holds `[NEED`, the mark of a fact nobody supplied. A mention in a code span or fence passes.',
+    enabled: 'auto',
+    detect: 'the repo has a `README.md`, an `llms.txt` or an `astro.config.*`',
+    cost: 'file',
+    cadence: 'daily',
+    skippable: true,
+    silence: SKIP,
+  },
+  {
     name: 'stale',
     fix: {
       keys: ['stale:branches', 'stale:worktrees'],

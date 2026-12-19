@@ -176,6 +176,7 @@ The same from a shell: `printf 'FACTORY-FINDING %s\n' '{"key":"orders-by-day","r
 | [`ci`](#ci) | auto | daily | file |
 | [`agentsmd`](#agentsmd) | auto | daily | file |
 | [`readme`](#readme) | auto | daily | file |
+| [`need`](#need) | auto | daily | file |
 | [`stale`](#stale) | on | daily | file |
 | [`deadcode`](#deadcode) | auto | weekly | tool |
 | [`runrules`](#runrules) | auto | daily | file |
@@ -254,6 +255,14 @@ The repo contract for agent files (dotfiles `docs/agents-md.md`): no `CLAUDE.md`
 Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo. The root `README.md` also has no shields licence badge that names a licence other than the one in `LICENSE` (MIT, GPL-3.0 or Apache-2.0; any other text is not judged), and a public GitHub repo has an About line; with `hygiene.readme: sells` it shows a picture (not a badge) before its first shell command or inline `make`/`bun` command. The detail line gives the words outside code of each README; length is reported, never refused.
 
 - **Default:** on when detection finds what it reads: the repo has a `README.md`.
+- **Runs:** in the daily pass and the weekly one; reads tracked files.
+- **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
+
+### need
+
+A published file (Markdown, MDX, Astro, HTML or an `llms.txt`, outside the archive directories) that holds `[NEED`, the mark of a fact nobody supplied. A mention in a code span or fence passes.
+
+- **Default:** on when detection finds what it reads: the repo has a `README.md`, an `llms.txt` or an `astro.config.*`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 

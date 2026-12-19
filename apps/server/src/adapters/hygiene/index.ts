@@ -14,7 +14,7 @@ import {
 } from '../../domains/hygiene/hygiene-model.ts'
 import { exportTree, type RepoLocator, withCheckout } from './checkout.ts'
 import { runFixes } from './fixes/index.ts'
-import { claiming, judgedDocs, livingDocs, trackedMarkdown } from './docs.ts'
+import { claiming, judgedDocs, livingDocs, trackedMarkdown, trackedPublished } from './docs.ts'
 import { defaultTools, gitTry, type Tools } from './git.ts'
 import { candidates } from './history.ts'
 import { advisoriesProbe } from './probes/advisories.ts'
@@ -28,6 +28,7 @@ import { declaredProbe } from './probes/declared.ts'
 import { type Released, depsProbe, installPackages, registryLookup, registryReleased } from './probes/deps.ts'
 import { type Outcome, failed, skipped } from './probes/finding.ts'
 import { linksProbe } from './probes/links.ts'
+import { needProbe } from './probes/need.ts'
 import { projectProbe } from './probes/project.ts'
 import { readmeProbe } from './probes/readme.ts'
 import { retiredProbe } from './probes/retired.ts'
@@ -97,6 +98,8 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
     markdown.catch(() => {})
     const docs = markdown.then(livingDocs)
     docs.catch(() => {})
+    const published = trackedPublished(tools, path).then(livingDocs)
+    published.catch(() => {})
     const quick: Record<Exclude<Probe, 'check' | 'probe' | 'deadcode'>, () => Promise<Outcome>> = {
       advisories: () => advisoriesProbe(tools, path),
       links: async () => linksProbe(path, await docs),
@@ -106,6 +109,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       ci: () => ciProbe(tools, path),
       agentsmd: () => agentsmdProbe(tools, path),
       readme: () => readmeProbe(tools, path, { sells: options.readme === 'sells' }),
+      need: async () => needProbe(path, await published),
       stale: () => staleProbe(tools, path),
       runrules: () => runrulesProbe(tools, path),
       browser: () => browserProbe(tools, path),
