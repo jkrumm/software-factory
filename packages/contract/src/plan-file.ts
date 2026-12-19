@@ -267,7 +267,7 @@ export function parsePlan(
   }
 }
 
-/** The most characters a row's facts may hold before `plan check` says to cut them: the plan page's own limit. */
+/** The most characters a row's facts may hold before `plan check` says to cut them. */
 const FACTS_CHARS = 3000
 
 /** A value's text: a string as it is, anything else as its JSON. */
@@ -277,11 +277,16 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
 const charsOf = (value: unknown): number =>
   Array.isArray(value) ? value.reduce<number>((sum, item) => sum + textOf(item).length, 0) : textOf(value).length
 
-/** The advice on one row's facts: the filer's, then a missing `why` and facts over the plan page's limit. */
+/** A value that says nothing: missing, null, blank, or an empty list or object. */
+const isBlank = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  (Array.isArray(value) ? value.length === 0 : textOf(value).trim() === '' || textOf(value) === '{}')
+
+/** The advice on one row's facts: the filer's, then a missing `why` and facts over the 3,000-character limit. */
 const factsAdvice = (facts: Readonly<Record<string, unknown>>): string[] => {
   const advice = filingAdvice(facts)
-  if (textOf(facts.why).trim() === '')
-    advice.push("facts.why is missing: say why in the owner's words and the evidence")
+  if (isBlank(facts.why)) advice.push("facts.why is missing: say why in the owner's words and the evidence")
   const chars = Object.values(facts).reduce<number>((sum, value) => sum + charsOf(value), 0)
   if (chars > FACTS_CHARS)
     advice.push(`the facts hold ${chars} characters (over ${FACTS_CHARS}): cut to the outcome and the check`)
