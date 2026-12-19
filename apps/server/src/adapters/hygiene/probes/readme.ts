@@ -4,7 +4,9 @@ import { exec, gitOut, gitTry, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
 import { githubRepoOf } from './github-repo.ts'
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)(.*)$/
+// Indent-aware, as links.ts: a fence under a list item sits past three spaces; a closer sits at most three past its opener.
+const FENCE = /^(\s*)(`{3,}|~{3,})\s*([^\s`]*)(.*)$/
+const CLOSE_INDENT = 3
 const SHELL_LANGS = new Set(['sh', 'bash', 'console', 'shell', 'zsh'])
 const INLINE_CODE = /(`+)([^`]+?)\1/g
 const BUN_BUILTINS = new Set([
@@ -169,18 +171,25 @@ export function readmeClaims(text: string, siblings: string[] = []): Claim[] {
   const claims: Claim[] = []
   const lines = text.split('\n')
   const foreign = foreignLines(lines, siblingPattern(siblings))
-  let fence: { mark: string; shell: boolean } | undefined
+  let fence: { mark: string; shell: boolean; indent: number } | undefined
   lines.forEach((raw, index) => {
     const line = index + 1
     if (foreign.has(line)) return
     const opening = FENCE.exec(raw)
     if (opening) {
-      const mark = opening[1] ?? '```'
+      const mark = opening[2] ?? '```'
+      const indent = (opening[1] ?? '').length
       if (!fence) {
-        const lang = (opening[2] ?? '').toLowerCase()
-        const marked = /example|output/i.test(opening[3] ?? '')
-        fence = { mark, shell: SHELL_LANGS.has(lang) && !marked }
-      } else if (mark[0] === fence.mark[0] && mark.length >= fence.mark.length && !opening[2] && !opening[3])
+        const lang = (opening[3] ?? '').toLowerCase()
+        const marked = /example|output/i.test(opening[4] ?? '')
+        fence = { mark, indent, shell: SHELL_LANGS.has(lang) && !marked }
+      } else if (
+        mark[0] === fence.mark[0] &&
+        mark.length >= fence.mark.length &&
+        !opening[3] &&
+        !opening[4] &&
+        indent - fence.indent <= CLOSE_INDENT
+      )
         fence = undefined
       return
     }
@@ -386,15 +395,22 @@ interface Shape {
 /** What the front door of a README shows: images, its first command, licence badges and its length. */
 export function readmeShape(text: string): Shape {
   const shape: Shape = { pictures: [], badges: [], words: 0 }
-  let fence: { mark: string; shell: boolean } | undefined
+  let fence: { mark: string; shell: boolean; indent: number } | undefined
   const prose: string[] = []
   text.split('\n').forEach((raw, index) => {
     const line = index + 1
     const opening = FENCE.exec(raw)
     if (opening) {
-      const mark = opening[1] ?? '```'
-      if (!fence) fence = { mark, shell: SHELL_LANGS.has((opening[2] ?? '').toLowerCase()) }
-      else if (mark[0] === fence.mark[0] && mark.length >= fence.mark.length && !opening[2] && !opening[3])
+      const mark = opening[2] ?? '```'
+      const indent = (opening[1] ?? '').length
+      if (!fence) fence = { mark, indent, shell: SHELL_LANGS.has((opening[3] ?? '').toLowerCase()) }
+      else if (
+        mark[0] === fence.mark[0] &&
+        mark.length >= fence.mark.length &&
+        !opening[3] &&
+        !opening[4] &&
+        indent - fence.indent <= CLOSE_INDENT
+      )
         fence = undefined
       return
     }
