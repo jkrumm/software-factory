@@ -77,6 +77,7 @@ describe('pageOf, isProbe, the limits', () => {
     expect(isProbe('  [probe] leading space')).toBe(true)
     expect(isProbe('\n\t[probe] leading tab and newline')).toBe(true)
     expect(isProbe('a real note [probe]')).toBe(false)
+    expect(isProbe('\u00a0[probe] behind a no-break space')).toBe(false)
   })
 
   test('a closed mark reopens within 14 days; a hold lasts 12 hours', () => {

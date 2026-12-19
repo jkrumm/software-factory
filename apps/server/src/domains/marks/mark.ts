@@ -13,10 +13,10 @@ export const REOPEN_DAYS = 14
 /** How long a terminal holds a repo's sent marks before they are routed again. */
 export const HOLD_HOURS = 12
 /**
- * A comment that starts with `[probe]` after any white space is a test of the path, never routed. One pattern for
- * `isProbe` and the store's SQL (`~`), whose `\s` matches the same white space as JavaScript's for ASCII.
+ * A comment that starts with `[probe]` after any ASCII white space is a test of the path, never routed. One pattern for
+ * `isProbe` and the store's SQL (`~`); the class is spelled out, so both engines read it alike.
  */
-export const PROBE_PATTERN = '^\\s*\\[probe\\]'
+export const PROBE_PATTERN = '^[ \\t\\n\\r\\f\\v]*\\[probe\\]'
 
 export interface BoundingBox {
   x: number
