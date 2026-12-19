@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
-import { namesWorkflow, proveWorkflows, type WorkflowRun, workflowFiles } from '../../src/domains/quality/workflows.ts'
+import {
+  isStaticCheck,
+  namesWorkflow,
+  proveWorkflows,
+  type WorkflowRun,
+  workflowFiles,
+} from '../../src/domains/quality/workflows.ts'
 
 const FLOW = '.github/workflows/demo-apps.yml'
 const HEAD = 'a'.repeat(40)
@@ -76,6 +82,41 @@ test('a successful run on any head, or a line that is not met or names no workfl
   expect(proveWorkflows({ acceptance: stated, workflows: ['.github/workflows/ci.yml'], runs: [], heads: [HEAD] })).toBe(
     stated,
   )
+})
+
+test('a static check of a workflow file needs no run, a line that claims the run still does', () => {
+  const publish = '.github/workflows/publish.yml'
+  const statics = [
+    'actionlint exit 0 on publish.yml',
+    'rg finds every uses: line of publish.yml pinned to a SHA',
+    'the SHA pins in publish.yml are on master',
+    'publish.yml parses and the file reads as intended',
+    'actionlint passes on publish.yml',
+  ]
+  for (const text of statics) {
+    expect(isStaticCheck(text, [publish])).toBe(true)
+    const acceptance = { statements: [{ status: 'met' as const, text }] }
+    expect(proveWorkflows({ acceptance, workflows: [publish], runs: [], heads: [HEAD] })).toBe(acceptance)
+  }
+  for (const text of [
+    'actionlint passes and publish.yml ran green on the head',
+    'publish.yml is green',
+    'the run of publish.yml succeeded, grep shows its log',
+    'publish.yml renders it',
+    'publish.yml passed on the head; actionlint exit 0',
+    'the publish workflow passed, lint clean',
+    'publish.yml deploys the image; the diff is clean',
+  ]) {
+    expect(isStaticCheck(text, [publish])).toBe(false)
+    const proven = proveWorkflows({
+      acceptance: { statements: [{ status: 'met' as const, text }] },
+      workflows: [publish],
+      runs: [],
+      heads: [HEAD],
+    })
+    expect(proven.unproven).toEqual([1])
+  }
+  expect(isStaticCheck('actionlint on run.yml exit 0', ['.github/workflows/run.yml'])).toBe(true)
 })
 
 test('runs that could not be read, or a ship touching no workflow, change nothing', () => {

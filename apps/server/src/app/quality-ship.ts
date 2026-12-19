@@ -258,8 +258,8 @@ async function shippedIn(
 /**
  * A met line on a workflow cites a successful run of it on the shipped head: GitHub is asked for the Actions runs of the
  * head (the commit that merged the change, and the pull request's head, which a workflow filtered to pull requests ran
- * for), and a met line that names a workflow the ship touched with none is stored as not met (`proveWorkflows`). Asked
- * only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
+ * for), and a met line that names a workflow the ship touched, is no static check of it (`isStaticCheck`) and has no run
+ * is stored as not met (`proveWorkflows`). Asked only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
  */
 async function provenAcceptance(
   deps: ShipDeps,
