@@ -13,6 +13,7 @@ const plan = (over: Record<string, unknown>) => ({
   chunks: [],
   closed: [],
   estimateDays: null,
+  pending: null,
   marks: [],
   ...over,
 })
@@ -86,6 +87,20 @@ export const roadmapOf = (now: number) => ({
   ],
   folded: {
     count: 2,
+    items: [
+      {
+        plan: 'alpha/burn-in',
+        title: 'Burn-in',
+        rows: { done: 4, total: 5 },
+        next: new Date(now + 5 * DAY).toISOString(),
+      },
+      {
+        plan: 'beta/reports',
+        title: 'Reports',
+        rows: { done: 2, total: 3 },
+        next: new Date(now + 9 * DAY).toISOString(),
+      },
+    ],
     next: new Date(now + 5 * DAY).toISOString(),
     plans: ['alpha/burn-in', 'beta/reports'],
   },

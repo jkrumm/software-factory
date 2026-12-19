@@ -235,7 +235,7 @@ function inspect(facts: PlanRoadmapFacts, now: Date) {
   const allDated = open.every(({ node }) => dated(node.id))
   const behindAnother = open.some(({ node }) => (waits.get(node.id) ?? []).some((edge) => !byId.has(edge.from)))
   let pending: PlanRoadmapEntry['pending'] = null
-  if (state !== 'paused' && state !== 'waits_on_you' && state !== 'next' && building === 0) {
+  if (state !== 'paused' && state !== 'waits_on_you' && state !== 'next' && building === 0 && classes.ready === 0) {
     if (watching > 0) pending = 'watch'
     else if (allDated) pending = 'date'
     else if (behindAnother) pending = 'programme'

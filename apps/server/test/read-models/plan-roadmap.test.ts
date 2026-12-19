@@ -292,6 +292,9 @@ describe('planRoadmapOf: state words', () => {
       facts('p', { nodes: [issue(1, 'a-b-c', { state: 'watching' }), issue(2, 'a-b-d', { state: 'working' })] }),
     )
     expect(both.entries[0]?.pending).toBeNull()
+    // a row in its Watch beside a row ready to start is still being built
+    const ready = only(facts('p', { nodes: [issue(1, 'a-b-c', { state: 'watching' }), issue(2, 'a-b-d')] }))
+    expect(ready.entries[0]?.pending).toBeNull()
     // a row ready to start, or a plan that waits on the owner, is not pending
     expect(only(facts('p', { nodes: [issue(1, 'a-b-c')] })).entries[0]?.pending).toBeNull()
     // a row behind another plan's row
