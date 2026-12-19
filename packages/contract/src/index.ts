@@ -26,6 +26,7 @@ export * from './vocab.ts'
 export * from './acceptance.ts'
 export * from './verb-docs.ts'
 export * from './view-spec.ts'
+export * from './marks.ts'
 export { VERB_CALLERS } from './generated/verb-callers.ts'
 export {
   AmendBody,
