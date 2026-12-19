@@ -118,7 +118,7 @@ const KPI_WORDS: Record<string, { label: string; format: (value: number) => stri
   step_peak_mib: { label: 'Step peak memory', format: mibWords },
   process_growth_mib: { label: 'Growth of a process', format: mibWords },
   queued_minutes: { label: 'Queue wait minutes', format: (v) => minutesWords(v) },
-  tenant_class_mib: { label: 'Tenant class memory', format: mibWords },
+  tenant_class_mib: { label: 'Standing tenant class memory', format: mibWords },
   tenant_growth_mib: { label: 'Growing tenant memory', format: mibWords },
 }
 

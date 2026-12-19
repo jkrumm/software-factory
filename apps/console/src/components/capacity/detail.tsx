@@ -569,7 +569,7 @@ function CapacityLoop({ model }: { model: CapacityLoopModel }) {
               label: 'Issues closed',
               value: `${perDayWords(model.throughput.total, model.days)} (${model.throughput.total})`,
             },
-            { label: 'Minutes over ceiling', value: String(model.minutesOverCeiling.total) },
+            { label: 'Minutes over load ceiling', value: String(model.minutesOverCeiling.total) },
             {
               label: 'Test slot wait',
               value:
