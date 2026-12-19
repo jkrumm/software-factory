@@ -1702,7 +1702,12 @@ describe('a Decision raised during a review', () => {
 })
 
 describe('errands', () => {
-  const APPROVE = { summary: 'Approve the App Store build', need: 'hands', tried: 'looked for an API key route: none' }
+  const APPROVE = {
+    summary: 'Approve the App Store build',
+    need: 'hands',
+    host: 'portal',
+    tried: 'looked for an API key route: none',
+  }
   const raise = async (issueId: IssueId, raw: Record<string, unknown> = APPROVE) =>
     value(await raiseErrand(deps, { issueId, attempt: 1, raw }))
   const pageCount = async () => rows('checkpoint_pages')
@@ -2196,6 +2201,7 @@ describe('errands', () => {
       summary: 'Run the migration',
       detail: 'Run `make deploy` on the host',
       need: 'hands',
+      host: 'portal',
       tried: 'nothing yet',
     })
     expect(value(await screenErrands(deps))).toEqual([{ errand: raised.errand.id, outcome: 'turned_away' }])
@@ -2272,7 +2278,11 @@ describe('errands', () => {
       ['Point the owner at the verdict: the Report does not show in Needs you', '--repo software-factory'],
     ] as const) {
       const refused = errorOf(
-        await raiseErrand(deps, { issueId, attempt: 1, raw: { summary, need: 'hands', tried: 'nothing' } }),
+        await raiseErrand(deps, {
+          issueId,
+          attempt: 1,
+          raw: { summary, need: 'hands', host: 'portal', tried: 'nothing' },
+        }),
       )
       expect(refused).toMatchObject({ kind: 'invalid' })
       expect(JSON.stringify(refused)).toContain(route)
@@ -2286,6 +2296,7 @@ describe('errands', () => {
     const raised = await raise(issueId, {
       summary: 'Rotate the OAuth consent in the Google console',
       need: 'hands',
+      host: 'portal',
       tried: '`gh api /repos/x` returned 403',
     })
     expect(raised.errand.detail).toBeNull()
@@ -2306,7 +2317,11 @@ describe('errands', () => {
     const issueId = await workingIssue()
     expect(
       errorOf(
-        await raiseErrand(deps, { issueId, attempt: 1, raw: { detail: 'x', need: 'hands', tried: 'a command' } }),
+        await raiseErrand(deps, {
+          issueId,
+          attempt: 1,
+          raw: { detail: 'x', need: 'hands', host: 'portal', tried: 'a command' },
+        }),
       ),
     ).toMatchObject({
       kind: 'missing_field',
@@ -2604,7 +2619,11 @@ describe('decided by rule before the owner (issue 1714)', () => {
   const REPORT = 'mount | grep smbfs'
   const pageCount = async () => rows('checkpoint_pages')
   const raise = async (issueId: IssueId, raw: Record<string, unknown>) =>
-    raiseErrand(deps, { issueId, attempt: 1, raw: { need: 'hands', tried: 'looked for a route: none', ...raw } })
+    raiseErrand(deps, {
+      issueId,
+      attempt: 1,
+      raw: { need: 'hands', ...(raw.cmd ? {} : { host: 'portal' }), tried: 'looked for a route: none', ...raw },
+    })
   let verbCalls: string[][]
   let verbAnswer: () => Result<{ exit: number; output: string }>
 

@@ -49,6 +49,8 @@ const PATH = /(?<![\w/.])\/(?:[\w.@~+-]+\/)+[\w.@~+-]*/g
 
 /** One line without ids: the lead, an Issue; no uuids, shas, record ids; a path as its last segment. */
 export function plainText(text: string): string {
+  // a text that begins with a path keeps its first letter: `/scenarios/expr-n67: broke` is `expr-n67: broke`
+  const keepFirst = text.trimStart().search(PATH) === 0
   let out = text.replace(PATH, (path) => path.split('/').findLast(Boolean) ?? '')
   for (const [pattern, words] of IDS) out = out.replace(pattern, words)
   out = out
@@ -57,7 +59,7 @@ export function plainText(text: string): string {
     .replace(/\s+([,.;:!?])/g, '$1')
     .replace(/\b(the|a|an)\s+\1\b/gi, '$1')
     .trim()
-  return out.charAt(0).toUpperCase() + out.slice(1)
+  return keepFirst ? out : out.charAt(0).toUpperCase() + out.slice(1)
 }
 
 export type LineKind = 'ask' | 'health'

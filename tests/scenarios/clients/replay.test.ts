@@ -90,6 +90,8 @@ beforeAll(async () => {
       'the cable',
       '--need',
       'hands',
+      '--host',
+      'iphone',
       '--tried',
       'looked for a command',
     ],

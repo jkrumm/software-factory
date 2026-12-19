@@ -61,6 +61,10 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
     problems.push('needKey (a short lowercase name: a-z, 0-9, . _ : / -, at most 80 characters)')
   const stated = typeof body.need === 'string' ? body.need.trim() : ''
   const need = (STATED_NEEDS as readonly string[]).includes(stated) ? (stated as StatedNeed) : null
+  if ((need === 'secret' || need === 'hands') && command === null && named !== 'portal' && named !== 'iphone')
+    problems.push(
+      "cmd (the command he runs, copy-ready: --cmd '<command>' --host macbook; or --host portal or --host iphone for a step in a web portal or on the phone)",
+    )
   if (need === null)
     problems.push(
       'need (what it needs from the owner, one of secret, hands or place: --need secret|hands|place; secret is what only he has (the work-account 1Password, a biometric or a password; a personal 1Password ref the mini serves is not: secrets-run read and put), hands a device, a portal or a physical step, place a command that must run on his MacBook)',

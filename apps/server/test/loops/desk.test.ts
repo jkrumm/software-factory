@@ -181,7 +181,11 @@ async function workingIssue(repo = '/w/work-repo-1'): Promise<IssueId> {
 
 const raise = async (issueId: IssueId, raw: Record<string, unknown>) =>
   value(
-    await raiseErrand(deps, { issueId, attempt: 1, raw: { need: 'hands', tried: 'looked for a route: none', ...raw } }),
+    await raiseErrand(deps, {
+      issueId,
+      attempt: 1,
+      raw: { need: 'hands', ...(raw.cmd ? {} : { host: 'portal' }), tried: 'looked for a route: none', ...raw },
+    }),
   )
 const issueRow = async (id: string) => (await db.sql`SELECT * FROM factory.issues WHERE id = ${id}`)[0]
 const errandRow = async (id: string) => (await db.sql`SELECT * FROM factory.errands WHERE id = ${id}`)[0]
@@ -854,7 +858,12 @@ describe('the desk pass', () => {
           ? [{ id: '20261114T031243-30967', text: 'Raise kern.maxvnodes', cmd: 'make maxvnodes-install' }]
           : [],
       )
-    const raw = { need: 'hands', tried: 'looked for a route: none', summary: 'Approve the queued dialog' }
+    const raw = {
+      need: 'hands',
+      host: 'portal',
+      tried: 'looked for a route: none',
+      summary: 'Approve the queued dialog',
+    }
     const refused = await raiseErrand(deps, { issueId, attempt: 1, raw })
     expect(!refused.ok && refused.error).toMatchObject({ kind: 'invalid' })
     const detail = !refused.ok && 'detail' in refused.error ? refused.error.detail : ''
@@ -864,7 +873,7 @@ describe('the desk pass', () => {
     expect(await db.sql`SELECT id FROM factory.errands`).toEqual([])
     // with the command it is raised
     const raised = value(
-      await raiseErrand(deps, { issueId, attempt: 1, raw: { ...raw, cmd: 'make maxvnodes-install' } }),
+      await raiseErrand(deps, { issueId, attempt: 1, raw: { ...raw, host: 'macbook', cmd: 'make maxvnodes-install' } }),
     )
     expect(raised.errand).toMatchObject({ command: 'make maxvnodes-install', host: 'macbook' })
   })

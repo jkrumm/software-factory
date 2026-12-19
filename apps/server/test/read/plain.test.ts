@@ -25,6 +25,13 @@ describe('plain words', () => {
     expect(plainText('see issue_7')).toBe('See an Issue')
   })
 
+  test('a text that begins with a path keeps the first letter of what follows it; other starts are capitalised', () => {
+    expect(plainText('/scenarios/expr-n67: broke')).toBe('expr-n67: broke')
+    expect(plainText('  /Users/me/code/Makefile fails')).toBe('Makefile fails')
+    expect(plainText('see /scenarios/expr-n67')).toBe('See expr-n67')
+    expect(plainText('the lead waits')).toBe('The lead waits')
+  })
+
   test('cut ends at a word, the first sentence stops at its full stop', () => {
     expect(cut('one two three four five six', 15)).toBe('one two three…')
     expect(firstSentence('Fix the login. Then more words follow.')).toBe('Fix the login.')

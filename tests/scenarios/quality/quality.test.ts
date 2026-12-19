@@ -393,6 +393,8 @@ describe('ship: after an Errand', () => {
         'the cable',
         '--need',
         'hands',
+        '--host',
+        'iphone',
         '--tried',
         'a command',
         '--format',
