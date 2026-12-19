@@ -145,6 +145,9 @@ describe('a Send with no hold', () => {
     expect((await submit()).ok).toBe(false)
     expect(must(await store.get(must(mark).n))).toMatchObject({ issueId: null, holder: null })
     refusing = false
+    // a repeat inside the first Send's own routing window waits: that Send may still be typing or filing
+    expect(value(await submit())).toMatchObject({ marks: 0, routed: 'none' })
+    clock.advance(2 * MINUTE)
     expect(value(await submit())).toMatchObject({ marks: 0, routed: 'issue', issue: 1 })
     expect(filed).toHaveLength(1)
     expect(must(await store.get(must(mark).n)).issueId).toBe(issueId(1))

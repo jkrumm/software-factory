@@ -80,7 +80,7 @@ and no OpenAPI route.
   his comments verbatim. A `[probe]` mark is never routed. `routeUnrouted` (a batch unrouted for 60 s, or held by a hold that
   ended with the mark unanswered) and `refileMarks` (an Issue's marks that ended unanswered: filed again once, then lost)
   have no caller yet (row marks-agent-gate adds it); a repeated Send meanwhile routes its page's newest batch again if
-  that has neither Issue nor holder.
+  that has neither Issue nor holder after 60 s.
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
   is at most 256 KiB (413).
 

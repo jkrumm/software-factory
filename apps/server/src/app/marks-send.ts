@@ -176,7 +176,11 @@ export function marksSend(deps: MarksSendDeps) {
         return routed.ok ? ok(answerOf(batch, taken.length, routed.value)) : routed
       }
       // a batch whose first routing failed has no Issue and no holder yet: the repeat takes it again, under the same keys
-      const waiting = earlier.filter((mark) => mark.issueId === null && mark.holder === null)
+      // older than the window routeUnrouted uses: a first Send still typing or filing has not recorded either yet
+      const settled = clock.now().getTime() - UNROUTED_GRACE_MS
+      const waiting = earlier.filter(
+        (mark) => mark.issueId === null && mark.holder === null && (mark.sentAt?.getTime() ?? 0) < settled,
+      )
       const earlierBatch = earlier[0]?.batch
       if (earlierBatch && waiting.length > 0) {
         const routed = await routeBatch({
