@@ -47,7 +47,7 @@ export function WaitsOnYou({ now }: { now: number }) {
     <ListCard
       name="pulse-waits"
       title="Waits on you"
-      info="Your Errands, Decisions, reviews and gates and the holds you set, the one that holds the most first, then the product that runs dry first. At most five, four at the desk and three on a tablet, then how many more of yours there are; a line opens its card on Needs you."
+      info="What needs your answer or your hands, the most blocking first."
       label="what waits on you"
       query={query}
       empty={lines.length === 0}

@@ -297,7 +297,7 @@ test('the judge ledger reads the API: a row per judge with its answers, how many
   }>(apiUrl, '/v1/judgments?days=30')
   await page.goto('/factory')
   await openFolds(page)
-  const table = page.getByRole('table', { name: "What became of each judge's answers" })
+  const table = page.getByRole('table', { name: "Outcome of each judge's answers" })
   const rows = table.locator('tr[data-judge]')
   await expect(rows).toHaveCount(model.judges.length)
   for (const [i, judge] of model.judges.entries()) {

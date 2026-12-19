@@ -45,7 +45,7 @@ export function ToRead({ now }: { now: number }) {
       name="pulse-read"
       title="To read"
       label="the reading list"
-      info="Reports written for you, and collections of them, that are new or revised since you read them, the newest change first. A line opens it; Reading lists them all."
+      info="New or changed since you last read them."
       query={phase}
       empty={data.toRead.length === 0}
       cause={EMPTY_CAUSE.toRead}

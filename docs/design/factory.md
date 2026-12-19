@@ -30,3 +30,7 @@ window. Friction: row = kind; count against the window before.
 
 **Old addresses.** `/capacity`, `/targets`, `/accounts`, `/throughput`, `/improve` and `/projects` (to `#projects`) redirect here with their filters
 (`tests/e2e/shell.e2e.ts`).
+
+## What the line says
+
+**Team.** The lamp is lit only while a shift runs. A grey line ended with nothing done. The week's spend shows once it passes 80 % of the member's budget.

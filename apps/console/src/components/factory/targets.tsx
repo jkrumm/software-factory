@@ -234,7 +234,7 @@ function JudgmentsSection({ model }: { model: JudgmentsModel | undefined }) {
           <p className="text-sm text-muted-foreground">Loading</p>
         ) : (
           <PanelTable
-            caption="What became of each judge's answers"
+            caption="Outcome of each judge's answers"
             heads={['Judge', 'Answers', 'Decided', 'Stood', 'Too early to say', 'Did not stand', 'Share']}
           >
             {model.judges.flatMap((ledger) => {
@@ -400,7 +400,7 @@ function SeatSection({ model }: { model: SeatsModel }) {
       <Section level={3} title="By seat" aside="Issues by the seat their first lead ran on">
         <div className="grid gap-2">
           <PanelTable
-            caption="Issues whose first lead started in the window, by the seat it ran on"
+            caption="Issues by first lead's seat"
             heads={[
               <span key="seat" className="inline-flex items-center gap-1">
                 Seat
@@ -434,11 +434,7 @@ function SeatSection({ model }: { model: SeatsModel }) {
           title="What the light seat delivers"
           aside="Four figures beside the lead row's, over the window"
         >
-          <PanelTable
-            caption="The light seat's delivery against the lead row's, over the window"
-            heads={['Figure', 'Light', 'Lead']}
-            wrap
-          >
+          <PanelTable caption="Light seat against lead seat" heads={['Figure', 'Light', 'Lead']} wrap>
             {deliveryRows(delivery).map((row) => (
               <tr key={row.key} className="border-t align-top">
                 <th scope="row" className={ROW_HEAD}>
