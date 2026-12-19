@@ -1,7 +1,6 @@
 import type { CheckRunner, MacbookVerbPort } from '../../domains/errands/ports.ts'
 import { macbookVerbOf } from '../../domains/errands/need.ts'
 import { CHECK_OUTPUT_MAX, type CheckRun } from '../../domains/errands/request.ts'
-import { scrub } from '../../kernel/scrub.ts'
 import { EXIT_TIMEOUT } from '../process.ts'
 
 /** The gate ends a report's output with `[exit N]`: the command's own exit, whatever the verb itself exited with. */
@@ -32,8 +31,7 @@ export function macbookCheckRunner(options: { shell: CheckRunner; macbook: Macbo
       if (verb?.verb !== 'report') return options.shell.run(command)
       const done = await options.macbook.run(verb, { timeoutMs: MACBOOK_CHECK_HANG_MS })
       if (!done.ok) return unrunnable(`the MacBook could not be asked: ${done.error.detail}`)
-      const { exit } = done.value
-      const output = scrub(done.value.output)
+      const { exit, output } = done.value
       if (exit === EXIT_TIMEOUT) return unrunnable(`report ${verb.name} timed out`, true)
       if (exit !== 0) return unrunnable(output || `the MacBook's gate answered exit ${exit} to report ${verb.name}`)
       const ended = REPORT_EXIT.exec(output)

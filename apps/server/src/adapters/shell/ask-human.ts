@@ -3,6 +3,7 @@ import { SCREEN_STATES } from '../../domains/errands/desk.ts'
 import type { MacbookVerbPort, PushPort, SyncPort } from '../../domains/errands/ports.ts'
 import { verbWords } from '../../domains/errands/need.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
+import { scrub } from '../../kernel/scrub.ts'
 import { type Run, runProcess } from '../process.ts'
 import { uncounted } from '../../kernel/pass-time.ts'
 
@@ -78,7 +79,8 @@ export function askHumanVerbs(options: { host: string | null; run?: Run }): Macb
       try {
         const argv = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', options.host, ...verbWords(verb)]
         const done = await uncounted(() => run(argv, call?.timeoutMs ?? VERB_TIMEOUT_MS, { group: true }))
-        return ok({ exit: done.exitCode, output: done.stdout })
+        // scrubbed here, before any caller clips it: a key cut in two no longer looks like one
+        return ok({ exit: done.exitCode, output: scrub(done.stdout) })
       } catch (cause) {
         return err(portError('gone', `ssh could not start: ${String(cause).slice(0, 200)}`))
       }

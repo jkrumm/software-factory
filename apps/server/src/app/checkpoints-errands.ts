@@ -21,7 +21,6 @@ import {
 import { closedNote, SCREENED_SOURCES } from '../domains/errands/request.ts'
 import { verbFor, verbRoute } from '../domains/errands/triage.ts'
 import { firstErrorLine, outputNote } from '../kernel/run.ts'
-import { scrub } from '../kernel/scrub.ts'
 import { deepLink, errandPage } from '../domains/checkpoints/page.ts'
 import type { ErrandRecord, MacbookVerbPort } from '../domains/errands/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -336,8 +335,7 @@ async function viaMacbook(
  * An Errand the factory ran itself through a fixed MacBook verb ends `done` (closed by the loop, never by the owner): the Issue
  * that waits on it, and every Issue that joined it, hear what the verb printed. False when it closed under the call.
  */
-async function finishRan(deps: CheckpointLoopDeps, id: ErrandId, printed: string): Step<boolean> {
-  const ran = scrub(printed)
+async function finishRan(deps: CheckpointLoopDeps, id: ErrandId, ran: string): Step<boolean> {
   return deps.uow.run<boolean, CheckpointError>(async (stores) => {
     const found = await openUnder(stores, deps, id)
     if (found === 'dropped' || found === 'finished') return ok(false)
