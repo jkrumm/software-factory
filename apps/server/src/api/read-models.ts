@@ -248,7 +248,11 @@ const POLLED_FRESH_MS = 30_000
 const POLL_HEADER = 'x-factory-poll'
 export const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
 /** the polled runs keep the answer of a poll only: their keys end in `|poll` */
-export const polled = { keepMs: POLLED_FRESH_MS, staleMs: STALE_SERVE_MS, keeps: (key: string) => key.endsWith('|poll') }
+export const polled = {
+  keepMs: POLLED_FRESH_MS,
+  staleMs: STALE_SERVE_MS,
+  keeps: (key: string) => key.endsWith('|poll'),
+}
 
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14

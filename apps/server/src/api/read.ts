@@ -41,166 +41,167 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
    * (`x-factory-poll`) is also served a finished answer for 30 s, never one older than a person's write (`noteWrite`).
    * Every other reader (the CLI, a script) reads fresh.
    */
-  const issuesRun = sharedRun(
-    async (key: string) => {
-      if (!read) return null
-      const ask = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as Parameters<ReadApi['issues']>[0]
-      return ReadIssueCards.parse({ issues: await read.issues(ask) })
-    },
-    polled,
-  )
-  return new Elysia({ prefix: '/v1' })
-    .get(
-      '/overview',
-      async ({ request }) =>
-        read ? Response.json(ReadOverview.parse(await read.overview(surfaceOf(request)))) : unavailable(),
-      {
-        response: { 200: ReadOverview, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.overview',
-          summary: 'counts, what waits on the owner, health lines, accounts, the queue state and the open Issues',
+  const issuesRun = sharedRun(async (key: string) => {
+    if (!read) return null
+    const ask = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as Parameters<ReadApi['issues']>[0]
+    return ReadIssueCards.parse({ issues: await read.issues(ask) })
+  }, polled)
+  return (
+    new Elysia({ prefix: '/v1' })
+      .get(
+        '/overview',
+        async ({ request }) =>
+          read ? Response.json(ReadOverview.parse(await read.overview(surfaceOf(request)))) : unavailable(),
+        {
+          response: { 200: ReadOverview, ...errorResponses(503) },
+          detail: {
+            operationId: 'read.overview',
+            summary: 'counts, what waits on the owner, health lines, accounts, the queue state and the open Issues',
+          },
         },
-      },
-    )
-    .get(
-      '/issues',
-      async ({ request, query }) => {
-        if (!read) return unavailable()
-        const ask = {
-          ...surfaceOf(request),
-          // a session asks what became of what it filed, so its list holds the closed ones too
-          scope: query.state ?? (query['filer-session'] === undefined ? 'open' : 'all'),
-          filerSession: query['filer-session'],
-          limit: query.limit,
-          repo: query.repo,
-        }
-        // JSON drops the undefined fields, so equal asks make one key
-        const cards = await issuesRun(`${JSON.stringify(ask)}|${pollMode(request)}`)
-        return cards ? Response.json(cards) : unavailable()
-      },
-      {
-        query: z.object({
-          state: z.enum(['open', 'closed', 'all']).optional(),
-          limit: z.coerce.number().int().min(1).max(500).optional(),
-          repo: z.string().min(1).max(200).optional(),
-          'filer-session': z.string().min(1).max(128).optional(),
-        }),
-        response: { 200: ReadIssueCards, ...errorResponses(400, 503) },
-        detail: {
-          operationId: 'issue.list',
-          summary:
-            'Issue cards, newest activity first; --filer-session <id> lists what that session filed, closed ones too unless --state says otherwise',
+      )
+      .get(
+        '/issues',
+        async ({ request, query }) => {
+          if (!read) return unavailable()
+          const ask = {
+            ...surfaceOf(request),
+            // a session asks what became of what it filed, so its list holds the closed ones too
+            scope: query.state ?? (query['filer-session'] === undefined ? 'open' : 'all'),
+            filerSession: query['filer-session'],
+            limit: query.limit,
+            repo: query.repo,
+          }
+          // JSON drops the undefined fields, so equal asks make one key
+          const cards = await issuesRun(`${JSON.stringify(ask)}|${pollMode(request)}`)
+          return cards ? Response.json(cards) : unavailable()
         },
-      },
-    )
-    .get(
-      '/issues/:id',
-      async ({ request, params }) => {
-        if (!read) return unavailable()
-        if (!issueRefOf(params.id))
-          return failure(
-            400,
-            `${params.id} is not an Issue (issue_12 or 12); a plan row's key (ren-...) is no Issue id: \`factory plan show <project>\` lists each row with its Issue`,
-            'invalid_request',
-          )
-        const detail = await read.issue({ ...surfaceOf(request), id: params.id })
-        return detail
-          ? Response.json(ReadIssueDetail.parse(detail))
-          : failure(404, `no Issue ${params.id}`, 'not_found')
-      },
-      {
-        params: Id,
-        response: { 200: ReadIssueDetail, ...errorResponses(400, 404, 503) },
-        detail: {
-          operationId: 'issue.show',
-          summary: 'one Issue with its timeline, evidence, asks and sessions (issue_12 or 12)',
-        },
-      },
-    )
-    .get(
-      '/sessions',
-      async ({ request, query }) => {
-        if (!read) return unavailable()
-        const page = await read.sessions({
-          ...surfaceOf(request),
-          issue: query.issue,
-          role: query.role,
-          live: query.live === '1',
-          limit: query.limit,
-          ...(query.before === undefined ? {} : { before: new Date(query.before) }),
-        })
-        if (page === null) return failure(400, `${query.issue} is not an Issue (issue_12 or 12)`, 'invalid_request')
-        return Response.json(ReadSessionCards.parse(page))
-      },
-      {
-        query: z.object({
-          issue: z.string().meta(ISSUE_ID_META).optional(),
-          role: z.string().optional(),
-          live: z.enum(['1']).optional(),
-          limit: z.coerce.number().int().min(1).max(1000).optional(),
-          before: z.string().datetime().optional().meta({
-            description:
-              'the `next` of the previous page: only attempts first tried before this instant (newest first)',
+        {
+          query: z.object({
+            state: z.enum(['open', 'closed', 'all']).optional(),
+            limit: z.coerce.number().int().min(1).max(500).optional(),
+            repo: z.string().min(1).max(200).optional(),
+            'filer-session': z.string().min(1).max(128).optional(),
           }),
-        }),
-        response: { 200: ReadSessionCards, ...errorResponses(400, 503) },
-        detail: {
-          operationId: 'read.sessions',
-          summary:
-            "lead sessions: an Issue's, or the newest 200 (limit up to 1000); live=1 leaves ended ones out; `next` is the `before` of the next page",
+          response: { 200: ReadIssueCards, ...errorResponses(400, 503) },
+          detail: {
+            operationId: 'issue.list',
+            summary:
+              'Issue cards, newest activity first; --filer-session <id> lists what that session filed, closed ones too unless --state says otherwise',
+          },
         },
-      },
-    )
-    .get(
-      '/sessions/:id',
-      async ({ request, params }) => {
-        if (!read) return unavailable()
-        const card = await read.session({ ...surfaceOf(request), id: params.id })
-        return card ? Response.json(ReadSessionCard.parse(card)) : failure(404, `no session ${params.id}`, 'not_found')
-      },
-      {
-        params: Id,
-        response: { 200: ReadSessionCard, ...errorResponses(404, 503) },
-        detail: { operationId: 'read.session', summary: 'one lead session by its key (lead-<n>-<attempt>)' },
-      },
-    )
-    .get(
-      '/health',
-      async ({ request }) =>
-        read ? Response.json(ReadHealthList.parse({ health: await read.health(surfaceOf(request)) })) : unavailable(),
-      {
-        response: { 200: ReadHealthList, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.health',
-          summary: 'lines that need a look: the door, accounts, loops, a blocked checkout',
+      )
+      .get(
+        '/issues/:id',
+        async ({ request, params }) => {
+          if (!read) return unavailable()
+          if (!issueRefOf(params.id))
+            return failure(
+              400,
+              `${params.id} is not an Issue (issue_12 or 12); a plan row's key (ren-...) is no Issue id: \`factory plan show <project>\` lists each row with its Issue`,
+              'invalid_request',
+            )
+          const detail = await read.issue({ ...surfaceOf(request), id: params.id })
+          return detail
+            ? Response.json(ReadIssueDetail.parse(detail))
+            : failure(404, `no Issue ${params.id}`, 'not_found')
         },
-      },
-    )
-    // The stream is server-sent events, not a JSON answer the CLI generator can parse: hidden from the document.
-    .get(
-      '/stream',
-      async ({ request, query }) => {
-        if (!read) return unavailable()
-        const issue = query.issue === undefined ? undefined : issueRefOf(query.issue)
-        if (issue === null) return failure(400, `${query.issue} is not an Issue (issue_12 or 12)`, 'invalid_request')
-        const abort = new AbortController()
-        request.signal.addEventListener('abort', () => abort.abort())
-        try {
-          const events = await read.stream({
-            since: query.since ?? request.headers.get('last-event-id') ?? undefined,
-            issue,
-            // the stream also ends at the server's stop: it would never answer by itself
-            signal: draining ? AbortSignal.any([abort.signal, draining]) : abort.signal,
+        {
+          params: Id,
+          response: { 200: ReadIssueDetail, ...errorResponses(400, 404, 503) },
+          detail: {
+            operationId: 'issue.show',
+            summary: 'one Issue with its timeline, evidence, asks and sessions (issue_12 or 12)',
+          },
+        },
+      )
+      .get(
+        '/sessions',
+        async ({ request, query }) => {
+          if (!read) return unavailable()
+          const page = await read.sessions({
+            ...surfaceOf(request),
+            issue: query.issue,
+            role: query.role,
+            live: query.live === '1',
+            limit: query.limit,
+            ...(query.before === undefined ? {} : { before: new Date(query.before) }),
           })
-          return streamResponse(events, abort)
-        } catch (error) {
-          if (error instanceof CursorGone) return gone(error)
-          throw error
-        }
-      },
-      {
-        query: z.object({ since: z.string().optional(), issue: z.string().meta(ISSUE_ID_META).optional() }),
-        detail: { hide: true },
-      },
-    )
+          if (page === null) return failure(400, `${query.issue} is not an Issue (issue_12 or 12)`, 'invalid_request')
+          return Response.json(ReadSessionCards.parse(page))
+        },
+        {
+          query: z.object({
+            issue: z.string().meta(ISSUE_ID_META).optional(),
+            role: z.string().optional(),
+            live: z.enum(['1']).optional(),
+            limit: z.coerce.number().int().min(1).max(1000).optional(),
+            before: z.string().datetime().optional().meta({
+              description:
+                'the `next` of the previous page: only attempts first tried before this instant (newest first)',
+            }),
+          }),
+          response: { 200: ReadSessionCards, ...errorResponses(400, 503) },
+          detail: {
+            operationId: 'read.sessions',
+            summary:
+              "lead sessions: an Issue's, or the newest 200 (limit up to 1000); live=1 leaves ended ones out; `next` is the `before` of the next page",
+          },
+        },
+      )
+      .get(
+        '/sessions/:id',
+        async ({ request, params }) => {
+          if (!read) return unavailable()
+          const card = await read.session({ ...surfaceOf(request), id: params.id })
+          return card
+            ? Response.json(ReadSessionCard.parse(card))
+            : failure(404, `no session ${params.id}`, 'not_found')
+        },
+        {
+          params: Id,
+          response: { 200: ReadSessionCard, ...errorResponses(404, 503) },
+          detail: { operationId: 'read.session', summary: 'one lead session by its key (lead-<n>-<attempt>)' },
+        },
+      )
+      .get(
+        '/health',
+        async ({ request }) =>
+          read ? Response.json(ReadHealthList.parse({ health: await read.health(surfaceOf(request)) })) : unavailable(),
+        {
+          response: { 200: ReadHealthList, ...errorResponses(503) },
+          detail: {
+            operationId: 'read.health',
+            summary: 'lines that need a look: the door, accounts, loops, a blocked checkout',
+          },
+        },
+      )
+      // The stream is server-sent events, not a JSON answer the CLI generator can parse: hidden from the document.
+      .get(
+        '/stream',
+        async ({ request, query }) => {
+          if (!read) return unavailable()
+          const issue = query.issue === undefined ? undefined : issueRefOf(query.issue)
+          if (issue === null) return failure(400, `${query.issue} is not an Issue (issue_12 or 12)`, 'invalid_request')
+          const abort = new AbortController()
+          request.signal.addEventListener('abort', () => abort.abort())
+          try {
+            const events = await read.stream({
+              since: query.since ?? request.headers.get('last-event-id') ?? undefined,
+              issue,
+              // the stream also ends at the server's stop: it would never answer by itself
+              signal: draining ? AbortSignal.any([abort.signal, draining]) : abort.signal,
+            })
+            return streamResponse(events, abort)
+          } catch (error) {
+            if (error instanceof CursorGone) return gone(error)
+            throw error
+          }
+        },
+        {
+          query: z.object({ since: z.string().optional(), issue: z.string().meta(ISSUE_ID_META).optional() }),
+          detail: { hide: true },
+        },
+      )
+  )
 }

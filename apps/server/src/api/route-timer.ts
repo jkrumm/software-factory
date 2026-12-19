@@ -131,12 +131,17 @@ export function routeTimer(options: { windowMs?: number; warmupMs?: number; now?
           const pattern = route || 'unmatched'
           // the caller class (owner, agent, read, ...), never a token or a name: it says who the slow route's traffic is
           const caller = knownCallerOf(request) ?? 'none'
-          reportLine('warn', `slow answer: ${request.method} ${pattern} took ${ms} ms (caller ${caller})`, 'api.slow_answer', {
-            'http.method': request.method,
-            'factory.caller': caller,
-            'http.route': pattern,
-            'duration.ms': ms,
-          })
+          reportLine(
+            'warn',
+            `slow answer: ${request.method} ${pattern} took ${ms} ms (caller ${caller})`,
+            'api.slow_answer',
+            {
+              'http.method': request.method,
+              'factory.caller': caller,
+              'http.route': pattern,
+              'duration.ms': ms,
+            },
+          )
         }
         if (answered.length > MAX_SAMPLES * 2) prune(at)
       }),

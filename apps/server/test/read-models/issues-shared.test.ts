@@ -39,7 +39,11 @@ test('GET /v1/issues: identical concurrent asks share one run, different asks do
   const { runs, get } = newApp()
   await Promise.all(Array.from({ length: 20 }, () => get('?state=open&limit=40')))
   expect(runs).toHaveLength(1)
-  await Promise.all([get('?state=open&limit=40'), get('?state=open&limit=41'), get('?state=open&limit=40', { token: TOKENS.read })])
+  await Promise.all([
+    get('?state=open&limit=40'),
+    get('?state=open&limit=41'),
+    get('?state=open&limit=40', { token: TOKENS.read }),
+  ])
   expect(runs.map((run) => [run.redact, run.limit])).toEqual([
     [false, 40],
     [false, 40],
