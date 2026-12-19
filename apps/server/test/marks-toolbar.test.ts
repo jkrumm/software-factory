@@ -19,7 +19,8 @@ const uses = new Proxy(
   { get: () => () => Promise.reject(new Error('the toolbar route calls no use case')) },
 ) as MarksWire
 
-const handle = (toolbar: string) => marksHandler({ uses, signal: drain.signal, toolbar })
+const handle = (toolbar: string) =>
+  marksHandler({ uses, send: { submit: () => Promise.reject(new Error('unused')) }, signal: drain.signal, toolbar })
 const get = (toolbar: string, headers: Record<string, string> = {}, method = 'GET') =>
   handle(toolbar)(new Request(URL_OF, { method, headers }))
 
