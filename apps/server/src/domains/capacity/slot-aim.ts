@@ -176,7 +176,7 @@ export const LEAD_AIM_STEP_MS = 2 * 60_000
 export interface LeadAim {
   target: number
   since: Date | null
-  /** the count before memory trouble lowered it, kept while the slot aim has not returned; absent otherwise */
+  /** the count before memory trouble lowered it, kept while the slot aim is below its earlier count and still keeps it; absent otherwise */
   returnTo?: number
   /**
    * the memory episode: the leads running when it began, and the last minute that read trouble. Kept until memory has
@@ -261,7 +261,8 @@ function episodeHold(episode: LeadAim['episode'], target: number): string | null
 
 /**
  * One minute of the lead aim: `leadAimMove`, held back by a pending memory episode (`episodeHold`) and by the slot aim
- * (`slotHold`), and the count it stood at before memory trouble, kept until the slot aim is back.
+ * (`slotHold`), and the count it stood at before memory trouble, kept until the slot aim is back at its
+ * earlier count or forgets it.
  */
 export function leadAimStep(state: LeadAim | null, signals: LeadAimSignals): { state: LeadAim; reason: string } {
   const episode = episodeAt(state, signals)
