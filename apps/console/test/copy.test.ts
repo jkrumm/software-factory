@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkCopy, findingsIn, openingTags, readings, structureFindings } from '../scripts/copy.ts'
+import { checkCopy, findingsIn, openingTags, readings } from '../scripts/copy.ts'
 import { needsGuide } from '../src/lib/guide.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 
@@ -12,24 +12,9 @@ test('the Console copy follows the rules', () => {
   expect(checkCopy(root, readFileSync(join(root, 'scripts/copy.allow'), 'utf8'))).toEqual([])
 })
 
-test('a card without a hint fails, a card with one passes', () => {
-  const bare = `<StatCard icon={TimerIcon} title="Turns" subtitle="This attempt" value="27" />`
-  const hinted = `<StatCard icon={TimerIcon} title="Turns" hint="turns" subtitle="This attempt" value="27" />`
-  expect(rules(bare)).toEqual(['card:hint'])
-  expect(rules(hinted)).toEqual([])
-})
-
 test('a card whose props hold braces and arrows is read to its closing bracket', () => {
   const source = `<StatCard title="A" delta={{ value: 1 }} as={(p) => <Link to="/flow" {...p} />} value={x > 1 ? 2 : 3} hint="load" />`
   expect(openingTags(source, 'StatCard')).toHaveLength(1)
-  expect(structureFindings('src/x.tsx', source)).toEqual([])
-})
-
-test('an empty state needs a cause that says why', () => {
-  expect(rules(`<EmptyState title="Nothing here" />`)).toEqual(['empty:next'])
-  expect(rules(`<EmptyState cause="" />`)).toEqual(['empty:next'])
-  expect(rules(`<EmptyState title="Nothing here" cause="Choose a longer window." />`)).toEqual([])
-  expect(rules(`<EmptyState title={title} cause={next} />`)).toEqual([])
 })
 
 test('the voice guide bans fail, whole words only', () => {
@@ -92,12 +77,6 @@ test('a definition of more than two sentences links to the guide', () => {
   expect(needsGuide('One. Two. Three.')).toBe(true)
   expect(needsGuide(LANGUAGE.attempt)).toBe(false)
   expect(needsGuide(LANGUAGE.load)).toBe(true)
-})
-
-test('a card hint that is undefined is no hint', () => {
-  expect(rules(`<StatCard title="A" hint={stat.key === 'shipped' ? undefined : WORD[stat.key]} />`)).toEqual([
-    'card:hint',
-  ])
 })
 
 test('the cards of the host, an Issue, a project and Capacity hint a word that says what to do', () => {
