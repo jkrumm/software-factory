@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { MarkAnnotationBody, MarkAnswers, MarkCommentBody, MarkRef, MarkSessionBody } from '@software-factory/contract'
 import type * as z from 'zod'
@@ -7,6 +8,7 @@ import { issueNumber } from '../kernel/ids.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { streamResponse } from '../read/stream.ts'
+import { compressResponse } from './compress.ts'
 import { boundedBody } from './console.ts'
 
 export interface MarksHandlerOptions {
@@ -16,7 +18,13 @@ export interface MarksHandlerOptions {
   /** how often an event stream reads the session's marks, and how long it goes without a ping */
   pollMs?: number
   pingMs?: number
+  /** the built toolbar script; the marks-bar package's `dist/toolbar.js` unless a test names another */
+  toolbar?: string
 }
+
+/** `<repo root>/packages/marks-bar/dist/toolbar.js`: this file is `<repo root>/apps/server/src/api/marks.ts`. */
+const TOOLBAR_FILE = join(import.meta.dir, '..', '..', '..', '..', 'packages', 'marks-bar', 'dist', 'toolbar.js')
+const TOOLBAR_PATH = '/marks/toolbar.js'
 
 const MAX_BODY = 256 * 1024
 
@@ -235,8 +243,47 @@ export function marksHandler(options: MarksHandlerOptions): (request: Request) =
     { path: /^answers$/, methods: { GET: answers } },
   ]
 
+  /** The sha-256 of the file, read again only when its size or time changes. */
+  const tags = new Map<string, { stamp: string; etag: string }>()
+  const etagOf = async (file: string, stamp: string, source: Bun.BunFile): Promise<string> => {
+    const known = tags.get(file)
+    if (known?.stamp === stamp) return known.etag
+    const etag = `"${new Bun.CryptoHasher('sha256').update(await source.arrayBuffer()).digest('hex')}"`
+    tags.set(file, { stamp, etag })
+    return etag
+  }
+
+  /** `GET /marks/toolbar.js`: the one script that puts the toolbar on a page. It revalidates by ETag on every load. */
+  const toolbar = async (request: Request): Promise<Response> => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      throw new Refused(405, 'method not allowed', { allow: 'GET, HEAD' })
+    }
+    const file = options.toolbar ?? TOOLBAR_FILE
+    const source = Bun.file(file)
+    if (!(await source.exists())) throw new Refused(503, 'the toolbar is not built')
+    const etag = await etagOf(file, `${source.size}|${source.lastModified}`, source)
+    const headers = new Headers({
+      'content-type': 'text/javascript; charset=utf-8',
+      etag,
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    })
+    const sent = (request.headers.get('if-none-match') ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''))
+    if (sent.includes(etag) || sent.includes('*')) return new Response(null, { status: 304, headers })
+    if (request.method === 'HEAD') {
+      headers.set('content-length', String(source.size))
+      return new Response(null, { headers })
+    }
+    return compressResponse(request, new Response(source, { headers }), {
+      file,
+      size: source.size,
+      modified: source.lastModified,
+    })
+  }
+
   const answer = async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
+    if (url.pathname === TOOLBAR_PATH) return toolbar(request)
     const [, repo, rest] = /^\/marks\/r\/([^/]+)\/(.*)$/.exec(url.pathname) ?? []
     if (repo === undefined || rest === undefined) throw notFound()
     if (!(await got(uses.knows(repo)))) throw new Refused(404, 'unknown repo')

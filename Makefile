@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -9,6 +9,7 @@ help:
 	@echo "make docs-check  the README's shape (its six pictures, no fenced block, under 1,500 words, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
 	@echo "make accounts-bundle  build packages/accounts into one file (packages/accounts/dist/claude-account, ACCOUNTS_OUT=<path>) that runs with bun alone: the claude-account for a machine without the factory"
+	@echo "make marks-bar  build the toolbar script of packages/marks-bar (packages/marks-bar/dist/toolbar.js), the file the marks listener serves at /marks/toolbar.js"
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
@@ -132,6 +133,8 @@ check-static-steps:
 	@bunx --no-install tsc --noEmit
 	@echo "==> typecheck accounts (packages/accounts: the ported picker keeps its own index access rule)"
 	@bunx --no-install tsc -p packages/accounts/tsconfig.json --noEmit
+	@echo "==> typecheck marks-bar (packages/marks-bar: a page's script, so the DOM library)"
+	@bunx --no-install tsc -p packages/marks-bar/tsconfig.json --noEmit
 	@echo "==> typecheck console (apps/console)"
 	@bun run --cwd apps/console typecheck
 	@echo "==> typecheck e2e (tests/e2e)"
@@ -196,6 +199,10 @@ test-scenarios:
 	@echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"
 	@$(if $(SHARD),files=$$(bun scripts/shard.ts scenarios $(SHARD)) || exit 1;) \
 	  $(SLOT) bun test $(call JUNIT,scenarios) $(if $(SHARD),$$files,./tests)
+
+# The toolbar script the marks listener serves at /marks/toolbar.js (packages/marks-bar/dist, never committed); a release builds it (scripts/deploy.sh build_marks_bar).
+marks-bar:
+	@bun run --cwd packages/marks-bar build
 
 # The Console is built first (the global setup serves apps/console/dist); `bun test` never collects tests/e2e (*.e2e.ts). Playwright runs under Bun.
 # E2E_SHARD=2/3 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json). A lead names the
