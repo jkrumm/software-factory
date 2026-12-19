@@ -276,6 +276,21 @@ describe('a Decision on the phone', () => {
     expect(sent).toEqual([])
   })
 
+  test('a sentence he types with his tap goes to the Issue as a note', async () => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    await askDecisionOf(issueId)
+    await reachOwner()
+    iris.answer(iris.only().id, 'o1', 'use JSON only')
+
+    expect(value(await asksPass(full))).toMatchObject({ answered: 1, applied: 1 })
+    const notes =
+      (await db.sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'noted'`) as {
+        text: string
+      }[]
+    expect(notes.map((note) => note.text)).toEqual(['use JSON only'])
+  })
+
   test('four options are four options on the phone', async () => {
     withIris()
     const issueId = await workingIssue()

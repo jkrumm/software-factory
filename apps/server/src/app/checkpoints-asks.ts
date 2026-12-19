@@ -380,7 +380,13 @@ async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Applied> {
     if (reading.kind !== 'option') return { text: outcomeLine.refused('no option was chosen'), tone: 'warning' }
     const id = idOf('decision', ask.checkpoint)
     if (!id) return refusal({ kind: 'not_found' })
-    const answered = await answerDecision(deps, { decisionId: id, answer: reading.value, form: ask.form, by: 'owner' })
+    const answered = await answerDecision(deps, {
+      decisionId: id,
+      answer: reading.value,
+      form: ask.form,
+      by: 'owner',
+      ...(reading.note !== null && { note: reading.note }),
+    })
     // a crash after his answer was recorded and before the row said so: the replay finds his own answer standing
     if (
       !answered.ok &&
