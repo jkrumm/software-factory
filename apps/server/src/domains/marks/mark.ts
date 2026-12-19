@@ -1,5 +1,5 @@
 import type { MarkDisposition, MarkState, MarkView, PageStatus } from '@software-factory/contract'
-import type { IssueId } from '../../kernel/ids.ts'
+import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 
 /**
@@ -12,8 +12,11 @@ import type { Key } from '../../kernel/keys.ts'
 export const REOPEN_DAYS = 14
 /** How long a terminal holds a repo's sent marks before they are routed again. */
 export const HOLD_HOURS = 12
-/** A comment that starts with this is a test of the path, never routed. */
-export const PROBE_PREFIX = '[probe]'
+/**
+ * A comment that starts with `[probe]` after any white space is a test of the path, never routed. One pattern for
+ * `isProbe` and the store's SQL (`~`), whose `\s` matches the same white space as JavaScript's for ASCII.
+ */
+export const PROBE_PATTERN = '^\\s*\\[probe\\]'
 
 export interface BoundingBox {
   x: number
@@ -116,7 +119,9 @@ export function pageOf(url: string): { origin: string; pathname: string } | null
   return { origin: parsed.origin, pathname: parsed.pathname }
 }
 
-export const isProbe = (comment: string): boolean => comment.trimStart().startsWith(PROBE_PREFIX)
+const PROBE = new RegExp(PROBE_PATTERN)
+
+export const isProbe = (comment: string): boolean => PROBE.test(comment)
 
 const markId = (n: number): string => `mark_${n}`
 
@@ -137,7 +142,7 @@ export function markView(mark: MarkRecord): MarkView {
     viewport: mark.viewport,
     state: stateOf(mark),
     batch: mark.batch,
-    issue: mark.issueId ? Number(mark.issueId.slice('issue_'.length)) : null,
+    issue: mark.issueId ? issueNumber(mark.issueId) : null,
     holder: mark.holder,
     disposition: mark.disposition,
     note: mark.note,

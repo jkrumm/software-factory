@@ -75,6 +75,7 @@ describe('pageOf, isProbe, the limits', () => {
   test('a probe starts with [probe]', () => {
     expect(isProbe('[probe] does the path work')).toBe(true)
     expect(isProbe('  [probe] leading space')).toBe(true)
+    expect(isProbe('\n\t[probe] leading tab and newline')).toBe(true)
     expect(isProbe('a real note [probe]')).toBe(false)
   })
 

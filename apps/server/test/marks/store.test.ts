@@ -184,6 +184,7 @@ describe('reads', () => {
     const s = await openSession()
     const plain = await store.add(draft(s.id, 'route me'))
     await store.add(draft(s.id, '[probe] path test', { elementPath: 'main > p' }))
+    await store.add(draft(s.id, '\n\t[probe] after white space', { elementPath: 'main > aside' }))
     await store.send(s.id, { batch: 'batch_1', viewport: { width: 1, height: 1, dpr: 1 }, at: at(1) })
     const held = await store.add(draft(s.id, 'held', { elementPath: 'main > nav' }))
     await store.send(s.id, { batch: 'batch_2', viewport: { width: 1, height: 1, dpr: 1 }, at: at(1) })

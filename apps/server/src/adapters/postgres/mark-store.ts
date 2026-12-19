@@ -3,7 +3,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
   HOLD_HOURS,
-  PROBE_PREFIX,
+  PROBE_PATTERN,
   REOPEN_DAYS,
   type MarkHold,
   type MarkRecord,
@@ -302,7 +302,7 @@ export function postgresMarkStore(tx: SQL): MarkStore {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.marks
         WHERE ${stateIs('sent')} AND batch IS NOT NULL AND issue_id IS NULL AND holder IS NULL
-          AND left(ltrim(comment), ${PROBE_PREFIX.length}) <> ${PROBE_PREFIX} AND sent_at < ${before}
+          AND comment !~ ${PROBE_PATTERN} AND sent_at < ${before}
         ORDER BY n`
       return rows.map(markOf)
     },
