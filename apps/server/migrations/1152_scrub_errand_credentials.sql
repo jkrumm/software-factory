@@ -15,7 +15,8 @@ WHERE concat_ws(' ', done_note, check_note, screen_note, run_head, run_tail) ~ c
 
 UPDATE factory.issue_events e
 SET payload = jsonb_set(e.payload, ARRAY[f.field], to_jsonb(regexp_replace(e.payload ->> f.field, c.pattern, c.keep, 'g')))
-FROM (VALUES ('noted', 'text'), ('errand_done', 'ran'), ('errand_done', 'turnedAway'), ('errand_turned_back', 'note'))
+FROM (VALUES ('noted', 'text'), ('errand_done', 'ran'), ('errand_done', 'turnedAway'), ('errand_done', 'resolved'),
+  ('errand_turned_back', 'note'))
   AS f(kind, field),
 (VALUES (
   '((?:accountAuthToken|authorizationToken|applicationKey)["'']?\s*[:=]\s*["'']?)[^\s"'',}&]{4,}|\yK00\d[A-Za-z0-9+/]{27}',
