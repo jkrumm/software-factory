@@ -258,7 +258,8 @@ export const pushDesk = () => postJson('/v1/desk/push', {}, DeskPushReply)
 export const turnBackErrand = (id: string, note: string) =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/turn-back`, { note }, ErrandReply)
 /** The owner's visit mark: he touched the Console just now. Moves the server's visit marker; answers the band of the visit and whether it was his return. */
-export const markVisit = () => postJson('/v1/since/visit', {}, SinceVisit)
+export const markVisit = (letter?: string) =>
+  postJson('/v1/since/visit', letter === undefined ? {} : { letter }, SinceVisit)
 /** The owner's look at an artifact revision: opening it marks it seen, and the lists stop saying it changed. */
 export const markArtifactRead = (id: string, revision?: number) =>
   postJson(`/v1/artifacts/${encodeURIComponent(id)}/read`, revision === undefined ? {} : { revision }, ArtifactReply)

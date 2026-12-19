@@ -1609,6 +1609,10 @@ export const SinceVisit = SinceModel.extend({
 }).meta({ id: 'SinceVisit' })
 export type SinceVisit = z.infer<typeof SinceVisit>
 
+/** The body of the owner's visit mark: `letter` is the day of the daily letter whose link he opened the Console by (his first mark of the tab carries it); an empty body is a plain mark. */
+export const SinceVisitRequest = z.strictObject({ letter: z.iso.date().optional() }).meta({ id: 'SinceVisitRequest' })
+export type SinceVisitRequest = z.infer<typeof SinceVisitRequest>
+
 // -- capacity loop ---------------------------------------------------------------------------------------------------------
 
 /** One UTC day's figure; null when the day has nothing to compute it from (a count is 0, never null). */
@@ -3094,11 +3098,13 @@ export type TeamModel = z.infer<typeof TeamModel>
 
 // -- letter --------------------------------------------------------------------------------------------------------------
 
-/** The owner's daily letter (`GET /v1/letter`): the text built that morning; `sentAt` null until the ntfy line took it. */
+/** The owner's daily letter (`GET /v1/letter`): the text built that morning; `sentAt` null until the ntfy line took it, `openedAt` null until he first opened the Console by its link (a read of the push on the lock screen is not logged). */
 export const LetterModel = z
   .strictObject({
     /** null before the first letter, or on a day with none */
-    letter: z.strictObject({ day: z.iso.date(), at, sentAt: at.nullable(), text: z.string() }).nullable(),
+    letter: z
+      .strictObject({ day: z.iso.date(), at, sentAt: at.nullable(), openedAt: at.nullable(), text: z.string() })
+      .nullable(),
   })
   .meta({ id: 'LetterModel' })
 export type LetterModel = z.infer<typeof LetterModel>

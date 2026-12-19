@@ -37,8 +37,17 @@ let lastTouch = 0
 let lastMark: number | null = null
 
 /**
+ * The day of the daily letter whose link opened this tab (`/needs-you?letter=YYYY-MM-DD`), read once at module load: the
+ * router drops a query key its route does not own. The first mark of the tab carries it; once sent it is gone.
+ */
+let letterDay: string | undefined = (() => {
+  const day = new URLSearchParams(globalThis.location?.search ?? '').get('letter')
+  return day !== null && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined
+})()
+
+/**
  * The owner's visit mark, the only thing that moves the server's visit marker. Posts once when the tab is visible and the
- * owner touched it (pointerdown, keydown, or a wheel or touch move: a scroll event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab: never on
+ * owner touched it (pointerdown, keydown, or a wheel or touch move: a scroll event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link also names its day): never on
  * focus alone, never from a poll or a stream change. Only the Needs-you screen mounts it.
  */
 export function useVisitMark(): void {
@@ -46,10 +55,15 @@ export function useVisitMark(): void {
     const mark = () => {
       const at = Date.now()
       if (document.visibilityState !== 'visible' || at - lastTouch > TOUCH_WINDOW_MS) return
-      if (lastMark !== null && at - lastMark < MARK_GAP_MS) return
+      // the letter's day is sent even within the gap of an earlier mark; every other call is a plain mark
+      if (letterDay === undefined && lastMark !== null && at - lastMark < MARK_GAP_MS) return
+      const letter = letterDay
+      const before = lastMark
       lastMark = at
-      markVisit().catch(() => {
-        lastMark = null
+      letterDay = undefined
+      markVisit(letter).catch(() => {
+        lastMark = before
+        letterDay ??= letter
       })
     }
     const touch = () => {

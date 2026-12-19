@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { composeUow } from '../../src/compose-store.ts'
+import { postgresLetterStore } from '../../src/adapters/postgres/letter-store.ts'
 import { postgresTeamStore } from '../../src/adapters/postgres/team-store.ts'
 import { letterPass, type LetterDeps } from '../../src/app/loops/letter.ts'
 import type { Message } from '../../src/domains/checkpoints/page.ts'
@@ -163,6 +164,20 @@ describe('letterPass', () => {
     expect(letter?.text).toContain('Budget: Basalt Maintainer parked')
     expect(letter?.text).toContain('Paused: the team by owner: core update')
     expect(letter?.sentAt).not.toBeNull()
+    expect(letter?.openedAt).toBeNull()
+    // a tap goes to Needs-you with the day, so the first visit by it is the letter's open
+    expect(sent[0]?.link).toBe(`http://127.0.0.1:1/needs-you?letter=${WEEK}`)
+  })
+
+  test('the store logs the first open of a day and no other', async () => {
+    await letterPass(deps(MORNING, []))
+    const store = postgresLetterStore(db.sql)
+    await store.opened('2026-01-01', MORNING)
+    expect((await store.of(WEEK))?.openedAt).toBeNull()
+    await store.opened(WEEK, MORNING)
+    await store.opened(WEEK, new Date(MORNING.getTime() + HOUR))
+    expect((await store.of(WEEK))?.openedAt).toEqual(MORNING)
+    expect((await readLetter(db.sql, WEEK)).letter?.openedAt).toBe(MORNING.toISOString())
   })
 
   test('a line that refuses keeps the letter and sends it on a later pass', async () => {

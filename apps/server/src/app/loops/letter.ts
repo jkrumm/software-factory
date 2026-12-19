@@ -1,6 +1,6 @@
 import { isQuiet, redact } from '../../domains/checkpoints/page.ts'
 import type { Line } from '../../domains/checkpoints/ports.ts'
-import { type LetterAsk, letterOf, type QueuePause } from '../../domains/team/letter.ts'
+import { type LetterAsk, letterLink, letterOf, type QueuePause } from '../../domains/team/letter.ts'
 import type { Letter, LetterStore, TeamStore } from '../../domains/team/ports.ts'
 import { type Clock, localDay } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -12,7 +12,7 @@ export interface LetterDeps {
   clock: Clock
   /** the owner's line */
   notifier: Line
-  /** where a tap on the message goes: the Console */
+  /** the Console's base address; a tap on the message goes to its Needs-you page with the day (`letterLink`) */
   link: string
   /** the Pulse's headline line (`read/pulse-headline.ts`) */
   headline(now: Date): Promise<string>
@@ -65,7 +65,7 @@ export async function letterPass(deps: LetterDeps): Promise<Result<LetterPass, P
   const sent = await deps.notifier.send({
     title: `Factory ${day}`,
     body: text,
-    link: deps.link,
+    link: letterLink(deps.link, day),
     kind: 'letter',
     actions: [],
   })

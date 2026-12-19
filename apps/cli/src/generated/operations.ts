@@ -153,6 +153,7 @@ import {
   SignalRequest,
   SinceModel,
   SinceVisit,
+  SinceVisitRequest,
   StaleWaitsModel,
   SubmitBody,
   SupersedeAnswer,
@@ -3740,14 +3741,17 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/since/visit',
     summary:
-      "the owner's visit mark: he looked at the Console just now. Moves the visit marker (a new visit after 30 quiet minutes; two hours or more away is a return and starts the desk pass) and answers the band of the visit with whether it was a return. His hands alone: no read of any kind moves the marker",
+      "the owner's visit mark: he looked at the Console just now. Moves the visit marker (a new visit after 30 quiet minutes; two hours or more away is a return and starts the desk pass) and answers the band of the visit with whether it was a return. Its body may name `letter`, the day of the daily letter he opened the Console from: that day's first open is logged (`opened_at`), an unknown day changes nothing. His hands alone: no read of any kind moves the marker",
     pathParams: [],
     queryParams: [],
-    body: false,
+    body: true,
     queryFlags: [],
-    bodyFields: [],
+    bodyFields: [
+      { name: 'letter', flag: 'letter', kind: 'string', repeatable: false, required: false, untyped: false },
+    ],
     args: [],
     callers: ['owner'],
+    bodySchema: SinceVisitRequest,
     responses: { 200: SinceVisit, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {

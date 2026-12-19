@@ -1,11 +1,12 @@
 import type { TeamEvent } from './record.ts'
 
-/** One day's letter as stored: `day` is host-local (`YYYY-MM-DD`), `sentAt` null until the owner's line took it. */
+/** One day's letter as stored: `day` is host-local (`YYYY-MM-DD`), `sentAt` null until the owner's line took it, `openedAt` null until he first tapped through to the Console from its link. */
 export interface Letter {
   day: string
   text: string
   at: Date
   sentAt: Date | null
+  openedAt: Date | null
 }
 
 /** The letters' one table (`factory.letters`), inside one transaction. */
@@ -15,6 +16,8 @@ export interface LetterStore {
   /** Stores the day's text unless the day has one; answers the stored letter. */
   keep(letter: { day: string; text: string; at: Date }): Promise<Letter>
   sent(day: string, at: Date): Promise<void>
+  /** The owner opened the day's letter at `at`; the first open stands, an unknown day changes nothing. */
+  opened(day: string, at: Date): Promise<void>
 }
 
 /**
