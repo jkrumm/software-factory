@@ -2,7 +2,7 @@
 .PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
-	@echo "make check   install, format, lint, shellcheck, tsc, Console tsc, tokens, artifact templates and InfoHint definitions, e2e tsc, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
+	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
 	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
 	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, charters, boundaries, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (MERGE_GUARD_ARGS=--wait waits for the head's CI; --allow-red only for the change that fixes a red master)"
@@ -27,36 +27,38 @@ help:
 
 # Tests start a private Postgres cluster (initdb) in a temp dir: PG_BIN_DIR points at the binaries when they are not on PATH.
 check:
+	@$(MAKE) --no-print-directory check-static
 	@$(call slot,check) $(MAKE) --no-print-directory check-steps
 
 # The lead's check after each change (project.yaml `checks.fast`): its own slot name, so the ledger learns its peak apart from the whole gate's.
-# Two parts: the home part below edits the worktree (oxfmt --write), then runs check-quick, and always runs on the mini; the slot's part
-# (check-fast-steps: static checks, the changed files' unit tests) edits nothing and is project.yaml `steps.check-fast`, `remote: true`:
-# when the mini's line is long it runs on the step host (docs/architecture.md "Steps off the mini"), over the tree as formatted here.
+# Two parts: the home part below formats the worktree (bun fmt), then runs check-quick and check-static-steps (seconds, and
+# no slot); the slot's part (check-fast-steps: the changed files' unit tests) edits nothing and is project.yaml
+# `steps.check-fast`, `remote: true`: when the mini's line is long it runs on the step host (docs/architecture.md "Steps off
+# the mini"), over the tree as formatted here.
 # The slot's command is a bare `make`, not $(MAKE): that is the mini's absolute path (an Xcode make), which the step host lacks (exit 127).
 #
-# A lead's tree is formatted first, outside the slot (oxfmt --write takes ~50 ms): a format-only red used to cost a whole
-# slot wait (up to 12 min measured) plus a rerun, and 11 of 21 steps of a day exited non-zero (#1639). CI ($$CI set) keeps
-# the read-only `oxfmt --check` of check-static, so an unformatted head still fails there.
+# A lead's tree is formatted first: a format-only red used to cost a whole slot wait (up to 12 min measured) plus a rerun,
+# and 11 of 21 steps of a day exited non-zero (#1639). CI ($$CI set) keeps the read-only `bun fmt --check` of
+# check-static-steps, so an unformatted head still fails there.
 check-fast:
 	@out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }
-	@if [ -z "$$CI" ]; then before=$$(git diff | cksum); bunx --no-install oxfmt --write . >/dev/null; \
-	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> oxfmt reformatted files in this tree: commit them"; fi
+	@if [ -z "$$CI" ]; then before=$$(git diff | cksum); bun fmt --no-script . >/dev/null; \
+	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> bun fmt reformatted files in this tree: commit them"; fi
 	@$(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }
+	@$(MAKE) --no-print-directory check-static-steps
 	@$(call slot,check-fast) make --no-print-directory check-fast-steps
 
-# The whole check is one lease on a test slot (a lead sees "queued for a test slot" and waits, it does not poll the load);
-# the test steps below it run inside that lease (FACTORY_SLOT_ACTIVE) and do not queue again.
-check-steps: check-static
+# One lease on a test slot for the test steps (a lead sees "queued for a test slot" and waits, it does not poll the load);
+# they run inside that lease (FACTORY_SLOT_ACTIVE) and do not queue again. check-static runs before it, outside any slot.
+check-steps:
 	@$(MAKE) --no-print-directory test
 	@$(MAKE) --no-print-directory e2e
 	@echo "==> check passed"
 
-# check-quick has run at home by now (check-fast, in CI too), so the slot does not run its seven seconds again (Issue 5115).
+# check-quick and check-static-steps have run at home by now (check-fast, in CI too), so the slot does not run them again (Issue 5115).
 check-fast-steps:
 	@echo "==> install (bun install --frozen-lockfile)"
 	@bun install --frozen-lockfile
-	@$(MAKE) --no-print-directory check-static-steps
 	@$(MAKE) --no-print-directory test-unit-changed
 	@echo "==> check-fast passed (CI runs the scenarios and the Console suite)"
 
@@ -120,25 +122,25 @@ check-static:
 
 # check-static after its install and the quick checks: format, lint, doctor, shellcheck and the typechecks.
 check-static-steps:
-	@echo "==> format (oxfmt --check)"
-	@bunx --no-install oxfmt --check .
-	@echo "==> lint (oxlint --type-aware, zero warnings)"
-	@bunx --no-install oxlint -c .oxlintrc.repo.json --type-aware --deny-warnings --ignore-pattern 'apps/server/**' apps packages tests scripts
-	@bunx --no-install oxlint -c apps/server/.oxlintrc.json --type-aware --deny-warnings apps/server
+	@echo "==> format (bun fmt --check)"
+	@bun fmt --no-script --check .
+	@echo "==> lint (bun lint --type-aware, zero warnings)"
+	@bun lint --no-script -c .oxlintrc.repo.json --type-aware --deny-warnings --ignore-pattern 'apps/server/**' apps packages tests scripts
+	@bun lint --no-script -c apps/server/.oxlintrc.json --type-aware --deny-warnings apps/server
 	@echo "==> basalt-server doctor (apps/server; its exceptions: apps/server/package.json basaltServer.doctor.allow)"
 	@apps/server/node_modules/.bin/basalt-server doctor apps/server --entry src/main.ts
 	@echo "==> shellcheck"
 	@shellcheck $$(git ls-files "scripts/*.sh")
-	@echo "==> typecheck (tsc --noEmit)"
-	@bunx --no-install tsc --noEmit
+	@echo "==> typecheck (bun check)"
+	@bun check --no-script
 	@echo "==> typecheck accounts (packages/accounts: the ported picker keeps its own index access rule)"
-	@bunx --no-install tsc -p packages/accounts/tsconfig.json --noEmit
+	@bun check --no-script -p packages/accounts/tsconfig.json
 	@echo "==> typecheck marks-bar (packages/marks-bar: a page's script, so the DOM library)"
-	@bunx --no-install tsc -p packages/marks-bar/tsconfig.json --noEmit
+	@bun check --no-script -p packages/marks-bar/tsconfig.json
 	@echo "==> typecheck console (apps/console)"
 	@bun run --cwd apps/console typecheck
 	@echo "==> typecheck e2e (tests/e2e)"
-	@bunx --no-install tsc -p tests/e2e/tsconfig.json --noEmit
+	@bun check --no-script -p tests/e2e/tsconfig.json
 	@echo "==> next free migration number (scripts/merge-guard.ts): $$(bun scripts/merge-guard.ts --next-migration)"
 
 # The self-contained claude-account for a machine without the factory (packages/accounts/docs/accounts.md): one file, runs with bun alone. ACCOUNTS_OUT overrides the path.
@@ -235,7 +237,7 @@ demo:
 	@bun scripts/demo.ts
 
 fmt:
-	@bunx --no-install oxfmt --write .
+	@bun fmt --no-script .
 
 # A release (~/.software-factory/releases/<sha>, live via `current`) is what runs, never this checkout; scripts/deploy.sh owns the steps.
 deploy:

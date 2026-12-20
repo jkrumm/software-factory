@@ -30,7 +30,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   never prompts. An error line is `{error:{kind,code,message,hint,fix,details}}`: `fix` is a command line to run as it is (or empty), built by the CLI; `noticeLine` is the stderr line `{notice:{kind,message,fix}}` for an answer given despite a flaw. `apps/cli/src/generated/operations.ts` is generated. `rd --role` depends on
   `factory role get <role> --format json` printing exactly `{"role","tier","effort"}`; a role is a tier, never a model id (`docs/operations.md` "Rules behind AGENTS.md").
 - **Tooling:** Bun, TypeScript strict, zod at boundaries, exact pins (no `^`/`~`; a 3-day release-age cooldown). Lint, format and tsconfig extend `basalt-config`
-  at its exact tool versions (`make check` runs the pin compare). oxlint and oxfmt, no Biome. No Effect (NL11).
+  at its exact tool versions (`make check` runs the pin compare). `bun check`, `bun lint` and `bun fmt` with `--no-script`, no Biome. No Effect (NL11).
 - **A verb** is `factory <noun> <verb> [id] [flags]`; an id is positional and takes `N` or `issue_N`; a verb used over 100 times a week is never renamed.
   A new verb needs an entry in `packages/contract/src/verb-docs-*.ts` (task, line, example; a hand-written verb also `callers` or `callersLike`, a generated one takes its callers from its policy row), or `apps/cli/test/verb-docs.test.ts` fails, and a row in `policy.ts`, or the route is 403 for everyone;
   `apps/cli/src/generated/operations.ts` and `packages/contract/src/generated/verb-callers.ts` come from `bun apps/cli/scripts/generate.ts`.
@@ -64,8 +64,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 ## Validate and ship
 
 `make check-fast` is the lead's check: everything of `make check` that is not a test run, then the unit tests of the files
-the branch changed. Outside CI it first applies `oxfmt --write` (commit what it reformats), and it runs `make check-quick`, both
-before it asks for a slot (the slot does not repeat the quick checks). A bare `bun test <files>` gets the load-scaled timeout from `bunfig.toml`'s preload
+the branch changed. Outside CI it first applies `bun fmt` (commit what it reformats); that, `make check-quick` and the static
+checks run before it asks for a slot, and the slot holds the unit tests only. A bare `bun test <files>` gets the load-scaled timeout from `bunfig.toml`'s preload
 (`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files `--parallel=4`. CI runs the full gate sharded.
 `make check` takes minutes in a test slot (`factory slot run`; "queued for a test slot" is a wait, not a hang) and runs
 locally only for a change to the test layout, the Makefile or CI itself. Otherwise a lead's Playwright run is
@@ -87,7 +87,7 @@ Changes land through a pull request (`project.yaml` `ship:`), conventional commi
 
 Update this file with the code it describes; a detail in the code or in `docs/` is deleted here.
 
-<!-- basalt:begin 3.36.0 -->
+<!-- basalt:begin 3.37.0 -->
 
 ## basalt-ui (managed — do not hand-edit)
 

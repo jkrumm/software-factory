@@ -57,7 +57,7 @@ export function tokenBlock(): string {
   return [BEGIN, body, END].join('\n')
 }
 
-/** The template with its block replaced, indented as the markers are (oxfmt indents the contents of `<style>`). */
+/** The template with its block replaced, indented as the markers are (bun fmt indents the contents of `<style>`). */
 export function withBlock(template: string, block: string): string {
   const from = template.indexOf(BEGIN)
   const to = template.indexOf(END)

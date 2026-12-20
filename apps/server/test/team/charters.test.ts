@@ -26,7 +26,7 @@ function run(member: string, text: string): { code: number; output: string } {
     const file = join(dir, `${member}.md`)
     writeFileSync(file, text)
     const done = Bun.spawnSync(['bun', join(ROOT, 'scripts', 'charters.ts'), file], { cwd: dir })
-    return { code: done.exitCode, output: done.stdout.toString() + done.stderr.toString() }
+    return { code: done.exitCode ?? -1, output: done.stdout.toString() + done.stderr.toString() }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
