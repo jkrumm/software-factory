@@ -93,11 +93,23 @@ describe('the facts', () => {
     expect(facts.what).toContain('reopens mark_7: he said "Too tight"; answered declined: "The grid needs it"')
   })
 
-  test('the order names the four steps and no model', () => {
-    for (const step of ['clear detail', 'factory mark reply', 'for the next sitting', 'verdicts.md']) {
-      expect(MARKS_ORDER).toContain(step)
-    }
-    expect(MARKS_ORDER).not.toMatch(/opus|sonnet|haiku|fable/i)
+  test('the filed facts carry the four steps in order, the acceptance, the limit and no model id', () => {
+    const facts = batchFacts([mark(1, 'smaller')], new Map())
+    const steps = [
+      '(1) Make each mark that is a clear detail, inside the look that exists.',
+      '(2) Answer every mark with `factory mark reply <id> --disposition applied|declined|deferred --note <what is true now>`.',
+      'not built: reply deferred with the note "for the next sitting".',
+      "(4) Where docs/design/verdicts.md exists beside the app's DESIGN.md, add one row per answered mark",
+    ]
+    const at = steps.map((step) => facts.change.indexOf(step))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect(at).toEqual([...at].sort((x, y) => x - y))
+    expect(facts.change).toContain('the crop cell "mark <id>"')
+    expect(facts.acceptance).toBe(
+      "`factory mark list --issue <this Issue> --state open` prints no mark; the repo's fast check passes",
+    )
+    expect(facts.not).toBe('a new page, screen or direction')
+    expect(Object.values(facts).join('\n')).not.toMatch(/claude|opus|sonnet|haiku|fable|gpt/i)
   })
 })
 
