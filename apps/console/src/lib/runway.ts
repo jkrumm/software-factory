@@ -78,26 +78,13 @@ const issues = (count: number, one: string, many: string): string =>
   count === 1 ? `1 Issue ${one}` : `${count} Issues ${many}`
 
 /**
- * What is held behind his items; with no item behind it, by a hold he set, which the server's own read never says, as it
- * counts an item for every such Issue. A switch of his own is in neither.
+ * The one line under the block: what waits for a date, which is in no runway; null with none. What is held behind his items is
+ * the headline's figure and is not said again here, and a switch of his own is no wait.
  */
-function heldWords(count: number, items: number): string {
-  if (items === 0) return issues(count, 'is held by what you set', 'are held by what you set')
-  const behind = items === 1 ? 'item' : 'items'
-  return issues(count, `is held behind your ${items} ${behind}`, `are held behind your ${items} ${behind}`)
-}
-
-/**
- * The one line under the block: what waits for a date or behind his `items`, which is in no runway; null with neither.
- */
-export function laterLine(later: RunwayModel['later'], items: number): string | null {
+export function laterLine(later: RunwayModel['later']): string | null {
   const dated = later.filter((one) => one.kind === 'date')
-  const held = later.filter((one) => one.kind === 'owner').length
+  if (dated.length === 0) return null
   const next = dated.find((one) => one.date !== null)?.date
   const when = next ? ` (next ${format.date(Date.parse(next), 'day', { timeZone: 'UTC' })})` : ''
-  const parts = [
-    dated.length > 0 ? `${issues(dated.length, 'waits for a date', 'wait for a date')}${when}` : null,
-    held > 0 ? heldWords(held, items) : null,
-  ].filter((part) => part !== null)
-  return parts.length === 0 ? null : `Not in these figures: ${parts.join(' · ')}`
+  return `Not in these figures: ${issues(dated.length, 'waits for a date', 'wait for a date')}${when}`
 }

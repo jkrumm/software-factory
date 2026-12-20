@@ -44,7 +44,10 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
       <div className="flex min-w-0 flex-col">
         {entry.outcome ? <Tooltip label={entry.outcome}>{name}</Tooltip> : name}
         {entry.outcome ? (
-          <p data-testid="building-outcome" className="truncate text-xs text-muted-foreground">
+          <p
+            data-testid="building-outcome"
+            className="line-clamp-2 break-words text-xs text-muted-foreground @wide:line-clamp-1"
+          >
             {entry.outcome}
           </p>
         ) : null}

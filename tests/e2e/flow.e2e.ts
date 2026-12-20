@@ -85,7 +85,8 @@ test('the runway shows the total and a row per project of the read, the shortest
   const figure = (id: string) => total.locator(`[data-figure="${id}"] span`).first()
   await expect(figure('runway')).toHaveText(runwayWords(model.all))
   await expect(figure('running')).toHaveText(String(model.all.running))
-  await expect(figure('shipped24h')).toHaveText(String(model.shipped24h))
+  // the headline says what shipped in 24 h: the card does not repeat it
+  await expect(total.locator('[data-figure="shipped24h"]')).toHaveCount(0)
   await expect(figure('shipped7d')).toHaveText(String(shippedIn(model.all, 7)))
 
   const { dry, queued } = runwayRows(model)
@@ -110,7 +111,7 @@ test('the runway shows the total and a row per project of the read, the shortest
   // a row that waits for a date is in the line under the block and in no count: quartz holds dated rows alone
   expect(model.later.filter((one) => one.kind === 'date' && one.project === 'quartz').length).toBeGreaterThan(0)
   expect(model.projects.find((p) => p.project === 'quartz')).toMatchObject({ ready: 0, blocked: 0 })
-  await expect(card.getByTestId('runway-later')).toHaveText(laterLine(model.later, model.behindYou.items) ?? '')
+  await expect(card.getByTestId('runway-later')).toHaveText(laterLine(model.later) ?? '')
 })
 
 test('with 15 projects with work, both lists under the runway end on the desk screen', async ({ page, apiUrl }) => {
