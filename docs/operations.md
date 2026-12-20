@@ -520,7 +520,7 @@ there with the script; its failure message says what to do.
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
   `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its seventeen `WRITES` verbs
-  (`api/console.ts`). Its verbs, guards and the accepted residual: "The Console listener" above.
+  (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the
   connection (a restart) is tried again for up to 15 s, then the door answers 503.
