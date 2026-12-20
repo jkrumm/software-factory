@@ -531,6 +531,10 @@ describe('the command line of a generated command', () => {
         ],
         ['it waits for an Errand (errand_1: x), so `ship` is not taken now: end the turn', 'end the turn'],
         ['the owner paused it (x), so `ship` is not taken now: end the turn', 'end the turn'],
+        [
+          "ship refused: this Issue carries the checkpoint `gate` and no Spec was submitted: hand over a Spec; only the owner's own verdict ends the wait: there is no default after the hours",
+          'end the turn',
+        ],
         ['it shipped: the watch is on, and verify ends it: end the turn', 'Watch ends by itself'],
         [
           'ship refused: an alert regressed your last ship and is still down (api), and this ship names no commit',

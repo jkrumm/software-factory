@@ -95,7 +95,7 @@ const isDeployRefusal = (message: string): boolean => /^ship refused: deployed \
 /**
  * What a lead runs when `issue ship` is refused for a deployed version that lacks its commit: the deploy line the
  * refusal itself carries (the server's one definition, run from the main checkout), then the same ship. A ship of
- * another repo (--repo) has no fix: that repo's checkout is not this one's.
+ * any ship that names --repo has no fix: the repo it names may not be this checkout's.
  */
 function shipFixOf({ invocation, status, message }: FixContext): string {
   if (status !== 409 || !isDeployRefusal(message)) return ''
@@ -117,6 +117,8 @@ function shipHintOf({ status, message }: FixContext): string {
     return 'land a fix or revert of the change, then ship; or defer until it clears'
   if (message.startsWith("ship refused: the default branch's CI is still red"))
     return 'wait for the fix on the default branch (issue defer), then ship'
+  if (message.includes("only the owner's own verdict ends the wait"))
+    return "end the turn: the owner's verdict ends the wait, so do not build before it"
   if (/^it waits|^it is already waiting|^the owner paused|^no lead works/.test(message))
     return 'end the turn: the wait ends by itself and its note wakes you'
   return 'the refusal names its step: do it, then ship again with the same --call'
