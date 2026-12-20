@@ -90,30 +90,27 @@ function askFixOf({ invocation, status, message }: FixContext): string {
   return `factory issue ask ${shellWord(invocation.args[0] ?? '<id>')} --schema`
 }
 
-/** The deploy line of the lead brief, from the main checkout; `<project>` is the one the refusal names. */
-const DEPLOY_LINE = (project: string): string =>
-  `factory deploy-lock --project ${shellWord(project)} -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy`
-
 const isDeployRefusal = (message: string): boolean => /^ship refused: deployed \S+ does not hold/.test(message)
 
 /**
- * What a lead runs when `issue ship` is refused for a deployed version that lacks its commit: the deploy from the
- * main checkout, then the same ship. The project is the one the refusal's own deploy line names.
+ * What a lead runs when `issue ship` is refused for a deployed version that lacks its commit: the deploy line the
+ * refusal itself carries (the server's one definition, run from the main checkout), then the same ship. A ship of
+ * another repo (--repo) has no fix: that repo's checkout is not this one's.
  */
 function shipFixOf({ invocation, status, message }: FixContext): string {
   if (status !== 409 || !isDeployRefusal(message)) return ''
-  const project = /--project (\S+)/.exec(message)?.[1]
-  if (!project) return ''
+  const deploy = /`(factory deploy-lock [^`]+)`/.exec(message)?.[1]
+  if (!deploy || invocation.flags.repo !== undefined) return ''
   const given = (invocation.order ?? []).flatMap((one) => [`--${one.flag}`, one.value])
   const ship = commandLine('factory', ['issue', 'ship', ...invocation.args, ...given])
-  return `${DEPLOY_LINE(project)} && ${ship}`
+  return `${deploy} && ${ship}`
 }
 
 /** What a ship refused with 409 says to do, by the kind of refusal: a wait ends the turn, the rest name their step. */
 function shipHintOf({ status, message }: FixContext): string {
   if (status !== 409) return ''
   if (isDeployRefusal(message) || message.includes('Deploy first ('))
-    return 'deploy from the main checkout, then ship again'
+    return 'deploy from the main checkout of the repo that landed, then ship again'
   if (message.startsWith('it shipped: the watch is on'))
     return 'already shipped, the Watch ends by itself: end the turn'
   if (message.startsWith('ship refused: an alert regressed'))
