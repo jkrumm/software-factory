@@ -139,6 +139,8 @@ export function mountPanel(input: { endpoint: string; pathname: string; document
   const { endpoint, pathname, document: doc = document } = input
   const host = doc.createElement('div')
   host.id = 'factory-marks-panel'
+  // the toolbar's own mark for its parts: in feedback mode a click on the panel is a click, not a mark on the page
+  host.setAttribute('data-feedback-toolbar', '')
   const root = host.attachShadow({ mode: 'open' })
   const style = doc.createElement('style')
   style.textContent = STYLE

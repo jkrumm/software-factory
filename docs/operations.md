@@ -167,7 +167,7 @@ and no OpenAPI route.
 typecheck and token, template and InfoHint freshness, `fallow audit --only dead-code` against the merge base (fails only on dead code the branch introduces; `.fallowrc.json` names the entry points and the accepted exceptions, and `fallow` is a pinned devDependency so CI runs it), the boundary script, the retired-word check, the vocabulary check,
 `make docs-check` (the README's shape), the public-hygiene scan, the generated blocks of docs/language.md and generated-CLI freshness
 checks, `bun test`, the scenarios (`tests/scenarios`: a real server and Postgres with fake `hc` and `agw`), then builds
-the Console and runs its Playwright suite (`make e2e`, `tests/e2e`) against a seeded server. `make fmt` formats. The tests
+the Console and the marks toolbar and runs its Playwright suite (`make e2e`, `tests/e2e`) against a seeded server. `make fmt` formats. The tests
 start a private Postgres (`basalt-server/test`: `initdb` on `PATH`, or `PG_BIN_DIR`); nothing touches a real database. A test file gets a new database on the one cluster of its `bun test` run and migrates it (`startMigratedCluster`, `resetMigrated` between tests); a file that reads the commit horizon, signals backends or changes server settings takes a cluster of its own (`own: true`, `tests/support/pg.ts`).
 
 `factory slot run` drops `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` from the command's environment: git sets them for
