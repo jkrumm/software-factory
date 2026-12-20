@@ -241,6 +241,10 @@ describe('mark hold and release', () => {
     expect((await release()).released).toBe(true)
     expect((await release()).released).toBe(false)
     expect(await store.liveHold(REPO, clock.now())).toBeNull()
+
+    await held('t3')
+    clock.set(new Date(T0.getTime() + 13 * 3_600_000))
+    expect((await release()).released).toBe(false)
   })
 
   test('a lead holds nothing, and a repo that is no project is refused', async () => {

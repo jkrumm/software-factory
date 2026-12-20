@@ -357,9 +357,10 @@ export function postgresMarkStore(tx: SQL): MarkStore {
     },
 
     async release(repo, at) {
+      // an expired hold is ended too, but it was no live one
       const rows: unknown[] = await tx`
-        UPDATE factory.mark_holds SET released_at = ${at} WHERE repo = ${repo} AND released_at IS NULL RETURNING id`
-      return rows.length === 1
+        UPDATE factory.mark_holds SET released_at = ${at} WHERE repo = ${repo} AND released_at IS NULL RETURNING *`
+      return rows.some((row) => holdOf(row).expiresAt > at)
     },
 
     async liveHold(repo, now) {
