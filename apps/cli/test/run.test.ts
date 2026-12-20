@@ -494,6 +494,36 @@ describe('the command line of a generated command', () => {
       expect(errorOf(empty.err).message).toContain('--met needs')
     })
 
+    describe('a 409 refusal names its way on', () => {
+      const refusal = async (error: string) => {
+        answer = { status: 409, body: { error, code: 'conflict' } }
+        const result = await cli([...ship, '--met', 'a'])
+        expect(result.code).toBe(5)
+        return z.object({ error: z.object({ hint: z.string(), fix: z.string() }) }).parse(JSON.parse(result.err)).error
+      }
+
+      test('deployed_lacks_commit: the fix is the deploy line, then the same ship', async () => {
+        const { hint, fix } = await refusal(
+          'ship refused: deployed 6ece42809846 does not hold 2a7d2f57c0fa, where the work landed. Deploy first (`make deploy`: `factory deploy-lock --project demo -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy` where leads share the deploy), then ship again with the same commits',
+        )
+        expect(fix).toBe(
+          'factory deploy-lock --project demo -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy && factory issue ship issue_7 --attempt 1 --call ship-1 --met a',
+        )
+        expect(hint).not.toBe('')
+      })
+
+      test.each([
+        ['it waits (dependency: ends by itself); `ship` is taken only from a timed wait or while working'],
+        ['it waits (stalled: x); `ship` is taken only from a timed wait or while working: end the turn'],
+        ['it shipped: the watch is on, and verify ends it: end the turn'],
+        ['ship refused: an alert regressed your last ship and is still down (api), and this ship names no commit'],
+        ["ship refused: the default branch's CI is still red for abc1234: a check failed"],
+        ['ship refused: commit abc is not on origin/master: merge it first'],
+      ])('%s has a hint', async (message) => {
+        expect((await refusal(message)).hint).not.toBe('')
+      })
+    })
+
     test('--help lists both flags and names --acceptance the older form', async () => {
       const help = (await cli([...ship.slice(0, 2), '--help', '--full'])).out
       expect(help).toContain('--met <text>')
