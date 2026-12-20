@@ -66,8 +66,8 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `hygiene.holds[].version` | string | required | the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either |
 | `hygiene.holds[].reason` | string | required | why: the plan and the Health tab show it |
 | `hygiene.holds[].ecosystem` | `npm`, `cargo`, `python`, `swift`, `docker`, `actions`, `runtime` | `"npm"` | whose dependency it is (npm, cargo, python, swift, docker, actions, runtime; default npm) |
-| `hygiene.skip` | list of object | `[]` | built-in probes the repo opts out of, each with its reason (advisories, links, retired, project, deps, ci, agentsmd, readme, stale, deadcode, runrules, browser, context) |
-| `hygiene.skip[].probe` | `advisories`, `links`, `retired`, `project`, `deps`, `ci`, `agentsmd`, `readme`, `stale`, `deadcode`, `runrules`, `browser`, `context` | required | the built-in probe switched off |
+| `hygiene.skip` | list of object | `[]` | built-in probes the repo opts out of, each with its reason (advisories, links, retired, project, deps, ci, agentsmd, readme, need, stale, deadcode, runrules, browser, context) |
+| `hygiene.skip[].probe` | `advisories`, `links`, `retired`, `project`, `deps`, `ci`, `agentsmd`, `readme`, `need`, `stale`, `deadcode`, `runrules`, `browser`, `context` | required | the built-in probe switched off |
 | `hygiene.skip[].reason` | string | required | why: a probe is never switched off without one; the pass shows it |
 | `hygiene.probes` | list of object | `[]` | the repo's own weekly probes, at most 16 |
 | `hygiene.probes[].name` | string | required | the probe's name; a finding is keyed `probe:<name>` |
