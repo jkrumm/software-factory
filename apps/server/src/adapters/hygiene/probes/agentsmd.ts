@@ -3,7 +3,9 @@ import { basename, join } from 'node:path'
 import { gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped } from './finding.ts'
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/
+// Indent-aware: a fence under a list item sits past three spaces; a closer sits at most three past its opener (CommonMark).
+const FENCE = /^(\s*)(`{3,}|~{3,})/
+const CLOSE_INDENT = 3
 const INLINE_CODE = /(`+)[^`]*?\1/g
 /** `@path` after whitespace or at the line start: the token is a file reference (`./x`, `../x`, `~/x`, `/x` or ends in an extension), never `@scope/package` or an e-mail address. */
 const IMPORT = /(?:^|\s)@((?:\.{1,2}\/|~\/|\/)[\w./-]*[\w-]|[\w-][\w./-]*\.[A-Za-z0-9]+)(?=$|[\s,;:)!?])/g
@@ -23,7 +25,7 @@ const MANAGED_END = /^\s*<!--\s*basalt:end\b/
  */
 export function agentsImports(text: string): Import[] {
   const imports: Import[] = []
-  let fence: string | undefined
+  let fence: { mark: string; indent: number } | undefined
   let managed = false
   text.split('\n').forEach((raw, index) => {
     if (managed) {
@@ -34,10 +36,13 @@ export function agentsImports(text: string): Import[] {
       managed = true
       return
     }
-    const opening = FENCE.exec(raw)?.[1]
+    const opening = FENCE.exec(raw)
     if (opening) {
-      if (!fence) fence = opening
-      else if (opening[0] === fence[0] && opening.length >= fence.length) fence = undefined
+      const mark = opening[2] ?? ''
+      const indent = (opening[1] ?? '').length
+      if (!fence) fence = { mark, indent }
+      else if (mark[0] === fence.mark[0] && mark.length >= fence.mark.length && indent - fence.indent <= CLOSE_INDENT)
+        fence = undefined
       return
     }
     if (fence) return

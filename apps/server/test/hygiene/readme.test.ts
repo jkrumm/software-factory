@@ -98,6 +98,22 @@ describe('claims', () => {
     ].join('\n')
     expect(readmeClaims(text).map((c) => c.value)).toEqual(['one', 'four'])
   })
+
+  test('a fence indented under a list item is code at that indent: shell claims count, the rest does not, and it closes at its own indent', () => {
+    const text = [
+      '- item',
+      '',
+      '    ```text',
+      '    `docs/missing.md`',
+      '    ```',
+      '    ```sh',
+      '    make one',
+      '    ```',
+      '',
+      'Run `make four`.',
+    ].join('\n')
+    expect(readmeClaims(text).map((c) => c.value)).toEqual(['one', 'four'])
+  })
 })
 
 describe('makeTargets', () => {

@@ -58,6 +58,11 @@ describe('agentsImports', () => {
       { line: 3, target: './notes.md' },
     ])
   })
+
+  test('a fence indented under a list item is a fence at that indent, and closes at its own indent', () => {
+    const text = ['- item', '', '    ```', '    @docs/in-list-fence.md', '    ```', '@docs/after.md'].join('\n')
+    expect(agentsImports(text)).toEqual([{ line: 6, target: 'docs/after.md' }])
+  })
 })
 
 describe('agentsImports managed block', () => {
