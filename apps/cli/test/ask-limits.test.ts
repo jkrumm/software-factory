@@ -77,6 +77,28 @@ test('every over-long field is named at once, the first in the fix', async () =>
   expect(error.fix).toBe('factory issue ask 8697 --schema # cut checked to at most 3 lines')
 })
 
+test('a checked line is counted as written, as the server counts it', async () => {
+  requests = 0
+  const result = await ask(body({ checked: `${'a'.repeat(159)}  \nsecond` }))
+  expect(requests).toBe(0)
+  expect(JSON.parse(result.err).error.message).toContain('checked line 1 (161 characters: at most 160)')
+})
+
+test("another verb's refusal keeps its field name", async () => {
+  let err = ''
+  const code = await run(['issue', 'new', '--repo', 'software-factory', '--title', 't', '--not-before', '2026-13-45'], {
+    env: { FACTORY_URL: server.url.href, FACTORY_TOKEN: 'owner-t' },
+    out: () => {},
+    err: (text) => {
+      err += text
+    },
+    stdin: () => Promise.resolve(''),
+    readFile: (path: string) => Bun.file(path).text(),
+  })
+  expect(code).toBe(2)
+  expect(JSON.parse(err).error.message).toContain('notBefore: ')
+})
+
 test('more than four options is refused with the count to cut to', async () => {
   requests = 0
   const result = await ask(body({ options: ['A', 'B', 'C', 'D', 'E'].map((label) => option(label)) }))

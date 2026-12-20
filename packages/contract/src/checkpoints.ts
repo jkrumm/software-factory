@@ -280,8 +280,17 @@ export const AskLimits = z
     if (lines.length > DECISION_LIMITS.checkedLines) {
       add(['checked'], { field: 'checked', got: lines.length, max: DECISION_LIMITS.checkedLines, unit: 'lines' })
     }
-    for (const [i, line] of lines.entries())
-      chars(['checked'], `checked line ${i + 1}`, line, DECISION_LIMITS.checkedLine)
+    // the server counts a line as written (its own blank lines are dropped), so a line is not trimmed here
+    for (const [i, line] of lines.entries()) {
+      if (line.length > DECISION_LIMITS.checkedLine) {
+        add(['checked'], {
+          field: `checked line ${i + 1}`,
+          got: line.length,
+          max: DECISION_LIMITS.checkedLine,
+          unit: 'characters',
+        })
+      }
+    }
     const options = body.options ?? []
     if (options.length > DECISION_LIMITS.optionsMax) {
       add(['options'], { field: 'options', got: options.length, max: DECISION_LIMITS.optionsMax, unit: 'options' })
