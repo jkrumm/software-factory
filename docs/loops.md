@@ -87,8 +87,7 @@ full pass raises the same key again, `moved` when it does not. `GET /v1/finders`
 its figure, `READ_AFTER_DAYS`, the Issues `measured` (`moved`, `flat`, `worse`), those `unmeasured` and the list dollars of its Issues
 (null while the usage schema cannot be read). The `friction` loop's old rows stay in the ledger and out of the read.
 
-`factory read agents` (`read/agents.ts`) counts, per finder loop, `steward` and member, the Issues it filed over one window of filing days (default 14), what became
-of them, the noise among the closed ones (the finders' rule), the owner's acts on them and the list dollars of their lead sessions; `issue list --filed-by <agent>` opens them.
+`factory read agents` (`read/agents.ts`) shows what each agent's filings became over one window of filing days (default 14), with one row per finder loop, `steward` and member. Each row counts the Issues filed, their outcomes, noise among the closed ones (the finders' rule), the owner's acts on them and their lead sessions' list dollars. `factory issue list --filed-by <agent>` opens one agent's Issues.
 
 **The judge ledger.** `GET /v1/judgments` (`factory read judgments`, `read/judgments.ts`) checks each judge's answers
 against what followed, from `issue_events` and the tables the judges already write: no column of its own. Each answer is
