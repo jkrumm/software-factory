@@ -39,6 +39,9 @@ const BUN_BUILTINS = new Set([
   'why',
   'ci',
   'pack',
+  'check',
+  'lint',
+  'fmt',
 ])
 const FILE_EXTENSIONS = /\.(?:ts|tsx|js|jsx|mjs|cjs|md|sh|json|ya?ml|sql|toml|css|html|plist|swift|py|rs)$/
 const SKIP_ROOTS = new Set([
