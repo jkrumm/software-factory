@@ -51,10 +51,14 @@ export async function seedAgentFilings(sql: SQL): Promise<void> {
     { member: 'queue-manager' },
     { member: 'queue-manager' },
   ]
+  // inside the read's 14 days and in a project that is not a work repo ('chat' of global-setup.ts), which the read leaves out
   const rows = await sql`
-    SELECT id FROM factory.issue_events
-    WHERE kind = 'filed' AND result = 'applied' AND actor NOT LIKE 'team:%' AND payload->>'loop' IS NULL
-    ORDER BY id LIMIT ${filers.length}`
+    SELECT e.id FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
+    WHERE e.kind = 'filed' AND e.result = 'applied' AND e.actor NOT LIKE 'team:%' AND e.payload->>'loop' IS NULL
+      AND e.at >= now() - interval '14 days' AND i.repo <> 'chat'
+    ORDER BY e.at, e.id LIMIT ${filers.length}`
+  if (rows.length < filers.length)
+    throw new Error(`the world filed ${rows.length} Issues in 14 days, the agents' seed needs ${filers.length}`)
   for (const [i, row] of rows.entries()) {
     const filer = filers[i]
     if (!filer) continue

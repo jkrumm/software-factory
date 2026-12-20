@@ -1,6 +1,7 @@
 // The Agents section of the Factory page, as pure functions over `GET /v1/agents`. Nothing here fetches or draws.
 import type { AgentRow, AgentsModel } from '@software-factory/contract'
 import { format } from './format.ts'
+import { nameOf } from './team-page.ts'
 
 export interface AgentLine {
   agent: string
@@ -33,11 +34,7 @@ export interface AgentsView {
 
 /** "queue-manager" reads "Queue Manager"; a loop is lower case ("hygiene"). */
 export function agentName(row: Pick<AgentRow, 'agent' | 'kind'>): string {
-  if (row.kind === 'loop') return row.agent
-  return row.agent
-    .split('-')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
+  return row.kind === 'loop' ? row.agent : nameOf(row.agent)
 }
 
 function lineOf(row: AgentRow): AgentLine {
