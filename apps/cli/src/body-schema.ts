@@ -226,17 +226,25 @@ function describe(issue: z.core.$ZodIssue, body: unknown): string {
 /** Throws a usage error (exit 2) naming every field the contract refuses, up to eight; nothing is sent. */
 export function validateBody(op: Operation, body: unknown): void {
   if (!op.bodySchema) return
+  const extension = OPERATION_EXTENSIONS[op.operationId]
   const parsed = op.bodySchema.safeParse(body)
-  if (parsed.success) return
-  const lines = parsed.error.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${describe(issue, body)}`)
+  const limits = parsed.success ? extension?.limits?.safeParse(body) : undefined
+  if (parsed.success && (limits === undefined || limits.success)) return
+  const failed = parsed.success ? limits : parsed
+  if (!failed || failed.success) return
+  // a limit's message names its field and its count itself, so it is not prefixed with a path
+  const lines = failed.error.issues.map((issue) =>
+    issue.code === 'custom' ? issue.message : `${issue.path.join('.') || 'body'}: ${describe(issue, body)}`,
+  )
   const shown = lines.slice(0, MAX_REPORTED)
   if (lines.length > shown.length) shown.push(`and ${lines.length - shown.length} more`)
-  const fieldHints = OPERATION_EXTENSIONS[op.operationId]?.fieldHints ?? {}
-  const named = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? '')))]
+  const fieldHints = extension?.fieldHints ?? {}
+  const named = [...new Set(failed.error.issues.map((issue) => String(issue.path[0] ?? '')))]
   const advice = named.flatMap((name) => (fieldHints[name] ? [`${name}: ${fieldHints[name]}`] : []))
+  const over = limits && !limits.success ? ['nothing was sent: cut each field to its limit and ask again with every field'] : []
   throw usage(
     `${op.command.join(' ')}: ${shown.join('; ')}`,
-    [...advice, `factory ${op.command.join(' ')} --schema prints the body's JSON Schema`].join('. '),
+    [...advice, ...over, `factory ${op.command.join(' ')} --schema prints the body's JSON Schema`].join('. '),
   )
 }
 

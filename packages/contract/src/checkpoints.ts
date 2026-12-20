@@ -229,6 +229,62 @@ export const AskYours = z
 
 export const AskReply = z.union([AskRaised, AskYours]).meta({ id: 'AskReply' })
 
+/** Which field of an ask is too long (or too many), with the count it has and the most it may have: the `params` of an `AskLimits` issue. */
+export interface AskLimitFault {
+  /** the field as the server names it: `checked line 1`, `options[0].leadsTo`, `options` */
+  field: string
+  got: number
+  max: number
+  unit: 'characters' | 'lines' | 'options'
+}
+
+/**
+ * The size limits of a Decision form (`DECISION_LIMITS`) as a schema over the `AskBody`, so a caller can refuse an over-long
+ * field before the call. It is the CLI's check and not the server's route schema: the server reads the form itself and names every
+ * violation at once (`readDecisionForm`), which a schema failure would not. A message reads as the server's does.
+ */
+export const AskLimits = z
+  .looseObject({
+    whyYours: z.string().optional(),
+    question: z.string().optional(),
+    recommendation: z.string().optional(),
+    checked: z.string().optional(),
+    options: z.array(z.looseObject({ label: z.string().optional(), leadsTo: z.string().optional(), cost: z.string().optional() })).optional(),
+  })
+  .superRefine((body, ctx) => {
+    const add = (path: (string | number)[], fault: AskLimitFault) =>
+      ctx.addIssue({
+        code: 'custom',
+        path,
+        message:
+          fault.unit === 'options'
+            ? `${fault.field} (at most ${fault.max}, got ${fault.got})`
+            : `${fault.field} (${fault.got} ${fault.unit}: at most ${fault.max})`,
+        params: fault,
+      })
+    const chars = (path: (string | number)[], field: string, value: string | undefined, max: number) => {
+      const got = value?.trim().length ?? 0
+      if (got > max) add(path, { field, got, max, unit: 'characters' })
+    }
+    chars(['whyYours'], 'whyYours', body.whyYours, DECISION_LIMITS.whyYours)
+    chars(['question'], 'question', body.question, DECISION_LIMITS.question)
+    chars(['recommendation'], 'recommendation', body.recommendation, DECISION_LIMITS.label)
+    const lines = (body.checked ?? '').trim().split(/\r?\n/).filter((line) => line.trim() !== '')
+    if (lines.length > DECISION_LIMITS.checkedLines) {
+      add(['checked'], { field: 'checked', got: lines.length, max: DECISION_LIMITS.checkedLines, unit: 'lines' })
+    }
+    for (const [i, line] of lines.entries()) chars(['checked'], `checked line ${i + 1}`, line, DECISION_LIMITS.checkedLine)
+    const options = body.options ?? []
+    if (options.length > DECISION_LIMITS.optionsMax) {
+      add(['options'], { field: 'options', got: options.length, max: DECISION_LIMITS.optionsMax, unit: 'options' })
+    }
+    for (const [i, option] of options.slice(0, DECISION_LIMITS.optionsMax).entries()) {
+      chars(['options', i, 'label'], `options[${i}].label`, option.label, DECISION_LIMITS.label)
+      chars(['options', i, 'leadsTo'], `options[${i}].leadsTo`, option.leadsTo, DECISION_LIMITS.leadsTo)
+      chars(['options', i, 'cost'], `options[${i}].cost`, option.cost, DECISION_LIMITS.cost)
+    }
+  })
+
 export const AnswerBody = z
   .object({
     answer: z.string().optional(),

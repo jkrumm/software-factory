@@ -1,4 +1,5 @@
 import {
+  AskLimits,
   FILING,
   type AwayLetterView,
   type LetterModel,
@@ -86,8 +87,14 @@ function planShowFixOf({ invocation, message }: FixContext): string {
 
 /** What a lead runs when `issue ask` refuses its --options: the contract of the whole body. */
 function askFixOf({ invocation, status, message }: FixContext): string {
-  if (status !== undefined || !message.includes('--options')) return ''
-  return `factory issue ask ${shellWord(invocation.args[0] ?? '<id>')} --schema`
+  if (status !== undefined) return ''
+  const command = `factory issue ask ${shellWord(invocation.args[0] ?? '<id>')} --schema`
+  const fault = ASK_FAULT.exec(message)
+  if (fault) {
+    const [, field = '', count, unit, most, optionMost] = fault
+    return `${command} # cut ${field} to ${count === undefined ? `at most ${optionMost} options` : `at most ${most} ${unit}`}`
+  }
+  return message.includes('--options') ? command : ''
 }
 
 const isDeployRefusal = (message: string): boolean => /^ship refused: deployed \S+ does not hold/.test(message)
@@ -123,6 +130,8 @@ function shipHintOf({ status, message }: FixContext): string {
     return 'end the turn: the wait ends by itself and its note wakes you'
   return 'the refusal names its step: do it, then ship again with the same --call'
 }
+/** The first field `AskLimits` names in a usage error: `checked line 1 (356 characters: at most 160)` or `options (at most 4, got 5)`. */
+const ASK_FAULT = /: ([^;(]+?) \((?:(\d+) (characters|lines): at most (\d+)|at most (\d+), got \d+)\)/
 
 const WHERE = [
   'On the mini (the owner path): `factory issue new --repo <repo> --title <title> --facts @file [--after <id>] [--key <key>]`; with no token set the CLI resolves the owner token from the deployed release itself (not in a session the factory started, where it resolves the agent token).',
@@ -203,7 +212,7 @@ const planLimitsHelp = `docs/plan.yaml limits: at most ${PLAN_LIMITS.maxBytes / 
 
 const decisionHelp = [
   'No model answers a Decision: an ask in one of five classes goes to the owner. With no --class, or with own_surface, owner_fact or look, nothing is stored and nothing waits: the reply is {"decision": null, "yours": true, "say": "..."} (exit 0) and the choice is yours: take the option a revert undoes and write "Decided: <choice>. Revert: <how>" into the pull request description (a fact that takes an act of his hands is `factory errand raise`).',
-  'A Decision is one question with its case, refused as a whole with every violation named at once; nothing is raised.',
+  'A Decision is one question with its case, refused as a whole with every violation named at once; nothing is raised. A field over its limit is refused by the CLI before the call (exit 2, nothing sent) with a fix that names the first one and the count to cut to.',
   "  --class is why the choice is his, one of: spend (money, or a platform that locks in), direction (what a product does for its users where no direction is stated), irreversible (a change that cannot be undone), people (other people's or company data), security (who is trusted or let in). Any other word is refused; a choice of taste on what he will see is yours.",
   '  --why-yours is one line of at most 140 characters: why this is his and not yours.',
   '  --question is one sentence of at most 200 characters that ends in a question mark: he answers it in ten seconds. "Is this plan right?" is not a question.',
@@ -471,6 +480,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: decisionHelp,
     jsonArrayFields: { options: 'a JSON array of 2 to 4 {label, leadsTo, cost, reversible}' },
     fix: askFixOf,
+    limits: AskLimits,
   },
   'errand.raise': {
     rules: [
