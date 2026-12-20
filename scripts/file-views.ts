@@ -135,9 +135,9 @@ async function main(argv: string[]): Promise<number> {
         ]),
       ) as { result: 'applied' | 'replayed'; artifact: { id: string } }
       if (made.result === 'replayed') {
-        // The key finds a copy the live list did not show: retired, or older than the newest 500 Reports. Filing nothing and calling it filed would leave a stale or hidden page.
+        // The key finds an artifact the live list did not show under this title: retired, older than the newest 500 Reports, or live under another title. Calling that filed would leave a stale or hidden page.
         console.log(
-          `${stem}: ${made.artifact.id} already holds the key view-${stem} but is not a live copy in the list (retired, or beyond its 500): retire gives no revision; revise it by hand`,
+          `${stem}: ${made.artifact.id} already holds the key view-${stem} but is no live copy under the title "${title}" (retired, beyond the newest 500 Reports, or titled otherwise): revise it with factory artifact revise, or file under a new file name`,
         )
         return 1
       }
