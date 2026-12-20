@@ -248,6 +248,8 @@ test('an Issue a loop filed lists under filed-by with that loop, and no other do
   await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_900', 'app', 'queued', 1)`
   await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
     VALUES ('ev_loop', 'issue_900', 'k_loop', 'filed', '{"loop":"hygiene"}'::jsonb, 'factory', ${NOW}, 'applied', 1, 'settling')`
+  // a finder Issue of the fixture above: its filed event names no loop
+  await finding('hygiene', 'app', 'links', day(11, 6), null)
   const reader = createReader({
     sql: db.sql,
     clock: { now: () => NOW },
