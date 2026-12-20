@@ -307,9 +307,14 @@ function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
 }
 
 /** The roadmap of the plans given, in their order: an entry for each with an open row. */
-export function planRoadmapOf(input: { now: Date; plans: readonly PlanRoadmapFacts[] }): PlanRoadmapModel {
+export function planRoadmapOf(input: {
+  now: Date
+  plans: readonly PlanRoadmapFacts[]
+  doneRecently: number
+}): PlanRoadmapModel {
   return {
     at: input.now.toISOString(),
+    doneRecently: input.doneRecently,
     entries: input.plans.flatMap((facts) => entryOf(facts, input.now) ?? []),
     folded: { count: 0, items: [], next: null, plans: [] },
   }
@@ -332,6 +337,7 @@ const GateRow = z.object({
   due: z.date().nullable(),
 })
 const CloseRow = z.object({ issue_id: z.string(), at: z.date() })
+const LastCloseRow = z.object({ plan: z.string().nullable(), at: z.date() })
 
 const dateOf = (value: string): Date | null => {
   const at = notBeforeMs(value)
@@ -361,6 +367,25 @@ function writtenGates(head: unknown): GateFact[] {
     if ('pr' in gate) return { kind: 'pr', ref: gate.pr, at: null, default: null }
     return { kind: 'owner', ref: gate.owner, at: gate.by ? dateOf(gate.by) : null, default: gate.default ?? null }
   })
+}
+
+/**
+ * How many of the quiet plans (active, no open row) had their last Issue close within the window: the one record of when a
+ * plan finished is its Issues' close events. The plan of an Issue is read as `plan-graph` and the horizon read it.
+ */
+async function countDoneRecently(sql: SQL, now: Date, quiet: readonly string[]): Promise<number> {
+  if (quiet.length === 0) return 0
+  const since = new Date(now.getTime() - PLAN_ROADMAP_DAYS * DAY_MS)
+  const rows = (await sql`
+    SELECT coalesce(i.plan, r.project || '/' || r.plan) AS plan, max(e.at) AS at
+    FROM factory.issues i
+    JOIN factory.issue_events e ON e.issue_id = i.id AND e.result = 'applied' AND e.to_state = 'closed'
+    LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
+    LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
+    WHERE i.state = 'closed'
+    GROUP BY 1`) as unknown[]
+  const lastClose = new Map(rows.map((raw) => LastCloseRow.parse(raw)).map((row) => [row.plan, row.at] as const))
+  return quiet.filter((plan) => (lastClose.get(plan) ?? new Date(0)) >= since).length
 }
 
 /**
@@ -397,6 +422,12 @@ export async function readPlanRoadmap(
     const graph = await readPlanGraph(sql, { ...graphOptions, id: plan.plan, shared })
     if (graph) graphs.push({ plan, graph })
   }
+
+  const doneRecently = await countDoneRecently(
+    sql,
+    now,
+    slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
+  )
 
   const issueIds = [
     ...new Set(
@@ -436,6 +467,7 @@ export async function readPlanRoadmap(
 
   return planRoadmapOf({
     now,
+    doneRecently,
     plans: graphs.map(({ plan, graph }) => {
       const [project = '', folder = ''] = plan.plan.split('/')
       const rows = shared.folderRows.get(project) ?? []
