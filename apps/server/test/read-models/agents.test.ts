@@ -55,6 +55,11 @@ beforeAll(async () => {
   await filed('issue_6', { actor: 'owner' })
   await filed('issue_7', { actor: member, repo: 'job' })
   await filed('issue_8', { actor: member, hoursAgo: 15 * 24 })
+  // one Errand of his that two hygiene Issues wait on: one act
+  await db.sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, done_at, closed_by)
+    VALUES ('errand_1', 'k1', 'issue_4', 1, 'Rotate the key', ${ago(3)}, ${ago(2)}, 'owner')`
+  await db.sql`INSERT INTO factory.errand_joins (errand_id, issue_id, attempt, key, joined_at)
+    VALUES ('errand_1', 'issue_5', 1, 'j1', ${ago(3)})`
 })
 
 afterAll(async () => {
@@ -85,7 +90,7 @@ test('each agent has one row with what it filed in the window and what became of
     dropped: 1,
     noise: 2,
     share: 1,
-    ownerActs: 0,
+    ownerActs: 1,
     dollars: null,
   })
   expect(row('friction')).toMatchObject({
