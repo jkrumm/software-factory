@@ -15,8 +15,10 @@ import {
   donePercent,
   estimateBar,
   estimateWords,
+  type LegendKind,
   marksOnAxis,
   percentOf,
+  phaseWords,
   projectOfPlan,
   type RoadmapAxis,
   rowsLabel,
@@ -25,23 +27,34 @@ import {
   shippedDays,
   shippedSentence,
   shippedValues,
-  STATE_WORDS,
-  stateTone,
 } from '@/lib/plan-roadmap'
 
 /**
- * One grid for the row, its chunks and the header: name, rows done, the axis, the state word. A phone has no axis: the
- * name and the state stand on one line and the bar under them.
+ * One grid for the row, its chunks and the header: name, rows built, the axis, the phase word. A phone has no axis: the
+ * name and the phase stand on one line and the bar under them. The desk keeps the bar under the name too, so the name has
+ * room beside the axis; the tablet's row is one line of four columns.
  */
-export const GRID =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @regular:grid-cols-[minmax(0,8fr)_minmax(0,4fr)_minmax(0,9fr)_--spacing(28)] @regular:gap-y-0'
-export const SPAN = {
+export const gridOf = (dense: boolean) => ({
+  row: cn(
+    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @regular:gap-y-0',
+    dense
+      ? '@regular:grid-cols-[minmax(0,7fr)_minmax(--spacing(24),4fr)_minmax(0,9fr)_--spacing(32)]'
+      : '@regular:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_--spacing(32)]',
+  ),
   name: 'min-w-0',
-  bar: 'col-span-2 row-start-2 min-w-0 @regular:col-span-1 @regular:row-start-auto',
-  axis: 'hidden min-w-0 items-center @regular:flex',
-  state:
-    'col-start-2 row-start-1 min-w-0 justify-self-end @regular:col-start-auto @regular:row-start-auto @regular:justify-self-start',
-} as const
+  bar: cn(
+    'col-span-2 row-start-2 min-w-0 pl-7 @regular:col-span-1',
+    dense ? '@regular:row-start-auto @regular:pl-0' : '@regular:col-start-1',
+  ),
+  axis: cn(
+    'hidden min-w-0 items-center @regular:flex',
+    !dense && '@regular:col-start-2 @regular:row-span-2 @regular:row-start-1',
+  ),
+  phase: cn(
+    'col-start-2 row-start-1 min-w-0 justify-self-end @regular:justify-self-start',
+    dense ? '@regular:col-start-auto @regular:row-start-auto' : '@regular:col-start-3 @regular:row-span-2',
+  ),
+})
 
 export type Axis = ReturnType<typeof chartLabels.axis>
 
@@ -58,18 +71,52 @@ export function DoneBar({
   rows,
   sentence,
   figureId,
+  unit,
 }: {
   rows: { done: number; total: number }
   sentence: string
   figureId?: string
+  /** what the figure counts, said where no column header does */
+  unit?: string
 }) {
   return (
     <div className="flex items-center gap-2">
       <Progress value={donePercent(rows)} aria-label={sentence} className="min-w-0 flex-1" />
-      <span data-testid={figureId} className="w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+      <span
+        data-testid={figureId}
+        className="min-w-14 shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+      >
         {rowsLabel(rows)}
+        {unit ? <span className="@regular:hidden"> {unit}</span> : null}
       </span>
     </div>
+  )
+}
+
+/** The shapes of the axis, drawn once for the rows and their legend; each takes its `--tone` from the box around it. */
+const DIAMOND = <span aria-hidden="true" className="size-2.5 shrink-0 rotate-45 bg-(--tone)" />
+const RING = (
+  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border-2 border-(--tone) bg-(--surface)" />
+)
+const DASHES = 'border-t-2 border-dashed border-(--tone)'
+
+/** One legend entry's mark, 16 px, as the axis draws it; "+N beyond the axis" starts with its own. */
+export function Glyph({ kind }: { kind: Exclude<LegendKind, 'beyond'> }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={vars({ '--tone': kind === 'gate' ? GATE : ESTIMATE, '--surface': SURFACE })}
+      className="flex size-4 shrink-0 items-center justify-center"
+    >
+      {kind === 'shipped' ? (
+        <span className="w-full">
+          <MiniBars points={[{ value: 1 }, { value: 3 }, { value: 2 }]} max={3} height={16} sentence="" summary="" />
+        </span>
+      ) : null}
+      {kind === 'estimate' ? <span className={cn('w-full', DASHES)} /> : null}
+      {kind === 'gate' ? DIAMOND : null}
+      {kind === 'read' ? RING : null}
+    </span>
   )
 }
 
@@ -92,12 +139,9 @@ function Marks({ entry, axis }: { entry: PlanRoadmapEntry; axis: RoadmapAxis }) 
                     {count}
                   </span>
                 ) : kind === 'owner' ? (
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rotate-45 bg-(--tone)" />
+                  DIAMOND
                 ) : (
-                  <span
-                    aria-hidden="true"
-                    className="size-2.5 shrink-0 rounded-full border-2 border-(--tone) bg-(--surface)"
-                  />
+                  RING
                 )}
               </span>
             </Pressable>
@@ -181,7 +225,7 @@ function Track({
         <span
           aria-hidden="true"
           style={vars({ '--from': `${estimate.from}%`, '--span': `${estimate.span}%`, '--tone': ESTIMATE })}
-          className="pointer-events-none absolute top-1/2 left-(--from) w-(--span) min-w-3 border-t-2 border-dashed border-(--tone)"
+          className={cn('pointer-events-none absolute top-1/2 left-(--from) w-(--span) min-w-3', DASHES)}
         />
       ) : null}
       {estimate === null ? (
@@ -203,11 +247,12 @@ function Track({
   )
 }
 
-function ChunkLine({ chunk }: { chunk: PlanRoadmapChunk }) {
+function ChunkLine({ chunk, dense }: { chunk: PlanRoadmapChunk; dense: boolean }) {
+  const grid = gridOf(dense)
   const sentence = chunkSentence(chunk)
   return (
-    <li data-testid="roadmap-chunk" className={cn(GRID, 'rounded-md px-2 py-1')}>
-      <div className={cn(SPAN.name, 'pl-7')}>
+    <li data-testid="roadmap-chunk" className={cn(grid.row, 'rounded-md px-2 py-1')}>
+      <div className={cn(grid.name, 'pl-7')}>
         <span className="block min-h-6 min-w-0 content-center">
           <Tooltip label={sentence}>
             <Pressable size="none">
@@ -216,14 +261,14 @@ function ChunkLine({ chunk }: { chunk: PlanRoadmapChunk }) {
           </Tooltip>
         </span>
       </div>
-      <div className={SPAN.bar}>
+      <div className={grid.bar}>
         <DoneBar rows={chunk} sentence={sentence} />
       </div>
     </li>
   )
 }
 
-/** One plan: a caret that opens its chunks, its name (a link to the project's Plan tab), the rows done, the axis, its state. */
+/** One plan: a caret that opens its chunks, its name (a link to the project's Plan tab), the rows built, the axis, its phase. */
 export function RoadmapRow({
   entry,
   axis,
@@ -235,19 +280,33 @@ export function RoadmapRow({
   axis: RoadmapAxis
   ticks: Axis
   most: number
-  /** the tablet's row is one line of 24 px, so every plan's state stands on one screen; the desk has room for a long name */
+  /** the tablet's row is one line of 24 px, so every plan's phase stands on one screen; the desk has room for a long name */
   size: SizeClass
 }) {
   const dense = size === 'medium'
+  const grid = gridOf(dense)
   const sentence = sentenceOf(entry)
+  // a long name is cut at every width, so the tooltip holds it whole, with the outcome behind it
+  const hint = [entry.name, entry.outcome].filter(Boolean).join(': ')
+  const name = (
+    <Link
+      to="/projects/$name/plan"
+      params={{ name: projectOfPlan(entry.plan) }}
+      className={cn(LINK, 'flex min-h-6 min-w-6 items-center text-sm font-semibold')}
+    >
+      <span className={cn('min-w-0', size === 'expanded' ? 'line-clamp-3 wrap-anywhere' : 'truncate')}>
+        {entry.name}
+      </span>
+    </Link>
+  )
   return (
     <li data-testid="roadmap-row" className="flex min-w-0 flex-col">
       <Collapsible>
-        <div className={cn(GRID, 'rounded-md px-2 hover:bg-muted', dense ? 'py-0' : 'py-0.5')}>
-          <div className={cn(SPAN.name, 'flex items-center gap-1')}>
+        <div className={cn(grid.row, 'rounded-md px-2 hover:bg-muted', dense ? 'py-0' : 'py-2 @regular:py-1.5')}>
+          <div className={cn(grid.name, 'flex items-center gap-1')}>
             {entry.chunks.length > 0 ? (
               <CollapsibleTrigger
-                aria-label={`Chunks of ${entry.title}`}
+                aria-label={`Chunks of ${entry.name}`}
                 className="group flex size-6 shrink-0 items-center justify-center"
               >
                 <CaretRightIcon
@@ -258,33 +317,24 @@ export function RoadmapRow({
             ) : (
               <span aria-hidden="true" className="size-6 shrink-0" />
             )}
-            <Link
-              to="/projects/$name/plan"
-              params={{ name: projectOfPlan(entry.plan) }}
-              title={entry.title}
-              className={cn(LINK, 'flex min-h-6 min-w-6 items-center text-sm font-semibold')}
-            >
-              <span className={cn('min-w-0', size === 'expanded' ? 'line-clamp-3 wrap-anywhere' : 'truncate')}>
-                {entry.title}
-              </span>
-            </Link>
+            <Tooltip label={hint}>{name}</Tooltip>
           </div>
-          <div className={SPAN.bar}>
-            <DoneBar rows={entry.rows} sentence={sentence} />
+          <div className={grid.bar}>
+            <DoneBar rows={{ done: entry.built, total: entry.buildTotal }} sentence={sentence} unit="built" />
           </div>
-          <div className={SPAN.axis}>
+          <div className={grid.axis}>
             <Track entry={entry} axis={axis} ticks={ticks} most={most} dense={dense} />
             <Beyond entry={entry} axis={axis} />
           </div>
-          <div className={SPAN.state}>
-            <Badge tone={stateTone(entry.state)}>{STATE_WORDS[entry.state]}</Badge>
+          <div className={grid.phase}>
+            <Badge tone="neutral">{phaseWords(entry)}</Badge>
           </div>
         </div>
         {entry.chunks.length > 0 ? (
           <CollapsibleContent>
-            <ul aria-label={`Chunks of ${entry.title}`} className="flex flex-col">
+            <ul aria-label={`Chunks of ${entry.name}`} className="flex flex-col">
               {entry.chunks.map((chunk) => (
-                <ChunkLine key={chunk.name} chunk={chunk} />
+                <ChunkLine key={chunk.name} chunk={chunk} dense={dense} />
               ))}
             </ul>
           </CollapsibleContent>

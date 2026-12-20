@@ -16,7 +16,7 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
 | Counts | one line under the headline | one line | wraps |
-| What I'm building (its Timeline view is the roadmap) | left column (6 of 11), a name takes up to three lines; a plan is three lines below 50 rem of card width, four columns above | full width, under Waits on you and To read, a plan is three lines in the Plans view (name over outcome, then the bar, then the end date) below 50 rem of card width, and one 24 px line in the Timeline view | full width, under the runway, no axis |
+| What I'm building (two views: Plans, and Timeline, the roadmap) | left column (6 of 11), a name takes up to three lines; a plan is three lines below 50 rem of card width, four columns above | full width, under Waits on you and To read, a plan is three lines in the Plans view (name over outcome, then the bar, then the end date) below 50 rem of card width, and one 24 px line in the Timeline view | full width, under the runway, no axis |
 | Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
 | Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
 
@@ -54,7 +54,7 @@ States: every block holds its frame while it reads and says its own failure; a f
 title. The Pulse lists no Issues, and has no page filters: an old `?show=`, `?state=`, `?project=` or `?origin=`
 address on `/` redirects to Work.
 
-Pass criteria: the headline, every plan's state and what is next for him read without hover or scroll at 1800 by 1200
+Pass criteria: the headline, every plan's phase and what is next for him read without hover or scroll at 1800 by 1200
 and at 1180 by 820; no element ends past the viewport at 390, 1180 or 1800. At 1180 by 820 this holds up to twelve live
 plans in six products in the Timeline view (the Plans view is two lines a plan, so it holds fewer); past that the last
 plans are a scroll away, since the lists stay above them and a row is already as low as its touch targets.

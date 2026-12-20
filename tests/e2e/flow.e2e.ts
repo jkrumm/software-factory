@@ -229,7 +229,7 @@ test("What I'm building lists a line for each plan: name, outcome, built, phase,
   await expect(rows).toHaveCount(0)
 })
 
-test('the timeline view draws a row for each plan with an open row: its chunks open, a gate is a diamond, the date-only plans are one line', async ({
+test('the timeline view draws a row for each plan with an open row: its chunks open, a gate is a diamond, a legend keys the marks', async ({
   page,
 }) => {
   await routePlans(page)
@@ -240,14 +240,15 @@ test('the timeline view draws a row for each plan with an open row: its chunks o
   await expect(launch.getByTestId('roadmap-chunk')).toHaveCount(0)
   await launch.getByRole('button', { name: 'Chunks of Launch the export' }).click()
   await expect(launch.getByTestId('roadmap-chunk')).toHaveCount(2)
-  // paused and waits on you are the warn states; the others are neutral words
-  await expect(rows.nth(1)).toContainText('Waits on you')
-  await expect(rows.nth(2)).toContainText('Paused')
+  // the badge says the phase, the same word as the Plans view
+  await expect(launch).toContainText('Building')
+  await expect(rows.nth(1)).toContainText('Proving until')
+  await expect(rows.nth(2)).toContainText('Paused by you')
   const billing = rows.nth(1)
   await expect(billing.getByTestId('roadmap-gate')).toBeVisible()
   await expect(billing.getByTestId('roadmap-read')).toBeVisible()
   await expect(billing.getByTestId('roadmap-estimate')).toBeVisible()
-  await expect(page.getByTestId('roadmap-folded')).toContainText('2 plans wait for a date, the next read is on')
+  await expect(page.getByTestId('roadmap-legend').getByRole('listitem')).toHaveCount(5)
   // the gate has its row's title and its date in a tooltip
   // the chunks above are still opening: the pointer is put on the gate again until the tooltip shows
   const tip = page
@@ -357,6 +358,15 @@ for (const { width, height, ids, absent, viewports } of [
       expect(measured.scrollWidth).toBe(measured.innerWidth)
       expect(measured.mainScroll).toBe(measured.mainClient)
       if (viewports) expect(await pageHeight(page)).toBeLessThanOrEqual(height * viewports)
+    })
+
+    test('the timeline draws its time axis only where there is room for one', async ({ page }) => {
+      await routePlans(page)
+      await page.goto('/?w.building.view=timeline')
+      await expect(page.getByTestId('roadmap-row').first()).toBeVisible()
+      const track = page.getByTestId('roadmap-track').first()
+      if (width < 840) await expect(track).toBeHidden()
+      else await expect(track).toBeVisible()
     })
   })
 }
