@@ -129,6 +129,8 @@ export {
   ReadBody,
   SeenChange,
   AskBody,
+  AskLimits,
+  type AskLimitFault,
   AskRaised,
   AskReply,
   AskYours,

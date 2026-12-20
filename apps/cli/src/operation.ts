@@ -118,6 +118,8 @@ export interface OperationExtension {
   fix?: (context: FixContext) => string
   /** the hint of a failing answer, built from its message; empty: none. Used where no `statusHints` entry names the status */
   hint?: (context: FixContext) => string
+  /** size limits the server's own check names but the route schema does not: checked after `bodySchema`, before anything is sent (exit 2) */
+  limits?: z.ZodType
   /** what a body field that the contract refuses is for, by name: appended to the usage error that names it */
   fieldHints?: Readonly<Record<string, string>>
   /** the hint of a failing answer, by status; wins over the default */
