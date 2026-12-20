@@ -35,15 +35,15 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
     <Link
       to="/projects/$name/plan"
       params={{ name: projectOfPlan(entry.plan) }}
-      className={`${LINK} flex min-h-6 min-w-0 items-center text-sm font-semibold`}
+      className={`${LINK} flex min-h-6 min-w-0 text-sm font-semibold`}
     >
-      <span className="min-w-0 truncate">{entry.name}</span>
+      <span className="line-clamp-3 min-w-0 break-words">{entry.name}</span>
     </Link>
   )
   return (
     <li
       data-testid="building-row"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 hover:bg-muted @regular:grid-cols-[minmax(0,6fr)_minmax(0,3fr)_--spacing(36)_--spacing(20)]"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 hover:bg-muted @regular:grid-cols-[minmax(0,6fr)_minmax(--spacing(32),3fr)_--spacing(36)_--spacing(20)]"
     >
       <div className="flex min-w-0 flex-col">
         {entry.outcome ? <Tooltip label={entry.outcome}>{name}</Tooltip> : name}
@@ -73,7 +73,7 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
       </div>
       <p
         data-testid="building-end"
-        className="hidden text-right text-xs text-muted-foreground tabular-nums @regular:block"
+        className="col-span-2 row-start-3 text-left text-xs text-muted-foreground tabular-nums @regular:col-span-1 @regular:row-start-auto @regular:text-right"
       >
         {endWords(entry, now)}
       </p>
@@ -137,8 +137,8 @@ export function Building({ now }: { now: number }) {
             cause: 'No plan has an open row. A plan shows here while one of its rows is open.',
           }}
           className="flex flex-col"
-          // near the loaded height of a dozen plans at each width
-          skeleton={{ height: { compact: 780, medium: 450, expanded: 760 }[size] }}
+          // near the loaded height of the plans at each width
+          skeleton={{ height: { compact: 560, medium: 360, expanded: 360 }[size] }}
         >
           <Inset className="grow">
             {model ? (
