@@ -143,7 +143,7 @@ export function withdrawIssue(
   })
 }
 
-/** What a note did. `woken` is null when no wake was asked for. */
+/** What a note did. `woken` is null when no wake was asked for and the note did not end a wait itself (an owner's note on a review wait does). */
 export interface NoteOutcome {
   noted: Recorded
   woken: Recorded | null
