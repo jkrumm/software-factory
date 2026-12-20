@@ -2267,6 +2267,12 @@ describe('errands', () => {
         expect(value(await requestErrand(deps, { raw: bunAgent })).result).toBe('applied')
       })
 
+      test('the same command asked again after its done is a new run, not turned back', async () => {
+        const first = value(await requestErrand(deps, { raw: { ...bunAgent, check: undefined } }))
+        await finishErrand(deps, { errandId: first.errand.id, note: 'ran it', outcome: 'done', by: 'owner' })
+        expect(value(await requestErrand(deps, { raw: { ...bunAgent, check: undefined } })).result).toBe('applied')
+      })
+
       test('a lead Errand on the need of one marked done is turned back too', async () => {
         const issueId = await workingIssue()
         const key = 'draw-bucket-key'

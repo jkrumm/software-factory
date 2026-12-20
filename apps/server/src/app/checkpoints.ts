@@ -45,6 +45,7 @@ import {
   matchKeyOf,
   needKeyOf,
   type NeedFacts,
+  normalizeCommand,
   RECENT_DONE_MS,
   refuseRecentlyDone,
   sameNeed,
@@ -1475,9 +1476,14 @@ async function similarNeed(
 ): Promise<{ open: ErrandRecord | null; done: ErrandRecord | null }> {
   const found = await errands.similarNeeds({ joinerRepo, since: new Date(now.getTime() - RECENT_DONE_MS) })
   const same = found.filter((errand) => sameNeed(factsOf(errand), facts))
+  // the same command run again is a new run, not the one that was done
+  const reRun = (errand: ErrandRecord): boolean =>
+    facts.command !== null &&
+    errand.command !== null &&
+    normalizeCommand(errand.command) === normalizeCommand(facts.command)
   return {
     open: same.findLast((errand) => errand.doneAt === null) ?? null,
-    done: same.find((errand) => errand.doneAt !== null) ?? null,
+    done: same.find((errand) => errand.doneAt !== null && !reRun(errand)) ?? null,
   }
 }
 
