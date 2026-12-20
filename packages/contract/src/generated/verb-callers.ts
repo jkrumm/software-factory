@@ -43,6 +43,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'signal promote': ['owner', 'orchestrator', 'hermes'],
   'accounts status': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'accounts mode': ['owner', 'orchestrator', 'hermes'],
+  'read agents': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'artifact collection-list': ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
   'artifact collection-new': ['owner', 'orchestrator', 'agent'],
   'artifact collection-show': ['owner', 'orchestrator', 'hermes', 'agent', 'member'],

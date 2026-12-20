@@ -234,6 +234,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
+| `factory read agents` | what each loop and team member filed over the last days (1 to 90, default 14): shipped, dropped or cancelled, still open, the share of closed Issues that were noise, the owner's acts on them and the list dollars of their lead sessions; work repos are never counted |
 | `factory read artifact-view <id>` | a view (an artifact of the format view) with its figures filled in: its latest revision's every binding is read now, in-process, as the caller's own token reads it (the read token's redaction stays), and the path taken from the answer |
 | `factory read capacity-loop` | what the capacity loop did over the last days (1 to 90, default 7): Issues closed, queued hours by reason, minutes over the load ceiling, test-slot wait, the steps and repos that take most memory, processes the reaper ended, and the settings in force that tune it |
 | `factory read chain` | the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo |

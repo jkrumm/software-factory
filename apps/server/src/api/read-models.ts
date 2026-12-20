@@ -1,6 +1,8 @@
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import {
+  AGENTS_DEFAULT_DAYS,
+  AgentsModel,
   CapacityLoopModel,
   DaysQuery,
   DEFAULT_DAYS,
@@ -115,6 +117,7 @@ import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
 import { loadOpenProjects } from '../read/work.ts'
 import { readShipSplit } from '../read/ship-split.ts'
+import { readAgents } from '../read/agents.ts'
 import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, readNeeds } from '../read/needs.ts'
@@ -235,6 +238,9 @@ const noHost = () =>
  */
 const FINDERS_FRESH_MS = 120_000
 
+/** `GET /v1/agents` prices each loop's and member's Issues against the usage schema, as the finders do: kept as long. */
+const AGENTS_FRESH_MS = 120_000
+
 /**
  * How long a kept answer is still served, while one background run replaces it, once its keep has ended: the poll after a
  * keep never waits on the full run (2026-12-17: those waiters were the 2 to 14 s answers of the route p95 after #1636 and #1639).
@@ -310,6 +316,13 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       )
     },
     { keepMs: FINDERS_FRESH_MS, staleMs: STALE_SERVE_MS },
+  )
+  const agentsRun = sharedRun(
+    async (key: string) => {
+      if (!deps) return null
+      return AgentsModel.parse(await readAgents(deps.sql, { now: now(), days: Number(key) }))
+    },
+    { keepMs: AGENTS_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
   /** the capacity loop's figures by the days asked: the unredacted model, redacted per caller after the run */
   const capacityRun = sharedRun(
@@ -1155,6 +1168,22 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.finders',
           summary:
             'the kinds of finding the hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues',
+        },
+      },
+    )
+    .get(
+      '/agents',
+      async ({ query }) => {
+        const model = await agentsRun(String(query.days === undefined ? AGENTS_DEFAULT_DAYS : Number(query.days)))
+        return model ? Response.json(model) : unavailable
+      },
+      {
+        query: DaysQuery,
+        response: { 200: AgentsModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.agents',
+          summary:
+            "what each loop and team member filed over the last days (1 to 90, default 14): shipped, dropped or cancelled, still open, the share of closed Issues that were noise, the owner's acts on them and the list dollars of their lead sessions; work repos are never counted",
         },
       },
     )
