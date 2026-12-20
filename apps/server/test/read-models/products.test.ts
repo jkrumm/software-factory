@@ -92,6 +92,7 @@ test('the overlay adds its products after the tracked file, and a missing or bro
     overlay,
     JSON.stringify({
       products: [
+        { name: 'basalt', repos: 'basalt-ui' },
         { name: 'basalt', repos: ['basalt-server'] },
         { name: 'iris', repos: ['iris'] },
       ],

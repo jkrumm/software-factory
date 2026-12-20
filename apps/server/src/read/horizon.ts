@@ -17,7 +17,7 @@ import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
 import { readFolderRows } from './plan-rows.ts'
-import { productOfAbout, productsOf } from './products.ts'
+import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
@@ -49,7 +49,6 @@ export interface HorizonOptions {
 const PlanIssueRow = z.object({ id: z.string(), plan: z.string().nullable(), open: z.boolean() })
 const StatusRow = z.object({ plan_id: z.string(), kind: z.string() })
 const PlanRow = z.object({ id: z.string(), appetite: z.unknown(), about: z.unknown() })
-const About = z.array(z.string()).catch([])
 const PlanEventRow = z.object({
   plan_id: z.string(),
   kind: z.string(),
@@ -174,9 +173,11 @@ async function plansRead(sql: SQL, options: HorizonOptions) {
 export const productOfPlan = (read: Pick<Reading['read'], 'products' | 'open' | 'plans'>, plan: string): string => {
   const project = plan.slice(0, plan.indexOf('/'))
   const stored = read.plans.find((row) => row.id === plan)
-  const open = new Set(read.open.map((p) => p.name))
-  const about = About.parse(stored?.about ?? []).filter((one) => open.has(one))
-  return productOfAbout(read.products, { about, project })
+  return productOfStored(read.products, {
+    about: stored?.about,
+    project,
+    open: new Set(read.open.map((p) => p.name)),
+  })
 }
 
 export interface Reading {

@@ -29,7 +29,7 @@ import { readHorizonDated } from './horizon.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import type { SeatTable } from './seats.ts'
-import { type ProductProject, type Products, productOfAbout, productsOf } from './products.ts'
+import { isProductEntry, type ProductProject, type Products, productOfStored, productsOf } from './products.ts'
 import { type OwnerGateWait, plural, productRootsOf, SWITCHES } from './roadmap-roots.ts'
 import { readShipSplit } from './ship-split.ts'
 
@@ -503,7 +503,7 @@ const productsListOf = (file: unknown): unknown[] => {
  */
 export async function readProductsFile(path: string, overlay: string = DEFAULT_PRODUCTS_OVERLAY): Promise<unknown> {
   const [tracked, extra] = await Promise.all([readJson(path), readJson(overlay)])
-  const added = productsListOf(extra)
+  const added = productsListOf(extra).filter(isProductEntry)
   if (added.length === 0) return tracked
   return { products: [...productsListOf(tracked), ...added] }
 }
@@ -522,12 +522,8 @@ async function readRowProducts(
   return new Map(
     rows.map((raw) => {
       const row = AboutRow.parse(raw)
-      const about = z
-        .array(z.string())
-        .catch([])
-        .parse(row.about ?? [])
-        .filter((one) => open.has(one))
-      return [`${row.project}:${row.key}`, productOfAbout(products, { about, project: row.project })] as const
+      const built = productOfStored(products, { about: row.about, project: row.project, open })
+      return [`${row.project}:${row.key}`, built] as const
     }),
   )
 }
