@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "title": "Where we stand",
+  "blocks": [
+    {
+      "block": "Headline",
+      "text": "Work for {hours} h, then idle",
+      "bind": {
+        "hours": {
+          "read": "read.runway",
+          "path": "all.hours"
+        }
+      }
+    },
+    {
+      "block": "DataTable",
+      "title": "What I am building",
+      "rows": {
+        "read": "read.plan-roadmap",
+        "path": "entries"
+      },
+      "columns": [
+        {
+          "title": "Product",
+          "path": "product"
+        },
+        {
+          "title": "Plan",
+          "path": "name"
+        },
+        {
+          "title": "Outcome",
+          "path": "outcome"
+        },
+        {
+          "title": "Built",
+          "path": "built"
+        },
+        {
+          "title": "Of",
+          "path": "buildTotal"
+        },
+        {
+          "title": "Phase",
+          "path": "phase"
+        },
+        {
+          "title": "Proof",
+          "path": "proofDate"
+        }
+      ],
+      "limit": 200
+    }
+  ]
+}

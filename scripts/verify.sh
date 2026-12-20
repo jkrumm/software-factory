@@ -2,7 +2,8 @@
 # software-factory verify (`make verify`): exit 0 only if the deployed server is healthy, is the commit that was
 # deployed, that commit is origin/master (or only behind it by changes that need no deploy, or by a merge younger than
 # FACTORY_VERIFY_DEPLOY_GRACE_S, default 30 min, whose deploy is its lead's), the installed `factory` CLI reaches the server,
-# and `factory mark doctor` walks the marks path with a probe mark.
+# `factory mark doctor` walks the marks path with a probe mark, and `scripts/file-views.ts` files the factory's own views
+# (config/views) or revises one whose file changed.
 
 set -u
 
@@ -32,7 +33,7 @@ inert_path() {
   return 1
 }
 
-for tool in git curl jq factory secrets-run; do
+for tool in git curl jq factory secrets-run bun; do
   command -v "$tool" >/dev/null 2>&1 || fail "$tool not found on PATH"
 done
 
@@ -139,5 +140,11 @@ marks_port=$(setting FACTORY_MARKS_PORT 7796)
 doctor=$(FACTORY_MARKS_PORT="$marks_port" secrets-run run --env-file="$ROOT/current/.env.tpl" -- factory mark doctor 2>&1) \
   || fail "factory mark doctor: $(grep -m1 ': FAIL ' <<<"$doctor" || tail -n 1 <<<"$doctor")"
 ok "factory mark doctor: 7 steps"
+
+# 8. the views: each file of config/views is one artifact of the format view, filed once and revised when the file changes
+#    (the script of the live release, under the owner's token like step 7)
+views=$(secrets-run run --env-file="$ROOT/current/.env.tpl" -- bun "$ROOT/current/scripts/file-views.ts" 2>&1) \
+  || fail "the views: $(tail -n 1 <<<"$views")"
+ok "views: $(paste -sd, - <<<"$views" | sed 's/,/, /g')"
 
 echo "verify: all checks passed"
