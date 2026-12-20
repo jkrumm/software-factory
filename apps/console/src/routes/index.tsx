@@ -47,12 +47,16 @@ function Pulse() {
   const restoring = useIsRestoring()
   const artifacts = useArtifactList().data
   const standing = artifacts ? whereWeStandOf(artifacts) : null
+  // The page draws no band without the action. The tablet keeps every plan on one screen, so its band's height comes out of
+  // the header's gaps and the one above the roadmap (`docs/design/pulse.md`).
+  const tight = standing !== null && size === 'medium'
 
   const header = (
     <>
       <PageHeader
         title="Pulse"
         compact
+        tight={tight}
         {...(note ? { note } : {})}
         {...(standing
           ? {
@@ -69,11 +73,10 @@ function Pulse() {
             }
           : {})}
       />
-      {/* the page bar's action adds a band: its height comes out of these gaps, so the tablet keeps twelve plans on one screen */}
-      <div className={standing ? 'pb-0' : 'pb-2'}>
+      <div className={tight ? 'pb-0' : 'pb-2'}>
         <Headline pulse={pulseQuery.data} query={pulseQuery} />
       </div>
-      <div className={standing ? 'pb-2' : 'pb-3'}>
+      <div className={tight ? 'pb-1' : 'pb-3'}>
         <Counts />
       </div>
     </>
@@ -109,7 +112,7 @@ function Pulse() {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className={tight ? 'flex flex-col gap-2' : 'flex flex-col gap-3'}>
           <div className="grid grid-cols-2 items-start gap-3">
             <WaitsOnYou now={now} />
             <ToRead now={now} />

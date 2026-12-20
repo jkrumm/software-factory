@@ -21,6 +21,7 @@ export function PageHeader({
   parent,
   actions,
   holdBar,
+  tight,
 }: {
   title: string
   note?: string
@@ -32,10 +33,10 @@ export function PageHeader({
   actions?: readonly [PageAction?, PageAction?]
   /** a screen with filters, still loading: their bar's height is held, so the content does not move when it comes */
   holdBar?: boolean
+  /** half the space under the band, for a screen that has to make room for one */
+  tight?: boolean
 }) {
   const empty = !loading && !note
-  // a band of actions alone: the gutter under its rule is the space the content needs, so no second one is added
-  const bandOnly = empty && actions && !controls && !parent && !holdBar
   return (
     // oxlint-disable-next-line basalt/page-root -- a page header, not a page: it is drawn inside Page, which holds the bar; no basalt-ui gap
     <>
@@ -47,23 +48,21 @@ export function PageHeader({
       />
       {holdBar ? <div aria-hidden data-testid="page-bar-held" className="h-11 border-b" /> : null}
       {/* the space under the band is its own padding: the page's column has no gap to give it */}
-      {bandOnly ? null : (
-        <header
-          className={cn(
-            compact ? 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-3' : 'flex flex-col gap-1 pb-6',
-            empty && 'pb-4',
-            (controls || actions || parent || holdBar) && !empty && 'pt-4',
-          )}
-        >
-          {loading ? <Skeleton height={20} width={compact ? 160 : 144} /> : null}
-          {loading && compact ? (
-            <div className="w-full @regular:hidden">
-              <Skeleton height={20} width="60%" />
-            </div>
-          ) : null}
-          {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-        </header>
-      )}
+      <header
+        className={cn(
+          compact ? 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-3' : 'flex flex-col gap-1 pb-6',
+          empty && (tight ? 'pb-2' : 'pb-4'),
+          (controls || actions || parent || holdBar) && !empty && 'pt-4',
+        )}
+      >
+        {loading ? <Skeleton height={20} width={compact ? 160 : 144} /> : null}
+        {loading && compact ? (
+          <div className="w-full @regular:hidden">
+            <Skeleton height={20} width="60%" />
+          </div>
+        ) : null}
+        {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
+      </header>
     </>
   )
 }
