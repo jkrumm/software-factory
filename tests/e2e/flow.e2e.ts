@@ -46,7 +46,7 @@ test('at the desk the roadmap stands left of the lists, which stand beside it', 
   await routePlans(page)
   await page.goto('/')
   // the roadmap's read settles first, so no block moves under a box that was measured
-  await expect(page.getByTestId('roadmap-row').first()).toBeVisible()
+  await expect(page.getByTestId('building-row').first()).toBeVisible()
   await networkQuiet(page)
   const box = async (id: string) => {
     await expect(page.getByTestId(id)).toBeVisible()
@@ -200,11 +200,40 @@ test('Waits on you and To read show their lines and open the right item', async 
   await expect(page).toHaveURL(new RegExp(id))
 })
 
-test('the roadmap draws a row for each plan with an open row: its chunks open, a gate is a diamond, the date-only plans are one line', async ({
+test("What I'm building lists a line for each plan: name, outcome, built, phase, end date and the plans done lately", async ({
   page,
 }) => {
   await routePlans(page)
   await page.goto('/')
+  const rows = page.getByTestId('building-row')
+  await expect(rows).toHaveCount(4)
+  const launch = rows.filter({ hasText: 'Launch the export' })
+  await expect(launch).toContainText('Customers export their data in one click')
+  await expect(launch.getByTestId('building-built')).toHaveText('5/8')
+  await expect(launch).toContainText('Building')
+  // the estimate counted from now ends it on a day
+  await expect(launch.getByTestId('building-end')).not.toHaveText('–')
+  const billing = rows.filter({ hasText: 'Billing on the new ledger' })
+  await expect(billing).toContainText('Proving until')
+  await expect(billing.getByTestId('building-built')).toHaveText('3/3')
+  await expect(billing.getByTestId('building-end')).not.toHaveText('–')
+  await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toContainText('Paused by you')
+  await expect(page.getByTestId('building-done')).toHaveText('3 plans done in the last 14 days')
+  // the name opens the plan; the switch turns the same plans into the time axis
+  await launch.getByRole('link', { name: 'Launch the export', exact: true }).click()
+  await expect(page).toHaveURL(/\/projects\/alpha\/plan$/)
+  await page.goto('/')
+  await page.getByTestId('pulse-building').getByRole('button', { name: 'Timeline' }).click()
+  await expect(page).toHaveURL(/w\.building\.view=timeline/)
+  await expect(page.getByTestId('roadmap-row')).toHaveCount(4)
+  await expect(rows).toHaveCount(0)
+})
+
+test('the timeline view draws a row for each plan with an open row: its chunks open, a gate is a diamond, the date-only plans are one line', async ({
+  page,
+}) => {
+  await routePlans(page)
+  await page.goto('/?w.building.view=timeline')
   const rows = page.getByTestId('roadmap-row')
   await expect(rows).toHaveCount(4)
   const launch = rows.filter({ has: page.getByRole('link', { name: 'Launch the export', exact: true }) })
@@ -233,16 +262,20 @@ test('the roadmap draws a row for each plan with an open row: its chunks open, a
 })
 
 test('the roadmap reads the seeded world: a row for each plan of the live read', async ({ page, apiUrl }) => {
-  const roadmap = await api<{ entries: unknown[]; folded: { count: number } }>(apiUrl, '/v1/plan-roadmap')
+  const roadmap = await api<{ entries: { phase: string }[]; folded: { count: number }; doneRecently: number }>(
+    apiUrl,
+    '/v1/plan-roadmap',
+  )
+  const open = roadmap.entries.filter((entry) => entry.phase !== 'done')
   // the card made the read itself: a wrong path or a dropped hook would leave it in its loading frame, not in a state of the read
   const read = page.waitForResponse((response) => response.url().endsWith('/v1/plan-roadmap'))
   await page.goto('/')
   expect((await read).ok()).toBe(true)
-  const card = page.getByTestId('pulse-roadmap')
+  const card = page.getByTestId('pulse-building')
   await expect(card).toBeVisible()
-  if (roadmap.entries.length === 0 && roadmap.folded.count === 0)
+  if (open.length === 0 && roadmap.folded.count === 0 && roadmap.doneRecently === 0)
     await expect(card).toContainText('No plan has an open row')
-  else await expect(page.getByTestId('roadmap-row')).toHaveCount(roadmap.entries.length)
+  else await expect(page.getByTestId('building-row')).toHaveCount(open.length)
 })
 
 test.describe('twelve plans on the tablet', () => {
@@ -250,7 +283,7 @@ test.describe('twelve plans on the tablet', () => {
 
   test('every plan state and the lists stand on one screen, and no line crosses a count', async ({ page }) => {
     await page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: manyPlansOf(Date.now()) }))
-    await page.goto('/')
+    await page.goto('/?w.building.view=timeline')
     const rows = page.getByTestId('roadmap-row')
     await expect(rows).toHaveCount(12)
     await networkQuiet(page)
@@ -290,14 +323,14 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 1800,
     height: 1200,
-    ids: ['pulse-roadmap', ...LISTS],
+    ids: ['pulse-building', ...LISTS],
     absent: REMOVED,
     viewports: 1,
   },
   {
     width: 1180,
     height: 820,
-    ids: ['pulse-roadmap', ...LISTS],
+    ids: ['pulse-building', ...LISTS],
     absent: REMOVED,
     // the two lists above the roadmap add a row
     viewports: 1.6,
@@ -305,7 +338,7 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 390,
     height: 844,
-    ids: ['pulse-roadmap', ...LISTS],
+    ids: ['pulse-building', ...LISTS],
     absent: REMOVED,
   },
 ] as const) {
@@ -318,10 +351,7 @@ for (const { width, height, ids, absent, viewports } of [
       await expect(page.getByTestId('pulse-head')).toBeVisible()
       for (const id of ids) await expect(page.getByTestId(id)).toBeVisible()
       for (const id of absent) await expect(page.getByTestId(id)).toHaveCount(0)
-      // the phone's roadmap rows are name, bar and state: the axis is left out
-      const tracks = page.getByTestId('roadmap-track')
-      if (width < 840) await expect(tracks.first()).toBeHidden()
-      else await expect(tracks.first()).toBeVisible()
+      await expect(page.getByTestId('building-row').first()).toBeVisible()
       await networkQuiet(page)
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)

@@ -4,7 +4,7 @@ import { useSizeClass } from 'basalt-ui/page'
 import { Page, PageHeader } from '@/components/page'
 import { Headline } from '@/components/pulse/head'
 import { Counts } from '@/components/pulse/counts'
-import { Roadmap } from '@/components/pulse/roadmap'
+import { Building } from '@/components/pulse/building'
 import { Runway } from '@/components/pulse/runway'
 import { ToRead } from '@/components/pulse/to-read'
 import { WaitsOnYou } from '@/components/pulse/waits-on-you'
@@ -26,8 +26,8 @@ export const Route = createFileRoute('/')({
 })
 
 /**
- * The home screen: how long the queued work lasts, where each plan stands, what waits on him and what is new to read. The
- * window class picks the composition (`docs/design/pulse.md`): the desk puts the roadmap left of the runway and his two
+ * The home screen: how long the queued work lasts, what is being built and where each plan stands, what waits on him and what is new to read. The
+ * window class picks the composition (`docs/design/pulse.md`): the desk puts the plans left of the runway and his two
  * lists, the runway on top of them; the tablet puts the lists above the roadmap and the runway under it, so every plan's
  * state stays above the fold; the phone puts the runway under the lists. Every block reads and refreshes on its own; the page writes nothing and
  * reads no marker.
@@ -64,7 +64,7 @@ function Pulse() {
           <WaitsOnYou now={now} />
           <ToRead now={now} />
           <Runway now={now} />
-          <Roadmap now={now} />
+          <Building now={now} />
         </div>
       </Page>
     )
@@ -75,7 +75,7 @@ function Pulse() {
       {desk ? (
         <div className="grid grid-cols-11 items-start gap-3">
           <div data-testid="pulse-main" className="col-span-6 min-w-0">
-            <Roadmap now={now} />
+            <Building now={now} />
           </div>
           <div data-testid="pulse-lists" className="col-span-5 flex min-w-0 flex-col gap-3">
             <Runway now={now} />
@@ -89,7 +89,7 @@ function Pulse() {
             <WaitsOnYou now={now} />
             <ToRead now={now} />
           </div>
-          <Roadmap now={now} />
+          <Building now={now} />
           <Runway now={now} />
         </div>
       )}

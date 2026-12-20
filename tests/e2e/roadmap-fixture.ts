@@ -40,12 +40,13 @@ const plan = (
  */
 export const roadmapOf = (now: number) => ({
   at: new Date(now).toISOString(),
-  doneRecently: 0,
+  doneRecently: 3,
   entries: [
     plan({
       plan: 'alpha/launch',
       product: 'alpha',
       title: 'Launch the export',
+      outcome: 'Customers export their data in one click, with no request to support.',
       state: 'building',
       rows: { done: 5, inWork: 1, waiting: 2, held: 0, total: 8 },
       chunks: [
@@ -59,6 +60,11 @@ export const roadmapOf = (now: number) => ({
       plan: 'alpha/billing',
       product: 'alpha',
       title: 'Billing on the new ledger',
+      outcome: 'Every invoice is drawn from the new ledger.',
+      phase: 'proving',
+      built: 3,
+      buildTotal: 3,
+      proofDate: new Date(now + 6 * DAY).toISOString(),
       state: 'waits_on_you',
       rows: { done: 1, inWork: 0, waiting: 3, held: 0, total: 4 },
       chunks: [{ name: 'Ledger', done: 1, total: 4 }],
@@ -88,6 +94,8 @@ export const roadmapOf = (now: number) => ({
       plan: 'beta/migrate',
       product: 'beta',
       title: 'Move the queue to the new broker',
+      outcome: 'The queue runs on the new broker.',
+      phase: 'paused',
       shelved: true,
       state: 'paused',
       rows: { done: 0, inWork: 0, waiting: 2, held: 0, total: 2 },
@@ -96,6 +104,7 @@ export const roadmapOf = (now: number) => ({
       plan: 'beta/long',
       product: 'beta',
       title: `A plan whose title is as long as a sentence, ${'unbreakable_'.repeat(6)}`,
+      outcome: 'unbreakable_'.repeat(12).slice(0, 140),
       state: 'runs_dry',
       rows: { done: 0, inWork: 0, waiting: 1, held: 0, total: 1 },
     }),

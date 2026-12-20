@@ -1,17 +1,13 @@
 import type { PlanRoadmapModel } from '@software-factory/contract'
-import { shotState } from 'basalt-ui/data'
-import { type SizeClass, useSizeClass } from 'basalt-ui/page'
+import type { SizeClass } from 'basalt-ui/page'
 import { chartLabels } from 'basalt-ui/charts'
 import { cn, vars } from 'basalt-ui/core/cn'
-import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
-import { isFailed, LoadFailed } from '@/components/pulse/list-card'
 import { GRID, RoadmapRow, SPAN } from '@/components/pulse/roadmap-row'
 import { format } from '@/lib/format'
 import { axisOf, busiestClose, foldedLine, groupByProduct, percentOf } from '@/lib/plan-roadmap'
-import { usePlanRoadmap } from '@/queries/roadmap'
 
-const INFO =
-  "One row per plan with an open row, under its product. The bar is the plan rows done of all. State: Building has a row in work; Up next a row that is ready or behind running work; Waits on you a gate of yours; Waits for a date only dated work left; Runs dry open rows that nothing moves; Paused you paused it. The axis runs 9 days back to 13 days ahead, today marked: each bar is the rows that shipped that day (the last is today so far), the dashed line is the estimate of the work left (a dash where there is none), an amber diamond is a gate that waits on you at the date its default is taken, an open circle a read that waits for its date, a number several of them close together, +N those with no day on the axis. The caret opens the plan's chunks, each with its own bar; a plan's name opens its plan. Plans whose open rows all wait on a date are one line under the card."
+export const INFO =
+  "One row per plan with an open row, under its product (the Timeline view of What I'm building). The bar is the plan rows done of all. State: Building has a row in work; Up next a row that is ready or behind running work; Waits on you a gate of yours; Waits for a date only dated work left; Runs dry open rows that nothing moves; Paused you paused it. The axis runs 9 days back to 13 days ahead, today marked: each bar is the rows that shipped that day (the last is today so far), the dashed line is the estimate of the work left (a dash where there is none), an amber diamond is a gate that waits on you at the date its default is taken, an open circle a read that waits for its date, a number several of them close together, +N those with no day on the axis. The caret opens the plan's chunks, each with its own bar; a plan's name opens its plan. Plans whose open rows all wait on a date are one line under the card."
 
 /** The axis's part of the card's container, rounded down: basalt picks the tick labels that fit that width. */
 const AXIS_SHARE = 0.3
@@ -59,7 +55,7 @@ function Header({ now }: { now: number }) {
   )
 }
 
-function Groups({ model, now, size }: { model: PlanRoadmapModel; now: number; size: SizeClass }) {
+export function RoadmapTimeline({ model, now, size }: { model: PlanRoadmapModel; now: number; size: SizeClass }) {
   const dense = size === 'medium'
   const axis = axisOf(now)
   const ticks = ticksOf(axis)
@@ -90,33 +86,5 @@ function Groups({ model, now, size }: { model: PlanRoadmapModel; now: number; si
         </p>
       ) : null}
     </div>
-  )
-}
-
-/** The roadmap of the plans: where each stands, what it holds and what lies ahead. It reads no visit marker and writes nothing. */
-export function Roadmap({ now }: { now: number }) {
-  const query = shotState(usePlanRoadmap())
-  const size = useSizeClass()
-  const model = query.data
-  return (
-    <Card flush id="pulse-roadmap" data-testid="pulse-roadmap" data-shot="pulse-roadmap" className="min-w-0">
-      <CardBand title="Roadmap" headingLevel={2} wrap info={INFO} />
-      {isFailed(query) ? (
-        <LoadFailed query={query} label="the roadmap" />
-      ) : (
-        <CardPhase
-          phase={query}
-          empty={{
-            when: () => model?.entries.length === 0 && model.folded.count === 0,
-            cause: 'No plan has an open row. A plan shows here while one of its rows is open.',
-          }}
-          className="flex flex-col"
-          // near the loaded height of a dozen plans at each width
-          skeleton={{ height: { compact: 780, medium: 450, expanded: 760 }[size] }}
-        >
-          <Inset className="grow">{model ? <Groups model={model} now={now} size={size} /> : null}</Inset>
-        </CardPhase>
-      )}
-    </Card>
   )
 }

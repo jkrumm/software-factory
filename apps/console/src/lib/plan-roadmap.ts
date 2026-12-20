@@ -3,8 +3,10 @@ import type {
   PlanRoadmapEntry,
   PlanRoadmapMark,
   PlanRoadmapModel,
+  PlanRoadmapPhase,
   PlanRoadmapState,
 } from '@software-factory/contract'
+import { PLAN_ROADMAP_DAYS } from '@software-factory/contract'
 import { format } from './format.ts'
 
 const DAY = 86_400_000
@@ -197,3 +199,40 @@ export function foldedLine(folded: PlanRoadmapModel['folded']): string | null {
 
 export const sentenceOf = (entry: PlanRoadmapEntry): string =>
   `${entry.title}: ${rowsLabel(entry.rows)} rows done, ${STATE_WORDS[entry.state].toLowerCase()}`
+
+/** How a plan's phase reads on the Pulse's first card: building rows only count, the phase is derived by the read. */
+const PHASE_WORDS: Record<PlanRoadmapPhase, string> = {
+  building: 'Building',
+  proving: 'Proving',
+  paused: 'Paused by you',
+  done: 'Done',
+}
+
+/** The phase word of a plan; a proving plan with a proof date says until when. */
+export function phaseWords(entry: PlanRoadmapEntry): string {
+  if (entry.phase === 'proving' && entry.proofDate)
+    return `${PHASE_WORDS.proving} until ${dayWords(Date.parse(entry.proofDate))}`
+  return PHASE_WORDS[entry.phase]
+}
+
+/** The build rows done of all build rows, "5/8". */
+export const builtLabel = (entry: PlanRoadmapEntry): string => `${entry.built}/${entry.buildTotal}`
+
+/** The build rows done, in percent of the track. */
+export const builtPercent = (entry: PlanRoadmapEntry): number =>
+  donePercent({ done: entry.built, total: entry.buildTotal })
+
+/** When the plan ends: the proof date while proving, else the estimate counted from now; a dash where neither is known. */
+export function endWords(entry: PlanRoadmapEntry, now: number): string {
+  if (entry.phase === 'proving' && entry.proofDate) return dayWords(Date.parse(entry.proofDate))
+  if (entry.estimateDays !== null && entry.estimateDays > 0) return dayWords(now + entry.estimateDays * DAY)
+  return '–'
+}
+
+/** The footer line of plans that finished lately; null with none. */
+export const doneLine = (count: number): string | null =>
+  count <= 0 ? null : `${count} ${count === 1 ? 'plan' : 'plans'} done in the last ${PLAN_ROADMAP_DAYS} days`
+
+/** The plans the card lists: every one whose phase is not done. */
+export const shownPlans = (model: PlanRoadmapModel): PlanRoadmapEntry[] =>
+  model.entries.filter((entry) => entry.phase !== 'done')
