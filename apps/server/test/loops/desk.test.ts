@@ -336,6 +336,16 @@ describe("an owner's note on a review wait", () => {
     expect(effect?.payload.version).toBe(noted.noted.issue.version)
   })
 
+  test('with --wake is one wake, not a wake that failed on a working Issue', async () => {
+    const issueId = await reviewWait()
+    const noted = value(await noteIssue(deps, { issueId, text: 'go on', actor: 'owner', wake: true, call: 'w1' }))
+    expect(noted.woken).not.toBeNull()
+    expect(noted.woken?.result).toBe('applied')
+    expect(noted.woken?.issue.state).toBe('working')
+    const woken = await db.sql`SELECT 1 FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'woken'`
+    expect(woken.length).toBe(0)
+  })
+
   test('is carried without ending a wait for a member, the factory or a plain timer wait', async () => {
     const issueId = await reviewWait()
     value(await noteIssue(deps, { issueId, text: 'fyi', actor: 'factory', call: 'f1' }))

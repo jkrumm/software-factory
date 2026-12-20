@@ -190,6 +190,12 @@ export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutc
     })
     if (!noted.ok) return noted
     // a member's note never wakes (`api/policy.ts`): the route refuses it first, and this never records one as the owner's
+    // The owner's note on a review wait ended the wait itself (the table): that is the wake, and a `woken` after it would
+    // find a working Issue and report a wake that failed.
+    const { event } = noted.value
+    if (took(noted.value) && event.from === 'waiting' && event.transition?.to !== 'waiting') {
+      return ok({ noted: noted.value, woken: noted.value })
+    }
     if (!input.wake || isMemberActor(input.actor) || !took(noted.value)) return ok({ noted: noted.value, woken: null })
     const woken = await recordIn(work, deps, {
       issueId: input.issueId,
