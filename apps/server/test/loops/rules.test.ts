@@ -319,7 +319,9 @@ test('a settle answer with neither after nor checkpoint parses and settles as be
     refinement: { kind: 'docs', size: 'small' },
   })
   expect(TriageAnswerSchema.parse({ ...bare, after: [] }).after).toEqual([])
-  expect(TriageAnswerSchema.parse({ ...bare, after: ['not an id', 'x'.repeat(3)] })).toMatchObject({ kind: 'docs' })
+  for (const after of [['not an id', 'x'.repeat(3)], null, 'issue_12', 7]) {
+    expect(TriageAnswerSchema.parse({ ...bare, after })).toMatchObject({ kind: 'docs' })
+  }
 })
 
 test("triage's Spec flag is not applied: a settle answer that carries it refines no checkpoint", () => {

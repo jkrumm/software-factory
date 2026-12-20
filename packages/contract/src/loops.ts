@@ -121,8 +121,8 @@ export type TriageRequest = z.infer<typeof TriageRequest>
 export const TriageAnswer = z.object({
   amend: IssueId.nullable(),
   settled: IssueId.nullable().optional(),
-  /** read by no one: triage adds no edge (settle.ts); a stored or agw answer may still carry it, in any shape */
-  after: z.array(z.unknown()).optional(),
+  /** read by no one: triage adds no edge (settle.ts); a stored or agw answer may still carry it, whatever its value */
+  after: z.unknown().optional(),
   kind: z.enum(ISSUE_KINDS).nullable(),
   size: z.enum(ISSUE_SIZES).nullable(),
   /** settle mode: parsed and not applied (NL64: `gate` is the one checkpoint, and only a filer sets it) */
