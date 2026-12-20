@@ -335,7 +335,7 @@ export async function readNeeds(
     chain?: ChainModel
     /** the counting epoch, for the owner's load figures; absent or null, the whole window counts */
     epoch?: Date | null
-    /** why each queued Issue stays queued; absent or null, a drain holds nothing in `next` */
+    /** why each queued Issue stays queued, for the roadmap's rows; absent or null, a drain holds nothing in them */
     queue?: QueueReasons | null
     /** what the roadmap is read from; absent, `next` has no planning line */
     roadmap?: Omit<Parameters<typeof readRoadmap>[1], 'now' | 'queue'>
