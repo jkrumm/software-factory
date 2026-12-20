@@ -51,11 +51,11 @@ export async function seedAgentFilings(sql: SQL): Promise<void> {
     { member: 'queue-manager' },
     { member: 'queue-manager' },
   ]
-  // inside the read's 14 days and in a project that is not a work repo ('chat' of global-setup.ts), which the read leaves out
+  // inside the read's 14 days and in a project that is not a work repo ('chat' of global-setup.ts), which the read leaves out; the owner's marks Issues keep their own filer (phone-fit reads their rows)
   const rows = await sql`
     SELECT e.id FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.kind = 'filed' AND e.result = 'applied' AND e.actor NOT LIKE 'team:%' AND e.payload->>'loop' IS NULL
-      AND e.at >= now() - interval '14 days' AND i.repo <> 'chat'
+      AND e.at >= now() - interval '14 days' AND i.repo <> 'chat' AND i.title NOT LIKE 'Marks on%'
     ORDER BY e.at, e.id LIMIT ${filers.length}`
   if (rows.length < filers.length)
     throw new Error(`the world filed ${rows.length} Issues in 14 days, the agents' seed needs ${filers.length}`)
