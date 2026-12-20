@@ -32,12 +32,12 @@ export type LetterPass =
   | { outcome: 'sent'; day: string }
   | { outcome: 'unsent'; day: string; problem: string }
 
-/** The roadmap's plans the letter names, in its order: a paused one is left out. */
+/** The roadmap's plans the letter names, in its order: the ones being built or proved. */
 export const letterPlansOf = (model: Pick<PlanRoadmapModel, 'entries'>): LetterPlan[] =>
   model.entries.flatMap(({ name, phase, built, buildTotal, proofDate }) =>
-    phase === 'paused'
-      ? []
-      : [{ name, phase, built, buildTotal, proofDate: proofDate === null ? null : new Date(proofDate) }],
+    phase === 'building' || phase === 'proving'
+      ? [{ name, phase, built, buildTotal, proofDate: proofDate === null ? null : new Date(proofDate) }]
+      : [],
   )
 
 /** Today's stored letter; builds and stores it when there is none, the reads outside any transaction. */
