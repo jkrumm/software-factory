@@ -18,9 +18,13 @@ import { usePulse } from '@/queries/pulse'
 
 const INFO = `${LANGUAGE.runway}. All together counts every lead on all of it; one project runs at its own pace, so it can last longer. A bar is solid to the shorter end of the range and light to the longer one; a line on it marks one day. A project under a day is the one to plan next. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work.`
 
-/** One grid for the header and the rows: name, three counts, what shipped, the bar and the range. A phone has no columns. */
-const GRID =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-2 @regular:grid-cols-[9fr_2fr_2fr_2fr_3fr_4fr_4fr]'
+/**
+ * One grid for the header and all the rows: name, three counts, what shipped, the bar and the range. The parent (`Body`) owns the tracks, and the header and each row are subgrids of it, so a column is one x whatever a row's name or range says. The counts and the range are `auto` (the widest cell of the column, the header's word too, sets it); the name and the bar share what is left. A phone has no columns.
+ */
+const GRID = 'col-span-full grid grid-cols-subgrid items-center gap-x-2 px-2'
+/** The tracks of the one grid. */
+const TRACKS =
+  'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] @regular:grid-cols-[minmax(0,3fr)_auto_auto_auto_auto_minmax(0,1fr)_auto]'
 const COUNT = 'hidden text-right tabular-nums @regular:block'
 
 /** A count of zero says nothing: it stands back. */
@@ -183,7 +187,7 @@ function Row({ project, track }: { project: RunwayProject; track: number }) {
       <Count id="ready" value={project.ready} />
       <Count id="blocked" value={project.blocked} />
       <Count id="shipped" value={shipped} />
-      <div className="hidden @regular:block @regular:pl-3">
+      <div className="hidden @regular:block">
         <Bar project={project} track={track} />
       </div>
       <span data-testid="runway-range" className="justify-self-end whitespace-nowrap tabular-nums">
@@ -196,16 +200,21 @@ function Row({ project, track }: { project: RunwayProject; track: number }) {
 
 function Header({ track }: { track: number }) {
   return (
-    <div aria-hidden="true" className={cn(GRID, 'hidden text-sm text-muted-foreground @regular:grid')}>
+    <div
+      aria-hidden="true"
+      data-testid="runway-head"
+      className={cn(GRID, 'hidden text-sm text-muted-foreground @regular:grid')}
+    >
       <span>Project</span>
       <span className="text-right">Running</span>
       <span className="text-right">Ready</span>
       <span className="text-right">Blocked</span>
       <span className="text-right whitespace-nowrap">Shipped 7 d</span>
-      <span className="pl-3 whitespace-nowrap">
-        {track > 1 ? `Bar: ${format.number(Math.ceil(track))} days` : 'Bar: 1 day'}
+      {/* the bar's scale and "Lasts" share the two tracks: the bar's track can be narrower than its own words */}
+      <span className="col-span-2 flex justify-between gap-2 whitespace-nowrap">
+        <span>{track > 1 ? `Bar: ${format.number(Math.ceil(track))} days` : 'Bar: 1 day'}</span>
+        <span>Lasts</span>
       </span>
-      <span className="text-right">Lasts</span>
     </div>
   )
 }
@@ -236,8 +245,8 @@ function Fold({
   const first = projects[0]?.project ?? ''
   const shortNames = projects.length > 1 ? `${first} +${projects.length - 1}` : first
   return (
-    <Collapsible>
-      <CollapsibleTrigger data-testid={id} className="group flex w-full min-w-0">
+    <Collapsible className="col-span-full grid grid-cols-subgrid">
+      <CollapsibleTrigger data-testid={id} className="group col-span-full flex w-full min-w-0">
         <span className="flex min-h-8 min-w-0 grow items-center gap-2 rounded-md px-2 text-left text-sm group-hover:bg-muted">
           <CaretRightIcon
             aria-hidden="true"
@@ -250,8 +259,8 @@ function Fold({
           </span>
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul aria-label={label} className="flex flex-col border-b border-border pb-1">
+      <CollapsibleContent className="col-span-full grid grid-cols-subgrid data-closed:hidden">
+        <ul aria-label={label} className="col-span-full grid grid-cols-subgrid border-b border-border pb-1">
           {children}
         </ul>
       </CollapsibleContent>
@@ -296,10 +305,10 @@ function Body({ model, now }: { model: RunwayModel; now: number }) {
   return (
     <div className="@container flex flex-col gap-2 py-2 pr-1">
       <Total model={model} now={now} />
-      <div className="flex min-w-0 flex-col">
+      <div className={TRACKS}>
         {queued.length > 0 ? <Header track={track} /> : null}
         {dry.length > 0 ? <Dry projects={dry} /> : null}
-        <ul aria-label="Runway by project" className="flex flex-col">
+        <ul aria-label="Runway by project" className="col-span-full grid grid-cols-subgrid">
           <Rows projects={shown} track={track} />
         </ul>
         {rest.length > 0 ? (
