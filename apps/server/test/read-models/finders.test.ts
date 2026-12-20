@@ -4,7 +4,9 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
 import { finders } from '../../src/app/loops/finders.ts'
+import { deriveSession } from '../../src/domains/leads/session.ts'
 import { loopReads } from '../../src/read/loops.ts'
+import { createReader } from '../../src/read/reader.ts'
 
 /** The finders over a real Postgres: muted, probation and open in order, with their counts. */
 let db: TestCluster
@@ -240,4 +242,25 @@ test('once the usage schema answers null no further finder is priced, and the re
   )
   expect(calls).toBe(1)
   expect(model.finders.every((f) => f.dollars === null)).toBe(true)
+})
+
+test('an Issue a loop filed lists under filed-by with that loop, and no other does', async () => {
+  await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_900', 'app', 'queued', 1)`
+  await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('ev_loop', 'issue_900', 'k_loop', 'filed', '{"loop":"hygiene"}'::jsonb, 'factory', ${NOW}, 'applied', 1, 'settling')`
+  const reader = createReader({
+    sql: db.sql,
+    clock: { now: () => NOW },
+    deriveSession,
+    doorLines: async () => [],
+    loops: () => [],
+    blockedStreak: 3,
+    mainCheckouts: () => [],
+    macbookProbe: false,
+    maxRunTries: 2,
+    streamPollMs: 20,
+    uptime: () => null,
+  })
+  const cards = await reader.issues({ redact: false, scope: 'all', filedBy: 'hygiene' })
+  expect(cards.map((card) => [card.ref, card.filedBy])).toEqual([['issue_900', 'hygiene']])
 })

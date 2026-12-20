@@ -146,6 +146,8 @@ export const ReadIssueCard = z
     leadSeat: LeadSeat.nullable(),
     /** the resource the Issue was filed in (the repo's `lanes:` cap it); null for none */
     lane: z.string().nullable(),
+    /** the loop or team member that filed it (a finder loop's name, or the member's); null for the owner, a plan row, a lead or an alert */
+    filedBy: z.string().nullable().default(null),
   })
   .meta({ id: 'ReadIssueCard' })
 export type ReadIssueCard = z.infer<typeof ReadIssueCard>

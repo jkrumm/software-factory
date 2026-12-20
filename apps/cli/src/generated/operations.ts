@@ -2489,9 +2489,9 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/issues',
     summary:
-      'Issue cards, newest activity first; --filer-session <id> lists what that session filed, closed ones too unless --state says otherwise',
+      'Issue cards, newest activity first; --filer-session <id> lists what that session filed, closed ones too unless --state says otherwise; --filed-by <name> lists what that loop or member filed',
     pathParams: [],
-    queryParams: ['state', 'limit', 'repo', 'filer-session'],
+    queryParams: ['state', 'limit', 'repo', 'filer-session', 'filed-by'],
     body: false,
     queryFlags: [],
     queryBounds: [
@@ -2499,6 +2499,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'limit', numeric: 'integer', min: 1, max: 500 },
       { name: 'repo', minLength: 1, maxLength: 200 },
       { name: 'filer-session', minLength: 1, maxLength: 128 },
+      { name: 'filed-by', minLength: 1, maxLength: 60 },
     ],
     bodyFields: [],
     args: [],

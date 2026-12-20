@@ -233,6 +233,23 @@ describe('who filed it', () => {
     expect(await list('filer-session=mine&state=open')).toEqual([open])
   })
 
+  test('filed-by lists only what that member filed, closed ones too, and the card names it', async () => {
+    const api = filing()
+    const member = memberToken(TOKENS.owner, 'queue-manager')
+    const theirs = await idOfAnswer(await api(member, { repo: 'app', title: 'Fold the drain' }))
+    const owners = await idOfAnswer(await api(TOKENS.owner, { repo: 'app', title: 'Mine' }))
+    await api.call(`/issues/${theirs}/cancel`, TOKENS.owner, { reason: 'no' })
+    const list = async (query: string) =>
+      (
+        (await (await api.call(`/v1/issues?${query}`, TOKENS.owner)).json()) as {
+          issues: { ref: string; filedBy: string | null }[]
+        }
+      ).issues.map((card) => [card.ref, card.filedBy])
+    expect(await list('filed-by=queue-manager')).toEqual([[theirs, 'queue-manager']])
+    expect(await list('filed-by=queue-manager&state=open')).toEqual([])
+    expect(await list('state=open')).toEqual([[owners, null]])
+  })
+
   test('a header that is not what it claims is no caller, never a refusal', () => {
     expect(filerOfHeader(null)).toBeUndefined()
     expect(filerOfHeader('session=a%20b&folder=%2Fsrc%2Fapp&plan=x&source=y')).toBeUndefined()

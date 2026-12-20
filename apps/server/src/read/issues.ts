@@ -16,6 +16,7 @@ import { basename } from 'node:path'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
+import { filedByOf } from './filing-agent.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
 import { loadAtOwner } from './at-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
@@ -63,6 +64,7 @@ interface IssueRow {
   updated_at: Date
   closed_at: Date | null
   work: boolean
+  filed_by: string | null
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -101,6 +103,7 @@ const ISSUE_COLUMNS = (sql: SQL) => sql`
   CASE WHEN i.filed_at IS NOT NULL THEN i.seat ELSE
     (SELECT s.payload FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'seated' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1) END AS seat,
   CASE WHEN i.filed_at IS NOT NULL THEN i.checkpoint ELSE f.payload->>'checkpoint' END AS checkpoint,
+  ${filedByOf(sql)} AS filed_by,
   COALESCE(i.filed_at, f.at) AS created_at, ${UPDATED_AT(sql)} AS updated_at,
   CASE WHEN i.state = 'closed' THEN
     CASE WHEN i.filed_at IS NOT NULL THEN i.closed_at ELSE
@@ -108,7 +111,7 @@ const ISSUE_COLUMNS = (sql: SQL) => sql`
   END AS closed_at,
   NOT EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.source = 'file' AND COALESCE(p.project->>'work', 'false') <> 'true' AND (p.name = i.repo OR p.repo = i.repo OR left(i.repo, length(p.repo) + 1) = p.repo || '/')) AS work`
 
-// The `filed` event stays joined for what the row does not hold: the lane and the filer.
+// The `filed` event stays joined for what the row does not hold: the lane, the filer and the loop or member that filed.
 const ISSUE_JOINS = (sql: SQL) => sql`
   FROM factory.issues i
   JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1`
@@ -119,6 +122,8 @@ interface ListFilter {
   repo?: string
   /** only the Issues this session filed */
   filerSession?: string
+  /** only the Issues this loop or member filed */
+  filedBy?: string
 }
 
 async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
@@ -131,8 +136,9 @@ async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
       : sql`(i.repo = ${input.repo}::text OR right(i.repo, length(${input.repo}::text) + 1) = '/' || ${input.repo}::text)`
   const filer =
     input.filerSession === undefined ? sql`true` : sql`f.payload->'filer'->>'session' = ${input.filerSession}::text`
+  const filedBy = input.filedBy === undefined ? sql`true` : sql`${filedByOf(sql)} = ${input.filedBy}::text`
   const rows: IssueRow[] = await sql`
-    SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE ${scope} AND ${repo} AND ${filer}
+    SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE ${scope} AND ${repo} AND ${filer} AND ${filedBy}
     ORDER BY ${UPDATED_AT(sql)} DESC, i.id DESC LIMIT ${input.limit}`
   return rows
 }
@@ -274,6 +280,7 @@ function cardOf(input: {
     seat: seatOf(row.seat) ?? seatOf(row.filed?.seat),
     leadSeat: input.leadSeat,
     lane: text(row.filed?.lane),
+    filedBy: text(row.filed_by),
   }
 }
 
