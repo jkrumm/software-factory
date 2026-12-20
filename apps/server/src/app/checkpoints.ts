@@ -1466,7 +1466,7 @@ const factsOf = (errand: ErrandRecord): NeedFacts => ({
 /**
  * The Errand a new one is the same need as although no command, check, need key or ask is equal (they name the same
  * paths, refs and quoted checks, `sameNeed`): an open one, which the new one folds into, and the newest one marked done
- * within `RECENT_DONE_MS`, which turns it back. By words and fields only; a lead's stated need key or a request key of its own is a new need.
+ * within `RECENT_DONE_MS`, which turns it back (unless the new one runs the same command: that is a new run). By words and fields only; a lead's stated need key or a request key of its own is a new need.
  */
 async function similarNeed(
   errands: Pick<ErrandStore, 'similarNeeds'>,
