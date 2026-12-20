@@ -112,6 +112,15 @@ describe('the crop adapter on a fake CLI', () => {
     expect(hung.ok ? '' : hung.error.detail).toBe('shared-chrome ensure: timed out')
   })
 
+  test('a path that would be read as an option goes to the box', async () => {
+    const cli = fake()
+    const done = await browserCrop({ dataDir: dir, run: cli.run }).crop(
+      request('dash.png', { selector: '--filename=x' }),
+    )
+    expect(done.ok).toBe(true)
+    expect(steps(cli.calls)).not.toContain('screenshot')
+  })
+
   test('only a web page is loaded', async () => {
     const cli = fake()
     const done = await browserCrop({ dataDir: dir, run: cli.run }).crop(

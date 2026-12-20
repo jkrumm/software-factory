@@ -85,9 +85,13 @@ export function browserCrop({ dataDir, run = runProcess }: BrowserCropOptions): 
             const done = await browser(args, timeoutMs)
             if (done.exitCode !== 0) return failed(step, done)
           }
-          const element = await browser(['screenshot', request.selector, `--filename=${partial}`, '--type=png'])
-          if (element.exitCode !== 0) {
-            if (!request.box) return failed('screenshot', element)
+          // a path from the page that starts with a dash would be read as an option, never as a selector
+          const element = request.selector.startsWith('-')
+            ? null
+            : await browser(['screenshot', request.selector, `--filename=${partial}`, '--type=png'])
+          if (element?.exitCode !== 0) {
+            if (!request.box)
+              return element ? failed('screenshot', element) : err(portError('refused', 'no selector and no box'))
             const clipped = await browser(['run-code', clipCode(request, partial)])
             if (clipped.exitCode !== 0) return failed('clip', clipped)
           }

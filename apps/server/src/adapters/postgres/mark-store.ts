@@ -324,13 +324,14 @@ export function postgresMarkStore(tx: SQL): MarkStore {
     async cropsOwed(limit) {
       const rows: unknown[] = await tx`
         WITH marks AS (
-          SELECT m.*, coalesce(i.state = 'closed' AND i.outcome = 'done' AND i.watch >= 1, false) AS shipped
+          SELECT m.*, coalesce(i.watch >= 1, false) AS landed,
+                 coalesce(i.state = 'closed' AND i.outcome = 'done' AND i.watch >= 1, false) AS shipped
           FROM factory.marks m
           LEFT JOIN factory.issues i ON i.id = m.issue_id
           WHERE m.sent_at IS NOT NULL
         )
         SELECT 'before' AS side, * FROM marks
-        WHERE closed_at IS NULL AND lost_at IS NULL AND NOT shipped
+        WHERE closed_at IS NULL AND lost_at IS NULL AND NOT landed
           AND (crop_before IS NULL OR starts_with(crop_before, ${CROP_FAILED})) AND crop_before_tries < ${CROP_TRIES}
         UNION ALL
         SELECT 'after' AS side, * FROM marks

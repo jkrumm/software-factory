@@ -104,7 +104,7 @@ export interface MarkStore {
   setCrop(n: number, crop: { before?: string; after?: string }): Promise<MarkRecord | null>
   /**
    * The crops still to take, oldest mark first, each side tried fewer than CROP_TRIES times: before the change for a sent
-   * mark that is not closed, its Issue not shipped; after it for a mark answered applied whose Issue closed done with a ship.
+   * mark that is not closed, its Issue not yet shipped once; after it for a mark answered applied whose Issue closed done with a ship.
    */
   cropsOwed(limit: number): Promise<{ mark: MarkRecord; side: CropSide }[]>
   /** counts one try of a mark's crop; false once it has had CROP_TRIES */

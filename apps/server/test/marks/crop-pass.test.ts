@@ -159,6 +159,15 @@ describe('the mark-crops pass', () => {
     expect(by.asked).toEqual([])
   })
 
+  test('takes no before crop while a shipped Issue is in its Watch', async () => {
+    const id = await issue()
+    await sent(id)
+    await db.sql`UPDATE factory.issues SET state = 'watching', watch = 1 WHERE id = ${id}`
+    const by = camera()
+    expect(await pass(by)).toEqual(ok({ taken: 0, failed: [] }))
+    expect(by.asked).toEqual([])
+  })
+
   test('a failing crop is tried three times, then its reason stands', async () => {
     const n = await sent(await issue())
     const by = camera('open: net::ERR_CONNECTION_REFUSED')
