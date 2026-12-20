@@ -372,11 +372,27 @@ describe('the resolver', () => {
     })
   })
 
-  test('a null figure is a figure; a template names it as none', async () => {
-    const [headline] = await resolveBlocks(
-      spec({ block: 'Headline', text: 'median {m}', bind: { m: { read: 'read.flow', path: 'm' } } }),
-      async () => ({ ok: true, value: { m: null } }),
+  test('a sentence is never written around a null figure; a tile keeps it', async () => {
+    const hours = { read: 'read.runway', path: 'all.hours' } as const
+    const view = spec(
+      { block: 'Headline', text: 'Work for {hours} h, then idle', bind: { hours } },
+      { block: 'Text', text: '{hours} h left', bind: { hours } },
+      { block: 'StatRow', stats: [{ label: 'Hours', value: hours }] },
     )
-    expect(headline).toMatchObject({ status: 'ok', text: 'median none' })
+    const runway =
+      (value: number | null): ViewReader =>
+      async () => ({ ok: true, value: { all: { hours: value } } })
+
+    const [headline, text, stats] = await resolveBlocks(view, runway(null))
+    for (const block of [headline, text]) {
+      expect(block).toMatchObject({ status: 'degraded', bindings: [{ label: 'hours', status: 'no_such_path' }] })
+      expect(block?.table?.rows).toEqual([['hours', null, 'no_such_path']])
+      expect(block && 'text' in block).toBe(false)
+    }
+    expect(JSON.stringify([headline, text, stats])).not.toContain('none')
+    expect(stats).toMatchObject({ status: 'ok', stats: [{ label: 'Hours', value: null }] })
+
+    const [filled] = await resolveBlocks(view, runway(12))
+    expect(filled).toMatchObject({ status: 'ok', text: 'Work for 12 h, then idle' })
   })
 })

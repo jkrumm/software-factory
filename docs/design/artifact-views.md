@@ -59,7 +59,8 @@ One block's wrong shape does not hide the problems of another.
 in `view-spec.ts`). Each binding is read in-process through the handler of its read with the caller's own token, so the policy and the
 read token's redaction are those of the read itself; the path is then taken from the answer. Every binding reports `ok`, `no_such_path`
 or `read_failed`. A block with a binding that is not `ok` is `degraded`: it carries a plain table of what resolved and none of its own
-fields, so a failed read shows as a gap and never as a number. The other blocks are unaffected. A list block leaves out a row whose value
+fields, so a failed read shows as a gap and never as a number. A Headline or Text also degrades on a figure that reads null
+(`no_such_path`): no sentence is written around a gap. The other blocks are unaffected. A list block leaves out a row whose value
 is no number. The same artifact revision and caller share one reading for 60 seconds.
 
 ## Drawing a view

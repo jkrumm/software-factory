@@ -3,7 +3,7 @@ import { Section } from 'basalt-ui/page'
 import { RowsTable } from './rows-table'
 
 /** The words of a binding's status, for the line under the title. */
-const STATUS_WORDS = { no_such_path: 'the answer has no such path', read_failed: 'the read failed' } as const
+const STATUS_WORDS = { no_such_path: 'the path gives nothing to draw', read_failed: 'the read failed' } as const
 
 /**
  * A block with a binding that did not resolve: the plain table the server sent, only what was read, and which

@@ -66,18 +66,22 @@ class Block {
   readonly bindings: ResolvedBinding[] = []
   constructor(private readonly bound: (binding: ViewBinding) => Promise<Bound>) {}
 
-  private async take(label: string, binding: ViewBinding, want: 'figure' | 'list' | 'any'): Promise<Bound> {
+  private async take(label: string, binding: ViewBinding, want: 'figure' | 'cited' | 'list' | 'any'): Promise<Bound> {
     const path = binding.path ?? ''
     // the slot is taken before the read is awaited, so the bindings stay in the order the spec declares them
     const slot = this.bindings.length
     this.bindings.push({ label, read: binding.read, path, status: 'read_failed' })
     const got = await this.bound(binding)
     let result: Bound = got
-    if (got.status === 'ok' && want === 'figure' && !isScalar(got.value)) {
+    const figure = want === 'figure' || want === 'cited'
+    if (got.status === 'ok' && figure && !isScalar(got.value)) {
       result = {
         status: 'no_such_path',
         detail: `"${path}" ends at ${Array.isArray(got.value) ? 'a list' : 'an object'}, not a figure`,
       }
+    }
+    if (got.status === 'ok' && want === 'cited' && got.value === null) {
+      result = { status: 'no_such_path', detail: `"${path}" is null: there is no figure to put in a sentence` }
     }
     if (got.status === 'ok' && want === 'list' && !Array.isArray(got.value)) {
       result = { status: 'no_such_path', detail: `"${path}" is not a list` }
@@ -90,7 +94,7 @@ class Block {
       ...(result.status === 'ok'
         ? want === 'list' && Array.isArray(result.value)
           ? { value: result.value.length }
-          : want === 'figure' && isScalar(result.value)
+          : figure && isScalar(result.value)
             ? { value: result.value }
             : {}
         : { detail: result.detail }),
@@ -99,6 +103,8 @@ class Block {
   }
 
   figure = (label: string, binding: ViewBinding) => this.take(label, binding, 'figure')
+  /** a figure a sentence cites: null is a gap there, where a tile or a cell can stay empty */
+  cited = (label: string, binding: ViewBinding) => this.take(label, binding, 'cited')
   list = (label: string, binding: ViewBinding) => this.take(label, binding, 'list')
   whole = (label: string, binding: ViewBinding) => this.take(label, binding, 'any')
 
@@ -155,7 +161,7 @@ async function resolveBlock(block: ViewBlock, bound: (binding: ViewBinding) => P
     case 'Headline':
     case 'Text': {
       const named = Object.entries(block.bind ?? {})
-      const got = await Promise.all(named.map(([name, binding]) => frame.figure(name, binding)))
+      const got = await Promise.all(named.map(([name, binding]) => frame.cited(name, binding)))
       if (!frame.ok) return { block: block.block, ...done('degraded'), table: frame.table }
       const figures = new Map(named.map(([name], i) => [name, orNull(got[i]?.status === 'ok' ? got[i].value : null)]))
       return { block: block.block, ...done('ok'), text: fill(block.text, figures) }

@@ -275,7 +275,7 @@ export type ViewBinding = z.infer<typeof ViewBinding>
 
 const FigureName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/, 'a name like share or slowDays')
 
-/** A sentence that cites a figure: `{name}` in `text` is the value of the binding `bind.name`; `{{` and `}}` are braces. */
+/** A sentence that cites a figure: `{name}` in `text` is the value of the binding `bind.name`; `{{` and `}}` are braces. A figure that reads null is a binding that is not `ok`: no sentence is written around it. */
 const templated = (max: number) => ({
   text: z.string().trim().min(1).max(max),
   bind: z.record(FigureName, ViewBinding).optional(),
