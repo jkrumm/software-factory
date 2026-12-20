@@ -116,6 +116,8 @@ export interface OperationExtension {
   ownFlagStates?: Readonly<Record<string, (text: string) => boolean>>
   /** the command line that gets past a refusal (a usage error before anything is sent, or a failing answer); empty: none known */
   fix?: (context: FixContext) => string
+  /** the hint of a failing answer, built from its message; empty: none. Used where no `statusHints` entry names the status */
+  hint?: (context: FixContext) => string
   /** what a body field that the contract refuses is for, by name: appended to the usage error that names it */
   fieldHints?: Readonly<Record<string, string>>
   /** the hint of a failing answer, by status; wins over the default */
@@ -581,7 +583,11 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
   }
   const error = ErrorBody.safeParse(answer.json)
   const hint =
-    extensionOf(op)?.statusHints?.[answer.status] ?? (answer.status === 401 ? authHint(credential.failure) : undefined)
+    extensionOf(op)?.statusHints?.[answer.status] ??
+    (answer.status === 401 ? authHint(credential.failure) : undefined) ??
+    (error.success
+      ? extensionOf(op)?.hint?.({ op, invocation, env: io.env, status: answer.status, message: error.data.error })
+      : undefined)
   throw new FactoryError(
     kind,
     error.success ? error.data.error : `HTTP ${answer.status}${answer.text ? `: ${answer.text.slice(0, 200)}` : ''}`,

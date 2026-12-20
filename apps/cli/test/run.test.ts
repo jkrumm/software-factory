@@ -494,6 +494,61 @@ describe('the command line of a generated command', () => {
       expect(errorOf(empty.err).message).toContain('--met needs')
     })
 
+    describe('a 409 refusal names its way on', () => {
+      const refusal = async (error: string, more: string[] = []) => {
+        answer = { status: 409, body: { error, code: 'conflict' } }
+        const result = await cli([...ship, '--met', 'a', ...more])
+        expect(result.code).toBe(5)
+        return z.object({ error: z.object({ hint: z.string(), fix: z.string() }) }).parse(JSON.parse(result.err)).error
+      }
+
+      // The server's own text (notDeployed, apps/server/src/domains/quality/watch.ts).
+      const NOT_DEPLOYED =
+        'ship refused: deployed 6ece42809846 does not hold 2a7d2f57c0fa, where the work landed. Deploy first (`make deploy`, from the main checkout, never a worktree: `factory deploy-lock --project demo -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy` where leads share the deploy), then ship again with the same commits'
+
+      test("deployed_lacks_commit: the fix is the refusal's own deploy line, then the same ship", async () => {
+        const { hint, fix } = await refusal(NOT_DEPLOYED)
+        expect(fix).toBe(
+          'factory deploy-lock --project demo -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy && factory issue ship issue_7 --attempt 1 --call ship-1 --met a',
+        )
+        expect(hint).toBe('deploy from the main checkout of the repo that landed, then ship again')
+      })
+
+      test('a ship of another repo (--repo) gets the hint and no fix: its checkout is not this one', async () => {
+        const { hint, fix } = await refusal(NOT_DEPLOYED, ['--repo', 'other', '--commit', 'b'.repeat(40)])
+        expect(fix).toBe('')
+        expect(hint).toContain('deploy from the main checkout')
+      })
+
+      test.each([
+        [
+          'it waits (dependency: ends by itself); `ship` is taken only from a timed wait or while working',
+          'end the turn',
+        ],
+        [
+          'it waits (stalled: x); `ship` is taken only from a timed wait or while working: end the turn',
+          'end the turn',
+        ],
+        ['it waits for an Errand (errand_1: x), so `ship` is not taken now: end the turn', 'end the turn'],
+        ['the owner paused it (x), so `ship` is not taken now: end the turn', 'end the turn'],
+        [
+          "ship refused: this Issue carries the checkpoint `gate` and no Spec was submitted: hand over a Spec; only the owner's own verdict ends the wait: there is no default after the hours",
+          'end the turn',
+        ],
+        ['it shipped: the watch is on, and verify ends it: end the turn', 'Watch ends by itself'],
+        [
+          'ship refused: an alert regressed your last ship and is still down (api), and this ship names no commit',
+          'fix or revert',
+        ],
+        ["ship refused: the default branch's CI is still red for abc1234: a check failed", 'issue defer'],
+        ['ship refused: commit abc is not on origin/master: merge it first', 'names its step'],
+      ])('%s: the hint says what to do', async (message, says) => {
+        const { hint, fix } = await refusal(message)
+        expect(hint).toContain(says)
+        expect(fix).toBe('')
+      })
+    })
+
     test('--help lists both flags and names --acceptance the older form', async () => {
       const help = (await cli([...ship.slice(0, 2), '--help', '--full'])).out
       expect(help).toContain('--met <text>')

@@ -90,6 +90,40 @@ function askFixOf({ invocation, status, message }: FixContext): string {
   return `factory issue ask ${shellWord(invocation.args[0] ?? '<id>')} --schema`
 }
 
+const isDeployRefusal = (message: string): boolean => /^ship refused: deployed \S+ does not hold/.test(message)
+
+/**
+ * What a lead runs when `issue ship` is refused for a deployed version that lacks its commit: the deploy line the
+ * refusal itself carries (the server's one definition, run from the main checkout), then the same ship. A ship of
+ * any ship that names --repo has no fix: the repo it names may not be this checkout's.
+ */
+function shipFixOf({ invocation, status, message }: FixContext): string {
+  if (status !== 409 || !isDeployRefusal(message)) return ''
+  const deploy = /`(factory deploy-lock [^`]+)`/.exec(message)?.[1]
+  if (!deploy || invocation.flags.repo !== undefined) return ''
+  const given = (invocation.order ?? []).flatMap((one) => [`--${one.flag}`, one.value])
+  const ship = commandLine('factory', ['issue', 'ship', ...invocation.args, ...given])
+  return `${deploy} && ${ship}`
+}
+
+/** What a ship refused with 409 says to do, by the kind of refusal: a wait ends the turn, the rest name their step. */
+function shipHintOf({ status, message }: FixContext): string {
+  if (status !== 409) return ''
+  if (isDeployRefusal(message) || message.includes('Deploy first ('))
+    return 'deploy from the main checkout of the repo that landed, then ship again'
+  if (message.startsWith('it shipped: the watch is on'))
+    return 'already shipped, the Watch ends by itself: end the turn'
+  if (message.startsWith('ship refused: an alert regressed'))
+    return 'land a fix or revert of the change, then ship; or defer until it clears'
+  if (message.startsWith("ship refused: the default branch's CI is still red"))
+    return 'wait for the fix on the default branch (issue defer), then ship'
+  if (message.includes("only the owner's own verdict ends the wait"))
+    return "end the turn: the owner's verdict ends the wait, so do not build before it"
+  if (/^it waits|^it is already waiting|^the owner paused|^no lead works/.test(message))
+    return 'end the turn: the wait ends by itself and its note wakes you'
+  return 'the refusal names its step: do it, then ship again with the same --call'
+}
+
 const WHERE = [
   'On the mini (the owner path): `factory issue new --repo <repo> --title <title> --facts @file [--after <id>] [--key <key>]`; with no token set the CLI resolves the owner token from the deployed release itself (not in a session the factory started, where it resolves the agent token).',
   'List what is filed with `factory issue list [--repo <name>] [--state open|closed|all] --format plain` (one line per Issue); file a finding for another repo with `factory signal file --from agent:<your repo> --repo <that repo> --title <title> --text <text>` (without --repo the finding goes to the repo named in --from, or to the one other project that has the files it cites when that repo has none of them).',
@@ -361,6 +395,8 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: artifactListPlain,
   },
   'issue.ship': {
+    fix: shipFixOf,
+    hint: shipHintOf,
     ownFlagStates: { acceptance: (text) => statedAcceptance(text) !== null },
     flags: [
       {
