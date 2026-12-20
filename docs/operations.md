@@ -173,8 +173,8 @@ start a private Postgres (`basalt-server/test`: `initdb` on `PATH`, or `PG_BIN_D
 `factory slot run` drops `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` from the command's environment: git sets them for
 a hook, and they beat `git -C`, so a test run by a pre-push hook would commit into the checkout being pushed.
 
-`make check` (and `make test`, `make e2e` alone) goes through `factory slot run` when `factory` is installed: one lease on
-the host's test slots for the whole check, "queued for a test slot" on stderr while it waits, a wait past 45 min exits 75
+`make check` (and `make test`, `make e2e` alone) runs its test steps through `factory slot run` when `factory` is installed: one lease on
+the host's test slots for them (`make check` runs `check-static` first, outside any slot), "queued for a test slot" on stderr while it waits, a wait past 45 min exits 75
 without running. A run of a few test files does not stand in that line: `factory slot run --quick -- <command>` takes the
 quick lane's one place instead (a lock file beside the host-local slots, so no server is asked), is stopped after 2 min
 (exit 124, `FACTORY_SLOT_RUN_MS` only lowers it; an Apple step takes no quick lane and queues), and records its cost as the step `<name> quick`; a caller that queues is
