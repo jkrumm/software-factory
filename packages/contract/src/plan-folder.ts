@@ -84,6 +84,15 @@ export function ownerGateGaps({ owner, answers, default: fallback, by }: OwnerGa
   ]
 }
 
+/** A plan's short name, as a list shows it. */
+export const PlanName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((name) => name.split(/\s+/).length <= 3, 'at most 3 words')
+export type PlanName = z.output<typeof PlanName>
+
 /** The row's structure, in the order a file writes it; `facts` comes last, after the fields only a done file has. */
 const HEAD = {
   title: z.string().trim().min(1).max(200),
@@ -115,6 +124,8 @@ const HEAD = {
     .string()
     .regex(/^[a-z0-9][a-z0-9-]*(@[0-9a-f]{7})?$/, 'a template stamp like `read@1a2b3c4`')
     .optional(),
+  /** a dated measurement, not a build */
+  measures: z.string().trim().min(1).max(200).optional(),
 } as const
 
 const FACTS = { facts: z.record(z.string(), z.unknown()) } as const
@@ -184,6 +195,16 @@ export type PlanChunks = z.output<typeof PlanChunks>
 export const PlanMdFront = z.strictObject({
   product: z.string().trim().min(1).max(100),
   title: z.string().trim().min(1).max(200),
+  name: PlanName.optional(),
+  /** the projects the plan builds */
+  about: z
+    .array(z.string().regex(PROJECT_NAME, 'a project name'))
+    .min(1)
+    .max(10)
+    .refine((names) => new Set(names).size === names.length, 'names each project once')
+    .optional(),
+  /** what is true once the plan is built */
+  outcome: z.string().trim().min(1).max(200).optional(),
   /** where the concept lives: a vault page or a Report */
   concept: z.string().trim().min(1).max(500).optional(),
   appetite: z.strictObject({ usd: z.number().min(0), days: z.number().int().min(1).max(3650) }).optional(),
@@ -388,9 +409,9 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
       ...listRefs('supersedes', row.supersedes),
     ])
       if (ownRef(ref) && ref !== key && !known(ref)) warn(file, `row ${key} names unknown key ${ref}`, at)
-    if (!done && !isRead(parsed))
+    if (!done && !isReadRow(parsed))
       for (const { ref, at } of waits)
-        if (isRead(byKey.get(ref)?.row) && !byKey.get(ref)?.done)
+        if (isReadRow(byKey.get(ref)?.row) && !byKey.get(ref)?.done)
           warn(
             file,
             `row ${key} waits for read row ${ref}: a build behind a read stands still for its days; wait for the build the read measures`,
@@ -413,9 +434,10 @@ export function parsePlanFolder(input: PlanFolderInput): PlanFolder {
   return { rows, plan, problems }
 }
 
-/** Whether a row came from the `read` template: it measures what a build did. */
-const isRead = (row: FolderRow['row'] | undefined): boolean =>
-  row !== undefined && 'template' in row && row.template?.split('@')[0] === 'read'
+/** Whether a row measures what a build did: it says so (`measures`) or came from the `read` template. */
+export const isReadRow = (row: FolderRow['row'] | undefined): boolean =>
+  row !== undefined &&
+  (('measures' in row && row.measures !== undefined) || ('template' in row && row.template?.split('@')[0] === 'read'))
 
 /** Whether a folder has no error problem. */
 export const folderOk = (folder: PlanFolder): boolean => !folder.problems.some((problem) => problem.level === 'error')
@@ -467,7 +489,7 @@ export function fromLegacyRow(input: { row: PlanRow }): RowConversion<{ key: str
 /**
  * A row file as today's `PlanRow`, so the old filing path serves folder rows until rows are filed from the folder. What the
  * legacy row cannot say is refused, with why: an Issue in `needs` or `after`, a gate other than a date, `after` beside `needs`, needs that differ
- * in days or in what releases them. `group`, `paths`, `follows`, `supersedes` and `template` are not filing inputs and are dropped.
+ * in days or in what releases them. `group`, `paths`, `follows`, `supersedes`, `template` and `measures` are not filing inputs and are dropped.
  */
 export function toLegacyRow(input: { key: string; file: PlanRowFile }): RowConversion<PlanRow> {
   const { key, file } = input

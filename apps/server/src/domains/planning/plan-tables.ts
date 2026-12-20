@@ -20,6 +20,10 @@ export interface PlanRecord {
   product: string | null
   /** the plan.md's readable title; null until a sync has read it */
   title: string | null
+  name: string | null
+  /** the projects the plan builds; null until a sync has read the plan.md */
+  about: string[] | null
+  outcome: string | null
   appetite: unknown
   decided: unknown
   /** the `chunks` of the plan.md: chunk name to row-key segments; null: none written */

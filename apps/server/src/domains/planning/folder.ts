@@ -39,9 +39,9 @@ export const planGone = (read: { folder?: PlanFolderRead; plan: { state: string 
  */
 export function knownBlobs(plans: readonly PlanRecord[], rows: readonly PlanRowRecord[]): Map<string, string> {
   return new Map([
-    // a plan stored before its title was is read again once
+    // a plan stored before its title or `about` was is read again once
     ...plans
-      .filter((plan) => !plan.parseError && plan.title !== null)
+      .filter((plan) => !plan.parseError && plan.title !== null && plan.about !== null)
       .map((p) => [`${PLAN_FOLDER}/${p.plan}/plan.md`, p.blob] as const),
     ...rows.filter((row) => !row.parseError).map((row) => [row.path, row.blob] as const),
   ])
@@ -251,6 +251,9 @@ function syncedPlan(input: {
   const broken = (parseError: string): PlanRecord => ({
     product: previous?.product ?? null,
     title: previous?.title ?? null,
+    name: previous?.name ?? null,
+    about: previous?.about ?? null,
+    outcome: previous?.outcome ?? null,
     appetite: previous?.appetite ?? null,
     decided: previous?.decided ?? null,
     chunks: previous?.chunks ?? null,
@@ -266,6 +269,9 @@ function syncedPlan(input: {
     ...place,
     product: front.product,
     title: front.title,
+    name: front.name ?? null,
+    about: front.about ?? [front.product],
+    outcome: front.outcome ?? null,
     appetite: front.appetite ?? null,
     decided: front.decided ?? null,
     chunks: front.chunks ?? null,
