@@ -20,6 +20,13 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 | Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
 | Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
 
+## The page bar
+
+One action, **Where we stand**: it opens the view of that title the factory files for the owner, the long form of What I'm
+building (the proof dates and the outcomes in full). It is the newest live artifact of format `view` with that title, found in
+the artifact list the Console already keeps current. Until it is filed, and while the list is pending or failed, the bar holds no
+action and nothing stands in for it.
+
 ## Runway
 
 The one question: when does the factory run dry on the work actually queued, and which project is planned next? One card over

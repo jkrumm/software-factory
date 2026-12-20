@@ -1,6 +1,8 @@
+import { ListChecksIcon } from '@phosphor-icons/react'
 import { useIsRestoring } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute, linkOptions, redirect } from '@tanstack/react-router'
 import { useSizeClass } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
 import { Page, PageHeader } from '@/components/page'
 import { Headline } from '@/components/pulse/head'
 import { Counts } from '@/components/pulse/counts'
@@ -11,7 +13,9 @@ import { WaitsOnYou } from '@/components/pulse/waits-on-you'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
 import { useNow } from '@/lib/now'
 import { useScreen, useScreenNote } from '@/lib/screen'
+import { whereWeStandOf } from '@/lib/where-we-stand'
 import { workSearchOf } from '@/lib/work'
+import { useArtifactList } from '@/queries/palette'
 import { usePulse } from '@/queries/pulse'
 
 export const Route = createFileRoute('/')({
@@ -41,10 +45,30 @@ function Pulse() {
   const desk = size === 'expanded'
   // while the snapshot is restored no query has run: a block mounted then would read a query that is neither loading nor loaded
   const restoring = useIsRestoring()
+  const artifacts = useArtifactList().data
+  const standing = artifacts ? whereWeStandOf(artifacts) : null
 
   const header = (
     <>
-      <PageHeader title="Pulse" compact {...(note ? { note } : {})} />
+      <PageHeader
+        title="Pulse"
+        compact
+        {...(note ? { note } : {})}
+        {...(standing
+          ? {
+              actions: [
+                {
+                  id: 'where-we-stand',
+                  label: 'Where we stand',
+                  icon: ListChecksIcon,
+                  // else basalt folds it behind "More actions" on the phone, and the link is found by nobody
+                  mobile: 'bar',
+                  href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: standing } })),
+                },
+              ] as const,
+            }
+          : {})}
+      />
       <div className="pb-2">
         <Headline pulse={pulseQuery.data} query={pulseQuery} />
       </div>

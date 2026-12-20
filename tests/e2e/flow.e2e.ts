@@ -429,3 +429,36 @@ test.describe('content as long as the live data', () => {
 test('7 days by the day is no range of the read', async ({ apiUrl }) => {
   await expect(api(apiUrl, '/v1/flow/trend?window=7d&bucket=day')).rejects.toThrow(/4\d\d/)
 })
+
+test('the page bar links to the Where we stand view once it is filed', async ({ page, apiUrl }) => {
+  // by its id: To read lists the unread view under the same title
+  const action = page.locator('[data-action-id="where-we-stand"]')
+  const listed = page.waitForResponse((response) => response.url().includes('/v1/artifacts?'))
+  await page.goto('/')
+  await listed
+  await networkQuiet(page)
+  await expect(page.getByTestId('pulse-head')).toBeVisible()
+  await expect(action).toHaveCount(0)
+
+  const spec = { version: 1, title: 'Where we stand', blocks: [{ block: 'Headline', text: 'Where we stand, a test' }] }
+  const made = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title: 'Where we stand',
+    contentFormat: 'view',
+    content: JSON.stringify(spec),
+    key: 'where-we-stand-e2e',
+  })
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1800, height: 1200 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.reload()
+    await expect(action).toHaveAccessibleName('Where we stand')
+    await expect(action).toBeInViewport()
+  }
+  // the Console opens a plain click on an artifact's address in the panel over the page it was on
+  await expect(action).toHaveAttribute('href', `/artifacts/${made.artifact.id}`)
+  await action.click()
+  await expect(page).toHaveURL(new RegExp(made.artifact.id))
+})
