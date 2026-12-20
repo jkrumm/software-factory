@@ -421,6 +421,10 @@ describe('factory plan check', () => {
       const other = join(agw, 'agent-workflows')
       await mkdir(join(own, '.git'), { recursive: true })
       await mkdir(join(own, 'docs', 'plan', 'ag'), { recursive: true })
+      await writeFile(
+        join(own, 'docs', 'plan', 'ag', 'plan.md'),
+        '---\nproduct: software-factory\ntitle: ag\nname: Effect entry\nabout: [software-factory]\noutcome: It runs.\n---\n',
+      )
       await writeFile(join(own, 'docs', 'plan.yaml'), 'version: 1\nrows: []\n')
       await writeFile(join(own, 'package.json'), '')
       await writeFile(join(own, 'Makefile'), '')
@@ -701,6 +705,13 @@ describe('factory plan check on a folder', () => {
     const done = await cli(['plan', 'check', onlyDone])
     expect(done.code).toBe(0)
     expect(done.out).not.toContain('has no name, about or outcome')
+    const { folder: noPlanMd } = await repo('no-plan-md', {
+      'docs/plan/three/three-a.yaml':
+        'title: A row\nfacts:\n  why: because\n  what: src/a.ts\n  acceptance: ok\n  not: nothing\n',
+    })
+    const bare = await cli(['plan', 'check', noPlanMd])
+    expect(bare.code).toBe(2)
+    expect(bare.out).toContain('plan.md has no name, about or outcome')
   })
 
   test('a bad key, a duplicate in done/ and a cycle each print with their file and line and exit 2', async () => {
@@ -752,6 +763,7 @@ describe('factory plan check on a folder', () => {
 
   test('an owner gate written as a bare title is refused; a question with its answers and a dated default passes', async () => {
     const { folder, root } = await repo('gates', {
+      'docs/plan/one/plan.md': '---\nproduct: p\ntitle: t\nname: n\nabout: [p]\noutcome: o\n---\nbody\n',
       'docs/plan/one/a.yaml': rowFile(['gates:', '  - owner: Round 2 answer on the trial']),
       'docs/plan/one/done/z.yaml': doneFile(['gates:', '  - owner: an old title']),
     })
