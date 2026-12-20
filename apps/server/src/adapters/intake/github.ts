@@ -448,7 +448,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
 
   /**
    * A check of a workflow nobody pushes to runs on the sha it was dispatched at, and a release's own commits skip CI, so
-   * the head never carries it again. For an open subject with no check of its name on the head at all, the newest
+   * the head never carries it again. For an open subject with no check of its name on the head that says anything, the newest
    * run of each workflow on the branch speaks, by its finished jobs even while the run is open: green in some and red in none reads `up`, a red keeps it down.
    * Where none of them ran a job of the name, the newest run of each workflow that did speaks instead.
    * A failed read logs a line and leaves the subject as it was.
@@ -460,8 +460,11 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     checks: Map<string, Check>,
     open: Set<string>,
   ): Promise<void> {
+    // a finished check run that says nothing of the code (skipped, cancelled, neutral) is not on the head for this purpose
+    const saysOnHead = (item: (typeof head.runs)[number]) =>
+      item.status !== 'completed' || conclusionVerdict(item.conclusion) !== undefined
     const onHead = new Set(
-      [...head.runs.map((item) => item.name), ...head.statuses.map((s) => s.context)].map(checkName),
+      [...head.runs.filter(saysOnHead).map((item) => item.name), ...head.statuses.map((s) => s.context)].map(checkName),
     )
     const prefix = `${repo}:`
     const absent = new Set([...open].filter((s) => s.startsWith(prefix)).map((s) => s.slice(prefix.length)))
