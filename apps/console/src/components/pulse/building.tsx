@@ -39,7 +39,7 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
   return (
     <li
       data-testid="building-row"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 hover:bg-muted @regular:grid-cols-[minmax(0,6fr)_minmax(--spacing(32),3fr)_--spacing(36)_--spacing(20)]"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 hover:bg-muted @wide:grid-cols-[minmax(0,6fr)_minmax(--spacing(32),3fr)_--spacing(36)_--spacing(20)]"
     >
       <div className="flex min-w-0 flex-col">
         {entry.outcome ? <Tooltip label={entry.outcome}>{name}</Tooltip> : name}
@@ -49,7 +49,7 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
           </p>
         ) : null}
       </div>
-      <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-2 @regular:col-span-1 @regular:row-start-auto">
+      <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-2 @wide:col-span-1 @wide:row-start-auto">
         <div className="min-w-0 flex-1">
           <DoneBar
             rows={{ done: entry.built, total: entry.buildTotal }}
@@ -58,14 +58,14 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
           />
         </div>
       </div>
-      <div className="col-start-2 row-start-1 min-w-0 justify-self-end @regular:col-start-auto @regular:row-start-auto @regular:justify-self-start">
+      <div className="col-start-2 row-start-1 min-w-0 justify-self-end @wide:col-start-auto @wide:row-start-auto @wide:justify-self-start">
         <Status tone={entry.phase === 'proving' ? 'info' : 'neutral'} truncate>
           {phaseWords(entry)}
         </Status>
       </div>
       <p
         data-testid="building-end"
-        className="col-span-2 row-start-3 text-left text-xs text-muted-foreground tabular-nums @regular:col-span-1 @regular:row-start-auto @regular:text-right"
+        className="col-span-2 row-start-3 text-left text-xs text-muted-foreground tabular-nums @wide:col-span-1 @wide:row-start-auto @wide:text-right"
       >
         {endWords(entry, now)}
       </p>
