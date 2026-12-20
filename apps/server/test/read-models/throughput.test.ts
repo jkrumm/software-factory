@@ -187,7 +187,7 @@ describe('readThroughput', () => {
     const tenantMib = (await read()).host.byCause.find((c) => c.class === 'tenant')?.footprintMib ?? -1
     expect(tenantMib).toBeGreaterThan(0)
     const under = (await read()).host.tenantBudget
-    expect(under).toEqual({ budgetMib: 6144, footprintMib: tenantMib, over: false, project: 'dotfiles' })
+    expect(under).toEqual({ budgetMib: 7680, footprintMib: tenantMib, over: false, project: 'dotfiles' })
     const model = await readThroughput(sql, {
       now: NOW,
       hours: HOURS,
