@@ -50,14 +50,25 @@ const GATE = 'var(--basalt-console-s4)'
 const ESTIMATE = 'var(--basalt-console-s1)'
 /** The ground the marks stand on, so the estimate's line does not run through an open one. */
 const SURFACE = 'var(--basalt-inset)'
-const LINK =
+export const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
-function DoneBar({ rows, sentence }: { rows: { done: number; total: number }; sentence: string }) {
+/** The rows done as a bar and its figure; the roadmap row and the Pulse's plan line draw it the same. */
+export function DoneBar({
+  rows,
+  sentence,
+  figureId,
+}: {
+  rows: { done: number; total: number }
+  sentence: string
+  figureId?: string
+}) {
   return (
     <div className="flex items-center gap-2">
       <Progress value={donePercent(rows)} aria-label={sentence} className="min-w-0 flex-1" />
-      <span className="w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{rowsLabel(rows)}</span>
+      <span data-testid={figureId} className="w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+        {rowsLabel(rows)}
+      </span>
     </div>
   )
 }

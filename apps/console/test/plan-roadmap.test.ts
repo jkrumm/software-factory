@@ -212,6 +212,7 @@ test('the done line is absent for none and counts the plans of the last 14 days'
   expect(doneLine(3)).toBe('3 plans done in the last 14 days')
 })
 
+// the read lists open plans only; the filter is a guard, so a done entry that slips in is not drawn
 test('the card lists the plans whose phase is not done', () => {
   const model = {
     at: '',

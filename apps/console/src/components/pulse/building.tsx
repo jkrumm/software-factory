@@ -4,15 +4,14 @@ import { filterSlot, spec } from 'basalt-ui/controls'
 import { shotState } from 'basalt-ui/data'
 import { useSizeClass } from 'basalt-ui/page'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
-import { Progress } from 'basalt-ui/ui/progress'
 import { Status } from 'basalt-ui/ui/status'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { isFailed, LoadFailed } from '@/components/pulse/list-card'
 import { INFO, RoadmapTimeline } from '@/components/pulse/roadmap'
+import { DoneBar, LINK } from '@/components/pulse/roadmap-row'
 import { pulseFilters } from '@/lib/filters'
 import {
   builtLabel,
-  builtPercent,
   doneLine,
   endWords,
   groupByProduct,
@@ -25,9 +24,6 @@ import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contr
 
 const PLANS_INFO =
   'One line per plan with an open row, under the product it builds: its name and what it is for, the build rows done of all, what it is at (Building, Proving until a date, Paused by you) and when it ends: the proof date while it proves, else the estimate of the work left. Plans that finished in the last 14 days are one line below. The Timeline view draws the same plans on a time axis.'
-
-const LINK =
-  'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** One plan: its name over its outcome, the build rows done, what it is at, when it ends. */
 function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
@@ -54,17 +50,13 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
         ) : null}
       </div>
       <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-2 @regular:col-span-1 @regular:row-start-auto">
-        <Progress
-          value={builtPercent(entry)}
-          aria-label={`${entry.name}: ${builtLabel(entry)} build rows done`}
-          className="min-w-0 flex-1"
-        />
-        <span
-          data-testid="building-built"
-          className="w-12 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
-        >
-          {builtLabel(entry)}
-        </span>
+        <div className="min-w-0 flex-1">
+          <DoneBar
+            rows={{ done: entry.built, total: entry.buildTotal }}
+            sentence={`${entry.name}: ${builtLabel(entry)} build rows done`}
+            figureId="building-built"
+          />
+        </div>
       </div>
       <div className="col-start-2 row-start-1 min-w-0 justify-self-end @regular:col-start-auto @regular:row-start-auto @regular:justify-self-start">
         <Status tone={entry.phase === 'proving' ? 'info' : 'neutral'} truncate>
