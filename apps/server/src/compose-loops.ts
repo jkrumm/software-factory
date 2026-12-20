@@ -27,6 +27,7 @@ import { MakeAndProbes } from './adapters/quality/proof.ts'
 import type { loadEpoch } from './adapters/throughput-epoch.ts'
 import { slotAimPass } from './app/capacity-aim.ts'
 import { tellCheckBroken } from './app/checkpoints.ts'
+import { type MarksPassDeps, marksPass } from './app/marks-close.ts'
 import { activeAway } from './app/checkpoints-away.ts'
 import { endRequest } from './app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './app/checkpoints-loop.ts'
@@ -150,6 +151,8 @@ export interface LoopContext {
   /** what the server's GitHub requests cost the shared budget, and when its polls wait */
   githubMeter: GithubMeter
   checkpoints: ReturnType<typeof checkpointUses>
+  /** what the checkpoints pass does with the owner's marks: the same uses the marks listener sends through */
+  marks: MarksPassDeps['send']
   checkpointDeps: CheckpointLoopDeps
   checkpointSettings: ReturnType<typeof loadCheckpointSettings>
   repos: ReturnType<typeof rootedRepos>
@@ -300,6 +303,7 @@ export function composeLoops(ctx: LoopContext) {
     }),
     loopSpec(wiring(CHECKPOINTS_LOOP), CHECKPOINTS_LOOP, async () => {
       const looked = await passOf(() => checkpoints.look(), 'the checkpoints pass')
+      await marksPass({ uow, clock: ctx.clock, send: ctx.marks })
       // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
       const open = await uow.run(async ({ errands: store }) => ok(await store.openErrands(500)))
       if (open.ok && hasUnpushed(open.value, ctx.clock.now())) deskOnReturn()

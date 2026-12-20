@@ -18,7 +18,7 @@ import { recordIn } from './issues.ts'
 import { handBack } from './landing-handover.ts'
 import { moveUpIfDue } from './move-up.ts'
 import { type DeferStores, recordDeferral } from './planning-chain.ts'
-import { annotationsOwed } from './quality-ship.ts'
+import { annotationsOwed, marksOwed } from './quality-ship.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 type CloseDeps = WriteDeps & { uow: UnitOfWork<{ work: WorkStore; quality: QualityStore }> }
@@ -32,8 +32,8 @@ type Written = Result<Recorded, IssueWriteError | PortError>
 
 /**
  * The lead ends its work without a watch: done (nothing to deploy) or dropped. A close as done is held to what a ship
- * is: while the owner's annotations on the Issue's Spec or Concept have no disposition it is refused, each one named;
- * dropped stays open. A call already recorded is replayed, never refused afterwards.
+ * is: while the owner's annotations on the Issue's Spec or Concept, or his marks on the Issue, have no disposition it is
+ * refused, each one named; dropped stays open. A call already recorded is replayed, never refused afterwards.
  */
 export function closeIssue(deps: CloseDeps, issueId: IssueId, body: CloseBody): Promise<Written> {
   const event: AnyIssueEvent = {
@@ -46,6 +46,8 @@ export function closeIssue(deps: CloseDeps, issueId: IssueId, body: CloseBody): 
     if (body.outcome === 'done' && !(await work.eventByKey(eventKey))) {
       const owed = await quality.undisposedAnnotations(issueId)
       if (owed.length > 0) return err({ kind: 'filing_refused', detail: annotationsOwed(owed, 'close') })
+      const marks = await quality.undisposedMarks(issueId)
+      if (marks.length > 0) return err({ kind: 'filing_refused', detail: marksOwed(marks, 'close') })
     }
     return recordIn(work, deps, { issueId, key: eventKey, event })
   })

@@ -11,6 +11,7 @@ import type {
 } from '../../domains/quality/store.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
+import { unansweredMarks } from '../postgres/mark-store.ts'
 
 /** How long a regression of another Issue's watch is taken as a red its lead still owns, unless a pass answered it. */
 const OPEN_REGRESSION_MS = 24 * 60 * 60_000
@@ -116,6 +117,8 @@ export function postgresQualityStore(tx: SQL): QualityStore {
         return { id: row.id, artifact: row.artifact_id, revision: row.revision, quote: row.quote }
       })
     },
+
+    undisposedMarks: (issueId) => unansweredMarks(tx, issueId),
 
     async recordShip(ship, evidence) {
       const rows = await tx`

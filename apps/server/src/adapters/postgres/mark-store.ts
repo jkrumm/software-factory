@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
   HOLD_HOURS,
+  markId,
   PROBE_PATTERN,
   REOPEN_DAYS,
   type MarkHold,
@@ -63,6 +64,8 @@ const MarkRow = z.object({
   edited_at: z.date().nullable(),
   rev: z.coerce.number().int(),
 })
+
+const ShippedRow = z.object({ shipped: z.boolean() })
 
 const HoldRow = z.object({
   id: z.coerce.number().int(),
@@ -141,6 +144,21 @@ function holdOf(raw: unknown): MarkHold {
 
 const json = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value))
 const first = (rows: unknown[]): MarkRecord | null => (rows[0] === undefined ? null : markOf(rows[0]))
+
+const UnansweredRow = z.object({ n: z.coerce.number().int(), comment: z.string() })
+
+/** The owner's sent marks on an Issue that have no disposition, oldest first: what its ship and its close wait for. */
+export async function unansweredMarks(tx: SQL, issueId: IssueId): Promise<{ id: string; comment: string }[]> {
+  const rows: unknown[] = await tx`
+    SELECT n, comment FROM factory.marks
+    WHERE issue_id = ${issueId} AND sent_at IS NOT NULL AND closed_at IS NULL AND lost_at IS NULL
+      AND disposition IS NULL AND comment !~ ${PROBE_PATTERN}
+    ORDER BY n`
+  return rows.map((raw) => {
+    const row = UnansweredRow.parse(raw)
+    return { id: markId(row.n), comment: row.comment }
+  })
+}
 
 /** The marks' tables on one transaction's connection; every write to a mark takes the next `factory.marks_rev`. */
 export function postgresMarkStore(tx: SQL): MarkStore {
@@ -309,6 +327,16 @@ export function postgresMarkStore(tx: SQL): MarkStore {
         SELECT * FROM factory.marks WHERE true ${repo} ${issue} ${batch} ${state} ${disposed}
         ORDER BY n DESC LIMIT ${filter.limit}`
       return rows.map(markOf)
+    },
+
+    async ofClosedIssues(limit) {
+      const rows: unknown[] = await tx`
+        SELECT m.*, coalesce(i.outcome = 'done' AND i.watch >= 1, false) AS shipped
+        FROM factory.marks m
+        JOIN factory.issues i ON i.id = m.issue_id
+        WHERE i.state = 'closed' AND m.sent_at IS NOT NULL AND m.closed_at IS NULL AND m.lost_at IS NULL
+        ORDER BY m.n LIMIT ${limit}`
+      return rows.map((raw) => ({ mark: markOf(raw), shipped: ShippedRow.parse(raw).shipped }))
     },
 
     async unrouted(before) {

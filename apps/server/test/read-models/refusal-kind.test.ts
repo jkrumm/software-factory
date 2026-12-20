@@ -3,7 +3,7 @@ import { FrictionModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { annotationsOwed } from '../../src/app/quality-ship.ts'
+import { annotationsOwed, marksOwed } from '../../src/app/quality-ship.ts'
 import { patternsOver } from '../../src/domains/improve/friction.ts'
 import { alertStillDown, ciStillRed, notDeployed } from '../../src/domains/quality/watch.ts'
 import { refusalKind } from '../../src/read/refusal-kind.ts'
@@ -101,6 +101,8 @@ test('the texts the producers export keep their class', () => {
   expect(refusalKind(annotationsOwed([{ id: 'a', artifact: 'b', revision: 2, quote: 'x' }], 'close')).id).toBe(
     'annotations_undisposed',
   )
+  for (const verb of ['ship', 'close'] as const)
+    expect(refusalKind(marksOwed([{ id: 'mark_1', comment: 'x' }], verb)).id).toBe('marks_unanswered')
 })
 
 test('a text no rule knows is a class by its wording, never by the shas, paths and numbers it names', () => {
