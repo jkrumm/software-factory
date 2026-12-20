@@ -69,10 +69,11 @@ function Pulse() {
             }
           : {})}
       />
-      <div className="pb-2">
+      {/* the page bar's action adds a band: its height comes out of these gaps, so the tablet keeps twelve plans on one screen */}
+      <div className={standing ? 'pb-0' : 'pb-2'}>
         <Headline pulse={pulseQuery.data} query={pulseQuery} />
       </div>
-      <div className="pb-3">
+      <div className={standing ? 'pb-2' : 'pb-3'}>
         <Counts />
       </div>
     </>

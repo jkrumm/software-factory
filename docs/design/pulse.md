@@ -27,6 +27,9 @@ building (the proof dates and the outcomes in full). It is the newest live artif
 the artifact list the Console already keeps current. Until it is filed, and while the list is pending or failed, the bar holds no
 action and nothing stands in for it.
 
+The Pulse draws no page bar without it. With it, the bar's height comes out of the header's gaps (no padding under the bar,
+tighter gaps around the counts), so the pass criteria below hold either way.
+
 ## Runway
 
 The one question: when does the factory run dry on the work actually queued, and which project is planned next? One card over

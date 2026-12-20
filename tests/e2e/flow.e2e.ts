@@ -459,6 +459,17 @@ test('the page bar links to the Where we stand view once it is filed', async ({ 
   }
   // the Console opens a plain click on an artifact's address in the panel over the page it was on
   await expect(action).toHaveAttribute('href', `/artifacts/${made.artifact.id}`)
+  // the tablet's twelve plans still stand on one screen under the band the action adds
+  await page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: manyPlansOf(Date.now()) }))
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/?w.building.view=timeline')
+  const rows = page.getByTestId('roadmap-row')
+  await expect(rows).toHaveCount(12)
+  await expect(action).toBeVisible()
+  await networkQuiet(page)
+  for (const id of ['pulse-waits', 'pulse-read']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 })
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+
   await action.click()
   await expect(page).toHaveURL(new RegExp(made.artifact.id))
 })
