@@ -42,8 +42,12 @@ export const MIN_FAIL_RUNS = 5
 /** The project the queue's wait is filed on (the queue is the factory's), and a process of no repo. */
 export const QUEUE_PROJECT = 'software-factory'
 
-/** The tenant class's budget: what the dotfiles program aims at with its work profile up. */
-export const DEFAULT_TENANT_BUDGET_MIB = 6144
+/**
+ * The tenant class's budget: what the dotfiles program aims at with its work profile up. 7680 MiB is the 6144 MiB budget
+ * raised by the 1.5 GiB the Colima VM's ceiling rose (3.5 to 5 GiB, dotfiles 8731, 2026-12-20): the VM keeps the same 2.5 GiB
+ * of launchd headroom it had. Revert: set it back to 6144.
+ */
+export const DEFAULT_TENANT_BUDGET_MIB = 7680
 /** The repo that owns the host's configuration, where a tenant finding is filed. */
 export const DEFAULT_TENANT_PROJECT = 'dotfiles'
 /** A tenant whose 24 h average footprint is this far above its own median of the 14 days before has grown. */
