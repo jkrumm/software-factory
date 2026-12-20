@@ -764,6 +764,24 @@ describe('artifacts', () => {
     const found = value(await listArtifacts(deps, { format: 'view', title: 'Where we stand', limit: 1 }))
     expect(found.map((e) => e.artifact.id)).toEqual([view])
     expect(value(await listArtifacts(deps, { title: 'Where we stand', limit: 50 }))).toHaveLength(2)
+
+    // the route maps the two query parameters onto that filter: dropping either would return "Newer 4" here
+    const TOKENS = { owner: 'owner-token-0123456789' }
+    const app = createApp({
+      tokens: TOKENS,
+      health: {
+        read: async () => healthOf({ version: 'test', databaseFailure: null, tickAt: null, queueMovedAt: null }),
+      },
+      checkpoints: checkpointUses(deps),
+      log: () => {},
+    })
+    const listed = await app.handle(
+      new Request('http://localhost/v1/artifacts?contentFormat=view&title=Where%20we%20stand&limit=1', {
+        headers: { authorization: `Bearer ${TOKENS.owner}` },
+      }),
+    )
+    expect(listed.status).toBe(200)
+    expect(((await listed.json()) as { artifacts: { id: string }[] }).artifacts.map((a) => a.id)).toEqual([view])
   })
 
   test('the list carries revisions, open comments, the seen mark and who it is for; a collection carries them over its pages', async () => {
