@@ -58,7 +58,7 @@ interface Page_ {
 /** The seeded project that has a plan; `argo` has none. */
 const PLANNED = CHAIN_REPOS[0] ?? 'quartz'
 const OPEN = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
-const TABS = ['Plan', 'Health', 'Setup'] as const
+const TABS = ['Plan', 'Health', 'Marks', 'Setup'] as const
 
 const settle = async (page: Page) => {
   await shellReady(page)
@@ -229,7 +229,7 @@ for (const viewport of [
   })
 }
 
-test('four tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
+test('five tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')
   const argo = index.projects.find((p) => p.name === PROJECT)
   if (!argo) throw new Error('argo is not a project')

@@ -6,6 +6,16 @@ import { ISSUE_ID_META } from './issues.ts'
 export const MARK_STATES = ['draft', 'sent', 'answered', 'closed'] as const
 export type MarkState = (typeof MARK_STATES)[number]
 
+/**
+ * A comment that starts with `[probe]` after any ASCII white space is a test of the path: never routed, never listed for
+ * the owner. One pattern for the server, its SQL (`~`) and the Console; the class is spelled out, so both engines read it
+ * alike.
+ */
+export const PROBE_PATTERN = '^[ \\t\\n\\r\\f\\v]*\\[probe\\]'
+
+/** What a crop's stored value starts with when its last try failed; any other value is the file's path. */
+export const CROP_FAILED = 'crop failed: '
+
 /** What the page's panel shows of a mark: pending until closed, then resolved (applied) or dismissed (deferred, declined). */
 export const PAGE_STATUSES = ['pending', 'resolved', 'dismissed'] as const
 export type PageStatus = (typeof PAGE_STATUSES)[number]

@@ -8,6 +8,7 @@ import {
   fetchProjectSetup,
 } from '@/lib/api'
 import { retryUnlessMissing, streamFed, warm } from './client.ts'
+import { prefetchProjectMarks } from './marks.ts'
 import { prefetchRunway } from './runway.ts'
 
 /** Every project with its counts and its newest hygiene pass. */
@@ -76,7 +77,7 @@ export function useProjectHygiene(name: string) {
 }
 
 /** The tabs of a project's page; each has its own address (`/projects/<name>/<tab>`, the first screen is the project's own address) and reads only its own data. */
-export const PROJECT_TABS = ['plan', 'health', 'setup'] as const
+export const PROJECT_TABS = ['plan', 'health', 'marks', 'setup'] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 
 /** Warms the page of a project, which every tab reads, on a hover or a focus of a link to it. */
@@ -97,5 +98,6 @@ export function prefetchProjectTab(name: string, tab: ProjectTab): void {
   prefetchProject(name)
   if (tab === 'plan') warm(projectPlanQuery(name))
   if (tab === 'health') warm(projectHygieneQuery(name))
+  if (tab === 'marks') prefetchProjectMarks(name)
   if (tab === 'setup') warm(projectSetupQuery(name))
 }

@@ -8,6 +8,7 @@ export const SCREEN_WORDS: Record<ProjectScreen, string> = {
   overview: 'Overview',
   plan: 'Plan',
   health: 'Health',
+  marks: 'Marks',
   setup: 'Setup',
 }
 
@@ -53,6 +54,12 @@ export function ScreenLink({
     case 'health':
       return (
         <Link to="/projects/$name/health" {...shared}>
+          {children}
+        </Link>
+      )
+    case 'marks':
+      return (
+        <Link to="/projects/$name/marks" {...shared}>
           {children}
         </Link>
       )

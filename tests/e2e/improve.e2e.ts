@@ -7,7 +7,7 @@ import {
   KPI_HINT,
   kpiFooter,
   MEANING,
-  SEAT_LABEL,
+  seatLabelOf,
   subWords,
   targetTally,
   tripwireWords,
@@ -351,7 +351,7 @@ test('the By seat section tables the three seats and says where the tripwire sta
   const section = partOf(page, 'By seat')
   await expect(section.getByRole('heading', { name: 'By seat' })).toBeVisible()
   const table = section.getByRole('table')
-  for (const seat of kpis.seats.rows.map((row) => SEAT_LABEL[row.seat]))
+  for (const seat of kpis.seats.rows.map(seatLabelOf))
     await expect(table.getByRole('rowheader', { name: seat, exact: true })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'Moved up' })).toBeVisible()
   await expect(section.getByText(tripwireWords(kpis.seats.tripwire))).toBeVisible()

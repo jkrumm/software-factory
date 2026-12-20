@@ -1,4 +1,11 @@
-import type { MarkDisposition, MarkState, MarkView, PageStatus } from '@software-factory/contract'
+import {
+  type MarkDisposition,
+  type MarkState,
+  type MarkView,
+  type PageStatus,
+  CROP_FAILED,
+  PROBE_PATTERN,
+} from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 
@@ -12,11 +19,7 @@ import type { Key } from '../../kernel/keys.ts'
 export const REOPEN_DAYS = 14
 /** How long a terminal holds a repo's sent marks before they are routed again. */
 export const HOLD_HOURS = 12
-/**
- * A comment that starts with `[probe]` after any ASCII white space is a test of the path, never routed. One pattern for
- * `isProbe` and the store's SQL (`~`); the class is spelled out, so both engines read it alike.
- */
-export const PROBE_PATTERN = '^[ \\t\\n\\r\\f\\v]*\\[probe\\]'
+export { CROP_FAILED, PROBE_PATTERN }
 
 export interface BoundingBox {
   x: number
@@ -29,8 +32,6 @@ export const CROP_SIDES = ['before', 'after'] as const
 export type CropSide = (typeof CROP_SIDES)[number]
 /** How often a crop is tried before its failure stands. */
 export const CROP_TRIES = 3
-/** What a crop's column starts with when its last try failed; any other value is the file's path. */
-export const CROP_FAILED = 'crop failed: '
 
 /** The file of a mark's crop; null while there is none. */
 export const cropFile = (mark: Pick<MarkRecord, 'cropBefore' | 'cropAfter'>, side: CropSide): string | null => {

@@ -7,7 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { PageBar } from 'basalt-ui/page'
+import { openCount } from '@/lib/marks'
 import { projectSwitchWords } from '@/lib/project'
+import { useProjectMarks } from '@/queries/marks'
 import { PROJECT_TABS, useProjectIndex } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
 import { LINK } from './parts'
@@ -70,11 +72,13 @@ const TAB =
 
 /**
  * The tabs: each is an address, so a reload or a shared link lands on it. Plan says how far the plan is, Health how many
- * findings stand; both come from the list of projects the switcher reads anyway.
+ * findings stand, both from the list of projects the switcher reads anyway; Marks how many are open, from its own read.
  */
 function ProjectTabs({ name }: { name: string }) {
   const index = useProjectIndex()
   const row = index.data?.projects.find((project) => project.name === name)
+  const marks = useProjectMarks(name)
+  const open = marks.data ? openCount(marks.data.marks) : 0
   const tabs: { screen: ProjectScreen; count?: string | undefined; says?: string }[] = [
     { screen: 'overview' },
     {
@@ -87,6 +91,7 @@ function ProjectTabs({ name }: { name: string }) {
       count: row && row.hygiene.findings > 0 ? String(row.hygiene.findings) : undefined,
       says: 'Hygiene findings',
     },
+    { screen: 'marks', count: open > 0 ? String(open) : undefined, says: 'Open marks' },
     { screen: 'setup' },
   ]
   return (

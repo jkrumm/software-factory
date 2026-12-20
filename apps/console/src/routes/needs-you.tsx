@@ -12,6 +12,7 @@ import { NeedGroup } from '@/components/needs/headings'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { DefaultedList } from '@/components/needs/defaulted'
+import { KeptMarks } from '@/components/marks/kept-marks'
 import { SetByYouList } from '@/components/needs/set-by-you'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { EmptyState, Page, PageHeader } from '@/components/page'
@@ -27,6 +28,8 @@ import {
 } from '@/lib/needs'
 import { needsFilters } from '@/lib/filters'
 import { useNow } from '@/lib/now'
+import { keptLine } from '@/lib/marks'
+import { useKeptMarks } from '@/queries/marks'
 import { useOpenIssueCards, useNeeds, useVisitMark } from '@/queries/needs'
 import { useScreen, useScreenNote } from '@/lib/screen'
 
@@ -60,6 +63,7 @@ export const Route = createFileRoute('/needs-you')({
 function NeedsYou() {
   useVisitMark()
   const needs = useNeeds()
+  const marks = useKeptMarks()
   const { data, error, dataUpdatedAt } = needs
   const screen = useScreen(needs)
   const note = useScreenNote(screen, error)
@@ -107,7 +111,9 @@ function NeedsYou() {
     <Alert tone="neutral">{sent}</Alert>
   ) : null
 
-  if (total === 0 && data.setByYou.length === 0 && (data.defaulted ?? []).length === 0) {
+  // the kept marks are no part of what waits on him, but their line must not vanish behind the empty screen
+  const anyKept = keptLine(marks.data?.marks ?? []) !== null
+  if (total === 0 && data.setByYou.length === 0 && (data.defaulted ?? []).length === 0 && !anyKept) {
     return (
       <Page fluid>
         <PageHeader title="Needs you" />
@@ -178,6 +184,7 @@ function NeedsYou() {
   const defaulted = filters.kind
     ? []
     : (data.defaulted ?? []).filter((line) => !filters.project || line.repo === filters.project)
+  const kept = filters.kind ? null : keptLine(marks.data?.marks ?? [], filters.project || undefined)
   const firstIntake = INTAKE_KINDS.find((kind) => visible.some((i) => i.kind === kind))
   const kinds = kindCounts(data.items, project)
   const projects = projectCounts(data.items, only)
@@ -277,6 +284,7 @@ function NeedsYou() {
                 )
               })}
               <DefaultedList lines={defaulted} />
+              <KeptMarks line={kept} />
               <SetByYouList settings={settings} now={now} />
             </div>
           )}
