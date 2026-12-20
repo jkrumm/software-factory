@@ -19,7 +19,7 @@ export interface SeededMarks {
 }
 
 export const COMMENTS = {
-  applied: 'The price is too small to read on this card',
+  applied: 'Too small',
   kept: 'This page needs a comparison table of the two plans, which it does not have yet',
   open: 'The button says Submit, call it what it does',
 }
@@ -64,7 +64,8 @@ export async function seedMarks(lab: Lab, consoleUrl: string, sql: SQL, dataDir:
     if (!response.ok) throw new Error(`marks ${path} answered ${response.status}: ${await response.text()}`)
     return (await response.json()) as T
   }
-  const url = 'https://app.example.test/pricing'
+  // a short first comment on a short path: the Issue's title is made of them, and Work does not keep a long one on one line
+  const url = 'https://app.example.test/p'
   const session = await post<{ id: string }>('sessions', { url })
   const add = async (comment: string, element: string, elementPath: string) =>
     (

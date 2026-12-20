@@ -46,7 +46,7 @@ test('the tab counts the open marks and a row holds his words, the answer and bo
   }
   const mark = row(page, COMMENTS.applied)
   await expect(mark.getByText('The price is set in the large figure size.')).toBeVisible()
-  await expect(mark.getByText('/pricing')).toBeVisible()
+  await expect(mark.getByText('/p', { exact: true })).toBeVisible()
   await expect(mark.getByText('App › Pricing › PlanCard')).toBeVisible()
   await expect(mark.getByText('1800 × 1200')).toBeVisible()
   await expect(mark.getByRole('link', { name: `Issue #${issue}` })).toHaveAttribute('href', `/issues/${issue}`)
