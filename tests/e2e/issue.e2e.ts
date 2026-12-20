@@ -400,7 +400,20 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   await expect(first.getByText('All 2 checks passed.')).toBeVisible()
 
   await expect(second.getByText('Regressed', { exact: true })).toBeVisible()
-  await second.getByRole('button', { name: 'Commits and checks' }).click()
+  // an opening fold is at its full height at once: a panel that grew later moved what sits under it away from a click
+  const [early, settled] = await second
+    .getByRole('button', { name: 'Commits and checks' })
+    .evaluate(async (trigger) => {
+      const root = trigger.closest('[data-slot="collapsible"]') as HTMLElement
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      ;(trigger as HTMLElement).click()
+      await frame()
+      await frame()
+      const first = root.getBoundingClientRect().height
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      return [first, root.getBoundingClientRect().height]
+    })
+  expect(early).toBe(settled)
   await expect(second.getByText('Attempt 2 · 1 commit', { exact: true })).toBeVisible()
   await expect(second.getByText('c3d4e5f')).toBeVisible()
   await expect(second.getByText(/^Watched for 1 minute after the ship: found it broken /)).toBeVisible()

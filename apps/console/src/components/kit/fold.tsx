@@ -23,7 +23,8 @@ export interface FoldProps {
 /**
  * basalt's collapsible with the Console's header: a full-width row with a caret that turns when open, and a count. The
  * panel stays at its own height and does not clip, so it does not animate: a chart's tooltip, a card's shadow and a focus
- * ring reach past its edge, and basalt's panel clips them.
+ * ring reach past its edge. The starting and ending styles hold that height too: from basalt's zero the panel stayed empty
+ * for half the transition, then jumped and moved what sits below it away from a click.
  */
 export function Fold({
   title,
@@ -68,7 +69,10 @@ export function Fold({
           )}
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent keepMounted className="h-auto overflow-visible">
+      <CollapsibleContent
+        keepMounted
+        className="h-auto overflow-visible data-ending-style:h-auto data-starting-style:h-auto"
+      >
         <div className="pt-3">{children}</div>
       </CollapsibleContent>
     </Collapsible>
