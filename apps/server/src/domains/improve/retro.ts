@@ -45,7 +45,7 @@ export function retroText(input: {
   to: string
   days: number
   previous?: RetroOutcomes | null
-  /** the friction pass's findings over their line (`readingLine`): the patterns, the KPIs off target, the judges */
+  /** what the friction pass found over its line (`readingLine`): the patterns, the KPIs off target, the judges, the Errand repeats */
   reading?: readonly string[]
 }): string {
   const { to, days } = input
@@ -55,8 +55,8 @@ export function retroText(input: {
     `What: the event log, the lead transcripts and the earlier retro signals, over the ${days} days ending ${to}.`,
     outcomesLine(input.previous ?? null),
     reading.length === 0
-      ? `Reading list: the friction pass found no pattern, KPI or judge over its line in the last ${days} days.`
-      : `Reading list: the friction pass counts and files nothing of its own; these are over their line (patterns, KPIs off target, judges). Judge each against the numbers of part 1 and the digests of part 2: file a finding (part 4) for the ones a change would move, say in the Report why you left the others.\n${reading.join('\n')}`,
+      ? `Reading list: the friction pass found no pattern, KPI, judge or Errand repeat over its line in the last ${days} days.`
+      : `Reading list: the friction pass counts and files nothing of its own; these are over their line (patterns, KPIs off target, judges, Errand repeats). Judge each against the numbers of part 1 and the digests of part 2: file a finding (part 4) for the ones a change would move, say in the Report why you left the others.\n${reading.join('\n')}`,
     `Change: write one Report (\`factory artifact submit --kind report\`) with these parts, in this order.`,
     `0. The three largest sources of waste. \`waste\` lists the five sources in Issue-hours over the window, largest first (queue by reason, slot wait, stalls, refused ships, waits on the owner), each with its hours, its events and its largest part. Open the Report with a table of the first three: the source, its hours, its share of the five, and the one change that would take most of it out, or why none exists. A source with no hours is named as zero; do not drop it. Below the table, one line for \`drain\`: the queue hours of a deliberate hold and their repos, which no source and no share counts.`,
     `1. The numbers against last week. Run \`factory retro --days ${days} --digests <a directory under the temp dir> --format json\`. \`kpis.kpis\` holds the KPIs, each with its history since the counting epoch (the last two points, when there are two, are this window and last week's), its target, its \`parts\` (touches by kind, queued time by reason, time by state, regressions by cause) and the figures \`beside\` it: a table of those that moved, whether each target is met, the largest parts, then \`transcripts\`: tool calls by category, the model's thinking and idle seconds, idle gaps by what ended them, \`toolErrors\` of the bundle (calls, errors and error kinds over every session, subagents and interactive ones included), \`make check\` runs per Issue.`,

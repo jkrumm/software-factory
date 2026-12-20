@@ -14,8 +14,8 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 - `triage` (`app/loops/triage.ts`): fingerprint, routes, correlation; `factory-triage` gives a new Issue its kind and size, or names the Issue a signal belongs to. It adds no edge.
 - `friction` (`app/loops/friction.ts`, `domains/improve/friction.ts`): the week's counts (`read/friction.ts`) against rules: a rate per Issue closed with a
   minimum sample of 10, or a bare count for the serious patterns (a lead that stopped reporting, a lost lead, an undelivered note); a regression is 0.05 per
-  Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). The pass files no signal for a pattern, a KPI off target or a judge over its line: they are the retro's reading list. It files only the Errand repeats
-  (their own finder, 5 a pass: `kernel/signal-budget.ts`) and the retro signal (`domains/improve/retro.ts`) when none went in 7 days, with the reading list in its text; the
+  Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). The pass files no finding for a pattern, a KPI off target, a judge over its line or an Errand repeat (a need that reached the owner twice in
+  14 days, `domains/improve/errand-repeats.ts`): they are the retro's reading list, and it files nothing but the retro signal (`domains/improve/retro.ts`), when none went in 7 days, with that list in its text; the
   retro's Report names the three largest sources of waste (`read/retro-waste.ts`; the queue hours of a drain are a line of their own, `drain`, not waste). The retro lead files each fix as a finding (`signal file --subject <figure key> --figure <n> --direction`,
   `app/retro-findings.ts`): a finder named for the subject, the same gate and ledger as every finder, read again 7 days after its Issue closes (`READ_AFTER_DAYS.retro`).
 - `hygiene` (`app/loops/hygiene.ts`, `domains/hygiene/`): one project a tick, a throwaway checkout of its default branch swept by the probes of
@@ -75,17 +75,17 @@ never read. The `inferred_by` column records who added a standing edge.
 finds it admissible sets `ready_since` on its unsatisfied edges. An edge held that way until `satisfied_at` was not needed; one that held it while something
 else would have refused it was needed.
 
-**Finders** (`domains/improve/finders.ts`, the gate in `app/loops/gate.ts`). `friction`, `hygiene`, `selfwatch`, `throughput` and `telemetry` pass one gate. Of a finder's ten
+**Finders** (`domains/improve/finders.ts`, the gate in `app/loops/gate.ts`). `hygiene`, `selfwatch`, `throughput` and `telemetry` pass one gate. Of a finder's ten
 newest decided Issues (at least 3), a share above one half that were dropped, cancelled or read again as `flat` or `worse` mutes it for 14 days. Then it is on
 **probation**: one Issue at a time until one closes done and its figure is not read as flat or worse (a figure that cannot be read counts as not flat). A finder with no closed Issue is on probation too. The third finding of one key in one repo
 within 7 days is not filed: that subject is **held** (`factory read finders` lists the holds).
 
 **The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. The loop reads
-the figure again `READ_AFTER_DAYS` after the Issue closed (friction 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
+the figure again `READ_AFTER_DAYS` after the Issue closed (the retro 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
 (within `FLAT_WITHIN`, 10 %, for every loop and the retro), `worse` or `unmeasured`. A finding with no figure (hygiene's `judgment`) is `flat` when the next
 full pass raises the same key again, `moved` when it does not. `GET /v1/finders` (`app/loops/finders.ts`) answers per finder:
 its figure, `READ_AFTER_DAYS`, the Issues `measured` (`moved`, `flat`, `worse`), those `unmeasured` and the list dollars of its Issues
-(null while the usage schema cannot be read).
+(null while the usage schema cannot be read). The `friction` loop's old rows stay in the ledger and out of the read.
 
 **The judge ledger.** `GET /v1/judgments` (`factory read judgments`, `read/judgments.ts`) checks each judge's answers
 against what followed, from `issue_events` and the tables the judges already write: no column of its own. Each answer is

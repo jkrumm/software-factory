@@ -12,8 +12,12 @@ const by = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 const SELFWATCH_FINDERS: ReadonlySet<string> = new Set(FINDING_KINDS)
 const HYGIENE_FINDERS: ReadonlySet<string> = new Set(HYGIENE_CATALOGUE.map((entry) => entry.name))
 
-/** Whether code still files for this finder: a ledger row of a removed selfwatch condition or hygiene probe stays in the table and out of the read. */
+/**
+ * Whether code still files for this finder: a ledger row of the friction loop (which files no finding any more), a removed
+ * selfwatch condition or a removed hygiene probe stays in the table and out of the read.
+ */
 function exists(loop: string, finder: string): boolean {
+  if (loop === 'friction') return false
   if (loop === 'selfwatch') return SELFWATCH_FINDERS.has(finder)
   if (loop === 'hygiene') return finder.startsWith('judgment:') || recurs(finder) || HYGIENE_FINDERS.has(finder)
   return true
@@ -32,7 +36,7 @@ function verdictCounts(issues: readonly FinderIssue[]) {
 }
 
 /**
- * Every finder the friction, hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file for in code and have filed for, with its verdict
+ * Every finder the hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file for in code and have filed for, with its verdict
  * (muted first), the figure it is judged by and what became of that figure. `cost` prices the lead sessions of Issues in
  * list dollars (null: the usage schema cannot be read); once it answers null the rest are not asked, and no finder fails the read.
  */

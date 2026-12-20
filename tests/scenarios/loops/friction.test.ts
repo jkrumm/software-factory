@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileIssue } from '../flow.ts'
 import { RETRO_TITLE } from '../../../apps/server/src/domains/improve/retro.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
-import { establishFinders, runLoop } from './support.ts'
+import { runLoop } from './support.ts'
 
 /**
  * The friction loop against the real server and Postgres: the counts are seeded with SQL, and every pass is driven through
@@ -34,18 +34,6 @@ beforeAll(async () => {
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
   // The seeds store applied events past an Issue's version (`close`, `leadGone`): facts for the rates, never a log that replays.
   lab.world.checkRows = false
-  await establishFinders(lab, 'friction', [
-    'regression',
-    'refusal',
-    'signal_held',
-    'touch',
-    'lead_gone',
-    'ship_refused',
-    'kpi',
-    'judge',
-    'errand',
-    'api_refused',
-  ])
 })
 
 afterAll(() => lab.stop())
@@ -150,8 +138,7 @@ test('the first pass counts only the new core and files no pattern: what is over
 
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('filed 0 Errand signal(s)')
-  expect(ran.summary).toContain('(reading list: 2)')
+  expect(ran.summary).toContain('reading list 2;')
 
   // the one signal of the pass is the retro, and the reading list is in its text
   const signals = await filedSignals()
@@ -190,7 +177,6 @@ test('a pass a day later files nothing: no pattern is filed, and the retro waits
   await backdate()
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('filed 0 Errand signal(s)')
   expect(await passes()).toHaveLength(2)
   expect(await filedSignals()).toHaveLength(1)
   expect(await frictionIssues()).toBe(1)
@@ -206,7 +192,7 @@ test('every count over its line is on the reading list: there is no budget of fi
   if (!last) throw new Error('no pass recorded')
   expect(last.filed).toEqual([])
   expect(last.over_budget).toEqual([])
-  expect(ran.summary).toMatch(/\(reading list: [6-9]\)/)
+  expect(ran.summary).toMatch(/reading list [6-9];/)
 })
 
 test('under the minimum sample no rate is judged; the patterns that need no rate still are', async () => {
@@ -221,7 +207,7 @@ test('under the minimum sample no rate is judged; the patterns that need no rate
   if (!last) throw new Error('no pass recorded')
   expect(last.filed).toEqual([])
   expect(last.over_budget).toEqual([])
-  expect(ran.summary).toContain('(reading list: 1)')
+  expect(ran.summary).toContain('reading list 1;')
 })
 
 test('a window with nothing over a threshold still records its pass', async () => {
@@ -233,8 +219,7 @@ test('a window with nothing over a threshold still records its pass', async () =
   const before = (await passes()).length
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('filed 0 Errand signal(s)')
-  expect(ran.summary).toContain('(reading list: 0)')
+  expect(ran.summary).toContain('reading list 0;')
   const all = await passes()
   expect(all).toHaveLength(before + 1)
   expect(all.at(-1)).toMatchObject({ filed: [], over_budget: [], failed: [] })
@@ -254,7 +239,7 @@ test('200 Issues closed within an hour make a pass due before the day is out, an
   await close(issue, 1, '30 minutes')
   const ran = await runLoop(lab, 'friction')
   expect(ran.error).toBeNull()
-  expect(ran.summary).toContain('volume pass: filed ')
+  expect(ran.summary).toContain('volume pass: reading list ')
   const all = await passes()
   expect(all).toHaveLength(before + 1)
   // a pass files no pattern

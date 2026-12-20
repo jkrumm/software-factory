@@ -41,7 +41,7 @@ export const KPI_CATALOG: Record<KpiKey, KpiSpec> = {
       'His answered Decisions, his verdicts, the Errands of an Issue he closed, and his notes, wakes, cancels and reopens (one burst of a kind counts once); the part needed_him is the share of shipped Issues with at least one of them',
     denominator: 'Issues closed done or healed in the window (per 100)',
     decision:
-      'Which act to remove first: off target, the friction loop files a finding naming the largest kind, and an act that repeats becomes a rule, a default or a brief change',
+      'Which act to remove first: off target, the retro reading list names the largest kind, and an act that repeats becomes a rule, a default or a brief change',
   },
   errands_reached: {
     label: 'Errands that took the owner per day',

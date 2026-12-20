@@ -236,7 +236,7 @@ export function finderRow(finder: Finder): {
 /** A judge's share of answers that did not stand, in whole percent; a dash while none was decided. */
 export const shareWords = (share: number | null): string => (share === null ? '–' : `${Math.round(share * 100)}%`)
 
-/** Whether a judge is over the line the friction loop files a finding at: enough decided answers and too many of them did not stand. */
+/** Whether a judge is over the line that puts it on the retro's reading list: enough decided answers and too many of them did not stand. */
 export const overTheLine = (
   ledger: Pick<JudgmentLedger, 'stood' | 'didNotStand' | 'share'>,
   model: Pick<JudgmentsModel, 'findingShare' | 'findingMinAnswers'>,
@@ -404,7 +404,7 @@ const msWords = (ms: number | null): string =>
   ms === null ? '–' : ms < 1000 ? `${Math.round(ms)} ms` : formatValue('ms', ms)
 
 /** The seat rows of the "By seat" table, in the words the Console shows. */
-export const SEAT_LABEL: Record<SeatKpiRow['seat'], string> = {
+const SEAT_LABEL: Record<SeatKpiRow['seat'], string> = {
   light: 'Light',
   'open-light': 'Open light',
   'open-lead': 'Open lead',

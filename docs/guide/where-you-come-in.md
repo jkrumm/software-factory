@@ -102,6 +102,6 @@ An Errand is something only your hands can do: a portal step, a device run, a pa
 - **Turned away** before it reaches you when a token or a CLI could do it: rules first, then a workflow. A request to approve one's own pull request is no Errand; the lead defers on the review.
 - **A check closes it.** An Errand may carry a command that exits 0 while it is still needed. A loop reruns it with no model and closes the Errand once it is not. A check that never said the step was needed closes nothing.
 
-Every touch of yours that was not needed is counted as waste, and the friction loop files the repeating ones as work.
+Every touch of yours that was not needed is counted as waste, and the weekly retro files work for the repeating ones.
 
 Code: [`errand.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/errand.ts), [`need.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/errands/need.ts).

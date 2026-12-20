@@ -46,9 +46,6 @@ const errand = (id: string, raisedAt: Date, over: Partial<ReachedErrand> = {}): 
   raisedAt,
   open: true,
   reachedAt: raisedAt,
-  closedKind: null,
-  closedBy: null,
-  doneNote: null,
   ...over,
 })
 
