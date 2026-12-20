@@ -245,7 +245,7 @@ export interface IntakeTopology {
 /** The Issues of a repo that are not closed, to match a person's signal against. Reads another domain's tables. */
 export interface OpenIssues {
   inRepo(repo: string): Promise<Result<OpenIssue[]>>
-  /** Issues of the repo whose closing was applied at or after `since`, newest first. */
+  /** Issues of the repo whose closing was applied at or after `since`, newest first; a cancelled one never did the work, so it is left out. */
   closedSince(repo: string, since: Date, limit: number): Promise<Result<ClosedIssue[]>>
 }
 
