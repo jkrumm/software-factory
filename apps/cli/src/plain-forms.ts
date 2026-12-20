@@ -90,9 +90,9 @@ export function followUpsPlain(data: unknown): string {
     .join('\n')
 }
 
-/** `read pulse --format plain`: the headline as the first line, then the rest of the answer, one field per line. */
+/** `read pulse --format plain`: the headline as the first line, then the rest of the answer, one field per line; the runway is `read runway`'s. */
 export function pulsePlain(data: unknown): string {
-  const { headline, ...rest } = data as PulseModel
+  const { headline, runway: _runway, ...rest } = data as PulseModel
   return [headline.line, plain(rest)].join('\n')
 }
 

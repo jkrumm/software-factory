@@ -12,7 +12,6 @@ import { countYours } from './needs.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readDrains } from './roadmap.ts'
-import { readRunway } from './runway.ts'
 import { readShipSplit } from './ship-split.ts'
 
 /**
@@ -71,20 +70,19 @@ export function headlineOf(facts: HeadlineFacts): Headline {
   return { line: parts.map((part) => part.text).join(' · '), parts }
 }
 
-/** The headline over the database and the products of the horizon read beside it. Read-only SQL. */
+/** The headline over the database and the horizon's products and the runway read beside it. Read-only SQL. */
 export async function readHeadline(
   sql: SQL,
-  options: HorizonOptions & { products: HorizonModel['products'] },
+  options: HorizonOptions & { products: HorizonModel['products']; runway: RunwayModel },
 ): Promise<Headline> {
-  const { products, ...runwayOptions } = options
+  const { products, runway } = options
   // without the queue reasons a queued Issue's hold is unknown, and held rows would count as queued work
   const queueRead = options.queue != null
   const projects = await loadProjects(sql)
-  const [split, yours, runway, drains] = await Promise.all([
+  const [split, yours, drains] = await Promise.all([
     // work repos count: the figures name nothing of theirs
     readShipSplit(sql, { now: options.now, days: 1, projects }),
     countYours(sql),
-    queueRead ? readRunway(sql, runwayOptions) : null,
     readDrains(sql, options.now),
   ])
   const planned24 = split.projects.reduce((total, p) => total + p.planned, 0)
@@ -105,8 +103,8 @@ export async function readHeadline(
     shipped24: planned24 + upkeep24,
     planned24,
     yours,
-    behind: runway?.behindYou ?? { issues: 0, items: 0 },
-    runway: runway?.all ?? 'unread',
+    behind: queueRead ? runway.behindYou : { issues: 0, items: 0 },
+    runway: queueRead ? runway.all : 'unread',
     noSupply,
   })
 }

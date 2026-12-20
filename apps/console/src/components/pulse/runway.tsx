@@ -14,7 +14,7 @@ import { LINK } from '@/components/pulse/list-card'
 import { format } from '@/lib/format'
 import { LANGUAGE } from '@/lib/language.gen'
 import { dryWords, laterLine, planCommand, planNext, runwayRows, runwayWords, shippedIn, trackDays } from '@/lib/runway'
-import { useRunway } from '@/queries/runway'
+import { usePulse } from '@/queries/pulse'
 
 const INFO = `${LANGUAGE.runway}. All together counts every lead on all of it; one project runs at its own pace, so it can last longer. A bar is solid to the shorter end of the range and light to the longer one; a line on it marks one day. A project under a day is the one to plan next. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work.`
 
@@ -322,9 +322,12 @@ function Body({ model, now }: { model: RunwayModel; now: number }) {
   )
 }
 
-/** How long the queued work lasts, in all and per project (`GET /v1/runway`). It reads only; a command is copied, not run. */
+/**
+ * How long the queued work lasts, in all and per project. It reads the runway out of `GET /v1/pulse`, the one the headline
+ * above was built from, so the two never name different figures. It reads only; a command is copied, not run.
+ */
 export function Runway({ now }: { now: number }) {
-  const query = shotState(useRunway())
+  const query = shotState(usePulse())
   const compact = useSizeClass() === 'compact'
   return (
     <Card flush id="pulse-runway" data-testid="pulse-runway" data-shot="pulse-runway" className="min-w-0">
@@ -332,13 +335,13 @@ export function Runway({ now }: { now: number }) {
       <CardPhase
         phase={query}
         empty={{
-          when: () => query.data?.projects.length === 0,
+          when: () => query.data?.runway.projects.length === 0,
           cause: 'No project is known to the factory. Add one with its project.yaml and it shows here.',
         }}
         className="flex flex-col"
         skeleton={{ height: compact ? 440 : 360 }}
       >
-        <Inset className="grow">{query.data ? <Body model={query.data} now={now} /> : null}</Inset>
+        <Inset className="grow">{query.data ? <Body model={query.data.runway} now={now} /> : null}</Inset>
       </CardPhase>
     </Card>
   )

@@ -6,6 +6,7 @@ import { HorizonFigures } from './horizon.ts'
 import { NeedNext, NEEDS_NEXT_MAX } from './needs-next.ts'
 import { GateOption, IssueRef } from './planning.ts'
 import { LeadSeat, OPEN_WHEN } from './roles.ts'
+import { RunwayModel } from './runway.ts'
 import { READY_CLASSES } from './roadmap.ts'
 import { TEAM_END_STATES } from './team.ts'
 import {
@@ -2847,6 +2848,8 @@ export const PulseModel = z
     headline: Headline,
     /** the days of planned supply per product and in all (`read horizon`) */
     horizon: HorizonFigures,
+    /** the runway the headline's part was built from (`read runway`), so one screen reads one figure */
+    runway: RunwayModel,
     /** true when the newest host reading is older than 5 minutes (or there is none): the figures are not current */
     stale: z.boolean(),
     readingAt: at.nullable(),

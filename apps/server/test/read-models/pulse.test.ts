@@ -43,7 +43,7 @@ const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
   nameOf: (project) => project,
   ...over,
 })
-const PulseReading = PulseModel.omit({ headline: true, horizon: true })
+const PulseReading = PulseModel.omit({ headline: true, horizon: true, runway: true })
 const parse = (model: ReturnType<typeof pulseOf>) => PulseReading.parse(model)
 
 describe('the four states', () => {
@@ -456,6 +456,9 @@ describe('over the database', () => {
     const model = PulseModel.parse(await response.json())
     expect(model.headline.line).toBe('1 shipped in 24 h, 1 of them planned · nothing waits on you · no work is queued')
     expect(pulsePlain(model).split('\n')[0]).toBe(model.headline.line)
+    // the card draws the runway the headline was built from; the plain form leaves it to `read runway`
+    expect(model.runway.all.why).toBe('nothing queued')
+    expect(pulsePlain(model)).not.toContain('runway')
 
     const unread = createApp({
       tokens: { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' },
