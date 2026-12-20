@@ -10,7 +10,7 @@ Hermes may call every owner verb except the owner's own judgment and hands (a ve
 FACTORY_CALLER=hermes factory --help
 ```
 
-- Read: `factory read overview|needs|flow|chain|sessions|friction|health`. Under the read token the server withholds the text of work repos (WorkRoot). One issue: `factory issue show <id>`, as the `fleet` skill uses.
+- Read: `factory read overview|needs|flow|chain|sessions|friction|health|plan-roadmap|runway`, and `factory artifact list` with `factory read artifact-view <id>` for the page. Under the read token the server withholds the text of work repos (WorkRoot). One issue: `factory issue show <id>`, as the `fleet` skill uses.
 - Accounts: `factory accounts status` (GET /v1/accounts).
 - Signal, under the signal token: `factory signal file --from owner:hermes --repo <repo> --title … --text -`. One signal per distinct request; triage decides what it becomes.
 
