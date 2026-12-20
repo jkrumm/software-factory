@@ -76,3 +76,7 @@ plans are a scroll away, since the lists stay above them and a row is already as
 **Waits on you.** The card holds at most five lines: four at the desk and three on a tablet, then how many more of yours there are. They are the owner's acts (Errands, Decisions, reviews, gates and comments) and a planning line for a product that runs dry or lacks a plan, the one that holds the most first, then the product that runs dry first; a drain, a plan pause and a paused Issue are his switches and are not listed. A line opens its card on Needs you.
 
 **To read.** Reports written for him, and collections of them, that are new or revised since he read them, the newest change first. A line opens it; Reading lists them all.
+
+## Shot rounds
+
+- 2026-12-20 seeded: detect 100 (P0 0, P1 0); reviewer findings (P1 4, none on the page bar or its action)
