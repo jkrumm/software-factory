@@ -27,7 +27,7 @@ export const NeedNext = z
     /** the item's or the setting's id; a planning line's is the product, or the key of a referral to planning */
     ref: z.string(),
     words: z.string(),
-    /** what the act frees: plan rows not yet filed and open Issues; a drain and a pause count the Issues they keep out */
+    /** what the act frees: plan rows not yet filed and open Issues, behind a Decision, an Errand, a review or a gate */
     holds: z.strictObject({ rows: z.number().int().min(0), issues: z.number().int().min(0) }),
     /** an ISO timestamp; null for a planning line */
     since: z.string().nullable(),

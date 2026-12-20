@@ -1,26 +1,15 @@
-import type { SQL } from 'bun'
 import {
-  type ChainModel,
   type NeedItem,
   type NeedNext,
   type NeedNextKind,
   NEED_NEXT_KINDS,
   NEEDS_NEXT_MAX,
-  reasonOf,
   type RoadmapModel,
-  type SetByYou,
   YOURS_KINDS,
 } from '@software-factory/contract'
-import { projectOf } from '../kernel/project-of.ts'
-import { queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
-import { holdsOf } from './holds.ts'
-import { loadProjects } from './project-page.ts'
 import { gateWords, plural } from './roadmap-roots.ts'
-import type { ScopedSetting } from './set-by-you.ts'
 
-/** `next` of the owner's list: his acts and holds by what they free, then the planning he owes. */
-
-export type HeldCounts = NeedNext['holds']
+/** `next` of the owner's list: his acts by what they free, then the planning he owes. */
 
 /** The product that runs dry first, as one line. The roadmap has no work repo on it, so every caller may read it. */
 export interface Planning {
@@ -53,52 +42,6 @@ function askLines(asks: readonly PlanningAsk[], redact: boolean): NeedNext[] {
     since: null,
     tried: null,
   }))
-}
-
-/** An unknown stored kind is no reason to fail the whole read: it names no drain. */
-function keptByDrain(state: string, waitReason: string | null, queueKind: string | null): boolean {
-  try {
-    return reasonOf({ state, waitReason, queueKind })?.kind === 'drain'
-  } catch {
-    return false
-  }
-}
-
-/**
- * What each of his settings holds, by its id. A live drain holds the Issues it keeps out and everything behind them; a
- * pause holds its Issue and everything behind it; a drain past its end holds nothing. Read-only SQL.
- */
-export async function readSettingHolds(
-  sql: SQL,
-  settings: readonly ScopedSetting[],
-  input: { now: Date; chain: ChainModel; queue?: QueueReasons | null },
-): Promise<Map<string, HeldCounts>> {
-  if (settings.length === 0) return new Map()
-  const behind = holdsOf(input.chain)
-  const queueKind = queueKindOf(input.queue ?? undefined)
-  const projects = await loadProjects(sql)
-  const drained = (await readOpenIssueRows(sql))
-    .filter((issue) => keptByDrain(issue.state, issue.wait_reason, queueKind(issue.id)))
-    // a stored repo may still be a path, which a switch's project name does not equal
-    .map((issue) => ({ id: issue.id, project: projectOf(projects, issue.repo)?.name ?? issue.repo }))
-  const countsOf = (heads: readonly string[]): HeldCounts => {
-    const issues = new Set(heads)
-    const rows = new Set<string>()
-    for (const head of heads) {
-      const held = behind(head)
-      for (const { issue } of held.issues) issues.add(issue)
-      for (const { row } of held.rows) rows.add(row)
-    }
-    return { rows: rows.size, issues: issues.size }
-  }
-  return new Map(
-    settings.map((setting) => {
-      if (setting.issue !== null) return [setting.id, countsOf([setting.issue])]
-      const over = setting.until !== null && Date.parse(setting.until) <= input.now.getTime()
-      const kept = over ? [] : drained.filter((issue) => setting.repo === null || issue.project === setting.repo)
-      return [setting.id, countsOf(kept.map((issue) => issue.id))]
-    }),
-  )
 }
 
 /** A date as the line says it: `11 Dec`. */
@@ -134,13 +77,11 @@ const weightOf = (line: NeedNext): number => line.holds.rows + line.holds.issues
 const rankOf = (kind: NeedNextKind): number => NEED_NEXT_KINDS.indexOf(kind)
 
 /**
- * The list, from the items and settings as the caller may read them (redacted already). An act of his is listed whatever
- * it holds; a setting only when lifting it frees something.
+ * The list, from the items as the caller may read them (redacted already). An act of his is listed whatever it holds.
+ * Switches and pauses are not on it: they are his own settings, shown on Needs you.
  */
 export function nextOf(input: {
   items: readonly NeedItem[]
-  setByYou: readonly SetByYou[]
-  settingHolds: ReadonlyMap<string, HeldCounts>
   planning: Planning | null
   /** open referrals to planning, oldest first */
   asks?: readonly PlanningAsk[]
@@ -172,21 +113,7 @@ export function nextOf(input: {
       },
     ]
   })
-  const settings = input.setByYou.flatMap((setting): NeedNext[] => {
-    const holds = input.settingHolds.get(setting.id)
-    if (!holds || holds.rows + holds.issues === 0) return []
-    return [
-      {
-        kind: setting.kind,
-        ref: setting.id,
-        words: setting.kind === 'pause' ? `Paused: ${setting.title}` : setting.title,
-        holds,
-        since: setting.since,
-        tried: null,
-      },
-    ]
-  })
-  const ranked = [...acts, ...settings].sort(
+  const ranked = acts.sort(
     (a, b) =>
       weightOf(b) - weightOf(a) || rankOf(a.kind) - rankOf(b.kind) || (a.since ?? '').localeCompare(b.since ?? ''),
   )

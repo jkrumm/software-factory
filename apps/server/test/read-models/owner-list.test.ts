@@ -127,13 +127,12 @@ test('next is ordered by rows plus Issues held, ends with the product to plan, a
   const model = NeedsModel.parse(needsModel(needs, { redact: false }))
 
   expect(model.next.map((line) => [line.kind, line.ref, line.holds])).toEqual([
-    ['switch', 'switch:app', { rows: 49, issues: 25 }],
     ['decision', 'decision_1', { rows: 17, issues: 0 }],
     ['errand', 'errand_2', { rows: 0, issues: 3 }],
     ['planning', 'argo', { rows: 0, issues: 0 }],
   ])
-  expect(model.next[2]?.tried).toContain('fix the sudoers.d/colima mode first')
-  expect(model.next[3]?.words).toBe('plan argo, 0 days runnable, /plan argo')
+  expect(model.next[1]?.tried).toContain('fix the sudoers.d/colima mode first')
+  expect(model.next[2]?.words).toBe('plan argo, 0 days runnable, /plan argo')
   expect(model.items.filter((item) => item.kind !== 'held_signal').map((item) => item.kind)).toEqual([
     'decision',
     'errand',

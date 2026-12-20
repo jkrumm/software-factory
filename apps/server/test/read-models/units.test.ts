@@ -98,11 +98,7 @@ test('next of needs: open referrals to planning are its last lines, two and a co
     by: '2026-12-16T23:59:59.999Z',
   }))
   const next = (redact: boolean) =>
-    nextOf({ items: [], setByYou: [], settingHolds: new Map(), planning: null, asks, redact }).map((line) => [
-      line.kind,
-      line.ref,
-      line.words,
-    ])
+    nextOf({ items: [], planning: null, asks, redact }).map((line) => [line.kind, line.ref, line.words])
   expect(next(false)).toEqual([
     ['planning', 'referral_1', 'queue-manager asks planning: plan rows (product-1), by 16 Dec'],
     ['planning', 'referral_2', 'queue-manager asks planning: plan rows (product-2), by 16 Dec; 1 more'],
@@ -121,17 +117,11 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
     ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
     errandsReached: { perDay: 0, errands: 0 },
   }
-  const owner = needsModel(
-    { at, load, items, defaulted: [], setByYou: [], settingHolds: new Map(), planning: null },
-    { redact: false },
-  )
+  const owner = needsModel({ at, load, items, defaulted: [], setByYou: [], planning: null }, { redact: false })
   expect(owner.items.map((item) => item.title)).toEqual(['title of a', 'title of b', 'title of c'])
   expect(owner.items.every((item) => !item.redacted)).toBe(true)
 
-  const read = needsModel(
-    { at, load, items, defaulted: [], setByYou: [], settingHolds: new Map(), planning: null },
-    { redact: true },
-  )
+  const read = needsModel({ at, load, items, defaulted: [], setByYou: [], planning: null }, { redact: true })
   expect(read.items.map((item) => [item.id, item.title, item.redacted])).toEqual([
     ['a', REDACTED_TITLE, true],
     ['b', 'title of b', false],
@@ -189,7 +179,6 @@ test('needsModel: intake is counted apart, and under the read token a work switc
       setting('switch:work-app', 'switch', true),
       setting('issue_2', 'pause', true),
     ],
-    settingHolds: new Map(),
     defaulted: [],
     planning: null,
   }
