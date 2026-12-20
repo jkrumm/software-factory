@@ -7,7 +7,7 @@ import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
 import { Status } from 'basalt-ui/ui/status'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { isFailed, LoadFailed } from '@/components/pulse/list-card'
-import { INFO, RoadmapTimeline } from '@/components/pulse/roadmap'
+import { RoadmapTimeline } from '@/components/pulse/roadmap'
 import { DoneBar, LINK } from '@/components/pulse/roadmap-row'
 import { pulseFilters } from '@/lib/filters'
 import {
@@ -112,7 +112,7 @@ export function Building({ now }: { now: number }) {
         title="What I'm building"
         headingLevel={2}
         wrap
-        info={view === 'timeline' ? INFO : PLANS_INFO}
+        info={view === 'plans' ? PLANS_INFO : undefined}
         controls={filterSlot([spec(pulseFilters.widget.building.view, 'View', { as: 'segmented' })])}
       />
       {isFailed(query) ? (
@@ -129,8 +129,8 @@ export function Building({ now }: { now: number }) {
             cause: 'No plan has an open row. A plan shows here while one of its rows is open.',
           }}
           className="flex flex-col"
-          // near the loaded height of the plans at each width
-          skeleton={{ height: { compact: 560, medium: 360, expanded: 360 }[size] }}
+          // near the loaded height of the plans at each width; a phone's timeline has one line and a bar per plan
+          skeleton={{ height: { compact: view === 'timeline' ? 300 : 560, medium: 360, expanded: 360 }[size] }}
         >
           <Inset className="grow">
             {model ? (

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contract'
+import type { PlanRoadmapEntry } from '@software-factory/contract'
 import {
   AXIS_DAYS,
   axisOf,
@@ -10,16 +10,16 @@ import {
   doneLine,
   endWords,
   estimateBar,
-  foldedLine,
   groupByProduct,
+  LEGEND,
   markWords,
   marksOnAxis,
   percentOf,
   phaseWords,
+  sentenceOf,
   shippedDays,
   shippedValues,
   shownPlans,
-  stateTone,
 } from '../src/lib/plan-roadmap.ts'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
@@ -152,7 +152,7 @@ test('a mark names its row, what it is and its date', () => {
   expect(markWords({ ...base, kind: 'date', at: null, days: 7 })).toBe('Publish: 7 days after its blocker closes')
 })
 
-test('products group in the order of their first plan, and only paused and waits on you are warn', () => {
+test('products group in the order of their first plan', () => {
   const groups = groupByProduct([
     entry({ plan: 'a/x', product: 'a' }),
     entry({ plan: 'b/y', product: 'b' }),
@@ -162,20 +162,22 @@ test('products group in the order of their first plan, and only paused and waits
     ['a', 2],
     ['b', 1],
   ])
-  expect(['building', 'next', 'runs_dry', 'waiting_for_date', 'done'].map((s) => stateTone(s as never))).toEqual(
-    Array(5).fill('neutral'),
-  )
-  expect(stateTone('paused')).toBe('warn')
-  expect(stateTone('waits_on_you')).toBe('warn')
 })
 
-test('the folded line names the count and the next read, or is absent', () => {
-  const none: PlanRoadmapModel['folded'] = { count: 0, items: [], next: null, plans: [] }
-  expect(foldedLine(none)).toBeNull()
-  expect(foldedLine({ count: 2, items: [], next: '2026-12-14T09:00:00Z', plans: ['a/x', 'b/y'] })).toMatch(
-    /^2 plans wait for a date, the next read is on /,
-  )
-  expect(foldedLine({ count: 1, items: [], next: null, plans: ['a/x'] })).toBe('1 plan waits for a date')
+test('a plan reads as one sentence: its name, the build rows done and the phase word', () => {
+  const plan = entry({ name: 'Export', title: 'Customers export their data', built: 5, buildTotal: 8 })
+  expect(sentenceOf(plan)).toBe('Export: 5 of 8 built, building')
+  expect(sentenceOf({ ...plan, phase: 'paused' })).toBe('Export: 5 of 8 built, paused by you')
+})
+
+test('the legend keys the five marks of the axis', () => {
+  expect(LEGEND.map((one) => [one.kind, one.words])).toEqual([
+    ['shipped', 'Rows shipped that day'],
+    ['estimate', 'Estimate of the work left'],
+    ['gate', 'A gate that waits on you'],
+    ['read', 'A read that waits for its date'],
+    ['beyond', '+N beyond the axis'],
+  ])
 })
 
 test('a phase reads as a word, and a proving plan with a proof date says until when', () => {

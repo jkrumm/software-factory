@@ -4,7 +4,6 @@ import type {
   PlanRoadmapMark,
   PlanRoadmapModel,
   PlanRoadmapPhase,
-  PlanRoadmapState,
 } from '@software-factory/contract'
 import { PLAN_ROADMAP_DAYS } from '@software-factory/contract'
 import { format } from './format.ts'
@@ -39,19 +38,16 @@ const onAxis = (axis: RoadmapAxis, at: number): boolean => at >= axis.start && a
 /** The width of the part of the axis that holds the days up to and including today, in percent. */
 export const SHIPPED_PERCENT = ((DAYS_BACK + 1) / AXIS_DAYS) * 100
 
-/** How the states read, in one or two words; paused and waits on you are the owner's, so those two are warn. */
-export const STATE_WORDS: Record<PlanRoadmapState, string> = {
-  building: 'Building',
-  next: 'Up next',
-  waits_on_you: 'Waits on you',
-  paused: 'Paused',
-  runs_dry: 'Runs dry',
-  waiting_for_date: 'Waits for a date',
-  done: 'Done',
-}
+/** The key of the time axis, one entry per kind of mark it draws. */
+export const LEGEND = [
+  { kind: 'shipped', words: 'Rows shipped that day' },
+  { kind: 'estimate', words: 'Estimate of the work left' },
+  { kind: 'gate', words: 'A gate that waits on you' },
+  { kind: 'read', words: 'A read that waits for its date' },
+  { kind: 'beyond', words: '+N beyond the axis' },
+] as const
 
-export const stateTone = (state: PlanRoadmapState): 'warn' | 'neutral' =>
-  state === 'paused' || state === 'waits_on_you' ? 'warn' : 'neutral'
+export type LegendKind = (typeof LEGEND)[number]['kind']
 
 /** The project of a plan id (`<project>/<plan>`), where its Plan tab is. */
 export const projectOfPlan = (plan: string): string => plan.split('/')[0] ?? plan
@@ -102,7 +98,7 @@ export const shippedValues = (days: readonly { rows: number }[], most: number): 
 
 export const shippedSentence = (entry: PlanRoadmapEntry, days: readonly { rows: number }[]): string => {
   const total = days.reduce((sum, day) => sum + day.rows, 0)
-  return `${entry.title}: ${total} ${total === 1 ? 'row' : 'rows'} shipped in the last ${DAYS_BACK + 1} days`
+  return `${entry.name}: ${total} ${total === 1 ? 'row' : 'rows'} shipped in the last ${DAYS_BACK + 1} days`
 }
 
 export interface EstimateBar {
@@ -190,16 +186,6 @@ export function clusterMarks(shown: readonly MarkOnAxis[]): MarkCluster[] {
   return clusters
 }
 
-/** The line under the card for the plans whose open rows all wait on a date; null with none. */
-export function foldedLine(folded: PlanRoadmapModel['folded']): string | null {
-  if (folded.count === 0) return null
-  const plans = folded.count === 1 ? '1 plan waits' : `${folded.count} plans wait`
-  return `${plans} for a date${folded.next ? `, the next read is on ${dayWords(Date.parse(folded.next))}` : ''}`
-}
-
-export const sentenceOf = (entry: PlanRoadmapEntry): string =>
-  `${entry.title}: ${rowsLabel(entry.rows)} rows done, ${STATE_WORDS[entry.state].toLowerCase()}`
-
 /** How a plan's phase reads on the Pulse's first card: building rows only count, the phase is derived by the read. */
 const PHASE_WORDS: Record<PlanRoadmapPhase, string> = {
   building: 'Building',
@@ -213,6 +199,12 @@ export function phaseWords(entry: PlanRoadmapEntry): string {
   if (entry.phase === 'proving' && entry.proofDate)
     return `${PHASE_WORDS.proving} until ${dayWords(Date.parse(entry.proofDate))}`
   return PHASE_WORDS[entry.phase]
+}
+
+/** A plan's row of the time axis as one sentence, "Launch: 5 of 8 built, building". */
+export const sentenceOf = (entry: PlanRoadmapEntry): string => {
+  const words = phaseWords(entry)
+  return `${entry.name}: ${entry.built} of ${entry.buildTotal} built, ${words.charAt(0).toLowerCase()}${words.slice(1)}`
 }
 
 /** The build rows done of all build rows, "5/8". */
