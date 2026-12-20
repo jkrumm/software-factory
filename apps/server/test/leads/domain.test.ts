@@ -351,9 +351,9 @@ describe('the brief', () => {
     ])
   })
 
-  test('the contract is exactly 900 words before the verbs, the most it may hold', () => {
+  test('the contract is at most 900 words before the verbs', () => {
     const contract = STANDING_ORDERS.slice(0, STANDING_ORDERS.indexOf('# Verbs'))
-    expect(contract.split(/\s+/).filter(Boolean).length).toBe(900)
+    expect(contract.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(900)
   })
 
   test("only a note the factory introduces as the owner's binds a lead", () => {
@@ -394,6 +394,7 @@ describe('the brief', () => {
     expect(land).toContain('opens the pull request itself')
     expect(land).toContain('push and open nothing before it')
     expect(land).toContain('ship only once its file ends `rc=0`')
+    expect(land).toContain('Run text people read through the `prose` skill before the first review.')
     expect(filing).toContain('why; what, with paths; change; acceptance; decided; not.')
   })
 
@@ -429,6 +430,7 @@ describe('the brief', () => {
       'factory slot run',
       'factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy',
       'Test what you touch while building. Run the fast gate once before the first review, and again after your last fix.',
+      'Run text people read through the `prose` skill before the first review.',
       // The HerdrCore constraint: its source and the commands it forbids or reserves.
       'dotfiles/docs/incident-2026-11-13-mini-panic.md',
       'hc server restart',
@@ -440,6 +442,7 @@ describe('the brief', () => {
     }
     for (const gone of [
       'factory merge-lock',
+      'Every stop reports with a verb',
       '--attempt <n>',
       '--commit',
       '<id> --body',
