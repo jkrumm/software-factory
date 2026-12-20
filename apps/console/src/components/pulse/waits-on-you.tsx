@@ -8,7 +8,7 @@ import { needsFilters } from '@/lib/filters'
 import { ageShort } from '@/lib/pulse-page'
 import { useNeeds } from '@/queries/needs'
 
-/** The title of a line, linked to the item on Needs you (a paused Issue to its page); a planning line has no page. */
+/** The title of a line, linked to the item on Needs you; a planning line has no page. */
 function Title({ line }: { line: WaitsLine }) {
   const { target, words } = line
   const body = (
@@ -17,18 +17,6 @@ function Title({ line }: { line: WaitsLine }) {
     </span>
   )
   if (target === null) return body
-  if (target.type === 'issue')
-    return (
-      <Link to="/issues/$id" params={{ id: target.id }} data-keynav="" className={ROW_LINK}>
-        {body}
-      </Link>
-    )
-  if (target.type === 'switches')
-    return (
-      <Link to="/needs-you" data-keynav="" className={ROW_LINK}>
-        {body}
-      </Link>
-    )
   return (
     <Link to="/needs-you" search={needsFilters.field.item.link(target.id).search} data-keynav="" className={ROW_LINK}>
       {body}
@@ -36,7 +24,7 @@ function Title({ line }: { line: WaitsLine }) {
   )
 }
 
-/** What waits on him: one line per act or hold, in the read's order, and how many more. It reads and moves no marker. */
+/** What waits on him: one line per act, in the read's order, and how many more. It reads and moves no marker. */
 export function WaitsOnYou({ now }: { now: number }) {
   const query = shotState(useNeeds())
   const size = useSizeClass()

@@ -288,7 +288,7 @@ function Rows({ projects, track }: { projects: readonly RunwayProject[]; track: 
 function Body({ model, now }: { model: RunwayModel; now: number }) {
   const { dry, queued } = runwayRows(model)
   const track = trackDays(queued)
-  const later = laterLine(model.later)
+  const later = laterLine(model.later, model.behindYou.items)
   const desk = useSizeClass() === 'expanded'
   // one project over is drawn: its closed line would stand as high as its row
   const shown = desk && DESK_ROWS + 1 < queued.length ? queued.slice(0, DESK_ROWS) : queued

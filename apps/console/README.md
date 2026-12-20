@@ -49,9 +49,8 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 The What I'm building card fills the left column at the desk (`components/pulse/building.tsx`): one line per plan with an open row from `GET /v1/plan-roadmap` (`src/queries/roadmap.ts`), its words in `src/lib/plan-roadmap.ts`; its second view, Timeline (`w.building.view`), is the roadmap (`components/pulse/roadmap.tsx`, screen plan `docs/design/roadmap.md`).
 The Products board, Done, the Engine card, To plan and the week grid are gone (plan `cs-pulse-clean`). `product-plan.tsx` stays for the plan peek, which no control opens now: a follow-up removes that path.
 Under the headline stands one line of counts (`counts.tsx`, `pulseCounts` in `src/lib/pulse-page.ts`): what is to read
-(Reading's unread For you rows, `toReadRows` in `src/lib/reading-list.ts`), the Issues shipped since his last visit
-(`GET /v1/since`, which moves no marker) and the paused plans when there are some. What waits on him is the headline's and
-the nav badge's figure. Beside the roadmap (desk) or above it
+(Reading's unread For you rows, `toReadRows` in `src/lib/reading-list.ts`) and the Issues shipped since his last visit
+(`GET /v1/since`, which moves no marker). What waits on him is the headline's and the nav badge's figure. Beside the roadmap (desk) or above it
 (tablet and phone) are two short lists, Waits on you (`waits-on-you.tsx`, `needs.next`, words in `src/lib/next-page.ts`) and To read
 (`to-read.tsx`, Reading's rows); screen plan `docs/design/next-for-you.md`.
 It lists no Issues: an old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).

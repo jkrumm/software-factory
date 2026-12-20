@@ -9,24 +9,24 @@ export const EMPTY_CAUSE = {
   toRead: 'Nothing is new to read.',
 } as const
 
-/** What waits on his act is lit; a hold he set himself is on purpose. */
+/** What waits on his act is lit. */
 const WAITS_ON_HIM: ReadonlySet<string> = new Set(YOURS_KINDS)
 
-/** What a line opens: the item that waits, on Needs you; a paused Issue; the settings on Needs you; nothing for planning. */
-export type WaitsTarget = { type: 'need'; id: string } | { type: 'issue'; id: string } | { type: 'switches' } | null
+/** What a line opens: the item that waits, on Needs you; nothing for planning. */
+export type WaitsTarget = { type: 'need'; id: string } | null
 
 function targetOf({ kind, ref }: Pick<NeedNext, 'kind' | 'ref'>): WaitsTarget {
-  if (kind === 'planning') return null
-  if (kind === 'switch') return { type: 'switches' }
-  if (kind === 'pause') return { type: 'issue', id: ref.replace(/^issue_/, '') }
-  return { type: 'need', id: ref }
+  return kind === 'planning' ? null : { type: 'need', id: ref }
 }
+
+/** The holds he set himself (a drain, a plan pause, a paused Issue): switches of his, not things that wait on him. */
+const HIS_SWITCHES: ReadonlySet<string> = new Set<NeedNext['kind']>(['switch', 'pause'])
 
 export interface WaitsLine {
   key: string
   kind: NeedNext['kind']
   words: string
-  /** an act that waits on him, not a hold he set */
+  /** an act that waits on him, not a planning line */
   acts: boolean
   /** null for a planning line, which has no age */
   since: string | null
@@ -34,24 +34,26 @@ export interface WaitsLine {
 }
 
 /**
- * The lines of `needs.next` in the read's order, one line each. A gate's words add its number, age, holds and date for a
+ * The lines of `needs.next` in the read's order, one line each, without his own switches. A gate's words add its number, age, holds and date for a
  * reader of text, and the line draws its age itself, so it shows the question alone.
  */
 export function waitsLines({ next, items }: Pick<NeedsModel, 'next' | 'items'>): WaitsLine[] {
   const questions = new Map(items.flatMap((item) => (item.kind === 'gate' ? [[item.id, item.title] as const] : [])))
-  return next.map((line) => ({
-    key: `${line.kind}:${line.ref}`,
-    kind: line.kind,
-    words: questions.get(line.ref) ?? line.words,
-    acts: WAITS_ON_HIM.has(line.kind),
-    since: line.since,
-    target: targetOf(line),
-  }))
+  return next
+    .filter((line) => !HIS_SWITCHES.has(line.kind))
+    .map((line) => ({
+      key: `${line.kind}:${line.ref}`,
+      kind: line.kind,
+      words: questions.get(line.ref) ?? line.words,
+      acts: WAITS_ON_HIM.has(line.kind),
+      since: line.since,
+      target: targetOf(line),
+    }))
 }
 
 /**
  * The lines a card with room for `room` shows, in the read's order, and how many of what waits on him are not among them.
- * A short card gives up the holds and the planning line before an act of his. `yours` is Needs you's own count, so the
+ * A short card gives up the planning line before an act of his. `yours` is Needs you's own count, so the
  * lit lines and `more` add up to the figure the headline says.
  */
 export function waitsShown(

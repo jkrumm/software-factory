@@ -20,44 +20,37 @@ const line = (over: Partial<NeedNext>): NeedNext => ({
 const needs = (next: NeedNext[], items: { id: string; kind?: string; title?: string }[] = []) =>
   waitsLines({ next, items: items as NeedsModel['items'] })
 
-test('the lines keep the order of the read, each with what it opens', () => {
+test('the lines keep the order of the read, each with what it opens, without his own switches', () => {
   const lines = needs([
     line({ kind: 'errand', ref: 'errand_1' }),
     line({ kind: 'pause', ref: 'issue_12' }),
     line({ kind: 'switch', ref: 'switch:argo' }),
     line({ kind: 'planning', ref: 'argo', since: null }),
   ])
-  expect(lines.map((l) => l.kind)).toEqual(['errand', 'pause', 'switch', 'planning'])
-  expect(lines.map((l) => l.target)).toEqual([
-    { type: 'need', id: 'errand_1' },
-    { type: 'issue', id: '12' },
-    { type: 'switches' },
-    null,
-  ])
+  expect(lines.map((l) => l.kind)).toEqual(['errand', 'planning'])
+  expect(lines.map((l) => l.target)).toEqual([{ type: 'need', id: 'errand_1' }, null])
 })
 
 test('a line is lit only where it waits on his act', () => {
   const lines = needs([
     line({ kind: 'errand', ref: 'errand_1' }),
     line({ kind: 'gate', ref: 'gate_1' }),
-    line({ kind: 'switch', ref: 'switch:' }),
-    line({ kind: 'pause', ref: 'issue_3' }),
-  ])
-  expect(lines.map((l) => l.acts)).toEqual([true, true, false, false])
-})
-
-test('a short card gives up holds before acts, keeps the read order and counts what is his and not shown', () => {
-  const lines = needs([
-    line({ kind: 'switch', ref: 'switch:argo' }),
-    line({ kind: 'pause', ref: 'issue_3' }),
-    line({ kind: 'review', ref: 'artifact_1' }),
-    line({ kind: 'comment', ref: 'artifact_2' }),
     line({ kind: 'planning', ref: 'argo', since: null }),
   ])
+  expect(lines.map((l) => l.acts)).toEqual([true, true, false])
+})
+
+test('a short card gives up the planning line before acts, keeps the read order and counts what is his and not shown', () => {
+  const lines = needs([
+    line({ kind: 'planning', ref: 'argo', since: null }),
+    line({ kind: 'errand', ref: 'errand_1' }),
+    line({ kind: 'review', ref: 'artifact_1' }),
+    line({ kind: 'comment', ref: 'artifact_2' }),
+  ])
   const short = waitsShown(lines, 11, 3)
-  expect(short.shown.map((l) => l.kind)).toEqual(['switch', 'review', 'comment'])
-  expect(short.more).toBe(9)
-  expect(waitsShown(lines, 2, 5)).toEqual({ shown: lines, more: 0 })
+  expect(short.shown.map((l) => l.kind)).toEqual(['errand', 'review', 'comment'])
+  expect(short.more).toBe(8)
+  expect(waitsShown(lines, 3, 5)).toEqual({ shown: lines, more: 0 })
 })
 
 test('a gate line shows its question, since the line draws its age itself', () => {
@@ -101,23 +94,14 @@ test('to read is the For you rows that are unread', () => {
   expect(toReadRows(rows).map((r) => r.key)).toEqual(['a:1', 'c:4'])
 })
 
-test('the counts appear as their reads come in, and paused only when some plan is', () => {
+test('the counts appear as their reads come in', () => {
   expect(pulseCounts({})).toEqual([])
   const counts = pulseCounts({
     toRead: [1, 2, 3],
     since: { categories: { shipped: { count: 7 } } } as never,
-    plans: { entries: [{ state: 'paused' }, { state: 'paused' }, { state: 'building' }] } as never,
   })
-  expect(counts.map((c) => `${c.value} ${c.words}`)).toEqual([
-    '3 to read',
-    '7 Issues shipped since your last visit',
-    '2 plans paused',
-  ])
-  const quiet = pulseCounts({
-    toRead: [],
-    plans: { entries: [{ state: 'next' }] } as never,
-  })
-  expect(quiet.map((c) => c.id)).toEqual(['read'])
+  expect(counts.map((c) => `${c.value} ${c.words}`)).toEqual(['3 to read', '7 Issues shipped since your last visit'])
+  expect(pulseCounts({ toRead: [] }).map((c) => c.id)).toEqual(['read'])
 })
 
 // the card every list is drawn in, over an empty read: it shows the line that says why, and no list
