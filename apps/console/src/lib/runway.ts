@@ -1,4 +1,4 @@
-// The Pulse's runway as pure functions over `GET /v1/runway`. Nothing here fetches or draws.
+// The Pulse's runway as pure functions over the runway model (`GET /v1/pulse`'s `runway`). Nothing here fetches or draws.
 import { type RunwayFigure, type RunwayModel, type RunwayProject, runwayRangeWords } from '@software-factory/contract'
 import { format } from './format.ts'
 

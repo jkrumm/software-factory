@@ -361,8 +361,8 @@ function exceptionsOf(facts: PulseFacts): PulseException[] {
   return out
 }
 
-/** The Pulse without its headline and horizon: `GET /v1/pulse` attaches them (`pulse-headline.ts`). */
-export type PulseReading = Omit<PulseModel, 'headline' | 'horizon'>
+/** The Pulse without its headline, horizon and runway: `GET /v1/pulse` attaches them (`pulse-headline.ts`). */
+export type PulseReading = Omit<PulseModel, 'headline' | 'horizon' | 'runway'>
 
 /** The Pulse from its facts: pure, so a fixture answers it. */
 export function pulseOf(facts: PulseFacts): PulseReading {

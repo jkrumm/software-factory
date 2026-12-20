@@ -5,6 +5,7 @@ import { readHeadline } from './headline.ts'
 import { readHorizon } from './horizon.ts'
 import { readPulse } from './pulse.ts'
 import { readProductsFile } from './roadmap.ts'
+import { readRunway } from './runway.ts'
 import type { SeatTable } from './seats.ts'
 
 type PulseOptions = Parameters<typeof readPulse>[1]
@@ -34,7 +35,10 @@ export async function readPulseModel(
   const pulse = await readPulse(sources.sql, { ...options, queue, host, slots })
   const productsFile = await readProductsFile(sources.productsFile)
   const figures = { now: options.now, queue, productsFile, seatTable: sources.seatTable }
-  const { all, products } = await readHorizon(sources.sql, figures)
-  const headline = await readHeadline(sources.sql, { ...figures, products })
-  return { ...pulse, headline, horizon: { all, products } }
+  const [{ all, products }, runway] = await Promise.all([
+    readHorizon(sources.sql, figures),
+    readRunway(sources.sql, { ...figures, redact: options.redact }),
+  ])
+  const headline = await readHeadline(sources.sql, { ...figures, products, runway })
+  return { ...pulse, headline, horizon: { all, products }, runway }
 }

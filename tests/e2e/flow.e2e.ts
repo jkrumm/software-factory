@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { RunwayModel } from '@software-factory/contract'
+import { PulseModel, runwayHoursWords } from '@software-factory/contract'
 import { laterLine, planNext, runwayRows, runwayWords, shippedIn } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
@@ -73,10 +73,13 @@ const figure = async (page: Page, id: string): Promise<number> => {
 
 test('the runway shows the total and a row per project of the read, the shortest first', async ({ page }) => {
   await routePlans(page)
-  // the card reads once a minute: its own answer is the one the screen is held to
-  const read = page.waitForResponse((response) => response.url().endsWith('/v1/runway'))
+  // the card draws the runway of the pulse answer, the one the headline was built from: the screen is held to that one
+  const read = page.waitForResponse((response) => response.url().endsWith('/v1/pulse'))
   await page.goto('/')
-  const model = RunwayModel.parse(await (await read).json())
+  const pulse = PulseModel.parse(await (await read).json())
+  const model = pulse.runway
+  if (model.all.hours !== null)
+    await expect(page.getByText(`work for ${runwayHoursWords(model.all.hours)}, then idle`)).toBeVisible()
   const card = page.getByTestId('pulse-runway')
   const total = card.getByTestId('runway-total')
   const figure = (id: string) => total.locator(`[data-figure="${id}"] span`).first()
@@ -116,14 +119,16 @@ test('with 15 projects with work, both lists under the runway end on the desk sc
   for (const n of [1, 2, 3, 4, 5])
     await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: `Pulse fold ${n}`, content: '# Fold\n' })
   const { next } = await api<{ next: { kind: string }[] }>(apiUrl, '/v1/needs')
-  await page.route('**/v1/runway', async (route) => {
+  await page.route('**/v1/pulse', async (route) => {
     const response = await route.fetch()
-    const model = RunwayModel.parse(await response.json())
+    const pulse = PulseModel.parse(await response.json())
+    const model = pulse.runway
     const { dry, queued } = runwayRows(model)
     const one = queued[0]
     if (!one) throw new Error('the seeded runway has no project with work')
     const many = Array.from({ length: 15 }, (_, i) => ({ ...one, project: `project-${String(i).padStart(2, '0')}` }))
-    await route.fulfill({ response, json: { ...model, queueRead: false, projects: [...dry, ...many] } })
+    const runway = { ...model, queueRead: false, projects: [...dry, ...many] }
+    await route.fulfill({ response, json: { ...pulse, runway } })
   })
   await routePlans(page)
   await page.goto('/')

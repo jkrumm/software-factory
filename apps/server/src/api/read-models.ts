@@ -435,7 +435,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         detail: {
           operationId: 'read.pulse',
           summary:
-            "the factory's pulse in one read: the headline (one sentence: shipped and planned in 24 h, what waits on the owner, what is held behind his items, how long the queued work lasts, which products have nothing queued, with its segments), the flow line (shipped in the last hour against the median hour of 7 days, the strongest rising queue reason, stale after 5 minutes), exceptions (stalled leads, projects red in production), every open Issue in one of four states (running, waiting, ready, held) with the three oldest waits or holds, the holds with who set them and what ends them, the likely limit among the ready Issues with its evidence and the resources that are not the limit",
+            "the factory's pulse in one read: the headline (one sentence: shipped and planned in 24 h, what waits on the owner, what is held behind his items, how long the queued work lasts, which products have nothing queued, with its segments), the runway that sentence was built from (`read runway`'s model), the flow line (shipped in the last hour against the median hour of 7 days, the strongest rising queue reason, stale after 5 minutes), exceptions (stalled leads, projects red in production), every open Issue in one of four states (running, waiting, ready, held) with the three oldest waits or holds, the holds with who set them and what ends them, the likely limit among the ready Issues with its evidence and the resources that are not the limit",
         },
       },
     )

@@ -23,7 +23,8 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 ## Runway
 
 The one question: when does the factory run dry on the work actually queued, and which project is planned next? One card over
-`GET /v1/runway`:
+the `runway` of `GET /v1/pulse`, the same
+answer the headline is built from, so the two never name different figures:
 
 - **Total.** All together as a range with the day it runs out (a lamp while it is under a day), leads running, Issues shipped
   in 24 h and in 7 days, and 14 daily shipped bars with their peak. The total is every lead's pace together, so one project can
@@ -39,15 +40,15 @@ The one question: when does the factory run dry on the work actually queued, and
 - **Under the rows**, one line: what is not before a date (with the next) and how many Issues are held behind how many of his
   items (the headline's figure). Neither is in any figure.
 
-On a phone a row is its name or plan line, its range and one line of the counts that are not zero. The card reads at most
-once a minute and writes nothing.
+On a phone a row is its name or plan line, its range and one line of the counts that are not zero. The card refreshes with the pulse
+and writes nothing.
 
 The desk shows every answer without scrolling. The Products board, Done, the Engine card, To plan and the week grid are
 gone from this screen: the roadmap holds each plan's open rows, the runway how long they last, and the Factory page holds the machines, the accounts and
 the team.
 
 Refresh: "Waits on you" follows the live stream and "To read" the artifact lists, as does the headline with the pulse
-query; the roadmap and the runway follow their own queries (each read at most once a minute); the shipped count is read when the screen
+query; the runway follows the pulse query too and the roadmap its own (read at most once a minute); the shipped count is read when the screen
 opens and on focus. The shell's stale line names a block whose data is older than its interval. The page writes nothing,
 posts no visit mark and reads no marker but the shipped count of `GET /v1/since`, which moves none.
 
