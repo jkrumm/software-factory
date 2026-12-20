@@ -1,6 +1,7 @@
+import type { PlanRoadmapModel } from '@software-factory/contract'
 import { isQuiet, redact } from '../../domains/checkpoints/page.ts'
 import type { Line } from '../../domains/checkpoints/ports.ts'
-import { type LetterAsk, letterLink, letterOf, type QueuePause } from '../../domains/team/letter.ts'
+import { type LetterAsk, letterLink, letterOf, type LetterPlan, type QueuePause } from '../../domains/team/letter.ts'
 import type { Letter, LetterStore, TeamStore } from '../../domains/team/ports.ts'
 import { type Clock, localDay } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -16,6 +17,8 @@ export interface LetterDeps {
   link: string
   /** the Pulse's headline line (`read/pulse-headline.ts`) */
   headline(now: Date): Promise<string>
+  /** the plans being built or proved (`letterPlansOf` over `read plan-roadmap`) */
+  plans(now: Date): Promise<LetterPlan[]>
   /** the queue switches that are not `run` */
   queuePauses(now: Date): Promise<QueuePause[]>
   /** the unopened Reports that ask for his comments (`read/comment-asks.ts`) */
@@ -29,6 +32,14 @@ export type LetterPass =
   | { outcome: 'sent'; day: string }
   | { outcome: 'unsent'; day: string; problem: string }
 
+/** The roadmap's plans the letter names, in its order: a paused one is left out. */
+export const letterPlansOf = (model: Pick<PlanRoadmapModel, 'entries'>): LetterPlan[] =>
+  model.entries.flatMap(({ name, phase, built, buildTotal, proofDate }) =>
+    phase === 'paused'
+      ? []
+      : [{ name, phase, built, buildTotal, proofDate: proofDate === null ? null : new Date(proofDate) }],
+  )
+
 /** Today's stored letter; builds and stores it when there is none, the reads outside any transaction. */
 async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter, PortError>> {
   const day = localDay(now)
@@ -41,10 +52,12 @@ async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter,
   if (stored) return ok(stored)
   // a headline that cannot be read costs its line, not the letter
   const headline = await deps.headline(now).catch(() => null)
+  // nor can a roadmap that cannot be read: it costs its two lines
+  const plans = await deps.plans(now).catch(() => [])
   const queuePauses = await deps.queuePauses(now)
-  // the members' lines and the reasons are somebody's words: redacted as a page's are
+  // names, titles and reasons are somebody's words: redacted as a page's are
   const commentAsks = await deps.commentAsks()
-  const text = letterOf({ now, headline, events: events ?? [], queuePauses, commentAsks }, redact)
+  const text = letterOf({ now, headline, plans, events: events ?? [], queuePauses, commentAsks }, redact)
   return deps.uow.run(async ({ letters }) => ok(await letters.keep({ day, text, at: now })))
 }
 

@@ -17,7 +17,10 @@ import {
 /** At most this many programmes in the card; the rest are one line. */
 const PROGRAMME_LIMIT = 5
 
-export type ProgrammeInput = Pick<PlanRoadmapEntry, 'plan' | 'title' | 'state' | 'rows' | 'closed'> & {
+export type ProgrammeInput = Pick<
+  PlanRoadmapEntry,
+  'plan' | 'name' | 'state' | 'phase' | 'built' | 'buildTotal' | 'rows' | 'closed'
+> & {
   marks: readonly Pick<PlanRoadmapMark, 'kind' | 'at'>[]
   /** what it waits on while nothing of it is built; absent for a programme being built */
   pending?: PlanRoadmapEntry['pending']
@@ -152,8 +155,11 @@ function lineOf(entry: ProgrammeInput, confirmed: boolean, now: Date): string {
 /** A folded programme (only dated reads open) as the card draws any programme: built, and waiting for its date. */
 const foldedAsProgramme = (item: FoldedProgrammeInput): ProgrammeInput => ({
   plan: item.plan,
-  title: item.title,
+  name: item.title,
   state: 'waiting_for_date',
+  phase: 'building',
+  built: item.rows.done,
+  buildTotal: item.rows.total,
   rows: {
     done: item.rows.done,
     inWork: 0,
@@ -169,7 +175,7 @@ const foldedAsProgramme = (item: FoldedProgrammeInput): ProgrammeInput => ({
 /**
  * The programmes the card shows: the ones that wait on him first, then those being built, then the rest by their last
  * progress (a programme built as far as it goes and waiting on a date, a check or another programme is among the rest);
- * finished, shelved and retired ones are left out. A programme says it waits on him only where the same project has an item
+ * finished, shelved, retired and drained ones are left out. A programme says it waits on him only where the same project has an item
  * of his in `read needs`.
  */
 function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
@@ -177,7 +183,7 @@ function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
     read.needs.items.filter((item) => item.repo !== null && isYours(item.kind)).map((item) => item.repo),
   )
   const live = [...read.roadmap.entries, ...read.roadmap.folded.items.map(foldedAsProgramme)]
-    .filter((entry) => entry.state !== 'paused' && entry.state !== 'done')
+    .filter((entry) => entry.state !== 'paused' && entry.phase !== 'paused' && entry.state !== 'done')
     .map((entry, index) => ({
       entry,
       index,
@@ -192,9 +198,9 @@ function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
       rank(a) - rank(b) || lastProgress(b.entry).localeCompare(lastProgress(a.entry), 'en') || a.index - b.index,
   )
   const items = live.slice(0, PROGRAMME_LIMIT).map(({ entry, confirmed }) => ({
-    label: cut(entry.title, 80),
-    value: `${entry.rows.done}/${entry.rows.total}`,
-    meter: entry.rows.total > 0 ? Math.min(1, entry.rows.done / entry.rows.total) : 0,
+    label: cut(entry.name, 80),
+    value: `${entry.built}/${entry.buildTotal}`,
+    meter: entry.buildTotal > 0 ? Math.min(1, entry.built / entry.buildTotal) : 0,
     hint: lineOf(entry, confirmed, read.now),
     tone: confirmed ? 'warning' : entry.state === 'building' && !entry.pending ? 'info' : 'neutral',
   }))

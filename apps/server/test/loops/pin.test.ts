@@ -26,15 +26,21 @@ const programme = (
   plan: string,
   state: ProgrammeInput['state'],
   extra: Partial<ProgrammeInput> = {},
-): ProgrammeInput => ({
-  plan,
-  title: plan.split('/')[1] ?? plan,
-  state,
-  rows: { done: 1, inWork: 0, waiting: 1, held: 0, total: 2 },
-  closed: [],
-  marks: [],
-  ...extra,
-})
+): ProgrammeInput => {
+  const rows = extra.rows ?? { done: 1, inWork: 0, waiting: 1, held: 0, total: 2 }
+  return {
+    plan,
+    name: plan.split('/')[1] ?? plan,
+    state,
+    phase: 'building',
+    built: rows.done,
+    buildTotal: rows.total,
+    rows,
+    closed: [],
+    marks: [],
+    ...extra,
+  }
+}
 
 const busy: BoardInput = {
   ...quiet,
@@ -204,6 +210,28 @@ describe('the board', () => {
     expect(items[0]).toMatchObject({ tone: 'warning', meter: 166 / 174 })
     const fold = blocksOf(board.content).at(-1)
     expect(fold).toMatchObject({ type: 'list', items: [{ text: '2 weitere Programme' }] })
+  })
+
+  test('a programme is its plan name and its build rows; a drained one is left out', () => {
+    const board = factoryBoard({
+      ...busy,
+      roadmap: {
+        entries: [
+          programme('app/one', 'building', {
+            name: 'Agents',
+            phase: 'proving',
+            built: 31,
+            buildTotal: 39,
+            rows: { done: 31, inWork: 0, waiting: 9, held: 0, total: 40 },
+          }),
+          programme('app/drained', 'building', { phase: 'paused' }),
+        ],
+        folded: { items: [] },
+      },
+    })
+    expect(programmesOf(board).map((item) => [item.label, item.value, item.meter])).toEqual([
+      ['Agents', '31/39', 31 / 39],
+    ])
   })
 
   test('a programme waits on him only where his own list has an item of that project', () => {
