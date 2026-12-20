@@ -106,7 +106,9 @@ export const letterLoop = (wiring: LoopWiring, deps: LetterDeps): LoopSpec =>
         ...deps,
         plans: (now) =>
           deps.plans(now).catch((cause: unknown) => {
-            wiring.said('letter plans', [`the letter has no plan lines, the roadmap could not be read: ${String(cause)}`])
+            wiring.said('letter plans', [
+              `the letter has no plan lines, the roadmap could not be read: ${String(cause)}`,
+            ])
             return []
           }),
       }),
