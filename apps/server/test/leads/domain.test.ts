@@ -9,6 +9,7 @@ import {
   MAX_SIGNAL_TEXT_CHARS,
   STANDING_ORDERS,
 } from '../../src/domains/leads/brief.ts'
+import { retroText } from '../../src/domains/improve/retro.ts'
 import type { HistoryRecord } from '../../src/domains/leads/history.ts'
 import { leadBranch, leadKey, parseLeadKey } from '../../src/domains/leads/names.ts'
 import { MAX_NOTE_CHARS, noteText } from '../../src/domains/leads/note.ts'
@@ -643,8 +644,23 @@ describe('the brief', () => {
     expect(brief).toContain('facts: {"monitor":"api","msg":"a ``` break"}')
     expect(brief).toContain('x'.repeat(MAX_SIGNAL_TEXT_CHARS))
     expect(brief).not.toContain('x'.repeat(MAX_SIGNAL_TEXT_CHARS + 1))
+    expect(brief).toContain('…[+3000 chars cut]')
     expect(brief).toContain('````\nsource: kuma')
     expect(headings(buildBrief(input))).not.toContain('## The signals it was filed from')
+  })
+
+  test('a retro signal with a full reading list keeps its Acceptance line in the brief', () => {
+    const reading = Array.from({ length: 10 }, (_, i) => `- pattern ${i}: ${'detail '.repeat(25)}`)
+    const text = retroText({ to: '2026-12-20T00:00:00.000Z', days: 7, reading })
+    expect(text.length).toBeLessThan(MAX_SIGNAL_TEXT_CHARS)
+    const acceptance = text.split('\n').find((line) => line.startsWith('Acceptance: '))
+    if (!acceptance) throw new Error('retroText has no Acceptance line')
+    const brief = buildBrief({
+      ...input,
+      signals: [{ source: 'agent:software-factory', title: 'Weekly retro', text, facts: null, at: new Date(T0) }],
+    })
+    expect(brief).toContain(acceptance)
+    expect(brief).not.toContain('chars cut')
   })
 
   test('outside text is data in a fence longer than any backtick run inside', () => {

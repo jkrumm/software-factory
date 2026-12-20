@@ -119,11 +119,22 @@ export interface BriefInput {
 
 /** The most signals a brief quotes, and the longest text and facts of each: the brief is one argument of one process. */
 export const MAX_BRIEF_SIGNALS = 5
-/** 12 000: a dependency finding's text is its evidence, upgrade plan and procedure (~9 KB at most); the lead must read all of it. */
-export const MAX_SIGNAL_TEXT_CHARS = 12_000
+/**
+ * 24 000: the lead must read a signal's whole text. A dependency finding's is its evidence, upgrade plan and procedure (~9 KB
+ * at most); the weekly retro's is the longest (~14 KB with no reading list, ~17 KB with ten lines), and its Acceptance line
+ * is its last. A text over the cap is cut, and the brief says how many characters it lost. A brief quotes at most
+ * MAX_BRIEF_SIGNALS signals, so its signal section is at most about 150 KB with their facts.
+ */
+export const MAX_SIGNAL_TEXT_CHARS = 24_000
 /** The most of a reopening's reason the brief quotes: the reopen text has no length cap of its own. */
 export const MAX_REOPEN_REASON_CHARS = 2_000
 const MAX_SIGNAL_FACTS_CHARS = 6_000
+
+/** What a text over the cap lost, said after it on its own line: empty when nothing was cut. */
+function cutNote(text: string): string {
+  const lost = text.length - MAX_SIGNAL_TEXT_CHARS
+  return lost > 0 ? `\n…[+${lost} chars cut]` : ''
+}
 
 /** One signal as the lead reads it: its title, its text, its facts as compact JSON, each clipped. */
 export function signalLines(signal: BriefSignal): string {
@@ -132,7 +143,7 @@ export function signalLines(signal: BriefSignal): string {
     `source: ${signal.source}`,
     `at: ${signal.at.toISOString()}`,
     `title: ${JSON.stringify(signal.title)}`,
-    signal.text ? `text: ${JSON.stringify(signal.text.slice(0, MAX_SIGNAL_TEXT_CHARS))}` : '',
+    signal.text ? `text:\n${signal.text.slice(0, MAX_SIGNAL_TEXT_CHARS)}${cutNote(signal.text)}` : '',
     facts && facts !== '{}' ? `facts: ${facts.slice(0, MAX_SIGNAL_FACTS_CHARS)}` : '',
   ]
     .filter(Boolean)
