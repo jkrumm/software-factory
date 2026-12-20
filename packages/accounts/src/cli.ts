@@ -377,7 +377,9 @@ function usage(reg0: Registry, json: boolean): void {
       age_s: ageS,
       sampled_at: Number.isFinite(newest) ? Math.round((now - newest) / 1000) : null,
       freshness: freshnessOf(ageS),
+      // oxlint-disable-next-line typescript/prefer-optional-chain -- Bun 1.5.0 false positive: `x?.s !== null` is true for an absent x
       five_hour_age_s: x && x.s !== null && x.s_ts !== null ? Math.round((now - x.s_ts) / 1000) : null,
+      // oxlint-disable-next-line typescript/prefer-optional-chain -- Bun 1.5.0 false positive: `x?.s !== null` is true for an absent x
       seven_day_age_s: x && x.w !== null && x.w_ts !== null ? Math.round((now - x.w_ts) / 1000) : null,
       source: x?.src ?? null,
       /** the feed the `seven_day` figure in force came from (docs/accounts.md §Sources of a sample) */

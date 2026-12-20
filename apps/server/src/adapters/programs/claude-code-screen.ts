@@ -25,7 +25,10 @@ function box(screen: string): { lines: string[]; after: string[] } | undefined {
 export function inputBoxText(screen: string): string {
   const found = box(screen)
   if (!found) return ''
-  return found.lines.join('\n').replace(/^\s*❯/, '').trim()
+  return found.lines
+    .join('\n')
+    .replace(/^\s*❯/, '')
+    .trim()
 }
 
 /**

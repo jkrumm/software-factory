@@ -136,7 +136,13 @@ const ScreenNote = ({ note }: { note: string | null }) =>
   ) : null
 
 /** What the last attempt at an Errand said: the run that failed (with its first and last lines) or the check that overruled a done. */
-const LastTry = ({ tried, run }: { tried: string | null; run: ErrandList['errands'][number]['lastRun'] | undefined }) =>
+const LastTry = ({
+  tried,
+  run,
+}: {
+  tried: string | null
+  run: ErrandList['errands'][number]['lastRun'] | undefined
+}) =>
   tried ? (
     <Labelled label="Last try">
       <Prose>{tried}</Prose>

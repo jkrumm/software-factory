@@ -66,7 +66,7 @@ function run(docker: string, script = trim()): { code: number; out: string } {
   const proc = Bun.spawnSync(['sh', '-c', script], {
     env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}` },
   })
-  return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+  return { code: proc.exitCode ?? -1, out: proc.stdout.toString() + proc.stderr.toString() }
 }
 
 beforeEach(() => {
@@ -316,7 +316,7 @@ describe('the closed-Issue sweep of the step host', () => {
     const proc = Bun.spawnSync(['sh', '-c', script], {
       env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}` },
     })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    return { code: proc.exitCode ?? -1, out: proc.stdout.toString() + proc.stderr.toString() }
   }
 
   test('lists the exp and agw directories by Issue number, and skips the rest', () => {

@@ -90,8 +90,10 @@ function teamFailure(error: TeamError | PortError): Response {
   }
 }
 
-const answer = (schema: { parse(value: unknown): unknown }, result: Result<unknown, TeamError | PortError>): Response =>
-  result.ok ? Response.json(schema.parse(result.value)) : teamFailure(result.error)
+const answer = (
+  schema: { parse(value: unknown): unknown },
+  result: Result<unknown, TeamError | PortError>,
+): Response => (result.ok ? Response.json(schema.parse(result.value)) : teamFailure(result.error))
 
 const viewOf = (state: PauseState): z.infer<typeof TeamPauseView> =>
   TeamPauseView.parse({

@@ -124,6 +124,7 @@
         "SheetTrigger": "SheetTrigger",
         "Skeleton": "div",
         "Slider": "Slider",
+        "SmartInput": "div",
         "SortableList": "div",
         "Spinner": "div",
         "Status": "div",

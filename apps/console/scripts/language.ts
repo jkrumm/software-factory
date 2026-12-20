@@ -6,7 +6,7 @@
  *   bun scripts/language.ts            rewrite the file
  *   bun scripts/language.ts --check    exit 1 when the file is stale
  *
- * The output is written the way oxfmt formats it (single quotes, 120 columns), so `make check`'s format check holds.
+ * The output is written the way bun fmt formats it (single quotes, 120 columns), so `make check`'s format check holds.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -63,7 +63,7 @@ export function definitions(markdown: string): Map<string, string> {
   return found
 }
 
-/** A string literal as oxfmt prints it: single quotes unless that needs more escapes. */
+/** A string literal as bun fmt prints it: single quotes unless that needs more escapes. */
 function literal(text: string): string {
   const singles = text.split("'").length - 1
   const doubles = text.split('"').length - 1
@@ -76,7 +76,7 @@ export function render(found: Map<string, string>): string {
   const rows = entries.map(([word, means]) => {
     const key = /^[A-Za-z_$][\w$]*$/.test(word) ? word : literal(word)
     const oneLine = `  ${key}: ${literal(means)},`
-    // oxfmt keeps a long string beside a key of four characters or fewer, and moves it below any longer key
+    // bun fmt keeps a long string beside a key of four characters or fewer, and moves it below any longer key
     return oneLine.length <= WIDTH || key.length <= SHORT_KEY ? oneLine : `  ${key}:\n    ${literal(means)},`
   })
   return [
