@@ -1,11 +1,10 @@
-import { TEAM_IDLE_SHARE_MAX } from '@software-factory/contract'
-import { localDay, weekStart } from '../../kernel/clock.ts'
-import { MEMBER_NAMES, type MemberName } from '../../kernel/events.ts'
-import { ALL, BUDGET, idleShifts, lastLines, openReferrals, pauseState, type TeamEvent } from './record.ts'
+import { localDay } from '../../kernel/clock.ts'
+import type { MemberName } from '../../kernel/events.ts'
+import { ALL, openReferrals, pauseState, type TeamEvent } from './record.ts'
 
 /**
- * The owner's daily letter (row tm-letter): built in code from the record, so no model writes a word of it (a member's
- * line is its own end state, quoted). A section is a list of lines; another track appends one to `LETTER_SECTIONS`,
+ * The owner's daily letter (row tm-letter): built in code from the reads and the team record, so no model writes a word
+ * of it. A section is a list of lines; another track appends one to `LETTER_SECTIONS`,
  * adding the facts it reads to `LetterFacts`, and `letterOf` stays as it is. Pure: the same facts give the same text.
  */
 
@@ -17,7 +16,7 @@ export const LETTER_MAX_LINES = 10
 /** The longest line; a longer one is cut with `…`. */
 export const LETTER_LINE_MAX = 160
 
-/** How long a member's line and a `needs-owner` end are news: since the letter before. */
+/** How long a `needs-owner` end is news: since the letter before. */
 const NEWS_MS = 24 * 3_600_000
 
 const NAMES: Record<MemberName, string> = {
@@ -39,7 +38,19 @@ export interface LetterAsk {
   by: Date
 }
 
+/** A plan the factory is building, or one that is built and waits to be read. */
+export interface LetterPlan {
+  name: string
+  phase: 'building' | 'proving'
+  built: number
+  buildTotal: number
+  /** the day its last dated read is due; null: no date is known */
+  proofDate: Date | null
+}
+
 export interface LetterFacts {
+  /** in the roadmap's order */
+  plans: readonly LetterPlan[]
   /** the unopened comment asks, the one whose time comes first first */
   commentAsks: readonly LetterAsk[]
   now: Date
@@ -57,18 +68,34 @@ export interface LetterSection {
 
 const recent = (at: Date, now: Date): boolean => now.getTime() - at.getTime() <= NEWS_MS
 
-/** One line per member: its newest end state line, if it is news. */
-function memberLines({ events, now }: LetterFacts): string[] {
-  const lines = lastLines(events)
-  return MEMBER_NAMES.map((member) => {
-    const name = NAMES[member]
-    const last = lines[member]
-    if (!last || !recent(last.at, now)) return `${name} - no shift in 24 h`
-    return last.line.startsWith(name) ? last.line : `${name} - ${last.line}`
-  })
+/** One line listing the most items that fit beside the count of the rest; no items, no line. */
+function listLine(head: string, items: readonly string[]): string[] {
+  if (items.length === 0) return []
+  const listing = (count: number): string => {
+    const rest = items.length - count
+    return `${head}: ${items.slice(0, count).join(', ')}${rest > 0 ? `, +${rest} more` : ''}`
+  }
+  let count = items.length
+  while (count > 1 && listing(count).length > LETTER_LINE_MAX) count--
+  return [listing(count)]
 }
 
-/** Every stop someone set: of the team or a member, and of the queue. A budget park is the budget line's. */
+const buildingLines = ({ plans }: LetterFacts): string[] =>
+  listLine(
+    'Building',
+    plans.flatMap((plan) => (plan.phase === 'building' ? [`${plan.name} ${plan.built}/${plan.buildTotal}`] : [])),
+  )
+
+const provingLines = ({ plans }: LetterFacts): string[] =>
+  listLine(
+    'Proving',
+    plans.flatMap((plan) => {
+      if (plan.phase !== 'proving') return []
+      return [plan.proofDate ? `${plan.name} until ${localDay(plan.proofDate)}` : plan.name]
+    }),
+  )
+
+/** Every stop someone set: of the team or a member, and of the queue. A budget park is nobody's stop. */
 function pauseLines({ events, now, queuePauses }: LetterFacts): string[] {
   const set = pauseState(
     events.filter((event) => event.kind !== 'budget_parked'),
@@ -82,30 +109,6 @@ function pauseLines({ events, now, queuePauses }: LetterFacts): string[] {
         `Drain: ${pause.project ?? 'the whole queue'} by ${pause.by ?? 'nobody recorded'}: ${pause.reason ?? 'no reason given'}`,
     ),
   ]
-}
-
-/** The members parked by their budget, and those past 80 percent of it this week. */
-function budgetLines({ events, now }: LetterFacts): string[] {
-  // without the pauses someone set, which would hide a park under a stop of the whole team
-  const parked = pauseState(
-    events.filter((event) => event.kind !== 'paused'),
-    now,
-  ).members
-  const week = localDay(weekStart(now))
-  const named = MEMBER_NAMES.flatMap((member) => {
-    const facts = events.findLast(
-      (event) =>
-        event.member === member &&
-        (event.kind === 'budget_warned' || event.kind === 'budget_parked') &&
-        event.payload.week === week,
-    )
-    if (facts?.kind !== 'budget_warned' && facts?.kind !== 'budget_parked') return []
-    const { spent, budget } = facts.payload
-    return parked[member]?.by === BUDGET
-      ? [`${NAMES[member]} parked, ${spent} of ${budget} $ spent`]
-      : [`${NAMES[member]} past 80 % of its ${budget} $ week`]
-  })
-  return named.length === 0 ? [] : [`Budget: ${named.join('; ')}`]
 }
 
 /** What waits on the owner from the team, in one line: shifts that ended `needs-owner` and referrals past their date. */
@@ -143,24 +146,13 @@ function commentLines({ commentAsks, now }: LetterFacts): string[] {
   return [`Your comments: ${head}, ${when}: ${commentAsks.map((ask) => ask.title).join('; ')}`]
 }
 
-/** A member whose shifts of 7 days ended `nothing` more often than not: its wake rule is too loose. */
-function idleLines({ events, now }: LetterFacts): string[] {
-  return MEMBER_NAMES.flatMap((member) => {
-    const { shifts, nothing } = idleShifts(events, member, now)
-    return shifts > 0 && nothing / shifts > TEAM_IDLE_SHARE_MAX
-      ? [`Idle: ${NAMES[member]}, ${nothing} of ${shifts} shifts in 7 days ended nothing`]
-      : []
-  })
-}
-
 /** The registry: the letter's sections in their order. */
 const LETTER_SECTIONS: readonly LetterSection[] = [
   { key: 'headline', lines: ({ headline }) => [headline ?? 'The headline could not be read'] },
-  { key: 'members', lines: memberLines },
-  { key: 'budget', lines: budgetLines },
+  { key: 'building', lines: buildingLines },
+  { key: 'proving', lines: provingLines },
   { key: 'owner', lines: ownerLines },
   { key: 'comments', lines: commentLines },
-  { key: 'idle', lines: idleLines },
   // last: the one section with no bound of its own, so many drains push out nothing but each other
   { key: 'pauses', lines: pauseLines },
 ]

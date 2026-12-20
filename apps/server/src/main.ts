@@ -27,6 +27,10 @@ import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
 import { readPulseModel } from './read/pulse-headline.ts'
 import { letterCredit, loginEnds, readLetterIncidents, readLetterShipped } from './read/away-letter.ts'
 import { readQueuePauses } from './read/letter.ts'
+import { letterPlansOf } from './app/loops/letter.ts'
+import { slateOf } from './app/planning-slate.ts'
+import { readPlanRoadmap } from './read/plan-roadmap.ts'
+import { readProductsFile } from './read/roadmap.ts'
 import { awayDrains, readAwayLetter } from './app/away-letter.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
@@ -614,6 +618,16 @@ async function serve(booted: Booted): Promise<void> {
     letter: {
       notifier: makeNotifier(checkpointSettings.line),
       headline: async (now) => (await pulseModelAt(now)).headline.line,
+      plans: async (now) =>
+        letterPlansOf(
+          await readPlanRoadmap(sql, {
+            now,
+            queue: await queueReasons().catch(() => null),
+            productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
+            seatTable,
+            slate: slateOf,
+          }),
+        ),
     },
     sql,
     roles,
