@@ -271,11 +271,11 @@ test("What I'm building lists a line for each plan: name, outcome, built, phase,
   await expect(launch.getByTestId('building-built')).toHaveText('5/8')
   await expect(launch).toContainText('Building')
   // the estimate counted from now ends it on a day
-  await expect(launch.getByTestId('building-end')).not.toHaveText('–')
+  await expect(launch.getByTestId('building-end')).not.toHaveText('No estimate')
   const billing = rows.filter({ hasText: 'Billing on the new ledger' })
   await expect(billing).toContainText('Proving until')
   await expect(billing.getByTestId('building-built')).toHaveText('3/3')
-  await expect(billing.getByTestId('building-end')).not.toHaveText('–')
+  await expect(billing.getByTestId('building-end')).not.toHaveText('No estimate')
   await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toContainText('Paused by you')
   await expect(page.getByTestId('building-done')).toHaveText('3 plans done in the last 14 days')
   // the name opens the plan; the switch turns the same plans into the time axis

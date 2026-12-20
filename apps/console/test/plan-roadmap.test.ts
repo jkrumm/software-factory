@@ -194,18 +194,18 @@ test('built counts the build rows only', () => {
   expect(builtPercent(entry({ built: 0, buildTotal: 0 }))).toBe(0)
 })
 
-test('a plan ends on its proof date while proving, else when its estimate runs out, else with a dash', () => {
+test('a plan ends on its proof date while proving, else when its estimate runs out, else says it has no estimate', () => {
   const proof = endWords(entry({ phase: 'proving', proofDate: '2026-12-26T00:00:00Z' }), NOW)
   expect(proof).toBe(
     phaseWords(entry({ phase: 'proving', proofDate: '2026-12-26T00:00:00Z' })).replace('Proving until ', ''),
   )
   const later = endWords(entry({ estimateDays: 3 }), NOW)
   expect(later).toBe(endWords(entry({ phase: 'proving', proofDate: '2026-12-12T12:00:00Z' }), NOW))
-  expect(endWords(entry({ estimateDays: 0 }), NOW)).toBe('–')
-  expect(endWords(entry({ estimateDays: null }), NOW)).toBe('–')
+  expect(endWords(entry({ estimateDays: 0 }), NOW)).toBe('No estimate')
+  expect(endWords(entry({ estimateDays: null }), NOW)).toBe('No estimate')
   // a proving plan with no proof date falls back to its estimate
   expect(endWords(entry({ phase: 'proving', estimateDays: 3 }), NOW)).toBe(endWords(entry({ estimateDays: 3 }), NOW))
-  expect(endWords(entry({ phase: 'proving', estimateDays: null }), NOW)).toBe('–')
+  expect(endWords(entry({ phase: 'proving', estimateDays: null }), NOW)).toBe('No estimate')
 })
 
 test('the done line is absent for none and counts the plans of the last 14 days', () => {

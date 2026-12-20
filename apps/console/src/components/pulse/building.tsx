@@ -33,7 +33,7 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
       params={{ name: projectOfPlan(entry.plan) }}
       className={`${LINK} flex min-h-6 min-w-0 text-sm font-semibold`}
     >
-      <span className="line-clamp-3 min-w-0 break-words">{entry.name}</span>
+      <span className="min-w-0 wrap-anywhere">{entry.name}</span>
     </Link>
   )
   return (
