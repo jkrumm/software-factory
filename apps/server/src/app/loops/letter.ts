@@ -105,12 +105,19 @@ export const letterLoop = (wiring: LoopWiring, deps: LetterDeps): LoopSpec =>
       letterPass({
         ...deps,
         plans: (now) =>
-          deps.plans(now).catch((cause: unknown) => {
-            wiring.said('letter plans', [
-              `the letter has no plan lines, the roadmap could not be read: ${String(cause)}`,
-            ])
-            return []
-          }),
+          deps.plans(now).then(
+            (plans) => {
+              // forgets the last failure, so the same one is said again
+              wiring.said('letter plans', [])
+              return plans
+            },
+            (cause: unknown) => {
+              wiring.said('letter plans', [
+                `the letter has no plan lines, the roadmap could not be read: ${String(cause)}`,
+              ])
+              return []
+            },
+          ),
       }),
     active: (pass) => pass.outcome === 'sent',
     problems: (pass) => (pass.outcome === 'unsent' ? [`the letter of ${pass.day} is not sent: ${pass.problem}`] : []),

@@ -3,7 +3,7 @@ import type { TestCluster } from '@software-factory/tests/pg'
 import { composeUow } from '../../src/compose-store.ts'
 import { postgresLetterStore } from '../../src/adapters/postgres/letter-store.ts'
 import { postgresTeamStore } from '../../src/adapters/postgres/team-store.ts'
-import { letterPass, letterPlansOf, type LetterDeps } from '../../src/app/loops/letter.ts'
+import { letterLoop, letterPass, letterPlansOf, type LetterDeps } from '../../src/app/loops/letter.ts'
 import type { Message } from '../../src/domains/checkpoints/page.ts'
 import {
   LETTER_LINE_MAX,
@@ -213,6 +213,20 @@ describe('letterPass', () => {
     await letterPass({ ...deps(MORNING, sent), plans: async () => Promise.reject(new Error('down')) })
     expect(sent[0]?.body).toStartWith(HEADLINE)
     expect(sent[0]?.body).not.toContain('Building: ')
+  })
+
+  test('the loop logs a roadmap read that fails, and clears it when one succeeds', async () => {
+    const said: string[] = []
+    const wiring = {
+      intervalMs: 1,
+      said: (name: string, problems: readonly string[]) => {
+        if (name === 'letter plans') said.push(problems.join())
+      },
+    }
+    await letterLoop(wiring, { ...deps(MORNING, []), plans: async () => Promise.reject(new Error('down')) }).run()
+    await resetMigrated(db.sql)
+    await letterLoop(wiring, deps(MORNING, [])).run()
+    expect(said).toEqual(['the letter has no plan lines, the roadmap could not be read: Error: down', ''])
   })
 
   test('the store logs the first open of a day and no other', async () => {
