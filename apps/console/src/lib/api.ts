@@ -211,6 +211,12 @@ export const fetchIssueCards = (signal?: AbortSignal, scope: 'all' | 'open' = 'a
   getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal, POLL_HEADERS)
 /** The artifacts, newest first: what the command palette searches. */
 export const fetchArtifacts = (signal?: AbortSignal) => getJson('/v1/artifacts?limit=500', ArtifactList, signal)
+/**
+ * The newest live view of one title, asked of the server by format and title: the lookup never depends on how many newer
+ * artifacts exist, as a window over the list does.
+ */
+export const fetchViewByTitle = (title: string, signal?: AbortSignal) =>
+  getJson(`/v1/artifacts?${new URLSearchParams({ contentFormat: 'view', title, limit: '1' })}`, ArtifactList, signal)
 /** The collections of artifacts, pinned first. */
 export const fetchCollections = (signal?: AbortSignal) => getJson('/v1/artifact-collections', CollectionList, signal)
 

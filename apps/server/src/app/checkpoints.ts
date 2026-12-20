@@ -5,6 +5,7 @@ import {
   imageAnchorOf,
   type ArtifactId,
   type ArtifactKind,
+  type Format,
   readAnnotation,
   readComment,
   readDisposition,
@@ -1365,7 +1366,14 @@ export interface ListedArtifact {
  */
 export function listArtifacts(
   deps: CheckpointDeps,
-  filter: { issueId?: IssueId; kind?: ArtifactKind; retired?: boolean; limit: number },
+  filter: {
+    issueId?: IssueId
+    kind?: ArtifactKind
+    format?: Format
+    title?: string
+    retired?: boolean
+    limit: number
+  },
 ): Promise<CheckpointResult<ListedArtifact[]>> {
   return deps.uow.run(async ({ checkpoints }) => {
     const artifacts = await checkpoints.artifacts(filter)
