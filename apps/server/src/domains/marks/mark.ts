@@ -3,7 +3,8 @@ import {
   type MarkState,
   type MarkView,
   type PageStatus,
-  CROP_FAILED, PROBE_PATTERN,
+  CROP_FAILED,
+  PROBE_PATTERN,
 } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
