@@ -186,12 +186,12 @@ the repo's labelled GitHub issues). A repo with no CI files nothing. A work proj
   server restarts; a rate limit's 403 is not one. The CI read of a ship and of the Watch reads a commit the same way,
   but gives no verdict where the commit statuses are refused.
 - **A check only a hand dispatch runs.** Its check run exists on the sha it was dispatched at, and a release's own commits
-  skip CI, so the head never carries it again. For an open subject with no check of its name on the head, the poll reads
+  skip CI, so the head never carries it again. For an open subject with no check of its name on the head that says anything (a skipped, cancelled or neutral run does not count), the poll reads
   the newest run of each workflow on the default branch, open or not, by the jobs it has finished (a job is judged by its own conclusion, never its run's state): a green there and no red heals it, a red keeps it
   down. Where none of those ran a job of the name (a push proven by its pull request skips the matrix), up to 30 runs of
   each workflow are read back and the newest that ran it speaks. A commit status the head does not carry heals the same way from the newest of the last 10 default-branch commits
   that carries its context: green heals, red or pending keeps it down, and a check run carrying it keeps it down and
-  never heals it. A subject whose name is on the head is judged by the head alone. A full page of 100 workflows heals nothing (one
+  never heals it. A subject whose name a head check says something of is judged by the head alone. A full page of 100 workflows heals nothing (one
   log line): a workflow beyond it may have the name red.
 - **The weekly `check` probe** is skipped where the watch stands for it: the file says `checks.ci: true`, or asks for
   the watch (`signals.github.checks: true`). A repo with neither keeps the probe, since the watch sees only what CI runs.
