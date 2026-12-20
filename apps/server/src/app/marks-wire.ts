@@ -70,8 +70,16 @@ export function marksWire({ uow, clock, ids }: MarksWireDeps) {
     /** a draft on the session's page; a mark already stored is returned as it is. null: no such session */
     add: (repo: string, sessionId: string, annotation: MarkAnnotationBody, payload: unknown) =>
       run(async ({ marks }) => {
-        if (!(await sessionOf(marks, repo, sessionId))) return null
+        const session = await sessionOf(marks, repo, sessionId)
+        if (!session) return null
         const { comment, element, elementPath, attributes } = annotation
+        // a mark on the element of one closed in the last REOPEN_DAYS reopens it (D13): the lead is shown the old words and answer
+        const reopened = await marks.reopenCandidate({
+          repo,
+          pathname: session.pathname,
+          elementPath,
+          now: clock.now(),
+        })
         return marks.add({
           key: markKey({ sessionId, clientAt: clientAtOf(payload), elementPath, comment }),
           sessionId,
@@ -84,7 +92,7 @@ export function marksWire({ uow, clock, ids }: MarksWireDeps) {
           sourceLoc: text(attributes?.['data-src-loc']),
           boundingBox: annotation.boundingBox ?? null,
           payload,
-          reopens: null,
+          reopens: reopened?.n ?? null,
           at: clock.now(),
         })
       }),

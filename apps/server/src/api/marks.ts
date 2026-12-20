@@ -1,7 +1,16 @@
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { MarkAnnotationBody, MarkAnswers, MarkCommentBody, MarkRef, MarkSessionBody } from '@software-factory/contract'
+import {
+  MarkAnnotationBody,
+  MarkAnswers,
+  MarkCommentBody,
+  MarkRef,
+  MarkSessionBody,
+  MarkSubmitAnswer,
+  MarkSubmitBody,
+} from '@software-factory/contract'
 import type * as z from 'zod'
+import type { MarksSend } from '../app/marks-send.ts'
 import type { MarksWire } from '../app/marks-wire.ts'
 import { markId, pageOf, pageStatus, type MarkRecord, type MarkSession } from '../domains/marks/mark.ts'
 import { issueNumber } from '../kernel/ids.ts'
@@ -13,6 +22,8 @@ import { boundedBody } from './console.ts'
 
 export interface MarksHandlerOptions {
   uses: MarksWire
+  /** what Send does with a page's drafts */
+  send: Pick<MarksSend, 'submit'>
   /** aborted when the server drains: every event stream ends */
   signal: AbortSignal
   /** how often an event stream reads the session's marks, and how long it goes without a ping */
@@ -49,7 +60,8 @@ async function got<T>(result: Promise<Result<T, PortError>>): Promise<T> {
   const answer = await result
   if (answer.ok) return answer.value
   reportLine('warn', `marks: ${answer.error.detail}`, 'marks.unavailable', { kind: answer.error.kind })
-  throw new Refused(503, 'the database did not answer')
+  // a filing the factory refused is no database failure: the toolbar's next Send takes the batch again
+  throw new Refused(503, answer.error.kind === 'refused' ? 'the Issue was not filed' : 'the database did not answer')
 }
 
 /** `got` for what may not exist: a session or a mark that is not this repo's. */
@@ -169,7 +181,7 @@ type Route = (call: Call) => Promise<Response>
  * pass-through of `/marks`. It calls the use cases directly, so it has no policy row and no OpenAPI route.
  */
 export function marksHandler(options: MarksHandlerOptions): (request: Request) => Promise<Response> {
-  const { uses } = options
+  const { uses, send } = options
   const pollMs = options.pollMs ?? 1_000
   const pingMs = options.pingMs ?? 30_000
 
@@ -215,6 +227,13 @@ export function marksHandler(options: MarksHandlerOptions): (request: Request) =
     return json({ deleted, annotationId: markId(n) })
   }
 
+  const submit: Route = async ({ request, repo }) => {
+    const { url, viewport } = (await bodyOf(request, MarkSubmitBody)).parsed
+    const page = pageOf(url)
+    if (!page) throw new Refused(400, 'url: not a URL')
+    return json(MarkSubmitAnswer.parse(await got(send.submit({ repo, url, ...page, viewport }))))
+  }
+
   const answers: Route = async ({ url, repo }) => {
     const path = url.searchParams.get('path')
     if (path === null) throw new Refused(400, 'path: required')
@@ -241,6 +260,7 @@ export function marksHandler(options: MarksHandlerOptions): (request: Request) =
     { path: /^sessions\/([^/]+)\/annotations$/, methods: { POST: addAnnotation } },
     { path: /^annotations\/([^/]+)$/, methods: { PATCH: editAnnotation, DELETE: deleteAnnotation } },
     { path: /^answers$/, methods: { GET: answers } },
+    { path: /^submit$/, methods: { POST: submit } },
   ]
 
   /** The sha-256 of the file, read again only when its size or time changes. */

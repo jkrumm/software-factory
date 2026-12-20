@@ -237,6 +237,17 @@ export function postgresMarkStore(tx: SQL): MarkStore {
       return rows.map(markOf).sort((a, b) => a.n - b.n)
     },
 
+    async routeMarks(ns, to) {
+      if (ns.length === 0) return []
+      const issueId = 'issueId' in to ? to.issueId : null
+      const holder = 'holder' in to ? to.holder : null
+      const rows: unknown[] = await tx`
+        UPDATE factory.marks SET issue_id = ${issueId}, holder = ${holder}, rev = nextval('factory.marks_rev')
+        WHERE n IN ${tx([...ns])} AND ${stateIs('sent')}
+        RETURNING *`
+      return rows.map(markOf).sort((a, b) => a.n - b.n)
+    },
+
     async dispose(n, answer) {
       return first(
         await tx`
@@ -263,7 +274,7 @@ export function postgresMarkStore(tx: SQL): MarkStore {
           UPDATE factory.marks
           SET disposition = NULL, note = NULL, answered_at = NULL, closed_at = NULL, refiled = refiled + 1,
               rev = nextval('factory.marks_rev')
-          WHERE n = ${n} AND sent_at IS NOT NULL AND (disposition IS NOT NULL OR closed_at IS NOT NULL)
+          WHERE n = ${n} AND sent_at IS NOT NULL
           RETURNING *`,
       )
     },

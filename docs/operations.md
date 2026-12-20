@@ -63,7 +63,7 @@ fails on any raw colour.
 `apps/server/src/api/marks.ts` is a third loopback listener (`FACTORY_MARKS_PORT`, default 7796): what the Agentation
 toolbar on a dev page calls, under `/marks/r/<repo>/`, `<repo>` a factory project's name. It always starts, and a taken
 port refuses the boot. It has no auth and no CORS: a page reaches it only through its dev server's own pass-through of
-`/marks`, and whoever reaches it reads and writes marks. It calls the use cases itself, so it has no row in `policy.ts`
+`/marks`, and whoever reaches it reads and writes marks, files an Issue on the lead seat by Send and types a note into the terminal that holds the repo. It calls the use cases itself, so it has no row in `policy.ts`
 and no OpenAPI route.
 
 - `GET health`; `POST sessions` (one session per repo, origin and pathname); `GET sessions/:id` (its marks that are not
@@ -74,6 +74,13 @@ and no OpenAPI route.
   built by `make marks-bar` and by `scripts/deploy.sh` into the release, never committed. It answers with an ETag (the file's sha-256),
   `no-cache` and 304, br or gzip, and 503 `the toolbar is not built` when the release has no build. The script's tag names the
   project: `<script src="/marks/toolbar.js" data-repo="<project>">`.
+- `POST submit` is Send: the page's drafts become one batch (`app/marks-send.ts`). Where a planning session holds the repo
+  (`mark_holds`) it is typed one note (forced, so a working session queues it); with no live hold, a hold that is gone or a
+  note that does not arrive, the factory files one Issue itself (actor `factory`, kind chore, lead seat, key `marks:<batch>`) with
+  his comments verbatim. A `[probe]` mark is never routed. `routeUnrouted` (a batch unrouted for 60 s, or held by a hold that
+  ended with the mark unanswered) and `refileMarks` (an Issue's marks that ended unanswered: filed again once, then lost)
+  have no caller yet (row marks-agent-gate adds it); a repeated Send meanwhile routes its page's newest batch again if
+  that has neither Issue nor holder after 60 s.
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
   is at most 256 KiB (413).
 

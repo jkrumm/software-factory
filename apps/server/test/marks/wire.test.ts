@@ -6,6 +6,7 @@ import { marksWire, type MarksWire } from '../../src/app/marks-wire.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import { loadMarksSettings } from '../../src/marks-settings.ts'
 import { systemIds } from '../../src/kernel/ids.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { postgresMarkStore } from '../../src/adapters/postgres/mark-store.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -18,12 +19,20 @@ const posted = fixtures.annotation
 let db: TestCluster
 let uses: MarksWire
 let handle: (request: Request) => Promise<Response>
+/** what Send is asked: the handler's part is the body and the answer; the routing has its own tests (send.test.ts) */
+const asked: unknown[] = []
+const send = {
+  submit: async (input: unknown) => {
+    asked.push(input)
+    return ok({ batch: 'batch_1', marks: 2, routed: 'issue' as const, issue: 12 })
+  },
+}
 const drain = new AbortController()
 
 beforeAll(async () => {
   db = await startMigratedCluster()
   uses = marksWire({ uow: composeUow(db.sql), clock: { now: () => new Date() }, ids: systemIds })
-  handle = marksHandler({ uses, signal: drain.signal, pollMs: 10 })
+  handle = marksHandler({ uses, send, signal: drain.signal, pollMs: 10 })
 })
 
 afterAll(async () => {
@@ -288,7 +297,7 @@ describe('the answers and the stream', () => {
     const reader = await eventsOf(session, { 'last-event-id': '0' })
     expect(dataOf(await readUntil(reader, '"status":"dismissed"')).payload.id).toBe(mark.id)
 
-    const ended = marksHandler({ uses, signal: AbortSignal.abort() })
+    const ended = marksHandler({ uses, send, signal: AbortSignal.abort() })
     const response = await ended(new Request(`http://marks.test/marks/r/${REPO}/sessions/${session}/events`))
     // the cursor comes with the first frame, so a reconnect misses nothing written in between
     expect(await response.text()).toMatch(/^: connected\nid: [1-9][0-9]*\n\n$/)
@@ -297,10 +306,56 @@ describe('the answers and the stream', () => {
 
   test('a quiet stream pings', async () => {
     const session = await openSession()
-    const pinging = marksHandler({ uses, signal: drain.signal, pollMs: 5, pingMs: 1 })
+    const pinging = marksHandler({ uses, send, signal: drain.signal, pollMs: 5, pingMs: 1 })
     const response = await pinging(new Request(`http://marks.test/marks/r/${REPO}/sessions/${session}/events`))
     const reader = readerOf(response)
     await readUntil(reader, ': ping\n\n')
     await reader.cancel()
+  })
+})
+
+describe('Send', () => {
+  const body = {
+    url: PAGE,
+    output: '# notes',
+    annotations: [],
+    viewport: { width: 1800, height: 1200, dpr: 2 },
+    userAgent: 'test',
+  }
+
+  test('POST submit passes the page and the viewport to Send and answers what it answers', async () => {
+    asked.length = 0
+    const sent = await answer(call('POST', `${REPO}/submit`, body))
+    expect(sent).toEqual({ status: 200, body: { batch: 'batch_1', marks: 2, routed: 'issue', issue: 12 } })
+    expect(asked).toEqual([
+      {
+        repo: REPO,
+        url: PAGE,
+        origin: new URL(PAGE).origin,
+        pathname: new URL(PAGE).pathname,
+        viewport: body.viewport,
+      },
+    ])
+  })
+
+  test('a body with no viewport, a url that is no URL, or not JSON is refused', async () => {
+    expect((await answer(call('POST', `${REPO}/submit`, { url: PAGE }))).status).toBe(400)
+    expect((await answer(call('POST', `${REPO}/submit`, { ...body, url: 'nope' }))).status).toBe(400)
+    expect((await answer(call('POST', `${REPO}/submit`, 'x', { 'content-type': 'text/plain' }))).status).toBe(415)
+    expect((await answer(call('GET', `${REPO}/submit`))).status).toBe(405)
+  })
+})
+
+describe('a mark that reopens another', () => {
+  test('a mark on the element of one closed lately stores it as the mark it reopens', async () => {
+    const session = await openSession()
+    const old = await addMark(session)
+    await close(session, old.id, 'declined')
+    const again = await addMark(session, { comment: 'still not calm enough' })
+    const [row] = await db.sql`SELECT reopens FROM factory.marks WHERE n = ${numberOf(again.id)}`
+    expect(Number(row.reopens)).toBe(numberOf(old.id))
+    const other = await addMark(session, { comment: 'another element', elementPath: 'main > aside' })
+    const [none] = await db.sql`SELECT reopens FROM factory.marks WHERE n = ${numberOf(other.id)}`
+    expect(none.reopens).toBeNull()
   })
 })

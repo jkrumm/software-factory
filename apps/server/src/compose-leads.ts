@@ -88,6 +88,8 @@ export interface LeadsComposition {
   routes: LeadRoutes
   /** one pass of the lead tick: spool, lost leads, outbox; with `signal` a drain ends it before its next step */
   tick(signal?: AbortSignal): Promise<Result<TickAnswer, PortError>>
+  /** types text into a terminal (the note a planning session that holds a repo's marks is sent) */
+  type: LeadDeps['terminals']['type']
   /** whether a lead's terminal holds text in its input box that was never submitted (the steward's idle rule) */
   holdsDraft(lead: string): Promise<Result<boolean, PortError>>
   /** whether the background work a lead's last turn listed is gone without waking it (the steward's idle rule) */
@@ -238,6 +240,7 @@ export function composeLeads(input: {
       session: (issue) => leadSession(deps, issue),
     },
     tick,
+    type: (typing) => deps.terminals.type(typing),
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: finalize runs its own. */

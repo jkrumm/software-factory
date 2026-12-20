@@ -43,6 +43,8 @@ import { createApp } from './api/app.ts'
 import { apiForward, consoleHandler } from './api/console.ts'
 import { loadConsoleSettings } from './console-settings.ts'
 import { marksHandler } from './api/marks.ts'
+import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
+import { marksSend } from './app/marks-send.ts'
 import { marksWire } from './app/marks-wire.ts'
 import { loadMarksSettings } from './marks-settings.ts'
 import { loadNeedsSettings } from './read/needs-settings.ts'
@@ -746,6 +748,17 @@ async function serve(booted: Booted): Promise<void> {
     uptime: () => uptime.snapshot(),
     archiveDir: leadSettings.archiveDir,
   })
+  // the filing path of an Issue: the owner's verbs take it, and so does Send for the marks it files itself
+  const filing: NewIssueDeps = {
+    ...writes,
+    locate: (repo) => repos.locate(repo),
+    setup: {
+      allowOnly: allowOnly(leadSettings.repoRoots, leadSettings.repoAllow),
+      projectsDir: planningEnv.projectsDir,
+    },
+    roles,
+    blobs: fileBlobStore(checkpointSettings.blobDir),
+  }
   const app = createApp({
     tokens: settings.tokens,
     draining: draining.signal,
@@ -774,16 +787,7 @@ async function serve(booted: Booted): Promise<void> {
     team,
     issues: composeIssues({
       writes,
-      filing: {
-        ...writes,
-        locate: (repo) => repos.locate(repo),
-        setup: {
-          allowOnly: allowOnly(leadSettings.repoRoots, leadSettings.repoAllow),
-          projectsDir: planningEnv.projectsDir,
-        },
-        roles,
-        blobs: fileBlobStore(checkpointSettings.blobDir),
-      },
+      filing,
       checkpoints,
       seatCost: async (tier) => {
         const cost = await readSeatCost(sql, { tier })
@@ -928,7 +932,11 @@ async function serve(booted: Booted): Promise<void> {
     hostname: HOSTNAME,
     port: loadMarksSettings(env).port,
     idleTimeout: IDLE_TIMEOUT_S,
-    fetch: marksHandler({ uses: marksWire(writes), signal: draining.signal }),
+    fetch: marksHandler({
+      uses: marksWire(writes),
+      send: marksSend({ ...writes, file: (input) => fileNewIssue(filing, input), type: leads.type }),
+      signal: draining.signal,
+    }),
   })
   console.log(`marks listening on http://${HOSTNAME}:${marksServer.port}`)
   await lifecycle.boot('schedules', async () => {

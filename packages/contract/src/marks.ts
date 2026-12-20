@@ -100,6 +100,35 @@ export const MarkAnswers = z.object({
 })
 export type MarkAnswers = z.infer<typeof MarkAnswers>
 
+/**
+ * `POST submit`: what the toolbar's onSubmit posts when the owner presses Send (plan marks D7). The stored marks are the
+ * truth: `output` and `annotations` are read for nothing, and the page's viewport is the one the batch is stored with.
+ */
+export const MarkSubmitBody = z.object({
+  url: z.string().max(1500),
+  output: z.string().optional().catch(undefined),
+  annotations: z.array(z.unknown()).optional().catch(undefined),
+  viewport: z.object({
+    width: z.number().int().min(0).max(100_000),
+    height: z.number().int().min(0).max(100_000),
+    dpr: z.number().min(0).max(100),
+  }),
+  userAgent: z.string().max(1000).optional().catch(undefined),
+})
+export type MarkSubmitBody = z.infer<typeof MarkSubmitBody>
+
+/**
+ * What a Send became: the batch (null when the page has no sent mark at all), how many drafts it took (0 for a repeat),
+ * and where the batch went: a planning session that holds the repo (`holder`), an Issue, or nowhere yet (`none`).
+ */
+export const MarkSubmitAnswer = z.object({
+  batch: z.string().nullable(),
+  marks: z.number().int().min(0),
+  routed: z.enum(['holder', 'issue', 'none']),
+  issue: z.number().int().nullable(),
+})
+export type MarkSubmitAnswer = z.infer<typeof MarkSubmitAnswer>
+
 /** `mark_12` or the bare `12`: the way a lead names a mark. */
 export const MarkRef = z
   .string()
