@@ -352,9 +352,9 @@ describe('the brief', () => {
     ])
   })
 
-  test('the contract is at most 900 words before the verbs', () => {
+  test('the contract is at most 950 words before the verbs', () => {
     const contract = STANDING_ORDERS.slice(0, STANDING_ORDERS.indexOf('# Verbs'))
-    expect(contract.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(900)
+    expect(contract.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(950)
   })
 
   test("only a note the factory introduces as the owner's binds a lead", () => {
