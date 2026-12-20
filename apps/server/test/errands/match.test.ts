@@ -5,6 +5,9 @@ import {
   normalizeAsk,
   normalizeCommand,
   groupKeyOf,
+  type NeedFacts,
+  refuseRecentlyDone,
+  sameNeed,
   stepUrlsOf,
 } from '../../src/domains/errands/match.ts'
 import { readErrand } from '../../src/domains/errands/errand.ts'
@@ -64,4 +67,71 @@ test('an Errand with no match key is grouped by its repo and normalised ask', ()
   expect(key('a', 'copy the files')).not.toBe(key(null, 'copy the files'))
   expect(key('a', '!!!')).toBeNull()
   expect(groupKeyOf({ matchKey: 'need:a:k', repo: 'a', summary: 'x' })).toBe('need:a:k')
+})
+
+const fact = (f: Partial<NeedFacts> & { summary: string }): NeedFacts => ({
+  detail: null,
+  command: null,
+  check: null,
+  need: null,
+  key: null,
+  ...f,
+})
+
+test('the three pairs of 2026-12-19 are one need each, and a different need is not folded into them', () => {
+  const bunAsk = fact({
+    summary: 'Mini: bun und externe Platte: bitte erlauben',
+    detail:
+      'Am Bildschirm des Mini fragt macOS, ob "bun" auf Dateien auf einem Wechseldatenträger zugreifen darf. Grund: das Bun-Upgrade hat die Freigabe verworfen (docs/external-ssd.md).',
+    check: "tail -40 ~/Library/Logs/devhost-health.log | grep -q 'external volume present'",
+    need: 'hands',
+    key: 'bun15-removable-volumes',
+  })
+  const bunAgent = fact({
+    summary: "Click Allow on bun's Removable Volumes prompt on the mini's screen (dotfiles Issue 8468).",
+    command: '/opt/homebrew/Cellar/bun/1.5.0/bin/bun -e \'require("fs").readFileSync("/Volumes/EXT/.volume-gate")\'',
+    check: "grep 'disk ok' ~/Library/Logs/devhost-health.log | tail -n 1 | grep -q 'external volume present'",
+    need: 'hands',
+  })
+  expect(sameNeed(bunAsk, bunAgent)).toBe(true)
+  expect(sameNeed(bunAgent, bunAsk)).toBe(true)
+
+  const drawRequest = fact({
+    summary: 'Draw: bucket key (2 min, MacBook, Touch ID).',
+    detail:
+      'The command creates the key basalt-ui-draw-prod and prints key id and secret once: save both in the item basalt-ui-draw of the vault vps as B2_KEY_ID and B2_APP_KEY. Locked to the folder draw/prod/.',
+    command:
+      'b2 key create --bucket "$(op read \'op://common/backblaze-s3/BUCKET\')" --name-prefix draw/prod/ basalt-ui-draw-prod listBuckets',
+    need: 'secret',
+    key: 'draw-bucket-key',
+  })
+  const drawErrand = fact({
+    summary: 'Create a Backblaze key for Draw and save it to 1Password',
+    detail:
+      'In the Backblaze console create an application key named basalt-ui-draw-prod on the one existing bucket (op://vps/basalt-ui-draw/B2_BUCKET), with name prefix draw/prod/. Put the key id into op://vps/basalt-ui-draw/B2_KEY_ID and the key into B2_APP_KEY.',
+    check: 'secrets-run read op://vps/basalt-ui-draw/B2_APP_KEY prints a value',
+    need: 'secret',
+  })
+  expect(sameNeed(drawRequest, drawErrand)).toBe(true)
+
+  // not folded: another need, another command, another key, another need class
+  expect(sameNeed(bunAsk, drawErrand)).toBe(false)
+  expect(sameNeed(bunAsk, { ...bunAgent, command: 'launchctl kickstart gui/501/other' })).toBe(true) // the ask has no command to differ from
+  expect(sameNeed({ ...bunAsk, command: 'make a' }, { ...bunAgent, command: 'make b' })).toBe(false)
+  expect(sameNeed(bunAsk, { ...bunAgent, key: 'another-step' })).toBe(false)
+  expect(sameNeed(bunAsk, { ...bunAgent, need: 'secret' })).toBe(false)
+  // one shared reference is not enough
+  expect(sameNeed(fact({ summary: 'Rotate ~/Library/Logs/devhost-health.log' }), bunAgent)).toBe(false)
+})
+
+test('the refusal of a recently done need says when, by whom and how to raise it anyway', () => {
+  const said = refuseRecentlyDone({
+    id: 'errand_1',
+    doneAt: new Date('2026-12-19T12:40:31Z'),
+    closedBy: 'owner',
+    doneNote: 'answered on the MacBook\n{ "accountId": "x" }',
+  })
+  expect(said).toContain('errand_1, done at 2026-12-19 12:40 UTC by owner: "answered on the MacBook"')
+  expect(said).not.toContain('accountId')
+  expect(said).toContain('--need-key')
 })

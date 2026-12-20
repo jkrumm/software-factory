@@ -26,6 +26,12 @@ export const ASK_HUMAN_SOURCE = 'ask-human'
 /** Sources whose requests go through the Errand screen like a lead's Errand: an agent's `ask-human`, which may ask for what a token can do. */
 export const SCREENED_SOURCES: readonly string[] = [ASK_HUMAN_SOURCE]
 
+/**
+ * A request under a key waits this long before the screen reads it: the same key asked again within it (the corrected
+ * request) replaces it, so a need that was asked twice in a minute reaches the owner once.
+ */
+export const KEYED_SETTLE_MS = 2 * 60_000
+
 /** An Errand with no check and no expiry of its own is closed as expired after this long. */
 export const DEFAULT_EXPIRY_MS = 7 * 24 * 3_600_000
 

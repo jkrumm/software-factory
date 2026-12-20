@@ -70,6 +70,90 @@ export function groupKeyOf(input: { matchKey: string | null; repo: string | null
   return ask === '' ? null : `same:${input.repo ?? '-'}:${digest(ask)}`
 }
 
+/** An Errand's words and fields as the same-need comparison reads them: a stored one's, or a new one's before it is stored. */
+export interface NeedFacts {
+  summary: string
+  detail: string | null
+  command: string | null
+  check: string | null
+  /** what it needs, when that is stated or known */
+  need: string | null
+  /** the key its raiser gave it: a lead's need key or a request key; null when it gave none */
+  key: string | null
+}
+
+/** A distinctive reference is at least this long and has a separator in it: a path, an op:// ref, a key name, a file. */
+const ANCHOR_MIN = 8
+const ANCHOR_TOKEN = /[A-Za-z0-9~/][A-Za-z0-9_.~/:@-]{7,}/g
+const ANCHOR_SEPARATOR = /[-_./:~@]/
+/** A quoted literal of a command or check, grep -q 'external volume present': the quote opens after a space or an operator, never inside a word. */
+const QUOTED = /(?:^|[\s(=|;&])(?:'([^']{10,})'|"([^"]{10,})")/g
+
+/** How many distinctive references two Errands share before they are one need. */
+const SHARED_ANCHORS = 2
+
+/**
+ * The distinctive references in an Errand's words: paths, op:// refs (and the field they end in), key and file names,
+ * URLs, and the quoted literals of its command and check. Two Errands that name the same references name the same step,
+ * whoever raised them and however they worded it. Lowercase, no sentence punctuation.
+ */
+function needAnchorsOf(input: Pick<NeedFacts, 'summary' | 'detail' | 'command' | 'check'>): Set<string> {
+  const anchors = new Set<string>()
+  const words = [input.summary, input.detail ?? '', input.command ?? '', input.check ?? ''].join('\n')
+  for (const found of words.matchAll(ANCHOR_TOKEN)) {
+    const token = found[0].replace(/[.,;:]+$/, '').toLowerCase()
+    if (token.length < ANCHOR_MIN || !ANCHOR_SEPARATOR.test(token) || !/[a-z]/.test(token)) continue
+    anchors.add(token)
+    if (token.startsWith('op://')) {
+      const field = token.slice(token.lastIndexOf('/') + 1)
+      if (field.length >= ANCHOR_MIN && /[a-z]/.test(field)) anchors.add(field)
+    }
+  }
+  for (const found of [input.command ?? '', input.check ?? ''].join('\n').matchAll(QUOTED)) {
+    anchors.add(`quoted:${(found[1] ?? found[2] ?? '').trim().replace(/\s+/g, ' ').toLowerCase()}`)
+  }
+  return anchors
+}
+
+/**
+ * Whether two Errands are the same need though no command, check, need key or ask is equal: they are not two different
+ * commands, were not given two different needs, and share at least SHARED_ANCHORS references. By words and fields only.
+ * Errands that both carry a key are not compared here: a key's own rules (the supersede of a request) answer that, and a
+ * lead that gives its Errand a need key of its own says it is a new need.
+ */
+export function sameNeed(a: NeedFacts, b: NeedFacts): boolean {
+  if (a.key !== null && b.key !== null) return false
+  if (a.need !== null && b.need !== null && a.need !== b.need) return false
+  if (a.command !== null && b.command !== null && normalizeCommand(a.command) !== normalizeCommand(b.command))
+    return false
+  const own = needAnchorsOf(a)
+  let shared = 0
+  for (const anchor of needAnchorsOf(b)) if (own.has(anchor) && ++shared >= SHARED_ANCHORS) return true
+  return false
+}
+
+/** The need key a lead stated, read back from a match key (need:<repo>:<key>); null for any other key. */
+export function needKeyOf(matchKey: string | null): string | null {
+  const m = matchKey === null ? null : /^need:[^:]*:(.+)$/s.exec(matchKey)
+  return m?.[1] ?? null
+}
+
+/** How long an Errand the owner marked done still stands for the same need raised again. */
+export const RECENT_DONE_MS = 48 * 3_600_000
+
+/** The refusal of a need that was done not long ago: when, by whom, what he wrote, and how to raise it anyway. */
+export function refuseRecentlyDone(done: {
+  id: string
+  doneAt: Date
+  closedBy: string | null
+  doneNote: string | null
+}): string {
+  const note = (done.doneNote ?? '').split('\n')[0]?.trim().slice(0, 160) ?? ''
+  const said = note === '' ? '' : `: ${JSON.stringify(note)}`
+  const at = done.doneAt.toISOString().slice(0, 16).replace('T', ' ')
+  return `this is the need of ${done.id}, done at ${at} UTC by ${done.closedBy ?? 'the owner'}${said}. It is not raised again within 48 hours of that. If the step is still missing, say what differs: another command, or a need key of its own (--need-key, a request key). Nothing was raised.`
+}
+
 export function matchKeyOf(input: {
   /** the repo whose Issue raised it, or the asker of a request */
   repo: string

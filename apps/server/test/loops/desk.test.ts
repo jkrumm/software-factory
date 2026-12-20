@@ -25,7 +25,7 @@ import { reviewsPass } from '../../src/app/loops/reviews.ts'
 import { registerVisit } from '../../src/app/visit.ts'
 import type { ScreenState } from '../../src/domains/errands/desk.ts'
 import type { PushPort, SyncPort } from '../../src/domains/errands/ports.ts'
-import type { CheckRun } from '../../src/domains/errands/request.ts'
+import { type CheckRun, KEYED_SETTLE_MS } from '../../src/domains/errands/request.ts'
 import type { ReviewPort } from '../../src/domains/work/reviews.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { type FixedClock, fixedClock } from '../../src/kernel/clock.ts'
@@ -339,6 +339,8 @@ describe('the desk pass', () => {
 
   test('a request its asker pushes gets no second dialog beside it, and is offered later when still open', async () => {
     const asked = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys', 'ask-human'))
+    // a keyed request waits its settle before the screen reads it
+    clock.set(new Date(clock.now().getTime() + KEYED_SETTLE_MS))
     value(await screenErrands(deps))
     value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
     expect(pushed).toEqual([])

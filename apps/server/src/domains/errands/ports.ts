@@ -161,6 +161,11 @@ export interface ErrandStore {
     /** the step URLs of the detail of a new Errand that has no command (`stepUrlsOf`): an open Errand with no command that has one of them in its detail is the same step; none for a request or an Errand with a command */
     urls?: string[]
   }): Promise<ErrandRecord | null>
+  /**
+   * the Errands a new one may be the same need as, newest first: the open ones (an Issue's closed with it is not open; one turned away is not) and the ones
+   * marked done at `since` or later. Visible to the joiner as `openMatching` has it (`joinerRepo`: null for a request)
+   */
+  similarNeeds(input: { joinerRepo: string | null; since: Date }): Promise<ErrandRecord[]>
   /** the latest turn-back, by the owner or the orchestrator, of an Errand with this match key at or after `since`: when, and his note (the same need is not raised again for a while) */
   declinedMatch(matchKey: string, since: Date): Promise<{ at: Date; note: string } | null>
   /** the Errand an earlier raise under this key joined, open or closed */
