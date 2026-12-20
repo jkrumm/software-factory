@@ -5,7 +5,7 @@ import { type Outcome, clean, finding, found, skipped } from './finding.ts'
 import { INLINE_CODE } from './links.ts'
 
 const MARK = /\[NEED\b/
-/** Indent-aware: a fence inside a list item sits past three spaces. links.ts reads top-level fences only, so the two differ on such a file. */
+/** Indent-aware: a fence inside a list item sits past three spaces. Its closer rule is stricter than links.ts's: a closer missed hides a mark, a closer taken early only costs a link check. */
 const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/
 /** A closing fence sits at most this deep, or at its opener's depth when that is deeper (a fence in a list item), and carries no info string (CommonMark). */
 const CLOSE_INDENT = 3
