@@ -8,8 +8,8 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
   The team's lines are on the Factory page, not here.
 - Row: one plan on the roadmap (`roadmap.md`); one act or hold in "Waits on you" (`next-for-you.md`); one Report or
   collection in "To read".
-- Measures: the headline's four figures (shipped in 24 h and the planned part, what waits on him, how long the queued work
-  lasts, the limit); the counts line (`next-for-you.md`); the runway (below).
+- Measures: the headline's figures (shipped in 24 h and the planned part, what waits on him, what is held behind his items,
+  the runway in hours, the products with nothing queued); the two counts under it (`next-for-you.md`); the runway (below).
 - Reference: one day of queued work, under which a project is the one to plan next; the plan total.
 
 | Region | Desk | Tablet | Phone |
@@ -36,7 +36,8 @@ The one question: when does the factory run dry on the work actually queued, and
 - **At the desk** the card draws the seven shortest of these rows and closes the rest into one line under them (how many last
   longer, and whose), so the two lists under the card stay on the screen. Eight are drawn as rows: a closed line would be as
   high as the eighth. The tablet and the phone draw every row.
-- **Under the rows**, one line: what is not before a date (with the next) and what is on him. Neither is in any figure.
+- **Under the rows**, one line: what is not before a date (with the next) and how many Issues are held behind how many of his
+  items (the headline's figure). Neither is in any figure.
 
 On a phone a row is its name or plan line, its range and one line of the counts that are not zero. The card reads at most
 once a minute and writes nothing.
@@ -61,6 +62,6 @@ plans are a scroll away, since the lists stay above them and a row is already as
 
 ## What the line says
 
-**Waits on you.** The card holds at most five lines: four at the desk and three on a tablet, then how many more of yours there are. They are the owner's Errands, Decisions, reviews and gates and the holds he set, the one that holds the most first, then the product that runs dry first. A line opens its card on Needs you.
+**Waits on you.** The card holds at most five lines: four at the desk and three on a tablet, then how many more of yours there are. They are the owner's acts alone (Errands, Decisions, reviews, gates and comments), the one that holds the most first, then the product that runs dry first; a drain, a plan pause and a paused Issue are his switches and are not listed. A line opens its card on Needs you.
 
 **To read.** Reports written for him, and collections of them, that are new or revised since he read them, the newest change first. A line opens it; Reading lists them all.

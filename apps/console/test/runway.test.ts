@@ -71,7 +71,7 @@ test('when it runs dry is said over both paces, in UTC days', () => {
   expect(dryWords({ paces: [pace(null)] }, NOW)).toBeNull()
 })
 
-test('the line under the block counts what waits for a date or for him', () => {
+test('the line under the block counts what waits for a date or behind his items', () => {
   const later = (kind: RunwayLater['kind'], date: string | null): RunwayLater => ({
     project: 'a',
     ref: 'issue_1',
@@ -81,8 +81,15 @@ test('the line under the block counts what waits for a date or for him', () => {
     date,
     why: 'w',
   })
-  expect(laterLine([later('date', '2026-12-10T00:00:00Z'), later('date', null), later('owner', null)])).toBe(
-    'Not in these figures: 2 Issues wait for a date (next 10 Dec) · 1 Issue waits on you',
+  const rows = [later('date', '2026-12-10T00:00:00Z'), later('date', null), later('owner', null)]
+  expect(laterLine(rows, 1)).toBe(
+    'Not in these figures: 2 Issues wait for a date (next 10 Dec) · 1 Issue is held behind your 1 item',
   )
-  expect(laterLine([])).toBeNull()
+  expect(laterLine([later('owner', null), later('owner', null)], 3)).toBe(
+    'Not in these figures: 2 Issues are held behind your 3 items',
+  )
+  expect(laterLine([later('owner', null)], 0)).toBe('Not in these figures: 1 Issue is held by what you set')
+  // a switch of his own is no wait and no hold of an item
+  expect(laterLine([later('switch', null)], 0)).toBeNull()
+  expect(laterLine([], 0)).toBeNull()
 })

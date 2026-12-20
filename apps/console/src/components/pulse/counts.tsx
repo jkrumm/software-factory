@@ -4,20 +4,16 @@ import { LINK } from '@/components/pulse/list-card'
 import { useToRead } from '@/components/reading/data'
 import { type PulseCount, pulseCounts } from '@/lib/pulse-page'
 import { useSince } from '@/queries/needs'
-import { usePlanRoadmap } from '@/queries/roadmap'
 
 /**
- * One line of counts above the roadmap: what is new to read, what shipped since his last visit and the
- * plans that are paused. Each figure shows once its read is in. It reads and moves no marker, and writes nothing.
+ * One line of counts above the roadmap: what is new to read and what shipped since his last visit. Each figure shows once its read is in. It reads and moves no marker, and writes nothing.
  */
 export function Counts() {
   const read = useToRead()
   const since = useSince()
-  const plans = usePlanRoadmap()
   const counts = pulseCounts({
     toRead: read.loading ? undefined : read.toRead,
     since: since.data,
-    plans: plans.data,
   })
   return (
     <p data-testid="pulse-counts" className="flex min-h-6 min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">

@@ -62,6 +62,9 @@ test('at the desk the roadmap stands left of the lists, which stand beside it', 
   for (const id of REMOVED) await expect(page.getByTestId(id)).toHaveCount(0)
 })
 
+/** A line of Waits on you: his own switches are not on it. */
+const isLine = (line: { kind: string }): boolean => !['switch', 'pause'].includes(line.kind)
+
 /** The integer a count of the line says. */
 const figure = async (page: Page, id: string): Promise<number> => {
   const text = await page.getByTestId('pulse-counts').locator(`[data-count="${id}"]`).innerText()
@@ -104,7 +107,7 @@ test('the runway shows the total and a row per project of the read, the shortest
   // a row that waits for a date is in the line under the block and in no count: quartz holds dated rows alone
   expect(model.later.filter((one) => one.kind === 'date' && one.project === 'quartz').length).toBeGreaterThan(0)
   expect(model.projects.find((p) => p.project === 'quartz')).toMatchObject({ ready: 0, blocked: 0 })
-  await expect(card.getByTestId('runway-later')).toHaveText(laterLine(model.later) ?? '')
+  await expect(card.getByTestId('runway-later')).toHaveText(laterLine(model.later, model.behindYou.items) ?? '')
 })
 
 test('with 15 projects with work, both lists under the runway end on the desk screen', async ({ page, apiUrl }) => {
@@ -112,7 +115,7 @@ test('with 15 projects with work, both lists under the runway end on the desk sc
   // both lists full and holding more than they show, so each card is as high as it gets
   for (const n of [1, 2, 3, 4, 5])
     await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: `Pulse fold ${n}`, content: '# Fold\n' })
-  const { next } = await api<{ next: unknown[] }>(apiUrl, '/v1/needs')
+  const { next } = await api<{ next: { kind: string }[] }>(apiUrl, '/v1/needs')
   await page.route('**/v1/runway', async (route) => {
     const response = await route.fetch()
     const model = RunwayModel.parse(await response.json())
@@ -127,7 +130,7 @@ test('with 15 projects with work, both lists under the runway end on the desk sc
   const card = page.getByTestId('pulse-runway')
   const rows = card.getByTestId('runway-row')
   await expect(rows).toHaveCount(7)
-  await expect(page.getByTestId('waits-line')).toHaveCount(Math.min(4, next.length))
+  await expect(page.getByTestId('waits-line')).toHaveCount(Math.min(4, next.filter(isLine).length))
   await expect(page.getByTestId('read-line')).toHaveCount(4)
   await networkQuiet(page)
   for (const id of ['pulse-waits', 'pulse-read']) {
@@ -175,7 +178,7 @@ test('Waits on you and To read show their lines and open the right item', async 
   await routePlans(page)
   await page.goto('/')
   const waits = page.getByTestId('waits-line')
-  await expect(waits).toHaveCount(Math.min(4, next.length))
+  await expect(waits).toHaveCount(Math.min(4, next.filter(isLine).length))
   // the lit lines and the "N more" under them add up to Needs you's own count
   const lit = next.filter((line) => ['errand', 'decision', 'review', 'gate', 'comment'].includes(line.kind)).length
   const more = page.getByTestId('pulse-waits').getByRole('link', { name: /more on Needs you/ })
@@ -327,6 +330,14 @@ for (const { width, height, ids, absent, viewports } of [
     ids: ['pulse-building', ...LISTS],
     absent: REMOVED,
     viewports: 1,
+  },
+  {
+    width: 1280,
+    height: 800,
+    ids: ['pulse-building', ...LISTS],
+    absent: REMOVED,
+    // the right column is higher than a screen of 800
+    viewports: 1.6,
   },
   {
     width: 1180,

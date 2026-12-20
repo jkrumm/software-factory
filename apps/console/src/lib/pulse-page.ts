@@ -1,12 +1,6 @@
 // The Pulse screen's figures and words, as pure functions over the reads (`GET /v1/pulse`, `/v1/flow`,
 // `/v1/flow/trend`). Nothing here fetches or draws.
-import {
-  type FlowModel,
-  type FlowTrendSeries,
-  type PlanRoadmapModel,
-  type PulseState,
-  type SinceModel,
-} from '@software-factory/contract'
+import { type FlowModel, type FlowTrendSeries, type PulseState, type SinceModel } from '@software-factory/contract'
 
 // -- the four states ------------------------------------------------------------------------------------------------------
 
@@ -30,7 +24,7 @@ export function ageShort(since: string, now: number): string {
 // -- the line of counts -------------------------------------------------------------------------------------------------------
 
 export interface PulseCount {
-  id: 'read' | 'shipped' | 'paused'
+  id: 'read' | 'shipped'
   value: number
   words: string
   /** where the count is looked at; null for a figure with no page of its own */
@@ -38,17 +32,16 @@ export interface PulseCount {
 }
 
 /**
- * The line above the roadmap, in the order read, shipped, paused. What waits on him is not on it: the headline and the nav
- * badge say that figure. A count appears once its read is in, so none shows a zero before it is known; the paused figure
- * only when some plan is paused. The figures are the pages' own: Reading's unread For you rows, the shipped count of `GET /v1/since` (which moves no marker).
+ * The line above the roadmap, in the order read, shipped. What waits on him is not on it: the headline and the nav
+ * badge say that figure, and a plan he paused is his switch. A count appears once its read is in, so none shows a zero
+ * before it is known. The figures are the pages' own: Reading's unread For you rows, the shipped count of `GET /v1/since`
+ * (which moves no marker).
  */
 export function pulseCounts(input: {
   toRead?: readonly unknown[] | undefined
   since?: Pick<SinceModel, 'categories'> | undefined
-  plans?: Pick<PlanRoadmapModel, 'entries'> | undefined
 }): PulseCount[] {
-  const { toRead, since, plans } = input
-  const paused = plans ? plans.entries.filter((entry) => entry.state === 'paused').length : 0
+  const { toRead, since } = input
   return [
     ...(toRead ? [{ id: 'read', value: toRead.length, words: 'to read', to: '/reading' } as const] : []),
     ...(since
@@ -57,16 +50,6 @@ export function pulseCounts(input: {
             id: 'shipped',
             value: since.categories.shipped.count,
             words: 'Issues shipped since your last visit',
-            to: null,
-          } as const,
-        ]
-      : []),
-    ...(paused > 0
-      ? [
-          {
-            id: 'paused',
-            value: paused,
-            words: paused === 1 ? 'plan paused' : 'plans paused',
             to: null,
           } as const,
         ]
