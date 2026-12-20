@@ -55,6 +55,24 @@ describe('stale reads', () => {
     expect(named(121_000, 120_000)).toEqual([{ label: 'Needs you', ageMs: 121_000 }])
   })
 
+  test('the kept marks Needs you reads are named as that screen, a project marks tab as Marks', () => {
+    const read = (key: readonly unknown[], ageMs: number) => ({
+      key,
+      updatedAt: NOW - ageMs,
+      intervalMs: 60_000,
+      refreshing: false,
+    })
+    expect(staleReads([read(['needs'], 120_000), read(['marks', '', 'deferred'], 121_000)], NOW)).toEqual([
+      { label: 'Needs you', ageMs: 121_000 },
+    ])
+    expect(staleReads([read(['marks', '', 'deferred'], 120_000), read(['needs'], 121_000)], NOW)).toEqual([
+      { label: 'Needs you', ageMs: 121_000 },
+    ])
+    expect(staleReads([read(['marks', 'software-factory', 'all'], 120_000)], NOW)).toEqual([
+      { label: 'Marks', ageMs: 120_000 },
+    ])
+  })
+
   test('a read that never landed is not stale, and the oldest comes first, one line for each name', () => {
     const reads = [
       { key: ['needs'], updatedAt: 0, intervalMs: 15_000, refreshing: false },
