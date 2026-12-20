@@ -61,7 +61,14 @@ describe("the brief's verbs", () => {
     expect(named.filter((call) => !listed.some((verb) => call === verb || call.startsWith(`${verb} `)))).toEqual([])
   })
 
-  test("the fixed Issue's brief is at most 1,800 bytes over the one with the typed list (the index flags of issue ship, land and signal file take about 250)", () => {
-    expect(Buffer.byteLength(buildBrief(fixed))).toBeLessThanOrEqual(BYTES_WITH_THE_TYPED_LIST + 1_800)
+  test('a row whose settled lines contradict is one direction ask with a default, not a block', () => {
+    expect(full).toContain('cannot both hold')
+    expect(full).toContain('factory issue ask --class direction')
+    expect(full).toContain('work on what the choice does not touch')
+    expect(full).toContain('is for a broken caller contract or work beyond the seat')
+  })
+
+  test("the fixed Issue's brief is at most 2,100 bytes over the one with the typed list (the index flags of issue ship, land and signal file take about 250)", () => {
+    expect(Buffer.byteLength(buildBrief(fixed))).toBeLessThanOrEqual(BYTES_WITH_THE_TYPED_LIST + 2_100)
   })
 })
