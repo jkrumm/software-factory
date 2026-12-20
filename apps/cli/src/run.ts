@@ -124,8 +124,8 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   ['plan schema', "the plan file's format page, docs/plan.md (offline)"],
   [
-    'plan new <project>/<plan> [--template <name> --var k=v ...]',
-    'write docs/plan/<plan>/plan.md in this checkout and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; run `factory plan check` after (offline)',
+    'plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--template <name> --var k=v ...]',
+    'write docs/plan/<plan>/plan.md in this checkout (a new one needs --name and --outcome, one that is there takes none of the three) and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; run `factory plan check` after (offline)',
   ],
   [
     'plan check [path]',

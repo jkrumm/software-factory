@@ -392,7 +392,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'plan new': {
     task: 'plan',
     line: 'write a plan folder or template rows',
-    example: "factory plan new software-factory/demo --template read --var build=demo-build --var figure='lead time'",
+    example: "factory plan new software-factory/demo --name 'Demo plan' --outcome 'The demo runs'",
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],
   },

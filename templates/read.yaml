@@ -6,11 +6,12 @@ vars:
     description: the key of the row whose effect is read
   - name: figure
     required: true
-    description: the figure to read, and the command or read that gives it
+    description: the figure to read, and the command or read that gives it, 200 characters at most
 steps:
   - key: read
     title: 'Read what {{build}} did'
     kind: chore
+    measures: '{{figure}}'
     needs:
       - row: '{{build}}'
         days: 7

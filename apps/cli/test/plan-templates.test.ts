@@ -7,6 +7,7 @@ import { TEMPLATES } from '../src/plan-new.ts'
 import { run } from '../src/run.ts'
 
 let dir: string
+const WORDS = ['--name', 'Demo plan', '--outcome', 'The demo runs']
 
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-cli-templates-')
@@ -39,7 +40,7 @@ async function made(template: string, vars: string[]) {
   const repo = await mkdtemp(join(dir, 'repo-'))
   await writeFile(join(repo, 'project.yaml'), 'name: software-factory\n')
   const written = await cli(
-    ['plan', 'new', 'software-factory/demo', '--template', template, ...vars.flatMap((v) => ['--var', v])],
+    ['plan', 'new', 'software-factory/demo', ...WORDS, '--template', template, ...vars.flatMap((v) => ['--var', v])],
     repo,
   )
   expect(written.err).toBe('')
@@ -109,11 +110,17 @@ describe('plan templates', () => {
     expect(rows.get('demo-release')?.gates).toBeUndefined()
     const repo = await mkdtemp(join(dir, 'repo-'))
     const vars = [...RELEASE, 'major=true'].flatMap((v) => ['--var', v])
-    const refused = await cli(['plan', 'new', 'software-factory/demo', '--template', 'library-release', ...vars], repo)
+    const refused = await cli(
+      ['plan', 'new', 'software-factory/demo', ...WORDS, '--template', 'library-release', ...vars],
+      repo,
+    )
     expect(refused.code).toBe(2)
     expect(refused.err).toContain('--var major takes yes or no')
     const twice = [...RELEASE, 'major=yes', 'major=no'].flatMap((v) => ['--var', v])
-    const both = await cli(['plan', 'new', 'software-factory/demo', '--template', 'library-release', ...twice], repo)
+    const both = await cli(
+      ['plan', 'new', 'software-factory/demo', ...WORDS, '--template', 'library-release', ...twice],
+      repo,
+    )
     expect(both.code).toBe(2)
     expect(both.err).toContain('--var major is given once')
   })

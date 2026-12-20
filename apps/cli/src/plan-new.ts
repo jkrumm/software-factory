@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PlanKey, PROJECT_NAME, parseYamlText } from '@software-factory/contract/plan'
-import { parsePlanFolder, ROW_FIELD_ORDER } from '@software-factory/contract/plan-folder'
+import { parsePlanFolder, parsePlanMd, ROW_FIELD_ORDER } from '@software-factory/contract/plan-folder'
 import { instantiate, parseTemplate } from '@software-factory/contract/plan-template'
 import { stringify } from 'yaml'
 import cutoverTemplate from '../../../templates/cutover.yaml' with { type: 'text' }
@@ -13,9 +13,10 @@ import readTemplate from '../../../templates/read.yaml' with { type: 'text' }
 import { EXIT, usage } from './exit.ts'
 import type { Io } from './operation.ts'
 import { render } from './output.ts'
-import { isDirectory } from './plan-folder-check.ts'
+import { isDirectory, oneSentence } from './plan-folder-check.ts'
 
-const USAGE = 'factory plan new <project>/<plan> [--template <name> --var k=v ...] [--format json|plain]'
+const USAGE =
+  'factory plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--template <name> --var k=v ...] [--format json|plain]'
 
 /** The templates this CLI carries, as the text its stamp is taken from. */
 export const TEMPLATES: Readonly<Record<string, string>> = {
@@ -28,17 +29,32 @@ export const TEMPLATES: Readonly<Record<string, string>> = {
 export const stampOf = (name: string, text: string): string =>
   `${name}@${new Bun.CryptoHasher('sha256').update(text).digest('hex').slice(0, 7)}`
 
+interface PlanWords {
+  name?: string
+  outcome?: string
+  about?: string[]
+}
+
 /** A new plan's `plan.md`: what it cannot know is a prompt in a comment, so the file passes the check as written. */
-const planMd = (project: string, plan: string): string => `---
-${stringify({ product: project, title: plan })}# appetite: {usd: <dollars>, days: <days>}
+function planMd(project: string, { name, outcome, about = [project] }: PlanWords): string {
+  if (name === undefined || outcome === undefined)
+    throw usage('a new plan needs --name <one to three words> and --outcome <one sentence>', USAGE)
+  const front = { product: project, name, about: [...new Set(about)], outcome, title: outcome }
+  const text = `---
+${stringify(front, { lineWidth: 0 })}# appetite: {usd: <dollars>, days: <days>}
 # decided:
 #   - {date: <yyyy-mm-dd>, words: <what the owner settled, in his words>}
 # chunks:
 #   <chunk name>: [<row-key segment>, <row-key segment>]
 ---
 
-<What this plan is for, and what done looks like.>
+<Why this plan, in the owner's words, and what is out of scope.>
 `
+  const parsed = parsePlanMd(text)
+  if (!parsed.ok) throw usage(`nothing was written: ${parsed.message}`, USAGE)
+  if (!oneSentence(parsed.front.outcome ?? '')) throw usage('--outcome takes one sentence on one line', USAGE)
+  return text
+}
 
 const rowText = (file: Record<string, unknown>): string =>
   stringify(
@@ -87,7 +103,14 @@ export function argumentsOf(argv: readonly string[]) {
   try {
     return parseArgs({
       args: [...argv],
-      options: { template: { type: 'string' }, var: { type: 'string', multiple: true }, format: { type: 'string' } },
+      options: {
+        name: { type: 'string' },
+        outcome: { type: 'string' },
+        about: { type: 'string', multiple: true },
+        template: { type: 'string' },
+        var: { type: 'string', multiple: true },
+        format: { type: 'string' },
+      },
       allowPositionals: true,
     })
   } catch (error) {
@@ -157,7 +180,13 @@ export async function planNewVerb(argv: readonly string[], io: Io): Promise<numb
   const show = (path: string) => relative(base, path)
   if (made === null && existsSync(md))
     throw usage(`${show(md)} is there already; add rows with --template <name>`, USAGE)
-  const files = new Map([...(existsSync(md) ? [] : [[md, planMd(project, plan)] as const]), ...(made?.files ?? [])])
+  const { name, outcome, about } = values
+  if (existsSync(md) && [name, outcome, about].some((value) => value !== undefined))
+    throw usage(`${show(md)} is there already: --name, --outcome and --about are for a new plan, edit the file`, USAGE)
+  const files = new Map([
+    ...(existsSync(md) ? [] : [[md, planMd(project, { name, outcome, about })] as const]),
+    ...(made?.files ?? []),
+  ])
   await mkdir(join(folder.root, plan), { recursive: true })
   for (const [path, text] of files) await writeFile(path, text, { flag: 'wx' })
   const written = [...files.keys()].map(show)
