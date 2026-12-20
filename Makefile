@@ -212,6 +212,7 @@ marks-bar:
 e2e:
 	@echo "==> console build (apps/console/dist)"
 	@bun run --cwd apps/console build
+	@$(MAKE) --no-print-directory marks-bar
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
 	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word 3,$(E2E_FILES)),3,$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
@@ -219,11 +220,13 @@ e2e:
 # The design round's shots over one seeded world (tests/e2e/shot.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
 shot:
 	@bun run --cwd apps/console build
+	@$(MAKE) --no-print-directory marks-bar
 	@$(SLOT) bun tests/e2e/shot.ts $(SHOT_ROUTES)
 
 # The words on each place's main area at 1800 by 1200 (tests/e2e/words.ts), the count the text sweep of docs/plan/console-simplify is read by: `make words`, or `make words WORDS_ROUTES="/ /work"`.
 words:
 	@bun run --cwd apps/console build
+	@$(MAKE) --no-print-directory marks-bar
 	@$(SLOT) bun tests/e2e/words.ts $(WORDS_ROUTES)
 
 # The demo (scripts/demo.ts) is the scenario suite's world, not the host: a private Postgres, the fake hc and agw, a scratch repo. It reads no setting of the host.

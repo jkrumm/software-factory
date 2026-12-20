@@ -16,10 +16,12 @@ import { seedKpiHistory } from './seed-kpis.ts'
 import { LEAD_REPOS, seed } from './seed.ts'
 import { ARTIFACT_REPOS, seedArtifacts } from './seed-artifacts.ts'
 import { MARK_REPOS, seedMarks } from './seed-marks.ts'
+import { PAGE_REPO } from './marks-page.ts'
 import { CHAIN_REPOS, chainPlan, seedChain } from './seed-chain.ts'
 import { HISTORY_REPOS, seedHistory } from './seed-history.ts'
 
 const DIST = join(import.meta.dir, '..', '..', 'apps', 'console', 'dist')
+const TOOLBAR = join(import.meta.dir, '..', '..', 'packages', 'marks-bar', 'dist', 'toolbar.js')
 
 /** What a world hands the tests: its URLs, its directory and the seeded ids, as the `E2E_*` variables the tests read. */
 type WorldEnv = Record<string, string>
@@ -35,6 +37,8 @@ type WorldEnv = Record<string, string>
 export default async function globalSetup(config: FullConfig): Promise<() => Promise<void>> {
   if (!existsSync(join(DIST, 'index.html')))
     throw new Error('apps/console/dist is not built: `make e2e` builds it first')
+  if (!existsSync(TOOLBAR))
+    throw new Error('packages/marks-bar/dist/toolbar.js is not built: `make e2e` builds it first')
   const worlds = await Promise.allSettled(Array.from({ length: Math.max(1, config.workers) }, () => bootWorld()))
   const booted = worlds.flatMap((outcome) => (outcome.status === 'fulfilled' ? [outcome.value] : []))
   const failed = worlds.find((outcome) => outcome.status === 'rejected')
@@ -54,6 +58,8 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
   const world = await startWorld()
   const estate = await makeEstate(world, [{ repo: 'argo' }, { repo: 'chat', work: true }, { repo: 'orion' }])
   const consolePort = await freePort()
+  // a port of its own for the marks listener: one world each, and never the host's
+  const marksPort = await freePort()
   const dataDir = await mkdtemp(join(tmpdir(), 'factory-e2e-data-'))
   // the counting epoch ten days back: the day's and the week's windows are whole, the fortnight's is cut (the seeded rows are relative to now)
   const epochFile = join(dataDir, 'throughput.json')
@@ -73,6 +79,7 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
     FACTORY_CONSOLE_PORT: String(consolePort),
     FACTORY_CONSOLE_DIR: DIST,
     FACTORY_DATA_DIR: dataDir,
+    FACTORY_MARKS_PORT: String(marksPort),
     FACTORY_THROUGHPUT_FILE: epochFile,
     FACTORY_PROJECT_GROUPS_FILE: groupsFile,
   }
@@ -80,7 +87,7 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
     world,
     leads: true,
     repos: Object.fromEntries(
-      [...LEAD_REPOS, ...ARTIFACT_REPOS, ...HISTORY_REPOS, ...CHAIN_REPOS, ...MARK_REPOS].map((name) => [
+      [...LEAD_REPOS, ...ARTIFACT_REPOS, ...HISTORY_REPOS, ...CHAIN_REPOS, ...MARK_REPOS, PAGE_REPO].map((name) => [
         name,
         {
           project: name === PROJECT ? ARGO_PROJECT_YAML : `apiVersion: factory/v2\nname: ${name}\n`,
@@ -126,6 +133,7 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
   env.E2E_DATABASE_URL = world.db.url
   env.E2E_CONSOLE_URL = consoleUrl
   env.E2E_WORLD_BIN = world.bin
+  env.E2E_MARKS_URL = `http://127.0.0.1:${marksPort}`
   return {
     env,
     stop: async () => {
