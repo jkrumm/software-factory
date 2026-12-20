@@ -2920,7 +2920,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/letter',
     summary:
-      "the owner's daily letter as it was built and sent: the newest, or the one of --day; null before the first. Never for the read token: it quotes the team's own words",
+      "the owner's daily letter as it was built and sent: the newest, or the one of --day; null before the first. Never for the read token: it quotes Report titles, plan names and the reasons of pauses and drains",
     pathParams: [],
     queryParams: ['day'],
     body: false,

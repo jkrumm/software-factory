@@ -100,7 +100,16 @@ const SUMMARIES = {
 export const letterLoop = (wiring: LoopWiring, deps: LetterDeps): LoopSpec =>
   passLoop(wiring, {
     loop: LETTER_LOOP,
-    pass: () => letterPass(deps),
+    // the pass goes on without the plans' lines, so the log is where a failed read shows
+    pass: () =>
+      letterPass({
+        ...deps,
+        plans: (now) =>
+          deps.plans(now).catch((cause: unknown) => {
+            wiring.said('letter plans', [`the letter has no plan lines, the roadmap could not be read: ${String(cause)}`])
+            return []
+          }),
+      }),
     active: (pass) => pass.outcome === 'sent',
     problems: (pass) => (pass.outcome === 'unsent' ? [`the letter of ${pass.day} is not sent: ${pass.problem}`] : []),
     summary: (pass) => {
