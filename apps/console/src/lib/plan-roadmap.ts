@@ -214,11 +214,14 @@ export const builtLabel = (entry: PlanRoadmapEntry): string => `${entry.built}/$
 export const builtPercent = (entry: PlanRoadmapEntry): number =>
   donePercent({ done: entry.built, total: entry.buildTotal })
 
-/** When the plan ends: the proof date while proving, else the estimate counted from now; a dash where neither is known. */
+/** What the end slot says for a plan with no proof date and no estimate: the reason, not a bare dash. */
+const NO_END = 'No estimate'
+
+/** When the plan ends: the proof date while proving, else the estimate counted from now; "No estimate" where neither is known. */
 export function endWords(entry: PlanRoadmapEntry, now: number): string {
   if (entry.phase === 'proving' && entry.proofDate) return dayWords(Date.parse(entry.proofDate))
   if (entry.estimateDays !== null && entry.estimateDays > 0) return dayWords(now + entry.estimateDays * DAY)
-  return '–'
+  return NO_END
 }
 
 /** The footer line of plans that finished lately; null with none. */

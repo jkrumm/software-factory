@@ -16,7 +16,7 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
 | Counts | one line under the headline | one line | wraps |
-| What I'm building (two views: Plans, and Timeline, the roadmap) | left column (6 of 11), a name takes up to three lines; a plan is name, outcome of at most two lines, bar and end date below 50 rem of card width, four columns above | full width, under Waits on you and To read, a plan is name over outcome (wrapped to two lines, never cut to one), then the bar, then the end date in the Plans view below 50 rem of card width, and one 24 px line in the Timeline view | full width, under the runway, no axis |
+| What I'm building (two views: Plans, and Timeline, the roadmap) | left column (6 of 11), a name wraps whole; a plan is name, outcome of at most two lines, bar and end date ("No estimate" where it has none) below 50 rem of card width, four columns above | full width, under Waits on you and To read, a plan is name (wrapping whole) over outcome (wrapped to two lines, never cut to one), then the bar, then the end date in the Plans view below 50 rem of card width, and one 24 px line in the Timeline view | full width, under the runway, no axis |
 | Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
 | Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
 
