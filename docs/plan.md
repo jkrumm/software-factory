@@ -159,10 +159,13 @@ file is left with `rows: []`. It compares every row read back with the file befo
 The file is left as it was when the folder does not pass `factory plan check` (what the run added
 is removed), and when `--out` names another folder than the one beside the file: a trial run.
 
-`factory plan new <project>/<plan> [--template <name> --var k=v ...]` writes into the checkout it runs in, offline:
-`docs/plan/<plan>/plan.md` (kept when it is there; `product` is the project, `appetite` and `decided` are commented prompts)
-and, with a template, its row files. A key already used in the folder, `done/` or `docs/plan.yaml` gets the next free
-`-2` suffix, and the answer says so. Each row carries `template: <name>@<sha7>`, the first seven hex characters of the
+`factory plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--template <name> --var k=v ...]`
+writes into the checkout it runs in, offline: `docs/plan/<plan>/plan.md` and, with a template, its row files. A new
+`plan.md` needs `--name` (one to three words) and `--outcome` (one sentence, also written as `title`); `--about` names the
+projects the plan builds, and defaults to the plan's own; `product` is the project, `appetite` and `decided` are
+commented prompts. A `plan.md` that is there is kept, and the three flags are then refused.
+
+A key already used in the folder, `done/` or `docs/plan.yaml` gets the next free `-2` suffix, and the answer says so. Each row carries `template: <name>@<sha7>`, the first seven hex characters of the
 sha256 of the template's text, so a later change to a template reaches only later rows.
 
 A template is `templates/<name>.yaml` in the factory repo, bundled into the CLI: `vars` (`name`, `required` or
@@ -173,7 +176,7 @@ that value, and a var with `values` takes only those.
 
 | Template | Vars | Rows |
 |-|-|-|
-| `read` | `build`, `figure` | A measurement that `needs` its build and 7 days; `factory plan check` warns when another row of the folder waits for it |
+| `read` | `build`, `figure` | A measurement (`measures` is the figure) that `needs` its build and 7 days; `factory plan check` warns when another row of the folder waits for it |
 | `library-release` | `library`, `version`, `consumers` (repeated, optional), `major` (`yes` or `no`), `by` (on a major: the gate's date) | The release (an owner gate on a major), then a bump per consumer behind a release gate. Pass no `consumers` when the release files the bumps itself (the basalt libraries: their release target files one bump Issue per consumer), and the release row is written alone. Write it in the library's repo |
 | `expand-contract` | `subject`, `repo` | Expand, switch (with its rollback), contract 7 days after the switch |
 | `cutover` | `subject`, `repo` | Runbook, cutover, archive 7 days after it, removal 30 days after the archive |
@@ -183,7 +186,9 @@ The facts are a skeleton: fill each `<...>` before the plan lands.
 `factory plan check` takes the folder (`docs/plan`), one plan (`docs/plan/<plan>`) or a file inside one; with no path it
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
 with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's open rows (`seats (plan <plan>)`, the lines below). Every error of the folder prints, in whatever plan it sits; a reference to a row it
-cannot find is a warning, since the row's plan may not be merged yet.
+cannot find is a warning, since the row's plan may not be merged yet. It expects `name`, `about` and `outcome` in the
+`plan.md` of any plan with an open row file. None of the three is a warning; some but not all, or an outcome of more than
+one sentence, is an error. A plan with no open row file is not asked.
 
 The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
 has no row order, so folder rows file by plan, then key, after the file's own rows, each after the rows of the same pass it

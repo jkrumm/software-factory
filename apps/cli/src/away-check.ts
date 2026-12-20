@@ -258,7 +258,11 @@ async function supply(context: AwayCheckContext): Promise<AwayLineResult> {
   const why = `${plural(rows, 'row')} not done, ${perDay.toFixed(0)} shipped per day: ${cover.toFixed(1)} days of ${SUPPLY_DAYS}`
   return cover >= SUPPLY_DAYS
     ? done('supply', why)
-    : needed('supply', why, 'factory plan new <project>/<plan> (rows for the missing days)')
+    : needed(
+        'supply',
+        why,
+        'factory plan new <project>/<plan> --name <words> --outcome <sentence> (rows for the missing days)',
+      )
 }
 
 /** The away record holds his dates, a reach, a work-repo rule and a credit cap, and ends when he is back. */

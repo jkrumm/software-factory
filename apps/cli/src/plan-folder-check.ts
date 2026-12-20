@@ -122,6 +122,36 @@ async function folderFiles(
   return { files, misplaced, unreadable }
 }
 
+/** An outcome is one sentence: no line break, and nothing after a sentence's end. */
+export const oneSentence = (text: string): boolean => !/[\r\n]|[.!?]\s+\S/.test(text)
+
+/** How a plan with open rows and none of name, about and outcome is told; an error once every open plan carries them. */
+const ALL_MISSING_LEVEL: PlanProblem['level'] = 'warning'
+
+/** What a `plan.md` lacks of name, about and outcome. Only a plan with an open row file is asked: a done one is history. */
+function namingProblems(path: string, front: PlanMdFront, files: readonly string[]): PlanProblem[] {
+  if (!files.some((other) => dirname(other) === dirname(path) && /\.ya?ml$/.test(other))) return []
+  const fields = ['name', 'about', 'outcome'] as const
+  const named = fields.filter((field) => front[field] !== undefined)
+  if (named.length === 0) {
+    const message = 'plan.md has no name, about or outcome: add all three (docs/plan.md "The plan folder")'
+    return [{ file: path, level: ALL_MISSING_LEVEL, message }]
+  }
+  const problems: PlanProblem[] = []
+  if (named.length < fields.length) {
+    const missing = fields.filter((field) => front[field] === undefined)
+    const message = `plan.md names ${named.join(' and ')} but not ${missing.join(' and ')}: a plan names name, about and outcome together`
+    problems.push({ file: path, level: 'error', message })
+  }
+  if (front.outcome !== undefined && !oneSentence(front.outcome))
+    problems.push({
+      file: path,
+      level: 'error',
+      message: 'outcome is one sentence: this holds more than one, or a line break',
+    })
+  return problems
+}
+
 /**
  * Checks a plan folder with the one parse of it (`parsePlanFolder`). The whole folder is read even for one plan, because a
  * key and a wait span plans: every error prints, whatever plan it sits in; counts and warnings are the target's.
@@ -150,7 +180,10 @@ export async function checkFolder(input: {
   const found = [
     ...misplaced,
     ...folder.problems,
-    ...planMds.flatMap((entry) => parsePlanFolder({ files: new Map([entry]) }).problems),
+    ...planMds.flatMap((entry) => {
+      const { plan, problems } = parsePlanFolder({ files: new Map([entry]) })
+      return plan === null ? problems : [...problems, ...namingProblems(entry[0], plan.front, [...files.keys()])]
+    }),
   ]
   const scope = target.plan === null ? '' : `${target.plan}${sep}`
   const place = (level: PlanProblem['level']) =>

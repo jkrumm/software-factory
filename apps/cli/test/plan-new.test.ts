@@ -43,8 +43,13 @@ async function repoNamed(name: string): Promise<string> {
 const read = async (repo: string, path: string): Promise<unknown> =>
   parse(await Bun.file(join(repo, 'docs', 'plan', path)).text())
 
-const NEW = ['plan', 'new', 'software-factory/demo']
-const READ = [...NEW, '--template', 'read', '--var', 'build=demo-build', '--var', 'figure=lead time']
+const ADD = ['plan', 'new', 'software-factory/demo']
+const WORDS = ['--name', 'Demo plan', '--outcome', 'The demo runs.']
+const NEW = [...ADD, ...WORDS]
+const FROM_READ = ['--template', 'read', '--var', 'build=demo-build', '--var', 'figure=lead time']
+const READ = [...NEW, ...FROM_READ]
+/** A read row into a plan that is there, which takes no words. */
+const MORE = [...ADD, ...FROM_READ]
 
 describe('factory plan new', () => {
   test('without a template writes plan.md alone, which passes the check', async () => {
@@ -54,6 +59,67 @@ describe('factory plan new', () => {
     expect(made.out).toContain('wrote: docs/plan/demo/plan.md')
     expect((await cli(['plan', 'check'], repo)).code).toBe(0)
     expect((await cli(NEW, repo)).code).toBe(2)
+    expect((await cli(ADD, repo)).code).toBe(2)
+    const refused = await cli([...MORE, '--about', 'argo'], repo)
+    expect(refused.code).toBe(2)
+    expect(refused.err).toContain('are for a new plan')
+  })
+
+  test('a new plan.md names the project by default, and each named one once', async () => {
+    const repo = await repoNamed('software-factory')
+    await cli(NEW, repo)
+    const md = await Bun.file(join(repo, 'docs', 'plan', 'demo', 'plan.md')).text()
+    expect(parse(md.split('---')[1] ?? '')).toEqual({
+      product: 'software-factory',
+      name: 'Demo plan',
+      about: ['software-factory'],
+      outcome: 'The demo runs.',
+      title: 'The demo runs.',
+    })
+    const other = await repoNamed('software-factory')
+    await cli([...NEW, '--about', 'argo', '--about', 'argo', '--about', 'basalt-ui'], other)
+    expect(await Bun.file(join(other, 'docs', 'plan', 'demo', 'plan.md')).text()).toContain(
+      'about:\n  - argo\n  - basalt-ui\n',
+    )
+  })
+
+  test('a new plan without name or outcome, or with more than one sentence, writes nothing', async () => {
+    const repo = await repoNamed('software-factory')
+    for (const words of [
+      ['--outcome', 'The demo runs'],
+      ['--name', 'Demo plan'],
+      ['--name', 'Demo plan', '--outcome', 'The demo runs. And it stays.'],
+      ['--name', 'A far too long name', '--outcome', 'The demo runs'],
+    ])
+      expect((await cli([...ADD, ...words, ...FROM_READ], repo)).code).toBe(2)
+    expect(await Bun.file(join(repo, 'docs', 'plan', 'demo', 'demo-read.yaml')).exists()).toBe(false)
+    expect(await Bun.file(join(repo, 'docs', 'plan', 'demo', 'plan.md')).exists()).toBe(false)
+  })
+
+  test('plan check asks a plan with open rows for name, about and outcome', async () => {
+    const repo = await repoNamed('software-factory')
+    const plan = join(repo, 'docs', 'plan', 'demo')
+    await mkdir(join(plan, 'done'), { recursive: true })
+    await writeFile(join(plan, 'done', 'demo-old.yaml'), 'issue: 4\n')
+    const check = async (front: string) => {
+      await writeFile(join(plan, 'plan.md'), `---\nproduct: software-factory\ntitle: T\n${front}---\n`)
+      return cli(['plan', 'check'], repo)
+    }
+    expect((await check('')).out).not.toContain('has no name, about or outcome')
+    expect((await check('name: Demo\n')).code).toBe(0)
+    await writeFile(join(plan, 'demo-next.yaml'), 'title: Next\nfacts: {}\n')
+    const none = await check('')
+    expect(none.code).toBe(0)
+    expect(none.out).toContain('warning: plan.md has no name, about or outcome')
+    const partial = await check('name: Demo\n')
+    expect(partial.code).toBe(2)
+    expect(partial.out).toContain('plan.md names name but not about and outcome')
+    const two = await check('name: Demo\nabout: [software-factory]\noutcome: It runs. It stays.\n')
+    expect(two.code).toBe(2)
+    expect(two.out).toContain('outcome is one sentence')
+    const whole = await check('name: Demo\nabout: [software-factory]\noutcome: It runs.\n')
+    expect(whole.code).toBe(0)
+    expect(whole.out).not.toContain('plan.md')
   })
 
   test('the read template writes a stamped row that passes the check', async () => {
@@ -64,6 +130,7 @@ describe('factory plan new', () => {
     expect(await read(repo, 'demo/demo-read.yaml')).toMatchObject({
       needs: [{ row: 'demo-build', days: 7 }],
       template: stampOf('read', TEMPLATES.read ?? ''),
+      measures: 'lead time',
       facts: { what: 'Figure: lead time' },
     })
     expect(stampOf('read', TEMPLATES.read ?? '')).toMatch(/^read@[0-9a-f]{7}$/)
@@ -79,7 +146,7 @@ describe('factory plan new', () => {
     await writeFile(join(repo, 'docs', 'plan.yaml'), 'version: 1\nrows:\n  - {key: demo-read-2, issue: 5}\n')
     const made = await cli(READ, repo)
     expect(made.out).toContain('key demo-read is taken: written as demo-read-3')
-    const again = await cli(READ, repo)
+    const again = await cli(MORE, repo)
     expect(again.out).toContain('written as demo-read-4')
     expect((await cli(['plan', 'check'], repo)).code).toBe(0)
   })
@@ -111,7 +178,7 @@ describe('factory plan new', () => {
       [...NEW, '--template', 'read', '--var', 'build=demo-build'],
       [...READ, '--var', 'nope=1'],
       [...NEW, '--template', 'toString'],
-      ['plan', 'new', 'other/demo'],
+      ['plan', 'new', 'other/demo', ...WORDS],
     ])
       expect((await cli(argv, repo)).code).toBe(2)
     expect(await Bun.file(join(repo, 'docs', 'plan', 'demo', 'plan.md')).exists()).toBe(false)

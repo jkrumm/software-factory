@@ -76,9 +76,11 @@ describe('factory plan check', () => {
     expect(result.out).toContain(`ok: ${result.path}, 4 rows`)
     const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan'), '--format', 'json'])
     expect(own.code).toBe(0)
-    // opus rows without a seat.why are warned about, never refused; nothing else warns
+    // opus rows without a seat.why, unnamed older plans and a build that waits for a read on purpose are warned about,
+    // never refused; nothing else warns
     const { warnings } = JSON.parse(own.out) as { warnings: string[] }
-    expect(warnings.filter((warning) => !warning.includes('seat.why'))).toEqual([])
+    const known = ['seat.why', 'has no name, about or outcome', 'waits for read row']
+    expect(warnings.filter((warning) => !known.some((part) => warning.includes(part)))).toEqual([])
   })
 
   test('a one-line fact with a colon is a syntax error at its line, with the quoting hint', async () => {
@@ -672,7 +674,7 @@ describe('rebasing the plan file', () => {
 describe('factory plan check on a folder', () => {
   const rowFile = (extra: string[] = []) => ['title: A row', ...extra, 'facts:', '  why: because', ''].join('\n')
   const doneFile = (extra: string[] = []) => rowFile(['issue: 7', 'outcome: done', ...extra])
-  const planMd = '---\nproduct: p\ntitle: t\n---\nbody\n'
+  const planMd = '---\nproduct: p\ntitle: t\nname: n\nabout: [p]\noutcome: o\n---\nbody\n'
 
   async function repo(name: string, files: Record<string, string>) {
     const root = join(dir, name)
@@ -852,7 +854,10 @@ describe('factory plan check on a folder: the seats of its open rows', () => {
   async function folderPlan(root: string, name: string, rows: { key: string; [field: string]: unknown }[]) {
     const plan = join(root, 'docs', 'plan', name)
     await mkdir(plan, { recursive: true })
-    await writeFile(join(plan, 'plan.md'), `---\nproduct: ${name}\ntitle: ${name}\n---\n`)
+    await writeFile(
+      join(plan, 'plan.md'),
+      `---\nproduct: ${name}\ntitle: ${name}\nname: ${name}\nabout: [${name}]\noutcome: ${name}\n---\n`,
+    )
     for (const { key, ...body } of rows) await writeFile(join(plan, `${key}.yaml`), JSON.stringify(body, null, 2))
     return plan
   }
