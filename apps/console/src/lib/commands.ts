@@ -74,7 +74,7 @@ export function consoleCommands({
       keywords: ['refresh'],
     },
     'page.filter': {
-      label: "Focus the page's filter, or search where it has none",
+      label: 'Focus search or filter',
       chord: '/',
       group: 'Anywhere',
       listed: false,
@@ -84,7 +84,7 @@ export function consoleCommands({
     },
     // on a page of one thing; an open panel, popup or field keeps its own Escape
     'page.back': {
-      label: 'Go back from a page',
+      label: 'Go back',
       chord: 'Escape',
       group: 'Anywhere',
       listed: false,

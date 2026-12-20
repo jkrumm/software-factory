@@ -135,7 +135,7 @@ export function Subscriptions({ query, lane, now }: { query: UseQueryResult<Acco
           </ul>
         )}
         <DataTable table={table} />
-        {quota === '–' ? null : <Facts rows={[{ label: 'Quota used at reset, last 7 days', value: quota }]} />}
+        {quota === '–' ? null : <Facts rows={[{ label: 'Quota used at reset', value: quota }]} />}
         {off.length === 0 ? null : (
           <p className="text-sm text-muted-foreground">Not in service: {off.map((account) => account.id).join(', ')}</p>
         )}

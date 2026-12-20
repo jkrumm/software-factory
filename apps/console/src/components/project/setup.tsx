@@ -45,10 +45,10 @@ export function RepoFacts({ page, now }: { page: ProjectPageModel; now: number }
             layout="stacked"
             columns={4}
             rows={[
-              { label: 'Windows that ended in a merge', value: `${merge.merges} of ${merge.windows}` },
+              { label: 'Windows merged', value: `${merge.merges} of ${merge.windows}` },
               { label: 'Window held, median', value: `${merge.holdMedianMinutes} min` },
-              { label: 'Wait for a window, median', value: `${merge.waitMedianMinutes} min` },
-              { label: '9 in 10 waits are under', value: `${Math.ceil(merge.waitP90Minutes)} min` },
+              { label: 'Median window wait', value: `${merge.waitMedianMinutes} min` },
+              { label: '90% of waits under', value: `${Math.ceil(merge.waitP90Minutes)} min` },
             ]}
           />
         </Section>

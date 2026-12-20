@@ -193,7 +193,7 @@ function Reasons({ model }: { model: Model }) {
     <Part title="What each reason cost" summary={model.answers.queue.sentence} words={['binding reason']}>
       <Records
         id="reasons"
-        label="Hours in the queue by reason"
+        label="Queue hours by reason"
         columns={REASON_COLUMNS}
         rows={rows}
         rowId={(r) => r.kind}
@@ -226,7 +226,7 @@ function LeadTime({ model }: { model: Model }) {
     >
       <Records
         id="lead-time"
-        label="Where a lead's time goes"
+        label="Lead time split"
         columns={SPLIT_COLUMNS}
         rows={rows}
         rowId={(r) => r.key}
@@ -466,7 +466,7 @@ function RemoteSteps({ model }: { model: Model }) {
       {projects.length === 0 ? null : (
         <Records
           id="remote-projects"
-          label="One row per project that declares a step remote or is admitted"
+          label="Projects with remote steps"
           columns={REMOTE_PROJECT_COLUMNS}
           rows={projects.map((p) => ({
             project: p.project,
@@ -481,7 +481,7 @@ function RemoteSteps({ model }: { model: Model }) {
       )}
       <Records
         id="remote-steps"
-        label="One row per step declared remote"
+        label="Remote steps"
         columns={REMOTE_STEP_COLUMNS}
         rows={steps.map((r) => ({
           step: r.step,
@@ -569,7 +569,7 @@ function CapacityLoop({ model }: { model: CapacityLoopModel }) {
               label: 'Issues closed',
               value: `${perDayWords(model.throughput.total, model.days)} (${model.throughput.total})`,
             },
-            { label: 'Minutes over the load ceiling', value: String(model.minutesOverCeiling.total) },
+            { label: 'Minutes over load ceiling', value: String(model.minutesOverCeiling.total) },
             {
               label: 'Test slot wait',
               value:
@@ -583,7 +583,7 @@ function CapacityLoop({ model }: { model: CapacityLoopModel }) {
       <Part title="Steps by peak memory" summary="Test-slot steps with the largest peak memory in the window">
         <Records
           id="top-steps"
-          label="Test-slot steps with the largest peak memory in the window"
+          label="Peak memory by step"
           columns={TOP_STEP_COLUMNS}
           rows={model.topSteps.map((s) => ({
             name: s.name,
@@ -603,7 +603,7 @@ function CapacityLoop({ model }: { model: CapacityLoopModel }) {
       >
         <Records
           id="edges"
-          label="After edges the factory added, by who added them"
+          label="After-edges by author"
           columns={EDGE_COLUMNS}
           rows={model.edges.bySource.map((s) => ({
             source: s.source,

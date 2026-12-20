@@ -148,14 +148,14 @@ test('the queue detail lists each reason with its hours', async ({ page, apiUrl 
   const model = await read(apiUrl, 24)
   await page.goto('/factory')
   await open(page, /^Queue and lead time/)
-  const rows = table(page, 'Hours in the queue by reason').locator('tbody tr')
+  const rows = table(page, 'Queue hours by reason').locator('tbody tr')
   await expect(rows).toHaveCount(model.answers.queue.byReason.length)
   for (const reason of model.answers.queue.byReason) {
     const line = rows.filter({ hasText: limitName(reason.kind) })
     await expect(line).toContainText(hoursWords(reason.hours))
   }
   if (model.lead.closed === 0) await expect(page.getByText('No Issue with a lead closed in this window.')).toBeVisible()
-  else await expect(table(page, "Where a lead's time goes")).toBeVisible()
+  else await expect(table(page, 'Lead time split')).toBeVisible()
 })
 
 test('the cost detail: the seven classes with the API figures, and a project opens its page', async ({
@@ -188,9 +188,7 @@ test('the scorecard, the improvements ledger and the capacity loop list what the
   await open(page, /^Improvements ledger/)
   await expect(table(page, 'Improvement findings').locator('tbody tr')).toHaveCount(model.improvements.length)
   await open(page, /^Capacity loop/)
-  await expect(
-    table(page, 'Test-slot steps with the largest peak memory in the window').locator('tbody tr'),
-  ).toHaveCount(loop.topSteps.length)
+  await expect(table(page, 'Peak memory by step').locator('tbody tr')).toHaveCount(loop.topSteps.length)
   await expect(page.getByText(`${loop.reaped.total} processes of closed attempts ended by the`)).toBeVisible()
 })
 

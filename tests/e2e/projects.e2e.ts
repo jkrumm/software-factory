@@ -335,7 +335,7 @@ test("the setup tab is the project.yaml as a described form with the schema's me
   await expect(repo).toContainText(model.branch ?? 'Not read yet')
   await expect(repo).toContainText('project.yaml read')
   expect(model.merge?.windows).toBeGreaterThan(0)
-  await expect(page.getByRole('region', { name: /^Merge windows/ })).toContainText('9 in 10 waits are under')
+  await expect(page.getByRole('region', { name: /^Merge windows/ })).toContainText('90% of waits under')
   await expect(page.getByText(/^Branch .*, read /)).toHaveCount(0)
   const form = page.getByRole('table', { name: 'project.yaml keys' })
   await expect(form.getByRole('row')).toHaveCount(setup.fields.length)

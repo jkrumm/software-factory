@@ -28,7 +28,7 @@ The one question: when does the factory run dry on the work actually queued, and
 - **Total.** All together as a range with the day it runs out (a lamp while it is under a day), leads running, Issues shipped
   in 24 h and in 7 days, and 14 daily shipped bars with their peak. The total is every lead's pace together, so one project can
   last longer than all; the card's info says so.
-- **Projects with no work left** are one closed line, shorter than every project below; it names the four that shipped most in 7
+- **Projects out of work** are one closed line, shorter than every project below; it names the four that shipped most in 7
   days. Opened, each has its `/plan` line and what it shipped.
 - **One row per project with work**, shortest first: name, leads running, ready, blocked, shipped in 7 days, a bar against one
   day (against the longest runway once one is past it) and the range. A project under a day reads as the line that plans it

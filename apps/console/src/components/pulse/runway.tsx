@@ -265,7 +265,7 @@ function Dry({ projects }: { projects: readonly RunwayProject[] }) {
     <Fold
       id="runway-dry"
       title={projects.length === 1 ? '1 project has no work' : `${projects.length} projects have no work`}
-      label="Projects with no work left"
+      label="Projects out of work"
       projects={projects}
     >
       {projects.map((project) => (
@@ -303,12 +303,7 @@ function Body({ model, now }: { model: RunwayModel; now: number }) {
           <Rows projects={shown} track={track} />
         </ul>
         {rest.length > 0 ? (
-          <Fold
-            id="runway-rest"
-            title={`${rest.length} more last longer`}
-            label="Projects with the longest runway"
-            projects={rest}
-          >
+          <Fold id="runway-rest" title={`${rest.length} more last longer`} label="Longest runways" projects={rest}>
             <Rows projects={rest} track={track} />
           </Fold>
         ) : null}
