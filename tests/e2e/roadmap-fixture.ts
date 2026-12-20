@@ -8,7 +8,21 @@ const dayOf = (now: number, back: number): string => new Date(now - back * DAY).
 const closes = (now: number, byBack: Record<number, number>): { day: string; rows: number }[] =>
   Array.from({ length: 14 }, (_, at) => ({ day: dayOf(now, 13 - at), rows: byBack[13 - at] ?? 0 }))
 
-const plan = (over: Record<string, unknown>) => ({
+const plan = (
+  over: {
+    rows: { done: number; inWork: number; waiting: number; held: number; total: number }
+    title?: string
+  } & Record<string, unknown>,
+) => ({
+  name: over.title,
+  about: [],
+  unknownAbout: [],
+  outcome: null,
+  phase: 'building',
+  built: over.rows.done,
+  buildTotal: over.rows.total,
+  proofDate: null,
+  measures: [],
   shelved: false,
   chunks: [],
   closed: [],
@@ -119,6 +133,7 @@ export const manyPlansOf = (now: number) => {
     plan: `${product}/plan-${at}`,
     product,
     title: `Plan ${at + 1}: usage and quota, cheaper judges and one self-healing source`,
+    name: `Plan ${at + 1}`,
     // work past the last day and a read with no date: the estimate runs to the axis's end beside the count
     estimateDays: 40,
     marks: [{ kind: 'date', row: `read-${at}`, title: 'Read it', at: null, days: null, ref: null, default: null }],

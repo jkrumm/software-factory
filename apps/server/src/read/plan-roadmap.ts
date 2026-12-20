@@ -7,7 +7,9 @@ import {
   type PlanGraphNode,
   type PlanRoadmapEntry,
   type PlanRoadmapMark,
+  type PlanRoadmapMeasure,
   type PlanRoadmapModel,
+  type PlanRoadmapPhase,
   type PlanRoadmapState,
   pulseStateOf,
 } from '@software-factory/contract'
@@ -15,24 +17,21 @@ import { Gate } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { PlanStatus } from '../kernel/plan-status.ts'
-import {
-  type HorizonOptions,
-  pathDaysOf,
-  type PathNode,
-  productOfPlan,
-  readPlans,
-  readSlate,
-  type SlateOf,
-} from './horizon.ts'
+import { type HorizonOptions, pathDaysOf, type PathNode, readPlans, readSlate, type SlateOf } from './horizon.ts'
 import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
+import { productOfAbout } from './products.ts'
+import { loadProjects } from './project-page.ts'
+import { readDrains } from './roadmap.ts'
 
 /**
- * The roadmap by plan (`read plan-roadmap`): each plan with an open row, read off the live chain (`readPlanGraph`): its rows
- * by where they stand, its chunks, the rows it closed per day, the days of its critical path and the gates and dates ahead.
+ * The roadmap by plan (`read plan-roadmap`): each plan with an open row, read off the live chain (`readPlanGraph`): what it
+ * builds and its phase, its rows by where they stand, its chunks, the rows it closed per day, the days of its critical path and the gates and dates ahead.
  * `planRoadmapOf` is pure over facts; `readPlanRoadmap` reads them. A work repo is on none of it.
  */
 
 const DAY_MS = 86_400_000
+/** the drains' key of the whole queue (`WHOLE_QUEUE` of the capacity domain) */
+const WHOLE_QUEUE = ''
 /** a seat's median working minutes over this are one day of the plan's critical path, as the horizon counts them */
 const DAY_MINUTES = 1440
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
@@ -53,6 +52,15 @@ export interface PlanRoadmapFacts {
   plan: string
   product: string
   title: string
+  name: string
+  /** the projects it builds, work projects left out */
+  about: readonly string[]
+  unknownAbout: readonly string[]
+  outcome: string | null
+  /** every project it builds, or the whole queue, is drained */
+  drained: boolean
+  /** the read rows by key: the figure the row names, null when only its template says it reads */
+  measures: ReadonlyMap<string, string | null>
   status: Exclude<PlanStatus, 'closed'>
   graph: PlanGraphModel
   /** when each closed Issue closed, the plan's and those its rows wait for */
@@ -93,7 +101,34 @@ function closesOf(now: Date, closed: readonly Date[]): PlanRoadmapEntry['closed'
   return days.map((day) => ({ day, rows: closed.filter((at) => dayOf(at) === day).length }))
 }
 
-function inspect(facts: PlanRoadmapFacts, now: Date) {
+/** A plan's build and read rows: its phase and what is left to read. */
+function progressOf(
+  facts: PlanRoadmapFacts,
+  counted: readonly { node: PlanGraphNode; standing: Standing }[],
+  marks: readonly PlanRoadmapMark[],
+): Pick<PlanRoadmapEntry, 'phase' | 'built' | 'buildTotal' | 'proofDate' | 'measures'> {
+  const reads = (node: PlanGraphNode): boolean => node.key !== null && facts.measures.has(node.key)
+  const build = counted.filter(({ node }) => !reads(node))
+  const built = build.filter((one) => one.standing === 'done').length
+  // the marks are sorted by date, so the last dated one of a row is its latest
+  const dateOfRow = new Map(
+    marks.flatMap((mark) => (mark.kind === 'date' && mark.row && mark.at ? [[mark.row, mark.at] as const] : [])),
+  )
+  const measures: PlanRoadmapMeasure[] = counted.flatMap(({ node, standing }) =>
+    standing === 'done' || node.key === null || !reads(node)
+      ? []
+      : [{ row: node.key, figure: facts.measures.get(node.key) ?? node.title, at: dateOfRow.get(node.key) ?? null }],
+  )
+  let phase: PlanRoadmapPhase = 'building'
+  if (facts.status !== 'active' || facts.drained) phase = 'paused'
+  else if (built === build.length) phase = 'proving'
+  const dates = measures.flatMap((measure) => (measure.at ? [Date.parse(measure.at)] : []))
+  const proofDate = phase === 'proving' && dates.length > 0 ? new Date(Math.max(...dates)).toISOString() : null
+  return { phase, built, buildTotal: build.length, proofDate, measures }
+}
+
+/** The entry of a plan; null when it has no open row. */
+function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
   const { graph, closedAt, gates } = facts
   const legacy = facts.plan.endsWith('/plan.yaml')
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
@@ -245,10 +280,15 @@ function inspect(facts: PlanRoadmapFacts, now: Date) {
     facts.status !== 'active' || classes.held > 0 || marks.some((mark) => mark.kind === 'owner' && mark.at === null)
   const estimateDays = unknown ? null : round(Math.max(...open.map(({ node }) => finish(node.id))))
 
-  const entry: PlanRoadmapEntry = {
+  return {
     plan: facts.plan,
     product: facts.product,
     title: facts.title,
+    name: facts.name,
+    about: [...facts.about],
+    unknownAbout: [...facts.unknownAbout],
+    outcome: facts.outcome,
+    ...progressOf(facts, counted, marks),
     shelved: facts.status === 'shelved',
     state,
     rows: {
@@ -264,51 +304,26 @@ function inspect(facts: PlanRoadmapFacts, now: Date) {
     pending,
     marks,
   }
-  const next = marks.flatMap((mark) => (mark.kind === 'date' && mark.at ? [Date.parse(mark.at)] : []))
-  return {
-    entry,
-    allDated,
-    next: next.length === 0 ? null : Math.min(...next),
-  }
 }
 
-/** The roadmap of the plans given, in their order: entries for those with an open row, the date-only ones folded. */
+/** The roadmap of the plans given, in their order: an entry for each with an open row. */
 export function planRoadmapOf(input: { now: Date; plans: readonly PlanRoadmapFacts[] }): PlanRoadmapModel {
-  const entries: PlanRoadmapEntry[] = []
-  const folded: { plans: string[]; items: PlanRoadmapModel['folded']['items']; next: number | null } = {
-    plans: [],
-    items: [],
-    next: null,
-  }
-  for (const facts of input.plans) {
-    const seen = inspect(facts, input.now)
-    if (!seen) continue
-    if (seen.allDated && facts.status === 'active') {
-      folded.plans.push(facts.plan)
-      folded.items.push({
-        plan: facts.plan,
-        title: seen.entry.title,
-        rows: { done: seen.entry.rows.done, total: seen.entry.rows.total },
-        next: seen.next === null ? null : new Date(seen.next).toISOString(),
-      })
-      if (seen.next !== null) folded.next = Math.min(folded.next ?? Infinity, seen.next)
-      continue
-    }
-    entries.push(seen.entry)
-  }
   return {
     at: input.now.toISOString(),
-    entries,
-    folded: {
-      count: folded.plans.length,
-      items: folded.items,
-      next: folded.next === null ? null : new Date(folded.next).toISOString(),
-      plans: folded.plans,
-    },
+    entries: input.plans.flatMap((facts) => entryOf(facts, input.now) ?? []),
+    folded: { count: 0, items: [], next: null, plans: [] },
   }
 }
 
-const TitleRow = z.object({ id: z.string(), title: z.string().nullable() })
+const PlanRow = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  name: z.string().nullable(),
+  about: z.array(z.string()).nullable().catch(null),
+  outcome: z.string().nullable(),
+})
+/** What a stored row file says about reading a build: the two fields `isReadRow` judges. */
+const MeasureHead = z.object({ measures: z.string().optional(), template: z.string().optional() })
 const GateRow = z.object({
   issue_id: z.string(),
   kind: z.enum(['date', 'release', 'owner', 'pr']),
@@ -321,6 +336,19 @@ const CloseRow = z.object({ issue_id: z.string(), at: z.date() })
 const dateOf = (value: string): Date | null => {
   const at = notBeforeMs(value)
   return Number.isNaN(at) ? null : new Date(at)
+}
+
+/** The read rows of a project's row files, with the figure each names. */
+function measuresOf(rows: readonly { key: string; head: unknown }[]): PlanRoadmapFacts['measures'] {
+  return new Map(
+    rows.flatMap(({ key, head }): [string, string | null][] => {
+      const parsed = MeasureHead.safeParse(head)
+      if (!parsed.success) return []
+      const { measures, template } = parsed.data
+      if (measures) return [[key, measures]]
+      return template?.split('@')[0] === 'read' ? [[key, null]] : []
+    }),
+  )
 }
 
 /** What a stored row file writes about its gates, as a gate fact. */
@@ -337,7 +365,7 @@ function writtenGates(head: unknown): GateFact[] {
 
 /**
  * The roadmap over the database: the plans of the slate that are not closed and hold an open row or Issue, each read off the
- * live chain. Plans are named by `plan.md` title, a legacy `plan.yaml` by its product. Read-only SQL.
+ * live chain. Plans are named by `plan.md` `name`, else title; a legacy `plan.yaml` by its product. Read-only SQL.
  */
 export async function readPlanRoadmap(
   sql: SQL,
@@ -375,8 +403,10 @@ export async function readPlanRoadmap(
       graphs.flatMap(({ graph }) => [...graph.nodes.map((node) => node.id), ...graph.edges.map((edge) => edge.from)]),
     ),
   ].filter((id) => id.startsWith('issue_'))
-  const [titles, gateRows, closeRows] = await Promise.all([
-    sql`SELECT id, title FROM factory.plans` as Promise<unknown[]>,
+  const [planRows, projects, drains, gateRows, closeRows] = await Promise.all([
+    sql`SELECT id, title, name, about, outcome FROM factory.plans` as Promise<unknown[]>,
+    loadProjects(sql),
+    readDrains(sql, now),
     issueIds.length === 0
       ? []
       : (sql`
@@ -390,7 +420,8 @@ export async function readPlanRoadmap(
           WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.issue_id IN ${sql(issueIds)}
           GROUP BY e.issue_id` as Promise<unknown[]>),
   ])
-  const titleOf = new Map(titles.map((raw) => TitleRow.parse(raw)).map((row) => [row.id, row.title] as const))
+  const planOf = new Map(planRows.map((raw) => PlanRow.parse(raw)).map((row) => [row.id, row] as const))
+  const workOf = new Map(projects.map((project) => [project.name, project.work] as const))
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
   const stored = new Map<string, GateFact[]>()
   for (const row of gateRows.map((raw) => GateRow.parse(raw))) {
@@ -406,8 +437,9 @@ export async function readPlanRoadmap(
   return planRoadmapOf({
     now,
     plans: graphs.map(({ plan, graph }) => {
-      const [project = '', name = ''] = plan.plan.split('/')
-      const heads = new Map((shared.folderRows.get(project) ?? []).map((row) => [row.key, row.head] as const))
+      const [project = '', folder = ''] = plan.plan.split('/')
+      const rows = shared.folderRows.get(project) ?? []
+      const heads = new Map(rows.map((row) => [row.key, row.head] as const))
       const gates = new Map<string, readonly GateFact[]>()
       for (const node of graph.nodes) {
         if (node.closed) continue
@@ -417,11 +449,22 @@ export async function readPlanRoadmap(
             : (stored.get(node.id) ?? [])
         if (own.length > 0) gates.set(node.id, own)
       }
-      const product = productOfPlan(found.read.products, plan.plan)
+      const synced = planOf.get(plan.plan)
+      const named = synced?.about ?? [project]
+      const about = named.filter((one) => workOf.get(one) === false)
+      const built = about.length > 0 ? about : [project]
+      const product = productOfAbout(found.read.products, { about, project })
+      const title = folder === 'plan.yaml' ? product : (synced?.title ?? folder)
       return {
         plan: plan.plan,
         product,
-        title: name === 'plan.yaml' ? product : (titleOf.get(plan.plan) ?? name),
+        title,
+        name: synced?.name ?? title,
+        about,
+        unknownAbout: named.filter((one) => !workOf.has(one)),
+        outcome: synced?.outcome ?? null,
+        drained: drains.has(WHOLE_QUEUE) || built.every((one) => drains.has(one)),
+        measures: measuresOf(rows),
         status: plan.status,
         graph,
         closedAt,

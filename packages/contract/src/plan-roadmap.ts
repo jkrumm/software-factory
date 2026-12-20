@@ -3,8 +3,8 @@ import { PLAN_GATE_KINDS } from './read-models.ts'
 
 /**
  * The roadmap by plan (`GET /v1/plan-roadmap`, `read plan-roadmap`, `readPlanRoadmap` of `apps/server/src/read/plan-roadmap.ts`):
- * one entry per plan that has an open row, with where it stands, what it holds and what lies ahead. A plan whose open rows
- * all wait on a date is no entry: it is counted in `folded`. A work repo is on it for no caller.
+ * one entry per plan that has an open row, with what it builds, its phase, where it stands, what it holds and what lies
+ * ahead. A work repo is on it for no caller.
  */
 
 /** The days of closes an entry carries, today included. */
@@ -26,6 +26,25 @@ export const PLAN_ROADMAP_STATES = [
   'done',
 ] as const
 export type PlanRoadmapState = (typeof PLAN_ROADMAP_STATES)[number]
+
+/**
+ * What a plan is at, derived and the first that fits: `paused` (the owner paused or shelved it, or every project it builds is
+ * drained), `proving` (no build row is open: what is left reads what was built), `building`. `done` is a plan with no open
+ * row; no entry has it while an entry needs an open row.
+ */
+export const PLAN_ROADMAP_PHASES = ['building', 'proving', 'paused', 'done'] as const
+export type PlanRoadmapPhase = (typeof PLAN_ROADMAP_PHASES)[number]
+
+/** One open read row of a plan: the figure it measures and when it is read. */
+export const PlanRoadmapMeasure = z.strictObject({
+  /** the row's key */
+  row: z.string(),
+  /** the row's `measures`; its title when it came from the `read` template and names none */
+  figure: z.string(),
+  /** its latest date; null when none is known */
+  at: z.string().nullable().describe('an ISO timestamp'),
+})
+export type PlanRoadmapMeasure = z.infer<typeof PlanRoadmapMeasure>
 
 /** What lies ahead of a plan: a gate or a date that holds one of its rows. */
 export const PlanRoadmapMark = z.strictObject({
@@ -58,6 +77,22 @@ export const PlanRoadmapEntry = z.strictObject({
   product: z.string(),
   /** the plan.md title; a legacy plan file is named by its product, a plan whose title is not stored yet by its folder */
   title: z.string(),
+  /** the plan.md `name`; `title` where it names none */
+  name: z.string(),
+  /** the projects the plan builds (`about` of plan.md, else its own project); a work project is left out */
+  about: z.array(z.string()),
+  /** the names of `about` no project has */
+  unknownAbout: z.array(z.string()),
+  /** the plan.md `outcome`; null when it says none */
+  outcome: z.string().nullable(),
+  phase: z.enum(PLAN_ROADMAP_PHASES),
+  /** the build rows done, of `buildTotal`: every counted row but the read rows (a legacy plan: all) */
+  built: z.number().int().min(0),
+  buildTotal: z.number().int().min(0),
+  /** while proving, the latest date of `measures`; else null */
+  proofDate: z.string().nullable().describe('an ISO timestamp'),
+  /** the open read rows */
+  measures: z.array(PlanRoadmapMeasure),
   /** the plan is shelved (its state is `paused`) */
   shelved: z.boolean(),
   state: z.enum(PLAN_ROADMAP_STATES),
@@ -92,7 +127,7 @@ export const PlanRoadmapModel = z
     at: z.string().describe('an ISO timestamp'),
     /** the plans with an open row, in the owner's order: the ranked plans first, then the rest by name */
     entries: z.array(PlanRoadmapEntry),
-    /** the plans whose every open row waits on a date, not drawn */
+    /** plans left out of `entries`; no plan is, so it is empty */
     folded: z.strictObject({
       count: z.number().int().min(0),
       /** each of them, with its title and rows, for a card that names it */

@@ -469,7 +469,7 @@ async function readOwnerGates(sql: SQL): Promise<RoadmapFacts['gates']> {
 }
 
 /** The owner's drains as the capacity use case reads them now: a drain past its end is no drain. */
-async function readDrains(sql: SQL, now: Date): Promise<RoadmapFacts['drains']> {
+export async function readDrains(sql: SQL, now: Date): Promise<RoadmapFacts['drains']> {
   const rows: unknown[] =
     await sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
   const live = liveQueueRows(DrainRows.parse(rows), now).filter((row) => row.state === 'drain')

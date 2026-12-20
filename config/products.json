@@ -1,3 +1,9 @@
 {
-  "products": [{ "name": "basalt", "repos": ["basalt-ui", "basalt-server", "basalt-config"] }]
+  "products": [
+    { "name": "Factory", "repos": ["software-factory"] },
+    { "name": "Agent stack", "repos": ["dotfiles"] },
+    { "name": "Iris", "repos": ["iris"] },
+    { "name": "basalt", "repos": ["basalt-ui", "basalt-server", "basalt-config"] },
+    { "name": "Planning Poker", "repos": ["free-planning-poker"] }
+  ]
 }
