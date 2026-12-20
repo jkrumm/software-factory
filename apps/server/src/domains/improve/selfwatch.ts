@@ -3,7 +3,6 @@ import {
   type HeartbeatFact,
   type HostMinute,
   type HungPass,
-  type IdleLead,
   type RegressionFact,
   type SelfwatchRow,
   subjectKeyOf,
@@ -68,33 +67,6 @@ export function waitFindings(waits: readonly WaitFact[], now: Date, graceMs: num
     })
   }
   return found
-}
-
-// ---- 4. lead_idle ---------------------------------------------------------------------------------------------------------
-
-/** A lead whose session has been quiet longer than the steward's threshold (`idleLeadMs`; `idleBackgroundMs` when it waits on background work). One in the merge line is not quiet. */
-export function idleFindings(
-  leads: readonly IdleLead[],
-  now: Date,
-  thresholds: { idleLeadMs: number; idleBackgroundMs: number },
-): Finding[] {
-  const limit = (lead: IdleLead) => (lead.background ? thresholds.idleBackgroundMs : thresholds.idleLeadMs)
-  return leads
-    .filter((lead) => !lead.inMergeLine && now.getTime() - lead.idleSince.getTime() > limit(lead))
-    .map((lead) => ({
-      kind: 'lead_idle' as const,
-      subject: lead.lead,
-      title: `Self-watch: lead ${spelled(lead.lead)} idle past the steward's threshold`,
-      facts: [
-        `${lead.issue} (${oneLine(lead.title, 200)}) is working, its lead ${lead.lead} reported nothing`,
-        `idle since ${iso(lead.idleSince)}`,
-        lead.background
-          ? `threshold: ${Math.round(thresholds.idleBackgroundMs / 60_000)} min (FACTORY_STEWARD_IDLE_BACKGROUND_MS), background work was in flight when its turn ended`
-          : `threshold: ${Math.round(thresholds.idleLeadMs / 60_000)} min (FACTORY_STEWARD_IDLE_MS)`,
-      ],
-      context: [`Now: ${iso(now)}`, `Idle for ${Math.floor((now.getTime() - lead.idleSince.getTime()) / 60_000)} min`],
-      reproduce: `factory issue show ${lead.issue}; factory read overview`,
-    }))
 }
 
 // ---- 5. inert_regression --------------------------------------------------------------------------------------------------
