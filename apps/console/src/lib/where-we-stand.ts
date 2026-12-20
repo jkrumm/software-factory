@@ -1,7 +1,8 @@
 import type { ArtifactList } from '@software-factory/contract'
 
 /** The view the factory files for the owner (the long form of the Pulse's plans) is found by this title, not by a stored id. */
-const TITLE = 'Where we stand'
+export const WHERE_WE_STAND = 'Where we stand'
+const TITLE = WHERE_WE_STAND
 
 /** The id of the newest live view of that title; null while none is filed. */
 export function whereWeStandOf(list: ArtifactList): string | null {

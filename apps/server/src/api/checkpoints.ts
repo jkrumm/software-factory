@@ -35,7 +35,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { type CheckpointError, type ErrandWritten, type ListedArtifact, PLAN_ANSWER } from '../app/checkpoints.ts'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
-import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer } from '../domains/checkpoints/artifact.ts'
+import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer, FORMATS } from '../domains/checkpoints/artifact.ts'
 import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
 import {
@@ -442,6 +442,8 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         const result = await uses.artifacts({
           ...(issueId ? { issueId } : {}),
           ...(query.kind ? { kind: query.kind } : {}),
+          ...(query.contentFormat ? { format: query.contentFormat } : {}),
+          ...(query.title ? { title: query.title } : {}),
           ...(query.retired === 'true' ? { retired: true } : {}),
           limit: query.limit ?? 50,
         })
@@ -455,6 +457,9 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         query: z.object({
           issue: z.string().meta(ISSUE_ID_META).optional(),
           kind: z.enum(ARTIFACT_KINDS).optional(),
+          contentFormat: z.enum(FORMATS).optional(),
+          /** the exact title: a lookup of one known artifact must not depend on how many newer ones exist */
+          title: z.string().min(1).max(300).optional(),
           /** `true` also lists the retired ones (`artifact retire`); they are hidden by default */
           retired: z.enum(['true', 'false']).optional(),
           limit: z.coerce.number().int().min(1).max(500).optional(),

@@ -248,6 +248,9 @@ export interface CheckpointStore {
   artifacts(filter: {
     issueId?: IssueId
     kind?: ArtifactKind
+    format?: Format
+    /** exact title */
+    title?: string
     retired?: boolean
     limit: number
   }): Promise<ArtifactRecord[]>

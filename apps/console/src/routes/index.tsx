@@ -15,7 +15,7 @@ import { useNow } from '@/lib/now'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { whereWeStandOf } from '@/lib/where-we-stand'
 import { workSearchOf } from '@/lib/work'
-import { useArtifactList } from '@/queries/palette'
+import { useWhereWeStandList } from '@/queries/palette'
 import { usePulse } from '@/queries/pulse'
 
 export const Route = createFileRoute('/')({
@@ -45,7 +45,7 @@ function Pulse() {
   const desk = size === 'expanded'
   // while the snapshot is restored no query has run: a block mounted then would read a query that is neither loading nor loaded
   const restoring = useIsRestoring()
-  const artifacts = useArtifactList().data
+  const artifacts = useWhereWeStandList().data
   const standing = artifacts ? whereWeStandOf(artifacts) : null
   // The page draws no band without the action. The tablet keeps every plan on one screen, so its band's height comes out of
   // the header's gaps and the one above the roadmap (`docs/design/pulse.md`).

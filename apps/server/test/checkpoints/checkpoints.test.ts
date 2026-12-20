@@ -731,6 +731,41 @@ describe('artifacts', () => {
     expect((await call(appOf(), shown.id, TOKENS.read)).status).toBe(404)
   })
 
+  test('the list finds one view by format and title however many newer artifacts there are, and leaves a retired one out', async () => {
+    const stores = postgresUnitOfWork(db.sql, (tx) => ({ checkpoints: postgresCheckpointStore(tx) }))
+    const file = (id: ArtifactId, title: string, format: 'view' | 'markdown', at: string) =>
+      stores.run(async ({ checkpoints }) => {
+        await checkpoints.insertArtifact({
+          id,
+          key: key('artifact-new', id),
+          issueId: null,
+          repo: 'example',
+          kind: 'report',
+          title,
+          format,
+          author: 'factory',
+          createdAt: new Date(at),
+        })
+        return ok(undefined)
+      })
+    const view = deps.ids.next('artifact')
+    const retired = deps.ids.next('artifact')
+    await file(retired, 'Where we stand', 'view', '2026-03-01T09:00:00Z')
+    await file(view, 'Where we stand', 'view', '2026-03-01T10:00:00Z')
+    await file(deps.ids.next('artifact'), 'Where we stand', 'markdown', '2026-03-01T11:00:00Z')
+    for (let n = 0; n < 5; n++) await file(deps.ids.next('artifact'), `Newer ${n}`, 'view', `2026-03-02T0${n}:00:00Z`)
+    await stores.run(async ({ checkpoints }) => {
+      await checkpoints.retireArtifact(retired, new Date('2026-03-01T09:30:00Z'))
+      return ok(undefined)
+    })
+
+    // five newer artifacts and a one-row window: the window alone would miss it
+    expect(value(await listArtifacts(deps, { limit: 1 }))[0]?.artifact.title).toBe('Newer 4')
+    const found = value(await listArtifacts(deps, { format: 'view', title: 'Where we stand', limit: 1 }))
+    expect(found.map((e) => e.artifact.id)).toEqual([view])
+    expect(value(await listArtifacts(deps, { title: 'Where we stand', limit: 50 }))).toHaveLength(2)
+  })
+
   test('the list carries revisions, open comments, the seen mark and who it is for; a collection carries them over its pages', async () => {
     const issueId = await workingIssue()
     const evidence = (title: string) =>
