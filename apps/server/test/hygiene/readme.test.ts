@@ -114,6 +114,11 @@ describe('claims', () => {
     ].join('\n')
     expect(readmeClaims(text).map((c) => c.value)).toEqual(['one', 'four'])
   })
+
+  test('a line with an info string inside a fence is code, not its closer: the paragraph after it is judged as prose', () => {
+    const text = ['```sh', '```js', 'make one', '```', '', 'Another repo runs `make gone` for this.'].join('\n')
+    expect(readmeClaims(text).map((c) => c.value)).toEqual(['one'])
+  })
 })
 
 describe('makeTargets', () => {
