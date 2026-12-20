@@ -13,6 +13,8 @@ import type { UnitOfWork } from './unit-of-work.ts'
 
 /** How long a sent batch may wait with no Issue and no holder before `routeUnrouted` takes it: the Send's own routing is under way. */
 const UNROUTED_GRACE_MS = 60_000
+/** What `Terminals.type` says of a terminal that has finished (adapters/hc/terminals.ts: "<terminal> has finished; nothing was typed"). */
+const FINISHED = /\bhas finished\b/
 /** How many marks a look reads at once. */
 const LOOK_LIMIT = 1_000
 
@@ -96,8 +98,11 @@ export function marksSend(deps: MarksSendDeps) {
       reportLine('warn', `marks: no note typed to ${terminal}: ${typed.error.detail}`, 'marks.hold_failed', {
         kind: typed.error.kind,
       })
-      // a finished terminal holds nothing: the hold ends, and the Issue is filed
-      if (typed.error.kind === 'gone') await read((store) => store.release(first.repo, clock.now()))
+      // A finished terminal holds nothing: the hold ends, and the Issue is filed. The hc adapter answers `gone` for a failed call
+      // too (adapters/hc/terminals.ts `asPortError`), and a hiccup must not end a hold that lives: only its "has finished" counts.
+      if (typed.error.kind === 'gone' && FINISHED.test(typed.error.detail)) {
+        await read((store) => store.release(first.repo, clock.now()))
+      }
       return false
     }
     if (typed.value !== 'typed') return false

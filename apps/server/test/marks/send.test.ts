@@ -204,6 +204,14 @@ describe('a Send with a hold', () => {
     expect(await store.liveHold(REPO, T0)).toBeNull()
   })
 
+  test('a failed call to the core answers gone too, and does not end a hold that lives', async () => {
+    await store.hold({ repo: REPO, terminal: 'terminal-1', at: T0 })
+    typing = () => err(portError('gone', 'hc did not answer'))
+    await draftsOn('/', 'make it smaller')
+    expect(value(await submit())).toMatchObject({ routed: 'issue', issue: 1 })
+    expect(await store.liveHold(REPO, T0)).not.toBeNull()
+  })
+
   test('a typing that fails files the Issue and keeps the hold', async () => {
     await store.hold({ repo: REPO, terminal: 'terminal-1', at: T0 })
     typing = () => err(portError('timeout', 'the core did not answer'))
