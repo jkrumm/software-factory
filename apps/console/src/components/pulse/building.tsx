@@ -46,7 +46,7 @@ function PlanLine({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
         {entry.outcome ? (
           <p
             data-testid="building-outcome"
-            className="line-clamp-2 break-words text-xs text-muted-foreground @wide:line-clamp-1"
+            className="line-clamp-2 wrap-anywhere text-xs text-muted-foreground @wide:line-clamp-1"
           >
             {entry.outcome}
           </p>
