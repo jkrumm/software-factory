@@ -682,6 +682,24 @@ describe('the GitHub red checks source', () => {
       expect(gh.received.filter((r) => r.signal.source === 'checks')).toEqual([])
     })
 
+    test('a skipped check run on the head says nothing, so an older green of its name still heals the subject', async () => {
+      const skipped = {
+        name: 'Semantic Release',
+        head_sha: SHA2,
+        status: 'completed',
+        conclusion: 'skipped',
+        html_url: 'https://github.com/o/r/actions/runs/100',
+      }
+      const d = dispatched(release('success'))
+      d.world.runs = [skipped]
+      const gh = setup({ projects: [WITH_CHECKS], answer: d.answer, subjects })
+      await gh.poller.pass()
+      const checks = gh.received.filter((r) => r.signal.source === 'checks')
+      expect(checks.map((r) => [r.alert?.subject, r.alert?.event, r.alert?.status])).toEqual([
+        ['o/r:Semantic Release', `up@${SHA1}:Semantic Release`, 'up'],
+      ])
+    })
+
     test('a subject with no open episode, or whose name is on the head, reads no run history', async () => {
       const { world, answer } = dispatched(release('success'))
       const settled = setup({ projects: [WITH_CHECKS], answer, subjects: closed })
