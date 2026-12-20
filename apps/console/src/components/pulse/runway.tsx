@@ -50,7 +50,7 @@ const countWords = (project: RunwayProject, shipped: number): string =>
 /** `warn` lights the label's lamp: the figure is under the day that asks for a plan. */
 function Figure({ id, value, label, warn }: { id: string; value: string; label: string; warn?: boolean }) {
   return (
-    <div data-figure={id} className={cn('flex min-w-0 flex-col', id === 'runway' && 'col-span-3 @regular:col-span-1')}>
+    <div data-figure={id} className={cn('flex min-w-0 flex-col', id === 'runway' && 'col-span-2 @regular:col-span-1')}>
       <span className="text-2xl font-semibold whitespace-nowrap tabular-nums">{value}</span>
       <span className="text-sm text-muted-foreground">{warn ? <Status tone="warn">{label}</Status> : label}</span>
     </div>
@@ -59,7 +59,10 @@ function Figure({ id, value, label, warn }: { id: string; value: string; label: 
 
 const dayLabel = (day: string): string => format.date(Date.parse(day), 'day', { timeZone: 'UTC' })
 
-/** The whole factory: how long the queued work lasts and when it runs out, who works, what shipped. */
+/**
+ * The whole factory: how long the queued work lasts and when it runs out, who works, what shipped in 7 days. What shipped in
+ * 24 h is the headline's figure above, so it is said there alone.
+ */
 function Total({ model, now }: { model: RunwayModel; now: number }) {
   const { all } = model
   const days = all.shipped
@@ -68,7 +71,7 @@ function Total({ model, now }: { model: RunwayModel; now: number }) {
   const most = Math.max(0, ...days.map((day) => day.count))
   return (
     <div data-testid="runway-total" className="flex min-w-0 flex-col gap-2 px-2">
-      <div className="grid grid-cols-3 items-start gap-x-3 gap-y-2 @regular:flex @regular:flex-wrap">
+      <div className="grid grid-cols-2 items-start gap-x-3 gap-y-2 @regular:flex @regular:flex-wrap">
         <Figure
           id="runway"
           value={runwayWords(all)}
@@ -80,7 +83,6 @@ function Total({ model, now }: { model: RunwayModel; now: number }) {
           value={format.number(all.running)}
           label={all.running === 1 ? 'Lead running' : 'Leads running'}
         />
-        <Figure id="shipped24h" value={format.number(model.shipped24h)} label="Issues shipped, 24 h" />
         <Figure id="shipped7d" value={format.number(shippedIn(all, 7))} label="Issues shipped, 7 d" />
       </div>
       <div data-testid="runway-shipped" className="flex w-full min-w-0 flex-col gap-1">
@@ -297,7 +299,7 @@ function Rows({ projects, track }: { projects: readonly RunwayProject[]; track: 
 function Body({ model, now }: { model: RunwayModel; now: number }) {
   const { dry, queued } = runwayRows(model)
   const track = trackDays(queued)
-  const later = laterLine(model.later, model.behindYou.items)
+  const later = laterLine(model.later)
   const desk = useSizeClass() === 'expanded'
   // one project over is drawn: its closed line would stand as high as its row
   const shown = desk && DESK_ROWS + 1 < queued.length ? queued.slice(0, DESK_ROWS) : queued
@@ -343,6 +345,7 @@ export function Runway({ now }: { now: number }) {
       <CardBand title="Runway" headingLevel={2} wrap info={INFO} />
       <CardPhase
         phase={query}
+        label="the runway"
         empty={{
           when: () => query.data?.runway.projects.length === 0,
           cause: 'No project is known to the factory. Add one with its project.yaml and it shows here.',

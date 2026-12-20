@@ -16,7 +16,7 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
 | Counts | one line under the headline | one line | wraps |
-| What I'm building (two views: Plans, and Timeline, the roadmap) | left column (6 of 11), a name takes up to three lines; a plan is three lines below 50 rem of card width, four columns above | full width, under Waits on you and To read, a plan is three lines in the Plans view (name over outcome, then the bar, then the end date) below 50 rem of card width, and one 24 px line in the Timeline view | full width, under the runway, no axis |
+| What I'm building (two views: Plans, and Timeline, the roadmap) | left column (6 of 11), a name takes up to three lines; a plan is name, outcome of at most two lines, bar and end date below 50 rem of card width, four columns above | full width, under Waits on you and To read, a plan is name over outcome (wrapped to two lines, never cut to one), then the bar, then the end date in the Plans view below 50 rem of card width, and one 24 px line in the Timeline view | full width, under the runway, no axis |
 | Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
 | Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
 
@@ -37,7 +37,7 @@ the `runway` of `GET /v1/pulse`, the same
 answer the headline is built from, so the two never name different figures:
 
 - **Total.** All together as a range with the day it runs out (a lamp while it is under a day), leads running, Issues shipped
-  in 24 h and in 7 days, and 14 daily shipped bars with their peak. The total is every lead's pace together, so one project can
+  in 7 days, and 14 daily shipped bars with their peak. What shipped in 24 h is the headline's figure and is not said again. The total is every lead's pace together, so one project can
   last longer than all; the card's info says so.
 - **Projects out of work** are one closed line, shorter than every project below; it names the four that shipped most in 7
   days. Opened, each has its `/plan` line and what it shipped.
@@ -47,8 +47,9 @@ answer the headline is built from, so the two never name different figures:
 - **At the desk** the card draws the seven shortest of these rows and closes the rest into one line under them (how many last
   longer, and whose), so the two lists under the card stay on the screen. Eight are drawn as rows: a closed line would be as
   high as the eighth. The tablet and the phone draw every row.
-- **Under the rows**, one line: what is not before a date (with the next) and how many Issues are held behind how many of his
-  items (the headline's figure). Neither is in any figure.
+- **Under the rows**, one line: what waits for a date (with the next), which is in no figure. What is held behind his items is
+  the headline's figure and is not said again; a switch of his own is no wait.
+- **A failed read** says what failed: "Could not load the runway."
 
 On a phone a row is its name or plan line, its range and one line of the counts that are not zero. The card refreshes with the pulse
 and writes nothing.
