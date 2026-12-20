@@ -32,6 +32,7 @@ import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifa
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
 import { Route as ProjectsNameHealthRouteImport } from './routes/projects.$name.health'
 import { Route as ProjectsNameHygieneRouteImport } from './routes/projects.$name.hygiene'
+import { Route as ProjectsNameMarksRouteImport } from './routes/projects.$name.marks'
 import { Route as ProjectsNamePlanRouteImport } from './routes/projects.$name.plan'
 import { Route as ProjectsNameSetupRouteImport } from './routes/projects.$name.setup'
 import { Route as ProjectsNameShippedRouteImport } from './routes/projects.$name.shipped'
@@ -152,6 +153,11 @@ const ProjectsNameHygieneRoute = ProjectsNameHygieneRouteImport.update({
   path: '/hygiene',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
+const ProjectsNameMarksRoute = ProjectsNameMarksRouteImport.update({
+  id: '/marks',
+  path: '/marks',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
 const ProjectsNamePlanRoute = ProjectsNamePlanRouteImport.update({
   id: '/plan',
   path: '/plan',
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
+  '/projects/$name/marks': typeof ProjectsNameMarksRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
   '/projects/$name/shipped': typeof ProjectsNameShippedRoute
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
+  '/projects/$name/marks': typeof ProjectsNameMarksRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
   '/projects/$name/shipped': typeof ProjectsNameShippedRoute
@@ -260,6 +268,7 @@ export interface FileRoutesById {
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
+  '/projects/$name/marks': typeof ProjectsNameMarksRoute
   '/projects/$name/plan': typeof ProjectsNamePlanRoute
   '/projects/$name/setup': typeof ProjectsNameSetupRoute
   '/projects/$name/shipped': typeof ProjectsNameShippedRoute
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/artifacts/$id'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
+    | '/projects/$name/marks'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
     | '/projects/$name/shipped'
@@ -319,6 +329,7 @@ export interface FileRouteTypes {
     | '/artifacts/$id'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
+    | '/projects/$name/marks'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
     | '/projects/$name/shipped'
@@ -349,6 +360,7 @@ export interface FileRouteTypes {
     | '/_reading/artifacts/$id'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
+    | '/projects/$name/marks'
     | '/projects/$name/plan'
     | '/projects/$name/setup'
     | '/projects/$name/shipped'
@@ -541,6 +553,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameHygieneRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
+    '/projects/$name/marks': {
+      id: '/projects/$name/marks'
+      path: '/marks'
+      fullPath: '/projects/$name/marks'
+      preLoaderRoute: typeof ProjectsNameMarksRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
     '/projects/$name/plan': {
       id: '/projects/$name/plan'
       path: '/plan'
@@ -597,6 +616,7 @@ const ReadingRouteWithChildren =
 interface ProjectsNameRouteChildren {
   ProjectsNameHealthRoute: typeof ProjectsNameHealthRoute
   ProjectsNameHygieneRoute: typeof ProjectsNameHygieneRoute
+  ProjectsNameMarksRoute: typeof ProjectsNameMarksRoute
   ProjectsNamePlanRoute: typeof ProjectsNamePlanRoute
   ProjectsNameSetupRoute: typeof ProjectsNameSetupRoute
   ProjectsNameShippedRoute: typeof ProjectsNameShippedRoute
@@ -607,6 +627,7 @@ interface ProjectsNameRouteChildren {
 const ProjectsNameRouteChildren: ProjectsNameRouteChildren = {
   ProjectsNameHealthRoute: ProjectsNameHealthRoute,
   ProjectsNameHygieneRoute: ProjectsNameHygieneRoute,
+  ProjectsNameMarksRoute: ProjectsNameMarksRoute,
   ProjectsNamePlanRoute: ProjectsNamePlanRoute,
   ProjectsNameSetupRoute: ProjectsNameSetupRoute,
   ProjectsNameShippedRoute: ProjectsNameShippedRoute,

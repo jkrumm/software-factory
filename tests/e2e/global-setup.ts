@@ -15,6 +15,7 @@ import { seedLeadTime, seedThroughput } from './seed-throughput.ts'
 import { seedKpiHistory } from './seed-kpis.ts'
 import { LEAD_REPOS, seed } from './seed.ts'
 import { ARTIFACT_REPOS, seedArtifacts } from './seed-artifacts.ts'
+import { MARK_REPOS, seedMarks } from './seed-marks.ts'
 import { CHAIN_REPOS, chainPlan, seedChain } from './seed-chain.ts'
 import { HISTORY_REPOS, seedHistory } from './seed-history.ts'
 
@@ -79,7 +80,7 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
     world,
     leads: true,
     repos: Object.fromEntries(
-      [...LEAD_REPOS, ...ARTIFACT_REPOS, ...HISTORY_REPOS, ...CHAIN_REPOS].map((name) => [
+      [...LEAD_REPOS, ...ARTIFACT_REPOS, ...HISTORY_REPOS, ...CHAIN_REPOS, ...MARK_REPOS].map((name) => [
         name,
         {
           project: name === PROJECT ? ARGO_PROJECT_YAML : `apiVersion: factory/v2\nname: ${name}\n`,
@@ -99,11 +100,12 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
   await seedCapacity(world.db.sql)
   await seedKpiHistory(world.db.sql, 'argo')
   await seed(lab)
+  const consoleUrl = `http://127.0.0.1:${consolePort}`
+  env.E2E_MARKS = JSON.stringify(await seedMarks(lab, consoleUrl, world.db.sql, dataDir))
   env.E2E_DIGESTS = JSON.stringify(await seedDigests(lab.server.url, world.db.sql))
   await seedLeadTime(world.db.sql)
   await seedProjectPage(world.db.sql)
   await seedTeam(world.db.sql)
-  const consoleUrl = `http://127.0.0.1:${consolePort}`
   // the same environment the lab used, so the restarted server keeps the Console port and the repos
   const serverEnv = { FACTORY_REPO_ROOTS: lab.root, FACTORY_GRACE_MS: '0', ...labEnv }
   let current: ServerProcess = lab.server

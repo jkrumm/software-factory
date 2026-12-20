@@ -6,6 +6,13 @@ import { ISSUE_ID_META } from './issues.ts'
 export const MARK_STATES = ['draft', 'sent', 'answered', 'closed'] as const
 export type MarkState = (typeof MARK_STATES)[number]
 
+/**
+ * A comment that starts with `[probe]` after any ASCII white space is a test of the path: never routed, never listed for
+ * the owner. One pattern for the server, its SQL (`~`) and the Console; the class is spelled out, so both engines read it
+ * alike.
+ */
+export const PROBE_PATTERN = '^[ \\t\\n\\r\\f\\v]*\\[probe\\]'
+
 /** What the page's panel shows of a mark: pending until closed, then resolved (applied) or dismissed (deferred, declined). */
 export const PAGE_STATUSES = ['pending', 'resolved', 'dismissed'] as const
 export type PageStatus = (typeof PAGE_STATUSES)[number]

@@ -33,6 +33,8 @@ import {
   SeatsModel,
   MachineModel,
   MachinesModel,
+  MarkList,
+  type MarkListState,
   NeedsModel,
   PulseModel,
   ReadIssueCards,
@@ -148,6 +150,9 @@ async function getJson<T>(
 /** A poll of a screen the server keeps a finished answer for (`x-factory-poll`); a CLI read is never served one. */
 const POLL_HEADERS = { 'x-factory-poll': '1' }
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal, POLL_HEADERS)
+/** The owner's marks on running pages, newest first; without a repo, every project's. */
+export const fetchMarks = ({ repo, state }: { repo?: string; state: MarkListState }, signal?: AbortSignal) =>
+  getJson(`/v1/marks?${new URLSearchParams({ state, ...(repo === undefined ? {} : { repo }) })}`, MarkList, signal)
 /** The factory's pulse (`GET /v1/pulse`): pace, limit and the board's lists. */
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal, POLL_HEADERS)
 /** Each standing team member and the line of its last shift. */

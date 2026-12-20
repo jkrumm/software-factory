@@ -1,4 +1,4 @@
-import type { MarkDisposition, MarkState, MarkView, PageStatus } from '@software-factory/contract'
+import { type MarkDisposition, type MarkState, type MarkView, type PageStatus, PROBE_PATTERN } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 
@@ -12,11 +12,7 @@ import type { Key } from '../../kernel/keys.ts'
 export const REOPEN_DAYS = 14
 /** How long a terminal holds a repo's sent marks before they are routed again. */
 export const HOLD_HOURS = 12
-/**
- * A comment that starts with `[probe]` after any ASCII white space is a test of the path, never routed. One pattern for
- * `isProbe` and the store's SQL (`~`); the class is spelled out, so both engines read it alike.
- */
-export const PROBE_PATTERN = '^[ \\t\\n\\r\\f\\v]*\\[probe\\]'
+export { PROBE_PATTERN }
 
 export interface BoundingBox {
   x: number

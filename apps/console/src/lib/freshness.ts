@@ -59,6 +59,7 @@ const LABELS: Record<string, string> = {
   'project-page': 'Project',
   'project-plan': 'Project plan',
   'project-hygiene': 'Project hygiene',
+  marks: 'Marks',
   issue: 'Issue',
   decision: 'Decision',
   artifact: 'Artifact',
