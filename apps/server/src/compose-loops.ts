@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { SQL } from 'bun'
 import type { agwPort } from './adapters/agw/port.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
@@ -28,6 +29,8 @@ import type { loadEpoch } from './adapters/throughput-epoch.ts'
 import { slotAimPass } from './app/capacity-aim.ts'
 import { tellCheckBroken } from './app/checkpoints.ts'
 import { type MarksPassDeps, marksPass } from './app/marks-close.ts'
+import { browserCrop } from './adapters/marks/crop.ts'
+import { MARK_CROPS_LOOP, markCropsLoop } from './app/loops/mark-crops.ts'
 import { activeAway } from './app/checkpoints-away.ts'
 import { endRequest } from './app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './app/checkpoints-loop.ts'
@@ -534,6 +537,12 @@ export function composeLoops(ctx: LoopContext) {
       killer: processKiller({ psBin }),
       graceMs: loopSettings.reaperGraceMs,
       protect: [1, process.pid],
+    }),
+    markCropsLoop(wiring(MARK_CROPS_LOOP), {
+      uow,
+      camera: browserCrop({ dataDir: ctx.dataDir }),
+      dir: join(ctx.dataDir, 'marks'),
+      signal: ctx.draining,
     }),
     ...teamSpecs(),
     letterLoop(wiring(LETTER_LOOP), {

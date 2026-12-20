@@ -2,6 +2,9 @@ import { DISPOSITIONS } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
+  CROP_FAILED,
+  CROP_SIDES,
+  CROP_TRIES,
   HOLD_HOURS,
   markId,
   PROBE_PATTERN,
@@ -66,6 +69,7 @@ const MarkRow = z.object({
 })
 
 const ShippedRow = z.object({ shipped: z.boolean() })
+const SideRow = z.object({ side: z.enum(CROP_SIDES) })
 
 const HoldRow = z.object({
   id: z.coerce.number().int(),
@@ -315,6 +319,39 @@ export function postgresMarkStore(tx: SQL): MarkStore {
           WHERE n = ${n}
           RETURNING *`,
       )
+    },
+
+    async cropsOwed(limit) {
+      const rows: unknown[] = await tx`
+        WITH marks AS (
+          SELECT m.*, coalesce(i.watch >= 1, false) AS landed,
+                 coalesce(i.state = 'closed' AND i.outcome = 'done' AND i.watch >= 1, false) AS shipped
+          FROM factory.marks m
+          LEFT JOIN factory.issues i ON i.id = m.issue_id
+          WHERE m.sent_at IS NOT NULL
+        )
+        SELECT 'before' AS side, * FROM marks
+        WHERE closed_at IS NULL AND lost_at IS NULL AND NOT landed
+          AND (crop_before IS NULL OR starts_with(crop_before, ${CROP_FAILED})) AND crop_before_tries < ${CROP_TRIES}
+        UNION ALL
+        SELECT 'after' AS side, * FROM marks
+        WHERE disposition = 'applied' AND shipped
+          AND (crop_after IS NULL OR starts_with(crop_after, ${CROP_FAILED})) AND crop_after_tries < ${CROP_TRIES}
+        ORDER BY n, side DESC
+        LIMIT ${limit}`
+      return rows.map((raw) => ({ mark: markOf(raw), side: SideRow.parse(raw).side }))
+    },
+
+    async claimCrop(n, side) {
+      const rows: unknown[] =
+        side === 'before'
+          ? await tx`
+              UPDATE factory.marks SET crop_before_tries = crop_before_tries + 1
+              WHERE n = ${n} AND crop_before_tries < ${CROP_TRIES} RETURNING n`
+          : await tx`
+              UPDATE factory.marks SET crop_after_tries = crop_after_tries + 1
+              WHERE n = ${n} AND crop_after_tries < ${CROP_TRIES} RETURNING n`
+      return rows.length === 1
     },
 
     async list(filter) {

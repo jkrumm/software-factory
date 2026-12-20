@@ -25,6 +25,35 @@ export interface BoundingBox {
   height: number
 }
 
+export const CROP_SIDES = ['before', 'after'] as const
+export type CropSide = (typeof CROP_SIDES)[number]
+/** How often a crop is tried before its failure stands. */
+export const CROP_TRIES = 3
+/** What a crop's column starts with when its last try failed; any other value is the file's path. */
+export const CROP_FAILED = 'crop failed: '
+
+/** The file of a mark's crop; null while there is none. */
+export const cropFile = (mark: Pick<MarkRecord, 'cropBefore' | 'cropAfter'>, side: CropSide): string | null => {
+  const value = side === 'before' ? mark.cropBefore : mark.cropAfter
+  return value === null || value.startsWith(CROP_FAILED) ? null : value
+}
+
+/**
+ * The page a mark's crop loads: the url the toolbar stored with the mark, which keeps the query and hash it was made on,
+ * where it is the same page as the session's; else the session's.
+ */
+export function cropUrl(mark: Pick<MarkRecord, 'url' | 'payload'>): string {
+  const sent = (mark.payload as { url?: unknown } | null)?.url
+  if (typeof sent !== 'string') return mark.url
+  const own = pageOf(sent)
+  const session = pageOf(mark.url)
+  return own && session && own.origin === session.origin && own.pathname === session.pathname ? sent : mark.url
+}
+
+/** Whether the toolbar marked a fixed element, whose box is in viewport pixels; any other box is in document pixels. */
+export const isFixedElement = (mark: Pick<MarkRecord, 'payload'>): boolean =>
+  (mark.payload as { isFixed?: unknown } | null)?.isFixed === true
+
 export interface Viewport {
   width: number
   height: number

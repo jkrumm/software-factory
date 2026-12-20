@@ -40,6 +40,7 @@ test('the default intervals, read from the declarations, are the ones the loops 
     letter: 5 * minute,
     asks: 15_000,
     pin: 5 * minute,
+    'mark-crops': 30_000,
   })
 })
 
