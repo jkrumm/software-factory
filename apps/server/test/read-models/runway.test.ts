@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { RunwayModel, runwayPaceOf, runwayRangeOf } from '@software-factory/contract'
+import { RunwayModel, runwayHoursWords, runwayPaceOf, runwayRangeOf } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -177,6 +177,39 @@ test("the read token gets no work repo's words", async () => {
 test('a day wait lifts no floor of the horizon', async () => {
   const { horizon } = (await get('pulse')) as { horizon: { all: { criticalPathDays: number } } }
   expect(horizon.all.criticalPathDays).toBeLessThan(1)
+})
+
+test('the figure says whole hours at the slower pace, in days from 72', async () => {
+  expect((await project('app')).hours).toBe(140)
+  expect((await project('idle')).hours).toBe(0)
+  expect((await project('fresh')).hours).toBeNull()
+  expect([0, 1, 2, 71, 72].map(runwayHoursWords)).toEqual(['under 1 h', '1 h', '2 h', '71 h', '3 days'])
+})
+
+test('his own pause is a switch, and what his items hold counts each item once', async () => {
+  const paused = await open('app')
+  await db.sql`UPDATE factory.issues SET state = 'waiting', wait_reason = 'paused' WHERE id = ${paused}`
+  const held = await open('app')
+  await behind(held, paused)
+  const second = await open('app')
+  await behind(second, ids.asked)
+
+  const { later, behindYou } = await runway()
+  const of = (ref: string) => later.find((l) => l.ref === ref)
+  expect(of(paused)).toMatchObject({ kind: 'switch', by: paused })
+  expect(of(held)).toMatchObject({ kind: 'switch', by: paused })
+  expect(of(second)).toMatchObject({ kind: 'owner', by: ids.asked })
+  // the asked Issue and the one behind it are one item, the work repo's gate the other
+  expect(behindYou).toEqual({ issues: 3, items: 2 })
+})
+
+test('the headline names a product with a plan and nothing queued, never a drained one', async () => {
+  const headline = async () => ((await get('pulse')) as { headline: { line: string } }).headline.line
+  expect(await headline()).toContain('3 Issues held behind your 2 items')
+  expect(await headline()).toContain('nothing queued for idle')
+  await db.sql`INSERT INTO factory.capacity_queue_states (project, state, prio, set_at, set_by, reason)
+    VALUES ('idle', 'drain', 0, ${NOW}, 'owner', 'parked')`
+  expect(await headline()).not.toContain('nothing queued')
 })
 
 test('a pace that delivered nothing leaves the range open', () => {

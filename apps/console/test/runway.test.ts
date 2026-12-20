@@ -11,6 +11,7 @@ const project = (name: string, over: Partial<RunwayProject> = {}): RunwayProject
   ready: 1,
   blocked: 0,
   days: { low: 0.1, high: 0.2 },
+  hours: 5,
   paces: [],
   shipped: [],
   why: null,
@@ -76,6 +77,7 @@ test('the line under the block counts what waits for a date or for him', () => {
     ref: 'issue_1',
     title: 't',
     kind,
+    by: 'issue_1',
     date,
     why: 'w',
   })

@@ -317,7 +317,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: donePlain,
   },
   'read.pulse': {
-    help: "--format plain prints the headline first (shipped and planned in 24 h, what waits on you, how long the queued work lasts, what limits the engine), then the other fields one per line; --format json has the headline's segments with their links under headline.parts.",
+    help: "--format plain prints the headline first (shipped and planned in 24 h, what waits on you, what is held behind your items, how long the queued work lasts, which products have nothing queued), then the other fields one per line; --format json has the headline's segments with their links under headline.parts.",
     plain: pulsePlain,
   },
   'read.stale-waits': {

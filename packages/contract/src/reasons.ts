@@ -62,12 +62,6 @@ const LIMIT_NAMES: Record<QueueKind | 'settling', string> = {
 /** The name of a limit; a reason with no name reads as itself. */
 export const limitName = (reason: string): string => (LIMIT_NAMES as Record<string, string>)[reason] ?? reason
 
-/** The same name as it reads inside a sentence. */
-export const limitInSentence = (reason: string): string => {
-  const name = limitName(reason)
-  return name.charAt(0).toLowerCase() + name.slice(1)
-}
-
 export interface ReasonRow {
   count: ReasonCount
   /** the reason in the words a screen shows: "the host", "your switch", "on a timer" */

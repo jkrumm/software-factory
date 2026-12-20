@@ -1,6 +1,8 @@
 import type { HeadlineTarget, NeedItem, PulseModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import type { QueryStateLike } from 'basalt-ui/cards'
+import { useSizeClass } from 'basalt-ui/page'
+import { cn } from 'basalt-ui/core/cn'
 import { Card, CardPhase } from 'basalt-ui/ui/card'
 import { Status } from 'basalt-ui/ui/status'
 import { Fragment } from 'react'
@@ -18,6 +20,8 @@ const HEADLINE_LINK: Record<HeadlineTarget, { to: '/' | '/needs-you' | '/factory
 
 /** The factory in one sentence, as the server words it; every part that has a place is a link to it. */
 export function Headline({ pulse, query }: { pulse?: PulseModel; query: QueryStateLike }) {
+  // the tablet's one screen holds the roadmap under the sentence: a size down keeps it to as few lines as it can
+  const tablet = useSizeClass() === 'medium'
   if (!pulse)
     return (
       <Card flush data-testid="pulse-head-phase">
@@ -27,7 +31,7 @@ export function Headline({ pulse, query }: { pulse?: PulseModel; query: QuerySta
       </Card>
     )
   return (
-    <p data-testid="pulse-head" className="min-w-0 text-lg font-semibold text-balance">
+    <p data-testid="pulse-head" className={cn('min-w-0 font-semibold text-balance', tablet ? 'text-base' : 'text-lg')}>
       {pulse.headline.parts.map((part, at) => {
         const first = at === 0 ? part.text.charAt(0).toUpperCase() + part.text.slice(1) : part.text
         // a range ("2–3 h") stays on one line: no break beside its dash

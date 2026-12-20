@@ -329,44 +329,50 @@ describe('stale', () => {
 })
 
 describe('the headline', () => {
-  const queued = { running: 9, ready: 17, blocked: 3, days: { low: 0.08, high: 0.125 } }
-  const december: HeadlineFacts = { shipped24: 133, planned24: 11, yours: 3, runway: queued, limit: null }
-  const limit = (reason: string) => ({ reasons: [reason], issues: 2, ready: 3, evidence: [] })
+  const queued = { running: 9, ready: 17, blocked: 3, hours: 3 }
+  const behind = { issues: 0, items: 0 }
+  const december: HeadlineFacts = { shipped24: 133, planned24: 11, yours: 3, behind, runway: queued, noSupply: [] }
+  const words = (facts: Partial<HeadlineFacts>) => headlineOf({ ...december, ...facts }).parts.map((part) => part.text)
 
-  test('the figures of 6 December make exactly its sentence, each segment with its link', () => {
-    const headline = headlineOf(december)
+  test('the figures make exactly the sentence, each segment with its link', () => {
+    const headline = headlineOf({ ...december, behind: { issues: 35, items: 4 }, noSupply: ['Iris'] })
     expect(headline.line).toBe(
-      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · the work lasts 2–3 h · nothing limits the engine',
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · 35 Issues held behind your 4 items · work for 3 h, then idle · nothing queued for Iris',
     )
-    expect(headline.parts.map((part) => part.target)).toEqual(['board', 'needs', 'board', 'capacity'])
+    expect(headline.parts.map((part) => part.target)).toEqual(['board', 'needs', 'needs', 'board', 'board'])
   })
 
-  test('a limit is named as the Engine card names it, and no supply says no plan is open', () => {
-    const last = (facts: Partial<HeadlineFacts>) => headlineOf({ ...december, ...facts }).parts.at(-1)?.text
-    expect(last({ limit: limit('tests') })).toBe('the engine is limited by the test line')
-    expect(last({ limit: limit('window') })).toBe('the engine is limited by an account whose window is closed')
-    const words = (runway: HeadlineFacts['runway']) => headlineOf({ ...december, runway }).parts[2]?.text
-    expect(words({ running: 0, ready: 0, blocked: 0, days: { low: 0, high: 0 } })).toBe('no work is left')
-    expect(words({ ...queued, days: null })).toBe('the runway is unknown')
+  test('nothing held and every product supplied leave both parts out; one reads as one', () => {
+    expect(headlineOf(december).line).toBe(
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · work for 3 h, then idle',
+    )
+    expect(words({ behind: { issues: 1, items: 1 } })[2]).toBe('1 Issue held behind your 1 item')
+  })
+
+  test('the runway says hours, days from 72, and why it says neither', () => {
+    const runway = (patch: Partial<typeof queued> | { hours: null }) => words({ runway: { ...queued, ...patch } })[2]
+    expect(runway({ hours: 0 })).toBe('work for under 1 h, then idle')
+    expect(runway({ hours: 72 })).toBe('work for 3 days, then idle')
+    expect(runway({ hours: null })).toBe('the runway is unknown')
+    expect(runway({ running: 0, ready: 0, blocked: 0, hours: 0 })).toBe('no work is queued')
+  })
+
+  test('more than three products without supply are counted', () => {
+    expect(words({ noSupply: ['a', 'b', 'c', 'd', 'e'] }).at(-1)).toBe('nothing queued for a, b, c, +2 more')
   })
 
   test('a figure that was not read says so, never that there is none', () => {
-    expect(headlineOf({ ...december, runway: 'unread', limit: 'unread' }).line).toBe(
-      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · the runway is unread · what limits the engine is unread',
+    expect(headlineOf({ ...december, runway: 'unread' }).line).toBe(
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · the runway is unread',
     )
   })
 
   test('none and one read as words', () => {
-    expect(
-      headlineOf({
-        shipped24: 0,
-        planned24: 0,
-        yours: 0,
-        runway: { ...queued, days: { low: 1, high: 1 } },
-        limit: null,
-      }).line,
-    ).toBe('nothing shipped in 24 h · nothing waits on you · the work lasts 1 day · nothing limits the engine')
-    expect(headlineOf({ ...december, yours: 1 }).parts[1]?.text).toBe('1 thing waits on you')
+    expect(words({ shipped24: 0, planned24: 0, yours: 0 }).slice(0, 2)).toEqual([
+      'nothing shipped in 24 h',
+      'nothing waits on you',
+    ])
+    expect(words({ yours: 1 })[1]).toBe('1 thing waits on you')
   })
 })
 
@@ -448,9 +454,7 @@ describe('over the database', () => {
       new Request('http://factory/v1/pulse', { headers: { authorization: 'Bearer owner-token-0123456789' } }),
     )
     const model = PulseModel.parse(await response.json())
-    expect(model.headline.line).toBe(
-      '1 shipped in 24 h, 1 of them planned · nothing waits on you · no work is left · nothing limits the engine',
-    )
+    expect(model.headline.line).toBe('1 shipped in 24 h, 1 of them planned · nothing waits on you · no work is queued')
     expect(pulsePlain(model).split('\n')[0]).toBe(model.headline.line)
 
     const unread = createApp({
@@ -470,7 +474,7 @@ describe('over the database', () => {
         )
       ).json(),
     )
-    expect(without.headline.line).toContain('the runway is unread · what limits the engine is unread')
+    expect(without.headline.line).toContain('the runway is unread')
   })
 
   test('open Issues, an old drain and a ship are read', async () => {

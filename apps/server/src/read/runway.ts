@@ -78,6 +78,7 @@ function figureOf(input: {
     ready: standing('ready'),
     blocked: standing('work'),
     days,
+    hours: days === null ? null : Math.round((days.high ?? days.low) * 24),
     paces,
     shipped: input.shipped,
     why,
@@ -142,11 +143,15 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
     minutes: minutesOf(issue.project, seats.get(issue.id)?.tier ?? null),
   }))
 
+  const waitOf = new Map(chain.nodes.map((node) => [node.id, node.waitReason]))
   const later: RunwayLater[] = nodes.flatMap(({ node, project }): RunwayLater[] => {
     const root = roots.get(node.id)
     if (!root) return []
-    const about = { project, ref: node.id, title: node.title }
-    if (root.class === 'owner') return [{ ...about, kind: 'owner', date: dateOf(root.gate?.nextCheck), why: root.why }]
+    const about = { project, ref: node.id, title: node.title, by: root.ref }
+    if (root.class === 'owner') {
+      const kind = waitOf.get(root.ref) === 'paused' ? 'switch' : 'owner'
+      return [{ ...about, kind, date: dateOf(root.gate?.nextCheck), why: root.why }]
+    }
     if (root.class === 'gate' && root.gate?.kind === 'date')
       return [{ ...about, kind: 'date', date: dateOf(root.gate.nextCheck ?? root.gate.ref), why: root.why }]
     // a day wait on a blocker still open: its date is not set until the blocker closes
@@ -165,6 +170,7 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
         return own !== null && (project === null || own === project) ? sum + row.minutes : sum
       }, 0),
     )
+  const yours = later.filter((one) => one.kind === 'owner')
   return {
     at: now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
@@ -178,6 +184,7 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
       delivered: minutesBy(null),
       shipped: shippedOf(split, new Set(loaded.map((p) => p.name))),
     }),
+    behindYou: { issues: yours.length, items: new Set(yours.map((one) => one.by)).size },
     projects: [...names].sort().map((project) => ({
       project,
       ...figureOf({

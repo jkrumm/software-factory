@@ -40,8 +40,6 @@ test('the headline stands under the title, each part a link to what it counts', 
   await page.goto('/')
   const head = page.getByTestId('pulse-head')
   await expect(head.getByRole('link')).toHaveCount(headline.parts.filter((part) => part.target).length)
-  await head.getByRole('link', { name: /limit/ }).click()
-  await expect(page).toHaveURL(/\/factory$/)
 })
 
 test('at the desk the roadmap stands left of the lists, which stand beside it', async ({ page }) => {

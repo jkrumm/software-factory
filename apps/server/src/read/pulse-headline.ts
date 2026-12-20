@@ -34,9 +34,7 @@ export async function readPulseModel(
   const pulse = await readPulse(sources.sql, { ...options, queue, host, slots })
   const productsFile = await readProductsFile(sources.productsFile)
   const figures = { now: options.now, queue, productsFile, seatTable: sources.seatTable }
-  const [{ all, products }, headline] = await Promise.all([
-    readHorizon(sources.sql, figures),
-    readHeadline(sources.sql, { ...figures, limit: pulse.limit }),
-  ])
+  const { all, products } = await readHorizon(sources.sql, figures)
+  const headline = await readHeadline(sources.sql, { ...figures, products })
   return { ...pulse, headline, horizon: { all, products } }
 }
