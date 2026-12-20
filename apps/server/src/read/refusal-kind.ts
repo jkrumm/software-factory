@@ -82,6 +82,11 @@ const RULES: readonly Rule[] = [
     words: "the owner's annotations have no disposition",
     match: /^(ship|close) refused: \d+ annotation\(s\) of the owner/,
   },
+  {
+    id: 'marks_unanswered',
+    words: "the owner's marks have no answer",
+    match: /^(ship|close) refused: \d+ mark\(s\) of the owner/,
+  },
 
   // the work table (domains/work/table.ts): a lead verb refused while the Issue waits, or in a state that does not take it
   { id: 'waits_for_errand', words: 'the Issue waits for an Errand', match: /^it waits for an Errand/ },
