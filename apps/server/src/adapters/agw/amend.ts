@@ -52,9 +52,8 @@ export function agwAmend(agw: AgwPort): TriageWorkflow {
         ),
       )
       if (!answered.ok) return answered
-      const { amend, after, reason } = answered.value
+      const { amend, reason } = answered.value
       const settledId = answered.value.settled ?? null
-      if (after.length > 0) return err(portError('refused', 'an amend answer names no edges'))
       if (settledId !== null) {
         if (!closed.some((c) => c.id === settledId)) {
           return err(portError('refused', `${settledId} is not a settled Issue it was shown`))

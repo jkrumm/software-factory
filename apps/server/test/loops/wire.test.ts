@@ -198,8 +198,19 @@ test('amend: the signal is sent scrubbed with the candidates, and the Issue it n
     ok({ amend: null, settled: null, reason: fixture.triage.amendOutput.reason }),
   )
 
-  const edges = fakePort({ amend: { ...fixture.triage.settleOutput } })
-  expect(await agwAmend(edges.port).amendOrNew({ signal, candidates, settled: [] })).toMatchObject({ ok: false })
+  // an edge an amend answer still carries is not read: triage adds none
+  const edges = fakePort({ amend: { ...fixture.triage.settleOutput, amend: null } })
+  expect(await agwAmend(edges.port).amendOrNew({ signal, candidates, settled: [] })).toEqual(
+    ok({ amend: null, settled: null, reason: fixture.triage.settleOutput.reason }),
+  )
+})
+
+test('amend: an answer with neither after nor checkpoint is acted on as before', async () => {
+  const candidates = [open(12, 'Fix the checkout total')]
+  const bare = fakePort({ amend: { amend: 'issue_12', kind: null, size: null, reason: 'the same bug' } })
+  expect(await agwAmend(bare.port).amendOrNew({ signal, candidates, settled: [] })).toEqual(
+    ok({ amend: 'issue_12' as IssueId, settled: null, reason: 'the same bug' }),
+  )
 })
 
 test('amend: a settled answer must name an Issue it was shown as settled, and is no amend', async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { StewardAnswer, TriageAnswer } from '@software-factory/contract'
+import { type StewardAnswer, TriageAnswer as TriageAnswerSchema, type TriageAnswer } from '@software-factory/contract'
 import { type CallPolicy, type CallRow, planCall } from '../../src/domains/planning/calls.ts'
 import { checkSettle, settleRequest, settleRule, type SettlingFacts } from '../../src/domains/planning/settle.ts'
 import {
@@ -309,6 +309,16 @@ test('a kind is refined only for an owner or agent request, and only to a differ
   expect(kindOf({ origin: 'github' }, 'docs')).toBeUndefined()
   expect(kindOf({ fromAlert: true, kind: 'bug' }, 'docs')).toBeUndefined()
   expect(kindOf({ kind: 'incident' }, 'docs')).toBeUndefined()
+})
+
+test('a settle answer with neither after nor checkpoint parses and settles as before; after: [] still parses', () => {
+  const bare = TriageAnswerSchema.parse({ amend: null, kind: 'docs', size: 'small', reason: 'a doc fix' })
+  expect(checkSettle(settling(), bare)).toEqual({
+    ok: true,
+    reason: 'a doc fix',
+    refinement: { kind: 'docs', size: 'small' },
+  })
+  expect(TriageAnswerSchema.parse({ ...bare, after: [] }).after).toEqual([])
 })
 
 test("triage's Spec flag is not applied: a settle answer that carries it refines no checkpoint", () => {
