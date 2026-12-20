@@ -15,7 +15,8 @@ const reply = (apiUrl: string, id: string, disposition: string, note: string) =>
   api(apiUrl, `/v1/marks/${id}/reply`, { disposition, note, attempt: 1 })
 
 const row = (page: Page, comment: string) => page.getByRole('listitem').filter({ hasText: comment })
-const tab = (page: Page) => page.getByRole('navigation', { name: 'Project sections' }).getByRole('link', { name: 'Marks' })
+const tab = (page: Page) =>
+  page.getByRole('navigation', { name: 'Project sections' }).getByRole('link', { name: 'Marks' })
 
 const boxOf = async (page: Page, comment: string, part: 'words' | 'crops' | 'answer') => {
   const mark = row(page, comment)

@@ -8,7 +8,7 @@ const PROBE = new RegExp(PROBE_PATTERN)
 export const ownMarks = (marks: readonly MarkView[]): MarkView[] =>
   marks.filter((mark) => mark.state !== 'draft' && !PROBE.test(mark.comment))
 
-export const MARK_GROUPS = ['open', 'answered', 'kept'] as const
+const MARK_GROUPS = ['open', 'answered', 'kept'] as const
 export type MarkGroup = (typeof MARK_GROUPS)[number]
 
 export const GROUP_WORDS: Record<MarkGroup, string> = {
@@ -17,7 +17,7 @@ export const GROUP_WORDS: Record<MarkGroup, string> = {
   kept: 'Kept for the next sitting',
 }
 
-export const groupOf = (mark: Pick<MarkView, 'disposition'>): MarkGroup => {
+const groupOf = (mark: Pick<MarkView, 'disposition'>): MarkGroup => {
   if (mark.disposition === null) return 'open'
   return mark.disposition === 'deferred' ? 'kept' : 'answered'
 }

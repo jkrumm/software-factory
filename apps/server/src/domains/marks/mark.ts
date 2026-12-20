@@ -1,4 +1,10 @@
-import { type MarkDisposition, type MarkState, type MarkView, type PageStatus, PROBE_PATTERN } from '@software-factory/contract'
+import {
+  type MarkDisposition,
+  type MarkState,
+  type MarkView,
+  type PageStatus,
+  PROBE_PATTERN,
+} from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 
