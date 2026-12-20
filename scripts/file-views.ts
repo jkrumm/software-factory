@@ -137,7 +137,7 @@ async function main(argv: string[]): Promise<number> {
       if (made.result === 'replayed') {
         // The key finds an artifact the live list did not show under this title: retired, older than the newest 500 Reports, or live under another title. Calling that filed would leave a stale or hidden page.
         console.log(
-          `${stem}: ${made.artifact.id} already holds the key view-${stem} but is no live copy under the title "${title}" (retired, beyond the newest 500 Reports, or titled otherwise): revise it with factory artifact revise, or file under a new file name`,
+          `${stem}: ${made.artifact.id} already holds the key view-${stem} but is no live copy under the title "${title}" (retired, beyond the newest 500 Reports, or titled otherwise): factory artifact revise cannot change a title: move the spec to a new file name, which files it under a new key`,
         )
         return 1
       }
