@@ -342,7 +342,7 @@ grouped Open, Answered, Kept for the next sitting, newest first; the tab counts 
 written, the page and component path, the viewport, the answer with the lead's note, the Issue, "Reopens #n" and the
 crops (`GET /v1/marks/<n>/crops/before|after`; "Crop pending" while there is none, the reason once it failed, the after
 crop for an applied mark alone). Unsent marks and `[probe]` marks are never shown. It is read-only: the lead answers.
-Needs you shows "N marks are kept for the next sitting" under "Taken by default", linking to the tab: not a kind, not in
+Needs you shows "N marks are kept for the next sitting" after its list (below "Taken by default" where defaults were taken), linking to the tab: not a kind, not in
 his count, no button. The words and counts are `src/lib/marks.ts`.
 
 ## The Issue page

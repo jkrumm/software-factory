@@ -11,7 +11,7 @@ One list in three groups (Open, Answered, Kept for the next sitting), newest fir
 path, viewport; the answer, its Issue and the mark it reopens; the crops. Wide, words and answer stand left of the crops;
 narrow, words, crops, answer. No filter, no button: he reads, the lead replies.
 
-Needs you carries one line under "Taken by default" while marks are kept, linking here. It is not in his count.
+Needs you carries one line after its list (below "Taken by default", where there is one) while marks are kept, linking here. It is not in his count.
 
 ## Form
 

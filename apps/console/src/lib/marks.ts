@@ -1,4 +1,4 @@
-import { type MarkView, PROBE_PATTERN } from '@software-factory/contract'
+import { CROP_FAILED, type MarkView, PROBE_PATTERN } from '@software-factory/contract'
 
 // The owner's marks as a project's tab and Needs you word them; pure, so every word and count has a test.
 
@@ -48,9 +48,6 @@ export const componentPath = (mark: Pick<MarkView, 'reactComponents' | 'elementP
 
 export const viewportWords = (viewport: MarkView['viewport']): string | null =>
   viewport ? `${viewport.width} × ${viewport.height}` : null
-
-/** What a crop's value starts with when its last try failed (`CROP_FAILED` on the server). */
-const CROP_FAILED = 'crop failed: '
 
 export type CropSide = 'before' | 'after'
 export type Crop =

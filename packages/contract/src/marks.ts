@@ -13,6 +13,9 @@ export type MarkState = (typeof MARK_STATES)[number]
  */
 export const PROBE_PATTERN = '^[ \\t\\n\\r\\f\\v]*\\[probe\\]'
 
+/** What a crop's stored value starts with when its last try failed; any other value is the file's path. */
+export const CROP_FAILED = 'crop failed: '
+
 /** What the page's panel shows of a mark: pending until closed, then resolved (applied) or dismissed (deferred, declined). */
 export const PAGE_STATUSES = ['pending', 'resolved', 'dismissed'] as const
 export type PageStatus = (typeof PAGE_STATUSES)[number]
