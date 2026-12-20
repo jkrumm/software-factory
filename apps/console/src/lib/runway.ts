@@ -77,7 +77,10 @@ export const trackDays = (rows: readonly Pick<RunwayFigure, 'days'>[]): number =
 const issues = (count: number, one: string, many: string): string =>
   count === 1 ? `1 Issue ${one}` : `${count} Issues ${many}`
 
-/** What is held behind his items; with no item behind it, by a hold he set. A switch of his own is in neither. */
+/**
+ * What is held behind his items; with no item behind it, by a hold he set, which the server's own read never says, as it
+ * counts an item for every such Issue. A switch of his own is in neither.
+ */
 function heldWords(count: number, items: number): string {
   if (items === 0) return issues(count, 'is held by what you set', 'are held by what you set')
   const behind = items === 1 ? 'item' : 'items'
