@@ -351,9 +351,9 @@ describe('the brief', () => {
     ])
   })
 
-  test('the contract is at most 900 words before the verbs', () => {
+  test('the contract is exactly 900 words before the verbs, the most it may hold', () => {
     const contract = STANDING_ORDERS.slice(0, STANDING_ORDERS.indexOf('# Verbs'))
-    expect(contract.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(900)
+    expect(contract.split(/\s+/).filter(Boolean).length).toBe(900)
   })
 
   test("only a note the factory introduces as the owner's binds a lead", () => {
@@ -374,6 +374,9 @@ describe('the brief', () => {
     expect(decide).toContain('`factory issue ask`')
     expect(decide).toContain('A default taken is no ruling')
     expect(decide).toContain('`factory issue ship` stores each Decided line as `--decided')
+    expect(decide).toContain(
+      'Marks Issue: make each clear detail within the look that exists; answer every mark with `factory mark reply`; defer a new page, screen or direction.',
+    )
     expect(find).toContain("its `not` and its plan's no-gos are out of scope")
     expect(find).toContain('Nothing beside the row')
     const sources = [
