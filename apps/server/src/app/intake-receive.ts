@@ -65,15 +65,21 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     }
   }
 
-  /** The workflow's call, outside any transaction: the open Issues and those closed in the last day; null when it did not answer. */
+  /**
+   * The workflow's call, outside any transaction: the open Issues and those closed in the last day; null when it did not answer.
+   * A cancelled Issue never did the work, so it covers nothing: it is not shown, and a settled verdict naming one is refused.
+   */
   async function askTriage(signal: Signal, open: readonly OpenIssue[]): Promise<Decision | null> {
     const closed = signal.repo
       ? await deps.openIssues.closedSince(signal.repo, new Date(clock.now().getTime() - SETTLED_WINDOW_MS), MAX_SETTLED)
       : ok<ClosedIssue[]>([])
-    const settled = closed.ok ? closed.value : []
+    const settled = closed.ok ? closed.value.filter((issue) => issue.outcome !== 'cancelled') : []
     if (open.length === 0 && settled.length === 0) return null
     const asked = await withinWait(deps.triage.amendOrNew({ signal, candidates: open, settled }), settings.triageWaitMs)
-    return asked?.ok ? asked.value : null
+    if (!asked?.ok) return null
+    const { settled: covers, ...rest } = asked.value
+    // An answer that names an Issue it was not shown files anew, as the adapter does for the same refusal.
+    return covers && !settled.some((issue) => issue.id === covers) ? { ...rest, amend: null } : asked.value
   }
 
   /**

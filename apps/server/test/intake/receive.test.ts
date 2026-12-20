@@ -1551,6 +1551,19 @@ describe("a person's or an agent's signal", () => {
     expect(triageSettled).toMatchObject([{ id: 'issue_1' }])
   })
 
+  test('a cancelled Issue covers nothing: it is not shown as settled, and a settled verdict naming it files the signal', async () => {
+    done(await intake.receive(owner('Bump basalt-ui to 3.37.0')))
+    await send('issue_1' as IssueId, 'cancel', { kind: 'cancelled', payload: { reason: 'x' }, actor: 'owner' })
+    done(await intake.receive(owner('Login page crashes on submit')))
+    clock.advance(6 * 3_600_000)
+    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'the bump is new work' })
+    const out = done(await intake.receive(owner('Bump basalt-ui to 3.38.0')))
+    expect(triageCalls).toBe(1)
+    expect(triageSettled).toEqual([])
+    expect(out).toMatchObject({ outcome: 'filed', detail: 'new' })
+    expect(await issues()).toHaveLength(3)
+  })
+
   test('a down alert for a subject whose Issue closed goes to the workflow and can be dropped as settled', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     done(await intake.receive(up('kuma', 'api', 'e2')))
