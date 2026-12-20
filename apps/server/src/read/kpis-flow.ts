@@ -2,7 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { type KpiPart, PROOF_PART_PREFIX } from '@software-factory/contract'
 import { MIN_SAMPLES, percentile, shareOf } from './stats.ts'
-import { isCiUnread } from './ci-unread.ts'
+import { ciUnreadCode, isCiUnread } from './ci-unread.ts'
 import type { Window } from './kpis.ts'
 
 /**
@@ -23,6 +23,13 @@ export const REGRESSION_CAUSES = [
   ['no_version_probe', 'The project has no version probe'],
   ['checkout', 'The checkout could not be read'],
   ['other', 'A probe or another check failed'],
+] as const
+
+/** Why a passed first watch saw no CI, by the code its `ci` check stored (`UnreadCode`). */
+const UNREAD_CODES = [
+  ['read_error', 'the read failed'],
+  ['no_run', 'no run found for the commit'],
+  ['no_token', 'no token'],
 ] as const
 
 /** An account has room while its five-hour window is below this share and the week is not nearly used. */
@@ -144,6 +151,7 @@ const LastRun = z.array(
     detail: z.string().optional(),
     inherited: z.boolean().optional(),
     unread: z.boolean().optional(),
+    unreadCode: z.string().optional(),
   }),
 )
 
@@ -175,6 +183,7 @@ export async function firstWatches(sql: SQL, w: Window & { issues?: readonly str
         .filter((check) => !check.ok && !check.inherited)
         .map((check) => `${check.name}|${check.detail ?? ''}`),
       ciUnread: checks.some(isCiUnread),
+      ciUnreadCode: checks.map(ciUnreadCode).find((code) => code !== null) ?? null,
       // what the last run saw. A passed run's red `make` check is inherited: it ran when it has an exit, not when it timed
       // out or could not be started
       verifyRan: checks.some(
@@ -253,19 +262,22 @@ export function regressionCause(failed: readonly string[]): (typeof REGRESSION_C
 /**
  * The parts of `first_verification_passes`: why first watches that ended did not count as passed, as shares of all of
  * them, then what the passed ones proved (`proofParts`). Of the misses, those that regressed by cause (one that failed several checks counts under the first in
- * `REGRESSION_CAUSES`), and those that passed with CI unread. Every part carries its `count` of `n`, so the friction loop
+ * `REGRESSION_CAUSES`), and those that passed with CI unread, by the code of why (`passed_ci_unread:<code>`). Every part carries its `count` of `n`, so the friction loop
  * ranks the misses by it. Which of them was the change's fault is for a reader of the sample.
  */
 export function verificationParts(watches: readonly FirstWatch[]): KpiPart[] {
   const counts = new Map<string, number>()
   for (const watch of watches) {
     if (passedWithCiRead(watch)) continue
-    const cause = watch.answer === 'regressed' ? regressionCause(watch.failed) : 'passed_ci_unread'
+    const cause =
+      watch.answer === 'regressed'
+        ? regressionCause(watch.failed)
+        : `passed_ci_unread:${watch.ciUnreadCode ?? 'read_error'}`
     counts.set(cause, (counts.get(cause) ?? 0) + 1)
   }
   const labels: ReadonlyArray<readonly [string, string]> = [
     ...REGRESSION_CAUSES.map(([key, label]) => [key, `Regressed: ${label}`] as const),
-    ['passed_ci_unread', 'Passed, CI unread'],
+    ...UNREAD_CODES.map(([code, label]) => [`passed_ci_unread:${code}`, `Passed, CI unread: ${label}`] as const),
   ]
   const misses = labels.flatMap(([key, label]) => {
     const count = counts.get(key)

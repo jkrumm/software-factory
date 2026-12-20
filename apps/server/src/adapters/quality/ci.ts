@@ -257,5 +257,20 @@ export function githubCi(options: GithubCiOptions): Ci {
       }
       return ok(null)
     },
+
+    async coveredBy({ repo, sha, base }): Promise<Result<string | null>> {
+      const until = Date.now() + (options.clearanceMs ?? CLEARANCE_MS)
+      const slug = await slugOf(repo)
+      if (!slug.ok) return slug
+      const later = await containing(slug.value, sha, base)
+      if (!later.ok) return later
+      for (const candidate of later.value.slice(0, OLDEST_ASKED)) {
+        if (Date.now() >= until) return err(portError('timeout', 'the later commits were not all read in time'))
+        const lines = await checksOf(slug.value, candidate)
+        if (!lines.ok) return lines
+        if (ciStateOf(lines.value.lines).status === 'green') return ok(candidate)
+      }
+      return ok(null)
+    },
   }
 }

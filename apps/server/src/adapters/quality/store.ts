@@ -24,6 +24,7 @@ const CheckList = z.array(
     detail: z.string(),
     inherited: z.boolean().optional(),
     unread: z.boolean().optional(),
+    unreadCode: z.string().optional(),
   }),
 )
 

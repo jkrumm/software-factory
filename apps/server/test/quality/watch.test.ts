@@ -176,7 +176,19 @@ test('no CI run is blocked for ten minutes after the merge, then passes: the rep
   const missing = { status: 'missing' as const, url: null, reason: 'no check ran' }
   expect(ciCheck(missing, when(minutesAfter(9)))).toMatchObject({ ok: false, blocked: true })
   const none = ciCheck(missing, when(minutesAfter(10)))
-  expect(none).toEqual({ name: 'ci', ok: true, unread: true, detail: 'CI not read: no CI run found for abcdef0' })
+  expect(none).toEqual({
+    name: 'ci',
+    ok: true,
+    unread: true,
+    unreadCode: 'no_run',
+    detail: 'CI not read: no CI run found for abcdef0',
+  })
+  // a later commit that contains it and has a green run stands in
+  expect(ciCheck(missing, { ...when(minutesAfter(10)), coveredBy: 'fedcba9876' })).toEqual({
+    name: 'ci',
+    ok: true,
+    detail: 'no CI run for abcdef0, covered by fedcba9: a later commit that contains it, CI green',
+  })
   // a mark, not an answer: the watch ends as a pass
   expect(outcomeOf([none])).toBe('green')
   expect(stepOf([], [none])).toEqual({ kind: 'pass' })

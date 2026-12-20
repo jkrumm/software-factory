@@ -1,6 +1,6 @@
 import type { Ci, Proof, ProofInput } from '../../domains/quality/ports.ts'
 import { condense } from '../../domains/quality/output.ts'
-import { type Check, ciCheck, NO_VERSION_TARGET } from '../../domains/quality/watch.ts'
+import { type Check, ciCheck, NO_VERSION_TARGET, type UnreadCode } from '../../domains/quality/watch.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { type CheckoutSync, deployedHolds, inScratchWorktree, syncCheckout } from './git.ts'
 import { CannotExecute, childEnv, EXIT_STOPPED, EXIT_TIMEOUT, type Run, runProcess } from '../process.ts'
@@ -8,10 +8,25 @@ import { CannotExecute, childEnv, EXIT_STOPPED, EXIT_TIMEOUT, type Run, runProce
 const MAKE_TIMEOUT_MS = 10 * 60_000
 const VERSION_TIMEOUT_MS = 30_000
 const PROBE_TIMEOUT_MS = 15_000
+/** How long a CI that was not read waits before it is read once more: a run may not have been visible yet. */
+const CI_RETRY_MS = 60_000
 /** What of a check's output is kept: the failing part (`condense`), and for `make version` the end of a short output. */
 const MAX_DETAIL_CHARS = 1_500
 
 const tail = (text: string): string => (text.length > MAX_DETAIL_CHARS ? `…${text.slice(-MAX_DETAIL_CHARS)}` : text)
+
+/** Waits `ms`, or less when the server stops: the caller reads `signal` after. */
+const pause = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done)
+  })
 
 const SHA = /^[0-9a-f]{7,64}$/
 const STDERR_MARK = '\n--stderr--\n'
@@ -47,6 +62,8 @@ export class MakeAndProbes implements Proof {
       run?: Run
       sync?: (repo: string, signal: AbortSignal, base?: string) => Promise<CheckoutSync>
       fetch?: typeof fetch
+      /** the wait before a CI that was not read is read again; tests make it instant */
+      wait?: (ms: number, signal: AbortSignal) => Promise<void>
       /** GitHub's CI, for a project that ships by pull request; without it that check is left out */
       ci?: Ci
     } = {},
@@ -56,7 +73,7 @@ export class MakeAndProbes implements Proof {
     const { repo, makeVerify, makeTargets = [], version, probes, ci, base } = input
     const sync = makeVerify || makeTargets.length > 0 || version ? await this.sync(repo, signal, base) : undefined
     const [ciChecks, checks] = await Promise.all([
-      this.ci(repo, ci, base),
+      this.ci(repo, ci, base, signal),
       Promise.all(probes.map((probe) => this.probe(probe, signal))),
     ])
     if (signal.aborted) return err(portError('gone', 'the server is stopping'))
@@ -98,31 +115,54 @@ export class MakeAndProbes implements Proof {
 
   /**
    * The default branch's CI for the exact landed commit. A CI that cannot be read is no hold on the watch: it passes with
-   * the reason as its detail (the ship recorded it the same way) and marked `unread`, so a missing token never stops a
-   * project's Issues.
+   * the reason as its detail (the ship recorded it the same way) and marked `unread` with a code (`UnreadCode`), so a
+   * missing token never stops a project's Issues. An unread one is read once more after `CI_RETRY_MS` before it stays so.
    */
-  private async ci(repo: string, input: ProofInput['ci'], base?: string): Promise<Check[]> {
+  private async ci(
+    repo: string,
+    input: ProofInput['ci'],
+    base: string | undefined,
+    signal: AbortSignal,
+  ): Promise<Check[]> {
     if (!input || !this.options.ci) return []
+    const first = await this.readCi(repo, input, base)
+    if (!first.unread) return [first]
+    // A read that failed, or a commit whose run was not visible yet, is asked once more before it counts as unread.
+    await (this.options.wait ?? pause)(CI_RETRY_MS, signal)
+    if (signal.aborted) return [first]
+    return [await this.readCi(repo, input, base)]
+  }
+
+  private async readCi(repo: string, input: NonNullable<ProofInput['ci']>, base?: string): Promise<Check> {
+    const ci = this.options.ci
+    if (!ci) throw new Error('readCi is called with a CI port')
     const sha = input.mergedSha ?? input.landedAt
     const head = input.head
-    const read = await this.options.ci.ofCommit({ repo, sha, ...(head ? { head: head.sha } : {}) })
-    if (!read.ok) return [{ name: 'ci', ok: true, unread: true, detail: `CI was not read: ${read.error.detail}` }]
+    const read = await ci.ofCommit({ repo, sha, ...(head ? { head: head.sha } : {}) })
+    if (!read.ok) {
+      const unreadCode: UnreadCode = read.error.detail === 'no token' ? 'no_token' : 'read_error'
+      return { name: 'ci', ok: true, unread: true, unreadCode, detail: `CI was not read: ${read.error.detail}` }
+    }
     // Only a red asks further. One a later commit has cleared is gone; else it is compared with the commit before it: the
     // same check red there was not this change's. A later commit that cannot be read leaves the red as it is.
     const red = read.value.status === 'red'
-    const cleared = red ? await this.options.ci.clearedBy({ repo, sha, ...(base ? { base } : {}) }) : null
+    const cleared = red ? await ci.clearedBy({ repo, sha, ...(base ? { base } : {}) }) : null
     const clearedBy = cleared?.ok ? cleared.value : null
-    const parent = red && !clearedBy ? await this.options.ci.ofParent({ repo, sha }) : null
-    return [
-      ciCheck(read.value, {
-        sha,
-        mergedAt: input.mergedAt ? new Date(input.mergedAt) : null,
-        now: new Date(input.now),
-        parent: parent?.ok ? parent.value : null,
-        clearedBy,
-        head,
-      }),
-    ]
+    const parent = red && !clearedBy ? await ci.ofParent({ repo, sha }) : null
+    const asked = {
+      sha,
+      mergedAt: input.mergedAt ? new Date(input.mergedAt) : null,
+      now: new Date(input.now),
+      parent: parent?.ok ? parent.value : null,
+      clearedBy,
+      head,
+    }
+    const check = ciCheck(read.value, asked)
+    if (check.unreadCode !== 'no_run') return check
+    // No run for this commit (one concurrency group can leave a burst of pushes without): a later commit that contains it
+    // and has a green run stands in, as a later commit stands in for a red. A search that fails leaves it unread.
+    const covered = await ci.coveredBy({ repo, sha, ...(base ? { base } : {}) })
+    return covered.ok && covered.value ? ciCheck(read.value, { ...asked, coveredBy: covered.value }) : check
   }
 
   private async sync(repo: string, signal: AbortSignal, base?: string): Promise<CheckoutSync> {

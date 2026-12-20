@@ -28,6 +28,11 @@ const checks = (result: Result<Check[]>): Check[] => {
   return result.value
 }
 const signal = () => new AbortController().signal
+/** the wait before a CI that was not read is read again, without the time */
+const waits: number[] = []
+const wait = async (ms: number) => {
+  waits.push(ms)
+}
 const verify = (repo: GitRepo, input: { landedAt?: string; makeVerify?: boolean; problem?: string } = {}) =>
   new MakeAndProbes().run(
     {
@@ -500,6 +505,7 @@ test('the ci check reads the landed commit; a CI that cannot be read does not ho
     workflowRuns: async () => err(portError('unreadable', 'github 502')),
     ofParent: async () => err(portError('unreadable', 'github 502')),
     clearedBy: async () => err(portError('unreadable', 'github 502')),
+    coveredBy: async () => ok(null),
   }
   const now = '2026-01-01T12:05:00.000Z'
   const input = {
@@ -517,10 +523,130 @@ test('the ci check reads the landed commit; a CI that cannot be read does not ho
   await new MakeAndProbes({ ci }).run({ ...input, ci: { ...input.ci, mergedSha: '1234567890' } }, signal())
   expect(asked).toEqual(['1234567890'])
   const unread: Ci = { ...ci, ofCommit: async () => err(portError('refused', 'no token')) }
-  expect(checks(await new MakeAndProbes({ ci: unread }).run(input, signal()))).toEqual([
-    { name: 'ci', ok: true, unread: true, detail: 'CI was not read: no token' },
+  expect(checks(await new MakeAndProbes({ ci: unread, wait }).run(input, signal()))).toEqual([
+    { name: 'ci', ok: true, unread: true, unreadCode: 'no_token', detail: 'CI was not read: no token' },
   ])
   expect(checks(await new MakeAndProbes({ ci }).run({ ...input, ci: undefined }, signal()))).toEqual([])
+})
+
+test('a CI that cannot be read is read once more after a wait: a second read that works leaves the check read', async () => {
+  const repo = await fresh()
+  waits.length = 0
+  let reads = 0
+  const ci: Ci = {
+    ofShip: async () => err(portError('refused', 'unused')),
+    ofCommit: async () => {
+      reads++
+      return reads === 1 ? err(portError('unreadable', 'github 502')) : ok({ status: 'green', url: null, reason: null })
+    },
+    workflowRuns: async () => err(portError('unreadable', 'github 502')),
+    ofParent: async () => err(portError('unreadable', 'github 502')),
+    clearedBy: async () => ok(null),
+    coveredBy: async () => ok(null),
+  }
+  const input = {
+    repo: repo.path,
+    makeVerify: false,
+    probes: [],
+    ci: { landedAt: 'abcdef0123', mergedAt: '2026-01-01T12:00:00.000Z', now: '2026-01-01T12:05:00.000Z' },
+  }
+  expect(checks(await new MakeAndProbes({ ci, wait }).run(input, signal()))).toEqual([
+    { name: 'ci', ok: true, detail: 'CI green for abcdef0' },
+  ])
+  expect(reads).toBe(2)
+  expect(waits).toEqual([60_000])
+  // a read that fails twice stays unread, coded read_error, after exactly one more try
+  reads = 0
+  const broken: Ci = {
+    ...ci,
+    ofCommit: async () => {
+      reads++
+      return err(portError('unreadable', 'github 502'))
+    },
+  }
+  expect(checks(await new MakeAndProbes({ ci: broken, wait }).run(input, signal()))).toEqual([
+    { name: 'ci', ok: true, unread: true, unreadCode: 'read_error', detail: 'CI was not read: github 502' },
+  ])
+  expect(reads).toBe(2)
+  // a read that worked the first time is not waited for
+  waits.length = 0
+  const green: Ci = { ...ci, ofCommit: async () => ok({ status: 'green', url: null, reason: null }) }
+  await new MakeAndProbes({ ci: green, wait }).run(input, signal())
+  expect(waits).toEqual([])
+  // the server stopping ends the wait and the second read is not made
+  reads = 0
+  const stopping = new AbortController()
+  const stops = async () => stopping.abort()
+  await new MakeAndProbes({ ci: broken, wait: stops }).run(input, stopping.signal)
+  expect(reads).toBe(1)
+})
+
+test('the ci check: a commit with no run passes on a later commit that contains it and has a green run; else it is unread as no_run', async () => {
+  const repo = await fresh()
+  let covering: Awaited<ReturnType<Ci['coveredBy']>> = ok('fedcba9876')
+  const ci: Ci = {
+    ofShip: async () => err(portError('refused', 'unused')),
+    ofCommit: async () => ok({ status: 'missing', url: null, reason: 'no check ran' }),
+    workflowRuns: async () => err(portError('unreadable', 'github 502')),
+    ofParent: async () => err(portError('unreadable', 'github 502')),
+    clearedBy: async () => ok(null),
+    coveredBy: async () => covering,
+  }
+  const input = {
+    repo: repo.path,
+    makeVerify: false,
+    probes: [],
+    ci: { landedAt: 'abcdef0123', mergedAt: '2026-01-01T12:00:00.000Z', now: '2026-01-01T12:15:00.000Z' },
+  }
+  const run = async () => checks(await new MakeAndProbes({ ci, wait }).run(input, signal()))
+  expect(await run()).toEqual([
+    {
+      name: 'ci',
+      ok: true,
+      detail: 'no CI run for abcdef0, covered by fedcba9: a later commit that contains it, CI green',
+    },
+  ])
+  const unread = {
+    name: 'ci',
+    ok: true,
+    unread: true,
+    unreadCode: 'no_run' as const,
+    detail: 'CI not read: no CI run found for abcdef0',
+  }
+  covering = ok(null)
+  expect(await run()).toEqual([unread])
+  covering = err(portError('unreadable', 'github 502'))
+  expect(await run()).toEqual([unread])
+})
+
+test('github CI: coveredBy is the first later commit of the branch with a green CI; none green is null', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const log = [
+    { sha: 'c3', parents: [{ sha: 'c2' }] },
+    { sha: 'c2', parents: [{ sha: 'c1' }] },
+    { sha: 'c1', parents: [{ sha: 'm' }] },
+  ]
+  const runs = (conclusion: string) => ({
+    check_runs: [{ name: 'ci', head_sha: 'x', status: 'completed', conclusion, html_url: 'https://x/r' }],
+  })
+  const ci = (verdicts: Record<string, unknown>) =>
+    githubCi({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      fetch: github({
+        '/repos/o/app/commits': log,
+        ...Object.fromEntries(
+          ['c1', 'c2', 'c3'].flatMap((sha) => [
+            [`/repos/o/app/commits/${sha}/check-runs`, verdicts[sha] ?? { check_runs: [] }],
+            [`/repos/o/app/commits/${sha}/status`, { sha, statuses: [] }],
+          ]),
+        ),
+      }),
+    })
+  const asked = { repo: repo.path, sha: 'm' }
+  expect(await ci({ c2: runs('failure'), c3: runs('success') }).coveredBy(asked)).toEqual({ ok: true, value: 'c3' })
+  expect(await ci({ c1: runs('success'), c3: runs('success') }).coveredBy(asked)).toEqual({ ok: true, value: 'c1' })
+  expect(await ci({ c2: runs('failure') }).coveredBy(asked)).toEqual({ ok: true, value: null })
 })
 
 test('the ci check: a red already on the first parent with the same failing check is inherited; any other parent leaves it the change’s', async () => {
@@ -537,6 +663,7 @@ test('the ci check: a red already on the first parent with the same failing chec
       return parent
     },
     clearedBy: async () => cleared,
+    coveredBy: async () => ok(null),
   }
   const input = {
     repo: repo.path,
