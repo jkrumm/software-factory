@@ -3,7 +3,7 @@
 The owner opens the home screen to see where each plan stands in time: what shipped lately, what is being built, what is
 ahead, and what waits on him. The roadmap is a Gantt of the plans, one row each, with the chunks of a plan one level down.
 
-- Surface: one card on `/`, the first of the left column (`pulse.md`), the plans grouped by product.
+- Surface: the Timeline view of the card What I'm building on `/`, the first of the left column (`pulse.md`; its Plans view is one line per plan), the plans grouped by product.
 - Row: one plan with an open row (`GET /v1/plan-roadmap`), one whose open rows all wait on a date included.
 - Measures: plan rows done of all (additive; a row whose Issue closed without shipping is in none); rows shipped per UTC
   day (additive); the estimate, the days of the remaining critical path (not additive; unknown for a paused plan, a held
@@ -26,7 +26,7 @@ estimate has a tooltip with its row's title and its date; a chunk's tooltip says
 Form: a card frame (`Card`, `CardBand`, `CardPhase`, `Inset`), `Progress` for the bars, `MiniBars` for the shipped
 days, `Collapsible` for the chunks, `Tooltip` on a `Pressable` for every mark. The grid lines and the ticks are
 `chartLabels.axis`; the marks are placed from state through a custom property (`--at`), in the series colours (the
-gates amber, `console.s4`; the reads and the estimate blue, `console.s1`). The card's hand-built frame (`roadmap.tsx`)
+gates amber, `console.s4`; the reads and the estimate blue, `console.s1`). The card's hand-built frame (`building.tsx`)
 is its one seam, recorded in `.basalt/record.txt`; the marks need no waiver.
 
 Marks of one kind closer than about a day and a half are one, with their number. A plan with no days ahead to draw (no estimate, or none

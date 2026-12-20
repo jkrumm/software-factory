@@ -43,8 +43,8 @@ test('the root is the Pulse: the headline, then the roadmap left of what waits',
     await expect(page.getByTestId(id)).toBeVisible()
     return (await page.getByTestId(id).boundingBox()) ?? { x: -1, y: -1 }
   }
-  expect((await box('pulse-head')).y).toBeLessThan((await box('pulse-roadmap')).y)
-  expect((await box('pulse-roadmap')).x).toBeLessThan((await box('pulse-waits')).x)
+  expect((await box('pulse-head')).y).toBeLessThan((await box('pulse-building')).y)
+  expect((await box('pulse-building')).x).toBeLessThan((await box('pulse-waits')).x)
   // the old address keeps its search
   await page.goto('/flow?state=checking')
   await expect(page).toHaveURL(/\/work\?.*reason=watching/)

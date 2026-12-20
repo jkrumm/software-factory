@@ -16,7 +16,7 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 |-|-|-|-|
 | Headline, each part a link | one line | one line | wraps |
 | Counts | one line under the headline | one line | wraps |
-| Roadmap | left column (6 of 11), a name takes up to three lines | full width, under Waits on you and To read, rows of one 24 px line | full width, under the runway, no axis |
+| What I'm building (its Timeline view is the roadmap) | left column (6 of 11), a name takes up to three lines | full width, under Waits on you and To read, rows of one 24 px line | full width, under the runway, no axis |
 | Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
 | Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
 
