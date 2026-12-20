@@ -327,6 +327,7 @@ test('through the Console listener a read never counts as a visit, and the mark 
   returns = 0
   const handle = consoleHandler({
     dir: '/unused',
+    marks: async () => new Response(),
     forward: apiForward({
       handle: (request) => app.handle(request),
       origin: 'http://localhost',

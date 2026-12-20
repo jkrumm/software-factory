@@ -907,9 +907,11 @@ async function serve(booted: Booted): Promise<void> {
   ])
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
-  // tailnet ACL, there is no per-request identity. Only reads and the owner's seventeen verbs (ten answers, two read marks, the visit mark, pin and unpin, an account's mode set and clear) (`WRITES` in console.ts) pass,
+  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's seventeen verbs (ten answers, two read marks, the visit mark, pin and unpin, an account's mode set and clear) (`WRITES` in console.ts) pass,
   // and the owner token is held by this closure alone (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
   // the loops start, so a bad port or a taken one refuses the boot before any pass has run.
+  // one handler for the marks listener and for the Console's `/marks`
+  const marks = marksHandler({ uses: marksWire(writes), send, signal: draining.signal })
   const consoleSettings = loadConsoleSettings(env)
   const consoleBuilt = await Bun.file(join(consoleSettings.dir, 'index.html')).exists()
   consoleServer = consoleBuilt
@@ -920,6 +922,7 @@ async function serve(booted: Booted): Promise<void> {
         fetch: consoleHandler({
           dir: consoleSettings.dir,
           imageHosts: consoleSettings.imageHosts,
+          marks,
           forward: apiForward({
             handle: (request) => app.handle(request),
             origin: `http://${HOSTNAME}:${settings.port}`,
@@ -930,17 +933,13 @@ async function serve(booted: Booted): Promise<void> {
     : null
   if (consoleServer) console.log(`console listening on http://${HOSTNAME}:${consoleServer.port}`)
   else console.log(`console not started: ${join(consoleSettings.dir, 'index.html')} is not built`)
-  // The marks listener: loopback, no auth and no CORS, reached through a dev server's own pass-through of `/marks`
+  // The marks listener: loopback, no auth and no CORS, reached through a dev server's own pass-through of `/marks` and through the Console's
   // (docs/operations.md "The marks listener"). Bound before the loops, like the Console's.
   marksServer = Bun.serve({
     hostname: HOSTNAME,
     port: loadMarksSettings(env).port,
     idleTimeout: IDLE_TIMEOUT_S,
-    fetch: marksHandler({
-      uses: marksWire(writes),
-      send,
-      signal: draining.signal,
-    }),
+    fetch: marks,
   })
   console.log(`marks listening on http://${HOSTNAME}:${marksServer.port}`)
   await lifecycle.boot('schedules', async () => {

@@ -37,12 +37,13 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   A verb's `--help` stays under 2 KB (`apps/cli/test/help.test.ts`): long text is its `help` (shown by `--help --full`) beside at most three `rules` lines (`apps/cli/src/filing.ts`).
 - **Who may call what:** `apps/server/src/api/policy.ts`; a route with no row is 403 for everyone, so its row comes first
   (`apps/server/test/policy.test.ts`). Only `GET /health` is public. The marks listener (`api/marks.ts`, loopback, no auth, no
-  CORS) is its own port and has no rows.
+  CORS) is its own port and has no rows; the Console listener passes `/marks` to it.
 - **Trust boundary.** The owner's and orchestrator's tokens can start Claude Code with `--dangerously-skip-permissions`, so a
   spawn's repo must be inside `FACTORY_REPO_ROOTS` after `realpath`, or be one of `FACTORY_REPO_ALLOW` (`adapters/git/repos.ts`);
   a work repo of another organisation is admitted by name there, never by adding its parent. The API is loopback only.
-- **The Console listener** (`api/console.ts`) answers 405 to anything but `GET`/`HEAD` bar its `WRITES` verbs and can never
-  start a session or cancel, reopen or file an Issue by its own words. **A verb that starts work or changes an Issue goes
+- **The Console listener** (`api/console.ts`), bar `/marks`, answers 405 to anything but `GET`/`HEAD` and its `WRITES`
+  verbs and can never start a session or cancel, reopen or file an Issue by its own words. `/marks` is the marks listener's
+  to answer: a Send there may file one Issue per batch, through the marks path only. **A verb that starts work or changes an Issue goes
   through the Issue, never onto that list;** the one-timestamp kind (the read marks and the visit mark) is what it holds. `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): outside text
   and machine sources are refused; the read token never sees their words (`read/surface.ts`). Their text may go to agw (NL22).

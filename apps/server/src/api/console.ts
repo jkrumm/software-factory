@@ -9,6 +9,8 @@ export interface ConsoleHandlerOptions {
   dir: string
   /** answers `/health`, `/v1/*` and the seventeen verbs (`WRITES`) from the API; the caller decides what credentials it carries */
   forward: (request: Request) => Promise<Response>
+  /** the marks listener's own handler, called in process: what the Agentation toolbar calls, under `/marks` */
+  marks: (request: Request) => Promise<Response>
   /** hosts the page may load images from over https (`FACTORY_CONSOLE_IMAGE_HOSTS`, already validated); none by default */
   imageHosts?: readonly string[]
 }
@@ -75,6 +77,17 @@ const errorResponse = (status: number, error: string, code: string, headers?: Re
 
 const isFile = async (path: string): Promise<boolean> => (await stat(path).catch(() => null))?.isFile() ?? false
 
+/** The client's headers without its `cookie` and the `tailscale-*` headers: nothing behind the listener gets them. */
+function withoutIdentity(from: Headers): Headers {
+  const headers = new Headers(from)
+  // The spread is a snapshot: deleting while iterating the live key list skips headers.
+  // oxlint-disable-next-line unicorn/no-useless-spread
+  for (const name of [...headers.keys()]) {
+    if (name === 'cookie' || name.startsWith('tailscale-')) headers.delete(name)
+  }
+  return headers
+}
+
 /**
  * The `forward` of the Console listener: a fresh request to the same path and query on the API, never with the client's
  * `cookie` or a `tailscale-*` header, and the body of a write verbatim. A read, and a write the tailnet's proxy brought in
@@ -90,12 +103,7 @@ export function apiForward(options: {
   ownAddresses?: () => readonly string[]
 }): (request: Request) => Promise<Response> {
   return async (request) => {
-    const headers = new Headers(request.headers)
-    // The spread is a snapshot: deleting while iterating the live key list skips headers.
-    // oxlint-disable-next-line unicorn/no-useless-spread
-    for (const name of [...headers.keys()]) {
-      if (name === 'cookie' || name.startsWith('tailscale-')) headers.delete(name)
-    }
+    const headers = withoutIdentity(request.headers)
     const read = request.method === 'GET' || request.method === 'HEAD'
     const peer = fromTailnetPeer(request.headers, options.ownAddresses ?? hostAddresses)
     if (read || peer) {
@@ -114,6 +122,11 @@ export function apiForward(options: {
 }
 
 const forwarded = (path: string): boolean => path === '/health' || path === '/v1' || path.startsWith('/v1/')
+
+const underMarks = (path: string): boolean => path === '/marks' || path.startsWith('/marks/')
+
+/** What the marks listener answers of `/marks`: the toolbar script and a repo's calls. */
+const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.startsWith('/marks/r/')
 
 /** The owner's seventeen verbs, his ten answers, his read marks on an artifact and a collection, his visit mark, the pin and unpin of a collection and the set and clear of an account's mode: the only writes the listener forwards. None starts a session or cancels or reopens an Issue; promote files one only from a quarantined signal, dismiss files nothing; a read mark, the visit mark and a pin each move one timestamp; a mode ends at its time or when cleared, and `claude-account mode` shows and clears it. */
 const WRITES: { method: string; path: RegExp }[] = [
@@ -140,6 +153,8 @@ const isWrite = (request: Request, path: string): boolean =>
   WRITES.some((route) => route.method === request.method && route.path.test(path))
 
 const MAX_BODY = 64 * 1024
+/** A Send carries every mark of a page: the marks listener's own cap. */
+const MARKS_MAX_BODY = 256 * 1024
 
 /** The body, or null when it is over the cap (counted as it arrives, whatever `content-length` claims). */
 export async function boundedBody(request: Request, max = MAX_BODY): Promise<Uint8Array | null> {
@@ -197,7 +212,8 @@ function fileOf(dir: string, rawPath: string): string | null {
 
 /**
  * The Console listener's handler. No per-request identity: the perimeter is the tailnet ACL. Gates in a fixed order, for
- * every path: a read method (or one of the seventeen verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB), then either the API's slice
+ * every path: the toolbar's calls under `/marks` go to the marks listener (`options.marks`, writes of at most 256 KiB, one of
+ * which, Send, may file one Issue per batch); else a read method (or one of the seventeen verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB), then either the API's slice
  * (`/health`, `/v1/*`, the verbs) or a static file. Nothing else that writes or starts a session passes. A text answer to a GET is
  * compressed (br or gzip, whatever the client accepts), a static file once; the event stream is never touched.
  */
@@ -247,22 +263,45 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     })
   }
 
-  /** One of the seventeen verbs: a same-origin JSON body of at most 64 KiB (a DELETE has none), forwarded verbatim. */
-  const write = async (request: Request): Promise<Response> => {
+  /**
+   * A write that passed the gates, as a fresh request with its body read: from the Console itself, JSON (a DELETE has no
+   * body) and at most `max` bytes. Otherwise the refusal to answer with.
+   */
+  const admitted = async (request: Request, max: number, headers: Headers): Promise<Request | Response> => {
     const json = (request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')
     if (request.method !== 'DELETE' && !json) {
       return errorResponse(415, 'a write sends application/json', 'unsupported_media_type')
     }
     if (crossSite(request)) return errorResponse(403, 'a write comes from the Console itself', 'forbidden')
-    const body = await boundedBody(request)
-    if (body === null) return errorResponse(413, 'the body is over 64 KiB', 'payload_too_large')
-    return forward(
-      new Request(request.url, { method: request.method, headers: request.headers, body, signal: request.signal }),
-    )
+    const body = await boundedBody(request, max)
+    if (body === null) return errorResponse(413, `the body is over ${max / 1024} KiB`, 'payload_too_large')
+    return new Request(request.url, { method: request.method, headers, body, signal: request.signal })
+  }
+
+  /** One of the seventeen verbs, forwarded verbatim. */
+  const write = async (request: Request): Promise<Response> => {
+    const passed = await admitted(request, MAX_BODY, request.headers)
+    return passed instanceof Response ? passed : forward(passed)
+  }
+
+  /**
+   * A call of the toolbar, answered by the marks listener's handler with no `cookie` or `tailscale-*` header. A read goes
+   * on untouched, so the event stream and the script's ETag stay; a write passes the same gates as a verb.
+   */
+  const marks = async (request: Request): Promise<Response> => {
+    const { method, url, signal } = request
+    const headers = withoutIdentity(request.headers)
+    if (method === 'GET' || method === 'HEAD') return options.marks(new Request(url, { method, headers, signal }))
+    if (method !== 'POST' && method !== 'PATCH' && method !== 'DELETE') {
+      return errorResponse(405, 'method not allowed', 'method_not_allowed', { allow: 'GET, HEAD, POST, PATCH, DELETE' })
+    }
+    const passed = await admitted(request, MARKS_MAX_BODY, headers)
+    return passed instanceof Response ? passed : options.marks(passed)
   }
 
   return async (request) => {
     const rawPath = new URL(request.url).pathname
+    if (isMarks(rawPath)) return marks(request)
     if (isWrite(request, rawPath)) return write(request)
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return errorResponse(405, 'the Console listener reads, and takes seventeen verbs', 'method_not_allowed', {
@@ -270,6 +309,8 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
       })
     }
     if (forwarded(rawPath)) return compressResponse(request, await forward(request))
+    // the rest of `/marks` is nothing, never a route of the app
+    if (underMarks(rawPath)) return errorResponse(404, 'not found', 'not_found')
     return staticResponse(request, rawPath)
   }
 }

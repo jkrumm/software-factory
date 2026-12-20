@@ -102,7 +102,7 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         // the artifact frame is a document of its own, served under its own policy: never the app shell, never precached
-        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/frame/],
+        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/frame/, /^\/marks/],
         globIgnores: ['frame.html', 'frame/**'],
         cleanupOutdatedCaches: true,
         // `injectRegister: false` (the app registers the worker itself, update.ts) makes the plugin skip its autoUpdate

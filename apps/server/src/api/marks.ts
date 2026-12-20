@@ -178,7 +178,7 @@ type Route = (call: Call) => Promise<Response>
 /**
  * The marks listener's handler (plan marks D1 to D4): what the Agentation toolbar on a dev page calls, under
  * `/marks/r/<repo>/`. No auth and no CORS: it binds loopback and a page reaches it through its own dev server's
- * pass-through of `/marks`. It calls the use cases directly, so it has no policy row and no OpenAPI route.
+ * pass-through of `/marks`; the Console's page reaches this handler through the Console listener (`api/console.ts`). It calls the use cases directly, so it has no policy row and no OpenAPI route.
  */
 export function marksHandler(options: MarksHandlerOptions): (request: Request) => Promise<Response> {
   const { uses, send } = options

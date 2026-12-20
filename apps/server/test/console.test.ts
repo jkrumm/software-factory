@@ -11,6 +11,7 @@ const BIG_JSON = JSON.stringify({ rows: Array.from({ length: 200 }, (_, i) => `r
 
 let dir = ''
 let forwarded: Request[] = []
+let marked: Request[] = []
 let handle: (request: Request) => Promise<Response>
 
 const call = (path: string, init: RequestInit = {}): Promise<Response> =>
@@ -31,6 +32,13 @@ beforeAll(async () => {
   await writeFile(join(dir, 'secret.txt'), 'outside the build')
   handle = consoleHandler({
     dir: join(dir, 'build'),
+    marks: async (request) => {
+      marked.push(request)
+      if (new URL(request.url).pathname.endsWith('/events')) {
+        return new Response(`: connected\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+      }
+      return new Response('marks', { headers: { etag: '"one"' } })
+    },
     forward: async (request) => {
       forwarded.push(request)
       const path = new URL(request.url).pathname
@@ -203,7 +211,11 @@ describe('the listener', () => {
   })
 
   test('a build that is not there is 503', async () => {
-    const missing = consoleHandler({ dir: join(dir, 'nope'), forward: async () => new Response() })
+    const missing = consoleHandler({
+      dir: join(dir, 'nope'),
+      forward: async () => new Response(),
+      marks: async () => new Response(),
+    })
     const response = await missing(new Request('http://console.test/'))
     expect(response.status).toBe(503)
     expect(await response.json()).toMatchObject({ error: 'the Console is not built' })
@@ -398,9 +410,96 @@ describe('the API forward', () => {
   })
 })
 
+describe('the toolbar pass-through', () => {
+  const json = { 'content-type': 'application/json' }
+  const passed = async (path: string, init: RequestInit) => {
+    marked = []
+    forwarded = []
+    const response = await call(path, init)
+    expect(forwarded).toEqual([])
+    return { status: response.status, response, seen: marked[0] }
+  }
+
+  test('a read goes to the marks handler with its query and headers, the stream and the ETag untouched', async () => {
+    const script = await passed('/marks/toolbar.js', { headers: { 'if-none-match': '"one"' } })
+    expect(script.response.headers.get('etag')).toBe('"one"')
+    expect(script.response.headers.get('cache-control')).toBeNull()
+    expect(script.seen?.headers.get('if-none-match')).toBe('"one"')
+
+    const answers = await passed('/marks/r/software-factory/answers?path=%2Fwork', { method: 'HEAD' })
+    expect([answers.seen?.method, new URL(answers.seen?.url ?? '').search]).toEqual(['HEAD', '?path=%2Fwork'])
+
+    const stream = await passed('/marks/r/software-factory/sessions/1/events', {
+      headers: { accept: 'text/event-stream', 'last-event-id': '4', 'accept-encoding': 'br, gzip' },
+    })
+    expect(stream.response.headers.get('content-type')).toBe('text/event-stream')
+    expect(stream.response.headers.get('content-encoding')).toBeNull()
+    expect(stream.seen?.headers.get('last-event-id')).toBe('4')
+  })
+
+  test('a same-origin write goes on with its body, up to 256 KiB', async () => {
+    const headers = { ...json, 'sec-fetch-site': 'same-origin', origin: 'http://console.test', host: 'console.test' }
+    for (const method of ['POST', 'PATCH']) {
+      const body = 'x'.repeat(262_144)
+      const write = await passed('/marks/r/software-factory/submit', { method, headers, body })
+      expect([write.status, write.seen?.method, (await write.seen?.text())?.length]).toEqual([200, method, 262_144])
+    }
+    const removed = await passed('/marks/r/software-factory/annotations/mark_1', { method: 'DELETE' })
+    expect([removed.status, removed.seen?.method]).toEqual([200, 'DELETE'])
+  })
+
+  test('a cross-site, non-JSON or oversized write and another method never reach it', async () => {
+    const path = '/marks/r/software-factory/submit'
+    const refused: [number, RequestInit][] = [
+      [403, { method: 'POST', headers: { ...json, 'sec-fetch-site': 'cross-site' }, body: '{}' }],
+      [403, { method: 'DELETE', headers: { origin: 'http://elsewhere.test', host: 'console.test' } }],
+      [415, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' }],
+      [413, { method: 'POST', headers: json, body: 'x'.repeat(262_145) }],
+      [405, { method: 'PUT', headers: json, body: '{}' }],
+    ]
+    for (const [status, init] of refused) {
+      const answer = await passed(path, init)
+      expect([init.method, answer.status, answer.seen]).toEqual([init.method, status, undefined])
+    }
+  })
+
+  test('no cookie or tailscale header goes on', async () => {
+    const headers = { ...json, cookie: 'a=b', 'tailscale-user-login': 'someone@example.com' }
+    for (const method of ['GET', 'POST']) {
+      const answer = await passed('/marks/r/software-factory/sessions', {
+        method,
+        headers,
+        body: method === 'GET' ? undefined : '{}',
+      })
+      expect(answer.seen?.headers.get('cookie')).toBeNull()
+      expect(answer.seen?.headers.get('tailscale-user-login')).toBeNull()
+    }
+  })
+
+  test('nothing else under /marks passes', async () => {
+    for (const path of ['/marks', '/marks/other', '/marks/toolbar.js.map', '/marks/r']) {
+      const answer = await passed(path, {})
+      expect([path, answer.status, answer.seen]).toEqual([path, 404, undefined])
+    }
+    expect((await passed('/marks/other', { method: 'POST', headers: json, body: '{}' })).status).toBe(405)
+  })
+})
+
 describe('the page CSP and image hosts', () => {
+  test('the page allows the toolbar: its script and calls from itself, its inline styles', async () => {
+    const policy = (await call('/')).headers.get('content-security-policy') ?? ''
+    for (const directive of ["script-src 'self';", "style-src 'self' 'unsafe-inline';", "connect-src 'self';"]) {
+      expect(policy).toContain(directive)
+    }
+  })
+
   const policy = async (path: string, imageHosts?: string[]) => {
-    const handler = consoleHandler({ dir: join(dir, 'build'), forward: async () => new Response(), imageHosts })
+    const handler = consoleHandler({
+      dir: join(dir, 'build'),
+      forward: async () => new Response(),
+      marks: async () => new Response(),
+      imageHosts,
+    })
     const response = await handler(new Request(`http://127.0.0.1${path}`))
     return response.headers.get('content-security-policy') ?? ''
   }
