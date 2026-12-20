@@ -39,10 +39,8 @@ import {
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import { readGate } from './gate.ts'
 import { settleClosed } from './ledger.ts'
-import { DEFAULT_STEWARD_RULES, idleClockStart } from '../../domains/planning/stall.ts'
 import {
   heartbeatFindings,
-  idleFindings,
   inertRegressionFindings,
   passHungFindings,
   planSelfwatch,
@@ -57,7 +55,6 @@ import {
   type Finding,
   type HeartbeatFact,
   type HungPass,
-  type IdleLead,
   type LineFact,
   type LoopFact,
   type RedDoctorFact,
@@ -68,7 +65,6 @@ import {
   subjectKeyOf,
 } from '../../domains/improve/selfwatch-model.ts'
 import { type BudgetFact, budgetFindings, failBreachHeld } from '../../domains/improve/throughput.ts'
-import { leadKey } from '../../domains/leads/names.ts'
 import type { LeadStore } from '../../domains/leads/ports.ts'
 import { isBuiltinInert } from '../../domains/quality/evidence.ts'
 import type { QualityStore } from '../../domains/quality/store.ts'
@@ -80,7 +76,6 @@ import { stopping, throwIfStopping } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { countLiveWork, type LiveWorkDeps, loadIdle } from './steward.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export type SelfwatchStores = {
@@ -103,16 +98,6 @@ export interface SelfwatchDeps {
   repo: string
   /** a wait is overdue this long after its exit */
   graceMs: number
-  /** the steward's threshold for a quiet lead */
-  idleLeadMs: number
-  /** the same for a lead whose last turn ended with background work in flight */
-  idleBackgroundMs: number
-  /** the lead's live work, as the steward counts it (`countLiveWork`) */
-  slots: LiveWorkDeps['slots']
-  ciLive: LiveWorkDeps['ciLive']
-  mergeLine: LiveWorkDeps['mergeLine']
-  holdsDraft?: LiveWorkDeps['holdsDraft']
-  backgroundEnded?: LiveWorkDeps['backgroundEnded']
   /** the host's process count above which a storm is filed (`DEFAULT_PROCESS_CAP`) */
   processCap: number
   /** every project's budgets against its last day of runs; unset (a host with no step costs) judges none */
@@ -155,7 +140,7 @@ interface SelfwatchPass {
   notes: string[]
 }
 
-/** Open Issues a pass looks at for a quiet lead or a regression. */
+/** Open Issues a pass looks at for a regression. */
 const ISSUE_LIMIT = 100
 
 /** The slot minutes and admissions the capacity conditions read: the longest of them needs fifteen, and a few more are a margin. */
@@ -211,30 +196,6 @@ async function overloadLines(
 const reasonOf = (error: IntakeError): string => ('detail' in error ? `${error.kind}: ${error.detail}` : error.kind)
 
 type Out<T> = Promise<Result<T, PortError>>
-
-async function idleLeads(deps: SelfwatchDeps): Out<IdleLead[]> {
-  const working = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.working(ISSUE_LIMIT)))
-  if (!working.ok) return working
-  const found: IdleLead[] = []
-  for (const id of working.value) {
-    throwIfStopping()
-    const loaded = await loadIdle(deps, id)
-    if (!loaded.ok) return loaded
-    const idle = loaded.value
-    if (!idle || idle.facts.repo !== deps.repo) continue
-    await countLiveWork({ ...deps, rules: { idleLeadMs: deps.idleLeadMs } }, idle)
-    found.push({
-      issue: id,
-      title: idle.facts.title,
-      lead: leadKey(id, idle.facts.attempt),
-      // the steward's own idle clock: a verdict's grace and a revision still owed are waits it honours
-      idleSince: idleClockStart(idle.idle, DEFAULT_STEWARD_RULES),
-      background: idle.idle.background,
-      inMergeLine: idle.idle.inMergeLine,
-    })
-  }
-  return ok(found)
-}
 
 /** The Issues of the repo waiting on a regression, with the commits evidence their attempt's ship stored. */
 async function regressions(deps: SelfwatchDeps): Out<RegressionFact[]> {
@@ -377,12 +338,6 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
   if (!waits.ok) return waits
   gathered.findings.push(...waitFindings(waits.value, now, deps.graceMs))
 
-  const idle = await idleLeads(deps)
-  if (!idle.ok) return idle
-  gathered.findings.push(
-    ...idleFindings(idle.value, now, { idleLeadMs: deps.idleLeadMs, idleBackgroundMs: deps.idleBackgroundMs }),
-  )
-
   const regressed = await regressions(deps)
   if (!regressed.ok) return regressed
   gathered.findings.push(...inertRegressionFindings(regressed.value, isBuiltinInert))
@@ -464,7 +419,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
 }
 
 /**
- * One tick of the self-watch loop: fourteen deterministic conditions (standing health lines, red doctors, waits, leads, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
+ * One tick of the self-watch loop: thirteen deterministic conditions (standing health lines, red doctors, waits, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo (a budget breach on its project, a start fault on the host's project or the one failing repo). A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a
@@ -613,7 +568,7 @@ export const SELFWATCH_LOOP = declareLoop({
 })
 
 /**
- * Fourteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
+ * Thirteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
  * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a start fault).
  */

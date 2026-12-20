@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hostMergeLine } from '../../src/adapters/selfwatch/merge-line.ts'
 import { countLiveWork, type Idle, type LiveWorkDeps } from '../../src/app/loops/steward.ts'
-import { idleFindings } from '../../src/domains/improve/selfwatch.ts'
-import { decideIdle, DEFAULT_STEWARD_RULES, idleClockStart } from '../../src/domains/planning/stall.ts'
+import { decideIdle, DEFAULT_STEWARD_RULES } from '../../src/domains/planning/stall.ts'
 import { ok } from '../../src/kernel/result.ts'
 
 const NOW = new Date('2026-11-29T19:00:00Z')
@@ -122,7 +121,7 @@ const quietFor30Minutes = (name: string): Idle => {
   }
 }
 
-/** What the steward and self-watch make of it, each after the same read of its live work. */
+/** What the steward makes of it after the read of its live work. */
 async function judged(idle: Idle) {
   const deps: LiveWorkDeps = {
     clock: { now: () => NOW },
@@ -132,39 +131,23 @@ async function judged(idle: Idle) {
     mergeLine: hostLine(),
   }
   await countLiveWork(deps, idle)
-  return {
-    nudge: decideIdle(idle.idle, NOW, DEFAULT_STEWARD_RULES).kind,
-    findings: idleFindings(
-      [
-        {
-          issue: 'issue_1',
-          title: 'A change',
-          lead: 'lead-1-1',
-          idleSince: idleClockStart(idle.idle, DEFAULT_STEWARD_RULES),
-          background: idle.idle.background,
-          inMergeLine: idle.idle.inMergeLine,
-        },
-      ],
-      NOW,
-      DEFAULT_STEWARD_RULES,
-    ).length,
-  }
+  return { nudge: decideIdle(idle.idle, NOW, DEFAULT_STEWARD_RULES).kind }
 }
 
 describe('a lead in the merge line is waiting, not idle', () => {
-  test('30 minutes in line: no nudge and no lead_idle finding', async () => {
-    expect(await judged(quietFor30Minutes('factory-1-10'))).toEqual({ nudge: 'wait', findings: 0 })
+  test('30 minutes in line: no nudge', async () => {
+    expect(await judged(quietFor30Minutes('factory-1-10'))).toEqual({ nudge: 'wait' })
   })
 
   test('hours in line, past the background threshold: still neither, whatever its turn listed', async () => {
     const idle = quietFor30Minutes('factory-1-10')
     const since = new Date(NOW.getTime() - 3 * 60 * 60_000)
     Object.assign(idle.idle, { idleSince: since, quietSince: since, background: true })
-    expect(await judged(idle)).toEqual({ nudge: 'wait', findings: 0 })
+    expect(await judged(idle)).toEqual({ nudge: 'wait' })
   })
 
-  test('as quiet with no call in line (another worktree has one, with a name that begins alike): both', async () => {
-    expect(await judged(quietFor30Minutes('factory-1-1'))).toEqual({ nudge: 'wake', findings: 1 })
+  test('as quiet with no call in line (another worktree has one, with a name that begins alike): a nudge', async () => {
+    expect(await judged(quietFor30Minutes('factory-1-1'))).toEqual({ nudge: 'wake' })
   })
 
   test('an entry whose call is gone counts for nobody, and no directory is an empty line', async () => {

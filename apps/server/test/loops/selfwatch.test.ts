@@ -8,7 +8,6 @@ import {
   evidenceHash,
   heartbeatFindings,
   hostSampleIsFresh,
-  idleFindings,
   inertRegressionFindings,
   planSelfwatch,
   processStormFindings,
@@ -23,8 +22,8 @@ import { isBuiltinInert } from '../../src/domains/quality/evidence.ts'
 const NOW = new Date('2026-11-08T12:00:00Z')
 const minutes = (n: number) => new Date(NOW.getTime() - n * 60_000)
 
-test('the kinds: fourteen conditions, and none of ci_red, routes_slow, migration_clash or process_growth, which the factory no longer files', () => {
-  expect(FINDING_KINDS).toHaveLength(14)
+test('the kinds: thirteen conditions, and none of ci_red, routes_slow, migration_clash or process_growth, which the factory no longer files', () => {
+  expect(FINDING_KINDS).toHaveLength(13)
   for (const gone of ['ci_red', 'routes_slow', 'migration_clash', 'process_growth'])
     expect(FINDING_KINDS).not.toContain(gone)
 })
@@ -63,21 +62,6 @@ test('wait_overdue: a dependency once every Issue it is after closed more than t
   expect(waitFindings([wait([60, 5])], NOW, 10 * 60_000)).toEqual([])
   // one still open: the wait is not over
   expect(waitFindings([wait([60, null])], NOW, 10 * 60_000)).toEqual([])
-})
-
-test('lead_idle: idle past the threshold only', () => {
-  const lead = (idle: number) => ({
-    issue: 'issue_3',
-    title: 'Slow work',
-    lead: 'lead-3-1',
-    idleSince: minutes(idle),
-    background: false,
-    inMergeLine: false,
-  })
-  const found = idleFindings([lead(25), lead(5)], NOW, { idleLeadMs: 20 * 60_000, idleBackgroundMs: 90 * 60_000 })
-  expect(found).toHaveLength(1)
-  expect(found[0]?.subject).toBe('lead-3-1')
-  expect(found[0]?.facts.join('\n')).toContain('threshold: 20 min')
 })
 
 test('inert_regression: only a ship whose stored paths are all inert', () => {
@@ -194,7 +178,7 @@ test('a signal text is at most eight lines', () => {
 })
 
 const finding = (subject: string, facts: string[]): Finding => ({
-  kind: 'lead_idle',
+  kind: 'wait_overdue',
   subject,
   title: `Self-watch: a fixture for ${subject}`,
   facts,
@@ -229,7 +213,7 @@ test('plan: an open subject with the same evidence is only seen again', () => {
   const f = finding('CI', ['run 1'])
   const plan = planSelfwatch([f], [rowOf(f)], NOW)
   expect(plan.file).toEqual([])
-  expect(plan.touch).toEqual(['lead_idle:CI'])
+  expect(plan.touch).toEqual(['wait_overdue:CI'])
 })
 
 test('plan: changed evidence files again under the same title and keeps the episode start', () => {
@@ -245,7 +229,7 @@ test('plan: changed evidence files again under the same title and keeps the epis
 test('plan: an absent subject is cleared once, and files anew when it reappears', () => {
   const f = finding('CI', ['run 1'])
   const gone = planSelfwatch([], [rowOf(f)], NOW)
-  expect(gone.clear).toEqual(['lead_idle:CI'])
+  expect(gone.clear).toEqual(['wait_overdue:CI'])
   expect(planSelfwatch([], [rowOf(f, { clearedAt: minutes(1) })], NOW).clear).toEqual([])
   const back = planSelfwatch([f], [rowOf(f, { clearedAt: minutes(1) })], NOW)
   expect(back.file.map((a) => a.why)).toEqual(['reappeared'])
@@ -254,7 +238,7 @@ test('plan: an absent subject is cleared once, and files anew when it reappears'
 
 test('plan: a source that was not read clears nothing', () => {
   const f = finding('CI', ['run 1'])
-  expect(planSelfwatch([], [rowOf(f)], NOW, new Set(['lead_idle'])).clear).toEqual([])
+  expect(planSelfwatch([], [rowOf(f)], NOW, new Set(['wait_overdue'])).clear).toEqual([])
 })
 
 test('titles of different subjects have different fingerprints, and one subject keeps its own', () => {
@@ -266,28 +250,6 @@ test('titles of different subjects have different fingerprints, and one subject 
       ],
       NOW,
       0,
-    ),
-    ...idleFindings(
-      [
-        {
-          issue: 'issue_1',
-          title: 'Alpha work',
-          lead: 'lead-1-1',
-          idleSince: minutes(90),
-          background: false,
-          inMergeLine: false,
-        },
-        {
-          issue: 'issue_2',
-          title: 'Beta work',
-          lead: 'lead-2-1',
-          idleSince: minutes(90),
-          background: false,
-          inMergeLine: false,
-        },
-      ],
-      NOW,
-      { idleLeadMs: 60_000, idleBackgroundMs: 60_000 },
     ),
     ...heartbeatFindings({ ok: false, reason: 'no tick has succeeded yet', tickAt: null, queueMovedAt: null }, NOW),
   ].map((f) => fingerprintOf('software-factory', f.title))

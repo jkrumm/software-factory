@@ -1,53 +1,28 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { bearer, refoldRows } from '../harness.ts'
-import { hook, must, sessionOf } from '../flow.ts'
+import { refoldRows } from '../harness.ts'
+import { must } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
 import { establishFinders, runLoop, working } from './support.ts'
 
 /**
  * The self-watch loop against the real server and Postgres: the repo it watches is `software-factory`, a real git repo of
- * the lab. GitHub is a local fake (`FACTORY_GITHUB_API_URL`), the waits, the leads and the regression are the factory's own Issues. Every pass is driven through
+ * the lab. The waits and the regression are the factory's own Issues. Every pass is driven through
  * `factory loop run selfwatch`; the intervals are off. A second server (`beat`) has a leads loop that never ran, to show a
  * stale heartbeat.
  */
 const REPO = 'software-factory'
 const GRACE_MS = 1500
-const IDLE_MS = 1000
 const PROJECT = `apiVersion: factory/v2\nname: ${REPO}\nleads: 8\n`
 
 let lab: Lab
 let beat: Lab
-let github: FakeCi
-
-interface FakeCi {
-  url: string
-  stop(): void
-}
-
-/** The GitHub the lab's live-work reader asks: no workflow run is in flight. */
-function fakeCi(): FakeCi {
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch(req) {
-      if (new URL(req.url).pathname === `/repos/o/${REPO}/actions/runs`) return Response.json({ workflow_runs: [] })
-      return new Response('not found', { status: 404 })
-    },
-  })
-  return { url: `http://127.0.0.1:${server.port}`, stop: () => void server.stop(true) }
-}
 
 beforeAll(async () => {
-  github = fakeCi()
   lab = await startLab({
     leads: true,
     repos: { [REPO]: { project: PROJECT } },
     env: {
-      FACTORY_GITHUB_TOKEN: 'ghp_fake_0123456789',
-      FACTORY_GITHUB_API_URL: github.url,
       FACTORY_SELFWATCH_GRACE_MS: String(GRACE_MS),
-      FACTORY_STEWARD_IDLE_MS: String(IDLE_MS),
-      FACTORY_STEWARD_IDLE_BACKGROUND_MS: '3600000',
     },
   })
   // a leads loop with an interval that never fires in a test, and a tick judged stale after three seconds
@@ -59,7 +34,6 @@ beforeAll(async () => {
   expect((await beat.cli(['project', 'sync'])).code).toBe(0)
   await establishFinders(lab, 'selfwatch', [
     'wait_overdue',
-    'lead_idle',
     'inert_regression',
     'heartbeat_stale',
     'swap_growth',
@@ -73,7 +47,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await lab.stop()
   await beat.stop()
-  github.stop()
 })
 
 const sql = () => lab.world.db.sql
@@ -166,55 +139,6 @@ test('wait_overdue: a timer and a dependency wait past their exit and grace are 
   await must(lab, ['issue', 'cancel', later, '--reason', 'done'])
   await must(lab, ['issue', 'cancel', open, '--reason', 'done'])
   await must(lab, ['issue', 'cancel', stays, '--reason', 'done'])
-})
-
-/** The lead's last turn ended with nothing listed as background work (a turn the owner typed is let through the Stop hook). */
-async function goQuiet(issue: string): Promise<void> {
-  const session = sessionOf(issue)
-  await hook(lab.world, 'stop', session, { stop_hook_active: false, background_tasks: [{ status: 'running' }] })
-  await hook(lab.world, 'user-prompt-submit', session, { session_id: `c-${issue}` })
-  await hook(lab.world, 'stop', session, { stop_hook_active: false, background_tasks: [] })
-}
-
-test('lead_idle: a lead quiet past the steward threshold is filed; a lead in its turn, or with a slot run of its own live, is not', async () => {
-  const busy = await working(lab, REPO, 'the lead that is busy')
-  const quiet = await working(lab, REPO, 'the lead that went quiet')
-  const slotted = await working(lab, REPO, 'the lead that waits on its slot run')
-  for (const issue of [busy, quiet, slotted]) {
-    const session = sessionOf(issue)
-    await hook(lab.world, 'session-start', session, { source: 'startup', session_id: `c-${issue}` })
-    await hook(lab.world, 'user-prompt-submit', session, { session_id: `c-${issue}` })
-  }
-  await goQuiet(quiet)
-  await goQuiet(slotted)
-  const [attempt] =
-    await sql()`SELECT worktree_path FROM factory.lead_attempts WHERE issue_id = ${slotted} AND attempt = 1`
-  const put = await fetch(`${lab.server.url}/slots/sw-live`, {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', ...bearer() },
-    body: JSON.stringify({ name: 'make', cwd: attempt.worktree_path as string }),
-  })
-  expect(put.status).toBe(200)
-
-  await Bun.sleep(IDLE_MS + 300)
-  await pass()
-  const [filed, ...more] = await signalsOf('lead_idle')
-  expect(more).toEqual([])
-  expect(filed?.repo).toBe(REPO)
-  expect(filed?.title).toContain('idle past the steward')
-  expect(filed?.text).toContain('went quiet')
-  expect(filed?.text).toContain(`${quiet} (`)
-  expect(filed?.text).toContain('idle since')
-  expect(filed?.text).not.toContain(busy)
-  expect(filed?.text).not.toContain(slotted)
-  await fetch(`${lab.server.url}/slots/sw-live`, { method: 'DELETE', headers: bearer() })
-
-  // the lead takes a new turn: the condition clears
-  await hook(lab.world, 'user-prompt-submit', sessionOf(quiet), { session_id: 'again' })
-  expect(await pass()).toContain('cleared 1')
-  await must(lab, ['issue', 'cancel', busy, '--reason', 'done'])
-  await must(lab, ['issue', 'cancel', quiet, '--reason', 'done'])
-  await must(lab, ['issue', 'cancel', slotted, '--reason', 'done'])
 })
 
 /** An Issue that regressed after its ship: the ship's stored commits evidence says what the ship carried. */

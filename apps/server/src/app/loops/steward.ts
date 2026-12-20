@@ -834,8 +834,7 @@ async function noteIdle(deps: StewardDeps, facts: StallFacts, text: string, note
 
 /**
  * What the workflow's answer comes to for a quiet lead: a note typed to it, or nothing. A quiet lead is a session still
- * working on its Issue, so no backoff, drop or Errand applies to it. The self-watch loop files a quiet lead for the owner's
- * side.
+ * working on its Issue, so no backoff, drop or Errand applies to it.
  */
 async function answerIdle(deps: StewardDeps, idle: Idle, checked: Checked, minutes: number): Out<Acted> {
   if (checked.kind !== 'wake') return ok('nothing')
@@ -894,7 +893,7 @@ export interface LiveWorkDeps {
 /**
  * Work the lead started and waits on that its last turn did not list as background work: a test slot its command holds
  * or queues for (the command started in its worktree), or a CI run of its branch that is queued or in progress. It makes
- * the quiet lead a waiting one (`background`), for the steward's nudge and self-watch's `lead_idle` alike. A place in the
+ * the quiet lead a waiting one (`background`), for the steward's nudge. A place in the
  * merge line (`inMergeLine`) is read first, whatever its turn listed: it is a wait with no threshold. A source that cannot
  * be read is not live; nothing is read before the plain threshold has passed, where the answer decides nothing.
  */

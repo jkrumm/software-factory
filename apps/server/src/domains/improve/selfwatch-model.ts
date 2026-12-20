@@ -9,10 +9,9 @@ export interface HungPass {
   drill?: true
 }
 
-/** The fourteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
+/** The thirteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
 export const FINDING_KINDS = [
   'wait_overdue',
-  'lead_idle',
   'inert_regression',
   'heartbeat_stale',
   'swap_growth',
@@ -134,18 +133,6 @@ export interface WaitFact {
   until: string | null
   /** a dependency's Issues, each with when it closed (null: still open) */
   after: { issue: string; closedAt: Date | null }[]
-}
-
-/** A working Issue whose lead has been quiet since `idleSince`. */
-export interface IdleLead {
-  issue: string
-  title: string
-  lead: string
-  idleSince: Date
-  /** its last turn ended with background work in flight: it waits for that, and is judged by the longer threshold */
-  background: boolean
-  /** it waits for the merge window or holds it: not idle, whatever the clock says */
-  inMergeLine: boolean
 }
 
 /** An Issue waiting on a regression, with what its ship deployed (null: no ship evidence is stored). */
