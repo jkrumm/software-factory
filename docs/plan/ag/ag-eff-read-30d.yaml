@@ -1,4 +1,5 @@
 title: Read the Effect entry in two consumers and decide the factory core
+measures: "Escaped defects, first-pass rate, lint refusals and cold start of the Effect entry in two consumers over 30 days, against the plain folder baseline"
 kind: chore
 prio: -10
 needs:

@@ -1,6 +1,9 @@
 ---
 product: software-factory
 title: Core fixes and telemetry reads
+name: Core fixes
+about: [software-factory]
+outcome: "The factory core fixes are proven by their figures a fortnight after they landed."
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a

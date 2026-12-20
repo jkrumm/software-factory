@@ -1,4 +1,5 @@
 title: Read the telemetry-review loop after four weekly passes
+measures: "Findings filed, noise share against the 50 percent line, quiet weeks and weekly cost of the telemetry-review loop over 28 days"
 kind: chore
 prio: 5
 needs:

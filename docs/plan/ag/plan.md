@@ -1,6 +1,9 @@
 ---
 product: software-factory
 title: Effect entry and factory telemetry
+name: Effect entry
+about: [software-factory]
+outcome: "The Effect entry, the throughput items and the telemetry loop are each read after their trial window and kept, retuned or ended."
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a

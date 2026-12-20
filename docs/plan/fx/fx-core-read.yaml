@@ -1,4 +1,5 @@
 title: "Read the core fixes a fortnight after: lost-lead requeues, the dead-man, drains with an end, the plan steward gone, ship and CLI refusals"
+measures: "Steward requeues per Issue, dead-man fires, switches without an end and ship refusals (baseline 61 a week), 14 days after the core fixes"
 kind: chore
 needs:
   - row: "#5145"

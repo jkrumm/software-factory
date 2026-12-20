@@ -1,6 +1,9 @@
 ---
 product: software-factory
 title: Plan folders and the chain
+name: Plan folders
+about: [software-factory]
+outcome: "Every plan is a folder of row files, filing at merge is the only path, and the old plan file and edge verbs are gone."
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a
