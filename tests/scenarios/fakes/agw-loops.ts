@@ -99,6 +99,6 @@ export async function loopsFake(args: string[]): Promise<number> {
   return done(
     'factory-triage',
     args,
-    scripted?.answer ?? { amend: null, after: [], kind: null, size: null, reason: 'nothing scripted' },
+    scripted?.answer ?? { amend: null, kind: null, size: null, reason: 'nothing scripted' },
   )
 }
