@@ -8,6 +8,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fetchMachine } from '@/lib/api'
 import { createLive } from '@/lib/live'
+import { startMarksSwitch } from '@/lib/marks-switch'
 import { markRecovered } from '@/lib/restart'
 import { needsQuery } from '@/queries/needs'
 import { pulseQuery } from '@/queries/pulse'
@@ -23,6 +24,7 @@ import './styles/index.css'
 initTheme()
 restoreKeptScroll()
 startUpdates()
+startMarksSwitch()
 
 // the change stream, opened before the boot's reads so that its first greeting joins them: started by `BasaltProvider`
 // (its `live` prop) it would open after they landed and read them all again

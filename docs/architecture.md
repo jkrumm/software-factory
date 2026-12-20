@@ -398,11 +398,12 @@ its own token; the Console proxy never uses the orchestrator's. The Console list
 (Decisions, artifact verdicts and annotations, Errands done or approved, quarantined signals promoted or dismissed), a
 collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
 delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session and cancels or reopens no
-Issue; promote files one only from a signal already held, dismiss files nothing. The artifact frame (`/frame.html`,
+Issue; promote files one only from a signal already held, dismiss files nothing. `/marks` is the exception: the
+listener passes it to the marks listener's handler, where a Send may file one Issue per batch. The artifact frame (`/frame.html`,
 `/frame/*`) is served under its own CSP (scripts, no network, sandboxed); the page's `script-src` stays `'self'`.
 
-The marks listener (loopback, port 7796) has no identity and no CORS: a dev server's pass-through of `/marks` is the only
-way a page reaches it, and it holds no token (`docs/operations.md` "The marks listener").
+The marks listener (loopback, port 7796) has no identity and no CORS: a page reaches it only through
+a dev server's pass-through of `/marks`, or the Console listener's, and it holds no token (`docs/operations.md` "The marks listener").
 
 ## Data
 
@@ -469,7 +470,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
 `apps/console` is the owner's window (NL1): Vite, React, shadcn on Base UI, Tailwind 4 with Basalt's tokens, TanStack
 Router, Query and Table, a PWA. The server's second loopback listener serves the build, published by
 the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the seventeen
-verbs (Perimeter) and can never spawn a session. The screens are those of `apps/console/src/lib/screens.ts` plus the
+verbs and the toolbar's `/marks` (Perimeter) and can never spawn a session. The screens are those of `apps/console/src/lib/screens.ts` plus the
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
 lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
 

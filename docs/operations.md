@@ -10,8 +10,13 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
 dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the seventeen write verbs below.
-- It forwards only `/health` and `/v1/*` to the API. The owner token stays in the closure; the client's `cookie` and
+- It answers 405 to anything but `GET` and `HEAD`, bar the seventeen write verbs below and the toolbar's calls under `/marks`.
+- `/marks/toolbar.js` and `/marks/r/*` go to the marks listener's own handler ("The marks listener" below), called in
+  process, with no `cookie` or `tailscale-*` header and no token. `GET` and `HEAD` pass untouched; `POST`, `PATCH` and
+  `DELETE` pass the same JSON and same-origin gates as a verb, with a body of at most 256 KiB; another method is 405, and
+  the rest of `/marks` is 404. The page loads the script only where `?marks=on` turned it on (kept on the device,
+  `?marks=off` removes it; `apps/console/src/lib/marks-switch.ts`), and its marks are `software-factory`'s.
+- It forwards only `/health`, `/v1/*` and the verbs to the API. The owner token stays in the closure; the client's `cookie` and
   `tailscale-*` headers are dropped; an answer with no `cache-control` of its own gets `no-store`. Everything else is
   `apps/console/dist`.
 - A read, and a write the tailnet's proxy brought in, carry the owner token in place of the client's `authorization`.
@@ -26,7 +31,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   replaces what a client sent. A direct call has none, the local `factory.test` door says loopback and the tailnet door
   called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. A local process
   can forge the header; this keeps the record of who acted true and is no wall.
-- The writes are the owner's ten answer verbs, his visit mark, the pin and unpin of a collection and the set and clear of an account's mode, nothing else (405):
+- The API writes are the owner's ten answer verbs, his visit mark, the pin and unpin of a collection and the set and clear of an account's mode, nothing else (405):
   - `decisions/:id/answer`
   - `artifacts/:id/verdict`
   - `artifacts/:id/annotations` (`POST`), with `PATCH` and `DELETE` on `artifacts/:id/annotations/:annotationId`
@@ -41,7 +46,8 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 - Each write but the `DELETE` needs `content-type: application/json` (415), no cross-site `sec-fetch-site` and no foreign
   `origin` (403; there is no per-request identity, so a page in the owner's browser could send one), and at most 64 KiB
   (413).
-- It can never start a session, and never cancels, reopens or files an Issue by its own words. Promote files one only
+- It can never start a session, and never cancels, reopens or files an Issue by its own words, bar `/marks`, which the
+  marks listener answers: a Send there may file one Issue per batch, through the marks path only. Promote files one only
   from a signal already held; dismiss files nothing.
 - `/frame.html` and `/frame/*`, the artifact's sandboxed frame, are served under their own CSP (scripts, no network);
   the page keeps `script-src 'self'`.
@@ -52,7 +58,9 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
 the read token is denied). The node can make those seventeen writes, promote among them (and so pause or drain an account
-until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. The `origin` check compares with the
+until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. Through `/marks` the same
+nodes reach all the marks listener takes, for any factory project: a Send files an Issue or types a note into the terminal
+that holds the repo. The `origin` check compares with the
 request's own `Host`, so a page rebound to loopback in a browser on the mini passes it.
 
 The Console (`apps/console`, its README) holds no logic the API could hold, and `apps/console/test/no-raw-colour.test.ts`
@@ -63,7 +71,7 @@ fails on any raw colour.
 `apps/server/src/api/marks.ts` is a third loopback listener (`FACTORY_MARKS_PORT`, default 7796): what the Agentation
 toolbar on a dev page calls, under `/marks/r/<repo>/`, `<repo>` a factory project's name. It always starts, and a taken
 port refuses the boot. It has no auth and no CORS: a page reaches it only through its dev server's own pass-through of
-`/marks`, and whoever reaches it reads and writes marks, files an Issue on the lead seat by Send and types a note into the terminal that holds the repo. It calls the use cases itself, so it has no row in `policy.ts`
+`/marks` (the Console's page through the Console listener), and whoever reaches it reads and writes marks, files an Issue on the lead seat by Send and types a note into the terminal that holds the repo. It calls the use cases itself, so it has no row in `policy.ts`
 and no OpenAPI route.
 
 - `GET health`; `POST sessions` (one session per repo, origin and pathname); `GET sessions/:id` (its marks that are not
@@ -512,7 +520,7 @@ there with the script; its failure message says what to do.
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
   `/v1/*`, holds the owner token in its closure (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its seventeen `WRITES` verbs
-  (`api/console.ts`). Its verbs, guards and the accepted residual: "The Console listener" above.
+  (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the
   connection (a restart) is tried again for up to 15 s, then the door answers 503.

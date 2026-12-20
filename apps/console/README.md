@@ -152,7 +152,9 @@ API with the owner token (a write gets it only through the tailnet's proxy, `doc
 auth header and no base URL, and every response is parsed with the schema from `@software-factory/contract`. The service
 worker never caches `/v1`: the last snapshot lives in the Query persister (`localStorage`, key `console-snapshot`, 7 days,
 invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards exactly seventeen writes, the owner's answers, his read marks on an artifact and a collection, his visit mark, a collection's pin and unpin and an account's mode set and clear (a Decision's answer, an
-artifact's verdict, a comment and the edit or deletion of one, an Errand done, an Errand approved, a quarantined signal promoted or dismissed with a reason); the app posts JSON to them same-origin, and
+artifact's verdict, a comment and the edit or deletion of one, an Errand done, an Errand approved, a quarantined signal promoted or dismissed with a reason); the app posts JSON to them same-origin. Apart from those, `/marks/toolbar.js` and `/marks/r/*` go to the server's marks handler: an address with `?marks=on` puts
+the marks toolbar on the page (kept on the device, `?marks=off` removes it; `src/lib/marks-switch.ts`), and its Send may
+file an Issue. And
 `/checkpoints/<id>` (the link of the owner's pages) redirects to `/needs-you?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
 `bindInvalidation` (`src/lib/live.ts`): a change refetches the `pushed` queries it can alter (`affected` in
 `src/lib/policy.ts`: a frame's `kind`, `ref` and `detail` name them; a frame that does not parse, or has an unknown kind,
