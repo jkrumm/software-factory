@@ -105,15 +105,18 @@ last valid `docs/plan.yaml` stays in force. A default branch that holds neither 
 deliberate removal commits an empty `docs/plan.yaml`). The schemas are in `packages/contract/src/plan-folder.ts`;
 unknown fields are refused, and a file is at most 64 KiB.
 
-`plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `concept` (where the
-concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`) and `chunks`. The body is free text.
+`plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `name` (one to three
+words, at most 40 characters), `about` (the projects the plan builds, 1 to 10), `outcome` (at most 200 characters),
+`concept` (where the concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`) and `chunks`. A
+plan with an open row file writes all of `name`, `about` and `outcome`, or none. The body is free text.
 
 `chunks` names the chunks of a plan. A row's chunk is the second segment of its key (`ag-eff-spike` is in chunk `eff`); `chunks` maps a readable name to the segments it holds, for example `Launch: [v1, cutover, release]`, and a segment no entry names is its own chunk, named by the segment. A segment in two chunks, or a name with no segment, is a `factory plan check` error. The server stores the map with the plan and serves it in `plan show` (`chunks`, by plan folder) and `read plan-graph`; `read plan-roadmap` counts each chunk's rows done of total (no screen draws it yet). A plan's `title` is stored too and named in that read.
 
 The key of a row is its file name, never a field. A key is used once: across open and done files, every plan of the folder
 and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and optionally `kind`, `group`, `seat`, `repo`,
 `lane`, `prio`, `checkpoint`, `paths` (the parts of the repo the row owns), `after`, `needs`, `gates`, `follows`,
-`supersedes` and `template`. Fields it shares with a row of the file mean the same.
+`supersedes`, `template` and `measures` (at most 200 characters: the row is a dated measurement, not a build). Fields it
+shares with a row of the file mean the same.
 
 | Field | The row waits for |
 |-|-|

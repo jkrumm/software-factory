@@ -4,6 +4,7 @@ import type { PlanRow } from '../src/plan-file.ts'
 import {
   folderOk,
   fromLegacyRow,
+  isReadRow,
   PlanRowFile,
   parsePlanFolder,
   parsePlanMd,
@@ -254,6 +255,32 @@ describe('parsePlanFolder', () => {
     expect(problem({ 'x/plan.md': md('chunks:\n  A: [v1]\n  B: [v1]\n') })).toEqual([
       expect.objectContaining({ file: 'x/plan.md', level: 'error', unread: true }),
     ])
+  })
+
+  test('name, about and outcome: written whole, or refused past their limits', () => {
+    const md = (front: string) => `---\nproduct: p\ntitle: T\n${front}---\n`
+    const named = parsePlanMd(md('name: Plan names\nabout: [software-factory, dotfiles]\noutcome: A plan says it.\n'))
+    expect(named.ok && named.front).toMatchObject({
+      name: 'Plan names',
+      about: ['software-factory', 'dotfiles'],
+      outcome: 'A plan says it.',
+    })
+    for (const bad of [
+      'name: one two three four\n',
+      'about: []\n',
+      'about: [Not A Project]\n',
+      'about: [a, a]\n',
+      `outcome: ${'x'.repeat(201)}\n`,
+    ])
+      expect(parsePlanMd(md(bad)).ok).toBe(false)
+  })
+
+  test('a row is a read when it measures or came from the read template', () => {
+    const read = (extra: Partial<PlanRowFile>) => isReadRow({ title: 'A row', facts: {}, ...extra })
+    expect(read({ measures: 'lead time after 7 days' })).toBe(true)
+    expect(read({ template: 'read@1a2b3c4' })).toBe(true)
+    expect(read({})).toBe(false)
+    expect(read({ template: 'build@1a2b3c4' })).toBe(false)
   })
 
   test('a bad plan.md is refused with its file', () => {

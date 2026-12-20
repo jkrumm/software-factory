@@ -159,7 +159,7 @@ export const LANGUAGE = {
   pause:
     'The owner\'s verb for a started Issue that is to wait: the paused wait, which only his word (factory issue note <id> --wake) or the time he gave (factory issue pause <id> --reason "..." [--until <iso>]) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person\'s wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is paused',
   place: 'One of the leads a repo may run at once: leads: in its project file, plus one for a fix; claim in code',
-  plan: "A project's docs/plan.yaml: rows not yet filed (the format: docs/plan.md). A row may target another repo",
+  plan: "A project's folder docs/plan/<plan>/: a plan.md (name, about, outcome) and a file a row; rows not yet filed are Planned (the format: docs/plan.md). A row may target another repo",
   'plan row':
     "One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed",
   planned:

@@ -27,6 +27,9 @@ const plan: PlanRecord = {
   plan: 'change',
   product: 'a product',
   title: 'A change',
+  name: 'The change',
+  about: ['sample'],
+  outcome: 'A change is live.',
   appetite: { weeks: 2 },
   decided: ['rank lives in events'],
   chunks: { Launch: ['v1', 'cutover'] },
@@ -63,6 +66,9 @@ test('each plan table round-trips through the store port and an unchanged blob w
     expect(await store.plans('other')).toEqual([])
     // a plan stored before its title was: the same blob, now with the title, is written
     expect(await store.savePlan({ ...plan, title: null })).toBe(true)
+    expect(await store.savePlan(plan)).toBe(true)
+    // a column the sync fills later: only `about` differs, and it is written
+    expect(await store.savePlan({ ...plan, about: null })).toBe(true)
     expect(await store.savePlan(plan)).toBe(true)
     expect(await store.savePlan({ ...plan, blob: 'blob-2', product: 'another', syncedAt: later })).toBe(true)
     expect(await store.plans('sample')).toMatchObject([{ blob: 'blob-2', product: 'another', syncedAt: later }])
@@ -261,6 +267,9 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
         id: 'app/change',
         product: 'a product',
         title: 'The change',
+        name: null,
+        about: ['a product'],
+        outcome: null,
         appetite: null,
         chunks: { Launch: ['one', 'two'] },
         parseError: null,
@@ -276,6 +285,17 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
     blobsRead = 0
     await sync()
     expect(blobsRead).toBe(0)
+
+    await commit(path, {
+      'docs/plan/change/plan.md': planMd('a product').replace(
+        'title: The change\n',
+        'title: The change\nname: Change\nabout: [app, dotfiles]\noutcome: The change is live.\n',
+      ),
+    })
+    await sync()
+    expect(await store.plans('app')).toMatchObject([
+      { name: 'Change', about: ['app', 'dotfiles'], outcome: 'The change is live.', parseError: null },
+    ])
 
     // a broken file marks its own row and keeps its last good copy; a broken plan.md does the same for its plan
     await commit(path, {
@@ -360,7 +380,9 @@ test('a sync stores a plan folder file by file, reads only changed blobs and ref
   }
 }, 60_000)
 
-test('a plan stored without its title is read again once: its blob is not known', () => {
+test('a plan stored without its title or about is read again once: its blob is not known', () => {
   expect(knownBlobs([plan], [])).toEqual(new Map([['docs/plan/change/plan.md', 'blob-1']]))
   expect(knownBlobs([{ ...plan, title: null }], [])).toEqual(new Map())
+  expect(knownBlobs([{ ...plan, about: null }], [])).toEqual(new Map())
+  expect(knownBlobs([{ ...plan, name: null }], [])).toEqual(new Map([['docs/plan/change/plan.md', 'blob-1']]))
 })

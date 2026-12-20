@@ -108,6 +108,9 @@ const PlanRow = z.object({
   plan: z.string(),
   product: z.string().nullable(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
+  about: z.array(z.string()).nullable(),
+  outcome: z.string().nullable(),
   appetite: z.unknown(),
   decided: z.unknown(),
   chunks: z.unknown(),
@@ -440,14 +443,15 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
 
     async savePlan(plan) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.plans (id, project, plan, product, title, appetite, decided, chunks, blob, commit, parse_error, synced_at)
-        VALUES (${plan.id}, ${plan.project}, ${plan.plan}, ${plan.product}, ${plan.title}, ${jsonOf(plan.appetite)}::text::jsonb, ${jsonOf(plan.decided)}::text::jsonb,
+        INSERT INTO factory.plans (id, project, plan, product, title, name, about, outcome, appetite, decided, chunks, blob, commit, parse_error, synced_at)
+        VALUES (${plan.id}, ${plan.project}, ${plan.plan}, ${plan.product}, ${plan.title}, ${plan.name}, ${jsonOf(plan.about)}::text::jsonb, ${plan.outcome}, ${jsonOf(plan.appetite)}::text::jsonb, ${jsonOf(plan.decided)}::text::jsonb,
           ${jsonOf(plan.chunks)}::text::jsonb, ${plan.blob}, ${plan.commit}, ${plan.parseError}, ${plan.syncedAt})
         ON CONFLICT (id) DO UPDATE SET
-          product = EXCLUDED.product, title = EXCLUDED.title, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided, chunks = EXCLUDED.chunks,
+          product = EXCLUDED.product, title = EXCLUDED.title, name = EXCLUDED.name, about = EXCLUDED.about, outcome = EXCLUDED.outcome, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided, chunks = EXCLUDED.chunks,
           blob = EXCLUDED.blob, commit = EXCLUDED.commit, parse_error = EXCLUDED.parse_error, synced_at = EXCLUDED.synced_at
-        WHERE (factory.plans.blob, factory.plans.parse_error, factory.plans.title) IS DISTINCT FROM
-          (EXCLUDED.blob, EXCLUDED.parse_error, EXCLUDED.title)
+        WHERE (factory.plans.blob, factory.plans.parse_error, factory.plans.title, factory.plans.name, factory.plans.about,
+          factory.plans.outcome) IS DISTINCT FROM
+          (EXCLUDED.blob, EXCLUDED.parse_error, EXCLUDED.title, EXCLUDED.name, EXCLUDED.about, EXCLUDED.outcome)
         RETURNING id`
       return rows.length === 1
     },
