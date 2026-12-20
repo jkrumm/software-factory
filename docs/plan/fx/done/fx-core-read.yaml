@@ -12,6 +12,9 @@ needs:
     days: 14
   - row: "#5157"
     days: 14
+issue: 8824
+outcome: done
+closed: 2026-12-20T16:48:27.580Z
 facts:
   why: "Six rows claim figures: a lost lead is requeued at most once by the steward, a stopped factory is reported, no drain lacks an end or a reason, the loop that made 15 changes from 297 calls is gone, and 61 ship refusals and 48 CLI usage errors a week are answered. A change counts when its figure moved."
   what: "Reads only: `factory.issue_events` by read-only SQL (SELECT, a five-second statement timeout, a LIMIT), `factory read friction --days 14`, `factory queue get`, `factory loop list`, `factory health get`, `factory plan show <project>` for held rows, the dev host's Uptime Kuma history of the factory push monitor (docs/architecture.md \"Health\"), and `factory retro --days 14` for the transcript pass. No code change."
