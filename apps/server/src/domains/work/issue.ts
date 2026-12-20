@@ -51,7 +51,7 @@ export const WAITS = {
   external: {
     exit: 'machine',
     stall: false,
-    ends: 'woken by the review poll when the pull request is approved, gets changes requested or a new review comment, merges or closes',
+    ends: "woken by the review poll when the pull request is approved, gets changes requested or a new review comment, merges or closes, or by the owner's note",
   },
   paused: {
     exit: 'person',

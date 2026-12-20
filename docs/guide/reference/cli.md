@@ -133,7 +133,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue link <id>` | add edges of any kind to a queued or settling Issue (after, needs, follows, supersedes; refuses a cycle), or --relax a needs edge into after |
 | `factory issue list` | Issue cards, newest activity first; --filer-session &lt;id> lists what that session filed, closed ones too unless --state says otherwise; --filed-by &lt;name> lists what that loop or member filed |
 | `factory issue new` | the owner files an Issue: a repo, a title, optional text, facts, a lead seat and Issues it waits for |
-| `factory issue note <id> <text>` | a note on the Issue for its lead, which hears it as a note (an agent's reaches it fenced as data, on any open Issue, and cannot wake; a closed Issue answers 409); with wake, a wait the owner may end is ended too |
+| `factory issue note <id> <text>` | a note on the Issue for its lead, which hears it as a note (an agent's reaches it fenced as data, on any open Issue, and cannot wake; a closed Issue answers 409); with wake, a wait the owner may end is ended too; the owner's note alone ends a review wait, since no reviewer need come |
 | `factory issue pause <id>` | the owner pauses a started Issue: it waits until his word (`issue note --wake`) or the time given, and the steward and the lead leave it alone; refused for an Issue no lead has started |
 | `factory issue prio <id> <value>` | set an Issue's priority, the owner's: higher runs first within its plan rank |
 | `factory issue quality <id>` | what the ship gate and the watch recorded for an Issue |

@@ -205,7 +205,7 @@ export const LANGUAGE = {
   'review status':
     "Of a ship's review: covered, not_required, uncovered, unknown. Recorded with its reason, never a refusal",
   'review wait':
-    "The external wait: the Issue's pull request waits on a required review by someone else (a lead's defer --review, or an Errand that asks the owner to approve or merge a pull request, which the screen turns away). The reviews loop reads it every 15 minutes through gh or glab and wakes the lead on an approval, a request for changes, a new review comment, a merge or a close. It is never in Needs you",
+    "The external wait: the Issue's pull request waits on a required review by someone else (a lead's defer --review, or an Errand that asks the owner to approve or merge a pull request, which the screen turns away). The reviews loop reads it every 15 minutes through gh or glab and wakes the lead on an approval, a request for changes, a new review comment, a merge or a close, and ends at once with the owner's own note on the Issue (a pass of the loop catches one the table did not end: no reviewer need come), which the lead, or the next attempt when its session is gone, reads. It is never in Needs you",
   revision: "One version of an artifact's content. A Decision has one; a Concept or Spec gains one with each revise",
   room: 'What an Issue past the rules waits for: an account, the host, or a place in its repo. The generated queue reasons name each one',
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',

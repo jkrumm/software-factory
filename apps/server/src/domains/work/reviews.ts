@@ -24,6 +24,8 @@ export interface ExternalWait {
   since: number
   /** a URL or `#<number>` */
   ref: string
+  /** the owner (or his orchestrator, or Hermes) noted the Issue since the wait began: his word ends it, whatever the pull request did */
+  ownerNoted: boolean
 }
 
 /** The review poll looks at every review wait this often. */
