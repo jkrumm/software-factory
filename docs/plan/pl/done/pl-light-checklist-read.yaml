@@ -1,6 +1,8 @@
 title: Read the light share seven days after the path limit of the checklist went to ten files
 measures: "Light share over 40 percent, light move-up at most 30 percent and light first pass at least 94 percent, 7 days after the path limit went to ten"
 kind: chore
+issue: 8822
+outcome: done
 needs:
   - row: pl-light-checklist-loosen
     days: 7

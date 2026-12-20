@@ -273,7 +273,7 @@ of `config/roles.json` (sonnet, high). The rule names the `light` row (haiku, hi
 unrouted monitor alert, or triage's size `small` with no `gate` and none of the words that keep it off (migration,
 security, a public surface), while the light gate is met (NL38, NL45). The rule `checklist` names the light row for any other
 Issue (not an `incident`, no `gate`, size `small`, `medium` or none, never `large`) whose facts pass the light checklist
-(`packages/contract/src/light-checklist.ts`: one to ten files named, a command in `acceptance`, no open choice, a `not`, none of the
+(`packages/contract/src/light-checklist.ts`: one to five files named, a command in `acceptance`, no open choice, a `not`, none of the
 words above), behind the same gate: if light stops matching the lead row, this branch turns off with the rest. It reads the
 facts, not the channel, so a hand filing, a plan row, a lead's finding and a loop's Issue get the same answer. A plan row is
 sized like any other Issue: its `after` edges are stated and final, and triage is asked for its size and kind only (NL51). A row whose Issue moved up from the light seat never starts light again. `factory issue show` reports the seat

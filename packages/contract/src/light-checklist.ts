@@ -7,12 +7,8 @@ import { namedPaths } from './paths.ts'
  * read; "one repo" and "premise re-checked" stay with the planner.
  */
 
-/**
- * More distinct files than this in `what` and `change` and the work is not one edit: the line from which a filing is told to
- * split (`filing.ts`). Five kept plan rows off the light seat more than any other item (Issue 7054: 75 of the 111
- * lead-row starts the rule reached from 6 to 13 December 2026, tests and docs counted among their files).
- */
-const PATHS_ABOVE = 10
+/** More distinct files than this in `what` and `change` and the work is not one edit. */
+const PATHS_ABOVE = 5
 
 /**
  * Work whose words say it touches a migration, security or a public surface stays on the lead row even when triage called
@@ -35,7 +31,7 @@ export type LightItem = (typeof LIGHT_ITEMS)[number]
 
 /** What to add for an item that misses, one sentence each. `scope` has nothing to add: it is a word to leave out. */
 export const LIGHT_ITEM_ADVICE: Readonly<Record<LightItem, string>> = {
-  paths: 'name one to ten files in what or change',
+  paths: 'name one to five files in what or change',
   check: 'put a command in acceptance, in backticks',
   choice: 'settle the open choice in decided',
   not: 'say in not what is out of scope',
@@ -56,7 +52,7 @@ const factText = (value: unknown): string => {
 
 /**
  * The items a filing misses for the light seat, in list order; empty: it reads as one edit. `paths`: `what` and `change`
- * name no file, or more than ten; a folder row's own `paths` field, when given, is counted instead. `check`: `acceptance` holds no code span. `choice`: `change` or `decided` leaves a choice
+ * name no file, or more than five; a folder row's own `paths` field, when given, is counted instead. `check`: `acceptance` holds no code span. `choice`: `change` or `decided` leaves a choice
  * open. `not`: the `not` key is empty. `scope`: a word that keeps a small off the light seat, anywhere in the facts.
  */
 export function lightChecklist(facts: Readonly<Record<string, unknown>>, paths?: readonly string[]): LightItem[] {
