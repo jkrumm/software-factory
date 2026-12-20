@@ -232,7 +232,7 @@ export function validateBody(op: Operation, body: unknown): void {
   if (parsed.success && (limits === undefined || limits.success)) return
   const failed = parsed.success ? limits : parsed
   if (!failed || failed.success) return
-  // a limit's message names its field and its count itself, so it is not prefixed with a path; any other issue is
+  // a limit's message names its field and its count itself, so it is not prefixed with a path; any other issue is prefixed with its path
   const byLimits = failed === limits
   const lines = failed.error.issues.map((issue) =>
     byLimits ? issue.message : `${issue.path.join('.') || 'body'}: ${describe(issue, body)}`,
