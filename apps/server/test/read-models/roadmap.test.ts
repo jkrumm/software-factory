@@ -257,6 +257,25 @@ test('the whole queue drained pauses every product with an open row', () => {
   expect(new Set(healths)).toEqual(new Set(['pausedByOwner']))
 })
 
+test('a plan hosted by one project tallies its rows under the product each builds', () => {
+  const split = roadmapOf(
+    facts({
+      plans: [{ project: 'software-factory', pruned: 4, rows: [open('x1'), open('x2'), done('x3')] }],
+      rowProducts: new Map([
+        ['software-factory:x1', 'argo'],
+        ['software-factory:x3', 'argo'],
+      ]),
+      drains: new Map(),
+    }),
+  )
+  const find = (name: string) => split.groups.flatMap((g) => g.products).find((p) => p.name === name)
+  expect(find('argo')?.plan.strip).toMatchObject({ done: 1 })
+  expect(find('argo')?.plan.total).toBe(2)
+  expect(find('software-factory')?.plan.total).toBe(1 + 4)
+  // the pruned rows and the home stay with the plan's project
+  expect(find('software-factory')?.homeProjects).toEqual(['software-factory'])
+})
+
 test('a product with no open row is folded per group, with its ships', () => {
   const infra = model.groups.find((g) => g.group === 'Infra')
   expect(infra?.products.map((p) => p.name)).toEqual(['software-factory'])
@@ -482,7 +501,7 @@ test('to plan lists what runs dry and what has no plan, and not a product on tra
   )
   expect(only(answer, 'software-factory').health).toBe('onTrack')
   expect(answer.toPlan).toEqual([
-    { product: 'basalt', health: 'noPlan', why: 'no open row, 105 shipped, all upkeep', start: '/plan basalt' },
+    { product: 'basalt', health: 'noPlan', why: 'no open row, 105 shipped, all upkeep', start: '/plan basalt-ui' },
     { product: 'argo', health: 'runsDry', why: '0.4 days, 2 Issues of supply', start: '/plan argo' },
   ])
 })
@@ -544,7 +563,7 @@ test('the planning line names runnable days and the dated rows apart, and a prod
   const worked = roadmapOf(
     facts({ plans: plans.slice(1), chain: { nodes: [], edges: [] }, horizon: horizonFor({}), drains: new Map() }),
   )
-  expect(planningOf(worked)).toEqual({ product: 'basalt', words: 'plan basalt, no open row, /plan basalt' })
+  expect(planningOf(worked)).toEqual({ product: 'basalt', words: 'plan basalt, no open row, /plan basalt-ui' })
 })
 
 test('an Issue stored under the path of its checkout keeps its root', () => {

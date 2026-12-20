@@ -103,13 +103,11 @@ export async function readPlanStats(
     ),
   )
   const scope = name.includes('/') ? 'plan' : 'product'
-  const plans = [...known]
-    .filter((id) => (scope === 'plan' ? id === name : productOfPlan(read.products, id) === name))
-    .sort()
+  const plans = [...known].filter((id) => (scope === 'plan' ? id === name : productOfPlan(read, id) === name)).sort()
   const isProduct = read.open.some((p) => read.products.productOf(p.name) === name)
   if (plans.length === 0 && !(scope === 'product' && isProduct)) return null
   const selected = new Set(plans)
-  const product = scope === 'product' ? name : productOfPlan(read.products, name)
+  const product = scope === 'product' ? name : productOfPlan(read, name)
 
   const rows = allRows.filter((row) => selected.has(row.plan))
   const rowIssues = [...new Set(rows.flatMap((row) => row.issue ?? []))]

@@ -8,9 +8,12 @@ import { isWorkRepo } from './work.ts'
  * names that no project is gets ignored, with one warning the caller shows. A work repo stays marked (`isWork`); the board leaves it off.
  */
 
-const ProductsFile = z.object({
-  products: z.array(z.object({ name: z.string(), repos: z.array(z.string()).prefault([]) })).prefault([]),
-})
+const ProductEntry = z.object({ name: z.string(), repos: z.array(z.string()).prefault([]) })
+const ProductsFile = z.object({ products: z.array(ProductEntry).prefault([]) })
+const StoredAbout = z.array(z.string()).catch([])
+
+/** Whether a value is a product entry of the file; the overlay keeps only these, so one bad entry cannot empty the file. */
+export const isProductEntry = (value: unknown): boolean => ProductEntry.safeParse(value).success
 
 /** A project the factory knows: its name, its repo path and whether it is a work project (the `isWorkRepo` rule). */
 export interface ProductProject {
@@ -37,6 +40,12 @@ export const productOfAbout = (
   products: Products,
   { about, project }: { about: readonly string[]; project: string },
 ): string => products.productOf(about[0] ?? project)
+
+/** The product of a plan row as stored: its plan's `about` (any JSON) narrowed to the open projects, else the hosting project. */
+export const productOfStored = (
+  products: Products,
+  { about, project, open }: { about: unknown; project: string; open: ReadonlySet<string> },
+): string => productOfAbout(products, { about: StoredAbout.parse(about).filter((one) => open.has(one)), project })
 
 export function productsOf(file: unknown, groups: ProjectGroups, projects: readonly ProductProject[]): Products {
   const parsed = ProductsFile.safeParse(file)

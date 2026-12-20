@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readProjectGroups } from '../../src/read/project-groups.ts'
 import { type ProductProject, productOfAbout, productsOf } from '../../src/read/products.ts'
+import { readProductsFile } from '../../src/read/roadmap.ts'
 
 /** The groups fixture of projects.test.ts: a Tooling group by name, a Work group by path. */
 const groupsFile = join(mkdtempSync(join(tmpdir(), 'products-groups-')), 'groups.json')
@@ -74,4 +76,38 @@ test('a plan belongs to the product of the first project it builds, else of its 
   const products = productsOf(file, groups, projects)
   expect(productOfAbout(products, { about: ['basalt-server', 'open-app'], project: 'open-app' })).toBe('basalt')
   expect(productOfAbout(products, { about: [], project: 'open-app' })).toBe('open-app')
+})
+
+test('the overlay adds its products after the tracked file, and a missing or broken one is ignored', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'products-overlay-'))
+  const tracked = join(dir, 'tracked.json')
+  const overlay = join(dir, 'overlay.json')
+  await Bun.write(tracked, JSON.stringify({ products: [{ name: 'basalt', repos: ['basalt-ui'] }] }))
+  expect(await readProductsFile(tracked, join(dir, 'absent.json'))).toEqual({
+    products: [{ name: 'basalt', repos: ['basalt-ui'] }],
+  })
+  await Bun.write(overlay, '{ not json')
+  expect(await readProductsFile(tracked, overlay)).toEqual({ products: [{ name: 'basalt', repos: ['basalt-ui'] }] })
+  await Bun.write(
+    overlay,
+    JSON.stringify({
+      products: [
+        { name: 'basalt', repos: 'basalt-ui' },
+        { name: 'basalt', repos: ['basalt-server'] },
+        { name: 'iris', repos: ['iris'] },
+      ],
+    }),
+  )
+  const merged = await readProductsFile(tracked, overlay)
+  expect(merged).toEqual({
+    products: [
+      { name: 'basalt', repos: ['basalt-ui'] },
+      { name: 'basalt', repos: ['basalt-server'] },
+      { name: 'iris', repos: ['iris'] },
+    ],
+  })
+  const products = productsOf(merged, groups, [...projects, { name: 'iris', repo: '/src/iris', work: false }])
+  expect(products.reposOf('basalt')).toEqual(['basalt-ui', 'basalt-server'])
+  expect(products.productOf('iris')).toBe('iris')
+  await rm(dir, { recursive: true })
 })
