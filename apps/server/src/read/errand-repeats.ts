@@ -10,20 +10,17 @@ const Row = z.object({
   repo: z.string().nullable(),
   raised_at: z.date(),
   reached_owner_at: z.date(),
-  closed_kind: z.string().nullable(),
-  closed_by: z.string().nullable(),
-  done_note: z.string().nullable(),
 })
 
 /**
  * The Errands that reached the owner in the last `days` days to `now`, oldest first, each with the repo of the Issue that
- * raised it (none for a request) and whether its words may be read (`isWorkRepo`): what the friction loop's errand finder
+ * raised it (none for a request) and whether its words may be read (`isWorkRepo`): what `errandGroups`
  * groups. Read-only SQL.
  */
 export async function readReachedErrands(sql: SQL, options: { now: Date; days: number }): Promise<ReachedErrand[]> {
   const from = new Date(options.now.getTime() - options.days * 86_400_000)
   const rows: unknown[] = await sql`
-    SELECT e.id, e.summary, e.match_key, i.repo, e.raised_at, e.reached_owner_at, e.closed_kind, e.closed_by, e.done_note
+    SELECT e.id, e.summary, e.match_key, i.repo, e.raised_at, e.reached_owner_at
     FROM factory.errands e LEFT JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.reached_owner_at IS NOT NULL AND e.reached_owner_at >= ${from} AND e.reached_owner_at <= ${options.now}
     ORDER BY e.reached_owner_at, e.id`
@@ -38,9 +35,6 @@ export async function readReachedErrands(sql: SQL, options: { now: Date; days: n
       raisedAt: row.raised_at,
       open: row.repo !== null && !isWorkRepo(row.repo, shown),
       reachedAt: row.reached_owner_at,
-      closedKind: row.closed_kind,
-      closedBy: row.closed_by,
-      doneNote: row.done_note,
     }
   })
 }

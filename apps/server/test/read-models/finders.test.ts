@@ -57,10 +57,11 @@ beforeAll(async () => {
   await finding('hygiene', 'app', 'cochange', day(10, 25), day(10, 28), 'dropped')
   await finding('selfwatch', 'software-factory', 'migration_clash', day(10, 25), day(10, 28), 'done')
   await finding('selfwatch', 'software-factory', 'process_growth', day(10, 25), day(10, 28), 'done')
+  await finding('friction', 'software-factory', 'touch', day(10, 25), day(10, 28), 'dropped')
   // probation: the same, closed more than 14 days ago
-  await finding('friction', 'software-factory', 'touch', day(9, 20), day(9, 25), 'dropped')
-  await finding('friction', 'software-factory', 'touch', day(9, 21), day(9, 26), 'dropped')
-  await finding('friction', 'software-factory', 'touch', day(9, 22), day(9, 27), 'cancelled')
+  await finding('throughput', 'software-factory', 'touch', day(9, 20), day(9, 25), 'dropped')
+  await finding('throughput', 'software-factory', 'touch', day(9, 21), day(9, 26), 'dropped')
+  await finding('throughput', 'software-factory', 'touch', day(9, 22), day(9, 27), 'cancelled')
 })
 afterAll(() => db.stop())
 
@@ -92,7 +93,7 @@ test('muted first, then probation, then open, with the counts the verdict stands
       dollars: null,
     },
     {
-      loop: 'friction',
+      loop: 'throughput',
       finder: 'touch',
       status: 'probation',
       issues: 3,
@@ -102,8 +103,8 @@ test('muted first, then probation, then open, with the counts the verdict stands
       open: 0,
       mutedUntil: day(10, 11).toISOString(),
       held: [],
-      figure: 'occurrences in the rolling week',
-      readAfterDays: 7,
+      figure: 'touch over the days after the ship',
+      readAfterDays: 3,
       measured: 0,
       moved: 0,
       flat: 0,

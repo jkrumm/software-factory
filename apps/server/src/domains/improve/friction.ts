@@ -14,14 +14,10 @@ import {
 } from '@software-factory/contract'
 import { isFinding } from '../../kernel/judgments.ts'
 import { key as keyOf } from '../../kernel/keys.ts'
-import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
-import { type ErrandGroup, errandGroupText, newestSummary } from './errand-repeats.ts'
+import { ERRAND_REPEAT_DAYS, type ErrandGroup, newestSummary } from './errand-repeats.ts'
 
 /** A pass reads this many days of counts: the thresholds below are a week's. */
 export const FRICTION_WINDOW_DAYS = 7
-
-/** A pattern whose Issue closed less than this long ago is not filed again: the window the counts are read over. */
-export const PATTERN_REPEAT_MS = FRICTION_WINDOW_DAYS * 24 * 3_600_000
 
 /** A pass is due when no pass was recorded within this long... */
 const FRICTION_PASS_EVERY_MS = 24 * 3_600_000
@@ -41,7 +37,7 @@ export function clockTrigger(lastAt: Date | null, now: Date): PassTrigger | null
 /** Whether the Issues closed since the last pass make one due. */
 export const volumeDue = (closedSince: number): boolean => closedSince >= FRICTION_PASS_EVERY_CLOSED
 
-/** Evidence Issue refs shown in one signal. */
+/** Evidence Issue refs shown on one reading line. */
 const MAX_EVIDENCE = 5
 
 /** The groups whose counts are findings: `decision_answered`, `api_transient` and `team_act` are informational and have no rule. */
@@ -53,7 +49,7 @@ type Rule = FrictionRule
 /** A rate stands on at least this many Issues closed in the window; under it, no rate-judged pattern is a finding. */
 export const MIN_CLOSED = THRESHOLDS.friction.minClosed
 
-/** An API refusal pattern files only while its newest refusal is this recent: its window count still holds the refusals of a cause already gone. */
+/** An API refusal pattern counts only while its newest refusal is this recent: its window count still holds the refusals of a cause already gone. */
 const REFUSAL_RECENT_MS = 24 * 3_600_000
 
 /** The newest refusal of each `api_refused` count (`readFrictionRefusalNewest`), and the time the pass judges it at. */
@@ -62,7 +58,7 @@ export interface RefusalRecency {
   newest: ReadonlyMap<string, Date>
 }
 
-export const refusedRecently = (key: string, { now, newest }: RefusalRecency): boolean => {
+const refusedRecently = (key: string, { now, newest }: RefusalRecency): boolean => {
   const at = newest.get(key)
   return at !== undefined && now.getTime() - at.getTime() <= REFUSAL_RECENT_MS
 }
@@ -158,11 +154,10 @@ export function patternsOver(counts: readonly FrictionCount[], closed: number, r
 export type KpiReading = Pick<Kpi, 'key' | 'label' | 'value' | 'unit' | 'n' | 'count' | 'measured' | 'target' | 'parts'>
 
 /**
- * The number a KPI finding is filed against and judged by once its Issue closes, read so that lower is better (the loop
- * ledger's rule for every figure): an `at_most` KPI's own value, an `at_least` share's shortfall from 1.
+ * A KPI pattern's `count`, read so that lower is better like every count: an `at_most` KPI's own value, an `at_least`
+ * share's shortfall from 1.
  */
-export const kpiFigure = (target: KpiTargetValue, value: number): number =>
-  target.kind === 'at_least' ? 1 - value : value
+const kpiFigure = (target: KpiTargetValue, value: number): number => (target.kind === 'at_least' ? 1 - value : value)
 
 /** The units of a KPI that is a rate over Issues: judged only from `MIN_CLOSED` Issues, like a friction rate. */
 const OVER_ISSUES: ReadonlySet<Kpi['unit']> = new Set(['per_issue', 'per_100_issues'])
@@ -212,8 +207,7 @@ export function kpisOffTarget(readings: readonly KpiReading[], window: { whole: 
 
 /**
  * The judges whose answers did not stand over `THRESHOLDS.judges.share` of the decided ones, from at least
- * `THRESHOLDS.judges.minAnswers` of them, as patterns keyed `judge:<judge>`. The count is the share (lower is better, the
- * figure the ledger judges the finding's Issue by once it closes).
+ * `THRESHOLDS.judges.minAnswers` of them, as patterns keyed `judge:<judge>`. The count is the share (lower is better).
  */
 export function judgesOverruled(model: Pick<JudgmentsModel, 'judges'>): Pattern[] {
   return model.judges.filter(isFinding).map((ledger) => ({
@@ -230,8 +224,8 @@ export function judgesOverruled(model: Pick<JudgmentsModel, 'judges'>): Pattern[
 }
 
 /**
- * The Errands that reached the owner more than once for one need (`errandGroups`), as patterns keyed `errand:<group>`. The
- * label is the Issue's title; the count is the group's episodes. The pass gives a closed errand finding no verdict.
+ * The Errands that reached the owner more than once for one need (`errandGroups`), as patterns keyed `errand:<group>`: the
+ * count is the group's episodes. The key names a repo, so it is never printed (`readingLine`).
  */
 export function errandsRepeated(groups: readonly ErrandGroup[]): Pattern[] {
   return groups.map((group) => ({
@@ -247,24 +241,6 @@ export function errandsRepeated(groups: readonly ErrandGroup[]): Pattern[] {
   }))
 }
 
-/** A judge finding's text: its counts, the rule that says an answer did not stand, the newest that did not, and how to look again. */
-function judgeSignalText(pattern: Pattern, ledger: JudgmentLedger, facts: PassFacts, last: string | null): string {
-  const { decided } = ledger
-  return [
-    `Pattern: ${pattern.label} (${pattern.key})`,
-    `Window: ${facts.from} to ${facts.to} (${THRESHOLDS.judges.windowDays} days of answers)`,
-    `Answers: ${ledger.answers}, of which ${decided} decided: ${ledger.stood} stood, ${ledger.didNotStand} did not (${((ledger.share ?? 0) * 100).toFixed(0)}%), ${ledger.unknown} too early to say`,
-    `Did not stand when: ${ledger.rule}`,
-    ...ledger.newest.map(
-      (a) =>
-        `Newest that did not (${a.outcome}, ${a.at.slice(0, 10)}${a.issue ? `, ${a.issue}` : ''}): ${a.subject} -> ${a.answer}`,
-    ),
-    ...(last === null ? [] : [last]),
-    `Threshold: more than ${THRESHOLDS.judges.share * 100}% of the decided answers over at least ${THRESHOLDS.judges.minAnswers} (THRESHOLDS.judges). ${pattern.why}.`,
-    `Reproduce: factory read judgments --days ${THRESHOLDS.judges.windowDays}`,
-  ].join('\n')
-}
-
 /** A KPI value in words, in its unit. */
 function valueWords(unit: Kpi['unit'], value: number): string {
   if (unit === 'share') return `${(value * 100).toFixed(1)}%`
@@ -273,26 +249,7 @@ function valueWords(unit: Kpi['unit'], value: number): string {
   return Number(value.toFixed(3)).toString()
 }
 
-/** The first `MAX_SIGNALS_PER_PASS` patterns are filed; the rest are named, never dropped. */
-export function withinBudget(patterns: readonly Pattern[]): { file: Pattern[]; overBudget: Pattern[] } {
-  return { file: patterns.slice(0, MAX_SIGNALS_PER_PASS), overBudget: patterns.slice(MAX_SIGNALS_PER_PASS) }
-}
-
 export const hasIssueRefs = (pattern: Pattern): boolean => !WITHOUT_ISSUES.has(pattern.group)
-
-/** Stable per pattern for the lead's reading; intake matches a repeat by the pattern key, never by this title. */
-export const signalTitle = (pattern: Pattern): string =>
-  (pattern.errands ? pattern.label : `Friction: ${pattern.label}`).slice(0, 512)
-
-export interface PassFacts {
-  from: string
-  to: string
-  days: number
-  /** the counting epoch the window was cut at, when it was cut */
-  since: string | null
-  issues: number
-  closed: number
-}
 
 const rate = (pattern: Pattern): string =>
   pattern.perIssue === null ? 'no Issue closed in the window' : `${pattern.perIssue.toFixed(2)} per Issue closed`
@@ -302,38 +259,17 @@ const thresholdOf = (pattern: Pattern): string =>
     ? `${pattern.threshold} in the window`
     : `${pattern.threshold} in the window and ${pattern.rate.toFixed(2)} per Issue closed (judged from ${MIN_CLOSED} closed)`
 
-/** The signal's text: what was counted, over what, against which threshold, which Issues show it, and how to look again. */
-export function signalText(
-  pattern: Pattern,
-  facts: PassFacts,
-  refs: readonly string[],
-  last: string | null = null,
-): string {
-  if (pattern.kpi) return kpiSignalText(pattern, pattern.kpi, facts, last)
-  if (pattern.judge) return judgeSignalText(pattern, pattern.judge, facts, last)
-  if (pattern.errands) return errandGroupText(pattern.errands)
-  const evidence = !hasIssueRefs(pattern)
-    ? 'Evidence: this count has no Issue behind it (it counts notes or quarantined signals, not Issue events), so there are no refs.'
-    : refs.length === 0
-      ? 'Evidence: no Issue ref could be read for this count.'
-      : `Evidence (the most recent Issues, up to ${MAX_EVIDENCE}): ${refs.slice(0, MAX_EVIDENCE).join(', ')}`
-  return [
-    `Pattern: ${pattern.label} (${pattern.key})`,
-    `Window: ${facts.from} to ${facts.to} (${facts.days} days${facts.since ? `, cut at the counting epoch ${facts.since}` : ''})`,
-    `Count: ${pattern.count} (${rate(pattern)}); Issues filed in the window: ${facts.issues}, closed: ${facts.closed}`,
-    ...(last === null ? [] : [last]),
-    `Threshold: ${thresholdOf(pattern)}. ${pattern.why}.`,
-    evidence,
-    `Reproduce: factory read friction --days ${facts.days}`,
-  ].join('\n')
-}
-
 /**
- * One line of the retro's reading list: a pattern, KPI or judge over its line, with its figure, the line it crossed and the
- * Issues behind it. The retro lead judges it, and files a finding or a plan row, or none.
+ * One line of the retro's reading list: a pattern, KPI, judge or Errand group over its line, with its figure, the line it
+ * crossed and the Issues (or Errands) behind it. The retro lead judges it, and files a finding or a plan row, or none. An
+ * Errand line has no key: the key names a repo, and a work repo's name must not reach a public Issue.
  */
 export function readingLine(pattern: Pattern, refs: readonly string[]): string {
-  const { kpi, judge } = pattern
+  const { kpi, judge, errands } = pattern
+  if (errands) {
+    const ids = errands.errands.map((errand) => errand.id).join(', ')
+    return `- ${pattern.label}: the same need reached the owner ${errands.episodes} times in ${ERRAND_REPEAT_DAYS} days. ${pattern.why}. Errands: ${ids}.`
+  }
   let figure: string
   if (kpi) {
     const target = targetPhrase(kpi.target, kpi.unit === 'share' ? 'share' : kpi.unit === 'ms' ? 'ms' : 'raw')
@@ -346,28 +282,3 @@ export function readingLine(pattern: Pattern, refs: readonly string[]): string {
   const seen = refs.length > 0 ? ` Issues: ${refs.slice(0, MAX_EVIDENCE).join(', ')}.` : ''
   return `- ${pattern.label} [${pattern.key}]: ${figure}. ${pattern.why}.${seen}`
 }
-
-/** A KPI finding's text: the figure, its target, its largest part, and how to look again. */
-function kpiSignalText(
-  pattern: Pattern,
-  kpi: NonNullable<Pattern['kpi']>,
-  facts: PassFacts,
-  last: string | null,
-): string {
-  const target = targetPhrase(kpi.target, kpi.unit === 'share' ? 'share' : kpi.unit === 'ms' ? 'ms' : 'raw')
-  return [
-    `Pattern: ${pattern.label} (${pattern.key})`,
-    `Window: ${facts.from} to ${facts.to} (${facts.days} days, whole)`,
-    `Figure: ${valueWords(kpi.unit, kpi.value)} over ${kpi.n}, target ${target}; Issues filed in the window: ${facts.issues}, closed: ${facts.closed}`,
-    kpi.largest
-      ? `Largest part: ${kpi.largest.label} (${kpi.largest.key}, ${valueWords(kpi.largest.unit, kpi.largest.value)}${kpi.largest.count === undefined ? '' : `, ${kpi.largest.count} of ${kpi.largest.n}`})`
-      : 'Largest part: this KPI has no parts in the window.',
-    ...(last === null ? [] : [last]),
-    `Threshold: the KPI's target in THRESHOLDS.kpis (packages/contract/src/thresholds.ts), judged over a whole window. ${pattern.why}.`,
-    `Reproduce: factory read kpis --days ${facts.days}`,
-  ].join('\n')
-}
-
-/** `<key> (<count>)` for the pass line and the record. */
-export const named = (items: readonly { key: string; count: number }[]): string =>
-  items.map((item) => `${item.key} (${item.count})`).join(', ')
