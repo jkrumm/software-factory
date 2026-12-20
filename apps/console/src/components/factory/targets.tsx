@@ -361,7 +361,7 @@ const SEAT_COLUMNS = [
 ] as const
 
 /** A panel holding one table: its name for screen readers, the column heads (the first reads left, the rest right) and the body rows. */
-function PanelTable({
+export function PanelTable({
   caption,
   heads,
   left = [],

@@ -37,3 +37,31 @@ export async function seedTeam(sql: SQL, now = new Date()): Promise<void> {
         ${new Date(now.getTime() - event.hoursAgo * HOUR_MS)})`
   }
 }
+
+/**
+ * Five of the world's Issues filed by an agent, so the Agents section shows rows: the loop that filed an Issue is
+ * the `loop` of its `filed` event, a member's the actor of that event. A test of the page reads these through
+ * `/v1/agents`; nothing else depends on who filed them.
+ */
+export async function seedAgentFilings(sql: SQL): Promise<void> {
+  const filers = [
+    { loop: 'hygiene' },
+    { loop: 'hygiene' },
+    { loop: 'friction' },
+    { member: 'queue-manager' },
+    { member: 'queue-manager' },
+  ]
+  const rows = await sql`
+    SELECT id FROM factory.issue_events
+    WHERE kind = 'filed' AND result = 'applied' AND actor NOT LIKE 'team:%' AND payload->>'loop' IS NULL
+    ORDER BY id LIMIT ${filers.length}`
+  for (const [i, row] of rows.entries()) {
+    const filer = filers[i]
+    if (!filer) continue
+    if ('loop' in filer) {
+      await sql`UPDATE factory.issue_events SET payload = payload || ${JSON.stringify({ loop: filer.loop })}::text::jsonb WHERE id = ${row.id}`
+    } else {
+      await sql`UPDATE factory.issue_events SET actor = ${`team:${filer.member}`} WHERE id = ${row.id}`
+    }
+  }
+}

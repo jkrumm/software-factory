@@ -1,5 +1,6 @@
 import {
   AccountModeAnswer,
+  AgentsModel,
   type AccountModeBody,
   AccountsView,
   ArtifactDetail,
@@ -193,6 +194,9 @@ export const fetchThroughput = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/throughput?hours=${hours}`, ThroughputModel, signal)
 export const fetchFriction = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/friction?days=${days}`, FrictionModel, signal, POLL_HEADERS)
+/** What each loop and team member filed over the last `days` days and what became of it. */
+export const fetchAgents = (days: number, signal?: AbortSignal) =>
+  getJson(`/v1/agents?days=${days}`, AgentsModel, signal)
 export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', FindersModel, signal)
 /** What became of each judge's answers over the last `days` days. */
 export const fetchJudgments = (days: number, signal?: AbortSignal) =>
