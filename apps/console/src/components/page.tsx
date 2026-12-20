@@ -21,6 +21,7 @@ export function PageHeader({
   parent,
   actions,
   holdBar,
+  tight,
 }: {
   title: string
   note?: string
@@ -32,6 +33,8 @@ export function PageHeader({
   actions?: readonly [PageAction?, PageAction?]
   /** a screen with filters, still loading: their bar's height is held, so the content does not move when it comes */
   holdBar?: boolean
+  /** half the space under the band, for a screen that has to make room for one */
+  tight?: boolean
 }) {
   const empty = !loading && !note
   return (
@@ -48,7 +51,7 @@ export function PageHeader({
       <header
         className={cn(
           compact ? 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-3' : 'flex flex-col gap-1 pb-6',
-          empty && 'pb-4',
+          empty && (tight ? 'pb-2' : 'pb-4'),
           (controls || actions || parent || holdBar) && !empty && 'pt-4',
         )}
       >

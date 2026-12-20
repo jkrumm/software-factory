@@ -20,6 +20,16 @@ condensed view he keeps open on a landscape tablet, and the desk screen at 1800 
 | Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
 | Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
 
+## The page bar
+
+One action, **Where we stand**: it opens the view of that title the factory files for the owner, the long form of What I'm
+building (the proof dates and the outcomes in full). It is the newest live artifact of format `view` with that title, found in
+the artifact list the Console already keeps current. Until it is filed, and while the list is pending or failed, the bar holds no
+action and nothing stands in for it.
+
+The Pulse draws no page bar without it. The desk and the phone give the bar its own height. The tablet takes it out of the
+gaps under the bar, around the counts and above the roadmap, so the pass criteria below hold there either way.
+
 ## Runway
 
 The one question: when does the factory run dry on the work actually queued, and which project is planned next? One card over
@@ -66,3 +76,7 @@ plans are a scroll away, since the lists stay above them and a row is already as
 **Waits on you.** The card holds at most five lines: four at the desk and three on a tablet, then how many more of yours there are. They are the owner's acts (Errands, Decisions, reviews, gates and comments) and a planning line for a product that runs dry or lacks a plan, the one that holds the most first, then the product that runs dry first; a drain, a plan pause and a paused Issue are his switches and are not listed. A line opens its card on Needs you.
 
 **To read.** Reports written for him, and collections of them, that are new or revised since he read them, the newest change first. A line opens it; Reading lists them all.
+
+## Shot rounds
+
+- 2026-12-20 seeded: detect 100 (P0 0, P1 0); reviewer findings (P1 4, none on the page bar or its action)
