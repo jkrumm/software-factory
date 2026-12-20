@@ -479,5 +479,10 @@ describe('GET /v1/plan-roadmap', () => {
     expect(await count()).toBe(1)
     await done('app/parked', 'issue_9003', days(2), 'shelved')
     expect(await count()).toBe(1)
+    // a plan with an open row is an entry, not a finished plan, whatever closed lately
+    await done('app/busy', 'issue_9004', days(1))
+    await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
+      ('app', 'bs-one-open', 'busy', 'docs/plan/busy/bs-one-open.yaml', true, 'b', 'c', '{"title": "open"}'::jsonb, '{}'::jsonb, ${NOW})`
+    expect(await count()).toBe(1)
   })
 })

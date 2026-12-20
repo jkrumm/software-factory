@@ -40,6 +40,7 @@ const plan = (
  */
 export const roadmapOf = (now: number) => ({
   at: new Date(now).toISOString(),
+  doneRecently: 0,
   entries: [
     plan({
       plan: 'alpha/launch',
