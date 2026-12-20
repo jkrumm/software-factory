@@ -67,13 +67,13 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
 
   /**
    * The workflow's call, outside any transaction: the open Issues and those closed in the last day; null when it did not answer.
-   * A cancelled Issue never did the work, so it covers nothing: it is not shown, and a settled verdict naming one is refused.
+   * A cancelled Issue is never shown (`closedSince`), and a settled verdict naming an Issue that was not shown files anew.
    */
   async function askTriage(signal: Signal, open: readonly OpenIssue[]): Promise<Decision | null> {
     const closed = signal.repo
       ? await deps.openIssues.closedSince(signal.repo, new Date(clock.now().getTime() - SETTLED_WINDOW_MS), MAX_SETTLED)
       : ok<ClosedIssue[]>([])
-    const settled = closed.ok ? closed.value.filter((issue) => issue.outcome !== 'cancelled') : []
+    const settled = closed.ok ? closed.value : []
     if (open.length === 0 && settled.length === 0) return null
     const asked = await withinWait(deps.triage.amendOrNew({ signal, candidates: open, settled }), settings.triageWaitMs)
     if (!asked?.ok) return null

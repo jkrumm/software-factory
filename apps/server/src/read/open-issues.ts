@@ -38,7 +38,7 @@ export function postgresOpenIssues(sql: SQL): OpenIssues {
             WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
             ORDER BY x.version DESC LIMIT 1
           ) c ON true
-          WHERE i.repo = ${repo} AND i.state = 'closed' AND c.at >= ${since}
+          WHERE i.repo = ${repo} AND i.state = 'closed' AND i.outcome IS DISTINCT FROM 'cancelled' AND c.at >= ${since}
           ORDER BY c.at DESC, i.id DESC
           LIMIT ${limit}`
         return ok(
