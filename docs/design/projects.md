@@ -13,7 +13,7 @@ The question: which projects have something, and what. The answer is a list, the
 - Dimensions: project and Herdr group.
 - Time: current state; the finding's age is measured to now.
 - Reference: none drawn; the age against 7 days decides whether a finding is standing (it takes the bad tone). Amber is spent on a regression waiting for its fix and nothing else: once its fix is in Watch the lamp is neutral.
-- Relationship: a line opens the project's Health tab; the page keeps its tabs (work, plan, shipped, health, setup) and is reached from here, the roadmap and the palette.
+- Relationship: a line opens the project's Health tab; the page keeps its tabs (plan, health, marks, setup) and is reached from here, the roadmap and the palette.
 
 A line reads Project, Production, Hygiene, Issues left: why it stands high is beside its name. Exceptions come first: an incident, a regression (fix not started before in work before in Watch), a finding standing for over 7 days, then the project with the most Issues left. A project under the owner's switch shows its Issues as behind it. A project with nothing but Issues in Watch stays folded. The index's sparklines, cycle, queue wait, leads and command footer are gone: the factory's figures live on the Factory page, a project's own on its page.
 
@@ -23,10 +23,12 @@ A line reads Project, Production, Hygiene, Issues left: why it stands high is be
 
 ## The project page
 
-The operator opens one project to investigate. Each tab makes one kind of evidence easier to read. Four tabs: Overview,
-Plan (how far the plan is beside the tab), Health (how many findings stand), Setup. What is open and what shipped is Work,
+The operator opens one project to investigate. Each tab makes one kind of evidence easier to read. Five tabs: Overview,
+Plan (how far the plan is beside the tab), Health (how many findings stand), Marks (how many are open,
+`docs/design/marks.md`), Setup. What is open and what shipped is Work,
 filtered to the project (its Done tab for what closed); the old `/projects/<name>/work` and `/shipped` redirect there.
-The two figures beside the tabs come from the list of projects the switcher reads, never a read of their own.
+Plan's and Health's figures beside the tabs come from the list of projects the switcher reads; Marks' comes from the tab's
+own read.
 
 - Row: an Issue, plan row, probe or configuration key in a detail tab.
 - Measures: open and shipped counts add; medians, ratios and status do not.
