@@ -40,7 +40,16 @@ import {
   refuseVaultSecret,
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
-import { anyRepoKeyOf, matchKeyOf, stepUrlsOf } from '../domains/errands/match.ts'
+import {
+  anyRepoKeyOf,
+  matchKeyOf,
+  needKeyOf,
+  type NeedFacts,
+  RECENT_DONE_MS,
+  refuseRecentlyDone,
+  sameNeed,
+  stepUrlsOf,
+} from '../domains/errands/match.ts'
 import { failedTwiceNote, MAX_RUN_TRIES, needOf } from '../domains/errands/need.ts'
 import {
   DECLINE_HOLD_MS,
@@ -1444,6 +1453,42 @@ async function declinedRefusal(
   return refuseDeclined(declined, now)
 }
 
+const factsOf = (errand: ErrandRecord): NeedFacts => ({
+  summary: errand.summary,
+  detail: errand.detail,
+  command: errand.command,
+  check: errand.checkCommand,
+  need: errand.need,
+  key: errand.requestKey ?? needKeyOf(errand.matchKey),
+})
+
+/**
+ * The Errand a new one is the same need as although no command, check, need key or ask is equal (they name the same
+ * paths, refs and quoted checks, `sameNeed`): an open one, which the new one folds into, and the newest one marked done
+ * within `RECENT_DONE_MS`, which turns it back. By words and fields only; a lead's stated need key or a request key of its own is a new need.
+ */
+async function similarNeed(
+  errands: Pick<ErrandStore, 'similarNeeds'>,
+  facts: NeedFacts,
+  joinerRepo: string | null,
+  now: Date,
+): Promise<{ open: ErrandRecord | null; done: ErrandRecord | null }> {
+  const found = await errands.similarNeeds({ joinerRepo, since: new Date(now.getTime() - RECENT_DONE_MS) })
+  const same = found.filter((errand) => sameNeed(factsOf(errand), facts))
+  return {
+    open: same.findLast((errand) => errand.doneAt === null) ?? null,
+    done: same.find((errand) => errand.doneAt !== null) ?? null,
+  }
+}
+
+const recentlyDoneRefusal = (done: ErrandRecord): string =>
+  refuseRecentlyDone({
+    id: done.id,
+    doneAt: done.doneAt ?? done.raisedAt,
+    closedBy: done.closedBy,
+    doneNote: done.doneNote,
+  })
+
 export interface ErrandWritten {
   /** `joined`: an open Errand is the same need (command, check, need key, ask or step URL), and the Issue waits on it instead of raising its own */
   result: 'applied' | 'replayed' | 'joined'
@@ -1607,7 +1652,7 @@ async function raiseChecked(
 
     // the same command, check, need key, ask or step URL as an open Errand: the Issue waits on that one, and the owner is paged once
     const matchKey = matchKeyOf({ repo: issue.repo, needKey: read.needKey, command: read.command, summary })
-    const same = await errands.openMatching({
+    const exact = await errands.openMatching({
       command: read.command,
       check: read.check,
       matchKey,
@@ -1615,6 +1660,16 @@ async function raiseChecked(
       joinerRepo: issue.repo,
       urls: read.command === null ? stepUrlsOf(detail) : [],
     })
+    // else the same words under other keys, from another source: an open Errand is joined, one marked done lately turns it back
+    const like = exact
+      ? { open: null, done: null }
+      : await similarNeed(
+          errands,
+          { summary, detail, command: read.command, check: read.check, need: read.need, key: read.needKey },
+          issue.repo,
+          deps.clock.now(),
+        )
+    const same = exact ?? like.open
     if (same) {
       if (same.issueId === input.issueId)
         return ok<ErrandWritten>({ result: 'replayed', errand: same, issue: moveOf(issue) })
@@ -1649,6 +1704,7 @@ async function raiseChecked(
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
     const held = await declinedRefusal(errands, matchKey, deps.clock.now())
     if (held) return refusal('declined', held)
+    if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
 
     const id = deps.ids.next('errand')
     const recorded = applied(
@@ -2125,12 +2181,30 @@ function requestedErrand(
       open.requestKey === request.key &&
       (open.command !== request.command ||
         (request.command === null && (open.detail !== request.detail || open.checkCommand !== request.check)))
-    if (open && !corrected) {
-      await joinLead(open.id)
-      return ok<ErrandRequested>({ result: 'joined', errand: open, superseded: [] })
+    // else the same words under other keys, from another source (`similarNeed`)
+    const like = open
+      ? { open: null, done: null }
+      : await similarNeed(
+          errands,
+          {
+            summary: request.summary,
+            detail: request.detail,
+            command: request.command,
+            check: request.check,
+            need: request.need,
+            key: request.key,
+          },
+          null,
+          at,
+        )
+    const folded = open ?? like.open
+    if (folded && !corrected) {
+      await joinLead(folded.id)
+      return ok<ErrandRequested>({ result: 'joined', errand: folded, superseded: [] })
     }
     const held = await declinedRefusal(errands, matchKey, at)
     if (held) return refusal('declined', held)
+    if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')
     // asked again after the first was closed: a new Errand, under a key of its own
     const errandKey = existing ? key('errand_request', id) : sameKey

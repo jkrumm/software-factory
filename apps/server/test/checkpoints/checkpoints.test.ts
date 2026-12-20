@@ -46,6 +46,7 @@ import { readSince } from '../../src/read/since.ts'
 import type { ArtifactId } from '../../src/domains/checkpoints/artifact.ts'
 import { type DecisionId, yoursSay } from '../../src/domains/checkpoints/decision.ts'
 import { ERRAND_SCREEN_BACKOFF_MS, type ErrandId } from '../../src/domains/errands/errand.ts'
+import { KEYED_SETTLE_MS } from '../../src/domains/errands/request.ts'
 import type { ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
 import type { Notifier } from '../../src/domains/checkpoints/ports.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
@@ -2192,6 +2193,148 @@ describe('errands', () => {
       expect((await readNeeds(db.sql, clock.now())).items).toMatchObject([
         { kind: 'errand', id: made.errand.id, issue: null, judge: 'a person must approve it', source: 'ask-human' },
       ])
+    })
+
+    describe('one need raised from two sources reaches the owner once', () => {
+      const countErrands = () => rows('errands')
+      const refusalCount = async (rule: string): Promise<number> => {
+        const [row] = await db.sql`SELECT count(*)::int AS n FROM factory.errand_refusals WHERE rule = ${rule}`
+        return (row as { n: number }).n
+      }
+      const bunAsk = {
+        source: 'ask-human',
+        need: 'hands',
+        key: 'bun15-removable-volumes',
+        text: 'Mini: bun und externe Platte: bitte erlauben\nDas Bun-Upgrade hat die Freigabe verworfen (docs/external-ssd.md). Bis dahin meldet der Heartbeat die Platte als nicht lesbar.',
+        check: "tail -40 ~/Library/Logs/devhost-health.log | grep -q 'external volume present'",
+      }
+      const bunAgent = {
+        source: 'agent-dotfiles-8468',
+        need: 'hands',
+        text: "Click Allow on bun's Removable Volumes prompt on the mini's screen\nbun's read of /Volumes/EXT/.volume-gate raises the prompt.",
+        command:
+          '/opt/homebrew/Cellar/bun/1.5.0/bin/bun -e \'require("fs").readFileSync("/Volumes/EXT/.volume-gate")\'',
+        check: "grep 'disk ok' ~/Library/Logs/devhost-health.log | tail -n 1 | grep -q 'external volume present'",
+      }
+
+      test('a request that names the same references as an open one joins it, under other keys and words', async () => {
+        const first = value(await requestErrand(deps, { raw: bunAsk }))
+        const second = value(await requestErrand(deps, { raw: bunAgent }))
+        expect(second).toMatchObject({ result: 'joined', errand: { id: first.errand.id } })
+        expect(await countErrands()).toBe(1)
+      })
+
+      test('a different command or a key of its own is a new need', async () => {
+        const first = value(await requestErrand(deps, { raw: bunAgent }))
+        const other = value(
+          await requestErrand(deps, {
+            raw: {
+              ...bunAgent,
+              command: 'launchctl kickstart gui/501/bun-mirror',
+              check: 'test -f /tmp/bun-mirror.ok',
+            },
+          }),
+        )
+        expect(other.result).toBe('applied')
+        expect(other.errand.id).not.toBe(first.errand.id)
+      })
+
+      test('a key of its own, against another key, is a new need', async () => {
+        value(await requestErrand(deps, { raw: bunAsk }))
+        const keyed = value(await requestErrand(deps, { raw: { ...bunAgent, key: 'bun-other-step' } }))
+        expect(keyed.result).toBe('applied')
+      })
+
+      test('an Errand the owner marked done within 48 hours turns the same need back, with when and by whom', async () => {
+        const first = value(
+          await requestErrand(deps, {
+            raw: {
+              ...bunAsk,
+              check: undefined,
+              text: `${bunAsk.text}\nreads /Volumes/EXT/.volume-gate and ~/Library/Logs/devhost-health.log`,
+            },
+          }),
+        )
+        clock.advance(60_000)
+        await finishErrand(deps, { errandId: first.errand.id, note: 'I did that', outcome: 'done', by: 'owner' })
+        clock.advance(60_000)
+        const again = await requestErrand(deps, { raw: bunAgent })
+        expect(again).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+        expect(JSON.stringify(again)).toContain(first.errand.id)
+        expect(JSON.stringify(again)).toContain('2026-03-01 12:01 UTC by owner')
+        expect(await refusalCount('recently_done')).toBe(1)
+        clock.advance(49 * 3_600_000)
+        expect(value(await requestErrand(deps, { raw: bunAgent })).result).toBe('applied')
+      })
+
+      test('a lead Errand on the need of one marked done is turned back too', async () => {
+        const issueId = await workingIssue()
+        const key = 'draw-bucket-key'
+        const made = value(
+          await requestErrand(deps, {
+            raw: {
+              source: 'plan-draw',
+              need: 'secret',
+              where: 'macbook',
+              key,
+              text: 'Draw: bucket key (2 min, MacBook, Touch ID)\nThe command creates the key basalt-ui-draw-prod under draw/prod/: save B2_KEY_ID and B2_APP_KEY in the item basalt-ui-draw.',
+              command: 'b2 key create --name-prefix draw/prod/ basalt-ui-draw-prod listBuckets',
+            },
+          }),
+        )
+        await finishErrand(deps, {
+          errandId: made.errand.id,
+          note: 'answered on the MacBook',
+          outcome: 'done',
+          by: 'owner',
+        })
+        clock.advance(8 * 3_600_000)
+        const raised = await raiseErrand(deps, {
+          issueId,
+          attempt: 1,
+          raw: {
+            summary: 'Create a Backblaze key for Draw and save it to 1Password',
+            detail:
+              'In the Backblaze console create an application key named basalt-ui-draw-prod with name prefix draw/prod/. Put the key id into op://vps/basalt-ui-draw/B2_KEY_ID and the key into B2_APP_KEY.',
+            need: 'secret',
+            host: 'portal',
+            tried: 'looked for a key on the mini',
+            check: 'secrets-run read op://vps/basalt-ui-draw/B2_APP_KEY prints a value',
+          },
+        })
+        expect(raised).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+        expect(JSON.stringify(raised)).toContain(made.errand.id)
+        expect(await refusalCount('recently_done')).toBe(1)
+      })
+
+      test('the same key asked again within the settle replaces the first before it reaches the owner', async () => {
+        const reseal = {
+          source: 'ask-human',
+          need: 'secret',
+          where: 'macbook',
+          key: 'secrets-reseal-d1810b8a14',
+          text: 'Seal dam-* refs for the mini',
+        }
+        const first = value(
+          await requestErrand(deps, {
+            raw: { ...reseal, command: 'git -C ~/dotfiles-private pull --ff-only && make secrets-seed-new' },
+          }),
+        )
+        clock.advance(17_000)
+        expect(value(await screenErrands(deps))).toEqual([])
+        const second = value(
+          await requestErrand(deps, {
+            raw: {
+              ...reseal,
+              command: 'export SSH_AUTH_SOCK=x; git -C ~/dotfiles-private pull --ff-only && make secrets-seed-new',
+            },
+          }),
+        )
+        expect(second.superseded).toEqual([first.errand.id])
+        clock.advance(KEYED_SETTLE_MS)
+        expect(value(await screenErrands(deps))).toEqual([{ errand: second.errand.id, outcome: 'reached_owner' }])
+        expect(value(await raiseErrandRead(first.errand.id)).reachedOwnerAt).toBeNull()
+      })
     })
 
     test('one an agent can do is turned away with the reason, as the Errand note', async () => {

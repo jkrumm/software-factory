@@ -5,7 +5,7 @@ import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
 import { STEP_URL_SOURCE } from '../../domains/errands/match.ts'
 import { NEEDS } from '../../domains/errands/need.ts'
-import { HOSTS } from '../../domains/errands/request.ts'
+import { HOSTS, KEYED_SETTLE_MS } from '../../domains/errands/request.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 
@@ -227,6 +227,8 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.errands
         WHERE reached_owner_at IS NULL AND done_at IS NULL AND (screen_retry_at IS NULL OR screen_retry_at <= ${now})
+          -- a keyed request waits a moment: a correction under the same key replaces it before it ever reached the owner
+          AND (request_key IS NULL OR raised_at <= ${new Date(now.getTime() - KEYED_SETTLE_MS)})
         ORDER BY raised_at, id LIMIT ${limit}`
       return rows.map(errandOf)
     },
@@ -295,6 +297,26 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
                 WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
+    },
+
+    async similarNeeds({ joinerRepo, since }) {
+      // the visibility rule of `openMatching`: an open repo's lead reads only an open repo's Errand
+      const rows: unknown[] = await tx`
+        WITH shown AS (
+          SELECT name, repo FROM factory.planning_projects
+          WHERE source = 'file' AND COALESCE(project->>'work', 'false') <> 'true')
+        SELECT * FROM factory.errands
+        WHERE turned_away_at IS NULL
+          AND ((done_at IS NULL
+                AND (issue_id IS NULL OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = errands.issue_id AND i.state <> 'closed')))
+            OR (closed_kind = 'done' AND done_at >= ${since}))
+          AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
+                OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
+              OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
+                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id), errands.source) AS repo) r
+                WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
+        ORDER BY raised_at DESC, id DESC LIMIT 200`
+      return rows.map(errandOf)
     },
 
     async declinedMatch(matchKey, since) {
