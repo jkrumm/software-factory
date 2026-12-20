@@ -45,6 +45,7 @@ import { loadConsoleSettings } from './console-settings.ts'
 import { marksHandler } from './api/marks.ts'
 import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
 import { marksSend } from './app/marks-send.ts'
+import { marksVerbs } from './app/marks-verbs.ts'
 import { marksWire } from './app/marks-wire.ts'
 import { loadMarksSettings } from './marks-settings.ts'
 import { loadNeedsSettings } from './read/needs-settings.ts'
@@ -784,6 +785,7 @@ async function serve(booted: Booted): Promise<void> {
     routes,
     refusals: postgresRefusalSink(sql, (message) => reportLine('error', message, 'refusals.not_counted')),
     planning: planning.planning,
+    marks: marksVerbs(writes),
     team,
     issues: composeIssues({
       writes,

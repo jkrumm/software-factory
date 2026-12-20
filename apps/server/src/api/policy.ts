@@ -31,9 +31,9 @@ import type { MemberName } from '../kernel/events.ts'
  *   route; the owner's and the orchestrator's tokens are never refused.
  * - public: `GET /health`, the only route without a token.
  * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` and `GET /v1/errands/:id` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
- *   (`GET /v1/issues/:id/lead`), which are placed before it. A GET outside `/v1` is the owner's.
+ *   (`GET /v1/issues/:id/lead`), and the marks (`GET /v1/marks[/:id]`, the owner's words on a running page, a work repo's too), which are placed before it. A GET outside `/v1` is the owner's.
  * - lead verbs: what a lead session calls on its own Issue (owner and agent): `POST /issues/:id/withdraw` (the filer of the Issue's signals takes it back while no lead has it; the server checks the state and that `from` is the only source, and records `cancelled` as the factory, never as an owner touch), the `POST /v1/issues/:id/*` verbs (`replan` included: the server gates it on the Replan's approved Spec and its own project's Issues, while `/planning/after|unafter` and `cancel` stay the collab class's, never a lead's), `ship`,
- *   `quality`, a revision, a standalone Report (`POST /v1/artifacts`), an artifact's link to an Issue (`POST /v1/artifacts/:id/links`), and a Report's retire and restore (`POST /v1/artifacts/:id/retire|restore`; none is scoped to the caller's own Issue: an agent may file a Report under any repo inside the roots and link or retire any artifact), a collection of artifacts and its pin (`POST /v1/artifact-collections[/:id[/pin|/unpin]]`), its answer to an annotation (`POST /v1/artifacts/:id/annotations/:annotationId/reply`; the server gates it on the Issue's current attempt when an Issue owns the artifact), a request for the owner's hands (`POST /v1/errands/requests`; a lead's names its Issue, which joins the Errand and may close it as not_needed: its `check` is a shell command the `errands` loop runs, so only a caller that can run shell itself may set one), an Errand's check run now (`POST /v1/errands/:id/check`: it runs the command the Errand already carries), its own session read, a note to a session, a note on an Issue (`POST /issues/:id/note`: recorded as the factory's and fenced as data, `wake` refused; a closed Issue answers 409), the signal it files, the test slots it takes, and the
+ *   `quality`, a revision, a standalone Report (`POST /v1/artifacts`), an artifact's link to an Issue (`POST /v1/artifacts/:id/links`), and a Report's retire and restore (`POST /v1/artifacts/:id/retire|restore`; none is scoped to the caller's own Issue: an agent may file a Report under any repo inside the roots and link or retire any artifact), a collection of artifacts and its pin (`POST /v1/artifact-collections[/:id[/pin|/unpin]]`), its answer to an annotation (`POST /v1/artifacts/:id/annotations/:annotationId/reply`; the server gates it on the Issue's current attempt when an Issue owns the artifact), its answer to a mark (`POST /v1/marks/:id/reply`, gated the same way for a mark of an Issue; `POST /v1/marks/holds[/release]` are a planning session's, owner and orchestrator), a request for the owner's hands (`POST /v1/errands/requests`; a lead's names its Issue, which joins the Errand and may close it as not_needed: its `check` is a shell command the `errands` loop runs, so only a caller that can run shell itself may set one), an Errand's check run now (`POST /v1/errands/:id/check`: it runs the command the Errand already carries), its own session read, a note to a session, a note on an Issue (`POST /issues/:id/note`: recorded as the factory's and fenced as data, `wake` refused; a closed Issue answers 409), the signal it files, the test slots it takes, and the
  *   door routes it sets or removes (`POST /door/routes`, `/door/routes/remove`; a lead may route a monitor to any project, a route is recorded as `lead:<issue>`, and it removes only a route to its own Issue's repo; `app/intake-routes.ts` holds the check), the registry it reads (`GET /door/routes`), its project (`GET /projects`, `GET /projects/:name`, `POST /projects/sync`) and the queue it waits in (`GET /queue`).
  * - owner only: everything else, and every route nobody has listed yet (answer, pause, reopen, verdicts, the queue's order and its writes (`GET /queue/order`, `PUT /queue`, `PUT /queue/prio`: the owner's steering); new, amend, cancel, seat and prio are collab, never a lead's (a lead's ways stay a note and a plan row),
  *   capacity writes, loops; `GET /capacity` is the one capacity read a lead has). When in doubt, the owner alone.
@@ -115,6 +115,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/artifact-collections', LEAD),
   rule('POST', '/v1/artifact-collections/:id', LEAD),
   rule('POST', '/v1/artifacts/:id/annotations/:annotationId/reply', LEAD),
+  rule('POST', '/v1/marks/:id/reply', LEAD),
   rule('POST', '/v1/sessions/:session/note', SHARED),
   rule('POST', '/issues/:id/ship', LEAD),
   rule('POST', '/issues/:id/withdraw', LEAD),
@@ -151,6 +152,10 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/letter', SHARED),
   // the away letter quotes Errand summaries, drain projects and incident repos, work repos' among them
   rule('GET', '/v1/away/letter', SHARED),
+
+  // the owner's words on a running page, a work repo's too: the read token never sees them
+  rule('GET', '/v1/marks', SHARED),
+  rule('GET', '/v1/marks/:id', SHARED),
 
   // -- read ----------------------------------------------------------------------------------------------------------
   rule('GET', '/v1/projects/digests', READ),
@@ -241,6 +246,9 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/away', READ),
   rule('PUT', '/v1/away', OWNER_AND_DELEGATE),
   rule('POST', '/v1/away/end', OWNER_AND_DELEGATE),
+  // a planning session takes and gives back a repo's marks
+  rule('POST', '/v1/marks/holds', OWNER_AND_DELEGATE),
+  rule('POST', '/v1/marks/holds/release', OWNER_AND_DELEGATE),
   // a mode override on an account (packages/accounts/docs/accounts.md §Modes): owner and orchestrator, written through packages/accounts so claude-account sees it
   rule('POST', '/v1/accounts/:id/mode', OWNER),
   rule('DELETE', '/v1/accounts/:id/mode', OWNER),

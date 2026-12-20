@@ -426,6 +426,10 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
     body = { ...(isObject(body) ? body : {}), ...fields }
   }
   if (op.body && body === undefined) body = {}
+  // A planning session holds with the terminal it runs in, which herdr-core names in its environment.
+  if (op.operationId === 'mark.hold' && isObject(body) && body.terminal === undefined && io.env.HC_TERMINAL_ID) {
+    body = { ...body, terminal: io.env.HC_TERMINAL_ID }
+  }
   // A lead's follow-up signal says whose it is: the server never amends the filer's own Issue with it.
   const lead = /^lead-([1-9][0-9]*)-([1-9][0-9]*)$/.exec(io.env.FACTORY_SESSION ?? '')
   if (op.operationId === 'signal.file' && lead && isObject(body) && body.filer === undefined) {
@@ -447,6 +451,8 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
       )
     }
   }
+  // A lead lists the marks of its own Issue.
+  if (op.operationId === 'mark.list' && lead && query.issue === undefined) query.issue = `issue_${lead[1]}`
   // A lead's attempt is its session's: the name says which, so a lead need not repeat it with --attempt (a flag wins).
   if (lead && isObject(body) && body.attempt === undefined && op.bodyFields.some((f) => f.name === 'attempt')) {
     body = { ...body, attempt: Number(lead[2]) }

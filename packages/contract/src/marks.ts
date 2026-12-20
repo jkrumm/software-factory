@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { DISPOSITIONS } from './checkpoints.ts'
+import { ISSUE_ID_META } from './issues.ts'
 
 /** Where a mark the owner made on a running page stands; derived from its times and its answer, never stored. */
 export const MARK_STATES = ['draft', 'sent', 'answered', 'closed'] as const
@@ -135,3 +136,50 @@ export const MarkRef = z
   .regex(/^(mark_)?[1-9][0-9]*$/, 'a mark is mark_<n> or <n>')
   .transform((text) => Number(text.replace(/^mark_/, '')))
   .meta({ id: 'MarkRef' })
+
+// The `factory mark` verbs of a lead and of a planning session that holds a repo (plan marks D10, D12, D14).
+
+/** What `mark list --state` takes: open (sent, no answer), answered (applied or declined), deferred, all (drafts too). */
+export const MARK_LIST_STATES = ['open', 'answered', 'deferred', 'all'] as const
+export type MarkListState = (typeof MARK_LIST_STATES)[number]
+
+export const MarkListQuery = z.object({
+  repo: z.string().min(1).optional(),
+  issue: z.string().meta(ISSUE_ID_META).optional(),
+  batch: z.string().min(1).optional(),
+  /** absent: open */
+  state: z.enum(MARK_LIST_STATES).optional(),
+})
+export type MarkListQuery = z.infer<typeof MarkListQuery>
+
+export const MarkList = z.object({ marks: z.array(MarkView) }).meta({ id: 'MarkList' })
+export type MarkList = z.infer<typeof MarkList>
+
+/** The answer to a mark; the page later shows the note as what is true now, so every disposition needs one. */
+export const MarkReplyBody = z
+  .object({
+    disposition: z.enum(DISPOSITIONS),
+    note: z.string().trim().min(1).max(600),
+    /** the lead's attempt; a mark of an Issue needs it */
+    attempt: z.number().int().min(1).optional(),
+  })
+  .meta({ id: 'MarkReplyBody' })
+export type MarkReplyBody = z.infer<typeof MarkReplyBody>
+
+/** A terminal takes a repo's sent marks for 12 hours. */
+export const HoldBody = z
+  .object({ repo: z.string().min(1), terminal: z.string().min(1).max(200) })
+  .meta({ id: 'HoldBody' })
+export type HoldBody = z.infer<typeof HoldBody>
+
+export const ReleaseBody = z.object({ repo: z.string().min(1) }).meta({ id: 'ReleaseBody' })
+export type ReleaseBody = z.infer<typeof ReleaseBody>
+
+export const MarkHoldView = z
+  .object({ repo: z.string(), terminal: z.string(), since: Iso, expiresAt: Iso })
+  .meta({ id: 'MarkHoldView' })
+export type MarkHoldView = z.infer<typeof MarkHoldView>
+
+/** `released` is false when the repo had no live hold. */
+export const MarkReleaseReply = z.object({ repo: z.string(), released: z.boolean() }).meta({ id: 'MarkReleaseReply' })
+export type MarkReleaseReply = z.infer<typeof MarkReleaseReply>

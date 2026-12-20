@@ -391,14 +391,14 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'plan new': {
     task: 'plan',
-    line: "write a plan folder, or a template's rows into it",
+    line: 'write a plan folder or template rows',
     example: "factory plan new software-factory/demo --template read --var build=demo-build --var figure='lead time'",
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],
   },
   'plan split': {
     task: 'plan',
-    line: 'turn docs/plan.yaml into a plan folder, one file per row',
+    line: 'turn docs/plan.yaml into a plan folder',
     example: 'factory plan split docs/plan.yaml --by-prefix --verify',
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],

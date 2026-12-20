@@ -50,6 +50,10 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'issue.ask',
   // one handover per attempt: the same attempt asking again is answered yes again and records nothing
   'issue.hand-over',
+  // the same words on a mark are a replay; a hold replaces the repo's and a release with none left answers released: false
+  'mark.hold',
+  'mark.release',
+  'mark.reply',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',
