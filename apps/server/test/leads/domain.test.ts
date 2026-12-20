@@ -563,11 +563,10 @@ describe('the brief', () => {
     expect(brief).not.toContain('locked dependencies under `factory slot run`')
   })
 
-  test('a repo with checks is told to reproduce a flake by slowing the test, never by loading the host', () => {
+  test('every lead is told never to load the host, whether or not its repo declares checks', () => {
     // Issue 6422: one busy loop per CPU stalled every lead for 25 minutes and held the slot run waiting on that load.
-    const brief = buildBrief({ ...input, checks: { fast: 'make check-fast', full: 'make check', ci: false } })
-    expect(brief).toContain('Never load the host to reproduce a flake')
-    expect(brief).toContain('taskpolicy -b')
+    // Issue 8730: the rule sat in the check tiers' section, and the lead of a repo without `checks:` never read it.
+    expect(buildBrief({ ...input, checks: null })).toContain('Never load the host: throttle (`taskpolicy -b`).')
   })
 
   test('the merge guard section differs by whether the target exists; unknown says nothing', () => {
