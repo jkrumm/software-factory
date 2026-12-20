@@ -12,6 +12,7 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresVisitStore } from '../../src/adapters/postgres/visit-store.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { prReview } from '../../src/adapters/reviews/pr.ts'
+import { noteIssue } from '../../src/app/issue-owner.ts'
 import { finishErrand, raiseErrand, requestErrand, turnBackErrand } from '../../src/app/checkpoints.ts'
 import { syncPlaceErrands } from '../../src/app/checkpoints-sync.ts'
 import { approveErrand } from '../../src/app/checkpoints-approve.ts'
@@ -302,6 +303,71 @@ describe('an Errand that asks the owner to approve a pull request', () => {
     expect(pass.woken).toEqual([])
     expect(pass.problems[0]).toContain('did not answer with JSON')
     expect(await issueRow(issueId)).toMatchObject({ state: 'waiting', wait_reason: 'external' })
+  })
+})
+
+describe("an owner's note on a review wait", () => {
+  /** an Issue waiting on the review of PR #91, its lead's session never to be heard from again */
+  const reviewWait = async (): Promise<IssueId> => {
+    const issueId = await workingIssue()
+    await raise(issueId, { summary: 'Approve and merge PR #91' })
+    value(await screenErrands(deps))
+    expect(await issueRow(issueId)).toMatchObject({ state: 'waiting', wait_reason: 'external' })
+    return issueId
+  }
+
+  test('ends the wait at once and plans the note for the lead, which a started lead then reads', async () => {
+    const issueId = await reviewWait()
+    const effectsBefore = await noteEffects(issueId)
+    const noted = value(
+      await noteIssue(deps, {
+        issueId,
+        text: 'no human review is coming: rebase and merge',
+        actor: 'owner',
+        call: 'n1',
+      }),
+    )
+    expect(noted.noted).toMatchObject({ result: 'applied', issue: { state: 'working' } })
+    expect(await issueRow(issueId)).toMatchObject({ state: 'working', wait_reason: null })
+    // the one note_lead carries the note: a lead that is gone or dormant is revived with it, never typed to no one
+    expect(await noteEffects(issueId)).toBe(effectsBefore + 1)
+    const [effect] = await db.sql`
+      SELECT payload FROM factory.issue_effects WHERE issue_id = ${issueId} AND kind = 'note_lead' ORDER BY (payload->>'version')::int DESC LIMIT 1`
+    expect(effect?.payload.version).toBe(noted.noted.issue.version)
+  })
+
+  test('with --wake is one wake, not a wake that failed on a working Issue', async () => {
+    const issueId = await reviewWait()
+    const noted = value(await noteIssue(deps, { issueId, text: 'go on', actor: 'owner', wake: true, call: 'w1' }))
+    expect(noted.woken).not.toBeNull()
+    expect(noted.woken?.result).toBe('applied')
+    expect(noted.woken?.issue.state).toBe('working')
+    const woken = await db.sql`SELECT 1 FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'woken'`
+    expect(woken.length).toBe(0)
+  })
+
+  test('is carried without ending a wait for a member, the factory or a plain timer wait', async () => {
+    const issueId = await reviewWait()
+    value(await noteIssue(deps, { issueId, text: 'fyi', actor: 'factory', call: 'f1' }))
+    value(await noteIssue(deps, { issueId, text: 'fyi', actor: 'team:queue-manager', call: 'm1' }))
+    expect(await issueRow(issueId)).toMatchObject({ state: 'waiting', wait_reason: 'external' })
+  })
+
+  test('stored before the wake existed, it ends the wait on the next review pass without a look at the pull request', async () => {
+    const issueId = await reviewWait()
+    // a note the machine kept waiting (a member's), as the owner's was before the table ended the wait with it
+    value(await noteIssue(deps, { issueId, text: 'rebase and merge it', actor: 'team:queue-manager', call: 'old' }))
+    expect(value(await reviewsPass(reviews()))).toMatchObject({ woken: [], problems: [] })
+    await db.sql`UPDATE factory.issue_events SET actor = 'owner' WHERE issue_id = ${issueId} AND kind = 'noted'`
+    const calls = ghCalls.length
+    const effectsBefore = await noteEffects(issueId)
+    expect(value(await reviewsPass(reviews())).woken).toEqual([issueId])
+    expect(ghCalls.length).toBe(calls)
+    expect(await issueRow(issueId)).toMatchObject({ state: 'working', wait_reason: null })
+    expect(await noteEffects(issueId)).toBe(effectsBefore + 1)
+    const [woken] = await db.sql`
+      SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'woken'`
+    expect(woken?.payload.detail).toBe("the owner's note")
   })
 })
 

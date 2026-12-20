@@ -48,8 +48,27 @@ export async function reviewsPass(deps: ReviewsDeps): Out<ReviewsPass> {
   )
   if (!read.ok) return read
   const pass: ReviewsPass = { looked: read.value.waits.length, woken: [], problems: [] }
+  const wake = async (wait: ExternalWait, detail: string): Promise<void> => {
+    const woken = await deps.uow.run(async ({ work: store }) => {
+      const recorded = await recordIn(store, deps, {
+        issueId: wait.issue as IssueId,
+        key: key('woken', wait.issue, 'external', wait.since),
+        event: { kind: 'woken', payload: { since: wait.since, detail }, actor: 'factory' },
+      })
+      return ok(recorded.ok ? recorded.value.result : `refused: ${JSON.stringify(recorded.error)}`)
+    })
+    if (!woken.ok) pass.problems.push(`${wait.issue}: ${woken.error.detail}`.slice(0, 300))
+    else if (woken.value === 'applied') pass.woken.push(wait.issue)
+    else if (woken.value.startsWith('refused')) pass.problems.push(`${wait.issue}: ${woken.value}`.slice(0, 300))
+  }
   for (const wait of read.value.waits) {
     const project = projectOf(read.value.projects, wait.repo)
+    // His word ends the wait before any look: a note he sent since it began was typed to no one (the table now ends the wait
+    // with the note itself; this catches one stored before that), and the pull request may never see a reviewer.
+    if (wait.ownerNoted) {
+      await wake(wait, "the owner's note")
+      continue
+    }
     const cwd = project?.repo ?? (wait.repo.startsWith('/') ? wait.repo : null)
     const work = project ? project.source !== 'file' || project.project.work : false
     const looked = await deps.port.look({ cwd, ref: wait.ref, work })
@@ -70,21 +89,7 @@ export async function reviewsPass(deps: ReviewsDeps): Out<ReviewsPass> {
     }
     const reason = wakeReason(look, kept.value)
     if (reason === null) continue
-    const woken = await deps.uow.run(async ({ work: store }) => {
-      const recorded = await recordIn(store, deps, {
-        issueId: wait.issue as IssueId,
-        key: key('woken', wait.issue, 'external', wait.since),
-        event: {
-          kind: 'woken',
-          payload: { since: wait.since, detail: `${wait.ref}: ${reason}` },
-          actor: 'factory',
-        },
-      })
-      return ok(recorded.ok ? recorded.value.result : `refused: ${JSON.stringify(recorded.error)}`)
-    })
-    if (!woken.ok) pass.problems.push(`${wait.issue}: ${woken.error.detail}`.slice(0, 300))
-    else if (woken.value === 'applied') pass.woken.push(wait.issue)
-    else if (woken.value.startsWith('refused')) pass.problems.push(`${wait.issue}: ${woken.value}`.slice(0, 300))
+    await wake(wait, `${wait.ref}: ${reason}`)
   }
   return ok(pass)
 }

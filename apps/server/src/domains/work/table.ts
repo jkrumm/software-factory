@@ -50,6 +50,8 @@ const refused =
   })
 
 const next = (issue: Issue): number => issue.version + 1
+/** The actors that are the owner's own word: his token, his orchestrator's and Hermes's. */
+const OWNER_VOICES: ReadonlySet<Actor> = new Set<Actor>(['owner', 'orchestrator', 'owner:hermes'])
 /** A close finalizes the attempt there is, and cleans the Issue's branches; an Issue never admitted has none. */
 const closing = (issue: Issue): Effect[] => (issue.attempt > 0 ? [finalizeClosed(issue.id, issue.attempt)] : [])
 /**
@@ -234,6 +236,15 @@ const amendClosed = refused(
  * a new attempt's brief reads it otherwise.
  */
 const noteWaiting = (): Cell => ({ to: 'waiting', effects: [] })
+
+/**
+ * A note to a waiting Issue is carried by whatever ends the wait. The one wait the owner's own word ends is a review
+ * wait: the poll answers to a reviewer, and his note says no reviewer is coming (or what to do about the one that did),
+ * so it ends the wait and the lead, or the next attempt when its session is gone, hears it at once. Any other voice's
+ * note waits for the wake, as before.
+ */
+const noteOnWait = (ctx: Ctx<'noted'>): Cell =>
+  ctx.issue.wait?.reason === 'external' && OWNER_VOICES.has(ctx.event.actor) ? resume(ctx.issue) : noteWaiting()
 
 const ask = byLead((ctx: Ctx<'asked'>): Cell => ({
   to: 'waiting',
@@ -804,7 +815,7 @@ export const TABLE: Table = {
     lead_started: lateLeadStart,
     lead_gone: said('waiting: the wait ends first, and its note finds the lead gone'),
     seated: seatTaken,
-    noted: noteWaiting,
+    noted: noteOnWait,
     amended: amendKept('waiting'),
     ask_refused: noteWaiting,
     asked: askedWhileWaiting,
