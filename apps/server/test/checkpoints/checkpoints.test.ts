@@ -765,7 +765,7 @@ describe('artifacts', () => {
     expect(found.map((e) => e.artifact.id)).toEqual([view])
     expect(value(await listArtifacts(deps, { title: 'Where we stand', limit: 50 }))).toHaveLength(2)
 
-    // the route maps the two query parameters onto that filter: dropping either would return "Newer 4" here
+    // the route maps the two query parameters onto that filter: without title this returns "Newer 4", without contentFormat the markdown "Where we stand"
     const TOKENS = { owner: 'owner-token-0123456789' }
     const app = createApp({
       tokens: TOKENS,
