@@ -4,7 +4,7 @@ import { exec, gitOut, gitTry, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
 import { githubRepoOf } from './github-repo.ts'
 
-// Indent-aware, as links.ts: a fence under a list item sits past three spaces; a closer sits at most three past its opener.
+// Indent-aware: a fence under a list item sits past three spaces; a closer sits at most three past its opener (CommonMark).
 const FENCE = /^(\s*)(`{3,}|~{3,})\s*([^\s`]*)(.*)$/
 const CLOSE_INDENT = 3
 const SHELL_LANGS = new Set(['sh', 'bash', 'console', 'shell', 'zsh'])

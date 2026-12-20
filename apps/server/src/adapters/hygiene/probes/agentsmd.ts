@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped } from './finding.ts'
 
-// Indent-aware, as links.ts: a fence under a list item sits past three spaces; a closer sits at most three past its opener.
+// Indent-aware: a fence under a list item sits past three spaces; a closer sits at most three past its opener (CommonMark).
 const FENCE = /^(\s*)(`{3,}|~{3,})/
 const CLOSE_INDENT = 3
 const INLINE_CODE = /(`+)[^`]*?\1/g
