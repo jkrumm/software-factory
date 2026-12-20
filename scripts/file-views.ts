@@ -82,6 +82,19 @@ function factory(args: string[]): string {
   throw new Failed(run.exitCode ?? 1, `factory ${args.slice(0, 2).join(' ')}: ${lines[lines.length - 1] || 'failed'}`)
 }
 
+/** The latest content of an artifact. */
+const storedOf = (id: string): string =>
+  (JSON.parse(factory(['artifact', 'show', id, '--format', 'json'])) as { content: string }).content
+
+/** Keeps an artifact whose content is the file, or revises it with the file; prints its line. */
+function settle(input: { stem: string; path: string; plan: { action: 'keep' | 'revise'; id: string } }): void {
+  const { stem, path, plan } = input
+  if (plan.action === 'revise') {
+    factory(['artifact', 'revise', plan.id, '--content', `@${path}`, '--note', 'spec file changed'])
+  }
+  console.log(`${stem}: ${plan.action === 'keep' ? 'kept' : 'revised'} ${plan.id}`)
+}
+
 async function main(argv: string[]): Promise<number> {
   const dry = argv[0] === '--dry-run'
   const files = (await readdir(VIEWS_DIR)).filter((name) => name.endsWith('.json')).sort()
@@ -97,10 +110,7 @@ async function main(argv: string[]): Promise<number> {
       }
     ).artifacts
     const copies = copiesOf(list, title)
-    const stored =
-      copies.length === 1 && copies[0]
-        ? (JSON.parse(factory(['artifact', 'show', copies[0].id, '--format', 'json'])) as { content: string }).content
-        : null
+    const stored = copies.length === 1 && copies[0] ? storedOf(copies[0].id) : null
     const plan = planView({ title, spec, list, stored })
     if (plan.action === 'refuse') {
       console.log(`${stem}: ${plan.ids.length} live copies, retire all but one: ${plan.ids.join(' ')}`)
@@ -110,11 +120,8 @@ async function main(argv: string[]): Promise<number> {
       console.log(`${stem}: would ${plan.action}`)
       continue
     }
-    if (plan.action === 'keep') {
-      console.log(`${stem}: kept ${plan.id}`)
-    } else if (plan.action === 'revise') {
-      factory(['artifact', 'revise', plan.id, '--content', `@${path}`, '--note', 'spec file changed'])
-      console.log(`${stem}: revised ${plan.id}`)
+    if (plan.action === 'keep' || plan.action === 'revise') {
+      settle({ stem, path, plan })
     } else {
       const made = JSON.parse(
         factory([
@@ -133,9 +140,15 @@ async function main(argv: string[]): Promise<number> {
           '--format',
           'json',
         ]),
-      ) as { result: 'applied' | 'replayed'; artifact: { id: string } }
+      ) as { result: 'applied' | 'replayed'; artifact: ListedArtifact }
       if (made.result === 'replayed') {
-        // The key finds an artifact the live list did not show under this title: retired, older than the newest 500 Reports, or live under another title. Calling that filed would leave a stale or hidden page.
+        // The key found an artifact the list did not show. One that is live under this title is older than the newest 500 Reports: keep or revise it by its id.
+        const again = planView({ title, spec, list: [made.artifact], stored: storedOf(made.artifact.id) })
+        if (again.action === 'keep' || again.action === 'revise') {
+          settle({ stem, path, plan: again })
+          continue
+        }
+        // Retired, or live under another title: calling that filed would leave a stale or hidden page.
         console.log(
           `${stem}: ${made.artifact.id} already holds the key view-${stem} but is no live copy under the title "${title}" (retired, beyond the newest 500 Reports, or titled otherwise): factory artifact revise cannot change a title: move the spec to a new file name, which files it under a new key`,
         )
