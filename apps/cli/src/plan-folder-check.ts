@@ -125,8 +125,8 @@ async function folderFiles(
 /** An outcome is one sentence: no line break, and nothing after a sentence's end. */
 export const oneSentence = (text: string): boolean => !/[\r\n]|[.!?]\s+\S/.test(text)
 
-/** How a plan with open rows and none of name, about and outcome is told; an error once every open plan carries them. */
-const ALL_MISSING_LEVEL: PlanProblem['level'] = 'warning'
+/** How a plan with open rows and none of name, about and outcome is told: an error. */
+const ALL_MISSING_LEVEL: PlanProblem['level'] = 'error'
 
 /** What a `plan.md` lacks of name, about and outcome. Only a plan with an open row file is asked: a done one is history. */
 function namingProblems(path: string, front: PlanMdFront, files: readonly string[]): PlanProblem[] {

@@ -48,6 +48,17 @@ async function treeOf(repo: string): Promise<Record<string, string>> {
   return Object.fromEntries(await Promise.all(names.map(async (n) => [n, await Bun.file(join(docs, n)).text()])))
 }
 
+/** A plan.md the split keeps: a plan with open rows must name itself before its rows are split. */
+async function namedPlans(folder: string, plans: string[]): Promise<void> {
+  for (const plan of plans) {
+    await mkdir(join(folder, plan), { recursive: true })
+    await writeFile(
+      join(folder, plan, 'plan.md'),
+      `---\nproduct: split\ntitle: ${plan}\nname: ${plan}\nabout: [split]\noutcome: It splits.\n---\n`,
+    )
+  }
+}
+
 const read = async (repo: string, path: string): Promise<unknown> =>
   parse(await Bun.file(join(repo, 'docs', 'plan', path)).text())
 
@@ -81,6 +92,7 @@ rows:
 describe('factory plan split', () => {
   test('splitting twice changes nothing', async () => {
     const repo = await repoWith('split-twice', PLAN)
+    await namedPlans(join(repo, 'docs', 'plan'), ['ab', 'cd'])
     expect((await cli(['plan', 'split'], repo)).code).toBe(0)
     const first = await treeOf(repo)
     const again = await cli(['plan', 'split', '--verify'], repo)
@@ -90,6 +102,7 @@ describe('factory plan split', () => {
 
   test('a stub becomes a done file and an edge to it names its Issue', async () => {
     const repo = await repoWith('split-edges', PLAN)
+    await namedPlans(join(repo, 'docs', 'plan'), ['ab', 'cd'])
     expect((await cli(['plan', 'split', '--by-prefix', '--verify'], repo)).code).toBe(0)
     expect(await read(repo, 'ab/done/ab-old.yaml')).toEqual({ issue: 41 })
     expect(await read(repo, 'ab/ab-next.yaml')).toMatchObject({ after: ['#41'] })
@@ -98,15 +111,22 @@ describe('factory plan split', () => {
       needs: [{ row: '#41', days: 7, closed: true }],
       gates: [{ date: '2027-01-05' }],
     })
-    expect(await Bun.file(join(repo, 'docs', 'plan', 'cd', 'plan.md')).text()).toBe(
-      '---\nproduct: split-edges\ntitle: cd\n---\n\nHeader line\nsecond line\n',
-    )
   })
 
   test('--plan puts every row in one plan', async () => {
     const repo = await repoWith('split-one', PLAN)
+    await namedPlans(join(repo, 'docs', 'plan'), ['all'])
     const result = await cli(['plan', 'split', '--plan', 'all', '--format', 'json'], repo)
     expect(JSON.parse(result.out)).toMatchObject({ plans: ['all'], open: 3, done: 1 })
+  })
+
+  test('a plan with open rows and no plan.md naming it is refused, and the file is unchanged', async () => {
+    const repo = await repoWith('split-unnamed', PLAN)
+    const before = await treeOf(repo)
+    const result = await cli(['plan', 'split'], repo)
+    expect(result.code).toBe(2)
+    expect(`${result.out}${result.err}`).toContain('plan.md has no name, about or outcome')
+    expect(await treeOf(repo)).toEqual(before)
   })
 
   test('a folder that fails the check keeps the plan file and nothing new', async () => {
@@ -121,6 +141,7 @@ describe('factory plan split', () => {
 
   test('a folder elsewhere is a trial run: the plan file keeps its rows', async () => {
     const repo = await repoWith('split-trial', PLAN)
+    await namedPlans(join(repo, 'trial'), ['ab', 'cd'])
     expect((await cli(['plan', 'split', '--out', 'trial', '--verify'], repo)).code).toBe(0)
     expect(await Bun.file(join(repo, 'docs', 'plan.yaml')).text()).toBe(PLAN)
     expect(await Bun.file(join(repo, 'trial', 'ab', 'done', 'ab-old.yaml')).exists()).toBe(true)
