@@ -91,6 +91,12 @@ export function runwayRangeWords({ low, high }: RunwayRange): string {
   return `${from.value} ${from.unit} to ${to.value} ${to.unit}`
 }
 
+/** A runway in hours, in days from 72 h: "under 1 h", "14 h", "3 days". */
+export function runwayHoursWords(hours: number): string {
+  if (hours < 1) return 'under 1 h'
+  return hours < 72 ? `${hours} h` : `${Math.round(hours / 24)} days`
+}
+
 export const RunwayFigure = z.strictObject({
   /** the working minutes of the running, ready and work-blocked Issues; null: no Issue ran to weigh them by */
   minutes: count.nullable(),
@@ -101,6 +107,8 @@ export const RunwayFigure = z.strictObject({
   blocked: count,
   /** the range of the two paces, in days */
   days: RunwayRange.nullable(),
+  /** the whole hours it lasts at the slower pace (the range's low end where it has no high one); null with no `days` */
+  hours: count.nullable(),
   paces: z.array(RunwayPace),
   /** Issues shipped per UTC day, oldest first */
   shipped: z.array(z.strictObject({ day: z.iso.date(), count })),
@@ -112,13 +120,15 @@ export type RunwayFigure = z.infer<typeof RunwayFigure>
 export const RunwayProject = RunwayFigure.extend({ project: z.string() })
 export type RunwayProject = z.infer<typeof RunwayProject>
 
-/** An Issue or plan row that waits for a date or for the owner: in no runway. */
+/** An Issue or plan row that waits for a date, for the owner or for his switch (his own pause): in no runway. */
 export const RunwayLater = z.strictObject({
   project: z.string(),
   /** an Issue's id, or `row:<project>:<key>` */
   ref: z.string(),
   title: z.string(),
-  kind: z.enum(['date', 'owner']),
+  kind: z.enum(['date', 'owner', 'switch']),
+  /** the ref of the root that holds it */
+  by: z.string(),
   /** the date it waits for (an owner gate's: when its default is taken); null when none is set yet */
   date: z.string().nullable(),
   why: z.string(),
@@ -133,6 +143,8 @@ export const RunwayModel = z
     /** the Issues shipped in the 24 hours before `at`, counted as the headline counts them */
     shipped24h: count,
     all: RunwayFigure,
+    /** the `owner` entries of `later` and the distinct roots that hold them: what stands behind his items */
+    behindYou: z.strictObject({ issues: count, items: count }),
     projects: z.array(RunwayProject),
     /** by date, the undated last */
     later: z.array(RunwayLater),

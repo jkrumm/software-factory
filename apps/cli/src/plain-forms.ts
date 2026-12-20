@@ -475,7 +475,7 @@ export function runwayPlain(data: unknown): string {
     line('all', all),
     ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
     ...projects.map((p) => line(p.project, p)),
-    `later\t${later.filter((l) => l.kind === 'date').length} wait for a date, ${later.filter((l) => l.kind === 'owner').length} on the owner (--format json)`,
+    `later\t${later.filter((l) => l.kind === 'date').length} wait for a date, ${later.filter((l) => l.kind === 'owner').length} on the owner, ${later.filter((l) => l.kind === 'switch').length} on his switch (--format json)`,
   ].join('\n')
 }
 

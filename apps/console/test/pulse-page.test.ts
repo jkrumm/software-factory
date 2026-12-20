@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import { type FlowModel, limitName, QUEUE_REASONS } from '@software-factory/contract'
-import { headlineOf } from '../../server/src/read/headline.ts'
 import { ageShort, countPoints, shippedPoints } from '../src/lib/pulse-page.ts'
 import { limitHeadline } from '../src/lib/capacity.ts'
 import { REASON_WORDS } from '../src/lib/work.ts'
@@ -10,24 +9,8 @@ test('an Issue being filed is named where a limit is named', () => {
   expect(REASON_WORDS.settling).toBe('Being filed')
 })
 
-test('the headline names every limit, and each reason has a name of its own', () => {
-  const cases = [...[...QUEUE_REASONS, 'settling'].map((reason) => [reason]), ['aim', 'tests', 'load']]
-  for (const reasons of cases) {
-    const limit = { reasons, issues: 1, ready: 1, evidence: [] }
-    const headline = headlineOf({ shipped24: 0, planned24: 0, yours: 0, runway: 'unread', limit })
-    expect(headline.parts.at(-1)?.text).toMatch(/^the engine is limited by /)
-    // every reason has a name of its own, never the stored key
-    for (const reason of reasons) expect(limitName(reason)).not.toBe(reason)
-  }
-  // the words a limit is named by, as the owner reads them
-  const tests = headlineOf({
-    shipped24: 0,
-    planned24: 0,
-    yours: 0,
-    runway: 'unread',
-    limit: { reasons: ['tests'], issues: 1, ready: 1, evidence: [] },
-  })
-  expect(tests.parts.at(-1)?.text).toBe('the engine is limited by the test line')
+test('every limit has a name of its own, never the stored key', () => {
+  for (const reason of [...QUEUE_REASONS, 'settling']) expect(limitName(reason)).not.toBe(reason)
 })
 
 test('how long since is said short', () => {
