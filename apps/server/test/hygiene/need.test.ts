@@ -79,7 +79,7 @@ describe('need probe', () => {
     expect((await run(repo({ 'README.md': '- step\n\n    ```md\n    [NEED: x]\n    ```\n' }))).outcome).toBe('clean')
   })
 
-  test('a fence closes only at its own indent: an indented fence line inside a top-level fence does not end it', async () => {
+  test('a closer more than three spaces past its opener does not end the fence: an indented line inside a top-level fence stays in it', async () => {
     expect((await run(repo({ 'README.md': '```md\nexample:\n    ```\n[NEED: x]\n```\n' }))).outcome).toBe('clean')
   })
 
