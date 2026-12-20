@@ -7,8 +7,9 @@ const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/
 export const INLINE_CODE = /(`+)[^`]*?\1/g
 const LINK = /!?\[[^\]]*\]\(\s*(<[^>]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g
 const CONSUMER_ROOT = /^(?:\.\/)?node_modules\//
-// Indent-aware: a fence inside a list item sits past three spaces. A closer sits at most three past its opener (CommonMark).
-const FENCE = /^(\s*)(`{3,}|~{3,})/
+// Indent-aware: a fence inside a list item sits past three spaces. A closer sits at most three past its opener and
+// carries no info string (CommonMark): a ```js line inside a fence is code, not a closer.
+const FENCE = /^(\s*)(`{3,}|~{3,})(.*)/
 const CLOSE_INDENT = 3
 
 export interface BrokenLink {
@@ -25,8 +26,14 @@ function linkTargets(text: string): BrokenLink[] {
     if (match) {
       const indent = (match[1] ?? '').length
       const run = match[2] ?? ''
+      const info = (match[3] ?? '').trim()
       if (!fence) fence = { char: run.charAt(0), length: run.length, indent }
-      else if (run.charAt(0) === fence.char && run.length >= fence.length && indent - fence.indent <= CLOSE_INDENT)
+      else if (
+        run.charAt(0) === fence.char &&
+        run.length >= fence.length &&
+        indent - fence.indent <= CLOSE_INDENT &&
+        !info
+      )
         fence = undefined
       return
     }

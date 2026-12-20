@@ -3,8 +3,8 @@ import { basename, join } from 'node:path'
 import { gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped } from './finding.ts'
 
-// Indent-aware: a fence under a list item sits past three spaces; a closer sits at most three past its opener (CommonMark).
-const FENCE = /^(\s*)(`{3,}|~{3,})/
+// Indent-aware: a fence under a list item sits past three spaces; a closer sits at most three past its opener and has no info string (CommonMark).
+const FENCE = /^(\s*)(`{3,}|~{3,})(.*)/
 const CLOSE_INDENT = 3
 const INLINE_CODE = /(`+)[^`]*?\1/g
 /** `@path` after whitespace or at the line start: the token is a file reference (`./x`, `../x`, `~/x`, `/x` or ends in an extension), never `@scope/package` or an e-mail address. */
@@ -40,8 +40,14 @@ export function agentsImports(text: string): Import[] {
     if (opening) {
       const mark = opening[2] ?? ''
       const indent = (opening[1] ?? '').length
+      const info = (opening[3] ?? '').trim()
       if (!fence) fence = { mark, indent }
-      else if (mark[0] === fence.mark[0] && mark.length >= fence.mark.length && indent - fence.indent <= CLOSE_INDENT)
+      else if (
+        mark[0] === fence.mark[0] &&
+        mark.length >= fence.mark.length &&
+        indent - fence.indent <= CLOSE_INDENT &&
+        !info
+      )
         fence = undefined
       return
     }

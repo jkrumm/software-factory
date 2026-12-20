@@ -63,6 +63,11 @@ describe('agentsImports', () => {
     const text = ['- item', '', '    ```', '    @docs/in-list-fence.md', '    ```', '@docs/after.md'].join('\n')
     expect(agentsImports(text)).toEqual([{ line: 6, target: 'docs/after.md' }])
   })
+
+  test('a line with an info string inside a fence does not close it', () => {
+    const text = ['```', '```js', '@docs/in-fence.md', '```', '@docs/after.md'].join('\n')
+    expect(agentsImports(text)).toEqual([{ line: 5, target: 'docs/after.md' }])
+  })
 })
 
 describe('agentsImports managed block', () => {

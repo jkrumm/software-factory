@@ -906,6 +906,12 @@ describe('links probe', () => {
     ].join('\n')
     expect(brokenLinks(root, 'README.md', text)).toEqual([{ line: 13, target: 'gone.md' }])
   })
+
+  test('a line with an info string inside a fence does not close it', () => {
+    const root = mkdtempSync(join(base, 'links-'))
+    const text = ['```', '```js', '[b](missing.md)', '```', '[gone](gone.md)'].join('\n')
+    expect(brokenLinks(root, 'README.md', text)).toEqual([{ line: 5, target: 'gone.md' }])
+  })
 })
 
 describe('retired probe', () => {

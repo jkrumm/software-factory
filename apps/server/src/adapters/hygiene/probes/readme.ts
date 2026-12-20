@@ -146,16 +146,27 @@ export async function siblingNames(tools: Tools, path: string): Promise<string[]
 function foreignLines(lines: string[], siblings: RegExp | undefined): Set<number> {
   const out = new Set<number>()
   let paragraph: number[] = []
-  let fence = false
+  let fence: { mark: string; indent: number } | undefined
   const flush = () => {
     if (paragraph.some((n) => FOREIGN.test(lines[n - 1] ?? '') || siblings?.test(lines[n - 1] ?? '')))
       for (const n of paragraph) out.add(n)
     paragraph = []
   }
   lines.forEach((raw, index) => {
-    if (FENCE.test(raw)) {
+    const opening = FENCE.exec(raw)
+    if (opening) {
       flush()
-      fence = !fence
+      const mark = opening[2] ?? '```'
+      const indent = (opening[1] ?? '').length
+      if (!fence) fence = { mark, indent }
+      else if (
+        mark[0] === fence.mark[0] &&
+        mark.length >= fence.mark.length &&
+        !opening[3] &&
+        !opening[4] &&
+        indent - fence.indent <= CLOSE_INDENT
+      )
+        fence = undefined
       return
     }
     if (fence) return
