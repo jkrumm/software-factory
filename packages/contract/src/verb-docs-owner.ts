@@ -403,6 +403,13 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],
   },
+  'mark doctor': {
+    task: 'steer',
+    line: 'walk the marks path with a probe mark, one line per step',
+    example: 'factory mark doctor --repo software-factory',
+    callers: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator'],
+  },
   'away check': {
     task: 'steer',
     line: 'the seven departure lines, read-only; exit 0 while needed',

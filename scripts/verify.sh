@@ -1,7 +1,8 @@
 #!/bin/bash
 # software-factory verify (`make verify`): exit 0 only if the deployed server is healthy, is the commit that was
 # deployed, that commit is origin/master (or only behind it by changes that need no deploy, or by a merge younger than
-# FACTORY_VERIFY_DEPLOY_GRACE_S, default 30 min, whose deploy is its lead's), and the installed `factory` CLI reaches the server.
+# FACTORY_VERIFY_DEPLOY_GRACE_S, default 30 min, whose deploy is its lead's), the installed `factory` CLI reaches the server,
+# and `factory mark doctor` walks the marks path with a probe mark.
 
 set -u
 
@@ -112,13 +113,17 @@ fi
 ok "the door answers an unauthenticated POST /alert/kuma with 401"
 
 # 6. the Console's listener: GET /health 200, GET / serves the app, POST /health 405 (the tailnet door is the mini's dev door, dotfiles' Caddyfile, not checked here)
-console_port=7795
-if [[ -f "$ROOT/current/scripts/env-file.sh" ]]; then
-  settings=$( # shellcheck source=scripts/env-file.sh
-    source "$ROOT/current/scripts/env-file.sh" && load_env_file "${FACTORY_ENV_FILE:-$HOME/.config/factory/env}" 2>/dev/null || exit 0
-    echo "${FACTORY_CONSOLE_PORT:-7795}")
-  [[ -n "$settings" ]] && console_port="$settings"
-fi
+# a port of the deployed server: `setting <name> <default>` reads it from the env file through the release's loader
+setting() {
+  local value=""
+  if [[ -f "$ROOT/current/scripts/env-file.sh" ]]; then
+    value=$( # shellcheck source=scripts/env-file.sh
+      source "$ROOT/current/scripts/env-file.sh" && load_env_file "${FACTORY_ENV_FILE:-$HOME/.config/factory/env}" 2>/dev/null || exit 0
+      printenv "$1")
+  fi
+  echo "${value:-$2}"
+}
+console_port=$(setting FACTORY_CONSOLE_PORT 7795)
 console_url="http://127.0.0.1:$console_port"
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$console_url/health")
 [[ "$code" == "200" ]] || fail "the Console on $console_url answered $code to GET /health, expected 200"
@@ -128,5 +133,11 @@ page=$(curl -s -w '\n%{http_code}' --max-time 5 "$console_url/")
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -X POST "$console_url/health")
 [[ "$code" == "405" ]] || fail "the Console on $console_url answered $code to POST /health, expected 405"
 ok "the Console on $console_url answers 200 to GET /health, serves the app, and answers 405 to POST /health"
+
+# 7. the marks path, walked with a probe mark: the toolbar fails silently, so a broken path looks like a quiet page
+marks_port=$(setting FACTORY_MARKS_PORT 7796)
+doctor=$(FACTORY_MARKS_PORT="$marks_port" secrets-run run --env-file="$ROOT/current/.env.tpl" -- factory mark doctor 2>&1) \
+  || fail "factory mark doctor: $(grep -m1 ': FAIL ' <<<"$doctor" || tail -n 1 <<<"$doctor")"
+ok "factory mark doctor: 7 steps"
 
 echo "verify: all checks passed"

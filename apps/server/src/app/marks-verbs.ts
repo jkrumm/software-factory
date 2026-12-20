@@ -1,5 +1,5 @@
 import type { MarkDisposition, MarkListState } from '@software-factory/contract'
-import { type MarkHold, type MarkRecord } from '../domains/marks/mark.ts'
+import { isProbe, type MarkHold, type MarkRecord } from '../domains/marks/mark.ts'
 import type { MarkFilter, MarkStore } from '../domains/marks/ports.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
@@ -54,8 +54,8 @@ export function marksVerbs({ uow, clock }: MarksVerbsDeps) {
     },
 
     /**
-     * A later reply replaces an earlier one until the page is told, which closes the mark: a held batch's reply closes it
-     * at once, an Issue's mark stays open. The same words on a closed mark are a replay.
+     * A later reply replaces an earlier one until the page is told, which closes the mark: the reply of a held batch or a
+     * probe closes it at once, an Issue's mark stays open. The same words on a closed mark are a replay.
      */
     reply(input: {
       n: number
@@ -67,7 +67,8 @@ export function marksVerbs({ uow, clock }: MarksVerbsDeps) {
       return uow.run(async ({ marks, work }): Promise<Result<MarkRecord, MarkVerbError>> => {
         const mark = await marks.get(n)
         if (!mark) return err({ kind: 'unknown_mark', n })
-        if (mark.sentAt === null || (mark.issueId === null && mark.holder === null)) {
+        // a probe is never routed (D15): its reply is what tells the page, as a held batch's does
+        if (mark.sentAt === null || (mark.issueId === null && mark.holder === null && !isProbe(mark.comment))) {
           return err({ kind: 'not_routed', n })
         }
         if (mark.issueId !== null) {
@@ -87,7 +88,7 @@ export function marksVerbs({ uow, clock }: MarksVerbsDeps) {
         const answered = same ? mark : await marks.dispose(n, { disposition, note, at })
         if (!answered) return err({ kind: 'closed', n })
         if (answered.issueId !== null) return ok(answered)
-        // a held batch has no ship to wait for: the page is told now (D12)
+        // a mark of no Issue has no ship to wait for: the page is told now (D12)
         const closed = await marks.close(n, at)
         return closed ? ok(closed) : err({ kind: 'closed', n })
       })
