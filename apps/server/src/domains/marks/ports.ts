@@ -23,6 +23,13 @@ export interface NewMark {
 /** Where a batch of sent marks goes: an Issue, or a terminal that holds the repo's marks. */
 export type MarkRoute = { issueId: IssueId } | { holder: string }
 
+/** A sent mark still open on a closed Issue. */
+export interface LeftMark {
+  mark: MarkRecord
+  /** the Issue closed done after at least one ship: what the mark asked for is on the default branch */
+  shipped: boolean
+}
+
 export interface MarkFilter {
   repo?: string
   issueId?: IssueId
@@ -78,6 +85,8 @@ export interface MarkStore {
   setCrop(n: number, crop: { before?: string; after?: string }): Promise<MarkRecord | null>
   /** newest first */
   list(filter: MarkFilter): Promise<MarkRecord[]>
+  /** the sent marks of closed Issues that are neither closed nor lost, oldest first */
+  ofClosedIssues(limit: number): Promise<LeftMark[]>
   /** sent marks with a batch that reached no Issue and no holder, sent before `before`; probes are never routed */
   unrouted(before: Date): Promise<MarkRecord[]>
   /** the marks of a repo's page closed within REOPEN_DAYS of `now`, newest first */

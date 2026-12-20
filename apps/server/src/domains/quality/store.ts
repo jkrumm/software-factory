@@ -47,6 +47,12 @@ export interface UndisposedAnnotation {
   quote: string
 }
 
+/** A sent mark of the owner that has no disposition. */
+export interface UndisposedMark {
+  id: string
+  comment: string
+}
+
 export interface QualityView {
   ships: (Omit<ShipRecord, 'issueId'> & { evidence: StoredEvidence[] })[]
   watches: (WatchRecord & { checks: { n: number; at: Date; outcome: Outcome; checks: CheckRecord[] }[] })[]
@@ -60,6 +66,8 @@ export interface QualityStore {
   specSubmitted(issueId: IssueId): Promise<boolean>
   /** the owner's annotations on the Issue's Specs and Concepts that its lead has not answered with a disposition, oldest first */
   undisposedAnnotations(issueId: IssueId): Promise<UndisposedAnnotation[]>
+  /** the marks the owner sent that went to this Issue and have no disposition, oldest first; no probe, none closed or lost */
+  undisposedMarks(issueId: IssueId): Promise<UndisposedMark[]>
   /** a ship, and for an accepted one its evidence, keyed by the ship; a copy that came first is left as it is */
   recordShip(ship: ShipRecord, evidence: readonly StoredEvidence[]): Promise<void>
   /** fills what an accepted ship states of the acceptance, only while it states nothing: a stated line is never replaced */

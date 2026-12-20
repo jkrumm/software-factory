@@ -590,7 +590,20 @@ async function serve(booted: Booted): Promise<void> {
       },
       { now, redact: false },
     )
+  // the filing path of an Issue: the owner's verbs take it, and so do Send and the marks pass for the marks they file
+  const filing: NewIssueDeps = {
+    ...writes,
+    locate: (repo) => repos.locate(repo),
+    setup: {
+      allowOnly: allowOnly(leadSettings.repoRoots, leadSettings.repoAllow),
+      projectsDir: planningEnv.projectsDir,
+    },
+    roles,
+    blobs: fileBlobStore(checkpointSettings.blobDir),
+  }
+  const send = marksSend({ ...writes, file: (input) => fileNewIssue(filing, input), type: leads.type })
   const { runner, pushDesk, deskOnReturn, hostTop, reviewRollout } = composeLoops({
+    marks: send,
     team: {
       members: settings.team,
       wakesPerDay,
@@ -749,17 +762,6 @@ async function serve(booted: Booted): Promise<void> {
     uptime: () => uptime.snapshot(),
     archiveDir: leadSettings.archiveDir,
   })
-  // the filing path of an Issue: the owner's verbs take it, and so does Send for the marks it files itself
-  const filing: NewIssueDeps = {
-    ...writes,
-    locate: (repo) => repos.locate(repo),
-    setup: {
-      allowOnly: allowOnly(leadSettings.repoRoots, leadSettings.repoAllow),
-      projectsDir: planningEnv.projectsDir,
-    },
-    roles,
-    blobs: fileBlobStore(checkpointSettings.blobDir),
-  }
   const app = createApp({
     tokens: settings.tokens,
     draining: draining.signal,
@@ -936,7 +938,7 @@ async function serve(booted: Booted): Promise<void> {
     idleTimeout: IDLE_TIMEOUT_S,
     fetch: marksHandler({
       uses: marksWire(writes),
-      send: marksSend({ ...writes, file: (input) => fileNewIssue(filing, input), type: leads.type }),
+      send,
       signal: draining.signal,
     }),
   })

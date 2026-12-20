@@ -13,7 +13,7 @@ import {
   notDeployed,
   regressedOnCi,
 } from '../domains/quality/watch.ts'
-import type { QualityStore, StoredEvidence, UndisposedAnnotation } from '../domains/quality/store.ts'
+import type { QualityStore, StoredEvidence, UndisposedAnnotation, UndisposedMark } from '../domains/quality/store.ts'
 import type { AnyIssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
@@ -98,6 +98,16 @@ export function annotationsOwed(owed: readonly UndisposedAnnotation[], verb: 'sh
   const cut = (quote: string) => (quote.length > 60 ? `${quote.slice(0, 59)}…` : quote)
   const list = owed.map((a) => `${a.id} on ${a.artifact} revision ${a.revision} (${JSON.stringify(cut(a.quote))})`)
   return `${verb} refused: ${owed.length} annotation(s) of the owner on this Issue's Spec or Concept have no disposition: ${list.join('; ')}. Answer each with \`factory artifact annotation-reply <artifact-id> <annotation-id> --attempt <n> --disposition applied|deferred|declined --note <text>\` (a deferral names the Issue or signal it filed, a decline its reason)`
+}
+
+/**
+ * What a ship, or a close with outcome done, is refused with while marks the owner sent to the Issue are unanswered. It
+ * waits only for the lead's answer, never for the owner. A close as dropped stays open.
+ */
+export function marksOwed(owed: readonly UndisposedMark[], verb: 'ship' | 'close' = 'ship'): string {
+  const cut = (comment: string) => (comment.length > 60 ? `${comment.slice(0, 59)}…` : comment)
+  const list = owed.map((mark) => `${mark.id} (${JSON.stringify(cut(mark.comment))})`)
+  return `${verb} refused: ${owed.length} mark(s) of the owner on this Issue have no answer: ${list.join(', ')}; answer each with \`factory mark reply <id> --disposition applied|deferred|declined --note <what is true now>\``
 }
 
 const shipped = (input: Pick<ShipInput, 'attempt' | 'decided' | 'idea'>): AnyIssueEvent => ({
@@ -466,6 +476,7 @@ export async function shipIssue(
       storedCommits: stored?.kind === 'commits' ? stored.payload : null,
       specOwed: issue.checkpoint === 'gate' && !(await quality.specSubmitted(input.issueId)),
       annotationsOwed: await quality.undisposedAnnotations(input.issueId),
+      marksOwed: await quality.undisposedMarks(input.issueId),
       afterCiRegression: regressedOnCi(view.watches),
       afterAlert: afterAlertRegression(history, view.watches, view.ships),
       filedAt: history[0]?.at ?? null,
@@ -479,6 +490,7 @@ export async function shipIssue(
     storedCommits,
     specOwed,
     annotationsOwed: owed,
+    marksOwed: unanswered,
     afterCiRegression,
     afterAlert,
     filedAt,
@@ -518,7 +530,9 @@ export async function shipIssue(
     ? { verdict: { accepted: false, error: SPEC_OWED }, reported: input.commits }
     : owed.length > 0
       ? { verdict: { accepted: false, error: annotationsOwed(owed) }, reported: input.commits }
-      : await judge(deps, issue, input, { afterCiRegression, afterAlert, filedAt })
+      : unanswered.length > 0
+        ? { verdict: { accepted: false, error: marksOwed(unanswered) }, reported: input.commits }
+        : await judge(deps, issue, input, { afterCiRegression, afterAlert, filedAt })
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality }) => {
     const at = deps.clock.now()
     const ship = {

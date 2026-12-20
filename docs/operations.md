@@ -78,8 +78,10 @@ and no OpenAPI route.
   (`mark_holds`) it is typed one note (forced, so a working session queues it); with no live hold, a hold that is gone or a
   note that does not arrive, the factory files one Issue itself (actor `factory`, kind chore, lead seat, key `marks:<batch>`) with
   his comments verbatim. A `[probe]` mark is never routed. `routeUnrouted` (a batch unrouted for 60 s, or held by a hold that
-  ended with the mark unanswered) and `refileMarks` (an Issue's marks that ended unanswered: filed again once, then lost)
-  have no caller yet (row marks-agent-gate adds it); a repeated Send meanwhile routes its page's newest batch again if
+  ended with the mark unanswered) and `refileMarks` (an Issue's marks that ended unanswered, or `applied` with no ship: filed
+  again once, then lost) run in the checkpoints pass (`app/marks-close.ts`), which also sets `closed_at`, the mark leaving
+  the page: the answered marks of an Issue that shipped and closed done, the deferred and declined ones of any other close.
+  `factory issue ship` and a close as done are refused while a mark of the Issue has no answer. A repeated Send meanwhile routes its page's newest batch again if
   that has neither Issue nor holder after 60 s.
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
   is at most 256 KiB (413).
