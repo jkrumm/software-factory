@@ -148,6 +148,39 @@ test('with 15 projects with work, both lists under the runway end on the desk sc
   await expect(rows).toHaveCount(15)
 })
 
+test('the runway columns stand at one x in every row and under their heading, at 1440 and 1800', async ({ page }) => {
+  await routePlans(page)
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1800, height: 1200 },
+  ]) {
+    await page.setViewportSize(size)
+    await page.goto('/')
+    await networkQuiet(page)
+    const card = page.getByTestId('pulse-runway')
+    await expect(card.getByTestId('runway-head')).toBeVisible()
+    // the right edge of each count column: the header's span (Running, Ready, Blocked, Shipped) and every row's count in it
+    const right = (locator: ReturnType<typeof card.locator>) =>
+      locator.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)))
+    const heads = await right(card.getByTestId('runway-head').locator('span'))
+    const columns = { running: 1, ready: 2, blocked: 3, shipped: 4 } as const
+    for (const [id, index] of Object.entries(columns)) {
+      const edges = await right(card.locator(`[data-testid="runway-row"] [data-count="${id}"]`))
+      expect(edges.length, id).toBeGreaterThan(1)
+      const head = heads[index] ?? Number.NaN
+      for (const edge of edges) expect(Math.abs(edge - head), `${id} at ${size.width}`).toBeLessThanOrEqual(1)
+    }
+    // a row's range words stay inside the row, whatever their length
+    const past = await card.getByTestId('runway-row').evaluateAll((rows) =>
+      rows.map((row) => {
+        const range = row.querySelector('[data-testid="runway-range"]')
+        return range ? range.getBoundingClientRect().right - row.getBoundingClientRect().right : 0
+      }),
+    )
+    expect(Math.max(0, ...past), `range words past their row at ${size.width}`).toBeLessThanOrEqual(0.5)
+  }
+})
+
 test('the counts line equals Reading and the shipped read, and the page only reads', async ({ page, apiUrl }) => {
   // a Report of its own, so To read holds a line whatever other files marked read
   await api(apiUrl, '/v1/artifacts', { repo: 'ember', title: 'Pulse to-read line', content: '# Pulse to-read line\n' })

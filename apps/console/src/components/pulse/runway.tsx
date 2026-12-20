@@ -18,9 +18,9 @@ import { usePulse } from '@/queries/pulse'
 
 const INFO = `${LANGUAGE.runway}. All together counts every lead on all of it; one project runs at its own pace, so it can last longer. A bar is solid to the shorter end of the range and light to the longer one; a line on it marks one day. A project under a day is the one to plan next. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work.`
 
-/** One grid for the header and the rows: name, three counts, what shipped, the bar and the range. A phone has no columns. */
+/** One grid for the header and the rows: name, three counts, what shipped, the bar and the range. A phone has no columns. Every track has a zero minimum, so a row's text cannot widen its own columns and move the rest out of line. */
 const GRID =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-2 @regular:grid-cols-[9fr_2fr_2fr_2fr_3fr_4fr_4fr]'
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-2 @regular:grid-cols-[minmax(0,9fr)_minmax(0,2fr)_minmax(0,2fr)_minmax(0,2fr)_minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)]'
 const COUNT = 'hidden text-right tabular-nums @regular:block'
 
 /** A count of zero says nothing: it stands back. */
@@ -196,7 +196,11 @@ function Row({ project, track }: { project: RunwayProject; track: number }) {
 
 function Header({ track }: { track: number }) {
   return (
-    <div aria-hidden="true" className={cn(GRID, 'hidden text-sm text-muted-foreground @regular:grid')}>
+    <div
+      aria-hidden="true"
+      data-testid="runway-head"
+      className={cn(GRID, 'hidden text-sm text-muted-foreground @regular:grid')}
+    >
       <span>Project</span>
       <span className="text-right">Running</span>
       <span className="text-right">Ready</span>
