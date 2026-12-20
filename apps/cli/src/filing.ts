@@ -414,6 +414,15 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'decision.take-default': {
     help: 'Settles your own open Decision with the default it names, once you built on it: it closes as the default taken and ends the wait, so `ship` is not refused for the time it would have run.',
   },
+  'mark.list': {
+    rules: ["From a lead's session --issue is its own; absent --state is open, what is still owed."],
+  },
+  'mark.reply': {
+    rules: ['The page shows the owner the note as what is true now, so every disposition needs one.'],
+  },
+  'mark.hold': {
+    rules: ['Inside a herdr-core terminal --terminal is its HC_TERMINAL_ID.'],
+  },
   'artifact.annotation-reply': {
     help: "The owner's annotations are comments, often wider than the page: answer each one. A deferral's --note names the Issue or signal you filed for it, a decline's its reason. `factory issue ship` and `factory issue close --outcome done` are refused while one is unanswered.",
   },

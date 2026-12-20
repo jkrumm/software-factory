@@ -83,6 +83,12 @@ and no OpenAPI route.
   that has neither Issue nor holder after 60 s.
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
   is at most 256 KiB (413).
+- The other side is on the factory's API (`api/marks-verbs.ts`, rows in `policy.ts`; the read token reads none):
+  `factory mark list|show|reply|hold|release`. `list` is `--state open` unless told otherwise (sent, no answer; `all` alone
+  lists drafts), and a lead's is its own Issue's. A reply needs a note (1 to 600 characters): an Issue's mark is answered
+  by the Issue's current attempt and stays open until the page is told, a later reply replacing the earlier one; a held
+  batch's mark takes any caller and is closed by the reply; a sent mark with neither Issue nor holder is 409 `not routed
+  yet`. `hold` takes a repo's next batches for 12 hours (the orchestrator's and the owner's), `release` ends it.
 
 ## The CLI
 

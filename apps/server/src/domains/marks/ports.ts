@@ -28,6 +28,8 @@ export interface MarkFilter {
   issueId?: IssueId
   batch?: string
   state?: MarkState
+  /** the answer it has: any of these */
+  dispositions?: readonly MarkDisposition[]
   limit: number
 }
 

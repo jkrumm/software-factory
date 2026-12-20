@@ -167,6 +167,16 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory loop list` | every loop: its interval, what it ran, when it last ended ok, and the kicks the loop guard dropped |
 | `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin); a pass already running is waited for, not started again |
 
+## mark
+
+| Command | What it does |
+|-|-|
+| `factory mark hold` | a planning session takes the next batches of marks of a repo for 12 hours, typed into its terminal |
+| `factory mark list` | the marks the owner made on a running page, newest first; --state open (the default) is what is owed |
+| `factory mark release` | end a repo's hold on marks: the next batch becomes an Issue |
+| `factory mark reply <id>` | answer a mark: applied, deferred or declined; the note says what is true now, and the page shows it |
+| `factory mark show <id>` | one mark: his words, the element, its page, state and answer |
+
 ## merge-lock
 
 | Command | What it does |

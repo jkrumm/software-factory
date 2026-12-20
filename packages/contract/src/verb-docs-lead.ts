@@ -11,6 +11,34 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory accounts status --format plain',
     index: ['read', 'hermes'],
   },
+  'mark list': {
+    task: 'read',
+    line: 'the marks of an Issue or a held batch',
+    example: 'factory mark list --issue 5128 --format plain',
+    index: ['hermes'],
+  },
+  'mark show': {
+    task: 'read',
+    line: 'one mark: his words, the element and the answer',
+    example: 'factory mark show mark_12 --format plain',
+    index: ['hermes'],
+  },
+  'mark reply': {
+    task: 'decide',
+    line: 'answer a mark',
+    index: ['agent'],
+    example: 'factory mark reply 12 --disposition applied --note "Done"',
+  },
+  'mark hold': {
+    task: 'steer',
+    line: "take a repo's next marks into this terminal",
+    example: 'factory mark hold --repo software-factory',
+  },
+  'mark release': {
+    task: 'steer',
+    line: "end a repo's hold on marks",
+    example: 'factory mark release --repo software-factory',
+  },
   'artifact annotation-reply': {
     task: 'decide',
     line: "answer an owner's annotation",
@@ -30,7 +58,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'artifact collection-new': {
     task: 'file',
-    line: 'make a collection of artifacts',
+    line: 'collect artifacts',
     example: 'factory artifact collection-new --title "Evidence" --repo software-factory --add artifact_01a2',
     index: ['agent'],
   },
@@ -106,7 +134,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'decision take-default': {
     task: 'decide',
-    line: 'settle your Decision with the default you built on',
+    line: 'settle your Decision with its default',
     example: 'factory decision take-default decision_01a2',
     index: ['agent'],
   },
@@ -251,7 +279,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'issue withdraw': {
     task: 'stop',
-    line: 'withdraw an unstarted Issue from your signal',
+    line: "withdraw your signal's unstarted Issue",
     example: 'factory issue withdraw 5128 --from agent:software-factory --reason "Already fixed"',
     index: ['agent'],
   },
@@ -355,7 +383,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read capacity-loop': {
     task: 'read',
-    line: 'capacity loop results over recent days',
+    line: 'recent capacity loop results',
     example: 'factory read capacity-loop --days 7 --format plain',
     index: ['agent', 'read', 'hermes'],
   },
