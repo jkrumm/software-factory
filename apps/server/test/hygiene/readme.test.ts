@@ -66,6 +66,11 @@ describe('claims', () => {
     expect(commandClaims('bun run --filter x build', 1)).toEqual([])
   })
 
+  test('Bun 1.5 built-in check, lint and fmt are not script claims; an explicit run still is', () => {
+    expect(commandClaims('bun check --no-script && bun lint --no-script && bun fmt --no-script', 1)).toEqual([])
+    expect(commandClaims('bun run check', 1).map((c) => `${c.kind}:${c.value}`)).toEqual(['script:check'])
+  })
+
   test('paths: only clear repo paths', () => {
     expect(pathClaim('apps/x/src/y.ts')).toBe('apps/x/src/y.ts')
     expect(pathClaim('docs/')).toBe('docs/')
