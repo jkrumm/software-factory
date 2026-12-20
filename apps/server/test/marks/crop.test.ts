@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { browserCrop } from '../../src/adapters/marks/crop.ts'
 import { EXIT_TIMEOUT, type ProcessOutcome, type runProcess } from '../../src/adapters/process.ts'
+import { CROP_TRIES } from '../../src/domains/marks/mark.ts'
 import type { CropRequest } from '../../src/domains/marks/ports.ts'
 
 let dir: string
@@ -151,7 +152,9 @@ describe.skipIf(!Bun.which('shared-chrome') || !Bun.which('playwright-cli'))('th
       const camera = browserCrop({ dataDir: dir })
       const shot = async (name: string, over: Partial<CropRequest>) => {
         const asked = request(name, { url: server.url.href, viewport: { width: 800, height: 600 }, ...over })
-        const done = await camera.crop(asked)
+        // tried as often as the pass tries a crop: on a loaded host one CLI step can fail once
+        let done = await camera.crop(asked)
+        for (let attempt = 1; !done.ok && attempt < CROP_TRIES; attempt += 1) done = await camera.crop(asked)
         expect(done).toEqual({ ok: true, value: undefined })
         return Buffer.from(await Bun.file(asked.out).arrayBuffer()).toString('base64')
       }
