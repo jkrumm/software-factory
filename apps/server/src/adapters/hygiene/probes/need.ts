@@ -5,9 +5,9 @@ import { type Outcome, clean, finding, found, skipped } from './finding.ts'
 import { INLINE_CODE } from './links.ts'
 
 const MARK = /\[NEED\b/
-/** Indent-aware: a fence inside a list item sits past three spaces. Its closer rule is stricter than links.ts's: a closer missed hides a mark, a closer taken early only costs a link check. */
+/** Indent-aware: a fence inside a list item sits past three spaces. */
 const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/
-/** A closing fence sits at most this deep, or at its opener's depth when that is deeper (a fence in a list item), and carries no info string (CommonMark). */
+/** A closing fence sits at most this far past its opener's indent, as links.ts reads it. A closer taken early costs a false finding; a missed one would hide a mark, so the rule errs toward the first. */
 const CLOSE_INDENT = 3
 
 interface Line {
@@ -31,7 +31,7 @@ function proseOf(text: string): Line[] {
         info === '' &&
         run.charAt(0) === fence.char &&
         run.length >= fence.length &&
-        indent <= Math.max(CLOSE_INDENT, fence.indent)
+        indent - fence.indent <= CLOSE_INDENT
       )
         fence = undefined
       return

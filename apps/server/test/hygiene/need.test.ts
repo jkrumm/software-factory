@@ -83,8 +83,9 @@ describe('need probe', () => {
     expect((await run(repo({ 'README.md': '```md\nexample:\n    ```\n[NEED: x]\n```\n' }))).outcome).toBe('clean')
   })
 
-  test('a closing fence indented past its opener does not end the fence', async () => {
-    expect((await run(repo({ 'README.md': '  ```md\n     ```\n[NEED: x]\n  ```\n' }))).outcome).toBe('clean')
+  test('a closer three spaces past its opener ends it, as links.ts reads it: the mark after it is filed', async () => {
+    const out = await run(repo({ 'README.md': '  ```md\n     ```\n[NEED: x]\n  ```\n' }))
+    expect(out.findings.map((f) => f.key)).toEqual(['need:README.md'])
   })
 
   test('a line with an info string does not close a fence', async () => {
