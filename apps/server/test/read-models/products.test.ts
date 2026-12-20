@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readProjectGroups } from '../../src/read/project-groups.ts'
-import { type ProductProject, productsOf } from '../../src/read/products.ts'
+import { type ProductProject, productOfAbout, productsOf } from '../../src/read/products.ts'
 
 /** The groups fixture of projects.test.ts: a Tooling group by name, a Work group by path. */
 const groupsFile = join(mkdtempSync(join(tmpdir(), 'products-groups-')), 'groups.json')
@@ -68,4 +68,10 @@ test('a repo the file names that is no project is ignored with one warning', () 
   expect(products.reposOf('basalt')).toEqual(['basalt-ui', 'basalt-server'])
   expect(products.productOf('ghost-repo')).toBe('ghost-repo')
   expect(products.warning).toContain('ghost-repo')
+})
+
+test('a plan belongs to the product of the first project it builds, else of its own', () => {
+  const products = productsOf(file, groups, projects)
+  expect(productOfAbout(products, { about: ['basalt-server', 'open-app'], project: 'open-app' })).toBe('basalt')
+  expect(productOfAbout(products, { about: [], project: 'open-app' })).toBe('open-app')
 })

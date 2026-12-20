@@ -32,6 +32,12 @@ export interface Products {
   warning: string | null
 }
 
+/** The product of a plan: that of the first project it builds, of its own project where it names none. */
+export const productOfAbout = (
+  products: Products,
+  { about, project }: { about: readonly string[]; project: string },
+): string => products.productOf(about[0] ?? project)
+
 export function productsOf(file: unknown, groups: ProjectGroups, projects: readonly ProductProject[]): Products {
   const parsed = ProductsFile.safeParse(file)
   const listed = parsed.success ? parsed.data.products : []
