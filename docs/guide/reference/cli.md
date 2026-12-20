@@ -131,7 +131,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue defer <id>` | the lead waits until a time, until other Issues close, or until a release or pull request |
 | `factory issue hand-over <id>` | factory land reached the merge window: a light session takes the landing, or the caller lands |
 | `factory issue link <id>` | add edges of any kind to a queued or settling Issue (after, needs, follows, supersedes; refuses a cycle), or --relax a needs edge into after |
-| `factory issue list` | Issue cards, newest activity first; --filer-session &lt;id> lists what that session filed, closed ones too unless --state says otherwise |
+| `factory issue list` | Issue cards, newest activity first; --filer-session &lt;id> lists what that session filed, closed ones too unless --state says otherwise; --filed-by &lt;name> lists what that loop or member filed |
 | `factory issue new` | the owner files an Issue: a repo, a title, optional text, facts, a lead seat and Issues it waits for |
 | `factory issue note <id> <text>` | a note on the Issue for its lead, which hears it as a note (an agent's reaches it fenced as data, on any open Issue, and cannot wake; a closed Issue answers 409); with wake, a wait the owner may end is ended too |
 | `factory issue pause <id>` | the owner pauses a started Issue: it waits until his word (`issue note --wake`) or the time given, and the steward and the lead leave it alone; refused for an Issue no lead has started |

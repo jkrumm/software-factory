@@ -116,6 +116,7 @@ const card = (visible: boolean): ReadIssueCard => ({
   size: null,
   gate: false,
   leadSeat: null,
+  filedBy: null,
   lead: 'lead-12-1',
   account: 'max1',
   quota: null,

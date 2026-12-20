@@ -237,7 +237,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'issue list': {
     task: 'read',
     line: 'Issues by newest activity',
-    example: 'factory issue list --repo software-factory --state open --format plain',
+    example: 'factory issue list --filed-by queue-manager --state all --format plain',
     index: ['agent', 'owner', 'orchestrator', 'hermes', 'read'],
   },
   'issue note': {
