@@ -51,7 +51,7 @@ type Key = readonly unknown[]
 export type KeyPredicate = (key: Key) => boolean
 
 /** Slower-moving figures over windows of history: they refetch on the longer debounce. */
-export const AGGREGATE_ROOTS = ['kpis', 'friction', 'finders', 'judgments', 'flow-trend', 'project-hygiene']
+export const AGGREGATE_ROOTS = ['kpis', 'friction', 'finders', 'judgments', 'agents', 'flow-trend', 'project-hygiene']
 /** What `needs`, `flow`, `chain` and `pulse` read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */
 const LISTED_KINDS = new Set(['issue', 'decision', 'artifact', 'errand', 'signal'])
 

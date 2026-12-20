@@ -37,3 +37,35 @@ export async function seedTeam(sql: SQL, now = new Date()): Promise<void> {
         ${new Date(now.getTime() - event.hoursAgo * HOUR_MS)})`
   }
 }
+
+/**
+ * Five of the world's Issues filed by an agent, so the Agents section shows rows: the loop that filed an Issue is
+ * the `loop` of its `filed` event, a member's the actor of that event. A test of the page reads these through
+ * `/v1/agents`; nothing else depends on who filed them.
+ */
+export async function seedAgentFilings(sql: SQL): Promise<void> {
+  const filers = [
+    { loop: 'hygiene' },
+    { loop: 'hygiene' },
+    { loop: 'friction' },
+    { member: 'queue-manager' },
+    { member: 'queue-manager' },
+  ]
+  // inside the read's 14 days and in a project that is not a work repo ('chat' of global-setup.ts), which the read leaves out; the owner's marks Issues keep their own filer (phone-fit reads their rows)
+  const rows = await sql`
+    SELECT e.id FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
+    WHERE e.kind = 'filed' AND e.result = 'applied' AND e.actor NOT LIKE 'team:%' AND e.payload->>'loop' IS NULL
+      AND e.at >= now() - interval '14 days' AND i.repo <> 'chat' AND i.title NOT LIKE 'Marks on%'
+    ORDER BY e.at, e.id LIMIT ${filers.length}`
+  if (rows.length < filers.length)
+    throw new Error(`the world filed ${rows.length} Issues in 14 days, the agents' seed needs ${filers.length}`)
+  for (const [i, row] of rows.entries()) {
+    const filer = filers[i]
+    if (!filer) continue
+    if ('loop' in filer) {
+      await sql`UPDATE factory.issue_events SET payload = payload || ${JSON.stringify({ loop: filer.loop })}::text::jsonb WHERE id = ${row.id}`
+    } else {
+      await sql`UPDATE factory.issue_events SET actor = ${`team:${filer.member}`} WHERE id = ${row.id}`
+    }
+  }
+}

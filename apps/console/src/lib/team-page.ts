@@ -31,7 +31,7 @@ const STATE_WORD: Partial<Record<NonNullable<TeamMemberView['state']>, string>> 
   parked: 'Parked',
 }
 
-const nameOf = (member: string): string =>
+export const nameOf = (member: string): string =>
   member
     .split('-')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
