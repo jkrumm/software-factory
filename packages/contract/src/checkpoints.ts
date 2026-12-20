@@ -249,7 +249,11 @@ export const AskLimits = z
     question: z.string().optional(),
     recommendation: z.string().optional(),
     checked: z.string().optional(),
-    options: z.array(z.looseObject({ label: z.string().optional(), leadsTo: z.string().optional(), cost: z.string().optional() })).optional(),
+    options: z
+      .array(
+        z.looseObject({ label: z.string().optional(), leadsTo: z.string().optional(), cost: z.string().optional() }),
+      )
+      .optional(),
   })
   .superRefine((body, ctx) => {
     const add = (path: (string | number)[], fault: AskLimitFault) =>
@@ -269,11 +273,15 @@ export const AskLimits = z
     chars(['whyYours'], 'whyYours', body.whyYours, DECISION_LIMITS.whyYours)
     chars(['question'], 'question', body.question, DECISION_LIMITS.question)
     chars(['recommendation'], 'recommendation', body.recommendation, DECISION_LIMITS.label)
-    const lines = (body.checked ?? '').trim().split(/\r?\n/).filter((line) => line.trim() !== '')
+    const lines = (body.checked ?? '')
+      .trim()
+      .split(/\r?\n/)
+      .filter((line) => line.trim() !== '')
     if (lines.length > DECISION_LIMITS.checkedLines) {
       add(['checked'], { field: 'checked', got: lines.length, max: DECISION_LIMITS.checkedLines, unit: 'lines' })
     }
-    for (const [i, line] of lines.entries()) chars(['checked'], `checked line ${i + 1}`, line, DECISION_LIMITS.checkedLine)
+    for (const [i, line] of lines.entries())
+      chars(['checked'], `checked line ${i + 1}`, line, DECISION_LIMITS.checkedLine)
     const options = body.options ?? []
     if (options.length > DECISION_LIMITS.optionsMax) {
       add(['options'], { field: 'options', got: options.length, max: DECISION_LIMITS.optionsMax, unit: 'options' })

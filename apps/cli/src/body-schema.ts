@@ -241,7 +241,8 @@ export function validateBody(op: Operation, body: unknown): void {
   const fieldHints = extension?.fieldHints ?? {}
   const named = [...new Set(failed.error.issues.map((issue) => String(issue.path[0] ?? '')))]
   const advice = named.flatMap((name) => (fieldHints[name] ? [`${name}: ${fieldHints[name]}`] : []))
-  const over = limits && !limits.success ? ['nothing was sent: cut each field to its limit and ask again with every field'] : []
+  const over =
+    limits && !limits.success ? ['nothing was sent: cut each field to its limit and ask again with every field'] : []
   throw usage(
     `${op.command.join(' ')}: ${shown.join('; ')}`,
     [...advice, ...over, `factory ${op.command.join(' ')} --schema prints the body's JSON Schema`].join('. '),
