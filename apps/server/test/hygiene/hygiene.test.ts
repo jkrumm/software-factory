@@ -886,6 +886,26 @@ describe('links probe', () => {
     expect(brokenLinks(root, 'b.md', '[x](sub/node_modules/pkg/a.md)')).toHaveLength(1)
     expect(brokenLinks(root, 'b.md', '[x](node_modules_old/a.md)')).toHaveLength(1)
   })
+
+  test('a fence indented under a list item is code at the indent the item gives it, and closes at its own indent', () => {
+    const root = mkdtempSync(join(base, 'links-'))
+    const text = [
+      '- item',
+      '',
+      '    ```',
+      '    [see](./missing.md)',
+      '    ```',
+      '',
+      '1. item',
+      '',
+      '        ~~~',
+      '        [see](./missing.md)',
+      '        ~~~',
+      '',
+      '- [gone](gone.md)',
+    ].join('\n')
+    expect(brokenLinks(root, 'README.md', text)).toEqual([{ line: 13, target: 'gone.md' }])
+  })
 })
 
 describe('retired probe', () => {
