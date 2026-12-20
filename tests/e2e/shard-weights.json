@@ -6,6 +6,7 @@
   "artifact.e2e.ts": 13,
   "chain-scale.e2e.ts": 13,
   "chain.e2e.ts": 13,
+  "factory-agents.e2e.ts": 12,
   "flow.e2e.ts": 16,
   "improve.e2e.ts": 12,
   "issue.e2e.ts": 10,
