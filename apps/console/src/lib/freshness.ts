@@ -49,6 +49,7 @@ const LABELS: Record<string, string> = {
   kpis: 'KPIs',
   friction: 'Friction',
   finders: 'Finders',
+  agents: 'Agents',
   'capacity-loop': 'Capacity loop',
   throughput: 'Capacity',
   accounts: 'Subscriptions',
