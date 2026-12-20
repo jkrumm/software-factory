@@ -1,5 +1,5 @@
 title: "Read two weeks of the new chain: deferrals, silent releases, filing lag, merges for row moves, the horizon"
-measures: "Issues deferred five times (baseline 13), silent edge releases (41), filing lag of free-planning-poker rows (median 4.4 h) and plan-only merges, 14 days after the last chain row"
+# No measures: key while ch-contract-code waits for this row: plan check warns and apps/cli/test/plan.test.ts fails.
 kind: chore
 needs:
   - row: "#5313"
