@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import { type Outcome, clean, finding, found } from './finding.ts'
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/
-const INLINE_CODE = /(`+)[^`]*?\1/g
+export const INLINE_CODE = /(`+)[^`]*?\1/g
 const LINK = /!?\[[^\]]*\]\(\s*(<[^>]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g
 const CONSUMER_ROOT = /^(?:\.\/)?node_modules\//
 // Indent-aware: a fence inside a list item sits past three spaces. A closer sits at most three past its opener (CommonMark).
