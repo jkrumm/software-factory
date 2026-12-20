@@ -19,7 +19,7 @@ The owner, on the home screen: what waits on me, what is new for me to read?
   what is his and not on the card (Needs you's count less the lit lines), so the card adds up to the headline; a short card
   gives up holds and the planning line before an act of his.
 - Order: the read's own, the line that holds the most first, so a hold can stand above an act; the lit dot marks the act.
-- Actions: a Waits on you line opens its item on Needs you (a paused Issue its page, the switches Needs you); a To read line opens the
+- Actions: a Waits on you line opens its item on Needs you (settings are on Needs you only, never a line); a To read line opens the
   Report in the peek (the shell takes the click) or the collection in Reading. A count opens the page it counts. The Console starts
   no planning session and the Pulse writes nothing: it posts no visit mark.
 

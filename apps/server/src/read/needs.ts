@@ -13,7 +13,7 @@ import { readChain } from './chain.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
 import { holdsOf, nodeName } from './holds.ts'
-import { type HeldCounts, nextOf, type Planning, type PlanningAsk, planningOf, readSettingHolds } from './needs-next.ts'
+import { nextOf, type Planning, type PlanningAsk, planningOf } from './needs-next.ts'
 import { readOwnerLoad } from './kpis.ts'
 import {
   CHECK_BROKEN_NOTE,
@@ -55,8 +55,6 @@ export interface ScopedNeeds {
   items: ScopedNeed[]
   defaulted: ScopedDefaulted[]
   setByYou: ScopedSetting[]
-  /** what each setting holds, by its id; `next` is ranked by it */
-  settingHolds: ReadonlyMap<string, HeldCounts>
   planning: Planning | null
   /** open referrals to planning, oldest first */
   planningAsks?: readonly PlanningAsk[]
@@ -120,8 +118,6 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
     setByYou,
     next: nextOf({
       items,
-      setByYou,
-      settingHolds: needs.settingHolds,
       planning: needs.planning,
       asks: needs.planningAsks,
       redact: options.redact,
@@ -339,7 +335,7 @@ export async function readNeeds(
     chain?: ChainModel
     /** the counting epoch, for the owner's load figures; absent or null, the whole window counts */
     epoch?: Date | null
-    /** why each queued Issue stays queued; absent or null, a drain holds nothing in `next` */
+    /** why each queued Issue stays queued, for the roadmap's rows; absent or null, a drain holds nothing in them */
     queue?: QueueReasons | null
     /** what the roadmap is read from; absent, `next` has no planning line */
     roadmap?: Omit<Parameters<typeof readRoadmap>[1], 'now' | 'queue'>
@@ -653,7 +649,6 @@ export async function readNeeds(
     }),
     load: await readOwnerLoad(sql, now, options.epoch ?? null),
     setByYou,
-    settingHolds: await readSettingHolds(sql, setByYou, { now, chain, queue: options.queue }),
     planningAsks: await readPlanningAsks(sql),
     planning: options.roadmap
       ? planningOf(
