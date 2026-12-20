@@ -125,6 +125,8 @@ export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
 export const PlanRoadmapModel = z
   .strictObject({
     at: z.string().describe('an ISO timestamp'),
+    /** the plans of the slate that are active, hold no open row and whose last Issue closed within PLAN_ROADMAP_DAYS days; none drawn as an entry */
+    doneRecently: z.number().int().min(0),
     /** the plans with an open row, in the owner's order: the ranked plans first, then the rest by name */
     entries: z.array(PlanRoadmapEntry),
     /** plans left out of `entries`; no plan is, so it is empty */

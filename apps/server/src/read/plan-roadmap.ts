@@ -307,9 +307,14 @@ function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
 }
 
 /** The roadmap of the plans given, in their order: an entry for each with an open row. */
-export function planRoadmapOf(input: { now: Date; plans: readonly PlanRoadmapFacts[] }): PlanRoadmapModel {
+export function planRoadmapOf(input: {
+  now: Date
+  plans: readonly PlanRoadmapFacts[]
+  doneRecently: number
+}): PlanRoadmapModel {
   return {
     at: input.now.toISOString(),
+    doneRecently: input.doneRecently,
     entries: input.plans.flatMap((facts) => entryOf(facts, input.now) ?? []),
     folded: { count: 0, items: [], next: null, plans: [] },
   }
@@ -364,6 +369,35 @@ function writtenGates(head: unknown): GateFact[] {
 }
 
 /**
+ * How many of the quiet plans (active, no open row) had their last Issue close within the window: the one record of when a
+ * plan finished is its Issues' close events. Which plan an Issue belongs to is the horizon's own resolution (`issues`).
+ */
+async function countDoneRecently(
+  sql: SQL,
+  now: Date,
+  input: { quiet: readonly string[]; issues: readonly { id: string; plan: string }[] },
+): Promise<number> {
+  const quiet = new Set(input.quiet)
+  const planOf = new Map(
+    input.issues.filter((issue) => quiet.has(issue.plan)).map((issue) => [issue.id, issue.plan] as const),
+  )
+  if (planOf.size === 0) return 0
+  const since = new Date(now.getTime() - PLAN_ROADMAP_DAYS * DAY_MS)
+  const rows = (await sql`
+    SELECT e.issue_id, max(e.at) AS at FROM factory.issue_events e
+    JOIN factory.issues i ON i.id = e.issue_id AND i.state = 'closed'
+    WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.issue_id IN ${sql([...planOf.keys()])}
+    GROUP BY e.issue_id`) as unknown[]
+  const recent = new Set(
+    rows
+      .map((raw) => CloseRow.parse(raw))
+      .filter((row) => row.at >= since)
+      .flatMap((row) => planOf.get(row.issue_id) ?? []),
+  )
+  return recent.size
+}
+
+/**
  * The roadmap over the database: the plans of the slate that are not closed and hold an open row or Issue, each read off the
  * live chain. Plans are named by `plan.md` `name`, else title; a legacy `plan.yaml` by its product. Read-only SQL.
  */
@@ -397,6 +431,11 @@ export async function readPlanRoadmap(
     const graph = await readPlanGraph(sql, { ...graphOptions, id: plan.plan, shared })
     if (graph) graphs.push({ plan, graph })
   }
+
+  const doneRecently = await countDoneRecently(sql, now, {
+    quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
+    issues: found.read.issues,
+  })
 
   const issueIds = [
     ...new Set(
@@ -436,6 +475,7 @@ export async function readPlanRoadmap(
 
   return planRoadmapOf({
     now,
+    doneRecently,
     plans: graphs.map(({ plan, graph }) => {
       const [project = '', folder = ''] = plan.plan.split('/')
       const rows = shared.folderRows.get(project) ?? []

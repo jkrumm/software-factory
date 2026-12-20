@@ -65,6 +65,7 @@ test('a lone close is drawn at least 15 percent of the busiest day, a zero stays
   expect(shippedValues([{ rows: 0 }, { rows: 1 }, { rows: 8 }], 8)).toEqual([0, 1.2, 8])
   const model = {
     at: '',
+    doneRecently: 0,
     entries: [entry(), entry({ closed: [{ day: '2026-12-09', rows: 6 }] })],
     folded: { count: 0, items: [], next: null, plans: [] },
   }
