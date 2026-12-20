@@ -25,6 +25,8 @@ export interface Check {
    * Set on the `ci` check alone.
    */
   unread?: boolean
+  /** why CI was not seen, on a check marked `unread`: the cause the first-verification figure splits its unread passes by */
+  unreadCode?: UnreadCode
   /**
    * the deployed version is readable and does not hold the landed commit: `make deploy` has not run on it. Set by the
    * deployed-version check alone; the ship gate refuses on it, and on no other red of that check (a version that cannot
@@ -109,6 +111,9 @@ export const DEFAULT_RECHECK_MS = 5 * 60_000
 export const NO_VERSION_TARGET =
   'no `make version` target: it is a probe, so the owner adds it (it prints the deployed commit sha) and a lead does not: `factory issue block` with this reason'
 
+/** Why a `ci` check saw no CI: the read failed, the commit has no run, or there is no token to read with. */
+export type UnreadCode = 'read_error' | 'no_run' | 'no_token'
+
 /** CI not yet visible for a commit this long after it merged is taken to mean the repo has none. */
 const CI_VISIBLE_MS = 10 * 60_000
 /** CI still running this long after the merge did not finish. */
@@ -127,7 +132,8 @@ function redBefore(state: CiState, parent: CiState | null): boolean {
 /**
  * What the default branch's CI says of the landed commit, as a check named `ci`. Green is a pass and red names the
  * failing check; a run still going, or none visible in the first ten minutes, is `blocked` (looked at again, no
- * regression); one still going after an hour is red, and none after ten minutes passes `unread` (the repo may have no CI). With
+ * regression); one still going after an hour is red, and none after ten minutes passes `unread` (the repo may have no CI), unless
+ * a later commit that contains it (`coveredBy`) has a green run, which then stands in. With
  * no merge time the commit is taken as old enough for both. A red whose first failing check was red the same way in
  * `parent` (CI of the default branch before the commit landed) is `inherited`: it was there before the change, so the
  * watch passes on it. A parent that is not red, or not read (null), leaves the red the change's. Only the first failing
@@ -144,6 +150,8 @@ export function ciCheck(
     now: Date
     parent?: CiState | null
     clearedBy?: string | null
+    /** a later commit that contains this one and whose CI is green: where this commit has no run, that run stands in */
+    coveredBy?: string | null
     head?: { sha: string; pushOnly: boolean }
   },
 ): Check {
@@ -188,8 +196,20 @@ export function ciCheck(
           ok: true,
           detail: `CI passed for ${short} by its head ${input.head.sha.slice(0, 7)}: same tree and green, no check on the commit yet and no workflow that runs on push alone`,
         }
+      if (age >= CI_VISIBLE_MS && input.coveredBy)
+        return {
+          name,
+          ok: true,
+          detail: `no CI run for ${short}, covered by ${input.coveredBy.slice(0, 7)}: a later commit that contains it, CI green`,
+        }
       if (age >= CI_VISIBLE_MS)
-        return { name, ok: true, unread: true, detail: `CI not read: no CI run found for ${short}` }
+        return {
+          name,
+          ok: true,
+          unread: true,
+          unreadCode: 'no_run',
+          detail: `CI not read: no CI run found for ${short}`,
+        }
       return {
         name,
         ok: false,

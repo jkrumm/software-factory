@@ -80,6 +80,11 @@ export interface Ci {
    * contains it and whose CI clears that red (`clearingCommit`), or null when none of those looked at does.
    */
   clearedBy(input: { repo: string; sha: string; base?: string }): Promise<Result<string | null>>
+  /**
+   * For a commit that shows no CI run: the sha of the first later commit of the branch (`base`; unset: the default
+   * branch) that contains it and whose CI is green, or null when none of those looked at is.
+   */
+  coveredBy(input: { repo: string; sha: string; base?: string }): Promise<Result<string | null>>
 }
 
 /** What the watch's verify runs; `signal` is the server stopping, and nothing of a check may outlive it. */

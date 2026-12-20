@@ -210,6 +210,8 @@ export const QualityView = z
                 inherited: z.boolean().optional(),
                 /** a `ci` check that saw no CI: shown as CI not read, never as green */
                 unread: z.boolean().optional(),
+                /** why CI was not seen: `read_error`, `no_run` or `no_token`; absent on a check stored before the code */
+                unreadCode: z.string().optional(),
               }),
             ),
           }),

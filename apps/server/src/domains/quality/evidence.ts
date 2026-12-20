@@ -188,6 +188,8 @@ export interface CheckRecord {
   inherited?: boolean
   /** a `ci` check that saw no CI: `ok`, and not a pass the first-verification figure counts */
   unread?: boolean
+  /** why it saw no CI (`UnreadCode`); absent on a row stored before the code */
+  unreadCode?: string
 }
 
 export const MAX_RECORDED = EVIDENCE_SAMPLE_CAP

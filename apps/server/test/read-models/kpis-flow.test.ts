@@ -329,8 +329,8 @@ describe('what leads and the loops cost', () => {
     }
     const expected = { n: 3, count: 1, value: 1 / 3 }
     const unreadPart = {
-      key: 'passed_ci_unread',
-      label: 'Passed, CI unread',
+      key: 'passed_ci_unread:no_token',
+      label: 'Passed, CI unread: no token',
       value: 1 / 3,
       unit: 'share' as const,
       count: 1,
@@ -338,10 +338,26 @@ describe('what leads and the loops cost', () => {
     }
     expect(await read()).toMatchObject(expected)
     expect((await read())?.parts).toContainEqual(unreadPart)
-    for (const stored of ['CI was not read: no token', 'no CI run found for abc']) {
-      await sql`UPDATE factory.quality_checks SET checks = ${ci(stored)}::text::jsonb WHERE watch_key = 'u2'`
+    const stored = [
+      ['CI was not read: no token', {}, 'no_token', 'no token'],
+      ['no CI run found for abc', {}, 'no_run', 'no run found for the commit'],
+      ['CI was not read: github 502', {}, 'read_error', 'the read failed'],
+      // a code stored with the check wins over what its detail says
+      [
+        'CI not read: no CI run found for abc',
+        { unread: true, unreadCode: 'read_error' },
+        'read_error',
+        'the read failed',
+      ],
+    ] as const
+    for (const [detail, extra, code, label] of stored) {
+      await sql`UPDATE factory.quality_checks SET checks = ${ci(detail, extra)}::text::jsonb WHERE watch_key = 'u2'`
       expect(await read()).toMatchObject(expected)
-      expect((await read())?.parts).toContainEqual(unreadPart)
+      expect((await read())?.parts).toContainEqual({
+        ...unreadPart,
+        key: `passed_ci_unread:${code}`,
+        label: `Passed, CI unread: ${label}`,
+      })
     }
     await sql`DELETE FROM factory.quality_checks WHERE watch_key IN ('u1', 'u2', 'u3')`
     await sql`DELETE FROM factory.quality_watches WHERE key IN ('u1', 'u2', 'u3')`

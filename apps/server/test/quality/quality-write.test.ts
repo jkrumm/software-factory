@@ -139,6 +139,7 @@ const ci: Ci = {
   ofCommit: async () => commitCi,
   ofParent: async () => err(portError('refused', 'unused')),
   clearedBy: async () => clearance,
+  coveredBy: async () => ok(null),
 }
 let alertsDownNow: string[] = []
 /** Every repo name sits under one root; `/repo/<name>` is its directory. */
