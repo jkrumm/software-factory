@@ -25,7 +25,6 @@ const Filed = z.object({
   filed_by: z.string(),
 })
 const Verdict = z.object({ issue_id: z.string(), verdict: z.enum(['moved', 'flat', 'worse', 'unmeasured']) })
-const OnIssue = z.object({ issue_id: z.string() })
 const Act = z.object({ act: z.string(), issue_id: z.string() })
 
 type Filed = z.infer<typeof Filed>
