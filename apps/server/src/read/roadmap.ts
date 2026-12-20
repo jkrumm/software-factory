@@ -1,4 +1,6 @@
 import type { SQL } from 'bun'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import * as z from 'zod'
 import {
   type ChainModel,
@@ -27,7 +29,7 @@ import { readHorizonDated } from './horizon.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import type { SeatTable } from './seats.ts'
-import { type ProductProject, type Products, productsOf } from './products.ts'
+import { type ProductProject, type Products, productOfAbout, productsOf } from './products.ts'
 import { type OwnerGateWait, plural, productRootsOf, SWITCHES } from './roadmap-roots.ts'
 import { readShipSplit } from './ship-split.ts'
 
@@ -70,6 +72,8 @@ export interface RoadmapFacts {
   now: Date
   projects: readonly ProductProject[]
   plans: readonly RoadmapPlan[]
+  /** the product each plan row builds, by `project:key`; a row absent is the product of its plan's project */
+  rowProducts?: ReadonlyMap<string, string>
   /** the open Issues by id */
   issues: ReadonlyMap<string, RoadmapIssue>
   products: Products
@@ -278,23 +282,24 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   for (const project of open) tallyOf(productOfProject(project.name)).projects.push(project.name)
   for (const plan of facts.plans) {
     if (work.has(plan.project) || !open.some((p) => p.name === plan.project)) continue
-    const tally = tallyOf(productOfProject(plan.project))
-    tally.pruned += plan.pruned
-    tally.rows += plan.rows.length
+    const home = tallyOf(productOfProject(plan.project))
+    home.pruned += plan.pruned
     let openRows = 0
     for (const row of plan.rows) {
+      const key = `${plan.project}:${row.key}`
+      const tally = tallyOf(facts.rowProducts?.get(key) ?? productOfProject(plan.project))
+      tally.rows++
       const count = rowClass(row, facts)
       if (count === 'stopped') continue
       tally.strip[count]++
       if (count !== 'done') {
         openRows++
-        const key = `${plan.project}:${row.key}`
         tally.open.push({ key, node: row.state === 'open' && row.issue !== null ? row.issue : `row:${key}`, count })
       }
       if (row.target !== null && !work.has(row.target) && !tally.targets.includes(row.target))
         tally.targets.push(row.target)
     }
-    if (openRows > 0 && !tally.homes.includes(plan.project)) tally.homes.push(plan.project)
+    if (openRows > 0 && !home.homes.includes(plan.project)) home.homes.push(plan.project)
   }
 
   const byProject = new Map(split.projects.map((p) => [p.project, p] as const))
@@ -409,7 +414,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     product,
     health,
     why,
-    start: `${PLAN_COMMAND} ${product}`,
+    start: `${PLAN_COMMAND} ${products.reposOf(product).find((repo) => !products.isWork(repo)) ?? product}`,
   })
   const toPlan = groups.order.flatMap((label) => {
     const entry = grouped.get(label)
@@ -476,13 +481,55 @@ export async function readDrains(sql: SQL, now: Date): Promise<RoadmapFacts['dra
   return new Map(live.map((row) => [row.project, row.set_at]))
 }
 
-/** `config/products.json` as it is on disk; a missing or unreadable file means every project is its own product. */
-export async function readProductsFile(path: string): Promise<unknown> {
+/** The private overlay: products the owner keeps beside the settings, for repos this public file does not name. */
+const DEFAULT_PRODUCTS_OVERLAY = join(homedir(), '.config', 'factory', 'products.json')
+
+const readJson = async (path: string): Promise<unknown> => {
   try {
     return await Bun.file(path).json()
   } catch {
     return null
   }
+}
+
+const productsListOf = (file: unknown): unknown[] => {
+  const parsed = z.object({ products: z.array(z.unknown()) }).safeParse(file)
+  return parsed.success ? parsed.data.products : []
+}
+
+/**
+ * `config/products.json` as it is on disk, then the overlay's products after its own (a product named twice merges in
+ * `productsOf`). A missing or unreadable file means every project is its own product; an overlay that does not parse is ignored.
+ */
+export async function readProductsFile(path: string, overlay: string = DEFAULT_PRODUCTS_OVERLAY): Promise<unknown> {
+  const [tracked, extra] = await Promise.all([readJson(path), readJson(overlay)])
+  const added = productsListOf(extra)
+  if (added.length === 0) return tracked
+  return { products: [...productsListOf(tracked), ...added] }
+}
+
+const AboutRow = z.object({ project: z.string(), key: z.string(), about: z.unknown() })
+
+/** The product each plan row builds, by `project:key`: the plan's first stored `about` repo that is an open project, else its own project. */
+async function readRowProducts(
+  sql: SQL,
+  products: Products,
+  open: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, string>> {
+  const rows: unknown[] = await sql`
+    SELECT r.project, r.key, p.about FROM factory.plan_rows r
+    JOIN factory.plans p ON p.id = r.project || '/' || r.plan WHERE r.plan <> ''`
+  return new Map(
+    rows.map((raw) => {
+      const row = AboutRow.parse(raw)
+      const about = z
+        .array(z.string())
+        .catch([])
+        .parse(row.about ?? [])
+        .filter((one) => open.has(one))
+      return [`${row.project}:${row.key}`, productOfAbout(products, { about, project: row.project })] as const
+    }),
+  )
 }
 
 /** The roadmap over the database, the plans the planning use case derived and the queue reasons. Read-only SQL. */
@@ -521,10 +568,13 @@ export async function readRoadmap(
         }),
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)
+  const products = productsOf(options.productsFile, options.groups, projects)
+  const rowProducts = await readRowProducts(sql, products, new Set(projects.filter((p) => !p.work).map((p) => p.name)))
   return roadmapOf({
     now,
     projects,
     plans,
+    rowProducts,
     issues: new Map(
       issues.map((row) => [
         row.id,
@@ -535,7 +585,7 @@ export async function readRoadmap(
         },
       ]),
     ),
-    products: productsOf(options.productsFile, options.groups, projects),
+    products,
     groups: options.groups,
     split,
     horizon: horizonRead.model,

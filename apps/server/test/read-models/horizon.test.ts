@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { HorizonModel, PlanListModel, PulseModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
-import { type PathNode, pathDaysOf } from '../../src/read/horizon.ts'
+import { type PathNode, pathDaysOf, productOfPlan } from '../../src/read/horizon.ts'
+import { productsOf } from '../../src/read/products.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const NOW = new Date('2026-12-06T12:00:00Z')
@@ -218,4 +219,32 @@ test('a date wait counts at its date, and a cycle ends', () => {
     ]),
   )
   expect(waited('b')).toBe(16)
+})
+
+test('a plan is the product of the first open project it builds, else of the project that hosts it', () => {
+  const open = [
+    { name: 'host', repo: '/src/host', work: false },
+    { name: 'basalt-ui', repo: '/src/basalt-ui', work: false },
+    { name: 'basalt-server', repo: '/src/basalt-server', work: false },
+  ]
+  const projects = [...open, { name: 'employer-app', repo: '/work/employer-app', work: true }]
+  const read = {
+    open,
+    products: productsOf(
+      { products: [{ name: 'basalt', repos: ['basalt-ui', 'basalt-server'] }] },
+      { order: [], of: () => 'Other' },
+      projects,
+    ),
+    plans: [
+      { id: 'host/umbrella', appetite: null, about: ['employer-app', 'basalt-server'] },
+      { id: 'host/work', appetite: null, about: ['employer-app'] },
+      { id: 'host/bare', appetite: null, about: null },
+    ],
+  }
+  // basalt-server is the first about entry that names an open project: a work repo is skipped
+  expect(productOfPlan(read, 'host/umbrella')).toBe('basalt')
+  // about naming only a work repo, no about, and a plan with no stored row (a plan file) fall back to the hosting project
+  expect(productOfPlan(read, 'host/work')).toBe('host')
+  expect(productOfPlan(read, 'host/bare')).toBe('host')
+  expect(productOfPlan(read, 'host/plan.yaml')).toBe('host')
 })

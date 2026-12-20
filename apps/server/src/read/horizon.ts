@@ -17,7 +17,7 @@ import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
 import { readFolderRows } from './plan-rows.ts'
-import { type Products, productsOf } from './products.ts'
+import { productOfAbout, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
@@ -48,7 +48,8 @@ export interface HorizonOptions {
 
 const PlanIssueRow = z.object({ id: z.string(), plan: z.string().nullable(), open: z.boolean() })
 const StatusRow = z.object({ plan_id: z.string(), kind: z.string() })
-const PlanRow = z.object({ id: z.string(), appetite: z.unknown() })
+const PlanRow = z.object({ id: z.string(), appetite: z.unknown(), about: z.unknown() })
+const About = z.array(z.string()).catch([])
 const PlanEventRow = z.object({
   plan_id: z.string(),
   kind: z.string(),
@@ -141,7 +142,7 @@ async function plansRead(sql: SQL, options: HorizonOptions) {
       LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''` as Promise<
       unknown[]
     >,
-    sql`SELECT id, appetite FROM factory.plans` as Promise<unknown[]>,
+    sql`SELECT id, appetite, about FROM factory.plans` as Promise<unknown[]>,
     sql`SELECT DISTINCT ON (plan_id) plan_id, kind FROM factory.plan_events WHERE kind <> 'ranked' ORDER BY plan_id, id DESC` as Promise<
       unknown[]
     >,
@@ -169,8 +170,14 @@ async function plansRead(sql: SQL, options: HorizonOptions) {
   }
 }
 
-export const productOfPlan = (products: Products, plan: string): string =>
-  products.productOf(plan.slice(0, plan.indexOf('/')))
+/** The product a plan builds: its first stored `about` repo that is an open project, else the project that hosts it. */
+export const productOfPlan = (read: Pick<Reading['read'], 'products' | 'open' | 'plans'>, plan: string): string => {
+  const project = plan.slice(0, plan.indexOf('/'))
+  const stored = read.plans.find((row) => row.id === plan)
+  const open = new Set(read.open.map((p) => p.name))
+  const about = About.parse(stored?.about ?? []).filter((one) => open.has(one))
+  return productOfAbout(read.products, { about, project })
+}
 
 export interface Reading {
   read: Awaited<ReturnType<typeof plansRead>>
@@ -388,7 +395,7 @@ export async function readHorizonDated(
   const plans = planIds(found)
   const names = [...new Set(read.open.map((p) => read.products.productOf(p.name)))].sort()
   const products = names.map((product) => {
-    const own = plans.filter((plan) => productOfPlan(read.products, plan) === product)
+    const own = plans.filter((plan) => productOfPlan(read, plan) === product)
     return {
       product,
       ...figureOf({
@@ -447,7 +454,7 @@ export async function readPlanList(
   const found = await readPlans(sql, options)
   const { read, counted, paths, shipped } = found
   const slate = (await readSlate(sql, found, options.slate)).filter(
-    (entry) => options.product === undefined || productOfPlan(read.products, entry.plan) === options.product,
+    (entry) => options.product === undefined || productOfPlan(read, entry.plan) === options.product,
   )
 
   const appetites = appetitesOf(read.plans)
@@ -474,7 +481,7 @@ export async function readPlanList(
     at: options.now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
     plans: slate.map((entry): PlanListEntry => {
-      const product = productOfPlan(read.products, entry.plan)
+      const product = productOfPlan(read, entry.plan)
       const issues = counted.filter((issue) => issue.plan === entry.plan)
       const figure = figureOf({
         issues,
