@@ -23,7 +23,7 @@ help:
 	@echo "make drill-setup install the drill's weekly schedule (jobrun under launchd) from the main checkout (DRY_RUN=1 prints the plist)"
 	@echo "make issue-rows-check replay every Issue of the live database against its row factory.issues (through the live release's launcher): exit 1 on a mismatch, an unfilled row or a log that does not replay"
 	@echo "make version print the deployed commit sha (one line; what the hold checks the shipped commits against)"
-	@echo "make verify  prove the deployment: /health at the deployed sha, which is origin/master (or FACTORY_REF; behind it only by docs/tests, or by a merge younger than FACTORY_VERIFY_DEPLOY_GRACE_S=1800 whose deploy is pending, is fine), and the factory CLI against it"
+	@echo "make verify  prove the deployment: /health at the deployed sha, which is origin/master (or FACTORY_REF; behind it only by docs/tests, or by a merge younger than FACTORY_VERIFY_DEPLOY_GRACE_S=1800 whose deploy is pending, is fine), and the factory CLI against it; factory mark doctor walks the marks path with a probe mark"
 
 # Tests start a private Postgres cluster (initdb) in a temp dir: PG_BIN_DIR points at the binaries when they are not on PATH.
 check:

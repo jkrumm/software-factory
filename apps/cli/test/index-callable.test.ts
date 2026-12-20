@@ -8,6 +8,7 @@ import { parseDoorToken } from '../src/door.ts'
 import { parseFollow } from '../src/follow.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { parseOptions as parseLand } from '../src/land.ts'
+import { parseMarkDoctor } from '../src/mark-doctor.ts'
 import { argumentsOf as parsePlanNew } from '../src/plan-new.ts'
 import { argumentsOf as parsePlanSplit } from '../src/plan-split.ts'
 import { parsePlanTidyArgs } from '../src/plan-tidy.ts'
@@ -32,6 +33,7 @@ const HAND_PARSERS: Readonly<Record<string, (words: string[]) => unknown>> = {
   follow: (words) => parseFollow(words.slice(1)),
   'issue schema': (words) => parseIssueSchema(words.slice(2)),
   land: (words) => parseLand(words.slice(1)),
+  'mark doctor': (words) => parseMarkDoctor(words.slice(2)),
   'plan check': (words) => parsePlanArgs(words.slice(2)),
   'plan graph': (words) => parseGraphArgs(words.slice(2)),
   'plan new': (words) => parsePlanNew(words.slice(2)),

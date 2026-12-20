@@ -219,6 +219,15 @@ describe('mark reply', () => {
     expect(await refusal(await reply('agent', n, { ...APPLIED, note: 'other' }), 409)).toContain('closed')
   })
 
+  test('a sent probe with neither Issue nor holder is answered and closed at once', async () => {
+    const n = await mark('[probe] the path')
+    const answered = await viewOf(await reply('owner', n, APPLIED))
+    expect([answered.state, answered.issue, answered.holder]).toEqual(['closed', null, null])
+    expect(await refusal(await reply('owner', await mark('[probe] a draft', null), APPLIED), 409)).toContain(
+      'not routed yet',
+    )
+  })
+
   test('a draft and a sent mark with neither Issue nor holder are not routed yet', async () => {
     for (const n of [await mark('a draft', null), await mark('sent, not routed')]) {
       expect(await refusal(await reply('owner', n, APPLIED), 409)).toContain('not routed yet')

@@ -15,6 +15,7 @@ import pkg from '../package.json' with { type: 'json' }
 import { bodyJsonSchema } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
+import { markDoctorVerb } from './mark-doctor.ts'
 import { doorTokenVerb } from './door.ts'
 import { EXIT, FactoryError, type Notice, noticeLine, usage } from './exit.ts'
 import { correctFlags, positionalAsFlag } from './corrections.ts'
@@ -154,6 +155,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'away check <logins|signed|gates|drains|supply|switch|drill|all> [--leave <date>] [--until <date>]',
     'the seven departure lines as read-only checks, one line each: "<line>: needed|done, why, run: the command"; exit 0 while needed, 1 when done (the errand --check convention), 2 when a read fails; the dates are the flags, else the away record, else now and 14 days after it',
+  ],
+  [
+    'mark doctor [--repo <name>] [--format json|plain]',
+    'walk the marks path over HTTP with a probe mark, one line per step: session, annotation, submit, no-issue, reply, event, answers; "<step>: ok <detail>", "<step>: FAIL <why>" or skipped; exit 0 when all seven are ok, 1 when one failed; --repo defaults to software-factory; run it on the factory\'s host',
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]
@@ -609,6 +614,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'issue' && argv[1] === 'schema') return issueSchemaVerb(argv.slice(2), io)
     if (argv[0] === 'away' && argv[1] === 'check') return await awayCheckVerb(argv.slice(2), io)
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
+    if (argv[0] === 'mark' && argv[1] === 'doctor') return await markDoctorVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && ['schema', 'new', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)

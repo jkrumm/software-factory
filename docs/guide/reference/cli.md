@@ -171,6 +171,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
+| `factory mark doctor [--repo <name>] [--format json\|plain]` | walk the marks path over HTTP with a probe mark, one line per step: session, annotation, submit, no-issue, reply, event, answers; "&lt;step>: ok &lt;detail>", "&lt;step>: FAIL &lt;why>" or skipped; exit 0 when all seven are ok, 1 when one failed; --repo defaults to software-factory; run it on the factory's host |
 | `factory mark hold` | a planning session takes the next batches of marks of a repo for 12 hours, typed into its terminal |
 | `factory mark list` | the marks the owner made on a running page, newest first; --state open (the default) is what is owed |
 | `factory mark release` | end a repo's hold on marks: the next batch becomes an Issue |
