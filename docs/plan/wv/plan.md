@@ -1,6 +1,9 @@
 ---
 product: software-factory
 title: Console views and endeavour removal
+name: Console views
+about: [software-factory]
+outcome: "The Console Pulse is one workhorse screen, and its figures were read two weeks after the last removal."
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a

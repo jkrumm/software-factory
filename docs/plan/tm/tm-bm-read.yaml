@@ -1,4 +1,5 @@
 title: "Read the Basalt Maintainer's first fortnight: release lag, idle shifts, bump quality, untagged waivers"
+measures: "Release lag, idle share of shifts, bumps per consumer per release, untagged waivers (73 of 78) and list dollars a week over the first 14 days"
 kind: chore
 needs:
   - row: "#5425"

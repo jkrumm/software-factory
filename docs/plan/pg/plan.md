@@ -1,6 +1,9 @@
 ---
 product: software-factory
 title: Away mode for departures
+name: Away mode
+about: [software-factory]
+outcome: "The factory runs through the owner's absence from 11 February 2027 with its departure errands filed and a drill passed."
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a

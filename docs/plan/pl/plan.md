@@ -1,6 +1,9 @@
 ---
 product: software-factory
 title: Effects of the planning changes
+name: Planning effects
+about: [software-factory]
+outcome: "The effects of the planning changes, the light checklist and the owner's follow-ups, are measured and kept or reverted."
 ---
 
 The factory's own plan (docs/architecture.md, the planning loop files its next Issue). Each file beside this one is a row; a

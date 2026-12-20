@@ -1,6 +1,9 @@
 ---
 product: software-factory
 title: Basalt Maintainer and Queue Manager
+name: Basalt Maintainer
+about: [software-factory]
+outcome: "The Basalt Maintainer's first fortnight is read and each claim it made moved or has a follow-up row."
 chunks:
   Queue Manager: [qm, supervision]
 ---

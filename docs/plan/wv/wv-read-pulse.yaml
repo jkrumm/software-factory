@@ -1,4 +1,5 @@
 title: Read the workhorse view two weeks after its last removal
+measures: "Visit marker unmoved by reads, Pulse block count and height, digest runs a week and planned share of ships, 14 days after the last removal"
 kind: chore
 needs:
   - row: wv-endeavours-read-drop
