@@ -335,6 +335,7 @@ docs-check` fails when it is stale):
 | `letter` | 5 min | none |
 | `asks` | 15 s | none |
 | `pin` | 5 min | none |
+| `mark-crops` | 30 s | none |
 
 <!-- loops-table:end -->
 

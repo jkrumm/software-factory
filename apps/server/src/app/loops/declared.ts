@@ -11,6 +11,7 @@ import { FRICTION_LOOP } from './friction.ts'
 import { HOST_LOOP } from './host.ts'
 import { HYGIENE_LOOP } from './hygiene.ts'
 import { LETTER_LOOP } from './letter.ts'
+import { MARK_CROPS_LOOP } from './mark-crops.ts'
 import { REAPER_LOOP } from './reaper.ts'
 import { REVIEWS_LOOP } from './reviews.ts'
 import type { LoopDeclaration } from './runner.ts'
@@ -55,4 +56,5 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   LETTER_LOOP,
   ASKS_LOOP,
   PIN_LOOP,
+  MARK_CROPS_LOOP,
 ]

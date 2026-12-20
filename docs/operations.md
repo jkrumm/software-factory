@@ -93,6 +93,12 @@ and no OpenAPI route.
   that has neither Issue nor holder after 60 s.
 - A write sends `application/json` (415), so a page of another site, which would need CORS for it, writes nothing. A body
   is at most 256 KiB (413).
+- **Crops** (the `mark-crops` loop, every 30 s, `app/loops/mark-crops.ts`): a PNG of each mark's element as sent, and one
+  after its fix (answered `applied`, the Issue closed done with a ship), under `<FACTORY_DATA_DIR>/marks/<repo>/`. It loads
+  the mark's page fresh on the shared headless Chrome (`adapters/marks/crop.ts`, `shared-chrome` and `playwright-cli`), so
+  it shows no hover or paused state and a page behind a login shows the login. Three failed tries leave
+  `crop failed: <reason>` on the mark and block nothing; `GET /v1/marks/:id/crops/before|after` serves the file (never to the
+  read token).
 - The other side is on the factory's API (`api/marks-verbs.ts`, rows in `policy.ts`; the read token reads none):
   `factory mark list|show|reply|hold|release`. `list` is `--state open` unless told otherwise (sent, no answer; `all` alone
   lists drafts), and a lead's is its own Issue's. A reply needs a note (1 to 600 characters): an Issue's mark is answered

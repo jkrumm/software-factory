@@ -51,6 +51,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_LOOP_HOST_MS` | unset | how often the host loop runs | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_LOOP_HYGIENE_MS` | unset | how often the hygiene loop runs | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_LOOP_LEADS_MS` | unset | a loop's own interval, set where a scenario drives that loop; 0 is off | `apps/server/src/app/loops/settings.ts` |
+| `FACTORY_LOOP_MARK_CROPS_MS` | unset | how often the mark-crops loop runs | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_LOOP_PLANNING_MS` | unset | how often the planning loop runs | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_LOOP_SELFWATCH_MS` | unset | how often the selfwatch loop runs | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_LOOP_STEWARD_MS` | unset | how often the steward loop runs | `apps/server/src/app/loops/settings.ts` |

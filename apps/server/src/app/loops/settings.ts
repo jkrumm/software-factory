@@ -32,6 +32,8 @@ const Env = z.object({
   FACTORY_LOOP_HOST_MS: ms.optional(),
   /** how often the throughput loop runs */
   FACTORY_LOOP_THROUGHPUT_MS: ms.optional(),
+  /** how often the mark-crops loop runs */
+  FACTORY_LOOP_MARK_CROPS_MS: ms.optional(),
   /** the `gh` config directory the review poll uses in a work repo, whose account is not the owner's */
   FACTORY_GH_CONFIG_DIR_WORK: z.string().trim().min(1).optional(),
   /** the script the desk pass pushes a MacBook command through; unset, the dotfiles' own copy */
@@ -122,6 +124,7 @@ export function loadLoopSettings(env: Environment): LoopSettings {
     'ci-ledger': e.FACTORY_LOOP_CI_LEDGER_MS,
     host: e.FACTORY_LOOP_HOST_MS,
     throughput: e.FACTORY_LOOP_THROUGHPUT_MS,
+    'mark-crops': e.FACTORY_LOOP_MARK_CROPS_MS,
   }
   const intervalOf = (name: LoopName): number => {
     const set = own[name]

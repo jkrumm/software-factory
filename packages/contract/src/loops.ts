@@ -413,6 +413,7 @@ export const LOOP_NAMES = [
   'letter',
   'asks',
   'pin',
+  'mark-crops',
 ] as const
 export type LoopName = (typeof LOOP_NAMES)[number]
 

@@ -16,6 +16,7 @@ import { readOpenForYouRoutes } from './read-open-for-you.ts'
 import { type IssueApi, issueRoutes } from './issues.ts'
 import type { MarksVerbs } from '../app/marks-verbs.ts'
 import { markVerbRoutes } from './marks-verbs.ts'
+import { markCropRoutes } from './mark-crops.ts'
 import { type LeadRoutes, leadRoutes } from './leads.ts'
 import { type LoopsApi, loopRoutes } from './loops.ts'
 import { type PlanningApi, planningRoutes } from './planning.ts'
@@ -217,6 +218,7 @@ export function createApp(deps: ApiDeps) {
     .use(teamRoutes(deps.team))
     .use(doneRoutes(deps.done))
     .use(markVerbRoutes(deps.marks))
+    .use(markCropRoutes(deps.marks))
     .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId

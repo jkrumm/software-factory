@@ -1,7 +1,26 @@
 import type { MarkDisposition, MarkState } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
-import type { BoundingBox, MarkHold, MarkRecord, MarkSession, Viewport } from './mark.ts'
+import type { PortError, Result } from '../../kernel/result.ts'
+import type { BoundingBox, CropSide, MarkHold, MarkRecord, MarkSession, Viewport } from './mark.ts'
+
+/** One screenshot of a mark's element on its page, written to `out`. */
+export interface CropRequest {
+  /** `mark_<n>`: names the browser session */
+  mark: string
+  url: string
+  /** the element's path as the toolbar wrote it: a selector where it is a unique one */
+  selector: string
+  /** where the element was, for when the selector finds none or several */
+  box: BoundingBox | null
+  fixed: boolean
+  viewport: { width: number; height: number } | null
+  out: string
+}
+
+export interface CropCamera {
+  crop(request: CropRequest): Promise<Result<void, PortError>>
+}
 
 /** A mark as the toolbar adds it: still a draft. */
 export interface NewMark {
@@ -83,6 +102,13 @@ export interface MarkStore {
   markLost(n: number, at: Date): Promise<MarkRecord | null>
   /** a crop's path, before the change or after it; an absent side stays as it is */
   setCrop(n: number, crop: { before?: string; after?: string }): Promise<MarkRecord | null>
+  /**
+   * The crops still to take, oldest mark first, each side tried fewer than CROP_TRIES times: before the change for a sent
+   * mark that is not closed, its Issue not shipped; after it for a mark answered applied whose Issue closed done with a ship.
+   */
+  cropsOwed(limit: number): Promise<{ mark: MarkRecord; side: CropSide }[]>
+  /** counts one try of a mark's crop; false once it has had CROP_TRIES */
+  claimCrop(n: number, side: CropSide): Promise<boolean>
   /** newest first */
   list(filter: MarkFilter): Promise<MarkRecord[]>
   /** the sent marks of closed Issues that are neither closed nor lost, oldest first */

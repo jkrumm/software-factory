@@ -31,3 +31,4 @@ Every loop, its default interval and the agw workflows its code asks. Generated 
 | `letter` | 5 min | none |
 | `asks` | 15 s | none |
 | `pin` | 5 min | none |
+| `mark-crops` | 30 s | none |
