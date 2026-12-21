@@ -40,15 +40,11 @@ test('Needs you holds its skeleton until the data arrives, and never says the Co
 
 test('an answer that does not match this bundle shows the skeleton, not the update banner', async ({ page }) => {
   // the screen waits UPDATE_STALL_MS (20 s) for a new bundle before it says the Console is old: the page's clock is driven here
+  // paused before the page loads: only this test moves its clock, so the real time a loaded host takes never counts toward the 20 s
   await page.clock.install()
-  await page.route('**/v1/needs', (route) => route.fulfill({ json: { at: 5, items: 'nothing', counts: null } }))
-  const answered = page.waitForResponse('**/v1/needs')
-  await page.goto('/needs-you')
-  await answered
-  // two frames: the page has read the answer and holds the wait
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  // from here only this test moves the page's clock (1 s now, 18 s below), so the real time a loaded host takes does not count toward the 20 s
   await page.clock.pauseAt(new Date(Date.now() + 1_000))
+  await page.route('**/v1/needs', (route) => route.fulfill({ json: { at: 5, items: 'nothing', counts: null } }))
+  await page.goto('/needs-you')
   await expect(busy(page).first()).toBeVisible()
   await page.clock.fastForward(18_000)
   await expect(busy(page).first()).toBeVisible()
