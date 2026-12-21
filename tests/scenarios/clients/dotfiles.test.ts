@@ -120,8 +120,8 @@ const resetState = async () => {
 describe('rd', () => {
   // scripts/remote-dev.sh:75: `factory role get '<role>' --format json`, parsed at remote-dev.sh:79 (.role, .tier, .effort)
   const ROLES = {
-    lead: ['sonnet', 'high'],
-    implementer: ['haiku', 'high'],
+    lead: ['sonnet', 'medium'],
+    implementer: ['sonnet', 'low'],
     light: ['haiku', 'high'],
     verifier: ['haiku', 'high'],
     Explore: ['haiku', 'high'],

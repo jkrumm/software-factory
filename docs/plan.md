@@ -269,7 +269,7 @@ keys (`docs/hygiene.md`). It refuses nothing.
 ## Choosing the seat
 
 A row with no `seat` starts on the seat the light rule (`apps/server/src/domains/leads/light.ts`) names, else on the `lead` row
-of `config/roles.json` (sonnet, high). The rule names the `light` row (haiku, high) for a hygiene finding, kind `docs`, an
+of `config/roles.json` (sonnet, medium). The rule names the `light` row (haiku, high) for a hygiene finding, kind `docs`, an
 unrouted monitor alert, or triage's size `small` with no `gate` and none of the words that keep it off (migration,
 security, a public surface), while the light gate is met (NL38, NL45). The rule `checklist` names the light row for any other
 Issue (not an `incident`, no `gate`, size `small`, `medium` or none, never `large`) whose facts pass the light checklist

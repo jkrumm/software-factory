@@ -472,9 +472,9 @@ test('a seat is resolved at filing: tier and effort are kept, a role is stored w
   const [a] = await v.events(String(direct.json?.issue), 'filed')
   const [b] = await v.events(String(byRole.json?.issue), 'filed')
   expect(a?.payload.seat).toEqual({ tier: 'opus', effort: 'max', why: 'a design the next Issues build on' })
-  expect(b?.payload.seat).toEqual({ tier: 'haiku', effort: 'high', role: 'implementer' })
+  expect(b?.payload.seat).toEqual({ tier: 'sonnet', effort: 'low', role: 'implementer' })
   const shown = await v.run(['issue', 'show', String(byRole.json?.issue)])
-  expect(shown.json).toMatchObject({ seat: { tier: 'haiku', effort: 'high', role: 'implementer' }, ranOn: null })
+  expect(shown.json).toMatchObject({ seat: { tier: 'sonnet', effort: 'low', role: 'implementer' }, ranOn: null })
   // a repeated key files nothing and never reads the role table, so a role the table no longer has changes nothing
   const replay = await v.run([
     'issue',
@@ -518,7 +518,7 @@ test('issue seat: an Issue no lead has started takes a seat or a role; a started
   const byRole = await v.run(['issue', 'seat', id, '--role', 'implementer'], 'orchestrator')
   expect(byRole.json).toMatchObject({ result: 'applied' })
   expect((await v.run(['issue', 'show', id])).json).toMatchObject({
-    seat: { tier: 'haiku', effort: 'high', role: 'implementer' },
+    seat: { tier: 'sonnet', effort: 'low', role: 'implementer' },
   })
 
   const refusals: [string[], string][] = [
@@ -541,7 +541,7 @@ test('issue seat: an Issue no lead has started takes a seat or a role; a started
   await admitted(v.w, id)
   await v.w.tick()
   const [started] = await v.events(id, 'lead_started')
-  expect(started?.payload.seat).toEqual({ tier: 'haiku', effort: 'high', role: 'implementer' })
+  expect(started?.payload.seat).toEqual({ tier: 'sonnet', effort: 'low', role: 'implementer' })
   const late = await v.run(['issue', 'seat', id, '--tier', 'opus', '--effort', 'max', ...why])
   expect(late.code).toBe(5)
   expect(late.error?.message).toContain('settling or queued')
