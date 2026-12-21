@@ -36,6 +36,7 @@ about:
   topics:
     [agent-orchestration, ai-agents, bun, claude-code, coding-agents, developer-tools, software-factory, typescript]
   uses: [basalt-ui]
+  credit: docs/guide/.vitepress/config.ts
   facts:
     - 'One developer built and runs it, and it builds itself through its own Issues.'
     - 'From 22 to 29 November 2026: 577 Issues filed, 583 closed, median 63 minutes.'

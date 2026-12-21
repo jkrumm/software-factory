@@ -1,4 +1,8 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vitepress'
+import { parse as parseYaml } from 'yaml'
+import { type About, llmsText } from './llms.ts'
 import { pictures as inlinePictures } from './pictures.ts'
 
 // The pages are plain GitHub-flavoured Markdown that reads the same on github.com: no frontmatter, no Vue, no `:::`
@@ -65,6 +69,11 @@ export default defineConfig({
     search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: repo }],
     editLink: { pattern: `${repo}/edit/master/docs/guide/:path`, text: 'Edit this page on GitHub' },
-    footer: { message: 'MIT licensed.' },
+    footer: { message: 'MIT licensed. Built with <a href="https://basalt-ui.com">Basalt UI</a>.' },
+  },
+  // llms.txt: the `about` record of project.yaml and the two page lists above (llms.ts).
+  buildEnd({ outDir }) {
+    const about = parseYaml(readFileSync(new URL('../../../project.yaml', import.meta.url), 'utf8')).about as About
+    writeFileSync(join(outDir, 'llms.txt'), llmsText(about, pages, reference))
   },
 })
