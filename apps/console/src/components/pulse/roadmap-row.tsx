@@ -72,12 +72,15 @@ export function DoneBar({
   sentence,
   figureId,
   unit,
+  unitAlways,
 }: {
   rows: { done: number; total: number }
   sentence: string
   figureId?: string
   /** what the figure counts, said where no column header does */
   unit?: string
+  /** say the unit at every width: a list with no column header above the figure */
+  unitAlways?: boolean
 }) {
   return (
     <div className="flex items-center gap-2">
@@ -87,7 +90,7 @@ export function DoneBar({
         className="min-w-14 shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums"
       >
         {rowsLabel(rows)}
-        {unit ? <span className="@regular:hidden"> {unit}</span> : null}
+        {unit ? <span className={unitAlways ? undefined : '@regular:hidden'}> {unit}</span> : null}
       </span>
     </div>
   )

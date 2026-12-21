@@ -19,6 +19,8 @@ import {
   sentenceOf,
   shippedDays,
   shippedValues,
+  hiddenLine,
+  plansShown,
   shownPlans,
 } from '../src/lib/plan-roadmap.ts'
 
@@ -223,4 +225,23 @@ test('the card lists the plans whose phase is not done', () => {
     folded: { count: 0, items: [], next: null, plans: [] },
   }
   expect(shownPlans(model).map((one) => one.plan)).toEqual(['app/launch', 'app/hold'])
+})
+
+test('Show Building keeps the plans a lead still builds and names the rest in one line', () => {
+  const model = {
+    at: '',
+    doneRecently: 2,
+    entries: [
+      entry({ plan: 'app/a', phase: 'building' }),
+      entry({ plan: 'app/b', phase: 'proving' }),
+      entry({ plan: 'app/c', phase: 'proving' }),
+      entry({ plan: 'app/d', phase: 'paused' }),
+      entry({ plan: 'app/e', phase: 'done' }),
+    ],
+    folded: { count: 0, items: [], next: null, plans: [] },
+  }
+  expect(plansShown(model, 'building').entries.map((one) => one.plan)).toEqual(['app/a'])
+  expect(plansShown(model, 'all').entries.map((one) => one.plan)).toEqual(['app/a', 'app/b', 'app/c', 'app/d'])
+  expect(hiddenLine(model)).toBe('2 proving, 1 paused by you under All')
+  expect(hiddenLine({ ...model, entries: [entry({ phase: 'building' })] })).toBeNull()
 })

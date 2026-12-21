@@ -7,6 +7,7 @@ import { EMPTY_CAUSE, type WaitsLine, waitsLines, waitsShown } from '@/lib/next-
 import { needsFilters } from '@/lib/filters'
 import { ageShort } from '@/lib/pulse-page'
 import { useNeeds } from '@/queries/needs'
+import { usePulse } from '@/queries/pulse'
 
 /** The title of a line, linked to the item on Needs you; a planning line has no page. */
 function Title({ line }: { line: WaitsLine }) {
@@ -27,6 +28,7 @@ function Title({ line }: { line: WaitsLine }) {
 /** What waits on him: one line per act, in the read's order, and how many more. It reads and moves no marker. */
 export function WaitsOnYou({ now }: { now: number }) {
   const query = shotState(useNeeds())
+  const held = usePulse().data?.runway.behindYou.issues ?? 0
   const size = useSizeClass()
   const dense = size !== 'compact'
   const lines = query.data ? waitsLines(query.data) : []
@@ -34,9 +36,9 @@ export function WaitsOnYou({ now }: { now: number }) {
   return (
     <ListCard
       name="pulse-waits"
-      title="Waits on you"
-      info="What needs your answer or your hands, the most blocking first."
-      label="what waits on you"
+      title="Needs you"
+      info="What needs your answer or your hands, the most blocking first. Held: Issues that wait behind these items."
+      label="what needs you"
       query={query}
       empty={lines.length === 0}
       cause={EMPTY_CAUSE.waits}
@@ -61,6 +63,11 @@ export function WaitsOnYou({ now }: { now: number }) {
         ))}
       </ol>
       {more > 0 ? <MoreLink to="/needs-you">{more} more on Needs you</MoreLink> : null}
+      {held > 0 ? (
+        <p data-testid="waits-held" className="px-2 text-xs text-muted-foreground">
+          {held === 1 ? '1 Issue is held behind them' : `${held} Issues are held behind them`}
+        </p>
+      ) : null}
     </ListCard>
   )
 }

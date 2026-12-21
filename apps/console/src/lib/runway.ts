@@ -45,8 +45,6 @@ export const runwayWords = (figure: Pick<RunwayFigure, 'running' | 'ready' | 'bl
 export const planNext = (figure: Pick<RunwayFigure, 'running' | 'ready' | 'blocked' | 'days'>): boolean =>
   queuedOf(figure) === 0 || (figure.days !== null && figure.days.low < PLAN_UNDER_DAYS)
 
-export const planCommand = (project: string): string => `/plan ${project}`
-
 const utcDay = (at: number): number => Math.floor(at / DAY_MS)
 
 /** The day in words as the model counts it, in UTC: today, tomorrow, the weekday within a week, else the date. */
@@ -73,18 +71,3 @@ export function dryWords(figure: Pick<RunwayFigure, 'paces'>, now: number): stri
 /** The width of every bar's track in days: the longest runway shown, and never less than the day that asks for a plan. */
 export const trackDays = (rows: readonly Pick<RunwayFigure, 'days'>[]): number =>
   Math.max(PLAN_UNDER_DAYS, ...rows.map((row) => row.days?.high ?? row.days?.low ?? 0))
-
-const issues = (count: number, one: string, many: string): string =>
-  count === 1 ? `1 Issue ${one}` : `${count} Issues ${many}`
-
-/**
- * The one line under the block: what waits for a date, which is in no runway; null with none. What is held behind his items is
- * the headline's figure and is not said again here, and a switch of his own is no wait.
- */
-export function laterLine(later: RunwayModel['later']): string | null {
-  const dated = later.filter((one) => one.kind === 'date')
-  if (dated.length === 0) return null
-  const next = dated.find((one) => one.date !== null)?.date
-  const when = next ? ` (next ${format.date(Date.parse(next), 'day', { timeZone: 'UTC' })})` : ''
-  return `Not in these figures: ${issues(dated.length, 'waits for a date', 'wait for a date')}${when}`
-}
