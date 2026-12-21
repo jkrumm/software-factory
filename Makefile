@@ -6,7 +6,7 @@ help:
 	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
 	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, charters, boundaries, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (MERGE_GUARD_ARGS=--wait waits for the head's CI; --allow-red only for the change that fixes a red master)"
-	@echo "make docs-check  the README's shape (its six pictures, no fenced block, under 1,500 words, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
+	@echo "make docs-check  the README's shape (its six pictures, no fenced block, an opening of at most 80 words and at most 600 below it, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
 	@echo "make accounts-bundle  build packages/accounts into one file (packages/accounts/dist/claude-account, ACCOUNTS_OUT=<path>) that runs with bun alone: the claude-account for a machine without the factory"
 	@echo "make marks-bar  build the toolbar script of packages/marks-bar (packages/marks-bar/dist/toolbar.js), the file the marks listener serves at /marks/toolbar.js"
@@ -288,8 +288,8 @@ hygiene-tools:
 	@brew list osv-scanner >/dev/null 2>&1 || brew install osv-scanner
 	@osv-scanner --version
 
-# The README is six pictures with a paragraph each: this fails on a picture left out or without both files, a fenced block, 1,500 words
-# or more, or a local link that does not resolve; the result numbers of the README and the guide's start page must be docs/results.json
+# The README is six pictures with a paragraph each: this fails on a picture left out or without both files, a fenced block, an opening over 80 words, more than 600
+# words from the first heading on, or a local link that does not resolve; the result numbers of the README and the guide's start page must be docs/results.json
 # (scripts/readme-results.ts --refresh reads the factory again). docs/settings.md is generated from the settings loaders (scripts/settings-table.ts) and fails
 # when it is not what they say; so is the loops table of docs/architecture.md (scripts/loops-table.ts). The pictures of docs/pictures: each source has a current light and
 # dark file, no tracked Markdown holds a Mermaid fence, and a marked label of a picture is one the contract has (scripts/pictures.ts). The guide's reference pages and the start page's six sections are current (scripts/guide-reference.ts). A step of check-static and this repo's hygiene probe `readme` (project.yaml `hygiene.probes`).
